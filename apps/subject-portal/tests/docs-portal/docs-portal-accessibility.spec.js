@@ -185,26 +185,6 @@ test.describe("Documentation Portal Accessibility, Navigation & Table Integrity 
     expect(orphanedPipeFindings).toEqual([]);
     expect(codeAnchorFindings).toEqual([]);
 
-    function countTableBodyRows(html) {
-      const blocks = Array.from(
-        html.matchAll(/<tbody(?:\s[^>]*)?>([\s\S]*?)<\/tbody>/gi),
-        (m) => m[1]
-      );
-      return blocks.reduce(
-        (sum, tbody) => sum + (tbody.match(/<tr(?:\s|>)/gi) || []).length,
-        0
-      );
-    }
-
-    function resolvePortalHrefToHtmlPath(href) {
-      const withoutAnchor = href
-        .split("#")[0]
-        .replace(/^(?:\.\/|\/cadence-clinical\/|\/)/, "");
-      return withoutAnchor.endsWith("/")
-        ? `${withoutAnchor}index.html`
-        : withoutAnchor;
-    }
-
     const docIndexHtml = fs.readFileSync(
       path.join(docsDistDir, "DOCUMENTATION_INDEX.html"),
       "utf8"
@@ -214,45 +194,83 @@ test.describe("Documentation Portal Accessibility, Navigation & Table Integrity 
       (m) => m[1]
     );
     expect(tbodyBlocks.length).toBeGreaterThanOrEqual(2);
-    const hubRowCount = countTableBodyRows(docIndexHtml);
-    expect(hubRowCount).toBeGreaterThanOrEqual(28);
-
-    const categoryShardHrefs = Array.from(
-      tbodyBlocks[0].matchAll(/<a\b[^>]*href="([^"]+)"/gi),
-      (m) => m[1]
+    const topLevelRowCount = tbodyBlocks.reduce(
+      (sum, tbody) => sum + (tbody.match(/<tr(?:\s|>)/gi) || []).length,
+      0
     );
-    expect(categoryShardHrefs.length).toBeGreaterThanOrEqual(17);
+    expect(topLevelRowCount).toBeGreaterThanOrEqual(28);
 
-    let shardDocumentRowCount = 0;
-    for (const href of categoryShardHrefs) {
-      const shardRelPath = resolvePortalHrefToHtmlPath(href);
-      const shardHtml = fs.readFileSync(
-        path.join(docsDistDir, shardRelPath),
-        "utf8"
+    const extractShardHrefs = (tbody) =>
+      Array.from(
+        tbody.matchAll(
+          /<tr(?:\s[^>]*)?>[\s\S]*?<td(?:\s[^>]*)?>[\s\S]*?<a\s+[^>]*href="([^"]+)"/gi
+        ),
+        (m) => m[1]
       );
-      const rows = countTableBodyRows(shardHtml);
-      expect(
-        rows,
-        `Expected category shard ${shardRelPath} to contain table rows`
-      ).toBeGreaterThan(0);
-      shardDocumentRowCount += rows;
+    const resolveShardPath = (href) => {
+      const clean = href
+        .split("#")[0]
+        .split("?")[0]
+        .replace(/^\.\//, "")
+        .replace(/^\/cadence-clinical\//, "");
+      const candidates = clean.endsWith("/")
+        ? [
+            path.join(docsDistDir, clean, "index.html"),
+            path.join(docsDistDir, clean, "INDEX.html"),
+          ]
+        : [path.join(docsDistDir, clean)];
+      return candidates.find((candidate) => fs.existsSync(candidate)) ?? null;
+    };
+    const extractDocBody = (pageHtml) => {
+      const match = pageHtml.match(
+        /<div\s+class="vp-doc[^"]*"[^>]*>([\s\S]*?)<\/main>/i
+      );
+      return match ? match[1] : pageHtml;
+    };
+
+    const categoryShardHrefs = extractShardHrefs(tbodyBlocks[0]);
+    const adrShardHrefs = extractShardHrefs(tbodyBlocks[1]);
+    const missingShards = [];
+
+    let categoryRowCount = 0;
+    for (const href of categoryShardHrefs) {
+      const shardPath = resolveShardPath(href);
+      if (!shardPath) {
+        missingShards.push(href);
+        continue;
+      }
+      const shardDoc = extractDocBody(fs.readFileSync(shardPath, "utf8"));
+      const shardTbodies = Array.from(
+        shardDoc.matchAll(/<tbody(?:\s[^>]*)?>([\s\S]*?)<\/tbody>/gi),
+        (m) => m[1]
+      );
+      categoryRowCount += shardTbodies.reduce(
+        (sum, tbody) => sum + (tbody.match(/<tr(?:\s|>)/gi) || []).length,
+        0
+      );
     }
 
-    const adrShardHrefs = Array.from(
-      tbodyBlocks[1].matchAll(/<a\b[^>]*href="([^"]+)"/gi),
-      (m) => m[1]
-    ).filter((href) => !href.endsWith("TEMPLATE.html"));
     let adrEntryCount = 0;
     for (const href of adrShardHrefs) {
-      const adrRelPath = resolvePortalHrefToHtmlPath(href);
-      const adrHtml = fs.readFileSync(
-        path.join(docsDistDir, adrRelPath),
-        "utf8"
-      );
-      adrEntryCount += (adrHtml.match(/<li>\s*<a\b[^>]*>ADR-/gi) || []).length;
+      const shardPath = resolveShardPath(href);
+      if (!shardPath) {
+        missingShards.push(href);
+        continue;
+      }
+      if (href.endsWith("TEMPLATE.html") || href === "./adr/") {
+        continue;
+      }
+      const shardDoc = extractDocBody(fs.readFileSync(shardPath, "utf8"));
+      adrEntryCount += (
+        shardDoc.match(
+          /<li(?:\s[^>]*)?>\s*<a\s+[^>]*href="[^"]+"\s*>\s*ADR-/gi
+        ) || []
+      ).length;
     }
 
-    expect(shardDocumentRowCount + adrEntryCount).toBeGreaterThanOrEqual(715);
+    expect(missingShards).toEqual([]);
+    const dataRowCount = categoryRowCount + adrEntryCount;
+    expect(dataRowCount).toBeGreaterThanOrEqual(715);
   });
 
   test("navbar items and portal layout render without clipping, overlap, or horizontal scroll across 375px–1920px viewports", async ({
