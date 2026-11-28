@@ -616,11 +616,11 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                     .ToListAsync(cancellationToken)
                     .ConfigureAwait(false);
                 instances = await db.CollectionInstances.AsNoTracking()
-                    .Include(c => c.Members)
                     .Where(c => c.StudyId == study)
-                    .ToListAsync(cancellationToken)
+                    .ToListWithMembersAsync(db, cancellationToken)
                     .ConfigureAwait(false);
                 coveredObservations = await db.Observations.AsNoTracking()
+                    .IgnoreAutoIncludes()
                     .Where(o => o.StudyId == study)
                     .ToListAsync(cancellationToken)
                     .ConfigureAwait(false);
@@ -635,13 +635,13 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                     .ConfigureAwait(false);
                 var siteEnrollmentIds = scopedEnrollments.Select(e => e.Id).ToList();
                 instances = await db.CollectionInstances.AsNoTracking()
-                    .Include(c => c.Members)
                     .Where(c => c.StudyId == study && c.StudySiteId == siteId)
-                    .ToListAsync(cancellationToken)
+                    .ToListWithMembersAsync(db, cancellationToken)
                     .ConfigureAwait(false);
                 coveredObservations = siteEnrollmentIds.Count == 0
                     ? []
                     : await db.Observations.AsNoTracking()
+                        .IgnoreAutoIncludes()
                         .Where(o => o.StudyId == study && siteEnrollmentIds.Contains(o.EnrollmentId))
                         .ToListAsync(cancellationToken)
                         .ConfigureAwait(false);
@@ -655,11 +655,11 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                     .ToListAsync(cancellationToken)
                     .ConfigureAwait(false);
                 instances = await db.CollectionInstances.AsNoTracking()
-                    .Include(c => c.Members)
                     .Where(c => c.StudyId == study && c.EnrollmentId == enrollmentId)
-                    .ToListAsync(cancellationToken)
+                    .ToListWithMembersAsync(db, cancellationToken)
                     .ConfigureAwait(false);
                 coveredObservations = await db.Observations.AsNoTracking()
+                    .IgnoreAutoIncludes()
                     .Where(o => o.StudyId == study && o.EnrollmentId == enrollmentId)
                     .ToListAsync(cancellationToken)
                     .ConfigureAwait(false);
@@ -668,14 +668,14 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
             case NodeKinds.CollectionInstance:
                 var instanceId = CollectionInstanceId.FromGuid(scope.Id);
                 instances = await db.CollectionInstances.AsNoTracking()
-                    .Include(c => c.Members)
                     .Where(c => c.StudyId == study && c.Id == instanceId)
-                    .ToListAsync(cancellationToken)
+                    .ToListWithMembersAsync(db, cancellationToken)
                     .ConfigureAwait(false);
                 var memberIds = instances.SelectMany(i => i.Members.Select(m => m.ObservationId)).Distinct().ToList();
                 coveredObservations = memberIds.Count == 0
                     ? []
                     : await db.Observations.AsNoTracking()
+                        .IgnoreAutoIncludes()
                         .Where(o => o.StudyId == study && memberIds.Contains(o.Id))
                         .ToListAsync(cancellationToken)
                         .ConfigureAwait(false);
@@ -685,6 +685,7 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                 instances = [];
                 var observationId = ObservationId.FromGuid(scope.Id);
                 coveredObservations = await db.Observations.AsNoTracking()
+                    .IgnoreAutoIncludes()
                     .Where(o => o.StudyId == study && o.Id == observationId)
                     .ToListAsync(cancellationToken)
                     .ConfigureAwait(false);
@@ -700,6 +701,7 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
         if (missingMemberIds.Count > 0)
         {
             var extraObs = await db.Observations.AsNoTracking()
+                .IgnoreAutoIncludes()
                 .Where(o => missingMemberIds.Contains(o.Id))
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
@@ -883,9 +885,8 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
         {
             var singleObsId = ObservationId.FromGuid(scope.Id);
             var containing = await db.CollectionInstances.AsNoTracking()
-                .Include(c => c.Members)
                 .Where(c => c.StudyId == study && c.Members.Any(m => m.ObservationId == singleObsId))
-                .ToListAsync(cancellationToken)
+                .ToListWithMembersAsync(db, cancellationToken)
                 .ConfigureAwait(false);
             if (containing.Count > 0)
             {
@@ -908,9 +909,8 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
         {
             var siblingEnrollmentIds = enrollmentsById.Keys.ToList();
             var siblingInstances = await db.CollectionInstances.AsNoTracking()
-                .Include(c => c.Members)
                 .Where(c => c.StudyId == study && siblingEnrollmentIds.Contains(c.EnrollmentId))
-                .ToListAsync(cancellationToken)
+                .ToListWithMembersAsync(db, cancellationToken)
                 .ConfigureAwait(false);
             if (siblingInstances.Count > instances.Count)
             {
@@ -923,6 +923,7 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                 if (extraSiblingObsIds.Count > 0)
                 {
                     var extraSiblingObs = await db.Observations.AsNoTracking()
+                        .IgnoreAutoIncludes()
                         .Where(o => extraSiblingObsIds.Contains(o.Id))
                         .ToListAsync(cancellationToken)
                         .ConfigureAwait(false);
@@ -1033,9 +1034,8 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
         else
         {
             var rawObservations = await db.Observations.AsNoTracking()
-                .Include(o => o.Revisions)
                 .Where(o => observationScopeIds.Contains(o.Id) && (validAt == null || o.ObservedAt <= validAt.Value))
-                .ToListAsync(cancellationToken)
+                .ToListWithRevisionsAsync(db, cancellationToken)
                 .ConfigureAwait(false);
             observations = rawObservations
                 .Where(o => knownAt is null || o.Revisions.Any(r => r.RecordedAt <= knownAt.Value))
@@ -1051,6 +1051,7 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
         var collections = collectionScopeIds.Count == 0
             ? new Dictionary<CollectionInstanceId, CollectionInstance>()
             : await db.CollectionInstances.AsNoTracking()
+                .IgnoreAutoIncludes()
                 .Where(c => collectionScopeIds.Contains(c.Id)
                     && (validAt == null || c.CollectedAt <= validAt.Value)
                     && (knownAt == null || c.OpenedAt <= knownAt.Value))
@@ -1190,12 +1191,11 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
         var obsIds = obsList.Select(o => o.Id).ToList();
         var obsIdSet = obsIds.ToHashSet();
         var instances = await db.CollectionInstances.AsNoTracking()
-            .Include(c => c.Members)
             .Where(c => c.StudyId == studyId
                 && (validAt == null || c.CollectedAt <= validAt.Value)
                 && (knownAt == null || c.OpenedAt <= knownAt.Value)
                 && c.Members.Any(m => obsIds.Contains(m.ObservationId)))
-            .ToListAsync(cancellationToken)
+            .ToListWithMembersAsync(db, cancellationToken)
             .ConfigureAwait(false);
 
         IReadOnlyList<ProtocolDesign> designs;

@@ -11,4 +11,8 @@
     <ProjectReference Include="..\..\..\engine_core\src\Cadence.Core.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cadence.Kernel.Persistence" />
+  </ItemGroup>
+
 </Project>

@@ -622,7 +622,7 @@ internal sealed class ObservationsAwaitingVerificationSource(KernelTenantDbConte
 
         var candidateObservations = await query
             .OrderBy(o => o.CreatedAt)
-            .ToListAsync(cancellationToken)
+            .ToListWithRevisionsAsync(db, cancellationToken)
             .ConfigureAwait(false);
         var recordedCandidates = candidateObservations
             .Where(o => o.Value is not MissingValue { Reason: NullFlavor.NotAsked })
@@ -664,7 +664,7 @@ internal sealed class ObservationsAwaitingVerificationSource(KernelTenantDbConte
         var obsIds = recorded.Select(o => o.Id).ToList();
         var formsWithMembers = await db.CollectionInstances.AsNoTracking()
             .Where(c => c.Members.Any(m => obsIds.Contains(m.ObservationId)))
-            .ToListAsync(cancellationToken)
+            .ToListWithMembersAsync(db, cancellationToken)
             .ConfigureAwait(false);
         var formByObs = new Dictionary<ObservationId, CollectionInstanceId>();
         foreach (var inst in formsWithMembers)
@@ -836,7 +836,7 @@ internal sealed class KernelWorkItemBlindingMask(KernelTenantDbContextFactory co
             var formIds = formNodes.Select(n => CollectionInstanceId.FromGuid(n.Id)).Distinct().ToList();
             var formRows = await db.CollectionInstances.AsNoTracking()
                 .Where(c => formIds.Contains(c.Id))
-                .ToListAsync(cancellationToken)
+                .ToListWithMembersAsync(db, cancellationToken)
                 .ConfigureAwait(false);
             var forms = formRows.ToDictionary(c => c.Id.Value, c => c.Members.Select(m => m.ObservationId).ToList());
             foreach (var node in formNodes)
@@ -901,7 +901,7 @@ internal sealed class KernelWorkItemBlindingMask(KernelTenantDbContextFactory co
                 var fIds = targetForms.Values.Distinct().ToList();
                 var formRows = await db.CollectionInstances.AsNoTracking()
                     .Where(c => fIds.Contains(c.Id))
-                    .ToListAsync(cancellationToken)
+                    .ToListWithMembersAsync(db, cancellationToken)
                     .ConfigureAwait(false);
                 var forms = formRows.ToDictionary(c => c.Id, c => c.Members.Select(m => m.ObservationId).ToList());
                 foreach (var (findingGuid, fId) in targetForms)
@@ -924,6 +924,7 @@ internal sealed class KernelWorkItemBlindingMask(KernelTenantDbContextFactory co
         }
 
         var observations = await db.Observations.AsNoTracking()
+            .IgnoreAutoIncludes()
             .Where(o => allObsIds.Contains(o.Id))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -1144,7 +1145,7 @@ internal sealed class KernelWorkItemTargetResolver(KernelTenantDbContextFactory 
             ? []
             : await db.CollectionInstances.AsNoTracking()
                 .Where(c => referencedFormIds.Contains(c.Id) || c.Members.Any(m => referencedObsIds.Contains(m.ObservationId)))
-                .ToListAsync(cancellationToken)
+                .ToListWithMembersAsync(db, cancellationToken)
                 .ConfigureAwait(false);
 
         var formByObs = new Dictionary<ObservationId, CollectionInstance>();

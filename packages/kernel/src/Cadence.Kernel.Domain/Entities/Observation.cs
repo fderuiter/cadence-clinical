@@ -131,6 +131,16 @@ public class Observation : AggregateRoot<ObservationId>
         return null;
     }
 
+    /// <summary>
+    /// Populates the backing revision list during read-only persistence hydration when <see cref="ObservationRevision"/>
+    /// rows are loaded in a separate query instead of an outer join.
+    /// </summary>
+    internal void HydrateRevisions(IEnumerable<ObservationRevision> revisions)
+    {
+        _revisions.Clear();
+        _revisions.AddRange(revisions);
+    }
+
     private void Append(ObservationValue value, string reasonForChange, string recordedBy, DateTimeOffset recordedAt)
     {
         var number = _revisions.Count == 0 ? 1 : _revisions.Max(r => r.Number) + 1;
