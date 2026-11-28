@@ -641,6 +641,7 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
         signature.Meaning.Should().Be("Approved");
 
         const string siteBPi = "pi.site-b@readiness.test";
+        fixture.Clock.Set(SystemClock.Instance.UtcNow.AddMinutes(-5));
         foreach (var cap in new[] { "collection.sign", "attestation.sign" })
         {
             await _scenario.Protocol.OkAsync(
@@ -792,6 +793,7 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
         await RelayOutboxAsync(ct);
 
         // 3. Submit a protocol draft for review on a second study (portfolio queue) + create an open AI proposal + record a blinded treatment observation on Site A.
+        fixture.Clock.Set(SystemClock.Instance.UtcNow.AddMinutes(-15));
         var (_, reviewStudy) = await _scenario.Protocol.NewStudyAsync(seed.Tenant, ct);
         var inReviewProtocol = await _scenario.Protocol.InReviewAsync(seed.Tenant, reviewStudy, ct);
 
