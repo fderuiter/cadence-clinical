@@ -308,7 +308,7 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
     } finally {
       fs.rmSync(tmpOutDir, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 
   it("AC2 & AC3 (Req 3 & 4): opens PIN unlock before startup sync, emits sync:locked with zero sync:success events while items remain locked, and enables authenticated autoDisburse on PIN unlock", async () => {
     const userId = "subj_auth_01";

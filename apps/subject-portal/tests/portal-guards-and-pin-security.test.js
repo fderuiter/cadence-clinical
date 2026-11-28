@@ -233,18 +233,22 @@ describe("Portal Availability Guards and PIN Security", () => {
       expect(returnLink.getAttribute("href")).toContain("/wallet");
       expect(returnLink.textContent).toContain("Go to My Wallet");
       returnLink.click();
-      await settle();
-      expect(router.currentRoute.value.path).toBe("/wallet");
-      expect(state.currentView).toBe("view-wallet");
+      await vi.waitFor(() => {
+        expect(router.currentRoute.value.path).toBe("/wallet");
+        expect(state.currentView).toBe("view-wallet");
+      });
     }
 
     // Unauthenticated participant outside demo mode lands on /unavailable with Sign In action (no self-looping link)
     state.session.userId = null;
     state.session.token = null;
-    await settle();
-    expect(router.currentRoute.value.path).toBe("/unavailable");
-    expect(document.getElementById("btn-unavailable-return-tasks")).toBeNull();
-    expect(document.getElementById("btn-unavailable-signin")).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.path).toBe("/unavailable");
+      expect(
+        document.getElementById("btn-unavailable-return-tasks")
+      ).toBeNull();
+      expect(document.getElementById("btn-unavailable-signin")).not.toBeNull();
+    });
 
     // Verify LaySummariesView and WalletView contain zero dead receipt/disburse buttons or fake card digits
     await router.push("/lay-summaries");
@@ -525,8 +529,9 @@ describe("Portal Availability Guards and PIN Security", () => {
     state.pinUnlock.isOpen = true;
     await nextTick();
     document.getElementById("btn-pin-unlock-signout").click();
-    await settle();
-    expect(state.session.userId).toBeNull();
-    expect(state.pinUnlock.isOpen).toBe(false);
+    await vi.waitFor(() => {
+      expect(state.session.userId).toBeNull();
+      expect(state.pinUnlock.isOpen).toBe(false);
+    });
   });
 });
