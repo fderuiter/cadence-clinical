@@ -118,6 +118,12 @@ internal static class AuthorityClassificationSql
             WHERE vf.tenant_id = @tenant
               AND vf.id = ANY(@ids)
               AND NOT EXISTS (SELECT 1 FROM detected AS d WHERE d.finding_id = vf.id)
+        ),
+        study_blinding AS MATERIALIZED (
+            SELECT
+                ds.study_id,
+                {AuthorityScopePathSql.StudyMayHaveBlindedEvidenceSql("ds.study_id")} AS may_be_blinded
+            FROM (SELECT DISTINCT study_id FROM finding_base WHERE study_id IS NOT NULL) AS ds
         )
         SELECT
             d.finding_id AS "Id",
@@ -126,7 +132,7 @@ internal static class AuthorityClassificationSql
             ss_site.country AS "Country",
             ss.id AS "StudySiteId",
             (
-                {AuthorityScopePathSql.StudyMayHaveBlindedEvidenceSql("s.id")}
+                COALESCE(sb.may_be_blinded, FALSE)
                 OR EXISTS (
                     SELECT 1
                     FROM kernel.validation_detections AS vd_blind
@@ -142,6 +148,8 @@ internal static class AuthorityClassificationSql
         FROM finding_base AS d
         JOIN kernel.studies AS s
             ON s.tenant_id = d.tenant_id AND s.id = d.study_id
+        LEFT JOIN study_blinding AS sb
+            ON sb.study_id = s.id
         {FindingTargetSiteJoinsSql}
         LEFT JOIN kernel.study_sites AS ss
             ON ss.tenant_id = d.tenant_id
