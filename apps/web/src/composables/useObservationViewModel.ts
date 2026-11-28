@@ -167,6 +167,38 @@ export function useObservationViewModel(options: {
     }
   );
 
+  const sdvSummaryBadge = computed(() => {
+    if (activeVerification.value) {
+      return {
+        label: `Verified (rev ${currentRevisionNumber.value})`,
+        badgeClass: "clinical-badge clinical-badge--verified",
+        meta: `by ${activeVerification.value.asserted_by} at ${activeVerification.value.asserted_at}`,
+      };
+    }
+    if (supersededVerification.value) {
+      return {
+        label: "Needs re-verification",
+        badgeClass: "clinical-badge clinical-badge--warning",
+        meta: `(verified at rev ${supersededVerification.value.revision} by ${supersededVerification.value.asserted_by})`,
+      };
+    }
+    if (hasRecordedValue.value && !sdvRequired.value) {
+      return {
+        label: "SDV not required",
+        badgeClass: "clinical-badge clinical-badge--draft",
+        meta: null,
+      };
+    }
+    if (hasRecordedValue.value) {
+      return {
+        label: "Unverified",
+        badgeClass: "clinical-badge clinical-badge--draft",
+        meta: null,
+      };
+    }
+    return { label: "No value", badgeClass: undefined, meta: null };
+  });
+
   const activeReview = computed<ObservationAssertionItem | null>(() => {
     if (!observation.value || !hasRecordedValue.value) return null;
     const assertions = observationAssertions.value;
@@ -363,6 +395,7 @@ export function useObservationViewModel(options: {
     currentRevisionNumber,
     activeVerification,
     supersededVerification,
+    sdvSummaryBadge,
     activeReview,
     supersededReview,
     openQueryThreads,

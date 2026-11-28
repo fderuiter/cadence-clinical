@@ -185,6 +185,15 @@ td {
 .observation-revisions td:nth-child(6),
 .observation-audit td:nth-child(1),
 .observation-audit td:nth-child(2),
-.observation-audit td:nth-child(5) {
+.observation-audit td:nth-child(5),
+[data-testid="observation-version"],
+[data-testid="observation-unit"] {
   font-family: var(--semantic-font-mono);
+}
+
+[data-testid="observation-version"],
+.observation-timestamp,
+.observation-lock,
+.observation-outcome {
+  font-variant-numeric: tabular-nums;
 }

@@ -45,45 +45,18 @@
           </dd>
           <dt>Source verification</dt>
           <dd data-testid="observation-sdv">
-            <template v-if="activeVerification">
-              <span
-                class="clinical-badge clinical-badge--verified"
-                data-testid="observation-sdv-badge"
-              >
-                Verified (rev {{ currentRevisionNumber }})
-              </span>
-              <span class="observation-sdv-meta tabular-nums">
-                by {{ activeVerification.asserted_by }} at
-                {{ activeVerification.asserted_at }}
-              </span>
-            </template>
-            <template v-else-if="supersededVerification">
-              <span
-                class="clinical-badge clinical-badge--warning"
-                data-testid="observation-sdv-badge"
-              >
-                Needs re-verification
-              </span>
-              <span class="observation-sdv-meta tabular-nums">
-                (verified at rev {{ supersededVerification.revision }} by
-                {{ supersededVerification.asserted_by }})
-              </span>
-            </template>
             <span
-              v-else-if="hasRecordedValue && !sdvRequired"
-              class="clinical-badge clinical-badge--draft"
+              :class="sdvSummaryBadge.badgeClass"
               data-testid="observation-sdv-badge"
             >
-              SDV not required
+              {{ sdvSummaryBadge.label }}
             </span>
             <span
-              v-else-if="hasRecordedValue"
-              class="clinical-badge clinical-badge--draft"
-              data-testid="observation-sdv-badge"
+              v-if="sdvSummaryBadge.meta"
+              class="observation-sdv-meta tabular-nums"
             >
-              Unverified
+              {{ sdvSummaryBadge.meta }}
             </span>
-            <span v-else data-testid="observation-sdv-badge">No value</span>
           </dd>
           <dt>Status</dt>
           <dd data-testid="observation-status">
@@ -438,8 +411,8 @@ const {
   reasonModalDescription,
   reasonOpen,
   sdvRequired,
+  sdvSummaryBadge,
   supersededReview,
-  supersededVerification,
   unit,
 } = useObservationViewModel({
   observation,
@@ -511,19 +484,13 @@ watch(
 <style scoped>
 [data-testid="observation-concept"],
 [data-testid="observation-value"],
-[data-testid="observation-version"],
 .observation-timestamp,
-#observation-new-value,
-[data-testid="observation-unit"] {
+#observation-new-value {
   font-family: var(--semantic-font-mono);
 }
 
 [data-testid="observation-value"],
-[data-testid="observation-version"],
-.observation-timestamp,
-.observation-lock,
-#observation-new-value,
-.observation-outcome {
+#observation-new-value {
   font-variant-numeric: tabular-nums;
 }
 </style>

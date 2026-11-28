@@ -98,7 +98,10 @@ export interface KernelObservationCorrection {
 }
 
 /** Actionable user-facing explanation when a verification, review, or withdrawal call fails. */
-export function describeAssertionError(error: unknown): string {
+export function describeAssertionError(
+  error: unknown,
+  context: "verify" | "review" = "verify"
+): string {
   const code = assertionErrorCode(error);
   const status = (error as { status?: number | null } | null)?.status ?? null;
   if (code === KERNEL_SUBSCRIPTION_EXPIRED) {
@@ -111,7 +114,9 @@ export function describeAssertionError(error: unknown): string {
     return "That assertion was already withdrawn; reload the form.";
   }
   if (code === ASSERTION_QUERY_OPEN) {
-    return "This value has an open query; resolve and close the query before verifying or reviewing.";
+    return context === "review"
+      ? "This value has an open query; resolve and close the query before medical review."
+      : "This value has an open query; resolve and close the query before verifying source data.";
   }
   if (code === ASSERTION_ALREADY_VERIFIED) {
     return "This revision is already source data verified; reload to see the current verification.";

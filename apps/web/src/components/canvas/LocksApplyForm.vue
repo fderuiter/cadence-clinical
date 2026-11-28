@@ -37,6 +37,7 @@
           <NodeRefChip
             :node-ref="studyRef"
             :fallback-title="studyCode"
+            :resolve-remotely="canApply"
             include-kind
           />
         </div>

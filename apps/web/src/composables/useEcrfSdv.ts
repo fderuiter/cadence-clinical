@@ -464,7 +464,10 @@ export function useEcrfSdv(options: {
         (status === 409 && code !== ASSERTION_QUERY_OPEN);
       sdvOutcome.value = {
         kind: isStale ? "stale" : "failed",
-        message: describeAssertionError(error),
+        message: describeAssertionError(
+          error,
+          current.mode === "review" ? "review" : "verify"
+        ),
       };
     } finally {
       sdvBusy.value = false;

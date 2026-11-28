@@ -406,7 +406,10 @@ async function confirmPending() {
       (status === 409 && code !== ASSERTION_QUERY_OPEN);
     assertionOutcome.value = {
       kind: isStale ? "stale" : "failed",
-      message: describeAssertionError(error),
+      message: describeAssertionError(
+        error,
+        mode === "review" ? "review" : "verify"
+      ),
     };
   } finally {
     busy.value = false;

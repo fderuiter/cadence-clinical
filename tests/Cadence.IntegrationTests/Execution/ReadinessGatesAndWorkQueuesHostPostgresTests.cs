@@ -893,19 +893,19 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
             .Which.Target!.FindingRef.Should().StartWith("validation_finding:");
 
         var monitorVerifications = monitorQueues.Queues.Single(q => q.Code == "source_verifications");
-        monitorVerifications.Items.Should().HaveCount(5, "2 observations on FormA + 2 on FormB + 1 blinded treatment observation");
+        monitorVerifications.Items.Should().HaveCount(3, "2 unqueried observations on FormA + 1 blinded treatment observation (FormB's 2 queried observations are excluded while queries remain open)");
         var maskedBlinded = monitorVerifications.Items.Should().ContainSingle(i => i.Masked == "Blinded").Subject;
         maskedBlinded.Subject.Should().BeNull();
         maskedBlinded.Title.Should().BeNull();
         maskedBlinded.Target.Should().BeNull();
 
-        // Verify Unblinded Reviewer sees all 5 source_verifications items unmasked, including the treatment arm observation!
+        // Verify Unblinded Reviewer sees all 3 source_verifications items unmasked, including the treatment arm observation!
         var unblindedQueues = await GetJsonAsync<KernelWorkQueuesResponse>(
             unblinded,
             $"/api/v1/kernel/work-queues?within={Uri.EscapeDataString(studyRef)}&code=source_verifications",
             ct);
         var unblindedVerifications = unblindedQueues.Queues.Should().ContainSingle().Subject;
-        unblindedVerifications.Items.Should().HaveCount(5).And.OnlyContain(i => i.Masked == null && i.Subject != null);
+        unblindedVerifications.Items.Should().HaveCount(3).And.OnlyContain(i => i.Masked == null && i.Subject != null);
 
         // Seed 200 additional unverified observations (total 205 > MaxExamined = 200) and verify truncated: true at limit=200.
         var noteConcept = await _scenario.Protocol.OkAsync(
