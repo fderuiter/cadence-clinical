@@ -185,6 +185,26 @@ test.describe("Documentation Portal Accessibility, Navigation & Table Integrity 
     expect(orphanedPipeFindings).toEqual([]);
     expect(codeAnchorFindings).toEqual([]);
 
+    function countTableBodyRows(html) {
+      const blocks = Array.from(
+        html.matchAll(/<tbody(?:\s[^>]*)?>([\s\S]*?)<\/tbody>/gi),
+        (m) => m[1]
+      );
+      return blocks.reduce(
+        (sum, tbody) => sum + (tbody.match(/<tr(?:\s|>)/gi) || []).length,
+        0
+      );
+    }
+
+    function resolvePortalHrefToHtmlPath(href) {
+      const withoutAnchor = href
+        .split("#")[0]
+        .replace(/^(?:\.\/|\/cadence-clinical\/|\/)/, "");
+      return withoutAnchor.endsWith("/")
+        ? `${withoutAnchor}index.html`
+        : withoutAnchor;
+    }
+
     const docIndexHtml = fs.readFileSync(
       path.join(docsDistDir, "DOCUMENTATION_INDEX.html"),
       "utf8"
@@ -193,11 +213,46 @@ test.describe("Documentation Portal Accessibility, Navigation & Table Integrity 
       docIndexHtml.matchAll(/<tbody(?:\s[^>]*)?>([\s\S]*?)<\/tbody>/gi),
       (m) => m[1]
     );
-    const dataRowCount = tbodyBlocks.reduce(
-      (sum, tbody) => sum + (tbody.match(/<tr(?:\s|>)/gi) || []).length,
-      0
+    expect(tbodyBlocks.length).toBeGreaterThanOrEqual(2);
+    const hubRowCount = countTableBodyRows(docIndexHtml);
+    expect(hubRowCount).toBeGreaterThanOrEqual(28);
+
+    const categoryShardHrefs = Array.from(
+      tbodyBlocks[0].matchAll(/<a\b[^>]*href="([^"]+)"/gi),
+      (m) => m[1]
     );
-    expect(dataRowCount).toBeGreaterThanOrEqual(715);
+    expect(categoryShardHrefs.length).toBeGreaterThanOrEqual(17);
+
+    let shardDocumentRowCount = 0;
+    for (const href of categoryShardHrefs) {
+      const shardRelPath = resolvePortalHrefToHtmlPath(href);
+      const shardHtml = fs.readFileSync(
+        path.join(docsDistDir, shardRelPath),
+        "utf8"
+      );
+      const rows = countTableBodyRows(shardHtml);
+      expect(
+        rows,
+        `Expected category shard ${shardRelPath} to contain table rows`
+      ).toBeGreaterThan(0);
+      shardDocumentRowCount += rows;
+    }
+
+    const adrShardHrefs = Array.from(
+      tbodyBlocks[1].matchAll(/<a\b[^>]*href="([^"]+)"/gi),
+      (m) => m[1]
+    ).filter((href) => !href.endsWith("TEMPLATE.html"));
+    let adrEntryCount = 0;
+    for (const href of adrShardHrefs) {
+      const adrRelPath = resolvePortalHrefToHtmlPath(href);
+      const adrHtml = fs.readFileSync(
+        path.join(docsDistDir, adrRelPath),
+        "utf8"
+      );
+      adrEntryCount += (adrHtml.match(/<li>\s*<a\b[^>]*>ADR-/gi) || []).length;
+    }
+
+    expect(shardDocumentRowCount + adrEntryCount).toBeGreaterThanOrEqual(715);
   });
 
   test("navbar items and portal layout render without clipping, overlap, or horizontal scroll across 375px–1920px viewports", async ({

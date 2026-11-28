@@ -1256,6 +1256,7 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
         batchResp.StatusCode.Should().Be(HttpStatusCode.Created, await batchResp.Content.ReadAsStringAsync(Ct));
 
         using var batchDoc = JsonDocument.Parse(await batchResp.Content.ReadAsStringAsync(Ct));
+        string batchExecutionId = batchDoc.RootElement.GetProperty("batch_execution_id").GetString()!;
         batchDoc.RootElement.GetProperty("total_sites_processed").GetInt32().Should().Be(40);
         batchDoc.RootElement.GetProperty("successful_sites_count").GetInt32().Should().Be(40);
         batchDoc.RootElement.GetProperty("total_invoices_generated").GetInt32().Should().Be(40);
@@ -1271,12 +1272,17 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
         using (tenantScope.Bind("tenant-alpha"))
         {
             (await verifyDb.SelfBillingInvoices.AsNoTracking().CountAsync(i => i.StudyId == batchStudyId, Ct)).Should().Be(40);
-            (await verifyDb.PaymentAuditLogs.AsNoTracking().CountAsync(Ct)).Should().Be(41);
+            (await verifyDb.PaymentAuditLogs.AsNoTracking()
+                .CountAsync(l => l.UserId == "fin-batch-officer" && l.Details != null && l.Details.Contains(batchExecutionId), Ct))
+                .Should().Be(41);
         }
 
         using (tenantScope.Bind("tenant-beta"))
         {
             (await verifyDb.SelfBillingInvoices.AsNoTracking().CountAsync(i => i.StudyId == batchStudyId, Ct)).Should().Be(0);
+            (await verifyDb.PaymentAuditLogs.AsNoTracking()
+                .CountAsync(l => l.UserId == "fin-batch-officer" && l.Details != null && l.Details.Contains(batchExecutionId), Ct))
+                .Should().Be(0);
         }
     }
 
