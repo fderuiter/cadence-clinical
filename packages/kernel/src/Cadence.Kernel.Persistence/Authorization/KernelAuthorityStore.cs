@@ -141,28 +141,52 @@ internal sealed class KernelAuthorityStore(
         """;
 
     private static readonly string FormQueryPathsSql = $"""
-        SELECT DISTINCT ON (le.to_id)
-            le.to_id AS "Id",
-            study.sponsor_id AS "OrganizationId",
-            ss.study_id AS "StudyId",
-            site.country AS "Country",
-            ss.id AS "StudySiteId",
-            {StudyMayHaveBlindedEvidenceSql("ss.study_id")} AS "MayBeBlinded"
-        FROM kernel.lineage_edges AS le
-        JOIN kernel.enrollments AS e
-            ON e.tenant_id = le.tenant_id AND e.id = le.from_id
-        JOIN kernel.study_sites AS ss
-            ON ss.tenant_id = e.tenant_id AND ss.id = e.study_site_id
-        JOIN kernel.studies AS study
-            ON study.tenant_id = ss.tenant_id AND study.id = ss.study_id
-        JOIN kernel.sites AS site
-            ON site.tenant_id = ss.tenant_id AND site.id = ss.site_id
-        WHERE le.tenant_id = @tenant
-          AND le.to_kind = 'form_query'
-          AND le.to_id = ANY(@ids)
-          AND le.from_kind = 'enrollment'
-          AND le.kind = 'GovernedBy'
-        ORDER BY le.to_id, le.recorded_at DESC, le.id DESC
+        WITH latest_edges AS MATERIALIZED (
+            SELECT DISTINCT ON (le.to_id)
+                le.to_id,
+                le.tenant_id,
+                le.from_id
+            FROM kernel.lineage_edges AS le
+            WHERE le.tenant_id = @tenant
+              AND le.to_kind = 'form_query'
+              AND le.to_id = ANY(@ids)
+              AND le.from_kind = 'enrollment'
+              AND le.kind = 'GovernedBy'
+            ORDER BY le.to_id, le.recorded_at DESC, le.id DESC
+        ),
+        scoped AS MATERIALIZED (
+            SELECT
+                le.to_id,
+                study.sponsor_id,
+                ss.study_id,
+                site.country,
+                ss.id AS study_site_id
+            FROM latest_edges AS le
+            JOIN kernel.enrollments AS e
+                ON e.tenant_id = le.tenant_id AND e.id = le.from_id
+            JOIN kernel.study_sites AS ss
+                ON ss.tenant_id = e.tenant_id AND ss.id = e.study_site_id
+            JOIN kernel.studies AS study
+                ON study.tenant_id = ss.tenant_id AND study.id = ss.study_id
+            JOIN kernel.sites AS site
+                ON site.tenant_id = ss.tenant_id AND site.id = ss.site_id
+        ),
+        study_blinding AS MATERIALIZED (
+            SELECT
+                ds.study_id,
+                {StudyMayHaveBlindedEvidenceSql("ds.study_id")} AS may_be_blinded
+            FROM (SELECT DISTINCT study_id FROM scoped WHERE study_id IS NOT NULL) AS ds
+        )
+        SELECT
+            sc.to_id AS "Id",
+            sc.sponsor_id AS "OrganizationId",
+            sc.study_id AS "StudyId",
+            sc.country AS "Country",
+            sc.study_site_id AS "StudySiteId",
+            COALESCE(sb.may_be_blinded, FALSE) AS "MayBeBlinded"
+        FROM scoped AS sc
+        LEFT JOIN study_blinding AS sb
+            ON sb.study_id = sc.study_id
         """;
 
     private const string GrantPathsSql = """
@@ -171,31 +195,43 @@ internal sealed class KernelAuthorityStore(
             CASE
                 WHEN g.scope_level = 'Organization' THEN o.id
                 WHEN g.scope_level IN ('Study', 'StudyCountry') THEN s.sponsor_id
-                WHEN g.scope_level = 'StudySite' AND ss_site.id IS NOT NULL THEN ss_study.sponsor_id
+                WHEN g.scope_level = 'StudySite' AND ss_scope.site_id IS NOT NULL THEN ss_scope.sponsor_id
             END AS "OrganizationId",
             CASE
                 WHEN g.scope_level IN ('Study', 'StudyCountry') AND s.id IS NOT NULL THEN s.id
-                WHEN g.scope_level = 'StudySite' AND ss_study.id IS NOT NULL AND ss_site.id IS NOT NULL THEN ss.study_id
+                WHEN g.scope_level = 'StudySite' AND ss_scope.study_row_id IS NOT NULL AND ss_scope.site_id IS NOT NULL THEN ss_scope.study_id
             END AS "StudyId",
             CASE
                 WHEN g.scope_level = 'StudyCountry' AND s.id IS NOT NULL THEN g.scope_country
-                WHEN g.scope_level = 'StudySite' AND ss_study.id IS NOT NULL THEN ss_site.country
+                WHEN g.scope_level = 'StudySite' AND ss_scope.study_row_id IS NOT NULL THEN ss_scope.country
             END AS "Country",
             CASE
-                WHEN g.scope_level = 'StudySite' AND ss_study.id IS NOT NULL AND ss_site.id IS NOT NULL THEN ss.id
+                WHEN g.scope_level = 'StudySite' AND ss_scope.study_row_id IS NOT NULL AND ss_scope.site_id IS NOT NULL THEN ss_scope.id
             END AS "StudySiteId",
             FALSE AS "MayBeBlinded"
         FROM kernel.grants AS g
-        LEFT JOIN kernel.organizations AS o
-            ON g.scope_level = 'Organization' AND o.tenant_id = g.tenant_id AND o.id = g.scope_target_id
-        LEFT JOIN kernel.studies AS s
-            ON g.scope_level IN ('Study', 'StudyCountry') AND s.tenant_id = g.tenant_id AND s.id = g.scope_target_id
-        LEFT JOIN kernel.study_sites AS ss
-            ON g.scope_level = 'StudySite' AND ss.tenant_id = g.tenant_id AND ss.id = g.scope_target_id
-        LEFT JOIN kernel.studies AS ss_study
-            ON ss_study.tenant_id = ss.tenant_id AND ss_study.id = ss.study_id
-        LEFT JOIN kernel.sites AS ss_site
-            ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+        LEFT JOIN LATERAL (
+            SELECT o.id
+            FROM kernel.organizations AS o
+            WHERE g.scope_level = 'Organization' AND o.tenant_id = g.tenant_id AND o.id = g.scope_target_id
+            LIMIT 1
+        ) AS o ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT s.id, s.sponsor_id
+            FROM kernel.studies AS s
+            WHERE g.scope_level IN ('Study', 'StudyCountry') AND s.tenant_id = g.tenant_id AND s.id = g.scope_target_id
+            LIMIT 1
+        ) AS s ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT ss.id, ss.study_id, ss_study.id AS study_row_id, ss_study.sponsor_id, ss_site.id AS site_id, ss_site.country
+            FROM kernel.study_sites AS ss
+            LEFT JOIN kernel.studies AS ss_study
+                ON ss_study.tenant_id = ss.tenant_id AND ss_study.id = ss.study_id
+            LEFT JOIN kernel.sites AS ss_site
+                ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+            WHERE g.scope_level = 'StudySite' AND ss.tenant_id = g.tenant_id AND ss.id = g.scope_target_id
+            LIMIT 1
+        ) AS ss_scope ON TRUE
         WHERE g.tenant_id = @tenant AND g.id = ANY(@ids)
         """;
 
@@ -205,31 +241,43 @@ internal sealed class KernelAuthorityStore(
             CASE
                 WHEN r.scope_level = 'Organization' THEN o.id
                 WHEN r.scope_level IN ('Study', 'StudyCountry') THEN s.sponsor_id
-                WHEN r.scope_level = 'StudySite' AND ss_site.id IS NOT NULL THEN ss_study.sponsor_id
+                WHEN r.scope_level = 'StudySite' AND ss_scope.site_id IS NOT NULL THEN ss_scope.sponsor_id
             END AS "OrganizationId",
             CASE
                 WHEN r.scope_level IN ('Study', 'StudyCountry') AND s.id IS NOT NULL THEN s.id
-                WHEN r.scope_level = 'StudySite' AND ss_study.id IS NOT NULL AND ss_site.id IS NOT NULL THEN ss.study_id
+                WHEN r.scope_level = 'StudySite' AND ss_scope.study_row_id IS NOT NULL AND ss_scope.site_id IS NOT NULL THEN ss_scope.study_id
             END AS "StudyId",
             CASE
                 WHEN r.scope_level = 'StudyCountry' AND s.id IS NOT NULL THEN r.scope_country
-                WHEN r.scope_level = 'StudySite' AND ss_study.id IS NOT NULL THEN ss_site.country
+                WHEN r.scope_level = 'StudySite' AND ss_scope.study_row_id IS NOT NULL THEN ss_scope.country
             END AS "Country",
             CASE
-                WHEN r.scope_level = 'StudySite' AND ss_study.id IS NOT NULL AND ss_site.id IS NOT NULL THEN ss.id
+                WHEN r.scope_level = 'StudySite' AND ss_scope.study_row_id IS NOT NULL AND ss_scope.site_id IS NOT NULL THEN ss_scope.id
             END AS "StudySiteId",
             FALSE AS "MayBeBlinded"
         FROM kernel.qualification_requirements AS r
-        LEFT JOIN kernel.organizations AS o
-            ON r.scope_level = 'Organization' AND o.tenant_id = r.tenant_id AND o.id = r.scope_target_id
-        LEFT JOIN kernel.studies AS s
-            ON r.scope_level IN ('Study', 'StudyCountry') AND s.tenant_id = r.tenant_id AND s.id = r.scope_target_id
-        LEFT JOIN kernel.study_sites AS ss
-            ON r.scope_level = 'StudySite' AND ss.tenant_id = r.tenant_id AND ss.id = r.scope_target_id
-        LEFT JOIN kernel.studies AS ss_study
-            ON ss_study.tenant_id = ss.tenant_id AND ss_study.id = ss.study_id
-        LEFT JOIN kernel.sites AS ss_site
-            ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+        LEFT JOIN LATERAL (
+            SELECT o.id
+            FROM kernel.organizations AS o
+            WHERE r.scope_level = 'Organization' AND o.tenant_id = r.tenant_id AND o.id = r.scope_target_id
+            LIMIT 1
+        ) AS o ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT s.id, s.sponsor_id
+            FROM kernel.studies AS s
+            WHERE r.scope_level IN ('Study', 'StudyCountry') AND s.tenant_id = r.tenant_id AND s.id = r.scope_target_id
+            LIMIT 1
+        ) AS s ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT ss.id, ss.study_id, ss_study.id AS study_row_id, ss_study.sponsor_id, ss_site.id AS site_id, ss_site.country
+            FROM kernel.study_sites AS ss
+            LEFT JOIN kernel.studies AS ss_study
+                ON ss_study.tenant_id = ss.tenant_id AND ss_study.id = ss.study_id
+            LEFT JOIN kernel.sites AS ss_site
+                ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+            WHERE r.scope_level = 'StudySite' AND ss.tenant_id = r.tenant_id AND ss.id = r.scope_target_id
+            LIMIT 1
+        ) AS ss_scope ON TRUE
         WHERE r.tenant_id = @tenant AND r.id = ANY(@ids)
         """;
 
@@ -238,32 +286,40 @@ internal sealed class KernelAuthorityStore(
             e.id AS "Id",
             CASE
                 WHEN e.scope_study_site_id IS NOT NULL THEN
-                    CASE WHEN ss_site.id IS NOT NULL THEN ss_study.sponsor_id END
+                    CASE WHEN ss_scope.site_id IS NOT NULL THEN ss_scope.sponsor_id END
                 ELSE s.sponsor_id
             END AS "OrganizationId",
             CASE
                 WHEN e.scope_study_site_id IS NOT NULL THEN
-                    CASE WHEN ss_study.id IS NOT NULL AND ss_site.id IS NOT NULL THEN ss.study_id END
+                    CASE WHEN ss_scope.study_row_id IS NOT NULL AND ss_scope.site_id IS NOT NULL THEN ss_scope.study_id END
                 WHEN s.id IS NOT NULL THEN e.study_id
             END AS "StudyId",
             CASE
                 WHEN e.scope_study_site_id IS NOT NULL THEN
-                    CASE WHEN ss_study.id IS NOT NULL THEN ss_site.country END
+                    CASE WHEN ss_scope.study_row_id IS NOT NULL THEN ss_scope.country END
                 WHEN s.id IS NOT NULL THEN e.scope_country
             END AS "Country",
             CASE
-                WHEN e.scope_study_site_id IS NOT NULL AND ss_study.id IS NOT NULL AND ss_site.id IS NOT NULL THEN ss.id
+                WHEN e.scope_study_site_id IS NOT NULL AND ss_scope.study_row_id IS NOT NULL AND ss_scope.site_id IS NOT NULL THEN ss_scope.id
             END AS "StudySiteId",
             FALSE AS "MayBeBlinded"
         FROM kernel.effectivities AS e
-        LEFT JOIN kernel.studies AS s
-            ON e.scope_study_site_id IS NULL AND s.tenant_id = e.tenant_id AND s.id = e.study_id
-        LEFT JOIN kernel.study_sites AS ss
-            ON e.scope_study_site_id IS NOT NULL AND ss.tenant_id = e.tenant_id AND ss.id = e.scope_study_site_id
-        LEFT JOIN kernel.studies AS ss_study
-            ON ss_study.tenant_id = ss.tenant_id AND ss_study.id = ss.study_id
-        LEFT JOIN kernel.sites AS ss_site
-            ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+        LEFT JOIN LATERAL (
+            SELECT s.id, s.sponsor_id
+            FROM kernel.studies AS s
+            WHERE e.scope_study_site_id IS NULL AND s.tenant_id = e.tenant_id AND s.id = e.study_id
+            LIMIT 1
+        ) AS s ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT ss.id, ss.study_id, ss_study.id AS study_row_id, ss_study.sponsor_id, ss_site.id AS site_id, ss_site.country
+            FROM kernel.study_sites AS ss
+            LEFT JOIN kernel.studies AS ss_study
+                ON ss_study.tenant_id = ss.tenant_id AND ss_study.id = ss.study_id
+            LEFT JOIN kernel.sites AS ss_site
+                ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+            WHERE e.scope_study_site_id IS NOT NULL AND ss.tenant_id = e.tenant_id AND ss.id = e.scope_study_site_id
+            LIMIT 1
+        ) AS ss_scope ON TRUE
         WHERE e.tenant_id = @tenant AND e.id = ANY(@ids)
         """;
 
@@ -286,14 +342,25 @@ internal sealed class KernelAuthorityStore(
         """;
 
     private static readonly string ObservationPathsSql = $"""
+        WITH obs AS MATERIALIZED (
+            SELECT o.id, o.tenant_id, o.study_id, o.enrollment_id
+            FROM kernel.observations AS o
+            WHERE o.tenant_id = @tenant AND o.id = ANY(@ids)
+        ),
+        study_blinding AS MATERIALIZED (
+            SELECT
+                ds.study_id,
+                {StudyMayHaveBlindedEvidenceSql("ds.study_id")} AS may_be_blinded
+            FROM (SELECT DISTINCT study_id FROM obs) AS ds
+        )
         SELECT
             o.id AS "Id",
             s.sponsor_id AS "OrganizationId",
             o.study_id AS "StudyId",
             ss_site.country AS "Country",
             ss.id AS "StudySiteId",
-            {StudyMayHaveBlindedEvidenceSql("o.study_id")} AS "MayBeBlinded"
-        FROM kernel.observations AS o
+            COALESCE(sb.may_be_blinded, FALSE) AS "MayBeBlinded"
+        FROM obs AS o
         JOIN kernel.enrollments AS e
             ON e.tenant_id = o.tenant_id AND e.id = o.enrollment_id
         JOIN kernel.studies AS s
@@ -302,39 +369,71 @@ internal sealed class KernelAuthorityStore(
             ON ss.tenant_id = e.tenant_id AND ss.id = e.study_site_id
         JOIN kernel.sites AS ss_site
             ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
-        WHERE o.tenant_id = @tenant AND o.id = ANY(@ids)
+        LEFT JOIN study_blinding AS sb
+            ON sb.study_id = o.study_id
         """;
 
     private static readonly string AssertionPathsSql = $"""
+        WITH req AS MATERIALIZED (
+            SELECT
+                a.id,
+                a.tenant_id,
+                a.study_id,
+                a.enrollment_id,
+                a.target_kind,
+                a.target_id,
+                a.retracts_id
+            FROM kernel.assertions AS a
+            WHERE a.tenant_id = @tenant AND a.id = ANY(@ids)
+        ),
+        study_blinding AS MATERIALIZED (
+            SELECT
+                ds.study_id,
+                {StudyMayHaveBlindedEvidenceSql("ds.study_id")} AS may_be_blinded
+            FROM (SELECT DISTINCT study_id FROM req) AS ds
+        )
         SELECT
             a.id AS "Id",
             s.sponsor_id AS "OrganizationId",
             s.id AS "StudyId",
-            ss_site.country AS "Country",
-            ss.id AS "StudySiteId",
-            {StudyMayHaveBlindedEvidenceSql("s.id")} AS "MayBeBlinded"
-        FROM kernel.assertions AS a
+            ss_scope.country AS "Country",
+            ss_scope.id AS "StudySiteId",
+            COALESCE(sb.may_be_blinded, FALSE) AS "MayBeBlinded"
+        FROM req AS a
         JOIN kernel.studies AS s
             ON s.tenant_id = a.tenant_id AND s.id = a.study_id
-        LEFT JOIN kernel.assertions AS pa
-            ON a.enrollment_id IS NULL
-           AND (a.target_kind = 'assertion' OR a.retracts_id IS NOT NULL)
-           AND pa.tenant_id = a.tenant_id
-           AND pa.id = COALESCE(a.retracts_id, CASE WHEN a.target_kind = 'assertion' THEN a.target_id END)
-        LEFT JOIN kernel.enrollments AS e
-            ON COALESCE(a.enrollment_id, pa.enrollment_id) IS NOT NULL
-           AND e.tenant_id = a.tenant_id
-           AND e.id = COALESCE(a.enrollment_id, pa.enrollment_id)
-        LEFT JOIN kernel.study_sites AS ss
-            ON ss.tenant_id = a.tenant_id
-           AND ss.study_id = a.study_id
-           AND ss.id = COALESCE(
-               e.study_site_id,
-               CASE WHEN a.target_kind = 'study_site' THEN a.target_id END,
-               CASE WHEN pa.target_kind = 'study_site' THEN pa.target_id END)
-        LEFT JOIN kernel.sites AS ss_site
-            ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
-        WHERE a.tenant_id = @tenant AND a.id = ANY(@ids)
+        LEFT JOIN LATERAL (
+            SELECT pa.enrollment_id, pa.target_kind, pa.target_id
+            FROM kernel.assertions AS pa
+            WHERE a.enrollment_id IS NULL
+              AND (a.target_kind = 'assertion' OR a.retracts_id IS NOT NULL)
+              AND pa.tenant_id = a.tenant_id
+              AND pa.id = COALESCE(a.retracts_id, CASE WHEN a.target_kind = 'assertion' THEN a.target_id END)
+            LIMIT 1
+        ) AS pa ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT e.study_site_id
+            FROM kernel.enrollments AS e
+            WHERE COALESCE(a.enrollment_id, pa.enrollment_id) IS NOT NULL
+              AND e.tenant_id = a.tenant_id
+              AND e.id = COALESCE(a.enrollment_id, pa.enrollment_id)
+            LIMIT 1
+        ) AS e ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT ss.id, ss_site.country
+            FROM kernel.study_sites AS ss
+            JOIN kernel.sites AS ss_site
+                ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+            WHERE ss.tenant_id = a.tenant_id
+              AND ss.study_id = a.study_id
+              AND ss.id = COALESCE(
+                  e.study_site_id,
+                  CASE WHEN a.target_kind = 'study_site' THEN a.target_id END,
+                  CASE WHEN pa.target_kind = 'study_site' THEN pa.target_id END)
+            LIMIT 1
+        ) AS ss_scope ON TRUE
+        LEFT JOIN study_blinding AS sb
+            ON sb.study_id = s.id
         """;
 
     // SqlQueryRaw passes SQL through string.Format, so regex quantifiers double their braces ({{n}} -> {n} in SQL).
@@ -377,51 +476,83 @@ internal sealed class KernelAuthorityStore(
             o.id AS "Id",
             s.sponsor_id AS "OrganizationId",
             o.study_id AS "StudyId",
-            ss_site.country AS "Country",
-            ss.id AS "StudySiteId",
+            es.country AS "Country",
+            es.study_site_id AS "StudySiteId",
             o.concept_id AS "ConceptId",
             CASE WHEN @includeAllValues OR o.value ->> 'type' = 'missing' THEN o.value::text END AS "ValueJson",
             c.external_code AS "ConceptExternalCode",
             c.preferred_label AS "ConceptPreferredLabel",
             c.definition AS "ConceptDefinition",
-            ci.collection_spec_id AS "CollectionSpecId",
-            cim.item_id AS "ItemId"
+            ms.collection_spec_id AS "CollectionSpecId",
+            ms.item_id AS "ItemId"
         FROM kernel.observations AS o
         JOIN kernel.studies AS s
             ON s.tenant_id = o.tenant_id AND s.id = o.study_id
-        LEFT JOIN kernel.enrollments AS e
-            ON e.tenant_id = o.tenant_id AND e.id = o.enrollment_id
-        LEFT JOIN kernel.study_sites AS ss
-            ON ss.tenant_id = e.tenant_id AND ss.id = e.study_site_id
-        LEFT JOIN kernel.sites AS ss_site
-            ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
-        LEFT JOIN kernel.concepts AS c
-            ON c.tenant_id = o.tenant_id AND c.id = o.concept_id
-        LEFT JOIN kernel.collection_instance_members AS cim
-            ON cim.tenant_id = o.tenant_id AND cim.observation_id = o.id
-        LEFT JOIN kernel.collection_instances AS ci
-            ON ci.tenant_id = cim.tenant_id AND ci.id = cim.collection_instance_id
+        LEFT JOIN LATERAL (
+            SELECT ss.id AS study_site_id, ss_site.country
+            FROM kernel.enrollments AS e
+            JOIN kernel.study_sites AS ss
+                ON ss.tenant_id = e.tenant_id AND ss.id = e.study_site_id
+            JOIN kernel.sites AS ss_site
+                ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+            WHERE e.tenant_id = o.tenant_id AND e.id = o.enrollment_id
+            LIMIT 1
+        ) AS es ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT c.external_code, c.preferred_label, c.definition
+            FROM kernel.concepts AS c
+            WHERE c.tenant_id = o.tenant_id AND c.id = o.concept_id
+            LIMIT 1
+        ) AS c ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT ci.collection_spec_id, cim.item_id
+            FROM kernel.collection_instance_members AS cim
+            JOIN kernel.collection_instances AS ci
+                ON ci.tenant_id = cim.tenant_id AND ci.id = cim.collection_instance_id
+            WHERE cim.tenant_id = o.tenant_id AND cim.observation_id = o.id
+            LIMIT 1
+        ) AS ms ON TRUE
         WHERE o.tenant_id = @tenant AND o.id = ANY(@ids)
         """;
 
     private const string FindingTargetSiteJoinsSql = """
-        LEFT JOIN kernel.collection_instances AS vf_ci
-            ON d.collection_instance_id IS NOT NULL
-           AND vf_ci.tenant_id = d.tenant_id AND vf_ci.id = d.collection_instance_id AND vf_ci.study_id = d.study_id
-        LEFT JOIN kernel.observations AS vf_obs
-            ON d.observation_id IS NOT NULL
-           AND vf_obs.tenant_id = d.tenant_id AND vf_obs.id = d.observation_id AND vf_obs.study_id = d.study_id
-        LEFT JOIN kernel.enrollments AS vf_enr
-            ON vf_ci.id IS NULL
-           AND COALESCE(vf_obs.enrollment_id, d.enrollment_id) IS NOT NULL
-           AND vf_enr.tenant_id = d.tenant_id AND vf_enr.id = COALESCE(vf_obs.enrollment_id, d.enrollment_id) AND vf_enr.study_id = d.study_id
-        LEFT JOIN kernel.enrollments AS vf_subj_enr
-            ON vf_ci.id IS NULL AND vf_enr.id IS NULL AND d.subject_code_candidate IS NOT NULL
-           AND vf_subj_enr.tenant_id = d.tenant_id AND vf_subj_enr.study_id = d.study_id AND vf_subj_enr.subject_code = d.subject_code_candidate
+        LEFT JOIN LATERAL (
+            SELECT vf_ci.id, vf_ci.collection_spec_id, vf_ci.enrollment_id, vf_ci.study_site_id
+            FROM kernel.collection_instances AS vf_ci
+            WHERE d.collection_instance_id IS NOT NULL
+              AND vf_ci.tenant_id = d.tenant_id AND vf_ci.id = d.collection_instance_id AND vf_ci.study_id = d.study_id
+            LIMIT 1
+        ) AS vf_ci ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT vf_obs.id, vf_obs.tenant_id, vf_obs.enrollment_id, vf_obs.concept_id, vf_obs.value
+            FROM kernel.observations AS vf_obs
+            WHERE d.observation_id IS NOT NULL
+              AND vf_obs.tenant_id = d.tenant_id AND vf_obs.id = d.observation_id AND vf_obs.study_id = d.study_id
+            LIMIT 1
+        ) AS vf_obs ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT vf_enr.id, vf_enr.study_site_id
+            FROM kernel.enrollments AS vf_enr
+            WHERE vf_ci.id IS NULL
+              AND COALESCE(vf_obs.enrollment_id, d.enrollment_id) IS NOT NULL
+              AND vf_enr.tenant_id = d.tenant_id
+              AND vf_enr.id = COALESCE(vf_obs.enrollment_id, d.enrollment_id)
+              AND vf_enr.study_id = d.study_id
+            LIMIT 1
+        ) AS vf_enr ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT vf_subj_enr.study_site_id
+            FROM kernel.enrollments AS vf_subj_enr
+            WHERE vf_ci.id IS NULL AND vf_enr.id IS NULL AND d.subject_code_candidate IS NOT NULL
+              AND vf_subj_enr.tenant_id = d.tenant_id
+              AND vf_subj_enr.study_id = d.study_id
+              AND vf_subj_enr.subject_code = d.subject_code_candidate
+            LIMIT 1
+        ) AS vf_subj_enr ON TRUE
         """;
 
     private static readonly string ValidationFindingPathsSql = $"""
-        WITH detected AS (
+        WITH detected AS MATERIALIZED (
             SELECT DISTINCT ON (d.finding_id)
                 d.tenant_id,
                 d.finding_id,
@@ -431,7 +562,7 @@ internal sealed class KernelAuthorityStore(
             WHERE d.tenant_id = @tenant AND d.finding_id = ANY(@ids)
             ORDER BY d.finding_id, d.run_id DESC
         ),
-        finding_base AS (
+        finding_base AS MATERIALIZED (
             SELECT * FROM detected
             UNION ALL
             SELECT
@@ -447,15 +578,21 @@ internal sealed class KernelAuthorityStore(
             WHERE vf.tenant_id = @tenant
               AND vf.id = ANY(@ids)
               AND NOT EXISTS (SELECT 1 FROM detected AS d WHERE d.finding_id = vf.id)
+        ),
+        study_blinding AS MATERIALIZED (
+            SELECT
+                ds.study_id,
+                {StudyMayHaveBlindedEvidenceSql("ds.study_id")} AS may_be_blinded
+            FROM (SELECT DISTINCT study_id FROM finding_base) AS ds
         )
         SELECT
             d.finding_id AS "Id",
             s.sponsor_id AS "OrganizationId",
             s.id AS "StudyId",
-            ss_site.country AS "Country",
-            ss.id AS "StudySiteId",
+            ss_scope.country AS "Country",
+            ss_scope.id AS "StudySiteId",
             (
-                {StudyMayHaveBlindedEvidenceSql("s.id")}
+                COALESCE(sb.may_be_blinded, FALSE)
                 OR EXISTS (
                     SELECT 1
                     FROM kernel.validation_detections AS vd_blind
@@ -472,16 +609,22 @@ internal sealed class KernelAuthorityStore(
         JOIN kernel.studies AS s
             ON s.tenant_id = d.tenant_id AND s.id = d.study_id
         {FindingTargetSiteJoinsSql}
-        LEFT JOIN kernel.study_sites AS ss
-            ON ss.tenant_id = d.tenant_id
-           AND ss.study_id = d.study_id
-           AND ss.id = COALESCE(vf_ci.study_site_id, vf_enr.study_site_id, vf_subj_enr.study_site_id, d.direct_study_site_id)
-        LEFT JOIN kernel.sites AS ss_site
-            ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+        LEFT JOIN LATERAL (
+            SELECT ss.id, ss_site.country
+            FROM kernel.study_sites AS ss
+            JOIN kernel.sites AS ss_site
+                ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+            WHERE ss.tenant_id = d.tenant_id
+              AND ss.study_id = d.study_id
+              AND ss.id = COALESCE(vf_ci.study_site_id, vf_enr.study_site_id, vf_subj_enr.study_site_id, d.direct_study_site_id)
+            LIMIT 1
+        ) AS ss_scope ON TRUE
+        LEFT JOIN study_blinding AS sb
+            ON sb.study_id = s.id
         """;
 
     private const string ValidationFindingClassificationSql = $"""
-        WITH detected AS (
+        WITH detected AS MATERIALIZED (
             SELECT DISTINCT ON (d.finding_id)
                 d.tenant_id,
                 d.finding_id,
@@ -502,8 +645,8 @@ internal sealed class KernelAuthorityStore(
             d.finding_id AS "Id",
             s.sponsor_id AS "OrganizationId",
             s.id AS "StudyId",
-            ss_site.country AS "Country",
-            ss.id AS "StudySiteId",
+            ss_scope.country AS "Country",
+            ss_scope.id AS "StudySiteId",
             d.target_kind AS "TargetKind",
             d.dataset AS "Dataset",
             d.target_key AS "TargetKey",
@@ -518,24 +661,36 @@ internal sealed class KernelAuthorityStore(
             vf_obs_c.external_code AS "TargetObsConceptExternalCode",
             vf_obs_c.preferred_label AS "TargetObsConceptPreferredLabel",
             vf_obs_c.definition AS "TargetObsConceptDefinition",
-            vf_obs_ci.collection_spec_id AS "TargetObsSpecId",
-            vf_obs_cim.item_id AS "TargetObsItemId"
+            vf_obs_ms.collection_spec_id AS "TargetObsSpecId",
+            vf_obs_ms.item_id AS "TargetObsItemId"
         FROM detected AS d
         JOIN kernel.studies AS s
             ON s.tenant_id = d.tenant_id AND s.id = d.study_id
         {FindingTargetSiteJoinsSql}
-        LEFT JOIN kernel.study_sites AS ss
-            ON ss.tenant_id = d.tenant_id
-           AND ss.study_id = d.study_id
-           AND ss.id = COALESCE(vf_ci.study_site_id, vf_enr.study_site_id, vf_subj_enr.study_site_id, d.direct_study_site_id)
-        LEFT JOIN kernel.sites AS ss_site
-            ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
-        LEFT JOIN kernel.concepts AS vf_obs_c
-            ON vf_obs.id IS NOT NULL AND vf_obs_c.tenant_id = vf_obs.tenant_id AND vf_obs_c.id = vf_obs.concept_id
-        LEFT JOIN kernel.collection_instance_members AS vf_obs_cim
-            ON vf_obs.id IS NOT NULL AND vf_obs_cim.tenant_id = vf_obs.tenant_id AND vf_obs_cim.observation_id = vf_obs.id
-        LEFT JOIN kernel.collection_instances AS vf_obs_ci
-            ON vf_obs_cim.id IS NOT NULL AND vf_obs_ci.tenant_id = vf_obs_cim.tenant_id AND vf_obs_ci.id = vf_obs_cim.collection_instance_id
+        LEFT JOIN LATERAL (
+            SELECT ss.id, ss_site.country
+            FROM kernel.study_sites AS ss
+            JOIN kernel.sites AS ss_site
+                ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+            WHERE ss.tenant_id = d.tenant_id
+              AND ss.study_id = d.study_id
+              AND ss.id = COALESCE(vf_ci.study_site_id, vf_enr.study_site_id, vf_subj_enr.study_site_id, d.direct_study_site_id)
+            LIMIT 1
+        ) AS ss_scope ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT c.external_code, c.preferred_label, c.definition
+            FROM kernel.concepts AS c
+            WHERE vf_obs.id IS NOT NULL AND c.tenant_id = vf_obs.tenant_id AND c.id = vf_obs.concept_id
+            LIMIT 1
+        ) AS vf_obs_c ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT ci.collection_spec_id, cim.item_id
+            FROM kernel.collection_instance_members AS cim
+            JOIN kernel.collection_instances AS ci
+                ON ci.tenant_id = cim.tenant_id AND ci.id = cim.collection_instance_id
+            WHERE vf_obs.id IS NOT NULL AND cim.tenant_id = vf_obs.tenant_id AND cim.observation_id = vf_obs.id
+            LIMIT 1
+        ) AS vf_obs_ms ON TRUE
         """;
 
     private const string EnrollmentSiblingMembersSql = """
@@ -556,8 +711,12 @@ internal sealed class KernelAuthorityStore(
             ON cim.tenant_id = sib.tenant_id AND cim.collection_instance_id = sib.id
         JOIN kernel.observations AS obs
             ON obs.tenant_id = cim.tenant_id AND obs.id = cim.observation_id
-        LEFT JOIN kernel.concepts AS c
-            ON c.tenant_id = obs.tenant_id AND c.id = obs.concept_id
+        LEFT JOIN LATERAL (
+            SELECT c.external_code, c.preferred_label, c.definition
+            FROM kernel.concepts AS c
+            WHERE c.tenant_id = obs.tenant_id AND c.id = obs.concept_id
+            LIMIT 1
+        ) AS c ON TRUE
         WHERE sib.tenant_id = @tenant AND sib.enrollment_id = ANY(@enrollmentIds)
         """;
 

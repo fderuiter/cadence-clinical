@@ -325,6 +325,7 @@ internal sealed class KernelValidationStore(KernelTenantDbContextFactory context
         var targetForms = formTargetList.Count == 0
             ? []
             : await db.CollectionInstances.AsNoTracking()
+                .IgnoreAutoIncludes()
                 .Where(c => formTargetList.Contains(c.Id))
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
@@ -333,6 +334,7 @@ internal sealed class KernelValidationStore(KernelTenantDbContextFactory context
         var targetObservations = obsTargetList.Count == 0
             ? new Dictionary<ObservationId, Observation>()
             : await db.Observations.AsNoTracking()
+                .IgnoreAutoIncludes()
                 .Where(o => obsTargetList.Contains(o.Id))
                 .ToDictionaryAsync(o => o.Id, cancellationToken)
                 .ConfigureAwait(false);
@@ -348,7 +350,7 @@ internal sealed class KernelValidationStore(KernelTenantDbContextFactory context
 
         var enrollmentForms = await db.CollectionInstances.AsNoTracking()
             .Where(c => enrollmentIds.Contains(c.EnrollmentId))
-            .ToListAsync(cancellationToken)
+            .ToListWithMembersAsync(db, cancellationToken)
             .ConfigureAwait(false);
         var formsById = enrollmentForms.ToDictionary(c => c.Id);
 
@@ -374,6 +376,7 @@ internal sealed class KernelValidationStore(KernelTenantDbContextFactory context
         var allObservations = allObsIds.Count == 0
             ? new Dictionary<ObservationId, Observation>()
             : await db.Observations.AsNoTracking()
+                .IgnoreAutoIncludes()
                 .Where(o => allObsIds.Contains(o.Id))
                 .ToDictionaryAsync(o => o.Id, cancellationToken)
                 .ConfigureAwait(false);
