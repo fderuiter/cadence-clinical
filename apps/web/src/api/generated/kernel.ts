@@ -979,6 +979,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/observations/{observationRef}/reviews": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Records source data review completion for the current revision of an observation with the signed reason for change (observation.review). */
+    post: operations["KernelReviewObservation"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/assertions/{assertionRef}/retraction": {
     parameters: {
       query?: never;
@@ -1645,6 +1662,9 @@ export interface components {
        */
       reconsent_participant_count: number | string;
       hidden?: null | components["schemas"]["Kernel_HiddenObjects"];
+      protocol_elements?: null | {
+        [key: string]: string;
+      };
     };
     Kernel_KernelApplyLockRequest: {
       study_ref: string;
@@ -1655,6 +1675,7 @@ export interface components {
       lock_id?: null | string;
       /** Format: uuid */
       attestation_id?: null | string;
+      milestone?: null | string;
     };
     Kernel_KernelApproveLibraryItemRequest: {
       meaning?: null | string;
@@ -1793,6 +1814,28 @@ export interface components {
       initial_site_ref?: null | string;
       initial_site_code?: null | string;
     };
+    Kernel_KernelDatabaseLockCertificateResponse: {
+      certificate_id: string;
+      study_ref: string;
+      study_code: string;
+      lock_ref: string;
+      milestone: string;
+      attestation_ref: string;
+      signed_by: string;
+      /** Format: date-time */
+      issued_at: string;
+      key_id: string;
+      algorithm: string;
+      payload_sha256: string;
+      fingerprint_sha256: string;
+      signature_base64: string;
+      revoked: boolean;
+      /** Format: date-time */
+      revoked_at: null | string;
+      revoked_by: null | string;
+      /** @default  */
+      tenant_code: string;
+    };
     Kernel_KernelDecisionResponse: {
       capability: string;
       verb_class: string;
@@ -1914,6 +1957,7 @@ export interface components {
       instance_type: null | string;
       change: string;
       properties: string[];
+      protocol_element?: null | string;
     };
     Kernel_KernelEngineVersionResponse: {
       name: string;
@@ -2016,6 +2060,8 @@ export interface components {
       /** Format: date */
       window_end: string;
       window_status: string;
+      protocol_element?: null | string;
+      epoch_protocol_element?: null | string;
     };
     Kernel_KernelExplainFindingRequest: {
       explanation: string;
@@ -2247,6 +2293,23 @@ export interface components {
        * @default 0
        */
       unopened_visit_count: number | string;
+      /** @default InterimCut */
+      milestone: string;
+      /**
+       * Format: int32
+       * @default 0
+       */
+      screening_enrollment_count: number | string;
+      /**
+       * Format: int32
+       * @default 0
+       */
+      pending_scheduled_visit_count: number | string;
+      /**
+       * Format: int32
+       * @default 0
+       */
+      unreviewed_value_count: number | string;
     };
     Kernel_KernelLockResponse: {
       ref: null | string;
@@ -2271,6 +2334,10 @@ export interface components {
       release_reason: null | string;
       masked: boolean;
       mask: null | string;
+      milestone?: null | string;
+      certificate?:
+        | null
+        | components["schemas"]["Kernel_KernelDatabaseLockCertificateResponse"];
     };
     Kernel_KernelMaskedPartResponse: {
       part: string;
@@ -2283,6 +2350,7 @@ export interface components {
       json_pointer_path: string;
       description: string;
       recommendation: null | string;
+      protocol_element?: null | string;
     };
     Kernel_KernelNextActionResponse: {
       description: string;
@@ -2357,6 +2425,7 @@ export interface components {
       window_start: string;
       /** Format: date */
       window_end: string;
+      protocol_element?: null | string;
     };
     Kernel_KernelParticipantScheduleShiftResponse: {
       activity_id: string;
@@ -2367,6 +2436,7 @@ export interface components {
       after:
         | null
         | components["schemas"]["Kernel_KernelParticipantPlannedVisitResponse"];
+      protocol_element?: null | string;
     };
     Kernel_KernelParticipantSimulationImpactResponse: {
       enrollment: string;
@@ -2388,6 +2458,8 @@ export interface components {
       window_before: number | string;
       /** Format: int32 */
       window_after: number | string;
+      protocol_element?: null | string;
+      epoch_protocol_element?: null | string;
     };
     Kernel_KernelPostureScopingResponse: {
       study_phase: string;
@@ -2480,6 +2552,9 @@ export interface components {
       summary_of_changes: string;
       impacted_elements: string[];
       transition_policy: string;
+      protocol_elements?: null | {
+        [key: string]: string;
+      };
     };
     Kernel_KernelProtocolApprovalReadinessResponse: {
       protocol_version_ref: string;
@@ -2518,6 +2593,8 @@ export interface components {
       required: boolean;
       value_kind: null | string;
       unit: null | string;
+      protocol_element?: null | string;
+      concept_ref?: null | string;
     };
     Kernel_KernelProtocolFormSummaryResponse: {
       id: string;
@@ -2531,6 +2608,8 @@ export interface components {
       items: components["schemas"]["Kernel_KernelProtocolFormItemResponse"][];
       /** @default false */
       repeating: boolean;
+      protocol_element?: null | string;
+      form_version_snapshot?: null | string;
     };
     Kernel_KernelProtocolImportNoteResponse: {
       source: string;
@@ -2674,6 +2753,13 @@ export interface components {
       /** Format: uuid */
       attestation_id?: null | string;
     };
+    Kernel_KernelReviewObservationRequest: {
+      enrollment_ref: string;
+      /** Format: int32 */
+      revision: number | string;
+      /** Format: uuid */
+      assertion_id?: null | string;
+    };
     Kernel_KernelRevokeGrantRequest: {
       /** Format: date-time */
       effective_at?: null | string;
@@ -2742,6 +2828,7 @@ export interface components {
       change: string;
       before: null | components["schemas"]["Kernel_KernelPlannedVisitResponse"];
       after: null | components["schemas"]["Kernel_KernelPlannedVisitResponse"];
+      protocol_element?: null | string;
     };
     Kernel_KernelScheduleOfActivitiesResponse: {
       version: string;
@@ -2841,6 +2928,9 @@ export interface components {
       undeclared: string[];
       changes_schedule: boolean;
       changes_eligibility: boolean;
+      protocol_elements?: null | {
+        [key: string]: string;
+      };
     };
     Kernel_KernelSoaColumnResponse: {
       activity_id: string;
@@ -2856,6 +2946,7 @@ export interface components {
       footnotes: (number | string)[];
       /** @default false */
       repeating: boolean;
+      protocol_element?: null | string;
     };
     Kernel_KernelSoaDirectiveResponse: {
       kind: string;
@@ -2870,6 +2961,10 @@ export interface components {
       frequency_after: null | number | string;
       collected_at_added: null | string[];
       collected_at_removed: null | string[];
+      protocol_element?: null | string;
+      protocol_elements?: null | {
+        [key: string]: string;
+      };
     };
     Kernel_KernelSoaEpochResponse: {
       epoch_id: string;
@@ -2880,6 +2975,7 @@ export interface components {
       first_column: number | string;
       /** Format: int32 */
       column_count: number | string;
+      protocol_element?: null | string;
     };
     Kernel_KernelSoaFootnoteResponse: {
       /** Format: int32 */
@@ -2898,6 +2994,11 @@ export interface components {
       footnotes: (number | string)[];
       /** @default false */
       repeating: boolean;
+      protocol_element?: null | string;
+      form_version_snapshot?: null | string;
+      item_protocol_elements?: null | {
+        [key: string]: string;
+      };
     };
     Kernel_KernelSoaVisitResponse: {
       epoch_id: string;
@@ -7266,6 +7367,95 @@ export interface operations {
       };
     };
   };
+  KernelReviewObservation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        observationRef: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Kernel_KernelReviewObservationRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelAssertionStateResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.Aggregate.NotFound`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Assertion.AlreadyReviewed`, `K.Assertion.QueryOpen`, `K.Assertion.RevisionStale`, `K.Command.IdempotencyConflict`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Locked. Kernel errors: `K.Assertion.Locked`. */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
   KernelRetractAssertion: {
     parameters: {
       query?: never;
@@ -7590,7 +7780,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Assertion.AlreadyRetracted`, `K.Command.IdempotencyConflict`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Assertion.AlreadyRetracted`, `K.Assertion.SelfReleaseDenied`, `K.Command.IdempotencyConflict`. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -7601,6 +7791,15 @@ export interface operations {
       };
       /** @description Unprocessable Entity. Kernel errors: `K.Assertion.AttestationRejected`, `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Trust.MethodRequired`. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Locked. Kernel errors: `K.Assertion.Locked`. */
+      423: {
         headers: {
           [name: string]: unknown;
         };
@@ -7782,6 +7981,7 @@ export interface operations {
     parameters: {
       query?: {
         scope_ref?: string;
+        milestone?: string;
       };
       header?: never;
       path: {

@@ -176,6 +176,9 @@ public sealed record KernelAuthorityOptions(IReadOnlySet<string> PlatformOperato
     /// <summary>Dedicated service account for verified Knowledge training artifact and qualification recording.</summary>
     public static readonly Actor KnowledgeTrainingOperator = TrustOperators.KnowledgeTrainingOperator;
 
+    /// <summary>Dedicated host-local module service account projecting Execution form queries into kernel assertions.</summary>
+    public static readonly Actor ExecutionQueryProjectionOperator = Actor.ServiceAccount("execution-queries");
+
     /// <summary>The capabilities a platform operator holds without a grant.</summary>
     public static readonly FrozenSet<string> PlatformCapabilities = FrozenSet.Create(StringComparer.Ordinal, "tenant.provision", "grant.issue", "role.define");
 
@@ -194,6 +197,13 @@ public sealed record KernelAuthorityOptions(IReadOnlySet<string> PlatformOperato
         "artifact.register",
         "artifact.add_version",
         "qualification.record");
+
+    /// <summary>The observation assertion capabilities held by <see cref="ExecutionQueryProjectionOperator"/> when registered in the host.</summary>
+    public static readonly FrozenSet<string> ExecutionQueryProjectionCapabilities = FrozenSet.Create(
+        StringComparer.Ordinal,
+        "observation.query",
+        "observation.query.answer",
+        "assertion.retract");
 }
 
 /// <summary>
@@ -238,6 +248,9 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
 
     /// <summary>Condition: the actor is the dedicated Knowledge training qualification operator.</summary>
     public const string KnowledgeTrainingOperatorCondition = "actor.knowledge_training_operator";
+
+    /// <summary>Condition: the actor is the host-local Execution query projection service account.</summary>
+    public const string ExecutionQueryProjectionOperatorCondition = "actor.execution_query_projection_operator";
 
     /// <summary>Condition: an automation agent acts only within its verb classes.</summary>
     public const string AgentVerbCondition = "actor.agent_verb";
@@ -301,6 +314,13 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
             {
                 return AuthorizationDecision.Permit(
                     conditions: EvaluatedCondition.Satisfied(KnowledgeTrainingOperatorCondition, $"{request.Actor.Id} records verified training qualifications"));
+            }
+
+            if (request.Actor == KernelAuthorityOptions.ExecutionQueryProjectionOperator
+                && KernelAuthorityOptions.ExecutionQueryProjectionCapabilities.Contains(token))
+            {
+                return AuthorizationDecision.Permit(
+                    conditions: EvaluatedCondition.Satisfied(ExecutionQueryProjectionOperatorCondition, $"{request.Actor.Id} projects Execution queries"));
             }
         }
 
@@ -371,6 +391,14 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
             {
                 var permitted = AuthorizationDecision.Permit(
                     conditions: EvaluatedCondition.Satisfied(KnowledgeTrainingOperatorCondition, $"{actor.Id} records verified training qualifications"));
+                return distinct.ToDictionary(r => r, _ => permitted);
+            }
+
+            if (actor == KernelAuthorityOptions.ExecutionQueryProjectionOperator
+                && KernelAuthorityOptions.ExecutionQueryProjectionCapabilities.Contains(token))
+            {
+                var permitted = AuthorizationDecision.Permit(
+                    conditions: EvaluatedCondition.Satisfied(ExecutionQueryProjectionOperatorCondition, $"{actor.Id} projects Execution queries"));
                 return distinct.ToDictionary(r => r, _ => permitted);
             }
         }

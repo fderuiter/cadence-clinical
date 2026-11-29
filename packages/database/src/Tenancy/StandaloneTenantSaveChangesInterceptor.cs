@@ -227,13 +227,9 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
         }
         else if (prop.Metadata.ClrType == typeof(TenantId))
         {
-            if (targetTenantId != Guid.Empty)
+            if (targetTenantId != Guid.Empty || prop.CurrentValue is not TenantId existingTenantId || existingTenantId.IsEmpty)
             {
                 prop.CurrentValue = TenantId.FromGuid(targetTenantId);
-            }
-            else if (prop.CurrentValue is not TenantId existingTenantId || existingTenantId.IsEmpty)
-            {
-                prop.CurrentValue = default(TenantId);
             }
         }
         else

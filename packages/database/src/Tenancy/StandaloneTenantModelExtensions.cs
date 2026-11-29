@@ -51,7 +51,7 @@ public static class StandaloneTenantModelExtensions
 
     private static readonly ValueConverter<TenantId, Guid> KernelTenantIdConverter = new(
         tenantId => tenantId.Value,
-        guid => guid == Guid.Empty ? default : TenantId.FromGuid(guid));
+        guid => TenantId.FromGuid(guid));
 
     /// <summary>
     /// Identifies append-only/insert-only audit, outbox, transition, and historical revision entities that are never
