@@ -163,6 +163,9 @@ public sealed class KernelCommandPipeline(
         }
     }
 
+    /// <summary>Minimum trimmed character length required for <see cref="ICommand.ReasonForChange"/> (PRD-CRF-010).</summary>
+    public const int MinimumReasonLength = 10;
+
     /// <summary>
     /// SHA-256 over the command type, its JSON payload and the proposal it executes, so the same key with a different
     /// payload or under a different proposal is detectable.
@@ -209,7 +212,10 @@ public sealed class KernelCommandPipeline(
             return KernelErrors.IdempotencyKeyRequired;
         }
 
-        return string.IsNullOrWhiteSpace(command.ReasonForChange) ? KernelErrors.ReasonForChangeRequired : null;
+        return string.IsNullOrWhiteSpace(command.ReasonForChange)
+            || command.ReasonForChange.Trim().Length < MinimumReasonLength
+                ? KernelErrors.ReasonForChangeRequired
+                : null;
     }
 
     private static KernelError? Invalid(IReadOnlyList<ValidationFailure> failures)
