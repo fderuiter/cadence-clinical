@@ -41,12 +41,12 @@ internal static class KernelProtocolVersionLifecycleEndpoints
             return KernelProblems.BadRequest("Invalid NodeRef", $"'{versionRef}' is not a protocol_version NodeRef (protocol_version:<uuid>).");
         }
 
-        if (KernelProtocolGovernanceHelpers.ReadMutationHeaders(context, changeReason) is var (_, _, headerProblem) && headerProblem is not null)
+        var (idempotencyKey, reason, headerProblem) = KernelProtocolGovernanceHelpers.ReadMutationHeaders(context, changeReason);
+        if (headerProblem is not null)
         {
             return headerProblem;
         }
 
-        var (idempotencyKey, reason, _) = KernelProtocolGovernanceHelpers.ReadMutationHeaders(context, changeReason);
         var tenant = KernelRequestTenant.Get(context);
 
         var result = await sender.SendAsync(
