@@ -31,6 +31,7 @@ using Cadence.Testing;
 using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
 using Cadence.Testing.Time;
+using Cadence.UnitTests.Packages;
 
 using FluentAssertions;
 
@@ -55,6 +56,7 @@ namespace Cadence.UnitTests.Security;
 /// options, and that CTMS, eTMF, and Payments never fall back to raw <see cref="IConfiguration"/> or process
 /// environment variables (ADR-2256, ADR-2260, ADR-2515).
 /// </summary>
+[Collection(ProcessEnvironmentMutationCollection.Name)]
 public sealed class GatewayAuthenticationOptionsBindingTests
 {
     private const string OptionsSecretMarker = "test-options-gateway-secret-marker-01"; // pragma: allowlist secret
@@ -497,6 +499,21 @@ public sealed class GatewayAuthenticationOptionsBindingTests
             await db.SaveChangesAsync(ct);
         }
 
+        byte[] receiptPng = ReceiptOcrEngine.RenderReceiptPng(
+        [
+            "METRO TRANSIT",
+            "DATE 2026-08-23",
+            "FARE PAID $28.50",
+        ]);
+        string receiptBase64 = Convert.ToBase64String(receiptPng);
+        byte[] mealPng = ReceiptOcrEngine.RenderReceiptPng(
+        [
+            "BISTRO CAFE",
+            "DATE 2026-10-05",
+            "TOTAL $19.25",
+        ]);
+        string mealBase64 = Convert.ToBase64String(mealPng);
+
         using var client = factory.CreateClient();
         string? previousEnvSecret;
         lock (EnvironmentLock)
@@ -512,14 +529,6 @@ public sealed class GatewayAuthenticationOptionsBindingTests
         {
             var resolvedOptions = factory.Services.GetRequiredService<IOptions<GatewayAuthenticationOptions>>();
             PaymentEndpoints.ResolveConfiguredGatewaySecret(resolvedOptions).Should().Be(OptionsSecretMarker);
-
-            byte[] receiptPng = ReceiptOcrEngine.RenderReceiptPng(
-            [
-                "METRO TRANSIT",
-                "DATE 2026-08-23",
-                "FARE PAID $28.50",
-            ]);
-            string receiptBase64 = Convert.ToBase64String(receiptPng);
 
             // 1. Staff ExtractStaffReceiptOcr + SubmitStaffExpenseClaim use OptionsSecretMarker, ignoring GATEWAY_SECRET env var.
             var crcIdentity = new GatewayIdentity(
@@ -584,18 +593,12 @@ public sealed class GatewayAuthenticationOptionsBindingTests
                 ProductFamilies: TestSecurityContext.AllProductFamilies,
                 ChangeReason: ChangeReason);
 
-            byte[] mealPng = ReceiptOcrEngine.RenderReceiptPng(
-            [
-                "BISTRO CAFE",
-                "DATE 2026-10-05",
-                "TOTAL $19.25",
-            ]);
             using var selfOcrReq = CreateSignedRequest(
                 HttpMethod.Post,
                 "/api/v1/payments/participant/me/expenses/ocr-extract",
                 subjectIdentity,
                 OptionsSecretMarker,
-                JsonContent.Create(new OcrExtractRequestDto(ImageBase64: Convert.ToBase64String(mealPng), Filename: "meal.png")));
+                JsonContent.Create(new OcrExtractRequestDto(ImageBase64: mealBase64, Filename: "meal.png")));
             using var selfOcrResp = await client.SendAsync(selfOcrReq, ct);
             selfOcrResp.StatusCode.Should().Be(HttpStatusCode.OK);
             var selfOcrBody = await selfOcrResp.Content.ReadFromJsonAsync<ReceiptOcrExtractResponseDto>(cancellationToken: ct);
