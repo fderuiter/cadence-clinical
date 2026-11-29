@@ -122,7 +122,7 @@ export function describeAssertionError(
     return "This revision is already source data verified; reload to see the current verification.";
   }
   if (code === ASSERTION_ALREADY_REVIEWED) {
-    return "This revision is already medically reviewed; reload to see the current review.";
+    return "This revision is already medically or source data reviewed; reload to see the current review.";
   }
   if (code === ASSERTION_REVISION_STALE || status === 409) {
     return "The value changed since you loaded the form; reload the form and verify or review the current revision.";
@@ -157,7 +157,7 @@ export const kernelObservationsApi = {
   ),
 
   /**
-   * Records a medical review assertion on an observation's current revision (`POST /api/v1/kernel/observations/{observationRef}/reviews`).
+   * Records a medical or source data review (`AssertionKind.Reviewed`) on an observation's current revision (`POST /api/v1/kernel/observations/{observationRef}/reviews`).
    * Rejects with 409 (`K.Assertion.RevisionStale`, `K.Assertion.QueryOpen`, `K.Assertion.AlreadyReviewed`), 423 (`K.Assertion.Locked`), 422 (no reason), or 403 (`K.Authorization.Denied`).
    */
   reviewObservation: lazyKernelAction(

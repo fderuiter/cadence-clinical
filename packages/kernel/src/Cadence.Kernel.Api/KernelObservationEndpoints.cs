@@ -61,7 +61,7 @@ public static class KernelObservationEndpoints
 
         group.MapPost("/{observationRef}/reviews", ReviewAsync)
             .WithName("KernelReviewObservation")
-            .WithSummary("Records medical review of the current revision of an observation with the signed reason for change (observation.review).")
+            .WithSummary("Records medical or source data review of the current revision of an observation with the signed reason for change (observation.review).")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesKernelCommand<ReviewObservation>();
 
@@ -339,7 +339,7 @@ public sealed record KernelVerifyObservationRequest(string EnrollmentRef, int Re
 
 /// <summary>Body of <c>POST /observations/{ref}/reviews</c>.</summary>
 /// <param name="EnrollmentRef">The observation's enrollment, as a NodeRef; the review is authorized against it.</param>
-/// <param name="Revision">The current revision of the observation receiving medical review.</param>
+/// <param name="Revision">The current revision of the observation receiving medical or source data review.</param>
 /// <param name="AssertionId">The new assertion's id; the kernel assigns one when absent.</param>
 public sealed record KernelReviewObservationRequest(string EnrollmentRef, int Revision, Guid? AssertionId = null);
 

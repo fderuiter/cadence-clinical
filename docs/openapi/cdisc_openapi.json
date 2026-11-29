@@ -16150,7 +16150,7 @@
         "tags": [
           "Kernel observations"
         ],
-        "summary": "Records medical review of the current revision of an observation with the signed reason for change (observation.review).",
+        "summary": "Records medical or source data review of the current revision of an observation with the signed reason for change (observation.review).",
         "operationId": "KernelReviewObservation",
         "parameters": [
           {
@@ -16918,7 +16918,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Assertion.AlreadyRetracted\u0060, \u0060K.Command.IdempotencyConflict\u0060.",
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Assertion.AlreadyRetracted\u0060, \u0060K.Assertion.SelfReleaseDenied\u0060, \u0060K.Command.IdempotencyConflict\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -16929,6 +16929,16 @@
           },
           "422": {
             "description": "Unprocessable Entity. Kernel errors: \u0060K.Assertion.AttestationRejected\u0060, \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Trust.MethodRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Assertion.Locked\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -16976,6 +16986,10 @@
             "status": 409
           },
           {
+            "code": "K.Assertion.SelfReleaseDenied",
+            "status": 409
+          },
+          {
             "code": "K.Command.IdempotencyConflict",
             "status": 409
           },
@@ -17002,6 +17016,10 @@
           {
             "code": "K.Trust.MethodRequired",
             "status": 422
+          },
+          {
+            "code": "K.Assertion.Locked",
+            "status": 423
           }
         ]
       }
@@ -17289,6 +17307,13 @@
           },
           {
             "name": "scope_ref",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "milestone",
             "in": "query",
             "schema": {
               "type": "string"
@@ -33936,6 +33961,82 @@
           },
           "is_revoked": {
             "type": "boolean"
+          },
+          "certificate_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "certificate_fingerprint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Interop_DatabaseLockCertificateContract": {
+        "required": [
+          "certificate_id",
+          "tenant_code",
+          "study_ref",
+          "study_code",
+          "lock_id",
+          "milestone",
+          "attestation_id",
+          "signed_by",
+          "issued_at",
+          "key_id",
+          "algorithm",
+          "payload_sha256",
+          "fingerprint_sha256",
+          "signature_base64"
+        ],
+        "type": "object",
+        "properties": {
+          "certificate_id": {
+            "type": "string"
+          },
+          "tenant_code": {
+            "type": "string"
+          },
+          "study_ref": {
+            "type": "string"
+          },
+          "study_code": {
+            "type": "string"
+          },
+          "lock_id": {
+            "type": "string"
+          },
+          "milestone": {
+            "type": "string"
+          },
+          "attestation_id": {
+            "type": "string"
+          },
+          "signed_by": {
+            "type": "string"
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "payload_sha256": {
+            "type": "string"
+          },
+          "fingerprint_sha256": {
+            "type": "string"
+          },
+          "signature_base64": {
+            "type": "string"
           }
         }
       },
@@ -34753,6 +34854,16 @@
           "reason_for_execution": {
             "type": "string",
             "default": "Statistical analysis execution run"
+          },
+          "lock_certificate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Interop_DatabaseLockCertificateContract"
+              }
+            ]
           }
         }
       },
@@ -35129,6 +35240,16 @@
             ],
             "format": "double",
             "default": 24
+          },
+          "lock_certificate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Interop_DatabaseLockCertificateContract"
+              }
+            ]
           }
         }
       },
@@ -36113,6 +36234,15 @@
                 "$ref": "#/components/schemas/Kernel_HiddenObjects"
               }
             ]
+          },
+          "protocol_elements": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
@@ -36152,6 +36282,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "milestone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -36700,6 +36836,89 @@
           }
         }
       },
+      "Kernel_KernelDatabaseLockCertificateResponse": {
+        "required": [
+          "certificate_id",
+          "study_ref",
+          "study_code",
+          "lock_ref",
+          "milestone",
+          "attestation_ref",
+          "signed_by",
+          "issued_at",
+          "key_id",
+          "algorithm",
+          "payload_sha256",
+          "fingerprint_sha256",
+          "signature_base64",
+          "revoked",
+          "revoked_at",
+          "revoked_by"
+        ],
+        "type": "object",
+        "properties": {
+          "certificate_id": {
+            "type": "string"
+          },
+          "study_ref": {
+            "type": "string"
+          },
+          "study_code": {
+            "type": "string"
+          },
+          "lock_ref": {
+            "type": "string"
+          },
+          "milestone": {
+            "type": "string"
+          },
+          "attestation_ref": {
+            "type": "string"
+          },
+          "signed_by": {
+            "type": "string"
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "payload_sha256": {
+            "type": "string"
+          },
+          "fingerprint_sha256": {
+            "type": "string"
+          },
+          "signature_base64": {
+            "type": "string"
+          },
+          "revoked": {
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "revoked_by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tenant_code": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
       "Kernel_KernelDecisionResponse": {
         "required": [
           "capability",
@@ -37036,6 +37255,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "protocol_element": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -37439,6 +37664,18 @@
           },
           "window_status": {
             "type": "string"
+          },
+          "protocol_element": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "epoch_protocol_element": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -38224,6 +38461,28 @@
             "format": "int32",
             "default": 0
           },
+          "milestone": {
+            "type": "string",
+            "default": "InterimCut"
+          },
+          "screening_enrollment_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "pending_scheduled_visit_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
           "unreviewed_value_count": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -38375,6 +38634,22 @@
               "null",
               "string"
             ]
+          },
+          "milestone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "certificate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Kernel_KernelDatabaseLockCertificateResponse"
+              }
+            ]
           }
         }
       },
@@ -38420,6 +38695,12 @@
             "type": "string"
           },
           "recommendation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "protocol_element": {
             "type": [
               "null",
               "string"
@@ -38763,6 +39044,12 @@
           "window_end": {
             "type": "string",
             "format": "date"
+          },
+          "protocol_element": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -38799,6 +39086,12 @@
               {
                 "$ref": "#/components/schemas/Kernel_KernelParticipantPlannedVisitResponse"
               }
+            ]
+          },
+          "protocol_element": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -38889,6 +39182,18 @@
               "string"
             ],
             "format": "int32"
+          },
+          "protocol_element": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "epoch_protocol_element": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -39349,6 +39654,15 @@
           },
           "transition_policy": {
             "type": "string"
+          },
+          "protocol_elements": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
@@ -39533,6 +39847,18 @@
           "medical_review_required": {
             "type": "boolean",
             "default": false
+          },
+          "protocol_element": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "concept_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -39586,6 +39912,18 @@
           "repeating": {
             "type": "boolean",
             "default": false
+          },
+          "protocol_element": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "form_version_snapshot": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -40177,6 +40515,12 @@
                 "$ref": "#/components/schemas/Kernel_KernelPlannedVisitResponse"
               }
             ]
+          },
+          "protocol_element": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -40600,6 +40944,15 @@
           },
           "changes_eligibility": {
             "type": "boolean"
+          },
+          "protocol_elements": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
@@ -40670,6 +41023,12 @@
           "repeating": {
             "type": "boolean",
             "default": false
+          },
+          "protocol_element": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -40761,6 +41120,21 @@
             "items": {
               "type": "string"
             }
+          },
+          "protocol_element": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "protocol_elements": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
@@ -40803,6 +41177,12 @@
               "string"
             ],
             "format": "int32"
+          },
+          "protocol_element": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -40893,6 +41273,27 @@
           "repeating": {
             "type": "boolean",
             "default": false
+          },
+          "protocol_element": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "form_version_snapshot": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "item_protocol_elements": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },

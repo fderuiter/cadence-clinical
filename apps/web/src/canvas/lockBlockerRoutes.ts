@@ -1,3 +1,4 @@
+import { getCurrentInstance } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import type { KernelLockBlocker } from "../api/kernelApi";
 import {
@@ -93,6 +94,7 @@ export function matchesLockBlockerRoleFilter(
     kind === "MissingRequiredItem" ||
     kind === "UnsignedForm" ||
     kind === "UnopenedVisit" ||
+    kind === "ScreeningEnrollment" ||
     owner.includes("investigator") ||
     owner.includes("coordinator") ||
     owner.includes("site")
@@ -276,6 +278,7 @@ export function resolveLockBlockerActionLabel(
   const kind = normalizeLockBlockerKind(blocker.kind);
   if (kind === "ErrorFinding") return "Open validation";
   if (kind === "UnopenedVisit") return "Open visit";
+  if (kind === "ScreeningEnrollment") return "Open participant";
   if (resolveBlockerFormRef(blocker)) {
     if (kind === "OpenQuery") return "Open query in form";
     if (kind === "UnverifiedValue") return "Open form to verify";
@@ -388,4 +391,49 @@ export function resolveInspectorNodeWorkspaceLocation(
     default:
       return null;
   }
+}
+
+export function getLockBlockerBadgeModifier(
+  kind: string | null | undefined
+): string {
+  switch (normalizeLockBlockerKind(kind)) {
+    case "OpenQuery":
+      return "clinical-badge--queried";
+    case "UnverifiedValue":
+      return "clinical-badge--regulatory";
+    case "UnreviewedValue":
+      return "clinical-badge--in-progress";
+    case "UnsignedForm":
+      return "clinical-badge--signed";
+    case "ErrorFinding":
+      return "clinical-badge--error";
+    default:
+      return "clinical-badge--warning";
+  }
+}
+
+export function useOptionalBlockerRouter(onNavigate: () => void) {
+  const instance = getCurrentInstance();
+  const globalProps = instance?.appContext.config.globalProperties as
+    | { $router?: unknown; $route?: { params?: Record<string, unknown> } }
+    | undefined;
+  const hasRouter = Boolean(globalProps?.$router);
+  const routerLinkComponent =
+    instance?.appContext.components.RouterLink ?? null;
+  const rawStudyCode = globalProps?.$route?.params?.studyCode;
+  const routeStudyCode =
+    typeof rawStudyCode === "string" ? rawStudyCode.trim() : "";
+
+  function handleWorkspaceNavigate() {
+    void Promise.resolve().then(() => {
+      onNavigate();
+    });
+  }
+
+  return {
+    hasRouter,
+    routerLinkComponent,
+    routeStudyCode,
+    handleWorkspaceNavigate,
+  };
 }

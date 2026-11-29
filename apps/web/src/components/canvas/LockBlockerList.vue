@@ -81,12 +81,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance } from "vue";
 import type { KernelLockBlocker } from "../../api/kernelApi";
 import {
   getLockBlockerChips,
   resolveLockBlockerActionLabel,
   resolveLockBlockerLocation,
+  useOptionalBlockerRouter,
 } from "../../canvas/lockBlockerRoutes";
 import {
   formatLockBlockerDetail,
@@ -118,29 +118,18 @@ const emit = defineEmits<{
   (e: "navigate"): void;
 }>();
 
-const instance = getCurrentInstance();
-const hasRouter = Boolean(instance?.appContext.config.globalProperties.$router);
-const routerLinkComponent = instance?.appContext.components.RouterLink ?? null;
-const routeStudyCode = computed(() => {
-  const raw = (
-    instance?.appContext.config.globalProperties as {
-      $route?: { params?: Record<string, unknown> };
-    }
-  )?.$route?.params?.studyCode;
-  return typeof raw === "string" ? raw.trim() : "";
-});
+const {
+  hasRouter,
+  routerLinkComponent,
+  routeStudyCode,
+  handleWorkspaceNavigate: onWorkspaceNavigate,
+} = useOptionalBlockerRouter(() => emit("navigate"));
 
 function blockerLocation(blocker: KernelLockBlocker) {
   return resolveLockBlockerLocation(
-    props.studyCode?.trim() || routeStudyCode.value,
+    props.studyCode?.trim() || routeStudyCode,
     blocker
   );
-}
-
-function onWorkspaceNavigate() {
-  void Promise.resolve().then(() => {
-    emit("navigate");
-  });
 }
 </script>
 

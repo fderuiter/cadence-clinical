@@ -36,6 +36,7 @@ export {
   ASSERTION_QUERY_OPEN,
   ASSERTION_REVISION_STALE,
   ASSERTION_SCOPE_NOT_READY,
+  ASSERTION_SELF_RELEASE_DENIED,
   assertionErrorCode,
   describeKernelError,
   extractKernelExplanation,

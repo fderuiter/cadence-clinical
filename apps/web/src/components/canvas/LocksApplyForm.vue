@@ -5,9 +5,56 @@
     data-testid="study-locks-apply-form"
     @submit.prevent="canApply ? emit('submit') : undefined"
   >
-    <h3>
-      {{ canApply ? "Apply signed freeze or lock" : "Inspect closeout scope" }}
-    </h3>
+    <header class="apply-card-header">
+      <div class="apply-card-title-row">
+        <h3>Milestone lock &amp; readiness</h3>
+        <span class="milestone-pill">Study Milestone</span>
+      </div>
+      <p class="apply-card-subtitle">
+        Enforce protocol gates before asserting immutable study closeout status
+      </p>
+    </header>
+
+    <div class="milestone-switch-group">
+      <span id="lock-milestone-label" class="picker-label">
+        Milestone Target
+      </span>
+      <div
+        class="milestone-segmented"
+        role="group"
+        aria-labelledby="lock-milestone-label"
+      >
+        <button
+          type="button"
+          data-testid="lock-milestone-interim"
+          :aria-pressed="selectedMilestone === 'InterimCut'"
+          :class="[
+            'milestone-segment-btn',
+            selectedMilestone === 'InterimCut'
+              ? 'milestone-segment-btn--active'
+              : '',
+          ]"
+          @click="emit('update:selectedMilestone', 'InterimCut')"
+        >
+          Interim Cut
+        </button>
+        <button
+          type="button"
+          data-testid="lock-milestone-final"
+          :aria-pressed="selectedMilestone === 'FinalDatabaseLock'"
+          :class="[
+            'milestone-segment-btn',
+            selectedMilestone === 'FinalDatabaseLock'
+              ? 'milestone-segment-btn--active'
+              : '',
+          ]"
+          @click="emit('update:selectedMilestone', 'FinalDatabaseLock')"
+        >
+          Final Database Lock
+        </button>
+      </div>
+    </div>
+
     <div class="apply-grid">
       <ClinicalInput
         id="lock-apply-scope-kind"
@@ -238,30 +285,48 @@
     </ClinicalGovernanceBanner>
 
     <div v-if="canApply" class="apply-actions">
-      <button
-        id="btn-apply-study-lock"
-        type="submit"
-        class="btn btn-primary"
-        :disabled="isApplyDisabled"
-      >
-        Sign &amp; apply {{ applyKind }}
-      </button>
-      <button
-        type="button"
-        class="btn btn-secondary btn-mini-freeze"
-        :disabled="busy || !applyScopeRef.trim() || !canFreezeByReadiness"
-        @click="emit('quickApply', 'Frozen')"
-      >
-        Quick Freeze…
-      </button>
-      <button
-        type="button"
-        class="btn btn-secondary btn-mini-lock"
-        :disabled="busy || !applyScopeRef.trim() || isLockBlockedByReadiness"
-        @click="emit('quickApply', 'Locked')"
-      >
-        Quick Lock…
-      </button>
+      <div class="apply-actions-buttons">
+        <button
+          id="btn-apply-study-lock"
+          type="submit"
+          class="btn btn-primary"
+          :disabled="isApplyDisabled"
+        >
+          Sign &amp; apply {{ applyKind }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-secondary btn-mini-freeze"
+          :disabled="busy || !applyScopeRef.trim() || !canFreezeByReadiness"
+          @click="emit('quickApply', 'Frozen')"
+        >
+          Quick Freeze…
+        </button>
+        <button
+          type="button"
+          class="btn btn-secondary btn-mini-lock"
+          :disabled="busy || !applyScopeRef.trim() || isLockBlockedByReadiness"
+          @click="emit('quickApply', 'Locked')"
+        >
+          Quick Lock…
+        </button>
+      </div>
+      <span class="oidc-role-badge" data-testid="locks-verified-oidc-role">
+        Verified OIDC Role: {{ verifiedSignerRole }}
+      </span>
+    </div>
+    <div
+      v-else
+      class="apply-actions"
+      data-testid="study-locks-readonly-posture"
+    >
+      <span class="readonly-governance-note">
+        Trial Data Managers hold <code>lock.apply</code> authority; Sponsor
+        Admins hold segregated <code>lock.release</code> authority.
+      </span>
+      <span class="oidc-role-badge" data-testid="locks-verified-oidc-role">
+        Verified OIDC Role: {{ verifiedSignerRole }} (read-only)
+      </span>
     </div>
   </form>
 </template>
@@ -269,7 +334,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { ClinicalGovernanceBanner, ClinicalInput } from "ui";
-import type { KernelLockKind, KernelLockReadiness } from "../../api/kernelApi";
+import type {
+  KernelLockKind,
+  KernelLockMilestone,
+  KernelLockReadiness,
+} from "../../api/kernelApi";
 import type { useSignedKernelLock } from "../../composables/useSignedKernelLock";
 import LocksCloseoutReadinessCard from "./LocksCloseoutReadinessCard.vue";
 import NodeRefChip from "./NodeRefChip.vue";
@@ -297,6 +366,8 @@ const props = withDefaults(
     formsLoading: boolean;
     observationsLoading: boolean;
     applyKind: KernelLockKind;
+    selectedMilestone?: KernelLockMilestone;
+    verifiedSignerRole?: string;
     applyReason: string;
     applyScopeRef: string;
     readiness: KernelLockReadiness | null;
@@ -309,7 +380,11 @@ const props = withDefaults(
     canFreezeByReadiness: boolean;
     isLockBlockedByReadiness: boolean;
   }>(),
-  { canApply: true }
+  {
+    canApply: true,
+    selectedMilestone: "InterimCut",
+    verifiedSignerRole: "Authenticated Clinician",
+  }
 );
 
 const emit = defineEmits<{
@@ -319,6 +394,7 @@ const emit = defineEmits<{
   (e: "update:selectedFormRef", value: string): void;
   (e: "update:selectedObservationRef", value: string): void;
   (e: "update:applyKind", value: KernelLockKind): void;
+  (e: "update:selectedMilestone", value: KernelLockMilestone): void;
   (e: "update:applyReason", value: string): void;
   (e: "scopeKindChange"): void;
   (e: "sitePickerChange"): void;
