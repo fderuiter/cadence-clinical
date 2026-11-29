@@ -185,57 +185,92 @@ test.describe("Documentation Portal Accessibility, Navigation & Table Integrity 
     expect(orphanedPipeFindings).toEqual([]);
     expect(codeAnchorFindings).toEqual([]);
 
-    const countTbodyRows = (html) =>
-      Array.from(
-        html.matchAll(/<tbody(?:\s[^>]*)?>([\s\S]*?)<\/tbody>/gi),
-        (m) => m[1]
-      ).reduce(
-        (sum, tbody) => sum + (tbody.match(/<tr(?:\s|>)/gi) || []).length,
-        0
-      );
-
     const docIndexHtml = fs.readFileSync(
       path.join(docsDistDir, "DOCUMENTATION_INDEX.html"),
       "utf8"
     );
-    const hubRowCount = countTbodyRows(docIndexHtml);
-    expect(hubRowCount).toBeGreaterThanOrEqual(28);
-
-    const shardHrefs = Array.from(
-      new Set(
-        Array.from(
-          docIndexHtml.matchAll(/<tbody(?:\s[^>]*)?>[\s\S]*?<\/tbody>/gi)
-        ).flatMap((m) =>
-          Array.from(m[0].matchAll(/href="([^"#?]+)"/gi), (x) => x[1])
-        )
-      )
+    const tbodyBlocks = Array.from(
+      docIndexHtml.matchAll(/<tbody(?:\s[^>]*)?>([\s\S]*?)<\/tbody>/gi),
+      (m) => m[1]
     );
-    let totalCatalogEntries = 0;
-    for (const href of shardHrefs) {
-      let shardRel = href
-        .replace(/^\/cadence-clinical\//, "")
-        .replace(/^\.\//, "");
-      if (shardRel.endsWith("/")) {
-        shardRel += "index.html";
-      } else if (!shardRel.endsWith(".html")) {
-        shardRel += ".html";
-      }
-      if (shardRel === "adr/TEMPLATE.html") {
+    expect(tbodyBlocks.length).toBeGreaterThanOrEqual(2);
+    const topLevelRowCount = tbodyBlocks.reduce(
+      (sum, tbody) => sum + (tbody.match(/<tr(?:\s|>)/gi) || []).length,
+      0
+    );
+    expect(topLevelRowCount).toBeGreaterThanOrEqual(28);
+
+    const extractShardHrefs = (tbody) =>
+      Array.from(
+        tbody.matchAll(
+          /<tr(?:\s[^>]*)?>[\s\S]*?<td(?:\s[^>]*)?>[\s\S]*?<a\s+[^>]*href="([^"]+)"/gi
+        ),
+        (m) => m[1]
+      );
+    const resolveShardPath = (href) => {
+      const clean = href
+        .split("#")[0]
+        .split("?")[0]
+        .replace(/^\.\//, "")
+        .replace(/^\/cadence-clinical\//, "");
+      const candidates = clean.endsWith("/")
+        ? [
+            path.join(docsDistDir, clean, "index.html"),
+            path.join(docsDistDir, clean, "INDEX.html"),
+          ]
+        : [path.join(docsDistDir, clean)];
+      return candidates.find((candidate) => fs.existsSync(candidate)) ?? null;
+    };
+    const extractDocBody = (pageHtml) => {
+      const match = pageHtml.match(
+        /<div\s+class="vp-doc[^"]*"[^>]*>([\s\S]*?)<\/main>/i
+      );
+      return match ? match[1] : pageHtml;
+    };
+
+    const categoryShardHrefs = extractShardHrefs(tbodyBlocks[0]);
+    const adrShardHrefs = extractShardHrefs(tbodyBlocks[1]);
+    const missingShards = [];
+
+    let categoryRowCount = 0;
+    for (const href of categoryShardHrefs) {
+      const shardPath = resolveShardPath(href);
+      if (!shardPath) {
+        missingShards.push(href);
         continue;
       }
-      const shardFullPath = path.join(docsDistDir, shardRel);
-      expect(fs.existsSync(shardFullPath)).toBe(true);
-      const shardHtml = fs.readFileSync(shardFullPath, "utf8");
-      const vpDocMatch = shardHtml.match(
-        /<div class="vp-doc[^"]*"[^>]*>([\s\S]*?)<\/main>/i
+      const shardDoc = extractDocBody(fs.readFileSync(shardPath, "utf8"));
+      const shardTbodies = Array.from(
+        shardDoc.matchAll(/<tbody(?:\s[^>]*)?>([\s\S]*?)<\/tbody>/gi),
+        (m) => m[1]
       );
-      const vpDocHtml = vpDocMatch ? vpDocMatch[1] : shardHtml;
-      totalCatalogEntries += countTbodyRows(vpDocHtml);
-      if (shardRel.startsWith("adr/") && shardRel !== "adr/index.html") {
-        totalCatalogEntries += (vpDocHtml.match(/<li(?:\s|>)/gi) || []).length;
-      }
+      categoryRowCount += shardTbodies.reduce(
+        (sum, tbody) => sum + (tbody.match(/<tr(?:\s|>)/gi) || []).length,
+        0
+      );
     }
-    expect(totalCatalogEntries).toBeGreaterThanOrEqual(715);
+
+    let adrEntryCount = 0;
+    for (const href of adrShardHrefs) {
+      const shardPath = resolveShardPath(href);
+      if (!shardPath) {
+        missingShards.push(href);
+        continue;
+      }
+      if (href.endsWith("TEMPLATE.html") || href === "./adr/") {
+        continue;
+      }
+      const shardDoc = extractDocBody(fs.readFileSync(shardPath, "utf8"));
+      adrEntryCount += (
+        shardDoc.match(
+          /<li(?:\s[^>]*)?>\s*<a\s+[^>]*href="[^"]+"\s*>\s*ADR-/gi
+        ) || []
+      ).length;
+    }
+
+    expect(missingShards).toEqual([]);
+    const dataRowCount = categoryRowCount + adrEntryCount;
+    expect(dataRowCount).toBeGreaterThanOrEqual(715);
   });
 
   test("navbar items and portal layout render without clipping, overlap, or horizontal scroll across 375px–1920px viewports", async ({

@@ -70,6 +70,7 @@ string[] platformOperators =
     .. DevelopmentTenantBootstrap.Register(builder.Services, builder.Configuration, builder.Environment),
     KernelAuthorityOptions.TrialOnboardingOperator.Id,
     KernelAuthorityOptions.CommercialBillingOperator.Id,
+    KernelAuthorityOptions.ExecutionQueryProjectionOperator.Id,
 ];
 builder.Services.AddOptions<CommercialQuoteOptions>()
     .Configure<IConfiguration>((quoteOptions, configuration) =>
@@ -81,6 +82,9 @@ builder.Services.AddOptions<CommercialQuoteOptions>()
             && quoteOptions.SigningSecret.Trim().Length >= SubscriptionQuoteToken.MinSecretLength,
         $"CommercialQuote:SigningSecret must be set to a secret of at least {SubscriptionQuoteToken.MinSecretLength} characters (or unset when Security:GatewaySecret or GATEWAY_SECRET supplies one).")
     .ValidateOnStart();
+builder.Services.AddKernelLockCertificateSigner(builder.Configuration);
+builder.Services.AddSingleton<InMemoryScopeLockEventSink>();
+builder.Services.AddSingleton<IScopeLockEventSink>(sp => sp.GetRequiredService<InMemoryScopeLockEventSink>());
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddHttpContextAccessor();
 builder.Services
@@ -122,6 +126,7 @@ builder.Services
     // and the audit chains are verified and sealed. Each job takes a PostgreSQL leader lock per pass, so with several
     // replicas one runs it at a time.
     .AddKernelInProcessEvents()
+    .AddKernelEventConsumer<PublishScopeLockEventsConsumer>(PublishScopeLockEventsConsumer.Name)
     .AddKernelBackgroundJobs();
 builder.Services.AddScoped<ServiceActorScope>();
 builder.Services.AddScoped<ICurrentActor, ClaimsCurrentActor>();
