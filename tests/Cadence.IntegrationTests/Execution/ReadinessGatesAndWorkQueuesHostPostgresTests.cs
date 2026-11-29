@@ -62,6 +62,7 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
     private const string BlindedMonitor = "cra.blinded@readiness-queues.test";
     private const string UnblindedReviewer = "pharm.unblinded@readiness-queues.test";
     private const string DataManager = "dm@readiness-queues.test";
+    private const string SponsorAdmin = "sponsor.admin@readiness-queues.test";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -354,6 +355,7 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
         using var pi = CreateClient(seed.TenantCode, SiteAPi);
         using var monitor = CreateClient(seed.TenantCode, BlindedMonitor);
         using var dm = CreateClient(seed.TenantCode, DataManager);
+        using var sponsorAdmin = CreateClient(seed.TenantCode, SponsorAdmin);
 
         // Save violating Systolic (240 mm[Hg]) while leaving required Diastolic blank.
         var saved = await SendJsonAsync<FormSavedResponse>(
@@ -430,11 +432,11 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
             ct);
         frozenForm.Kind.Should().Be("Frozen");
         await SendJsonAsync<KernelLockResponse>(
-            dm,
+            sponsorAdmin,
             HttpMethod.Post,
             $"/api/v1/kernel/locks/{frozenForm.Ref}/release",
             "Release freeze to complete missing item",
-            TestSecurityContext.CreateSigToken(DataManager, KernelLockEndpoints.ReleaseLockAction(frozenForm.Ref!), KernelLockEndpoints.ReleaseLockSemanticAction),
+            TestSecurityContext.CreateSigToken(SponsorAdmin, KernelLockEndpoints.ReleaseLockAction(frozenForm.Ref!), KernelLockEndpoints.ReleaseLockSemanticAction),
             new { study_ref = studyRef, meaning = "Responsibility" },
             HttpStatusCode.OK,
             ct);
@@ -796,6 +798,7 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
         await RelayOutboxAsync(ct);
 
         // 3. Submit a protocol draft for review on a second study (portfolio queue) + create an open AI proposal + record a blinded treatment observation on Site A.
+        fixture.Clock.Set(SystemClock.Instance.UtcNow.AddMinutes(-15));
         var (_, reviewStudy) = await _scenario.Protocol.NewStudyAsync(seed.Tenant, ct);
         var inReviewProtocol = await _scenario.Protocol.InReviewAsync(seed.Tenant, reviewStudy, ct);
 
@@ -947,7 +950,7 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
         // Provision a blinded study in the workspace tenant with a cross-form Error rule referencing RAND.TRT_ARM.
         var (_, blindedStudy) = await _scenario.Protocol.NewStudyAsync(seed.Tenant, ct);
         var sbpConcept = await _scenario.Protocol.OkAsync(
-            new DefineConcept(seed.Tenant, ConceptId.New(), ConceptOrigin.Sponsor, null, ConceptKind.BiomedicalConcept, "Systolic BP", "Systolic blood pressure.", KernelProtocolScenario.Key(), "Concept"),
+            new DefineConcept(seed.Tenant, ConceptId.New(), ConceptOrigin.Sponsor, null, ConceptKind.BiomedicalConcept, "Systolic BP", "Systolic blood pressure.", KernelProtocolScenario.Key(), "Define concept"),
             ct);
         var armConcept = await _scenario.Protocol.OkAsync(
             new DefineConcept(seed.Tenant, ConceptId.New(), ConceptOrigin.Sponsor, null, ConceptKind.BiomedicalConcept, "Assigned arm (randomization_treatment_assignment)", "Blinded randomization allocation.", KernelProtocolScenario.Key(), "Blinded concept"),
@@ -978,18 +981,18 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
         var versionId = ProtocolVersionId.New();
         var draft = await _scenario.Protocol.CreateDraftAsync(seed.Tenant, blindedStudy, versionId, ct, ProtocolDesignDocument.Write(blindedDesign));
         draft.IsSuccess.Should().BeTrue(draft.Error?.Message);
-        var submitted = await _scenario.Protocol.OkAsync(new SubmitProtocolVersionForReview(seed.Tenant, versionId, KernelProtocolScenario.Key(), "Submit"), ct);
+        var submitted = await _scenario.Protocol.OkAsync(new SubmitProtocolVersionForReview(seed.Tenant, versionId, KernelProtocolScenario.Key(), "Submit for review"), ct);
         var approvalSig = await _scenario.Protocol.OkAsync(_scenario.Protocol.AttestCommand(seed.Tenant, AttestationMeaning.Approved, KernelProtocolScenario.Target(submitted)), ct);
-        await _scenario.Protocol.OkAsync(new ApproveProtocolVersion(seed.Tenant, versionId, approvalSig, KernelProtocolScenario.Key(), "Approve"), ct);
+        await _scenario.Protocol.OkAsync(new ApproveProtocolVersion(seed.Tenant, versionId, approvalSig, KernelProtocolScenario.Key(), "Approve protocol"), ct);
 
         var effectivity = EffectivityId.New();
-        await _scenario.Protocol.OkAsync(new DeclareEffectivity(seed.Tenant, effectivity, versionId, EffectivityScope.Study(), _scenario.Tick(), KernelProtocolScenario.Key(), "Declare"), ct);
+        await _scenario.Protocol.OkAsync(new DeclareEffectivity(seed.Tenant, effectivity, versionId, EffectivityScope.Study(), _scenario.Tick(), KernelProtocolScenario.Key(), "Declare effectivity"), ct);
         var irbBytes = Encoding.UTF8.GetBytes($"irb-blind-{Guid.NewGuid():N}");
         var irbArtifact = ArtifactVersionId.New();
         await _scenario.Protocol.OkAsync(
-            new RegisterArtifact(seed.Tenant, ArtifactId.New(), irbArtifact, ArtifactKind.EthicsApproval, blindedStudy, "IRB approval", new ArtifactContent(ContentHash.OfBytes(irbBytes), irbBytes.Length, "application/pdf", "blob://irb/blind.pdf"), KernelProtocolScenario.Key(), "Register"),
+            new RegisterArtifact(seed.Tenant, ArtifactId.New(), irbArtifact, ArtifactKind.EthicsApproval, blindedStudy, "IRB approval", new ArtifactContent(ContentHash.OfBytes(irbBytes), irbBytes.Length, "application/pdf", "blob://irb/blind.pdf"), KernelProtocolScenario.Key(), "Register artifact"),
             ct);
-        await _scenario.Protocol.OkAsync(new ChangeEffectivityStatus(seed.Tenant, effectivity, EffectivityStatus.Effective, _scenario.Tick(), [irbArtifact], KernelProtocolScenario.Key(), "Activate"), ct);
+        await _scenario.Protocol.OkAsync(new ChangeEffectivityStatus(seed.Tenant, effectivity, EffectivityStatus.Effective, _scenario.Tick(), [irbArtifact], KernelProtocolScenario.Key(), "Activate effectivity"), ct);
 
         var armVar = new VariableExpression($"{RandSpecId}.{ArmItemId}");
         var sbpVar = new VariableExpression(Systolic);
@@ -1066,7 +1069,7 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
 
         var blindSubject = new KernelObservationScenario.Subject(seed.Tenant, blindedStudy, blindSite, blindEnrollment);
         var randForm = await _scenario.Protocol.OkAsync(
-            new OpenCollectionInstance(seed.Tenant, CollectionInstanceId.New(), blindSubject.Enrollment, RandSpecId, VisitId, _scenario.Tick(), KernelProtocolScenario.Key(), "Open RAND"),
+            new OpenCollectionInstance(seed.Tenant, CollectionInstanceId.New(), blindSubject.Enrollment, RandSpecId, VisitId, _scenario.Tick(), KernelProtocolScenario.Key(), "Open randomization"),
             ct);
         var vsForm = await _scenario.Protocol.OkAsync(Open(blindSubject, CollectionInstanceId.New(), _scenario.Tick()), ct);
         await RelayOutboxAsync(ct);
@@ -1300,13 +1303,13 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
                 "observation.query.answer",
                 "execution.query.answer",
                 "lock.apply",
-                "lock.release",
                 "protocol.approve",
                 "proposal.approve",
                 "proposal.reject",
                 "work_queue.define",
                 "attestation.sign"
             ], AuthorityScope.Tenant()),
+            (Actor.Person(SponsorAdmin), ["lock.release", "attestation.sign"], AuthorityScope.Tenant()),
             (Actor.ServiceAccount("execution-forms"), ["execution.form.open"], AuthorityScope.Tenant()),
             (Actor.ServiceAccount("execution-queries"), ["observation.query", "observation.query.answer", "assertion.retract"], AuthorityScope.Tenant()),
             (Actor.ServiceAccount(EvaluateEditChecksOnCollectionChanged.Name), ["validation_run.record", "collection.record_unasked", "execution.query.raise", "execution.query.manage"], AuthorityScope.Tenant()),
@@ -1345,10 +1348,10 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
     private async Task<ProtocolVersionId> CreateEffectiveProtocolAsync(TenantId tenant, StudyId study, CancellationToken ct)
     {
         var sbp = await _scenario.Protocol.OkAsync(
-            new DefineConcept(tenant, ConceptId.New(), ConceptOrigin.Sponsor, null, ConceptKind.BiomedicalConcept, "Systolic BP", "Systolic blood pressure.", KernelProtocolScenario.Key(), "Concept"),
+            new DefineConcept(tenant, ConceptId.New(), ConceptOrigin.Sponsor, null, ConceptKind.BiomedicalConcept, "Systolic BP", "Systolic blood pressure.", KernelProtocolScenario.Key(), "Define concept"),
             ct);
         var dbp = await _scenario.Protocol.OkAsync(
-            new DefineConcept(tenant, ConceptId.New(), ConceptOrigin.Sponsor, null, ConceptKind.BiomedicalConcept, "Diastolic BP", "Diastolic blood pressure.", KernelProtocolScenario.Key(), "Concept"),
+            new DefineConcept(tenant, ConceptId.New(), ConceptOrigin.Sponsor, null, ConceptKind.BiomedicalConcept, "Diastolic BP", "Diastolic blood pressure.", KernelProtocolScenario.Key(), "Define concept"),
             ct);
 
         var design = ProtocolDesignSamples.MinimalDesign() with
@@ -1374,22 +1377,22 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
         var versionId = ProtocolVersionId.New();
         var draft = await _scenario.Protocol.CreateDraftAsync(tenant, study, versionId, ct, ProtocolDesignDocument.Write(design));
         draft.IsSuccess.Should().BeTrue(draft.Error?.Message);
-        var submitted = await _scenario.Protocol.OkAsync(new SubmitProtocolVersionForReview(tenant, versionId, KernelProtocolScenario.Key(), "Submit"), ct);
+        var submitted = await _scenario.Protocol.OkAsync(new SubmitProtocolVersionForReview(tenant, versionId, KernelProtocolScenario.Key(), "Submit for review"), ct);
         var approvalSig = await _scenario.Protocol.OkAsync(_scenario.Protocol.AttestCommand(tenant, AttestationMeaning.Approved, KernelProtocolScenario.Target(submitted)), ct);
-        await _scenario.Protocol.OkAsync(new ApproveProtocolVersion(tenant, versionId, approvalSig, KernelProtocolScenario.Key(), "Approve"), ct);
+        await _scenario.Protocol.OkAsync(new ApproveProtocolVersion(tenant, versionId, approvalSig, KernelProtocolScenario.Key(), "Approve protocol"), ct);
 
         var effectivity = EffectivityId.New();
         await _scenario.Protocol.OkAsync(
-            new DeclareEffectivity(tenant, effectivity, versionId, EffectivityScope.Study(), _scenario.Tick(), KernelProtocolScenario.Key(), "Declare"),
+            new DeclareEffectivity(tenant, effectivity, versionId, EffectivityScope.Study(), _scenario.Tick(), KernelProtocolScenario.Key(), "Declare effectivity"),
             ct);
         var artifactBytes = Encoding.UTF8.GetBytes($"irb-{Guid.NewGuid():N}");
         var artifactVersion = ArtifactVersionId.New();
         var artifactContent = new ArtifactContent(ContentHash.OfBytes(artifactBytes), artifactBytes.Length, "application/pdf", "blob://irb/approval.pdf");
         await _scenario.Protocol.OkAsync(
-            new RegisterArtifact(tenant, ArtifactId.New(), artifactVersion, ArtifactKind.EthicsApproval, study, "IRB approval", artifactContent, KernelProtocolScenario.Key(), "Register"),
+            new RegisterArtifact(tenant, ArtifactId.New(), artifactVersion, ArtifactKind.EthicsApproval, study, "IRB approval", artifactContent, KernelProtocolScenario.Key(), "Register artifact"),
             ct);
         await _scenario.Protocol.OkAsync(
-            new ChangeEffectivityStatus(tenant, effectivity, EffectivityStatus.Effective, _scenario.Tick(), [artifactVersion], KernelProtocolScenario.Key(), "Activate"),
+            new ChangeEffectivityStatus(tenant, effectivity, EffectivityStatus.Effective, _scenario.Tick(), [artifactVersion], KernelProtocolScenario.Key(), "Activate effectivity"),
             ct);
 
         return versionId;
@@ -1455,7 +1458,7 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
             ct);
         await _scenario.Protocol.OkAsync(new ApproveStandardVersion(tenant, stdId, stdSig, KernelProtocolScenario.Key(), "Approve std"), ct);
         await _scenario.Protocol.OkAsync(
-            new DeclareStudyStandards(tenant, study, StudyStandardsProfileId.New(), [stdId], [], [itemId], KernelProtocolScenario.Key(), "Pin pack"),
+            new DeclareStudyStandards(tenant, study, StudyStandardsProfileId.New(), [stdId], [], [itemId], KernelProtocolScenario.Key(), "Pin standards pack"),
             ct);
     }
 

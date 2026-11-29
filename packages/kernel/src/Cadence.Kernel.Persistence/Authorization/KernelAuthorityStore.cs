@@ -351,7 +351,7 @@ internal sealed class KernelAuthorityStore(
             SELECT
                 ds.study_id,
                 {StudyMayHaveBlindedEvidenceSql("ds.study_id")} AS may_be_blinded
-            FROM (SELECT DISTINCT study_id FROM obs) AS ds
+            FROM (SELECT DISTINCT study_id FROM obs WHERE study_id IS NOT NULL) AS ds
         )
         SELECT
             o.id AS "Id",
@@ -390,7 +390,7 @@ internal sealed class KernelAuthorityStore(
             SELECT
                 ds.study_id,
                 {StudyMayHaveBlindedEvidenceSql("ds.study_id")} AS may_be_blinded
-            FROM (SELECT DISTINCT study_id FROM req) AS ds
+            FROM (SELECT DISTINCT study_id FROM req WHERE study_id IS NOT NULL) AS ds
         )
         SELECT
             a.id AS "Id",
@@ -583,7 +583,7 @@ internal sealed class KernelAuthorityStore(
             SELECT
                 ds.study_id,
                 {StudyMayHaveBlindedEvidenceSql("ds.study_id")} AS may_be_blinded
-            FROM (SELECT DISTINCT study_id FROM finding_base) AS ds
+            FROM (SELECT DISTINCT study_id FROM finding_base WHERE study_id IS NOT NULL) AS ds
         )
         SELECT
             d.finding_id AS "Id",
