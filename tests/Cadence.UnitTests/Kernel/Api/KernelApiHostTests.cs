@@ -567,7 +567,7 @@ public sealed class KernelApiHostTests : IDisposable
 
         string v1Hash;
         using (var submitV1 = await client.SendAsync(
-            KernelProtocolGovernanceEndpointsTests.BuildPost($"/api/v1/kernel/protocol-versions/{v1Ref}/submit-for-review", "host-v1-submit", "Freeze v1", null),
+            KernelProtocolGovernanceEndpointsTests.BuildPost($"/api/v1/kernel/protocol-versions/{v1Ref}/submit-for-review", "host-v1-submit", "Freeze protocol v1", null),
             ct))
         {
             submitV1.StatusCode.Should().Be(HttpStatusCode.OK, await submitV1.Content.ReadAsStringAsync(ct));
@@ -589,7 +589,7 @@ public sealed class KernelApiHostTests : IDisposable
 
         var v2Id = ProtocolVersionId.New();
         using (var forkV2 = await client.SendAsync(
-            KernelProtocolGovernanceEndpointsTests.BuildPost($"/api/v1/kernel/protocol-versions/{v1Ref}/fork", "host-v2-fork", "Fork v2", null, new
+            KernelProtocolGovernanceEndpointsTests.BuildPost($"/api/v1/kernel/protocol-versions/{v1Ref}/fork", "host-v2-fork", "Fork protocol v2", null, new
             {
                 intent = "Move Week 12 visit to Day 92",
                 rationale = "Align with quarterly clinic window",
