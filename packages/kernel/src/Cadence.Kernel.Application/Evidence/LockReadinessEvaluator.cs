@@ -37,6 +37,8 @@ public static class LockReadinessEvaluator
     public const string FormsSignedCondition = "lock.forms_signed";
     public const string ScheduledVisitsOpenedCondition = "lock.scheduled_visits_opened";
     public const string ErrorFindingsResolvedCondition = "lock.error_findings_resolved";
+    public const string ScreeningEnrollmentsResolvedCondition = "lock.screening_enrollments_resolved";
+    public const string ObservationsReviewedCondition = "lock.observations_reviewed";
 
     public const string OpenQueryBlockerCondition = "lock.open_query";
     public const string MissingRequiredItemBlockerCondition = "lock.missing_required_item";
@@ -44,6 +46,8 @@ public static class LockReadinessEvaluator
     public const string UnsignedFormBlockerCondition = "lock.unsigned_form";
     public const string UnopenedVisitBlockerCondition = "lock.unopened_visit";
     public const string ErrorFindingBlockerCondition = "lock.error_finding";
+    public const string ScreeningEnrollmentBlockerCondition = "lock.screening_enrollment";
+    public const string UnreviewedValueBlockerCondition = "lock.unreviewed_value";
 
     public const string SiteOwner = "Site coordinator / investigator";
     public const string MonitorOwner = "Clinical research associate / data manager";
@@ -59,8 +63,9 @@ public static class LockReadinessEvaluator
         StudyId study,
         NodeRef scope,
         CancellationToken cancellationToken,
-        DateTimeOffset? evaluatedAt = null) =>
-        CheckAsync(TenantId.Empty, work, study, scope, findings: null, cancellationToken, evaluatedAt);
+        DateTimeOffset? evaluatedAt = null,
+        LockMilestone milestone = LockMilestone.InterimCut) =>
+        CheckAsync(TenantId.Empty, work, study, scope, findings: null, cancellationToken, evaluatedAt, milestone);
 
     internal static async Task<KernelError?> CheckAsync(
         TenantId tenant,
@@ -69,7 +74,8 @@ public static class LockReadinessEvaluator
         NodeRef scope,
         IValidationFindings? findings,
         CancellationToken cancellationToken,
-        DateTimeOffset? evaluatedAt = null)
+        DateTimeOffset? evaluatedAt = null,
+        LockMilestone milestone = LockMilestone.InterimCut)
     {
         var snapshot = await EvaluateAsync(
             tenant,
@@ -79,7 +85,8 @@ public static class LockReadinessEvaluator
             scope,
             findings,
             cancellationToken,
-            evaluatedAt).ConfigureAwait(false);
+            evaluatedAt,
+            milestone).ConfigureAwait(false);
         return snapshot.ReadyForLock
             ? null
             : AssertionErrors.ScopeNotReady.WithMessage(snapshot.Explanation.Claim) with { Explanation = snapshot.Explanation };
@@ -91,8 +98,9 @@ public static class LockReadinessEvaluator
         string studyCode,
         NodeRef scope,
         CancellationToken cancellationToken,
-        DateTimeOffset? evaluatedAt = null) =>
-        EvaluateAsync(TenantId.Empty, work, study, studyCode, scope, findings: null, cancellationToken, evaluatedAt);
+        DateTimeOffset? evaluatedAt = null,
+        LockMilestone milestone = LockMilestone.InterimCut) =>
+        EvaluateAsync(TenantId.Empty, work, study, studyCode, scope, findings: null, cancellationToken, evaluatedAt, milestone);
 
     internal static async Task<LockReadinessSnapshot> EvaluateAsync(
         TenantId tenant,
@@ -102,7 +110,8 @@ public static class LockReadinessEvaluator
         NodeRef scope,
         IValidationFindings? findings,
         CancellationToken cancellationToken,
-        DateTimeOffset? evaluatedAt = null)
+        DateTimeOffset? evaluatedAt = null,
+        LockMilestone milestone = LockMilestone.InterimCut)
     {
         IReadOnlyList<CollectionInstance> instances;
         IReadOnlyList<Observation> coveredObservations;
@@ -219,7 +228,10 @@ public static class LockReadinessEvaluator
         }
 
         var openQueries = await LockReadinessFindingAndUnitReaders.ReadOpenQueriesAsync(work, study, coveredObservations, cancellationToken).ConfigureAwait(false);
-        var verifiedRevisions = await LockReadinessFindingAndUnitReaders.ReadVerifiedRevisionsAsync(work, study, coveredObservations, cancellationToken).ConfigureAwait(false);
+        var verifiedRevisions = await LockReadinessFindingAndUnitReaders.ReadVerifiedRevisionsAsync(work, study, coveredObservations, AssertionKind.Verified, cancellationToken).ConfigureAwait(false);
+        var reviewedRevisions = milestone == LockMilestone.FinalDatabaseLock
+            ? await LockReadinessFindingAndUnitReaders.ReadVerifiedRevisionsAsync(work, study, coveredObservations, AssertionKind.Reviewed, cancellationToken).ConfigureAwait(false)
+            : null;
         var formSignatures = await LockReadinessFindingAndUnitReaders.ReadFormSignaturesAsync(work, instances, cancellationToken).ConfigureAwait(false);
         var activeErrorFindings = await LockReadinessFindingAndUnitReaders.ReadActiveErrorFindingsAsync(tenant, study, findings, cancellationToken).ConfigureAwait(false);
 
@@ -302,7 +314,9 @@ public static class LockReadinessEvaluator
             evaluatedAt,
             studySitesById,
             sitesById,
-            studyEffectivities);
+            studyEffectivities,
+            milestone,
+            reviewedRevisions);
     }
 
     public static bool NeedsScheduleEvaluation(Enrollment enrollment) =>
@@ -332,7 +346,9 @@ public static class LockReadinessEvaluator
         DateTimeOffset? evaluatedAt = null,
         IReadOnlyDictionary<StudySiteId, StudySite>? studySitesById = null,
         IReadOnlyDictionary<SiteId, Site>? sitesById = null,
-        IReadOnlyList<Effectivity>? studyEffectivities = null)
+        IReadOnlyList<Effectivity>? studyEffectivities = null,
+        LockMilestone milestone = LockMilestone.InterimCut,
+        IReadOnlySet<(ObservationId ObservationId, int Revision)>? reviewedRevisions = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(instances);
@@ -364,16 +380,20 @@ public static class LockReadinessEvaluator
         }
 
         var blockers = new List<LockReadinessBlocker>();
-        LockReadinessFormAndScheduleBlockers.CollectOpenQueryBlockers(
+        LockReadinessObservationAndQueryBlockers.CollectOpenQueryBlockers(
             blockers, openQueries, answeredQueryIds, observationsById, enrollmentsById, membershipByObservation, blindedObservationIds);
         LockReadinessFormAndScheduleBlockers.CollectMissingRequiredItemBlockers(
             blockers, instances, specsByVersion, observationsById, enrollmentsById);
-        LockReadinessFormAndScheduleBlockers.CollectUnverifiedValueBlockers(
+        LockReadinessObservationAndQueryBlockers.CollectUnverifiedValueBlockers(
             blockers, scope, instances, observationsById, enrollmentsById, membershipByObservation, blindedObservationIds, verifiedRevisions);
+        LockReadinessObservationAndQueryBlockers.CollectUnreviewedValueBlockers(
+            blockers, scope, instances, observationsById, enrollmentsById, membershipByObservation, blindedObservationIds, milestone, reviewedRevisions);
         LockReadinessFormAndScheduleBlockers.CollectUnsignedFormBlockers(
-            blockers, instances, specsByVersion, observationsById, enrollmentsById, formSignaturesByInstance);
+            blockers, instances, specsByVersion, observationsById, enrollmentsById, formSignaturesByInstance, milestone);
+        LockReadinessFormAndScheduleBlockers.CollectScreeningEnrollmentBlockers(
+            blockers, scope, enrollmentsById, milestone);
         LockReadinessFormAndScheduleBlockers.CollectUnopenedVisitBlockers(
-            blockers, scope, instances, enrollmentsById, versionsById, designsByVersion, evaluatedAt, studySitesById, sitesById, studyEffectivities);
+            blockers, scope, instances, enrollmentsById, versionsById, designsByVersion, evaluatedAt, studySitesById, sitesById, studyEffectivities, milestone, out var pendingScheduledVisitCount);
         LockReadinessFindingAndUnitReaders.CollectErrorFindingBlockers(
             blockers, scope, instances, membershipInstances, observationsById, enrollmentsById, membershipByObservation, specsByVersion, designs, blindedObservationIds, activeErrorFindings);
 
@@ -383,8 +403,10 @@ public static class LockReadinessEvaluator
         var unsignedFormCount = blockers.Count(b => b.Kind == LockBlockerKind.UnsignedForm);
         var unopenedVisitCount = blockers.Count(b => b.Kind == LockBlockerKind.UnopenedVisit);
         var openErrorFindingCount = blockers.Count(b => b.Kind == LockBlockerKind.ErrorFinding);
+        var screeningEnrollmentCount = blockers.Count(b => b.Kind == LockBlockerKind.ScreeningEnrollment);
+        var unreviewedValueCount = blockers.Count(b => b.Kind == LockBlockerKind.UnreviewedValue);
         var ready = blockers.Count == 0;
-        var explanation = LockReadinessExplanationBuilder.BuildExplanation(
+        var explanation = BuildExplanation(
             scope,
             openQueryCount,
             missingRequiredCount,
@@ -392,7 +414,10 @@ public static class LockReadinessEvaluator
             blockers,
             unverifiedValueCount,
             unsignedFormCount,
-            unopenedVisitCount);
+            unopenedVisitCount,
+            milestone,
+            screeningEnrollmentCount,
+            unreviewedValueCount);
 
         return new LockReadinessSnapshot(
             study,
@@ -407,7 +432,11 @@ public static class LockReadinessEvaluator
             openErrorFindingCount,
             unverifiedValueCount,
             unsignedFormCount,
-            unopenedVisitCount);
+            unopenedVisitCount,
+            milestone,
+            screeningEnrollmentCount,
+            pendingScheduledVisitCount,
+            unreviewedValueCount);
     }
 
     public static Explanation BuildExplanation(
@@ -423,7 +452,10 @@ public static class LockReadinessEvaluator
             blockers!,
             blockers?.Count(b => b.Kind == LockBlockerKind.UnverifiedValue) ?? 0,
             blockers?.Count(b => b.Kind == LockBlockerKind.UnsignedForm) ?? 0,
-            blockers?.Count(b => b.Kind == LockBlockerKind.UnopenedVisit) ?? 0);
+            blockers?.Count(b => b.Kind == LockBlockerKind.UnopenedVisit) ?? 0,
+            LockMilestone.InterimCut,
+            blockers?.Count(b => b.Kind == LockBlockerKind.ScreeningEnrollment) ?? 0,
+            blockers?.Count(b => b.Kind == LockBlockerKind.UnreviewedValue) ?? 0);
 
     public static Explanation BuildExplanation(
         NodeRef scope,
@@ -433,7 +465,10 @@ public static class LockReadinessEvaluator
         IReadOnlyList<LockReadinessBlocker> blockers,
         int unverifiedValueCount = 0,
         int unsignedFormCount = 0,
-        int unopenedVisitCount = 0) =>
+        int unopenedVisitCount = 0,
+        LockMilestone milestone = LockMilestone.InterimCut,
+        int screeningEnrollmentCount = 0,
+        int unreviewedValueCount = 0) =>
         LockReadinessExplanationBuilder.BuildExplanation(
             scope,
             openQueryCount,
@@ -442,5 +477,8 @@ public static class LockReadinessEvaluator
             blockers,
             unverifiedValueCount,
             unsignedFormCount,
-            unopenedVisitCount);
+            unopenedVisitCount,
+            milestone,
+            screeningEnrollmentCount,
+            unreviewedValueCount);
 }

@@ -181,6 +181,7 @@ internal static class LockReadinessFindingAndUnitReaders
         IKernelUnitOfWork work,
         StudyId study,
         IReadOnlyList<Observation> coveredObservations,
+        AssertionKind assertionKind,
         CancellationToken cancellationToken)
     {
         var recordedObservations = coveredObservations
@@ -194,7 +195,7 @@ internal static class LockReadinessFindingAndUnitReaders
         var targetGuids = recordedObservations.Select(o => o.Id.Value).ToList();
         var candidateVerifications = await work.ReadAllAsync<Assertion>(
             a => a.StudyId == study
-                && a.Kind == AssertionKind.Verified
+                && a.Kind == assertionKind
                 && a.RetractsId == null
                 && a.TargetKind == NodeKinds.Observation
                 && targetGuids.Contains(a.TargetId),

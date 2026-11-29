@@ -75,7 +75,8 @@ internal static class FormQueryScopes
         FormQueryId queryId,
         EnrollmentId enrollment,
         Func<FormQuery, CollectionQueryTarget?, (StepDecision? Allowed, KernelError? Error)> step,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IFormQueryKernelProjector? projector = null)
     {
         await context.Work.LockAsync<FormQuery>(queryId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.FindAsync<FormQuery>(queryId, cancellationToken).ConfigureAwait(false) is not { } query
@@ -94,6 +95,23 @@ internal static class FormQueryScopes
         if (allowed is null)
         {
             return error ?? InvalidTransitionError(query.Status);
+        }
+
+        if (projector is not null
+            && allowed.Steps.Count > 0
+            && await projector.ProjectAsync(
+                context.TenantId,
+                query.Id,
+                query.EnrollmentId,
+                query.ObservationId,
+                allowed.Revision,
+                query.Status,
+                allowed.ActorId,
+                allowed.ReasonForChange,
+                allowed.Steps,
+                cancellationToken).ConfigureAwait(false) is { } projectionError)
+        {
+            return projectionError;
         }
 
         FormQueryScopeContext? scope = null;

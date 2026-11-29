@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -260,12 +261,27 @@ internal static class KernelProtocolDraftImportEndpoints
             concepts,
             conceptStager.StagedLabelsByRef,
             cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<string, NodeRef>? importedGovernedElements = null;
+        if (persistedSummary.ParentVersionId is { } importedParentId)
+        {
+            var parentNode = NodeRef.For(importedParentId);
+            var parentMasks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [parentNode], cancellationToken).ConfigureAwait(false);
+            if (parentMasks.For(parentNode) is null)
+            {
+                importedGovernedElements = await versionReader
+                    .GetGovernedProtocolElementsAsync(tenant, persistedSummary.Id, includeApprovedAncestorWhenUnapproved: true, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+
         var responseBody = KernelProtocolDraftSummaryResponse.From(
             persistedSummary,
             effectiveDesign,
             conceptLabels,
             draftedRulePack,
-            effectiveAmendment);
+            effectiveAmendment,
+            governedElements: importedGovernedElements,
+            amendmentElements: importedGovernedElements);
 
         return plan.CreatedNewVersion
             ? TypedResults.Created(

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
@@ -8,6 +9,8 @@ using System.Threading.Tasks;
 using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
+using Cadence.Kernel.Events;
+using Cadence.Kernel.Evidence;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Trust;
 
@@ -85,11 +88,26 @@ internal static class KernelCommandAuditAndOutboxStager
             CausationId = envelope.CausationId,
             Payload = payload.GetRawText(),
         });
+        string streamKey;
+        if (subject is not null)
+        {
+            streamKey = subject.Unversioned().ToString();
+        }
+        else if (string.Equals(type, KernelCommandTransaction.DecisionDeniedEvent, StringComparison.Ordinal))
+        {
+            streamKey = $"activity:{execution.ActivityId:D}";
+        }
+        else
+        {
+            streamKey = $"tenant:{envelope.Tenant}";
+        }
+
         db.OutboxMessages.Add(new OutboxMessageRecord
         {
             Id = Guid.CreateVersion7(),
             EventId = envelope.EventId,
             TenantId = envelope.Tenant,
+            StreamKey = streamKey,
             Type = envelope.Type,
             Envelope = JsonSerializer.Serialize(envelope, KernelCommandPipelineJson.Options),
             EnqueuedAt = envelope.Recorded,
@@ -253,6 +271,73 @@ internal static class KernelCommandAuditAndOutboxStager
                     });
                     break;
                 }
+        }
+    }
+
+    public static async Task StageLockCertificateAsync(
+        KernelDbContext db,
+        CommandExecution execution,
+        IReadOnlyList<(object Event, DateTimeOffset? OccurredValid)> events,
+        CancellationToken cancellationToken)
+    {
+        foreach (var (domainEvent, _) in events)
+        {
+            switch (domainEvent)
+            {
+                case LockApplied { Certificate: { } cert } applied:
+                    {
+                        var serialized = DatabaseLockCertificateJson.Serialize(cert) ?? "{}";
+                        db.LockCertificates.Add(new LockCertificateEntityRecord
+                        {
+                            Id = Guid.CreateVersion7(execution.RecordedAt),
+                            CertificateId = cert.CertificateId,
+                            TenantId = execution.Command.TenantId,
+                            StudyId = applied.StudyId,
+                            StudyCode = cert.StudyCode,
+                            LockId = applied.LockId,
+                            Milestone = cert.Milestone.ToString(),
+                            AttestationId = applied.AttestationId,
+                            SignedBy = cert.SignedBy,
+                            IssuedAt = cert.IssuedAt,
+                            KeyId = cert.KeyId,
+                            Algorithm = cert.Algorithm,
+                            PayloadSha256 = cert.PayloadSha256,
+                            FingerprintSha256 = cert.FingerprintSha256,
+                            SignatureBase64 = cert.SignatureBase64,
+                            CertificateJson = serialized,
+                            Revoked = false,
+                            RevokedAt = null,
+                            RevokedBy = null,
+                        });
+                        break;
+                    }
+
+                case LockReleased { RevokedCertificateId: { Length: > 0 } certId }:
+                    {
+                        var existing = await db.LockCertificates
+                            .SingleOrDefaultAsync(
+                                c => c.TenantId == execution.Command.TenantId && c.CertificateId == certId,
+                                cancellationToken)
+                            .ConfigureAwait(false);
+                        if (existing is not null && !existing.Revoked)
+                        {
+                            existing.Revoked = true;
+                            existing.RevokedAt = execution.RecordedAt;
+                            existing.RevokedBy = execution.Actor.Id;
+                            if (DatabaseLockCertificateJson.Deserialize(existing.CertificateJson) is { } parsed)
+                            {
+                                existing.CertificateJson = DatabaseLockCertificateJson.Serialize(parsed with
+                                {
+                                    Revoked = true,
+                                    RevokedAt = execution.RecordedAt,
+                                    RevokedBy = execution.Actor.Id,
+                                }) ?? existing.CertificateJson;
+                            }
+                        }
+
+                        break;
+                    }
+            }
         }
     }
 

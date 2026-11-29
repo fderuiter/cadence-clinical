@@ -30,6 +30,7 @@ internal static class KernelLockReadinessEndpoints
     internal static async Task<Results<Ok<KernelLockReadinessResponse>, ProblemHttpResult>> GetReadinessAsync(
         string studyRef,
         [FromQuery(Name = "scope_ref")] string? scopeRef,
+        [FromQuery(Name = "milestone")] string? milestoneRaw,
         HttpContext context,
         IKernelNavigator navigator,
         ILockRecords locks,
@@ -49,6 +50,13 @@ internal static class KernelLockReadinessEndpoints
             }
 
             explicitScope = parsedScope;
+        }
+
+        if (!KernelLockCommandEndpoints.TryParseMilestone(milestoneRaw, out var milestone))
+        {
+            return KernelProblems.BadRequest(
+                "Invalid lock milestone",
+                "Name milestone as InterimCut or FinalDatabaseLock.");
         }
 
         var tenant = KernelRequestTenant.Get(context);
@@ -81,6 +89,7 @@ internal static class KernelLockReadinessEndpoints
             tenant,
             resolvedStudy.Study.StudyId,
             targetScope,
+            milestone,
             cancellationToken).ConfigureAwait(false);
         if (snapshot is null)
         {
@@ -112,7 +121,11 @@ internal static class KernelLockReadinessEndpoints
             explanationResponse,
             snapshot.UnverifiedValueCount,
             snapshot.UnsignedFormCount,
-            snapshot.UnopenedVisitCount));
+            snapshot.UnopenedVisitCount,
+            snapshot.Milestone.ToString(),
+            snapshot.ScreeningEnrollmentCount,
+            snapshot.PendingScheduledVisitCount,
+            snapshot.UnreviewedValueCount));
     }
 
     internal static async Task<KernelError> MaskScopeNotReadyErrorAsync(
@@ -121,6 +134,7 @@ internal static class KernelLockReadinessEndpoints
         StudyId studyId,
         NodeRef studyNode,
         NodeRef targetScope,
+        LockMilestone milestone,
         ILockRecords locks,
         KernelError applyError,
         CancellationToken cancellationToken)
@@ -133,7 +147,7 @@ internal static class KernelLockReadinessEndpoints
             return applyError;
         }
 
-        var snapshot = await locks.ReadReadinessAsync(tenant, studyId, targetScope, cancellationToken).ConfigureAwait(false);
+        var snapshot = await locks.ReadReadinessAsync(tenant, studyId, targetScope, milestone, cancellationToken).ConfigureAwait(false);
         if (snapshot is null)
         {
             return applyError;
@@ -295,7 +309,9 @@ internal static class KernelLockReadinessEndpoints
             .Where(c => c.Code is LockReadinessEvaluator.QueriesClosedCondition
                 or LockReadinessEvaluator.RequiredItemsCompleteCondition
                 or LockReadinessEvaluator.ObservationsVerifiedCondition
+                or LockReadinessEvaluator.ObservationsReviewedCondition
                 or LockReadinessEvaluator.FormsSignedCondition
+                or LockReadinessEvaluator.ScreeningEnrollmentsResolvedCondition
                 or LockReadinessEvaluator.ScheduledVisitsOpenedCondition
                 or LockReadinessEvaluator.ErrorFindingsResolvedCondition)
             .Select(c => new KernelConditionResponse(c.Code, c.Description, c.Met, Scrub(c.Evidence)))
@@ -327,7 +343,9 @@ internal static class KernelLockReadinessEndpoints
                 {
                     nameof(LockBlockerKind.OpenQuery) => LockReadinessEvaluator.OpenQueryBlockerCondition,
                     nameof(LockBlockerKind.UnverifiedValue) => LockReadinessEvaluator.UnverifiedValueBlockerCondition,
+                    nameof(LockBlockerKind.UnreviewedValue) => LockReadinessEvaluator.UnreviewedValueBlockerCondition,
                     nameof(LockBlockerKind.UnsignedForm) => LockReadinessEvaluator.UnsignedFormBlockerCondition,
+                    nameof(LockBlockerKind.ScreeningEnrollment) => LockReadinessEvaluator.ScreeningEnrollmentBlockerCondition,
                     nameof(LockBlockerKind.UnopenedVisit) => LockReadinessEvaluator.UnopenedVisitBlockerCondition,
                     nameof(LockBlockerKind.ErrorFinding) => LockReadinessEvaluator.ErrorFindingBlockerCondition,
                     _ => LockReadinessEvaluator.MissingRequiredItemBlockerCondition,

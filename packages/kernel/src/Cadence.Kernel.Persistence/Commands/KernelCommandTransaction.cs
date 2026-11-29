@@ -37,7 +37,7 @@ internal sealed class KernelCommandTransaction(
     Action<CommitStage>? faultInjector,
     IReadOnlyList<IModuleCommandStore>? moduleStores = null) : IKernelCommandTransaction, IKernelUnitOfWork, IIdentityVaultStaging
 {
-    private const string DecisionDeniedEvent = "DecisionDenied";
+    internal const string DecisionDeniedEvent = "DecisionDenied";
 
     private readonly List<(object Event, DateTimeOffset? OccurredValid)> _events = [];
     private readonly List<(NodeRef Input, LineageEdgeKind Kind, DateTimeOffset? ValidFrom, NodeRef? Target)> _inputs = [];
@@ -332,6 +332,7 @@ internal sealed class KernelCommandTransaction(
                 auditEntryHash: primaryAudit?.Hash ?? string.Empty,
                 failureReason: null,
                 cancellationToken).ConfigureAwait(false);
+            await KernelCommandAuditAndOutboxStager.StageLockCertificateAsync(db, execution, _events, cancellationToken).ConfigureAwait(false);
 
             Fault(CommitStage.AuditAppended);
 

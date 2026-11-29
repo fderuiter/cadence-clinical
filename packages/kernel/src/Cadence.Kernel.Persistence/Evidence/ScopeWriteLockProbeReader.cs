@@ -310,6 +310,82 @@ internal static class ScopeWriteLockProbeReader
             CoveringLocks: activeCandidates);
     }
 
+    internal static async Task<(bool Exists, IReadOnlyList<NodeRef> Ancestors)> ResolveScopeAncestorsInStudyAsync(
+        KernelDbContext db,
+        StudyId study,
+        NodeRef scope,
+        CancellationToken cancellationToken)
+    {
+        switch (scope.Kind)
+        {
+            case NodeKinds.Study:
+                return StudyId.FromGuid(scope.Id) == study ? (true, []) : (false, []);
+
+            case NodeKinds.StudySite:
+                var siteId = StudySiteId.FromGuid(scope.Id);
+                var siteExists = await db.StudySites.AsNoTracking()
+                    .AnyAsync(s => s.Id == siteId && s.StudyId == study, cancellationToken)
+                    .ConfigureAwait(false);
+                return siteExists
+                    ? (true, [.. LockScopes.Covering(study, siteId).Where(s => s != scope)])
+                    : (false, []);
+
+            case NodeKinds.Enrollment:
+                var enrollmentId = EnrollmentId.FromGuid(scope.Id);
+                var enrollment = await db.Enrollments.AsNoTracking()
+                    .Where(e => e.Id == enrollmentId && e.StudyId == study)
+                    .Select(e => new { e.Id, e.StudySiteId })
+                    .FirstOrDefaultAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                return enrollment is not null
+                    ? (true, [.. LockScopes.Covering(study, enrollment.StudySiteId, enrollment.Id).Where(s => s != scope)])
+                    : (false, []);
+
+            case NodeKinds.CollectionInstance:
+                var instanceId = CollectionInstanceId.FromGuid(scope.Id);
+                var instance = await db.CollectionInstances.AsNoTracking()
+                    .Where(c => c.Id == instanceId && c.StudyId == study)
+                    .Select(c => new { c.Id, c.StudySiteId, c.EnrollmentId })
+                    .FirstOrDefaultAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                return instance is not null
+                    ? (true, [.. LockScopes.Covering(study, instance.StudySiteId, instance.EnrollmentId, instance: instance.Id).Where(s => s != scope)])
+                    : (false, []);
+
+            case NodeKinds.Observation:
+                var obsId = ObservationId.FromGuid(scope.Id);
+                var obs = await db.Observations.AsNoTracking()
+                    .Where(o => o.Id == obsId && o.StudyId == study)
+                    .Select(o => new { o.Id, o.EnrollmentId })
+                    .FirstOrDefaultAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                if (obs is null)
+                {
+                    return (false, []);
+                }
+
+                var obsEnrollment = await db.Enrollments.AsNoTracking()
+                    .Where(e => e.Id == obs.EnrollmentId && e.StudyId == study)
+                    .Select(e => new { e.Id, e.StudySiteId })
+                    .FirstOrDefaultAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                if (obsEnrollment is null)
+                {
+                    return (false, []);
+                }
+
+                var containingInstanceId = await db.CollectionInstances.AsNoTracking()
+                    .Where(c => c.StudyId == study && c.Members.Any(m => m.ObservationId == obsId))
+                    .Select(c => (CollectionInstanceId?)c.Id)
+                    .FirstOrDefaultAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                return (true, [.. LockScopes.Covering(study, obsEnrollment.StudySiteId, obsEnrollment.Id, obs.Id, containingInstanceId).Where(s => s != scope)]);
+
+            default:
+                return (false, []);
+        }
+    }
+
     private static async Task<Study?> FindStudyAsync(
         KernelDbContext db,
         string trimmedStudy,

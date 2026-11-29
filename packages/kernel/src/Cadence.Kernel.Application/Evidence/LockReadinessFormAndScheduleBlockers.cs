@@ -14,61 +14,6 @@ namespace Cadence.Kernel.Application.Evidence;
 
 internal static class LockReadinessFormAndScheduleBlockers
 {
-    internal static void CollectOpenQueryBlockers(
-        List<LockReadinessBlocker> blockers,
-        IReadOnlyList<Assertion> openQueries,
-        IReadOnlySet<AssertionId> answeredQueryIds,
-        IReadOnlyDictionary<ObservationId, Observation> observationsById,
-        IReadOnlyDictionary<EnrollmentId, Enrollment> enrollmentsById,
-        IReadOnlyDictionary<ObservationId, (CollectionInstance Instance, CollectionSpec? Spec, CollectionItem? Item)> membershipByObservation,
-        IReadOnlySet<ObservationId> blindedObservationIds)
-    {
-        foreach (var query in openQueries.OrderBy(q => q.AssertedAt).ThenBy(q => q.Id))
-        {
-            var obsId = ObservationId.FromGuid(query.TargetId);
-            observationsById.TryGetValue(obsId, out var obs);
-            var enrollmentId = query.EnrollmentId ?? obs?.EnrollmentId;
-            Enrollment? enrollment = enrollmentId is { } eid && enrollmentsById.TryGetValue(eid, out var foundEnrollment)
-                ? foundEnrollment
-                : null;
-            membershipByObservation.TryGetValue(obsId, out var memberInfo);
-
-            var answered = answeredQueryIds.Contains(query.Id);
-            var owner = answered ? LockReadinessEvaluator.MonitorOwner : LockReadinessEvaluator.SiteOwner;
-            var targetRef = NodeRef.For(obsId);
-            var queryRef = NodeRef.For(query.Id);
-            var collectionTitle = string.IsNullOrWhiteSpace(memberInfo.Spec?.Name) ? memberInfo.Instance?.CollectionSpecId : memberInfo.Spec!.Name;
-            var itemLabel = !string.IsNullOrWhiteSpace(memberInfo.Item?.Prompt)
-                ? memberInfo.Item!.Prompt
-                : memberInfo.Item?.Id ?? obs?.Concept.ToString() ?? targetRef.ToString();
-            var capability = answered ? "assertion.retract" : "observation.query.answer";
-            var nextAction = answered
-                ? $"{owner}: review the site response and close query {queryRef} on {itemLabel} ({targetRef})."
-                : $"{owner}: answer open query {queryRef} on {itemLabel} ({targetRef}) or close it if resolved.";
-
-            blockers.Add(new LockReadinessBlocker(
-                LockBlockerKind.OpenQuery,
-                owner,
-                targetRef,
-                enrollment?.StudySiteId ?? memberInfo.Instance?.StudySiteId,
-                enrollmentId,
-                memberInfo.Instance?.Id,
-                obsId,
-                query.Id,
-                enrollment?.SubjectCode.Value,
-                memberInfo.Instance?.CollectionSpecId,
-                collectionTitle,
-                memberInfo.Item?.Id,
-                itemLabel,
-                query.Text,
-                answered,
-                blindedObservationIds.Contains(obsId),
-                nextAction,
-                capability,
-                targetRef));
-        }
-    }
-
     internal static void CollectMissingRequiredItemBlockers(
         List<LockReadinessBlocker> blockers,
         IReadOnlyList<CollectionInstance> instances,
@@ -124,74 +69,14 @@ internal static class LockReadinessFormAndScheduleBlockers
         }
     }
 
-    internal static void CollectUnverifiedValueBlockers(
-        List<LockReadinessBlocker> blockers,
-        NodeRef scope,
-        IReadOnlyList<CollectionInstance> instances,
-        IReadOnlyDictionary<ObservationId, Observation> observationsById,
-        IReadOnlyDictionary<EnrollmentId, Enrollment> enrollmentsById,
-        IReadOnlyDictionary<ObservationId, (CollectionInstance Instance, CollectionSpec? Spec, CollectionItem? Item)> membershipByObservation,
-        IReadOnlySet<ObservationId> blindedObservationIds,
-        IReadOnlySet<(ObservationId ObservationId, int Revision)>? verifiedRevisions)
-    {
-        var verifiedSet = verifiedRevisions ?? new HashSet<(ObservationId, int)>();
-        var inScopeObservationIds = scope.Kind switch
-        {
-            NodeKinds.CollectionInstance => instances.SelectMany(i => i.Members.Select(m => m.ObservationId)).ToHashSet(),
-            NodeKinds.Observation => new HashSet<ObservationId> { ObservationId.FromGuid(scope.Id) },
-            _ => observationsById.Keys.ToHashSet(),
-        };
-
-        foreach (var obs in observationsById.Values
-            .Where(o => inScopeObservationIds.Contains(o.Id) && o.Value is not MissingValue { Reason: NullFlavor.NotAsked })
-            .OrderBy(o => o.ObservedAt)
-            .ThenBy(o => o.Id))
-        {
-            if (verifiedSet.Contains((obs.Id, obs.Revision)))
-            {
-                continue;
-            }
-
-            enrollmentsById.TryGetValue(obs.EnrollmentId, out var enrollment);
-            membershipByObservation.TryGetValue(obs.Id, out var memberInfo);
-            var targetRef = NodeRef.For(obs.Id);
-            var collectionTitle = string.IsNullOrWhiteSpace(memberInfo.Spec?.Name) ? memberInfo.Instance?.CollectionSpecId : memberInfo.Spec!.Name;
-            var itemLabel = !string.IsNullOrWhiteSpace(memberInfo.Item?.Prompt)
-                ? memberInfo.Item!.Prompt
-                : memberInfo.Item?.Id ?? obs.Concept.ToString();
-            var nextAction = $"{LockReadinessEvaluator.MonitorOwner}: complete source data verification for revision {obs.Revision} of '{itemLabel}' ({targetRef}).";
-
-            blockers.Add(new LockReadinessBlocker(
-                LockBlockerKind.UnverifiedValue,
-                LockReadinessEvaluator.MonitorOwner,
-                targetRef,
-                enrollment?.StudySiteId ?? memberInfo.Instance?.StudySiteId,
-                obs.EnrollmentId,
-                memberInfo.Instance?.Id,
-                obs.Id,
-                QueryAssertionId: null,
-                enrollment?.SubjectCode.Value,
-                memberInfo.Instance?.CollectionSpecId,
-                collectionTitle,
-                memberInfo.Item?.Id,
-                itemLabel,
-                QueryText: null,
-                Answered: false,
-                Blinded: blindedObservationIds.Contains(obs.Id),
-                nextAction,
-                NextCapability: "observation.verify",
-                NextTarget: targetRef,
-                CurrentRevision: obs.Revision));
-        }
-    }
-
     internal static void CollectUnsignedFormBlockers(
         List<LockReadinessBlocker> blockers,
         IReadOnlyList<CollectionInstance> instances,
         IReadOnlyDictionary<ProtocolVersionId, IReadOnlyList<CollectionSpec>> specsByVersion,
         IReadOnlyDictionary<ObservationId, Observation> observationsById,
         IReadOnlyDictionary<EnrollmentId, Enrollment> enrollmentsById,
-        IReadOnlyDictionary<CollectionInstanceId, IReadOnlyList<Attestation>>? formSignaturesByInstance)
+        IReadOnlyDictionary<CollectionInstanceId, IReadOnlyList<Attestation>>? formSignaturesByInstance,
+        LockMilestone milestone)
     {
         var signaturesMap = formSignaturesByInstance ?? new Dictionary<CollectionInstanceId, IReadOnlyList<Attestation>>();
         foreach (var instance in instances.OrderBy(i => i.OpenedAt).ThenBy(i => i.Id))
@@ -201,15 +86,17 @@ internal static class LockReadinessFormAndScheduleBlockers
                 .Where(o => o is not null)
                 .Select(o => o!)
                 .ToList();
-            if (!memberObservations.Any(o => o.Value is not MissingValue { Reason: NullFlavor.NotAsked }))
+            var hasPopulatedObservation = memberObservations.Any(o => o.Value is not MissingValue { Reason: NullFlavor.NotAsked });
+            if (!hasPopulatedObservation && milestone != LockMilestone.FinalDatabaseLock)
             {
                 continue;
             }
 
-            var currentHash = CollectionInstance.ContentHashOf(
-                memberObservations.Select(o => new CollectionContentEntry(o.Id, o.Revision, o.Value)));
+            var currentHash = memberObservations.Count > 0
+                ? CollectionInstance.ContentHashOf(memberObservations.Select(o => new CollectionContentEntry(o.Id, o.Revision, o.Value)))
+                : null;
             var signatures = signaturesMap.GetValueOrDefault(instance.Id) ?? [];
-            var hasCurrentSignature = signatures.Any(a =>
+            var hasCurrentSignature = currentHash is not null && signatures.Any(a =>
                 a.Meaning is AttestationMeaning.Approved or AttestationMeaning.Responsibility
                 && string.Equals(a.TargetContentHash, currentHash, StringComparison.Ordinal));
             if (hasCurrentSignature)
@@ -223,9 +110,23 @@ internal static class LockReadinessFormAndScheduleBlockers
             var collectionTitle = string.IsNullOrWhiteSpace(spec?.Name) ? instance.CollectionSpecId : spec!.Name;
             enrollmentsById.TryGetValue(instance.EnrollmentId, out var enrollment);
             var targetRef = NodeRef.For(instance.Id);
-            var nextAction = superseded
-                ? $"{LockReadinessEvaluator.InvestigatorOwner}: re-sign form '{collectionTitle}' ({targetRef}) because a subsequent data change superseded its prior signature."
-                : $"{LockReadinessEvaluator.InvestigatorOwner}: sign populated form '{collectionTitle}' ({targetRef}) before locking.";
+            string nextAction;
+            string itemLabel;
+            if (superseded)
+            {
+                nextAction = $"{LockReadinessEvaluator.InvestigatorOwner}: re-sign form '{collectionTitle}' ({targetRef}) because a subsequent data change superseded its prior signature.";
+                itemLabel = "Signature superseded";
+            }
+            else if (hasPopulatedObservation)
+            {
+                nextAction = $"{LockReadinessEvaluator.InvestigatorOwner}: sign populated form '{collectionTitle}' ({targetRef}) before locking.";
+                itemLabel = "Awaiting investigator signature";
+            }
+            else
+            {
+                nextAction = $"{LockReadinessEvaluator.InvestigatorOwner}: complete or sign opened form '{collectionTitle}' ({targetRef}) before final database lock.";
+                itemLabel = "Opened unpopulated form awaiting disposition or signature";
+            }
 
             blockers.Add(new LockReadinessBlocker(
                 LockBlockerKind.UnsignedForm,
@@ -240,7 +141,7 @@ internal static class LockReadinessFormAndScheduleBlockers
                 instance.CollectionSpecId,
                 collectionTitle,
                 ItemId: null,
-                ItemLabel: superseded ? "Signature superseded" : "Awaiting investigator signature",
+                ItemLabel: itemLabel,
                 QueryText: null,
                 Answered: false,
                 Blinded: false,
@@ -248,6 +149,49 @@ internal static class LockReadinessFormAndScheduleBlockers
                 NextCapability: "collection.sign",
                 NextTarget: targetRef,
                 SignatureSuperseded: superseded));
+        }
+    }
+
+    internal static void CollectScreeningEnrollmentBlockers(
+        List<LockReadinessBlocker> blockers,
+        NodeRef scope,
+        IReadOnlyDictionary<EnrollmentId, Enrollment> enrollmentsById,
+        LockMilestone milestone)
+    {
+        if (milestone != LockMilestone.FinalDatabaseLock
+            || scope.Kind is not (NodeKinds.Study or NodeKinds.StudySite or NodeKinds.Enrollment))
+        {
+            return;
+        }
+
+        foreach (var enrollment in enrollmentsById.Values
+            .Where(e => e.Status == EnrollmentStatus.Screening)
+            .OrderBy(e => e.SubjectCode.Value, StringComparer.Ordinal)
+            .ThenBy(e => e.Id))
+        {
+            var targetRef = NodeRef.For(enrollment.Id);
+            var nextAction = $"{LockReadinessEvaluator.SiteOwner}: complete enrollment or record screen failure for screening subject '{enrollment.SubjectCode.Value}' ({targetRef}) before final database lock.";
+
+            blockers.Add(new LockReadinessBlocker(
+                LockBlockerKind.ScreeningEnrollment,
+                LockReadinessEvaluator.SiteOwner,
+                targetRef,
+                enrollment.StudySiteId,
+                enrollment.Id,
+                CollectionInstanceId: null,
+                ObservationId: null,
+                QueryAssertionId: null,
+                enrollment.SubjectCode.Value,
+                CollectionSpecId: null,
+                CollectionTitle: null,
+                ItemId: null,
+                ItemLabel: "Screening disposition pending",
+                QueryText: null,
+                Answered: false,
+                Blinded: false,
+                nextAction,
+                NextCapability: "enrollment.change_status",
+                NextTarget: targetRef));
         }
     }
 
@@ -261,8 +205,11 @@ internal static class LockReadinessFormAndScheduleBlockers
         DateTimeOffset? evaluatedAt,
         IReadOnlyDictionary<StudySiteId, StudySite>? studySitesById,
         IReadOnlyDictionary<SiteId, Site>? sitesById,
-        IReadOnlyList<Effectivity>? studyEffectivities)
+        IReadOnlyList<Effectivity>? studyEffectivities,
+        LockMilestone milestone,
+        out int pendingScheduledVisitCount)
     {
+        pendingScheduledVisitCount = 0;
         if (evaluatedAt is not { } evalInstant
             || scope.Kind is not (NodeKinds.Study or NodeKinds.StudySite or NodeKinds.Enrollment)
             || studySitesById is null
@@ -341,7 +288,10 @@ internal static class LockReadinessFormAndScheduleBlockers
 
             foreach (var expected in expectedVisits)
             {
-                if (expected.Status is not (VisitWindowStatus.Open or VisitWindowStatus.Closed))
+                var isPendingFutureVisit = milestone == LockMilestone.FinalDatabaseLock
+                    && enrollment.Status == EnrollmentStatus.Enrolled
+                    && expected.Status == VisitWindowStatus.NotYetOpen;
+                if (expected.Status is not (VisitWindowStatus.Open or VisitWindowStatus.Closed) && !isPendingFutureVisit)
                 {
                     continue;
                 }
@@ -364,10 +314,20 @@ internal static class LockReadinessFormAndScheduleBlockers
                         continue;
                     }
 
+                    if (isPendingFutureVisit)
+                    {
+                        pendingScheduledVisitCount++;
+                    }
+
                     var specTitle = specsById.TryGetValue(specId, out var spec) && !string.IsNullOrWhiteSpace(spec.Name)
                         ? spec.Name
                         : specId;
-                    var windowStateLabel = expected.Status == VisitWindowStatus.Closed ? "overdue" : "due";
+                    var windowStateLabel = expected.Status switch
+                    {
+                        VisitWindowStatus.Closed => "overdue",
+                        VisitWindowStatus.NotYetOpen => "pending scheduled",
+                        _ => "due",
+                    };
                     var nextAction = $"{LockReadinessEvaluator.SiteOwner}: open scheduled form '{specTitle}' ({specId}) for {windowStateLabel} visit '{activity.Name}' (target {expected.Target:yyyy-MM-dd}) on {targetRef}.";
 
                     blockers.Add(new LockReadinessBlocker(

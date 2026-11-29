@@ -69,6 +69,11 @@ internal static class KernelLockCommandEndpoints
             return KernelProblems.BadRequest("Invalid signature meaning", "Signature meaning must be Approved or Responsibility.");
         }
 
+        if (!TryParseMilestone(request.Milestone, out var milestone))
+        {
+            return KernelProblems.BadRequest("Invalid lock milestone", "Lock milestone must be InterimCut or FinalDatabaseLock.");
+        }
+
         var tenant = KernelRequestTenant.Get(context);
         var studyId = StudyId.FromGuid(studyNode.Id);
         var lockId = request.LockId is { } givenLock && givenLock != Guid.Empty
@@ -90,7 +95,8 @@ internal static class KernelLockCommandEndpoints
                 reason,
                 meaning,
                 new DateTimeOffset(token.IssuedAt, TimeSpan.Zero),
-                KernelLockEndpoints.StepUpMethod),
+                KernelLockEndpoints.StepUpMethod,
+                milestone),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (applyResult.Error is { } applyError)
         {
@@ -102,6 +108,7 @@ internal static class KernelLockCommandEndpoints
                     studyId,
                     studyNode,
                     scope,
+                    milestone,
                     locks,
                     applyError,
                     cancellationToken).ConfigureAwait(false);
@@ -235,6 +242,33 @@ internal static class KernelLockCommandEndpoints
         }
 
         meaning = default;
+        return false;
+    }
+
+    internal static bool TryParseMilestone(string? raw, out LockMilestone milestone)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            milestone = LockMilestone.InterimCut;
+            return true;
+        }
+
+        var trimmed = raw.Trim();
+        if (string.Equals(trimmed, "interim_cut", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "InterimCut", StringComparison.OrdinalIgnoreCase))
+        {
+            milestone = LockMilestone.InterimCut;
+            return true;
+        }
+
+        if (string.Equals(trimmed, "final_database_lock", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "FinalDatabaseLock", StringComparison.OrdinalIgnoreCase))
+        {
+            milestone = LockMilestone.FinalDatabaseLock;
+            return true;
+        }
+
+        milestone = default;
         return false;
     }
 

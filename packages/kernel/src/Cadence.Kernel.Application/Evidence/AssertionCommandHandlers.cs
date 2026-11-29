@@ -13,171 +13,11 @@ using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Lineage;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.References;
-using Cadence.Kernel.Trust;
-using Cadence.Kernel.Validation;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cadence.Kernel.Application.Evidence;
-
-/// <summary>
-/// Handles <see cref="ApplyLock"/> (spec §10.5, ADR-2621): it resolves the scope within the study, takes the scope's
-/// exclusive advisory lock, which waits for every covered write in flight, refuses a second lock of the same kind there,
-/// checks the signature over <see cref="LockStatement.Apply"/> and records the lock.
-/// </summary>
-internal sealed class ApplyLockHandler(IAttestationVerifier verifier, IValidationFindings? findings = null) : ICommandHandler<ApplyLock, LockState>
-{
-    public async Task<CommandResult<LockState>> HandleAsync(ApplyLock command, ICommandContext context, CancellationToken cancellationToken)
-    {
-        if (!LockScopes.IsScope(command.Scope) || !System.Enum.IsDefined(command.Kind))
-        {
-            return AssertionErrors.ScopeInvalid;
-        }
-
-        if (await context.Work.ExistsAsync<Assertion>(command.AssertionId, cancellationToken).ConfigureAwait(false))
-        {
-            return KernelErrors.AlreadyExists;
-        }
-
-        var (found, enrollment) = await ScopeEnrollmentAsync(command.Scope, command.StudyId, context.Work, cancellationToken).ConfigureAwait(false);
-        if (!found)
-        {
-            return AssertionErrors.ScopeUnknown;
-        }
-
-        await context.Work.LockScopeAsync(command.Scope, cancellationToken).ConfigureAwait(false);
-        var held = await LocksInForce.ReadAsync(context.Work, [command.Scope], cancellationToken).ConfigureAwait(false);
-        if (held.Any(l => l.Kind == (AssertionKind)command.Kind))
-        {
-            return AssertionErrors.AlreadyLocked;
-        }
-
-        if (command.Kind == LockKind.Locked
-            && await LockReadinessEvaluator.CheckAsync(
-                context.TenantId,
-                context.Work,
-                command.StudyId,
-                command.Scope,
-                findings,
-                cancellationToken,
-                context.RecordedAt).ConfigureAwait(false) is { } notReady)
-        {
-            return notReady;
-        }
-
-        var target = LockStatement.Target(command.AssertionId, LockStatement.Apply(command.AssertionId, command.Kind, command.Scope));
-        if (await LockSignature.RecordOrVerifyAsync(
-                verifier,
-                context,
-                command.AttestationId,
-                target,
-                command.Meaning,
-                command.AuthenticatedAt,
-                command.Method,
-                command.ReasonForChange,
-                cancellationToken).ConfigureAwait(false) is { } rejected)
-        {
-            return rejected;
-        }
-
-        var scopeVersion = await AssertionScopes.VersionAsync(command.Scope, context.Work, cancellationToken).ConfigureAwait(false);
-        var applied = Assertion.Lock(
-            command.AssertionId, context.TenantId, command.Kind, command.StudyId, enrollment, command.Scope, command.AttestationId,
-            context.Actor.Id, context.RecordedAt);
-        context.Work.Add(applied);
-        if (scopeVersion is not null)
-        {
-            context.Work.LinkInput(scopeVersion, LineageEdgeKind.DefinedBy, target: NodeRef.For(applied.Id));
-        }
-
-        context.Work.Raise(new LockApplied(context.TenantId, applied.Id, command.Kind, command.StudyId, command.Scope, command.AttestationId));
-        return CommandResult<LockState>.Success(new LockState(
-            applied.Id, command.Kind, command.Scope, command.AttestationId, Released: false, applied.AssertedAt, applied.AssertedBy));
-    }
-
-    /// <summary>
-    /// Whether the scope exists in <paramref name="study"/>, and its enrollment: null for a study or study site.
-    /// </summary>
-    private static async Task<(bool Found, EnrollmentId? Enrollment)> ScopeEnrollmentAsync(
-        NodeRef scope, StudyId study, IKernelUnitOfWork work, CancellationToken cancellationToken)
-    {
-        switch (scope.Kind)
-        {
-            case NodeKinds.Study:
-                return (StudyId.FromGuid(scope.Id) == study, null);
-            case NodeKinds.StudySite:
-                var site = await work.ReadAsync<StudySite>(StudySiteId.FromGuid(scope.Id), cancellationToken).ConfigureAwait(false);
-                return (site?.StudyId == study, null);
-            case NodeKinds.Enrollment:
-                var enrollment = await work.ReadAsync<Enrollment>(EnrollmentId.FromGuid(scope.Id), cancellationToken).ConfigureAwait(false);
-                return (enrollment?.StudyId == study, enrollment?.Id);
-            case NodeKinds.CollectionInstance:
-                var instance = await work.ReadAsync<CollectionInstance>(CollectionInstanceId.FromGuid(scope.Id), cancellationToken).ConfigureAwait(false);
-                return (instance?.StudyId == study, instance?.EnrollmentId);
-            default:
-                var observation = await work.ReadAsync<Observation>(ObservationId.FromGuid(scope.Id), cancellationToken).ConfigureAwait(false);
-                return (observation?.StudyId == study, observation?.EnrollmentId);
-        }
-    }
-}
-
-/// <summary>
-/// Handles <see cref="ReleaseLock"/>: under the scope's exclusive advisory lock it refuses a lock already released,
-/// checks the signature over <see cref="LockStatement.Release"/> and records the retracting assertion.
-/// </summary>
-internal sealed class ReleaseLockHandler(IAttestationVerifier verifier) : ICommandHandler<ReleaseLock, LockState>
-{
-    public async Task<CommandResult<LockState>> HandleAsync(ReleaseLock command, ICommandContext context, CancellationToken cancellationToken)
-    {
-        if (await context.Work.ExistsAsync<Assertion>(command.AssertionId, cancellationToken).ConfigureAwait(false))
-        {
-            return KernelErrors.AlreadyExists;
-        }
-
-        if (await context.Work.ReadAsync<Assertion>(command.LockId, cancellationToken).ConfigureAwait(false) is not { IsLock: true, RetractsId: null } applied
-            || applied.StudyId != command.StudyId)
-        {
-            return KernelErrors.NotFound;
-        }
-
-        await context.Work.LockScopeAsync(applied.Target, cancellationToken).ConfigureAwait(false);
-        if ((await LocksInForce.RetractedAsync(context.Work, [applied.Id], cancellationToken).ConfigureAwait(false)).Count > 0)
-        {
-            return AssertionErrors.AlreadyRetracted;
-        }
-
-        var target = LockStatement.Target(command.AssertionId, LockStatement.Release(command.AssertionId, applied.Id));
-        if (await LockSignature.RecordOrVerifyAsync(
-                verifier,
-                context,
-                command.AttestationId,
-                target,
-                command.Meaning,
-                command.AuthenticatedAt,
-                command.Method,
-                command.ReasonForChange,
-                cancellationToken).ConfigureAwait(false) is { } rejected)
-        {
-            return rejected;
-        }
-
-        var scopeVersion = await AssertionScopes.VersionAsync(applied.Target, context.Work, cancellationToken).ConfigureAwait(false);
-        var release = Assertion.Retract(command.AssertionId, applied, command.AttestationId, context.Actor.Id, context.RecordedAt);
-        var kind = (LockKind)applied.Kind;
-        var releaseTarget = NodeRef.For(release.Id);
-        context.Work.Add(release);
-        context.Work.LinkInput(NodeRef.For(applied.Id, Math.Max(1L, applied.VersionIndex)), LineageEdgeKind.DerivedFrom, target: releaseTarget);
-        if (scopeVersion is not null)
-        {
-            context.Work.LinkInput(scopeVersion, LineageEdgeKind.DefinedBy, target: releaseTarget);
-        }
-
-        context.Work.Raise(new LockReleased(context.TenantId, release.Id, applied.Id, kind, applied.StudyId, applied.Target, command.AttestationId));
-        return CommandResult<LockState>.Success(new LockState(
-            applied.Id, kind, applied.Target, command.AttestationId, Released: true, release.AssertedAt, release.AssertedBy));
-    }
-}
 
 /// <summary>
 /// Handles <see cref="VerifyObservation"/>: under an exclusive advisory lock on the observation and shared locks on its
@@ -186,43 +26,38 @@ internal sealed class ReleaseLockHandler(IAttestationVerifier verifier) : IComma
 /// </summary>
 internal sealed class VerifyObservationHandler : ICommandHandler<VerifyObservation, AssertionState>
 {
-    public async Task<CommandResult<AssertionState>> HandleAsync(VerifyObservation command, ICommandContext context, CancellationToken cancellationToken)
-    {
-        var (observation, refused) = await ObservationAssertions.OpenAsync(
-            context, command.AssertionId, command.EnrollmentId, command.ObservationId, cancellationToken, lockObservation: true).ConfigureAwait(false);
-        if (observation is null)
-        {
-            return refused!;
-        }
+    public Task<CommandResult<AssertionState>> HandleAsync(VerifyObservation command, ICommandContext context, CancellationToken cancellationToken) =>
+        ObservationAssertions.AssertRevisionAsync(
+            context,
+            command.AssertionId,
+            command.EnrollmentId,
+            command.ObservationId,
+            command.Revision,
+            AssertionKind.Verified,
+            AssertionErrors.AlreadyVerified,
+            "verify",
+            Assertion.Verify,
+            cancellationToken);
+}
 
-        if (command.Revision != observation.Revision)
-        {
-            return AssertionErrors.RevisionStale.WithMessage(
-                $"The observation's current revision is {observation.Revision}, not {command.Revision}; reload it and verify the current value.");
-        }
-
-        var assertions = await context.Work.ReadAllAsync<Assertion>(
-            a => a.TargetKind == NodeKinds.Observation && a.TargetId == observation.Id.Value,
-            cancellationToken).ConfigureAwait(false);
-        var retractedIds = assertions
-            .Where(a => a.RetractsId is not null)
-            .Select(a => a.RetractsId!.Value)
-            .ToHashSet();
-
-        if (assertions.Any(a => a.Kind == AssertionKind.Queried && a.RetractsId is null && !retractedIds.Contains(a.Id)))
-        {
-            return AssertionErrors.QueryOpen;
-        }
-
-        if (assertions.Any(a => a.Kind == AssertionKind.Verified && a.RetractsId is null && a.TargetRevision == command.Revision && !retractedIds.Contains(a.Id)))
-        {
-            return AssertionErrors.AlreadyVerified;
-        }
-
-        var verified = Assertion.Verify(command.AssertionId, observation, command.Revision, context.Actor.Id, context.RecordedAt);
-        context.Work.LinkInput(NodeRef.For(observation.Id, command.Revision), LineageEdgeKind.DerivedFrom, target: NodeRef.For(verified.Id));
-        return ObservationAssertions.Made(context, verified);
-    }
+/// <summary>
+/// Handles <see cref="ReviewObservation"/>: records an <see cref="AssertionKind.Reviewed"/> source data review assertion
+/// against the current revision of an observation when no open query or active review already holds.
+/// </summary>
+internal sealed class ReviewObservationHandler : ICommandHandler<ReviewObservation, AssertionState>
+{
+    public Task<CommandResult<AssertionState>> HandleAsync(ReviewObservation command, ICommandContext context, CancellationToken cancellationToken) =>
+        ObservationAssertions.AssertRevisionAsync(
+            context,
+            command.AssertionId,
+            command.EnrollmentId,
+            command.ObservationId,
+            command.Revision,
+            AssertionKind.Reviewed,
+            AssertionErrors.AlreadyReviewed,
+            "review",
+            Assertion.Review,
+            cancellationToken);
 }
 
 /// <summary>Handles <see cref="RaiseQuery"/> the way <see cref="VerifyObservationHandler"/> checks its observation.</summary>
@@ -351,35 +186,57 @@ internal sealed class RetractAssertionHandler : ICommandHandler<RetractAssertion
     }
 }
 
-/// <summary>Resolves the current versioned <see cref="NodeRef"/> of a lock scope.</summary>
-internal static class AssertionScopes
-{
-    public static async Task<NodeRef?> VersionAsync(NodeRef scope, IKernelUnitOfWork work, CancellationToken cancellationToken)
-    {
-        switch (scope.Kind)
-        {
-            case NodeKinds.Study:
-                var study = await work.ReadAsync<Study>(StudyId.FromGuid(scope.Id), cancellationToken).ConfigureAwait(false);
-                return scope.AtVersion(Math.Max(1L, study?.VersionIndex ?? 1L));
-            case NodeKinds.StudySite:
-                var site = await work.ReadAsync<StudySite>(StudySiteId.FromGuid(scope.Id), cancellationToken).ConfigureAwait(false);
-                return site is null ? null : scope.AtVersion(Math.Max(1L, site.VersionIndex));
-            case NodeKinds.Enrollment:
-                var enrollment = await work.ReadAsync<Enrollment>(EnrollmentId.FromGuid(scope.Id), cancellationToken).ConfigureAwait(false);
-                return enrollment is null ? null : scope.AtVersion(Math.Max(1L, enrollment.VersionIndex));
-            case NodeKinds.CollectionInstance:
-                var instance = await work.ReadAsync<CollectionInstance>(CollectionInstanceId.FromGuid(scope.Id), cancellationToken).ConfigureAwait(false);
-                return instance is null ? null : scope.AtVersion(Math.Max(1L, instance.VersionIndex));
-            default:
-                var observation = await work.ReadAsync<Observation>(ObservationId.FromGuid(scope.Id), cancellationToken).ConfigureAwait(false);
-                return observation is null ? null : scope.AtVersion(Math.Max(1L, observation.VersionIndex));
-        }
-    }
-}
-
 /// <summary>Shared steps of the handlers that assert something about an observation.</summary>
 internal static class ObservationAssertions
 {
+    public static async Task<CommandResult<AssertionState>> AssertRevisionAsync(
+        ICommandContext context,
+        AssertionId assertionId,
+        EnrollmentId enrollmentId,
+        ObservationId observationId,
+        int revision,
+        AssertionKind kind,
+        KernelError duplicateError,
+        string verb,
+        Func<AssertionId, Observation, int, string, DateTimeOffset, Assertion> factory,
+        CancellationToken cancellationToken)
+    {
+        var (observation, refused) = await OpenAsync(
+            context, assertionId, enrollmentId, observationId, cancellationToken, lockObservation: true).ConfigureAwait(false);
+        if (observation is null)
+        {
+            return refused!;
+        }
+
+        if (revision != observation.Revision)
+        {
+            return AssertionErrors.RevisionStale.WithMessage(
+                $"The observation's current revision is {observation.Revision}, not {revision}; reload it and {verb} the current value.");
+        }
+
+        var assertions = await context.Work.ReadAllAsync<Assertion>(
+            a => a.TargetKind == NodeKinds.Observation && a.TargetId == observation.Id.Value,
+            cancellationToken).ConfigureAwait(false);
+        var retractedIds = assertions
+            .Where(a => a.RetractsId is not null)
+            .Select(a => a.RetractsId!.Value)
+            .ToHashSet();
+
+        if (assertions.Any(a => a.Kind == AssertionKind.Queried && a.RetractsId is null && !retractedIds.Contains(a.Id)))
+        {
+            return AssertionErrors.QueryOpen;
+        }
+
+        if (assertions.Any(a => a.Kind == kind && a.RetractsId is null && a.TargetRevision == revision && !retractedIds.Contains(a.Id)))
+        {
+            return duplicateError;
+        }
+
+        var recorded = factory(assertionId, observation, revision, context.Actor.Id, context.RecordedAt);
+        context.Work.LinkInput(NodeRef.For(observation.Id, revision), LineageEdgeKind.DerivedFrom, target: NodeRef.For(recorded.Id));
+        return Made(context, recorded);
+    }
+
     /// <summary>
     /// Checks that <paramref name="assertion"/> is new, then, under shared locks on the observation's covering scopes,
     /// that no <see cref="AssertionKind.Locked"/> lock holds and that the observation belongs to the enrollment.
@@ -446,87 +303,6 @@ internal static class ObservationAssertions
             : context.Actor.Id;
 }
 
-/// <summary>Records or checks a lock's or release's signature: meaning Approved or Responsibility, over the lock statement.</summary>
-internal static class LockSignature
-{
-    public static async Task<KernelError?> RecordOrVerifyAsync(
-        IAttestationVerifier verifier,
-        ICommandContext context,
-        AttestationId attestationId,
-        AttestationTarget target,
-        AttestationMeaning? meaning,
-        DateTimeOffset? authenticatedAt,
-        string? method,
-        string reasonForChange,
-        CancellationToken cancellationToken)
-    {
-        if (meaning is null && authenticatedAt is null && method is null)
-        {
-            return await CheckAsync(verifier, context, attestationId, target, cancellationToken).ConfigureAwait(false);
-        }
-
-        if (meaning is not (AttestationMeaning.Approved or AttestationMeaning.Responsibility))
-        {
-            return AssertionErrors.AttestationRejected.WithMessage("Lock signatures require meaning Approved or Responsibility.");
-        }
-
-        if (await context.Work.ExistsAsync<Attestation>(attestationId, cancellationToken).ConfigureAwait(false))
-        {
-            return KernelErrors.AlreadyExists;
-        }
-
-        var signed = Attestation.Sign(
-            attestationId,
-            context.TenantId,
-            context.Actor,
-            meaning.Value,
-            target,
-            authenticatedAt ?? default,
-            method ?? string.Empty,
-            context.RecordedAt,
-            reasonForChange);
-        if (signed.Value is not { } attestation)
-        {
-            return signed.Error!;
-        }
-
-        context.Work.Add(attestation);
-        context.Work.Raise(new AttestationRecorded(attestation.TenantId, attestation.Id, attestation.ActorId, attestation.Meaning, attestation.Target));
-        return null;
-    }
-
-    public static async Task<KernelError?> CheckAsync(
-        IAttestationVerifier verifier, ICommandContext context, AttestationId attestation, AttestationTarget target, CancellationToken cancellationToken)
-    {
-        var approved = await verifier.VerifyAsync(
-            new AttestationRequirement(context.TenantId, attestation, AttestationMeaning.Approved, target, context.Actor), cancellationToken).ConfigureAwait(false);
-        if (approved.Satisfied)
-        {
-            return null;
-        }
-
-        var responsible = await verifier.VerifyAsync(
-            new AttestationRequirement(context.TenantId, attestation, AttestationMeaning.Responsibility, target, context.Actor), cancellationToken).ConfigureAwait(false);
-        return responsible.Satisfied
-            ? null
-            : AssertionErrors.AttestationRejected.WithMessage(approved.Reason ?? AssertionErrors.AttestationRejected.Message);
-    }
-}
-
-/// <summary>
-/// Lets <see cref="Attest"/> sign a lock statement before it is recorded (spec §10.5): the target is the Assertion that
-/// will record it, which must not exist yet; the lock command recomputes the statement's hash from its own inputs.
-/// </summary>
-internal sealed class LockStatementAttestationCheck : IAttestationTargetCheck
-{
-    public string Kind => NodeKinds.Assertion;
-
-    public async Task<KernelError?> CheckAsync(AttestationTarget target, ICommandContext context, CancellationToken cancellationToken) =>
-        await context.Work.ExistsAsync<Assertion>(AssertionId.FromGuid(target.Id), cancellationToken).ConfigureAwait(false)
-            ? TrustErrors.TargetNotSignable.WithMessage("This assertion is already recorded; sign a lock statement before recording it.")
-            : null;
-}
-
 /// <summary>Registers the assertion and lock command handlers (spec §8.2, §10.5).</summary>
 public static class AssertionServiceCollectionExtensions
 {
@@ -536,6 +312,7 @@ public static class AssertionServiceCollectionExtensions
         services.AddTransient<ICommandHandler<ApplyLock, LockState>, ApplyLockHandler>();
         services.AddTransient<ICommandHandler<ReleaseLock, LockState>, ReleaseLockHandler>();
         services.AddTransient<ICommandHandler<VerifyObservation, AssertionState>, VerifyObservationHandler>();
+        services.AddTransient<ICommandHandler<ReviewObservation, AssertionState>, ReviewObservationHandler>();
         services.AddTransient<ICommandHandler<RaiseQuery, AssertionState>, RaiseQueryHandler>();
         services.AddTransient<ICommandHandler<AnswerQuery, AssertionState>, AnswerQueryHandler>();
         services.AddTransient<ICommandHandler<RetractAssertion, AssertionState>, RetractAssertionHandler>();

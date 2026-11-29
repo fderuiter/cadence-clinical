@@ -97,10 +97,18 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
         return new StudyLockList(foundStudy.Id, foundStudy.StudyCode, validAt, knownAt, ordered);
     }
 
+    public Task<LockReadinessSnapshot?> ReadReadinessAsync(
+        TenantId tenant,
+        StudyId study,
+        NodeRef scope,
+        CancellationToken cancellationToken) =>
+        ReadReadinessAsync(tenant, study, scope, LockMilestone.InterimCut, cancellationToken);
+
     public async Task<LockReadinessSnapshot?> ReadReadinessAsync(
         TenantId tenant,
         StudyId study,
         NodeRef scope,
+        LockMilestone milestone,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -113,15 +121,24 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
             return null;
         }
 
-        return await LockReadinessPersistenceReader.EvaluateReadinessAsync(db, foundStudy.Id, foundStudy.StudyCode, scope, clock.UtcNow, cancellationToken)
+        return await LockReadinessPersistenceReader.EvaluateReadinessAsync(db, foundStudy.Id, foundStudy.StudyCode, scope, clock.UtcNow, milestone, cancellationToken)
             .ConfigureAwait(false);
     }
+
+    public Task<LockApplyPrecheck> PrecheckApplyAsync(
+        TenantId tenant,
+        StudyId study,
+        NodeRef scope,
+        LockKind kind,
+        CancellationToken cancellationToken) =>
+        PrecheckApplyAsync(tenant, study, scope, kind, LockMilestone.InterimCut, cancellationToken);
 
     public async Task<LockApplyPrecheck> PrecheckApplyAsync(
         TenantId tenant,
         StudyId study,
         NodeRef scope,
         LockKind kind,
+        LockMilestone milestone,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -129,39 +146,74 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
         var foundStudy = await db.Studies.AsNoTracking()
             .SingleOrDefaultAsync(s => s.Id == study, cancellationToken)
             .ConfigureAwait(false);
-        if (foundStudy is null || !await LockReadinessPersistenceReader.ScopeExistsInStudyAsync(db, study, scope, cancellationToken).ConfigureAwait(false))
+        if (foundStudy is null)
         {
             return new LockApplyPrecheck(ScopeExistsInStudy: false, AlreadyLocked: false, Readiness: null);
         }
 
-        var targetAssertionKind = (AssertionKind)kind;
-        var appliedAtScope = await db.Assertions.AsNoTracking()
+        var (exists, ancestors) = await ScopeWriteLockProbeReader.ResolveScopeAncestorsInStudyAsync(db, study, scope, cancellationToken).ConfigureAwait(false);
+        if (!exists)
+        {
+            return new LockApplyPrecheck(ScopeExistsInStudy: false, AlreadyLocked: false, Readiness: null);
+        }
+
+        var candidateScopes = new List<NodeRef>(ancestors.Count + 1);
+        candidateScopes.AddRange(ancestors);
+        candidateScopes.Add(scope);
+        var targetGuids = candidateScopes.Select(s => s.Id).ToList();
+
+        var candidateLocks = await db.Assertions.AsNoTracking()
             .Where(a => a.StudyId == study
-                && a.Kind == targetAssertionKind
+                && (a.Kind == AssertionKind.Frozen || a.Kind == AssertionKind.Locked)
                 && a.RetractsId == null
-                && a.TargetKind == scope.Kind
-                && a.TargetId == scope.Id)
-            .Select(a => a.Id)
+                && targetGuids.Contains(a.TargetId))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        var alreadyLocked = false;
-        if (appliedAtScope.Count > 0)
+        candidateLocks = [.. candidateLocks.Where(a => candidateScopes.Any(s => s.Kind == a.TargetKind && s.Id == a.TargetId))];
+        if (candidateLocks.Count > 0)
         {
+            var candidateIds = candidateLocks.Select(a => a.Id).ToList();
             var retracted = await db.Assertions.AsNoTracking()
-                .Where(a => a.RetractsId != null && appliedAtScope.Contains(a.RetractsId.Value))
+                .Where(a => a.RetractsId != null && candidateIds.Contains(a.RetractsId.Value))
                 .Select(a => a.RetractsId!.Value)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
             var retractedSet = retracted.ToHashSet();
-            alreadyLocked = appliedAtScope.Exists(id => !retractedSet.Contains(id));
+            var activeLocks = candidateLocks.Where(a => !retractedSet.Contains(a.Id)).ToList();
+
+            var ancestorLock = activeLocks
+                .Where(a => !(a.TargetKind == scope.Kind && a.TargetId == scope.Id))
+                .OrderBy(a => LockScopes.OrderOf(a.TargetKind))
+                .ThenBy(a => a.AssertedAt)
+                .FirstOrDefault();
+            if (ancestorLock is not null)
+            {
+                return new LockApplyPrecheck(
+                    ScopeExistsInStudy: true,
+                    AlreadyLocked: true,
+                    Readiness: null,
+                    CoveringLockScope: ancestorLock.Target,
+                    CoveringLockKind: (LockKind)ancestorLock.Kind);
+            }
+
+            var targetAssertionKind = (AssertionKind)kind;
+            if (activeLocks.Any(a => a.TargetKind == scope.Kind && a.TargetId == scope.Id && a.Kind == targetAssertionKind))
+            {
+                return new LockApplyPrecheck(
+                    ScopeExistsInStudy: true,
+                    AlreadyLocked: true,
+                    Readiness: null,
+                    CoveringLockScope: scope,
+                    CoveringLockKind: kind);
+            }
         }
 
-        if (alreadyLocked || kind != LockKind.Locked)
+        if (kind != LockKind.Locked)
         {
-            return new LockApplyPrecheck(ScopeExistsInStudy: true, AlreadyLocked: alreadyLocked, Readiness: null);
+            return new LockApplyPrecheck(ScopeExistsInStudy: true, AlreadyLocked: false, Readiness: null);
         }
 
-        var readiness = await LockReadinessPersistenceReader.EvaluateReadinessAsync(db, foundStudy.Id, foundStudy.StudyCode, scope, clock.UtcNow, cancellationToken)
+        var readiness = await LockReadinessPersistenceReader.EvaluateReadinessAsync(db, foundStudy.Id, foundStudy.StudyCode, scope, clock.UtcNow, milestone, cancellationToken)
             .ConfigureAwait(false);
         return new LockApplyPrecheck(ScopeExistsInStudy: true, AlreadyLocked: false, Readiness: readiness);
     }
@@ -339,6 +391,17 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
             var attestationId = lockAssertion.AttestationId ?? AttestationId.Empty;
             var meaning = attestations.TryGetValue(attestationId, out var att) ? att.Meaning : (AttestationMeaning?)null;
             releasesByLock.TryGetValue(lockAssertion.Id, out var release);
+            var milestone = lockAssertion.Milestone ?? LockMilestone.InterimCut;
+            var certificate = DatabaseLockCertificateJson.Deserialize(lockAssertion.CertificateJson);
+            if (certificate is not null && release is not null)
+            {
+                certificate = certificate with
+                {
+                    Revoked = true,
+                    RevokedAt = release.AssertedAt,
+                    RevokedBy = release.AssertedBy,
+                };
+            }
 
             result.Add(new StudyLockEntry(
                 lockAssertion.Id,
@@ -359,7 +422,9 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                 release?.AttestationId,
                 release?.AssertedAt,
                 release?.AssertedBy,
-                release?.ReasonForChange));
+                release?.ReasonForChange,
+                milestone,
+                certificate));
         }
 
         return result;

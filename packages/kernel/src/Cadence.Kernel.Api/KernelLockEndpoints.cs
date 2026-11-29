@@ -150,6 +150,7 @@ public static class KernelLockEndpoints
     internal static Task<Results<Ok<KernelLockReadinessResponse>, ProblemHttpResult>> GetReadinessAsync(
         string studyRef,
         [FromQuery(Name = "scope_ref")] string? scopeRef,
+        [FromQuery(Name = "milestone")] string? milestoneRaw,
         HttpContext context,
         IKernelNavigator navigator,
         ILockRecords locks,
@@ -158,7 +159,7 @@ public static class KernelLockEndpoints
         ICurrentActor actor,
         CancellationToken cancellationToken) =>
         KernelLockReadinessEndpoints.GetReadinessAsync(
-            studyRef, scopeRef, context, navigator, locks, visibility, probe, actor, cancellationToken);
+            studyRef, scopeRef, milestoneRaw, context, navigator, locks, visibility, probe, actor, cancellationToken);
 
     internal static Task<Results<Ok<KernelScopeWriteLockResponse>, ProblemHttpResult>> GetInForceAsync(
         [FromQuery(Name = "study_code")] string? studyCode,

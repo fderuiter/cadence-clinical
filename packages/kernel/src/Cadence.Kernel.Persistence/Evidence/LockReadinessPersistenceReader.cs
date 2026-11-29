@@ -46,6 +46,7 @@ internal static class LockReadinessPersistenceReader
         string studyCode,
         NodeRef scope,
         DateTimeOffset evaluatedAt,
+        LockMilestone milestone,
         CancellationToken cancellationToken)
     {
         List<CollectionInstance> instances;
@@ -202,12 +203,13 @@ internal static class LockReadinessPersistenceReader
         List<Assertion> openQueries = [];
         HashSet<AssertionId> answeredQueryIds = [];
         HashSet<(ObservationId ObservationId, int Revision)> verifiedRevisions = [];
+        HashSet<(ObservationId ObservationId, int Revision)> reviewedRevisions = [];
         if (coveredObservations.Count > 0)
         {
             var targetGuids = coveredObservations.Select(o => o.Id.Value).ToList();
             var candidateAssertions = await db.Assertions.AsNoTracking()
                 .Where(a => a.StudyId == study
-                    && (a.Kind == AssertionKind.Queried || a.Kind == AssertionKind.Verified)
+                    && (a.Kind == AssertionKind.Queried || a.Kind == AssertionKind.Verified || a.Kind == AssertionKind.Reviewed)
                     && a.RetractsId == null
                     && a.TargetKind == NodeKinds.Observation
                     && targetGuids.Contains(a.TargetId))
@@ -226,6 +228,10 @@ internal static class LockReadinessPersistenceReader
                 openQueries = [.. candidateAssertions.Where(a => a.Kind == AssertionKind.Queried && !retractedSet.Contains(a.Id))];
                 verifiedRevisions = candidateAssertions
                     .Where(a => a.Kind == AssertionKind.Verified && !retractedSet.Contains(a.Id) && a.TargetRevision is not null)
+                    .Select(a => (ObservationId.FromGuid(a.TargetId), a.TargetRevision!.Value))
+                    .ToHashSet();
+                reviewedRevisions = candidateAssertions
+                    .Where(a => a.Kind == AssertionKind.Reviewed && !retractedSet.Contains(a.Id) && a.TargetRevision is not null)
                     .Select(a => (ObservationId.FromGuid(a.TargetId), a.TargetRevision!.Value))
                     .ToHashSet();
 
@@ -393,10 +399,16 @@ internal static class LockReadinessPersistenceReader
         var unverifiedObservationIds = coveredObservations
             .Where(o => o.Value is not MissingValue { Reason: NullFlavor.NotAsked } && !verifiedRevisions.Contains((o.Id, o.Revision)))
             .Select(o => o.Id);
+        var unreviewedObservationIds = milestone == LockMilestone.FinalDatabaseLock
+            ? coveredObservations
+                .Where(o => o.Value is not MissingValue { Reason: NullFlavor.NotAsked } && !reviewedRevisions.Contains((o.Id, o.Revision)))
+                .Select(o => o.Id)
+            : [];
 
         var candidateBlindedObservations = openQueries
             .Select(q => ObservationId.FromGuid(q.TargetId))
             .Concat(unverifiedObservationIds)
+            .Concat(unreviewedObservationIds)
             .Concat(activeErrorFindings
                 .Select(f => f.Target.Node is { Kind: NodeKinds.Observation } obsNode ? ObservationId.FromGuid(obsNode.Id) : ObservationId.Empty)
                 .Where(id => !id.IsEmpty))
@@ -430,6 +442,8 @@ internal static class LockReadinessPersistenceReader
             evaluatedAt,
             studySitesById,
             sitesById,
-            studyEffectivities);
+            studyEffectivities,
+            milestone,
+            reviewedRevisions);
     }
 }

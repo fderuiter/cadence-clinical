@@ -170,6 +170,9 @@ public sealed record KernelAuthorityOptions(IReadOnlySet<string> PlatformOperato
     /// <summary>Dedicated service account for commercial billing operations.</summary>
     public static readonly Actor CommercialBillingOperator = CommercialOperators.BillingOperator;
 
+    /// <summary>Dedicated host-local module service account projecting Execution form queries into kernel assertions.</summary>
+    public static readonly Actor ExecutionQueryProjectionOperator = Actor.ServiceAccount("execution-queries");
+
     /// <summary>The capabilities a platform operator holds without a grant.</summary>
     public static readonly FrozenSet<string> PlatformCapabilities = FrozenSet.Create(StringComparer.Ordinal, "tenant.provision", "grant.issue", "role.define");
 
@@ -181,6 +184,13 @@ public sealed record KernelAuthorityOptions(IReadOnlySet<string> PlatformOperato
         "subscription.expire",
         "entitlement.grant",
         "entitlement.revoke");
+
+    /// <summary>The observation assertion capabilities held by <see cref="ExecutionQueryProjectionOperator"/> when registered in the host.</summary>
+    public static readonly FrozenSet<string> ExecutionQueryProjectionCapabilities = FrozenSet.Create(
+        StringComparer.Ordinal,
+        "observation.query",
+        "observation.query.answer",
+        "assertion.retract");
 }
 
 /// <summary>Registers the authority evaluator.</summary>

@@ -54,6 +54,9 @@ public sealed class AuthorityEvaluator(IAuthorityStore store, KernelAuthorityOpt
     /// <summary>Condition: the actor is the dedicated commercial billing operator.</summary>
     public const string CommercialBillingOperatorCondition = "actor.commercial_billing_operator";
 
+    /// <summary>Condition: the actor is the host-local Execution query projection service account.</summary>
+    public const string ExecutionQueryProjectionOperatorCondition = "actor.execution_query_projection_operator";
+
     /// <summary>Condition: an automation agent acts only within its verb classes.</summary>
     public const string AgentVerbCondition = "actor.agent_verb";
 
@@ -133,6 +136,14 @@ public sealed class AuthorityEvaluator(IAuthorityStore store, KernelAuthorityOpt
             {
                 var permitted = AuthorizationDecision.Permit(
                     conditions: EvaluatedCondition.Satisfied(CommercialBillingOperatorCondition, $"{actor.Id} operates commercial billing"));
+                return distinct.ToDictionary(r => r, _ => permitted);
+            }
+
+            if (actor == KernelAuthorityOptions.ExecutionQueryProjectionOperator
+                && KernelAuthorityOptions.ExecutionQueryProjectionCapabilities.Contains(token))
+            {
+                var permitted = AuthorizationDecision.Permit(
+                    conditions: EvaluatedCondition.Satisfied(ExecutionQueryProjectionOperatorCondition, $"{actor.Id} projects Execution queries"));
                 return distinct.ToDictionary(r => r, _ => permitted);
             }
         }
@@ -232,6 +243,13 @@ public sealed class AuthorityEvaluator(IAuthorityStore store, KernelAuthorityOpt
             {
                 return AuthorizationDecision.Permit(
                     conditions: EvaluatedCondition.Satisfied(CommercialBillingOperatorCondition, $"{request.Actor.Id} operates commercial billing"));
+            }
+
+            if (request.Actor == KernelAuthorityOptions.ExecutionQueryProjectionOperator
+                && KernelAuthorityOptions.ExecutionQueryProjectionCapabilities.Contains(token))
+            {
+                return AuthorizationDecision.Permit(
+                    conditions: EvaluatedCondition.Satisfied(ExecutionQueryProjectionOperatorCondition, $"{request.Actor.Id} projects Execution queries"));
             }
         }
 

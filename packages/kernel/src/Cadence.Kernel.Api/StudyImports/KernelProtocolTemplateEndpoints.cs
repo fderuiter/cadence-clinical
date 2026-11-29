@@ -72,8 +72,29 @@ internal static class KernelProtocolTemplateEndpoints
             design,
             context.RequestServices.GetService<IConceptRegistry>(),
             cancellationToken).ConfigureAwait(false);
+        var includeApprovedAncestor = false;
+        if (version.Status != ProtocolVersionStatus.Approved && version.ParentVersionId is { } parentVersionId)
+        {
+            var parentNode = NodeRef.For(parentVersionId);
+            var parentMasks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [parentNode], cancellationToken).ConfigureAwait(false);
+            includeApprovedAncestor = parentMasks.For(parentNode) is null;
+        }
 
-        return TypedResults.Ok(KernelProtocolDraftSummaryResponse.From(version, design, labels, amendment: amendment));
+        var governedElements = await reader
+            .GetGovernedProtocolElementsAsync(tenant, versionId, includeApprovedAncestor, cancellationToken)
+            .ConfigureAwait(false);
+        var formSnapshots = await reader
+            .GetFormVersionSnapshotsAsync(tenant, versionId, cancellationToken)
+            .ConfigureAwait(false);
+
+        return TypedResults.Ok(KernelProtocolDraftSummaryResponse.From(
+            version,
+            design,
+            labels,
+            amendment: amendment,
+            governedElements: governedElements,
+            formSnapshots: formSnapshots,
+            amendmentElements: governedElements));
     }
 
     internal static Task<IReadOnlyDictionary<ConceptRef, string>> ResolveConceptLabelsAsync(
