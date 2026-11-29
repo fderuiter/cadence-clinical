@@ -64,23 +64,23 @@ export async function prepareSignOutGuardState() {
   } catch (err) {
     console.warn("Could not flush active draft before sign-out check:", err);
   }
-  try {
-    const draftIds = await getDraftAssignmentIds(state.session.userId);
-    lastInspectedSignOutState.draftCount = Array.isArray(draftIds)
-      ? draftIds.length
+  const [draftIdsResult, allSubsResult] = await Promise.allSettled([
+    getDraftAssignmentIds(state.session.userId),
+    getAllSubmissions(),
+  ]);
+  lastInspectedSignOutState.draftCount =
+    draftIdsResult.status === "fulfilled" && Array.isArray(draftIdsResult.value)
+      ? draftIdsResult.value.length
       : 0;
-  } catch {
-    lastInspectedSignOutState.draftCount = 0;
-  }
-  try {
-    const allSubs = await getAllSubmissions();
-    if (Array.isArray(allSubs)) {
-      state.submissions = allSubs;
-      lastInspectedSignOutState.unsyncedCount = allSubs.filter(
-        isUnsyncedOrLockedSubmission
-      ).length;
-    }
-  } catch {
+  if (
+    allSubsResult.status === "fulfilled" &&
+    Array.isArray(allSubsResult.value)
+  ) {
+    state.submissions = allSubsResult.value;
+    lastInspectedSignOutState.unsyncedCount = allSubsResult.value.filter(
+      isUnsyncedOrLockedSubmission
+    ).length;
+  } else {
     lastInspectedSignOutState.unsyncedCount = 0;
   }
   const hasPersistedPending =

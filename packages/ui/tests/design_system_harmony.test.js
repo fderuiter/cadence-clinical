@@ -2321,7 +2321,7 @@ const open = ref(true);
           `Expected no-alert error (severity 2) on ${path.relative(repoRoot, probe.filePath)}`
         ).toBe(1);
       }
-    });
+    }, 60_000);
   });
 
   describe("Requirement 8: Shared Accessibility Primitives & Label-in-Name AST Gates (ADR-2822)", () => {

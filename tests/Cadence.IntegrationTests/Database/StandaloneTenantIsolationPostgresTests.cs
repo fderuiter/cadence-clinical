@@ -29,6 +29,7 @@ using Cadence.Database.Audit;
 using Cadence.Database.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
+using Cadence.Storage;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
@@ -1339,7 +1340,8 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
             EtmfDbContextFactory.Schema,
             etmfWire,
             clock,
-            opts => new EtmfDbContext(opts));
+            opts => new EtmfDbContext(opts),
+            extra => extra.AddSingleton<IStoragePort<byte[]>>(_ => new InMemoryBlobStore()));
 
         using var fileshareWire = new WireSqlRecorder();
         var transcodeMock = Substitute.For<IMediaTranscoderProcessor>();

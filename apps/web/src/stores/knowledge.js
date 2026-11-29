@@ -451,6 +451,7 @@ export const useKnowledgeStore = defineStore("knowledge", {
     ticketsError: null,
     selectedTicketId: null,
     selectedTicket: null,
+    ticketDetailRequestId: 0,
     isTicketDetailLoading: false,
     ticketDetailError: null,
   }),
@@ -592,8 +593,10 @@ export const useKnowledgeStore = defineStore("knowledge", {
       this.wasOpenBeforeEscalation = false;
       this.drawerTriggerElement = null;
       this.activeDrawerTab = "guidance";
+      this.ticketDetailRequestId += 1;
       this.selectedTicketId = null;
       this.selectedTicket = null;
+      this.isTicketDetailLoading = false;
       this.ticketDetailError = null;
       this.resetDrawerViewState();
     },
@@ -1188,6 +1191,7 @@ export const useKnowledgeStore = defineStore("knowledge", {
         (typeof ticketOrId === "string" ? ticketOrId.trim() : "");
       if (!ticketId) return null;
 
+      const requestId = (this.ticketDetailRequestId += 1);
       this.selectedTicketId = ticketId;
       if (summaryTicket) {
         this.selectedTicket = summaryTicket;
@@ -1198,6 +1202,12 @@ export const useKnowledgeStore = defineStore("knowledge", {
       try {
         const ticketsApi = await loadTicketsApi();
         const detailed = await ticketsApi.getTicket(ticketId);
+        if (
+          this.ticketDetailRequestId !== requestId ||
+          this.selectedTicketId !== ticketId
+        ) {
+          return null;
+        }
         if (detailed) {
           this.selectedTicket = detailed;
           this.drawerTickets = this.drawerTickets.map((existing) =>
@@ -1209,19 +1219,29 @@ export const useKnowledgeStore = defineStore("knowledge", {
         }
         return this.selectedTicket;
       } catch (err) {
+        if (
+          this.ticketDetailRequestId !== requestId ||
+          this.selectedTicketId !== ticketId
+        ) {
+          return null;
+        }
         this.ticketDetailError =
           describeApiError(err) ||
           err?.message ||
           "Unable to load support ticket details.";
         return this.selectedTicket;
       } finally {
-        this.isTicketDetailLoading = false;
+        if (this.ticketDetailRequestId === requestId) {
+          this.isTicketDetailLoading = false;
+        }
       }
     },
 
     clearSelectedDrawerTicket() {
+      this.ticketDetailRequestId += 1;
       this.selectedTicketId = null;
       this.selectedTicket = null;
+      this.isTicketDetailLoading = false;
       this.ticketDetailError = null;
     },
 
@@ -1236,6 +1256,8 @@ export const useKnowledgeStore = defineStore("knowledge", {
       this.drawerTickets = [ticket, ...deduped];
       this.hasLoadedDrawerTickets = true;
       this.ticketsError = null;
+      this.ticketDetailRequestId += 1;
+      this.isTicketDetailLoading = false;
       this.ticketDetailError = null;
       this.selectedTicketId = ticket.id || ticket.reference || null;
       this.selectedTicket = ticket;

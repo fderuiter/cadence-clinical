@@ -1399,6 +1399,100 @@ describe("Contextual Help Drawer & Support Ticket Escalation (Issue #4332)", () 
       wrapper.unmount();
     });
 
+    it("ignores stale getTicket completions when returning to the ticket list or closing the drawer before detail hydration settles", async () => {
+      const scopedTicketSummary = {
+        id: "tkt-demo-race-109",
+        reference: "TKT-2026-000109",
+        title: "Cycle 2 lab unit query on STUDY-A",
+        description: "Verify SI unit mapping for SUBJ-1001.",
+        category: "DATA_QUERY",
+        priority: "HIGH",
+        gxp_severity: "MAJOR",
+        status: "OPEN",
+        assigned_queue: "DATA_CAPTURE_ECRF",
+        study_id: "STUDY-A",
+        site_id: "SITE-101",
+        subject_id: "SUBJ-1001",
+      };
+
+      let resolveFirstDetail;
+      let rejectSecondDetail;
+      vi.spyOn(ticketsApi, "listTickets").mockResolvedValue([
+        scopedTicketSummary,
+      ]);
+      const getSpy = vi
+        .spyOn(ticketsApi, "getTicket")
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              resolveFirstDetail = resolve;
+            })
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise((_, reject) => {
+              rejectSecondDetail = reject;
+            })
+        );
+
+      vi.spyOn(knowledgeService, "resolveContextualHelp").mockResolvedValue(
+        mockResolvedSop
+      );
+      await knowledgeStore.fetchContextualHelp(
+        "/ecrf?studyId=STUDY-A&siteId=SITE-101&subjectId=SUBJ-1001",
+        "site_crc"
+      );
+      knowledgeStore.openDrawer();
+
+      const wrapper = mount(ContextualHelpDrawer, {
+        global: { plugins: [pinia, router] },
+      });
+
+      await wrapper.find("#tab-contextual-tickets").trigger("click");
+      await flushPromises();
+
+      await wrapper.find(".drawer-ticket-card").trigger("click");
+      await vi.waitFor(() =>
+        expect(getSpy).toHaveBeenCalledWith(scopedTicketSummary.id)
+      );
+      expect(knowledgeStore.isTicketDetailLoading).toBe(true);
+      expect(wrapper.find("#drawer-ticket-detail-card").exists()).toBe(true);
+
+      // Navigate back to the ticket list while getTicket is still in flight
+      await wrapper.find("#btn-back-to-ticket-list").trigger("click");
+      expect(knowledgeStore.selectedTicket).toBeNull();
+      expect(knowledgeStore.selectedTicketId).toBeNull();
+      expect(knowledgeStore.isTicketDetailLoading).toBe(false);
+      expect(wrapper.find("#drawer-tickets-list").exists()).toBe(true);
+
+      // Late completion must not remount detail view or unmount .drawer-ticket-card
+      resolveFirstDetail({
+        ...scopedTicketSummary,
+        description: "Stale hydrated detail body",
+      });
+      await flushPromises();
+      await wrapper.vm.$nextTick();
+
+      expect(knowledgeStore.selectedTicket).toBeNull();
+      expect(knowledgeStore.selectedTicketId).toBeNull();
+      expect(knowledgeStore.isTicketDetailLoading).toBe(false);
+      expect(wrapper.find("#drawer-ticket-detail-card").exists()).toBe(false);
+      expect(wrapper.find(".drawer-ticket-card").exists()).toBe(true);
+
+      // Re-open detail and close the drawer before a failing detail request settles
+      await wrapper.find(".drawer-ticket-card").trigger("click");
+      await vi.waitFor(() => expect(getSpy).toHaveBeenCalledTimes(2));
+      knowledgeStore.closeDrawer();
+
+      rejectSecondDetail(new Error("Stale network failure"));
+      await flushPromises();
+
+      expect(knowledgeStore.selectedTicket).toBeNull();
+      expect(knowledgeStore.ticketDetailError).toBeNull();
+      expect(knowledgeStore.isTicketDetailLoading).toBe(false);
+      wrapper.unmount();
+    });
+
     it("disables ticket escalation for read-only auditor roles with a visible explanation while allowing SOP and ticket inspection", async () => {
       authStore.currentPersona = "auditor";
       authStore.rawRoles = ["Auditor"];
