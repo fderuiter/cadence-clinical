@@ -2204,5 +2204,52 @@ describe("Contextual Help Drawer & Support Ticket Escalation (Issue #4332)", () 
 
       wrapper.unmount();
     });
+
+    it("does not re-select a ticket detail view when clearSelectedDrawerTicket runs before getTicket resolves", async () => {
+      let resolveTicketDetail;
+      const getTicketSpy = vi
+        .spyOn(ticketsApi, "getTicket")
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              resolveTicketDetail = resolve;
+            })
+        );
+
+      const summaryTicket = {
+        id: "ticket-race-01",
+        reference: "TKT-RACE-01",
+        title: "Visit window clarification",
+        status: "OPEN",
+        priority: "MEDIUM",
+      };
+      knowledgeStore.drawerTickets = [summaryTicket];
+      knowledgeStore.hasLoadedDrawerTickets = true;
+
+      const selectPromise = knowledgeStore.selectDrawerTicket(summaryTicket);
+      expect(knowledgeStore.selectedTicketId).toBe("ticket-race-01");
+      expect(knowledgeStore.selectedTicket).toEqual(summaryTicket);
+      await vi.waitFor(() =>
+        expect(resolveTicketDetail).toBeTypeOf("function")
+      );
+
+      knowledgeStore.clearSelectedDrawerTicket();
+      expect(knowledgeStore.selectedTicketId).toBeNull();
+      expect(knowledgeStore.selectedTicket).toBeNull();
+      expect(knowledgeStore.isTicketDetailLoading).toBe(false);
+
+      resolveTicketDetail({
+        ...summaryTicket,
+        description: "Hydrated detail payload after user navigated back",
+      });
+      await selectPromise;
+
+      expect(getTicketSpy).toHaveBeenCalledWith("ticket-race-01");
+      expect(knowledgeStore.selectedTicketId).toBeNull();
+      expect(knowledgeStore.selectedTicket).toBeNull();
+      expect(knowledgeStore.drawerTickets[0].description).toBe(
+        "Hydrated detail payload after user navigated back"
+      );
+    });
   });
 });

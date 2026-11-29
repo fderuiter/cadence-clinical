@@ -353,6 +353,7 @@ async function handleSelectDrawerTicket(ticket) {
   await handoffFocus(targets, opts);
   await selectPromise;
   if (
+    knowledgeStore.selectedTicket &&
     typeof document !== "undefined" &&
     (!document.activeElement || document.activeElement === document.body)
   ) {

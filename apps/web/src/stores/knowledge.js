@@ -1199,23 +1199,29 @@ export const useKnowledgeStore = defineStore("knowledge", {
         const ticketsApi = await loadTicketsApi();
         const detailed = await ticketsApi.getTicket(ticketId);
         if (detailed) {
-          this.selectedTicket = detailed;
           this.drawerTickets = this.drawerTickets.map((existing) =>
             existing.id === detailed.id ||
             existing.reference === detailed.reference
               ? detailed
               : existing
           );
+          if (this.selectedTicketId === ticketId) {
+            this.selectedTicket = detailed;
+          }
         }
         return this.selectedTicket;
       } catch (err) {
-        this.ticketDetailError =
-          describeApiError(err) ||
-          err?.message ||
-          "Unable to load support ticket details.";
+        if (this.selectedTicketId === ticketId) {
+          this.ticketDetailError =
+            describeApiError(err) ||
+            err?.message ||
+            "Unable to load support ticket details.";
+        }
         return this.selectedTicket;
       } finally {
-        this.isTicketDetailLoading = false;
+        if (this.selectedTicketId === ticketId) {
+          this.isTicketDetailLoading = false;
+        }
       }
     },
 
@@ -1223,6 +1229,7 @@ export const useKnowledgeStore = defineStore("knowledge", {
       this.selectedTicketId = null;
       this.selectedTicket = null;
       this.ticketDetailError = null;
+      this.isTicketDetailLoading = false;
     },
 
     openCreatedTicketInDrawer(ticket) {
