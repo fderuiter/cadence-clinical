@@ -24,6 +24,7 @@ internal sealed class KernelObservationScenario(KernelPostgresFixture fixture)
 {
     public const string EntryReason = "Initial entry";
     public const string CorrectionReason = "Transcription error: source document reads 128";
+    public const string ReleaseApproverId = "sponsor-admin-it@cadence.test";
 
     public static readonly ConceptRef SystolicBloodPressure = new(ConceptId.New(), 1);
 
@@ -66,6 +67,37 @@ internal sealed class KernelObservationScenario(KernelPostgresFixture fixture)
         return new ReleaseLock(tenant, id, study, lockId, attestation, KernelProtocolScenario.Key(), "Query found after lock; unlocking to correct");
     }
 
+    /// <summary>Signs and sends <see cref="ReleaseLock"/> as a distinct Sponsor Admin approver (satisfying four-eyes release).</summary>
+    public async Task<CommandResult<LockState>> SendReleaseAsync(TenantId tenant, StudyId study, AssertionId lockId, CancellationToken ct)
+    {
+        var previous = fixture.CurrentActor.Actor;
+        fixture.CurrentActor.Actor = Actor.Person(ReleaseApproverId);
+        try
+        {
+            var command = await ReleaseAsync(tenant, study, lockId, ct);
+            return await fixture.Sender.SendAsync(command, cancellationToken: ct);
+        }
+        finally
+        {
+            fixture.CurrentActor.Actor = previous;
+        }
+    }
+
+    /// <summary>Signs and releases <paramref name="lockId"/> as <see cref="ReleaseApproverId"/>, asserting success.</summary>
+    public async Task<LockState> OkReleaseAsync(TenantId tenant, StudyId study, AssertionId lockId, CancellationToken ct)
+    {
+        var previous = fixture.CurrentActor.Actor;
+        fixture.CurrentActor.Actor = Actor.Person(ReleaseApproverId);
+        try
+        {
+            return await Protocol.OkAsync(await ReleaseAsync(tenant, study, lockId, ct), ct);
+        }
+        finally
+        {
+            fixture.CurrentActor.Actor = previous;
+        }
+    }
+
     /// <summary>The command withdrawing <paramref name="enrollment"/>'s participant; the investigator's signature is recorded first.</summary>
     public async Task<WithdrawParticipant> WithdrawAsync(TenantId tenant, EnrollmentId enrollment, CancellationToken ct)
     {
@@ -95,7 +127,7 @@ internal sealed class KernelObservationScenario(KernelPostgresFixture fixture)
 
     public async Task<EnrollmentId> ScreenAsync(TenantId tenant, StudySiteId studySite, CancellationToken ct)
     {
-        var participant = await Protocol.OkAsync(new RegisterParticipant(tenant, ParticipantId.New(), KernelProtocolScenario.Key(), "Consented"), ct);
+        var participant = await Protocol.OkAsync(new RegisterParticipant(tenant, ParticipantId.New(), KernelProtocolScenario.Key(), "Participant consented"), ct);
         SubjectCode.TryFrom($"S-{Guid.NewGuid():N}"[..12].ToUpperInvariant(), out var code);
         var enrollment = await Protocol.OkAsync(
             new ScreenParticipant(tenant, EnrollmentId.New(), participant, studySite, code, Tick().AddDays(-1), KernelProtocolScenario.Key(), "Screening visit"), ct);
