@@ -169,8 +169,10 @@
         :can-verify-source="canVerifySource"
         :can-manage-queries="canManageQueries"
         :item-observation-link="itemObservationLink"
+        :confirm-supersede="confirmSupersedeSignatures"
         @entry-text="setEntryText"
         @entry-missing="setEntryMissing"
+        @entry-detail="setEntryDetail"
         @close-form="closeForm"
       />
 
@@ -243,6 +245,10 @@ import { useEcrfForm } from "../../composables/useEcrfForm";
 import { useEcrfSdv } from "../../composables/useEcrfSdv";
 import { useFormQueries } from "../../composables/useFormQueries";
 import { useAuthStore } from "../../stores/auth.js";
+import {
+  alignElementBelowStickyChrome,
+  ensureFocusedElementClearsStickyChrome,
+} from "../../utils/stickyChromeOffset";
 import EcrfAssertionsList from "./EcrfAssertionsList.vue";
 import EcrfFormOpener, {
   type CanvasFormEnrollmentContext,
@@ -304,7 +310,36 @@ function setEntryText(itemId: string, text: string) {
   if (formState.entries[itemId]) formState.entries[itemId].text = text;
 }
 function setEntryMissing(itemId: string, missing: string) {
-  if (formState.entries[itemId]) formState.entries[itemId].missing = missing;
+  const entry = formState.entries[itemId];
+  if (!entry) return;
+  entry.missing = missing;
+  if (missing) {
+    entry.text = "";
+    delete formState.itemErrors[itemId];
+  } else {
+    entry.detail = "";
+  }
+}
+function setEntryDetail(itemId: string, detail: string) {
+  if (formState.entries[itemId]) formState.entries[itemId].detail = detail;
+}
+
+const currentSignatures = computed(() =>
+  (form.value?.signatures ?? []).filter((sig) => !sig.superseded)
+);
+
+async function confirmSupersedeSignatures(): Promise<boolean> {
+  if (currentSignatures.value.length === 0) return true;
+  const summary = currentSignatures.value
+    .map((sig) => `${sig.meaning} by ${sig.signed_by}`)
+    .join(", ");
+  return confirmDialog({
+    title: "Supersede Current Signature?",
+    message: `This form carries a Current signature (${summary}). Saving these changes will mark the Current attestation as Superseded by a later correction and require re-signing. Continue?`,
+    confirmLabel: "Supersede & Save",
+    cancelLabel: "Cancel",
+    variant: "warning",
+  });
 }
 
 function onDiscardDraft() {
@@ -529,7 +564,91 @@ watch(
   }
 );
 
-defineExpose({ dirty, form });
+let lastAlignedOpenerKey = "";
+let openerHandoffSeq = 0;
+
+async function focusNewFormOpener(forceKey?: string) {
+  const seq = ++openerHandoffSeq;
+  await nextTick();
+  await nextTick();
+  if (seq !== openerHandoffSeq || form.value || props.formId) return;
+  if (typeof document === "undefined") return;
+  const collectedAtEl = document.getElementById("ecrf-collected-at");
+  if (!collectedAtEl) return;
+  if (forceKey) {
+    lastAlignedOpenerKey = forceKey;
+  }
+  alignElementBelowStickyChrome("#ecrf-form-new");
+  const focused = await handoffFocus(
+    [
+      "#ecrf-collected-at",
+      "#ecrf-collection-spec",
+      "#canvas-form-workspace-title",
+      "#ecrf-form-title",
+    ],
+    {
+      awaitNextTick: false,
+      scrollIfOffscreen: true,
+      scrollTarget: "#ecrf-form-new",
+    }
+  );
+  if (focused) {
+    alignElementBelowStickyChrome("#ecrf-form-new");
+    ensureFocusedElementClearsStickyChrome(focused, { programmatic: true });
+  }
+}
+
+watch(
+  [
+    () => Boolean(form.value),
+    () => props.formId ?? "",
+    () => props.collectionSpecId ?? "",
+    () => props.plannedActivityId ?? "",
+    () => Boolean(props.scheduleLoading),
+    () => Boolean(props.enrollmentContext?.scheduleLoading),
+    () => props.scheduleError ?? "",
+    () => props.enrollmentContext?.scheduleError ?? "",
+    () =>
+      props.enrollmentContext?.governanceStatus ??
+      props.scheduleOptions?.governanceStatus ??
+      "",
+    () => props.enrollmentContext?.enrollmentId ?? props.enrollmentId ?? "",
+  ],
+  ([
+    hasLoadedForm,
+    formId,
+    specId,
+    visitId,
+    schedLoading,
+    ctxSchedLoading,
+    schedErr,
+    ctxSchedErr,
+    govStatus,
+    enrId,
+  ]) => {
+    if (
+      hasLoadedForm ||
+      formId ||
+      !specId ||
+      schedLoading ||
+      ctxSchedLoading ||
+      schedErr ||
+      ctxSchedErr ||
+      govStatus === "NoEffectiveVersion"
+    ) {
+      if (hasLoadedForm || formId || !specId) {
+        lastAlignedOpenerKey = "";
+      }
+      return;
+    }
+    const openerKey = `${enrId || "standalone"}::${specId}::${visitId}`;
+    if (openerKey === lastAlignedOpenerKey) return;
+    void focusNewFormOpener(openerKey);
+  },
+  { immediate: true, flush: "post" }
+);
+
+defineExpose({ dirty, form, focusNewFormOpener });
 watch(dirty, (value) => emit("dirty-change", value));
 onUnmounted(() => {
   if (typeof window !== "undefined") {
