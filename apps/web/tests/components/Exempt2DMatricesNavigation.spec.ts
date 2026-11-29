@@ -5,6 +5,7 @@ import { nextTick } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { EXEMPT_2D_CLINICAL_MATRICES } from "../../../../scripts/eslint/allowlists/index.mjs";
 import ParticipantFormsPanel from "../../src/components/canvas/ParticipantFormsPanel.vue";
+import ScheduleOfActivitiesSection from "../../src/components/canvas/ScheduleOfActivitiesSection.vue";
 import ClinicalSoAMatrix from "../../src/components/clinical/ClinicalSoAMatrix.vue";
 import SoAMatrixEditor from "../../src/components/clinical/SoAMatrixEditor.vue";
 import RepeatingLogGridWidget from "../../src/components/crf/widgets/RepeatingLogGridWidget.vue";
@@ -12,6 +13,7 @@ import DocumentGrid from "../../src/components/etmf/DocumentGrid.vue";
 import RactMatrixViewer from "../../src/components/quality/RactMatrixViewer.vue";
 import OncologyCalipers from "../../src/components/imaging/OncologyCalipers.vue";
 import { ecrfFormsApi } from "../../src/api/ecrfFormsApi";
+import { kernelApi } from "../../src/api/kernelApi";
 import { useEtmfStore } from "../../src/stores/etmf.js";
 
 vi.mock("../../src/api/ecrfFormsApi", async (importOriginal) => {
@@ -22,6 +24,21 @@ vi.mock("../../src/api/ecrfFormsApi", async (importOriginal) => {
     ecrfFormsApi: {
       ...actual.ecrfFormsApi,
       listForEnrollment: vi.fn().mockResolvedValue([]),
+    },
+  };
+});
+
+vi.mock("../../src/api/kernelApi", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../src/api/kernelApi")>();
+  return {
+    ...actual,
+    kernelApi: {
+      ...actual.kernelApi,
+      search: vi.fn().mockResolvedValue([]),
+      listProtocolVersions: vi.fn().mockResolvedValue([]),
+      getScheduleOfActivities: vi.fn(),
+      getNode: vi.fn().mockResolvedValue(null),
     },
   };
 });
@@ -79,8 +96,8 @@ describe("EXEMPT_2D_CLINICAL_MATRICES shared use2DGrid roving tabindex & arrow-k
     vi.mocked(ecrfFormsApi.listForEnrollment).mockResolvedValue([]);
   });
 
-  it("covers all 7 exempted clinical matrices", () => {
-    expect(EXEMPT_2D_CLINICAL_MATRICES).toHaveLength(7);
+  it("covers all 8 exempted clinical matrices", () => {
+    expect(EXEMPT_2D_CLINICAL_MATRICES).toHaveLength(8);
   });
 
   it("1. ParticipantFormsPanel.vue navigates 2x2 casebook cells via roving tabindex", async () => {
@@ -390,6 +407,120 @@ describe("EXEMPT_2D_CLINICAL_MATRICES shared use2DGrid roving tabindex & arrow-k
       await nextTick();
       expect(wrapper.find(".sticky-col-left").exists()).toBe(true);
       await assertRoving2DTraversal(wrapper, 7);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("8. ScheduleOfActivitiesSection.vue navigates 2x2 governed SoA cells via roving tabindex", async () => {
+    const studyRef = "study:0192f3c4-5e6a-7b8c-9d0e-0000000000a1@1";
+    const versionRef =
+      "protocol_version:0192f3c4-5e6a-7b8c-9d0e-0000000000b1@2";
+    vi.mocked(kernelApi.search).mockResolvedValue([
+      {
+        ref: studyRef,
+        kind: "study",
+        title: "Cadence 101",
+        code: "CAD-101",
+      } as never,
+    ]);
+    vi.mocked(kernelApi.listProtocolVersions).mockResolvedValue([
+      {
+        ref: versionRef,
+        study: studyRef,
+        number: 1,
+        parent_version: null,
+        status: "Approved",
+        content_hash: "sha256:v1-frozen",
+        amendment_intent: null,
+        approval_attestation: null,
+        withdrawal_reason: null,
+        mask: null,
+      },
+    ]);
+    vi.mocked(kernelApi.getScheduleOfActivities).mockResolvedValue({
+      version: versionRef,
+      title: "CAD-101 Schedule of Activities",
+      content_hash: "sha256:v1-frozen",
+      hash: "sha256:v1-matrix",
+      epochs: [
+        {
+          epoch_id: "epoch.screening",
+          name: "Screening",
+          order: 1,
+          first_column: 0,
+          column_count: 2,
+          protocol_element: null,
+        },
+      ],
+      columns: [
+        {
+          activity_id: "visit.screening",
+          name: "Screening Visit",
+          epoch_id: "epoch.screening",
+          study_day: -7,
+          window_before: 7,
+          window_after: 0,
+          locations: ["Clinic"],
+          repeating: false,
+          footnotes: [],
+          protocol_element: null,
+        },
+        {
+          activity_id: "visit.day1",
+          name: "Baseline Day 1",
+          epoch_id: "epoch.screening",
+          study_day: 1,
+          window_before: 0,
+          window_after: 0,
+          locations: ["Clinic"],
+          repeating: false,
+          footnotes: [],
+          protocol_element: null,
+        },
+      ],
+      rows: [
+        {
+          collection_spec_id: "FORM-VS",
+          name: "Vital Signs",
+          item_ids: ["ITEM-SYSBP"],
+          repeating: false,
+          frequency: 1,
+          concepts: [],
+          columns: [0, 1],
+          footnotes: [],
+          protocol_element: null,
+          form_version_snapshot: null,
+        },
+        {
+          collection_spec_id: "FORM-DM",
+          name: "Demographics",
+          item_ids: ["ITEM-BRTHDT"],
+          repeating: false,
+          frequency: 1,
+          concepts: [],
+          columns: [0],
+          footnotes: [],
+          protocol_element: null,
+          form_version_snapshot: null,
+        },
+      ],
+      footnotes: [],
+    });
+
+    const wrapper = mount(ScheduleOfActivitiesSection, {
+      attachTo: document.body,
+      global: { plugins: [pinia] },
+      props: {
+        studyCode: "CAD-101",
+        selectedRef: versionRef,
+      },
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      expect(wrapper.find(".soa-sticky-col").exists()).toBe(true);
+      await assertRoving2DTraversal(wrapper, 1);
     } finally {
       wrapper.unmount();
     }

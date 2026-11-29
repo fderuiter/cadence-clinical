@@ -3636,10 +3636,10 @@ describe("Slot-projected ClinicalRecordCard, shared use2DGrid & scroll-wrapper /
     expect(tableSfc).toContain("48px");
   });
 
-  it("wires shared use2DGrid roving tabindex across all seven EXEMPT_2D_CLINICAL_MATRICES", async () => {
+  it("wires shared use2DGrid roving tabindex across all eight EXEMPT_2D_CLINICAL_MATRICES", async () => {
     const { EXEMPT_2D_CLINICAL_MATRICES } =
       await import("../../../scripts/eslint/allowlists/index.mjs");
-    expect(EXEMPT_2D_CLINICAL_MATRICES).toHaveLength(7);
+    expect(EXEMPT_2D_CLINICAL_MATRICES).toHaveLength(8);
     for (const relMatrix of EXEMPT_2D_CLINICAL_MATRICES) {
       const fullPath = path.join(webSrcDir, relMatrix);
       const src = fs.readFileSync(fullPath, "utf-8");
