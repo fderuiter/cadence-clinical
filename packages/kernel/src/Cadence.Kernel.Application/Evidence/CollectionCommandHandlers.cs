@@ -456,10 +456,6 @@ internal static class CollectionSpecs
             .FirstOrDefault(s => string.Equals(s.Id, specId, StringComparison.Ordinal));
 
     /// <summary>Why <paramref name="version"/> cannot govern a form of <paramref name="specId"/> at <paramref name="activityId"/>, or null.</summary>
-    public static string? Find(ProtocolVersion version, string? specId, string? activityId) =>
-        Find(version, specId, activityId, out _);
-
-    /// <summary>Why <paramref name="version"/> cannot govern a form of <paramref name="specId"/> at <paramref name="activityId"/>, or null.</summary>
     public static string? Find(ProtocolVersion version, string? specId, string? activityId, out ProtocolDesign? design)
     {
         design = null;
@@ -581,10 +577,6 @@ internal sealed class SignCollectionInstanceHandler(IValidationFindings? finding
 /// <summary>The content a form signature binds to (#5463).</summary>
 internal static class CollectionContent
 {
-    /// <summary>The content hash of <paramref name="instance"/>'s current revisions (<see cref="CollectionInstance.ContentHashOf"/>).</summary>
-    public static async Task<string> HashAsync(IKernelUnitOfWork work, CollectionInstance instance, CancellationToken cancellationToken) =>
-        (await ReadAsync(work, instance, cancellationToken).ConfigureAwait(false)).Hash;
-
     /// <summary>Reads <paramref name="instance"/>'s member observations and computes their current content hash.</summary>
     public static async Task<(string Hash, IReadOnlyList<Observation> Observations)> ReadAsync(
         IKernelUnitOfWork work, CollectionInstance instance, CancellationToken cancellationToken)

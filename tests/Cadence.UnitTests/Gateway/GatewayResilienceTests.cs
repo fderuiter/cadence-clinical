@@ -142,7 +142,7 @@ public sealed class GatewayResilienceTests
         return client;
     }
 
-    private static async Task<WebApplication> StartDownstreamAsync(Action<WebApplication> map)
+    internal static async Task<WebApplication> StartDownstreamAsync(Action<WebApplication> map)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -152,7 +152,7 @@ public sealed class GatewayResilienceTests
         return app;
     }
 
-    private static string DownstreamUrl(WebApplication downstream) =>
+    internal static string DownstreamUrl(WebApplication downstream) =>
         downstream.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
 
     private static async Task WaitForStatusAsync(HttpClient client, HttpStatusCode expected, CancellationToken ct)

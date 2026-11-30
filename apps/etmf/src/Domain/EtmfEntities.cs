@@ -222,11 +222,6 @@ public sealed class TmfDocument : AggregateRoot<string>
         };
     }
 
-    public bool CanTransitionTo(string targetStatus)
-    {
-        return IsValidTransition(Status, targetStatus);
-    }
-
     public TmfDocumentQcTransition TransitionTo(
         string targetStatus,
         string actorId,
@@ -416,14 +411,6 @@ public sealed class TmfDocument : AggregateRoot<string>
         Section = section;
         ArtifactType = artifactType;
         ArtifactCode = artifactCode;
-    }
-
-    public void RecordStoredContent(string objectKey, string contentChecksum)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(objectKey);
-        ArgumentException.ThrowIfNullOrWhiteSpace(contentChecksum);
-        ObjectKey = objectKey;
-        ContentChecksum = contentChecksum;
     }
 
     private static string MapApprovalStatus(string status) => status.ToUpperInvariant() switch

@@ -233,6 +233,14 @@
   text-decoration: underline;
 }
 
+.forms-link,
+.matrix-instance-link {
+  position: relative;
+  font-weight: 600;
+  color: var(--semantic-color-interactive-primary);
+  text-decoration: underline;
+}
+
 .matrix-instances {
   display: flex;
   flex-direction: column;
