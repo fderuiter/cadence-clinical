@@ -68,31 +68,37 @@ internal sealed class SearchKernelTool(IKernelSearch search, IAgentVisibility vi
         var unmasked = hits.Where(h => !masks.ContainsKey(h.Ref)).ToList();
 
         List<SearchHit> shown;
-        if (unmasked.Any(h => h.Ref.Kind == NodeKinds.ValidationFinding)
-            && services?.GetService<IValidationFindings>() is { } findings)
+        if (unmasked.Any(h => h.Ref.Kind == NodeKinds.ValidationFinding))
         {
-            shown = new List<SearchHit>(unmasked.Count);
-            foreach (var hit in unmasked)
+            if (services?.GetService<IValidationFindings>() is not { } findings)
             {
-                if (hit.Ref.Kind == NodeKinds.ValidationFinding)
+                shown = [.. unmasked.Where(h => h.Ref.Kind != NodeKinds.ValidationFinding)];
+            }
+            else
+            {
+                shown = new List<SearchHit>(unmasked.Count);
+                foreach (var hit in unmasked)
                 {
-                    var finding = await findings.FindAsync(
-                        context.Principal.Tenant,
-                        new ValidationFindingId(hit.Ref.Id),
-                        cancellationToken).ConfigureAwait(false);
-                    if (finding is null
-                        || !await ValidationFindingExplanations.IsFindingVisibleAsync(
-                            context.Principal,
-                            finding,
-                            services,
-                            visibility,
-                            cancellationToken).ConfigureAwait(false))
+                    if (hit.Ref.Kind == NodeKinds.ValidationFinding)
                     {
-                        continue;
+                        var finding = await findings.FindAsync(
+                            context.Principal.Tenant,
+                            new ValidationFindingId(hit.Ref.Id),
+                            cancellationToken).ConfigureAwait(false);
+                        if (finding is null
+                            || !await ValidationFindingExplanations.IsFindingVisibleAsync(
+                                context.Principal,
+                                finding,
+                                services,
+                                visibility,
+                                cancellationToken).ConfigureAwait(false))
+                        {
+                            continue;
+                        }
                     }
-                }
 
-                shown.Add(hit);
+                    shown.Add(hit);
+                }
             }
         }
         else

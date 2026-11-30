@@ -205,8 +205,12 @@ public sealed class ExecutionFormQueryHostPostgresTests(ExecutionFormModulePostg
         {
             observation_id = world.SystolicObservationA,
             revision = 1,
-            text = "Confirm systolic reading cuff7742",
+            text = "Verify systolic reading cuff7742 tiebreak88",
         }, HttpStatusCode.Created, ct);
+        await SendAsync<FormQueryResponse>(crc, HttpMethod.Post, $"/{world.FormA:D}/queries/{openQuery.QueryId:D}/answer", "Verify vital sign", new
+        {
+            text = "Aligned systolic reading arm9910 tiebreak88",
+        }, HttpStatusCode.OK, ct);
 
         var blindedQuery = await SendAsync<FormQueryResponse>(pharm, HttpMethod.Post, $"/{world.FormA:D}/queries", "Verify randomized kit", new
         {
@@ -320,9 +324,10 @@ public sealed class ExecutionFormQueryHostPostgresTests(ExecutionFormModulePostg
 
         var openQueryCode = $"QRY-{openQuery.QueryId.ToString("N")[^8..].ToUpperInvariant()}";
         var pharmByQryCode = await SearchHitsAsync(pharm, openQueryCode, ct);
-        pharmByQryCode.Should().ContainSingle(h =>
+        var exactQueryHit = pharmByQryCode.Should().ContainSingle(h =>
             h.GetProperty("kind").GetString() == NodeKinds.FormQuery
-            && h.GetProperty("exact_code").GetBoolean());
+            && h.GetProperty("exact_code").GetBoolean()).Subject;
+        exactQueryHit.GetProperty("title").GetString().Should().Be($"Query on {Systolic} (Answered)");
 
         var otherTenantByCode = await SearchHitsAsync(otherPharm, openQueryCode, ct);
         otherTenantByCode.Should().BeEmpty("RLS isolates execution.form_queries across tenants");
@@ -341,7 +346,16 @@ public sealed class ExecutionFormQueryHostPostgresTests(ExecutionFormModulePostg
             && h.GetProperty("ref").GetString()!.StartsWith($"form_query:{blindedQuery.QueryId:D}", StringComparison.Ordinal));
         (await SearchHitsAsync(monitor, "kit9981", ct)).Should().BeEmpty();
         (await SearchHitsAsync(crc, "kit9981", ct)).Should().BeEmpty();
-        (await SearchHitsAsync(crc, "cuff7742", ct)).Should().ContainSingle(h => h.GetProperty("kind").GetString() == NodeKinds.FormQuery);
+        (await SearchHitsAsync(crc, "cuff7742", ct)).Should().ContainSingle(h =>
+            h.GetProperty("kind").GetString() == NodeKinds.FormQuery
+            && h.GetProperty("title").GetString() == "Verify systolic reading cuff7742 tiebreak88");
+        (await SearchHitsAsync(crc, "arm9910", ct)).Should().ContainSingle(h =>
+            h.GetProperty("kind").GetString() == NodeKinds.FormQuery
+            && h.GetProperty("title").GetString() == "Aligned systolic reading arm9910 tiebreak88");
+        var tiedMessageHit = (await SearchHitsAsync(crc, "tiebreak88", ct)).Should().ContainSingle(h =>
+            h.GetProperty("kind").GetString() == NodeKinds.FormQuery).Subject;
+        tiedMessageHit.GetProperty("exact_code").GetBoolean().Should().BeFalse();
+        tiedMessageHit.GetProperty("title").GetString().Should().Be("Verify systolic reading cuff7742 tiebreak88");
 
         var pharmFindings = await SearchHitsAsync(pharm, "fnd7701", ct);
         pharmFindings.Select(h => h.GetProperty("code").GetString()).Should().BeEquivalentTo("DEV-2026-SITEA", "DEV-2026-SITEB", "DEV-2026-BLIND");

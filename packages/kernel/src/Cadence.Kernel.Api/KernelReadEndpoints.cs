@@ -481,18 +481,24 @@ public static class KernelReadEndpoints
             .Select(h => ValidationFindingId.FromGuid(h.Ref.Id))
             .Distinct()
             .ToList();
-        if (findingIds.Count > 0
-            && KernelValidationEndpoints.ResolveActiveValidationFindings(context.RequestServices) is { } findings)
+        if (findingIds.Count > 0)
         {
-            var visibleFindings = await KernelValidationEndpoints.FilterVisibleFindingIdsAsync(
-                tenant,
-                findingIds,
-                findings,
-                context.RequestServices,
-                visibility,
-                actor,
-                cancellationToken).ConfigureAwait(false);
-            unmasked = [.. unmasked.Where(h => h.Ref.Kind != NodeKinds.ValidationFinding || visibleFindings.Contains(ValidationFindingId.FromGuid(h.Ref.Id)))];
+            if (KernelValidationEndpoints.ResolveActiveValidationFindings(context.RequestServices) is { } findings)
+            {
+                var visibleFindings = await KernelValidationEndpoints.FilterVisibleFindingIdsAsync(
+                    tenant,
+                    findingIds,
+                    findings,
+                    context.RequestServices,
+                    visibility,
+                    actor,
+                    cancellationToken).ConfigureAwait(false);
+                unmasked = [.. unmasked.Where(h => h.Ref.Kind != NodeKinds.ValidationFinding || visibleFindings.Contains(ValidationFindingId.FromGuid(h.Ref.Id)))];
+            }
+            else
+            {
+                unmasked = [.. unmasked.Where(h => h.Ref.Kind != NodeKinds.ValidationFinding)];
+            }
         }
 
         return TypedResults.Ok<IReadOnlyList<KernelSearchHitResponse>>(

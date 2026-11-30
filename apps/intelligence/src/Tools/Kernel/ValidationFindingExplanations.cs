@@ -37,8 +37,8 @@ internal sealed class ValidationFindingExplanations(IServiceProvider services) :
             return null;
         }
 
-        if (services.GetService<IAgentVisibility>() is { } visibility
-            && !await IsFindingVisibleAsync(principal, finding, services, visibility, cancellationToken).ConfigureAwait(false))
+        if (services.GetService<IAgentVisibility>() is not { } visibility
+            || !await IsFindingVisibleAsync(principal, finding, services, visibility, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -64,10 +64,15 @@ internal sealed class ValidationFindingExplanations(IServiceProvider services) :
         }
 
         if (finding.Target.Kind == FindingTargetKind.DatasetRecord
-            && Guid.TryParse(finding.Target.Key, out var formGuid)
-            && services?.GetService<ICollectionInstanceRecords>() is { } forms
-            && await forms.FindAsync(principal.Tenant, CollectionInstanceId.FromGuid(formGuid), cancellationToken).ConfigureAwait(false) is { } form)
+            && Guid.TryParse(finding.Target.Key, out var formGuid))
         {
+            nodesToCheck.Add(NodeRef.For(CollectionInstanceId.FromGuid(formGuid)));
+            if (services?.GetService<ICollectionInstanceRecords>() is not { } forms
+                || await forms.FindAsync(principal.Tenant, CollectionInstanceId.FromGuid(formGuid), cancellationToken).ConfigureAwait(false) is not { } form)
+            {
+                return false;
+            }
+
             nodesToCheck.Add(NodeRef.For(form.EnrollmentId));
             var studyForms = await forms.ListForStudyAsync(principal.Tenant, finding.Study, cancellationToken).ConfigureAwait(false);
             var siblingForms = studyForms.Where(f => f.EnrollmentId == form.EnrollmentId).ToList();

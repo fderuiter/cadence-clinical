@@ -145,6 +145,78 @@ public sealed class AgentToolTests
     }
 
     [Fact]
+    [KernelRule("K-AI-6")]
+    public async Task Search_OmitsValidationFindingHits_WhenFindingsServiceIsUnavailable_WhilePreservingOtherHits()
+    {
+        var findingId = new Cadence.Kernel.Validation.ValidationFindingId(Guid.Parse("01920000-0000-7000-8000-0000000000e9"));
+        var services = world.Services(sc =>
+        {
+            foreach (var descriptor in sc.Where(d => d.ServiceType == typeof(Cadence.Kernel.Validation.IValidationFindings)).ToList())
+            {
+                sc.Remove(descriptor);
+            }
+
+            sc.AddSingleton<Cadence.Kernel.Search.IKernelSearch>(new CannedSearch([
+                new(IntelligenceWorld.Site, "Site 101", "101", null, false, 1.0),
+                new(NodeRef.For(findingId), "Potassium high", "LB-001", "CAD-001 · LB · Error", false, 0.9),
+            ]));
+        });
+
+        var session = IntelligenceWorld.Open(services, KernelToolNames.SearchKernel);
+        var result = await CallAsync(session, KernelToolNames.SearchKernel, new { text = "101" });
+        var hits = result.GetProperty("data").GetProperty("hits").EnumerateArray().Select(h => h.GetProperty("ref").GetString()).ToList();
+
+        hits.Should().Equal(IntelligenceWorld.Site.ToString());
+        session.ReadSet.HasRead(IntelligenceWorld.Site).Should().BeTrue();
+        session.ReadSet.HasRead(NodeRef.For(findingId)).Should().BeFalse();
+
+        var datasetFindingId = new Cadence.Kernel.Validation.ValidationFindingId(Guid.Parse("01920000-0000-7000-8000-0000000000ea"));
+        var run = Cadence.Kernel.Validation.ValidationRunId.New();
+        var datasetFinding = new Cadence.Kernel.Validation.ValidationFindingView(
+            datasetFindingId,
+            new StudyId(IntelligenceWorld.Study.Id),
+            Cadence.Kernel.Validation.ValidationStage.Collection,
+            "core-pack",
+            Cadence.Kernel.Standards.LibraryItemId.New(),
+            "VS-009",
+            1,
+            Cadence.Kernel.Validation.ValidationSeverity.Error,
+            new Cadence.Kernel.Validation.FindingTarget(
+                Cadence.Kernel.Validation.FindingTargetKind.DatasetRecord,
+                "VITALS",
+                Guid.Parse("01920000-0000-7000-8000-000000000555").ToString("D"),
+                "systolic"),
+            "Systolic high",
+            null,
+            [],
+            null,
+            null,
+            null,
+            Cadence.Kernel.Validation.FindingStatus.Open,
+            run,
+            run,
+            null,
+            null,
+            null);
+        var withoutFormsServices = world.Services(sc =>
+        {
+            sc.AddSingleton<Cadence.Kernel.Search.IKernelSearch>(new CannedSearch([
+                new(IntelligenceWorld.Site, "Site 101", "101", null, false, 1.0),
+                new(NodeRef.For(datasetFindingId), "Systolic high", "VS-009", "CAD-001 · VITALS · Error", false, 0.9),
+            ]));
+            sc.AddSingleton<Cadence.Kernel.Validation.IValidationFindings>(new CannedFindings([datasetFinding]));
+        });
+
+        var withoutFormsSession = IntelligenceWorld.Open(withoutFormsServices, KernelToolNames.SearchKernel);
+        var withoutFormsResult = await CallAsync(withoutFormsSession, KernelToolNames.SearchKernel, new { text = "101" });
+        var withoutFormsHits = withoutFormsResult.GetProperty("data").GetProperty("hits").EnumerateArray().Select(h => h.GetProperty("ref").GetString()).ToList();
+
+        withoutFormsHits.Should().Equal(IntelligenceWorld.Site.ToString());
+        withoutFormsSession.ReadSet.HasRead(IntelligenceWorld.Site).Should().BeTrue();
+        withoutFormsSession.ReadSet.HasRead(NodeRef.For(datasetFindingId)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task ListChildren_MasksHiddenChildrenInPlace_AndRefusesAHiddenParent()
     {
         world.Visibility.Hide(IntelligenceWorld.Agent, IntelligenceWorld.HiddenSite);

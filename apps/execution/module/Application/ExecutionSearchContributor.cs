@@ -55,7 +55,8 @@ internal sealed class ExecutionSearchContributor(
         List<MatchedFormQueryRow> rows;
         if (db.Database.IsRelational())
         {
-            var sql = new StringBuilder("""SELECT * FROM (SELECT DISTINCT ON ("QueryId") * FROM (""");
+            var sql = new StringBuilder(
+                """SELECT "QueryId", "FormId", "EnrollmentId", "ItemId", "Status", "VersionIndex", "Title", "Code", "ExactCode", "Rank" FROM (SELECT DISTINCT ON ("QueryId") * FROM (""");
             for (var i = 0; i < selected.Count; i++)
             {
                 var s = selected[i];
@@ -64,19 +65,23 @@ internal sealed class ExecutionSearchContributor(
                     sql.Append(" UNION ALL ");
                 }
 
+                var isHeaderSql = s.IsHeader ? "TRUE" : "FALSE";
                 sql.Append($"""
                     SELECT {s.QueryId} AS "QueryId", {s.FormId} AS "FormId", {s.EnrollmentId} AS "EnrollmentId",
                       ({s.ItemId})::text AS "ItemId", ({s.Status})::text AS "Status", ({s.VersionIndex})::bigint AS "VersionIndex",
                       ({s.Title})::text AS "Title", ({s.Code})::text AS "Code",
                       coalesce(lower(({s.Code})::text) = lower(@text), false) AS "ExactCode",
-                      ts_rank({s.Document}, to_tsquery('simple'::regconfig, @query))::double precision AS "Rank"
+                      ts_rank({s.Document}, to_tsquery('simple'::regconfig, @query))::double precision AS "Rank",
+                      {isHeaderSql} AS "IsHeader",
+                      ({s.TieBreakOrder})::integer AS "TieBreakOrder"
                     FROM {s.From}
                     WHERE t.tenant_id = @tenant
                       AND ({s.Document} @@ to_tsquery('simple'::regconfig, @query) OR lower(({s.Code})::text) = lower(@text))
                     """);
             }
 
-            sql.Append(""") AS arms ORDER BY "QueryId", "ExactCode" DESC, "Rank" DESC, "VersionIndex" DESC) AS hits ORDER BY "ExactCode" DESC, "Rank" DESC, "Title", "QueryId" LIMIT @limit""");
+            sql.Append(
+                """) AS arms ORDER BY "QueryId", "ExactCode" DESC, (CASE WHEN "ExactCode" THEN "IsHeader" ELSE FALSE END) DESC, "Rank" DESC, "VersionIndex" DESC, "IsHeader" DESC, "TieBreakOrder" ASC, "Title" ASC) AS hits ORDER BY "ExactCode" DESC, "Rank" DESC, "Title", "QueryId" LIMIT @limit""");
 
             rows = await db.Database.SqlQueryRaw<MatchedFormQueryRow>(
                     sql.ToString(),
@@ -89,6 +94,8 @@ internal sealed class ExecutionSearchContributor(
         }
         else
         {
+            var includeHeader = selected.Any(s => s.IsHeader);
+            var includeMessages = selected.Any(s => !s.IsHeader);
             var candidates = await db.FormQueries.AsNoTracking()
                 .Where(q => q.TenantId == tenant)
                 .ToListAsync(cancellationToken)
@@ -98,21 +105,26 @@ internal sealed class ExecutionSearchContributor(
                 .Select(q =>
                 {
                     var code = $"QRY-{q.Id.Value.ToString("N")[^8..].ToUpperInvariant()}";
-                    var messageMatch = q.MessageRecords.FirstOrDefault(m =>
-                        m.Text.Contains(needle, StringComparison.OrdinalIgnoreCase)
-                        || m.ReasonForChange.Contains(needle, StringComparison.OrdinalIgnoreCase));
-                    var headerMatch = code.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                    var exact = string.Equals(code, needle, StringComparison.OrdinalIgnoreCase);
+                    var messageMatch = includeMessages
+                        ? q.MessageRecords
+                            .OrderBy(m => m.Sequence)
+                            .FirstOrDefault(m =>
+                                m.Text.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                                || m.ReasonForChange.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                        : null;
+                    var headerMatch = includeHeader && (exact
+                        || code.Contains(needle, StringComparison.OrdinalIgnoreCase)
                         || q.ItemId.Contains(needle, StringComparison.OrdinalIgnoreCase)
-                        || q.Status.ToString().Contains(needle, StringComparison.OrdinalIgnoreCase);
+                        || q.Status.ToString().Contains(needle, StringComparison.OrdinalIgnoreCase));
                     if (!headerMatch && messageMatch is null)
                     {
                         return null;
                     }
 
-                    var title = messageMatch is not null
-                        ? messageMatch.Text
-                        : $"Query on {q.ItemId} ({q.Status})";
-                    var exact = string.Equals(code, needle, StringComparison.OrdinalIgnoreCase);
+                    var title = (exact && headerMatch) || messageMatch is null
+                        ? $"Query on {q.ItemId} ({q.Status})"
+                        : messageMatch.Text;
                     return new MatchedFormQueryRow(
                         q.Id.Value,
                         q.FormId.Value,

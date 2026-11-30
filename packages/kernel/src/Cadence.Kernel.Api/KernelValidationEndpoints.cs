@@ -1451,8 +1451,14 @@ public static class KernelValidationEndpoints
             }
 
             if (finding.Target.Kind == FindingTargetKind.DatasetRecord
-                && formsByKey.TryGetValue(finding.Target.Key, out var targetForm))
+                && Guid.TryParse(finding.Target.Key, out var formGuid))
             {
+                if (!formsByKey.TryGetValue(finding.Target.Key, out var targetForm))
+                {
+                    continue;
+                }
+
+                refs.Add(NodeRef.For(CollectionInstanceId.FromGuid(formGuid)));
                 refs.Add(NodeRef.For(targetForm.EnrollmentId));
                 var siblings = formsByEnrollment.GetValueOrDefault(targetForm.EnrollmentId) ?? [targetForm];
                 foreach (var obsId in ResolveReferencedObservationIds(finding, targetForm, siblings))
@@ -1474,8 +1480,7 @@ public static class KernelValidationEndpoints
         var blindedScopes = new HashSet<NodeRef>();
         foreach (var finding in candidates)
         {
-            var refs = perFindingRefs[finding.Id];
-            if (refs.Any(r => masks.For(r) is not null))
+            if (!perFindingRefs.TryGetValue(finding.Id, out var refs) || refs.Any(r => masks.For(r) is not null))
             {
                 continue;
             }

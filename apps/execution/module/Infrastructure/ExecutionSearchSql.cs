@@ -24,6 +24,8 @@ namespace Cadence.Modules.Execution.Infrastructure;
 /// <param name="Code">Immutable code expression on <c>t</c>.</param>
 /// <param name="Title">Immutable title expression on <c>t</c>.</param>
 /// <param name="ExtraSearch">Optional immutable extra full-text tokens on <c>t</c>.</param>
+/// <param name="IsHeader">Whether this source represents the query header row rather than a child message row.</param>
+/// <param name="TieBreakOrder">SQL integer expression providing a deterministic per-query tie-breaker.</param>
 public sealed record ExecutionSearchSource(
     string Name,
     string Table,
@@ -36,7 +38,9 @@ public sealed record ExecutionSearchSource(
     string VersionIndex,
     string Code,
     string Title,
-    string? ExtraSearch = null)
+    string? ExtraSearch = null,
+    bool IsHeader = false,
+    string TieBreakOrder = "0")
 {
     /// <summary>The indexed PostgreSQL <c>simple</c> <c>tsvector</c> expression.</summary>
     public string Document => ExtraSearch is null
@@ -68,7 +72,9 @@ public static partial class ExecutionSearchSql
             "t.version_index",
             "'QRY-' || upper(right(encode(uuid_send(t.id), 'hex'), 8))",
             "'Query on ' || t.item_id || ' (' || t.status || ')'",
-            ExtraSearch: "'QRY ' || right(encode(uuid_send(t.id), 'hex'), 8) || ' ' || translate(t.item_id, '_-', '  ') || ' ' || t.owner_role || ' ' || t.priority || ' ' || t.origin || ' ' || t.reason_for_change"),
+            ExtraSearch: "'QRY ' || right(encode(uuid_send(t.id), 'hex'), 8) || ' ' || translate(t.item_id, '_-', '  ') || ' ' || t.owner_role || ' ' || t.priority || ' ' || t.origin || ' ' || t.reason_for_change",
+            IsHeader: true,
+            TieBreakOrder: "0"),
         new(
             "execution_form_query_messages",
             ExecutionModuleDbContext.FormQueryMessagesTable,
@@ -81,7 +87,9 @@ public static partial class ExecutionSearchSql
             "q.version_index",
             "'QRY-' || upper(right(encode(uuid_send(t.query_id), 'hex'), 8))",
             "t.text",
-            ExtraSearch: "'QRY ' || right(encode(uuid_send(t.query_id), 'hex'), 8) || ' ' || translate(t.text, '_-', '  ') || ' ' || t.kind || ' ' || t.reason_for_change"),
+            ExtraSearch: "'QRY ' || right(encode(uuid_send(t.query_id), 'hex'), 8) || ' ' || translate(t.text, '_-', '  ') || ' ' || t.kind || ' ' || t.reason_for_change",
+            IsHeader: false,
+            TieBreakOrder: "t.sequence"),
     ];
 
     /// <summary>Creates the GIN expression indexes for <see cref="Sources"/> in <paramref name="schema"/>.</summary>
