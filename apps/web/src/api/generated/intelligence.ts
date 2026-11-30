@@ -932,6 +932,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Intelligence_ProblemDetails"];
         };
       };
+      /** @description Service Unavailable. Kernel errors: `M.Intelligence.BiometricLiveness.Unavailable`. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Intelligence_ProblemDetails"];
+        };
+      };
     };
   };
 }

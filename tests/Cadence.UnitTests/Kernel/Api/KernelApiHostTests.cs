@@ -814,6 +814,99 @@ public sealed class KernelApiHostTests : IDisposable
     }
 
     /// <summary>
+    /// Search omits validation_finding hits fail-closed when the active findings service is unavailable, while still
+    /// returning unrelated visible search hits.
+    /// </summary>
+    [Fact]
+    [KernelRule("K-AUTH-4")]
+    public async Task Search_OmitsValidationFindingHits_WhenFindingsServiceIsUnavailable_WhilePreservingOtherHits()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _search.Hits.Add(new SearchHit(
+            FakeValidationFindings.OpenFinding,
+            "VS-001 finding",
+            "VS-001",
+            "CAD-101 · protocol · Error",
+            ExactCode: false,
+            Rank: 0.9));
+
+        using (var withFindings = Client())
+        using (var baseline = await ReadJsonAsync(withFindings, "/api/v1/kernel/search?q=CAD", ct))
+        {
+            baseline.RootElement.EnumerateArray().Select(h => h.GetProperty("ref").GetString())
+                .Should().Equal(Study.AtVersion(3).ToString(), FakeValidationFindings.OpenFinding.ToString());
+        }
+
+        _directory.Tenants[TestSecurityContext.TenantCode] = Tenant;
+        var inactiveFindingsFactory = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseTestGatewaySecret().UseTestBiometricLivenessKey().UseTestPostgresConnectionString();
+            builder.ConfigureServices(services =>
+            {
+                var defaultFindings = services.Where(d => d.ServiceType == typeof(IValidationFindings)).ToList();
+                ConfigureFakeServices(services, hostVisibility: false, dropClaim: null);
+                services.RemoveAll<IValidationFindings>();
+                foreach (var descriptor in defaultFindings)
+                {
+                    services.Add(descriptor);
+                }
+            });
+        });
+        _factories.Add(inactiveFindingsFactory);
+
+        using (var inactiveFindingsClient = inactiveFindingsFactory.CreateSignedClient(TestSecurityContext.DefaultIdentity))
+        using (var inactiveFiltered = await ReadJsonAsync(inactiveFindingsClient, "/api/v1/kernel/search?q=CAD", ct))
+        {
+            inactiveFiltered.RootElement.EnumerateArray().Select(h => h.GetProperty("ref").GetString())
+                .Should().Equal(Study.AtVersion(3).ToString());
+        }
+
+        var emptyServices = new ServiceCollection().BuildServiceProvider();
+        var directHttp = new DefaultHttpContext { RequestServices = emptyServices };
+        KernelRequestTenant.Set(directHttp, Tenant);
+        var directResult = await KernelReadEndpoints.SearchAsync(
+            "CAD",
+            null,
+            null,
+            directHttp,
+            _search,
+            _visibility,
+            new MutableCurrentActor { Override = Reader },
+            ct);
+        var directOk = directResult.Result.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<IReadOnlyList<KernelSearchHitResponse>>>().Subject;
+        directOk.Value!.Select(h => h.Ref).Should().Equal(Study.AtVersion(3).ToString());
+
+        var datasetFinding = FakeValidationFindings.MakeDatasetRecordFinding(FormInstance.Id);
+        _findings.ExtraFindings.Add(datasetFinding);
+        _search.Hits.Add(new SearchHit(
+            NodeRef.For(datasetFinding.Id),
+            "VS-FORM-001 finding",
+            "VS-FORM-001",
+            "CAD-101 · vitals · Error",
+            ExactCode: false,
+            Rank: 0.8));
+
+        var findingsOnlyServices = new ServiceCollection()
+            .AddSingleton<IValidationFindings>(_findings)
+            .BuildServiceProvider();
+        var missingCollectionHttp = new DefaultHttpContext { RequestServices = findingsOnlyServices };
+        KernelRequestTenant.Set(missingCollectionHttp, Tenant);
+        var missingCollectionResult = await KernelReadEndpoints.SearchAsync(
+            "CAD",
+            null,
+            null,
+            missingCollectionHttp,
+            _search,
+            _visibility,
+            new MutableCurrentActor { Override = Reader },
+            ct);
+        var missingCollectionOk = missingCollectionResult.Result
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<IReadOnlyList<KernelSearchHitResponse>>>().Subject;
+        missingCollectionOk.Value!.Select(h => h.Ref)
+            .Should().Equal(Study.AtVersion(3).ToString(), FakeValidationFindings.OpenFinding.ToString());
+    }
+
+    /// <summary>
     /// An object the caller may not see keeps its place and kind but nothing that identifies it: the node read, the
     /// path (with the country above it) mask it, and search leaves it out. Visibility is asked for
     /// the signed-in person.
@@ -2401,13 +2494,17 @@ public sealed class KernelApiHostTests : IDisposable
 
     private sealed class FakeSearch : IKernelSearch
     {
+        public List<SearchHit> Hits { get; } =
+        [
+            new SearchHit(Study.AtVersion(3), "Cadence 101", "CAD-101", null, ExactCode: true, Rank: 1),
+        ];
+
         public List<(TenantId Tenant, SearchRequest Request)> Requests { get; } = [];
 
         public Task<IReadOnlyList<SearchHit>> SearchAsync(TenantId tenant, SearchRequest request, CancellationToken cancellationToken)
         {
             Requests.Add((tenant, request));
-            return Task.FromResult<IReadOnlyList<SearchHit>>(
-                [new SearchHit(Study.AtVersion(3), "Cadence 101", "CAD-101", null, ExactCode: true, Rank: 1)]);
+            return Task.FromResult<IReadOnlyList<SearchHit>>([.. Hits]);
         }
     }
 
@@ -2563,8 +2660,34 @@ public sealed class KernelApiHostTests : IDisposable
 
         public static NodeRef OpenFinding => NodeRef.For(AllFindings[0].Id);
 
+        public List<ValidationFindingView> ExtraFindings { get; } = [];
+
+        public static ValidationFindingView MakeDatasetRecordFinding(Guid collectionInstanceGuid) =>
+            new(
+                ValidationFindingId.New(),
+                StudyId.FromGuid(Study.Id),
+                ValidationStage.Collection,
+                "core-vitals",
+                Pack,
+                "VS-FORM-001",
+                1,
+                ValidationSeverity.Error,
+                new FindingTarget(FindingTargetKind.DatasetRecord, "vitals", collectionInstanceGuid.ToString("D"), "sbp"),
+                "VS-FORM-001 finding",
+                null,
+                [],
+                null,
+                null,
+                null,
+                FindingStatus.Open,
+                Run,
+                Run,
+                null,
+                null,
+                null);
+
         public Task<ValidationFindingView?> FindAsync(TenantId tenant, ValidationFindingId finding, CancellationToken cancellationToken) =>
-            Task.FromResult(AllFindings.FirstOrDefault(f => f.Id == finding));
+            Task.FromResult(AllFindings.Concat(ExtraFindings).FirstOrDefault(f => f.Id == finding));
 
         public Task<FindingPage> ListAsync(TenantId tenant, FindingQuery query, CancellationToken cancellationToken)
         {

@@ -413,6 +413,9 @@ const LIVE_SESSION_REQUIRED_GUIDANCE =
 const LIVE_CAMERA_UNAVAILABLE_GUIDANCE =
   "Live camera verification is unavailable on this device or camera access was not granted. Signing remains locked until your identity is verified — please allow camera access and try again, or ask your study coordinator to complete an in-person or video check with you.";
 
+export const LIVE_VERIFIER_UNAVAILABLE_GUIDANCE =
+  "Live camera identity verification is currently unavailable. Signing remains locked until your identity is verified — please contact your study coordinator to complete an authorized in-person or video identity check.";
+
 const LIVE_VERIFICATION_FAILED_GUIDANCE =
   "We could not verify your camera check. Signing remains locked until your identity is verified — please try again or ask your study coordinator to complete an in-person or video check with you.";
 
@@ -665,10 +668,30 @@ export async function verifyBiometricLiveness(isFallback = false) {
         ? response.liveness_token.trim()
         : "";
     const isSyntheticToken = tokenValue.startsWith("mock_liveness_token_");
+    const responseStatus =
+      typeof response?.status === "string"
+        ? response.status.trim().toUpperCase()
+        : "";
+
+    if (responseStatus === "UNAVAILABLE") {
+      setLivenessBlockedState(banner, LIVE_VERIFIER_UNAVAILABLE_GUIDANCE);
+      return;
+    }
+
+    const hasPassingScore =
+      response?.anti_spoof_score === undefined ||
+      (typeof response.anti_spoof_score === "number" &&
+        Number.isFinite(response.anti_spoof_score) &&
+        response.anti_spoof_score >= 0.8 &&
+        response.anti_spoof_score <= 1.0);
+    const hasVerifiedStatus =
+      responseStatus === "" || responseStatus === "VERIFIED";
 
     if (
       response &&
       response.is_live === true &&
+      hasVerifiedStatus &&
+      hasPassingScore &&
       tokenValue.length > 0 &&
       (demoMode || !isSyntheticToken)
     ) {
@@ -708,8 +731,16 @@ export async function verifyBiometricLiveness(isFallback = false) {
     }
 
     renderConsentUI();
-  } catch {
-    setLivenessBlockedState(banner, LIVE_VERIFICATION_FAILED_GUIDANCE);
+  } catch (err) {
+    const isVerifierUnavailable =
+      err?.status === 503 ||
+      err?.code === "M.Intelligence.BiometricLiveness.Unavailable";
+    setLivenessBlockedState(
+      banner,
+      isVerifierUnavailable
+        ? LIVE_VERIFIER_UNAVAILABLE_GUIDANCE
+        : LIVE_VERIFICATION_FAILED_GUIDANCE
+    );
   }
 }
 

@@ -44,6 +44,9 @@ public static class BiometricLivenessTokenService
     /// <summary>Coordinator-attested video fallback liveness mode.</summary>
     public const string CoordinatorFallbackMode = "coordinator_fallback";
 
+    /// <summary>Minimum anti-spoof confidence score required to issue or accept a biometric liveness token.</summary>
+    public const decimal MinimumAntiSpoofScore = 0.80m;
+
     /// <summary>Maximum allowed liveness token lifetime (15 minutes).</summary>
     public static readonly TimeSpan MaxLifetime = TimeSpan.FromMinutes(15);
 
@@ -91,6 +94,18 @@ public static class BiometricLivenessTokenService
         if (string.IsNullOrWhiteSpace(issuerId))
         {
             throw new ArgumentException("Verified issuer_id is required.", nameof(issuerId));
+        }
+
+        if (!isLive)
+        {
+            throw new ArgumentException("Biometric liveness tokens may only be issued for verified live checks.", nameof(isLive));
+        }
+
+        if (antiSpoofScore < MinimumAntiSpoofScore || antiSpoofScore > 1.0m)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(antiSpoofScore),
+                $"Anti-spoof score must be between {MinimumAntiSpoofScore:0.00} and 1.00.");
         }
 
         string normalizedMode = mode.Trim();
@@ -220,7 +235,7 @@ public static class BiometricLivenessTokenService
                 return false;
             }
 
-            if (!parsed.IsLive)
+            if (!parsed.IsLive || parsed.AntiSpoofScore < MinimumAntiSpoofScore || parsed.AntiSpoofScore > 1.0m)
             {
                 return false;
             }

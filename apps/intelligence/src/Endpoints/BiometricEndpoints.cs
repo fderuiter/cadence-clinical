@@ -13,6 +13,8 @@ using Cadence.Kernel.Commands;
 using Cadence.Kernel.Explanations;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Time;
+using Cadence.Modules.Intelligence.Biometrics;
+using Cadence.Modules.Intelligence.Domain;
 using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
@@ -20,8 +22,10 @@ using Cadence.Security.Rbac;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 
@@ -153,7 +157,7 @@ public static class BiometricEndpoints
             .Produces<VerifyLivenessResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesKernelErrors(KernelErrors.ActorUnresolved);
+            .ProducesKernelErrors(KernelErrors.ActorUnresolved, IntelligenceErrors.BiometricLivenessUnavailable);
 
         return app;
     }
@@ -164,13 +168,15 @@ public static class BiometricEndpoints
     /// <param name="livenessOptions">Configured biometric liveness HMAC signing key options.</param>
     /// <param name="clock">Injected wall clock.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <param name="livenessVerifier">Trusted server-side anti-spoofing liveness verifier port.</param>
     /// <returns>An HTTP result containing either the signed liveness token or an error problem response.</returns>
-    public static Task<IResult> VerifyLivenessAsync(
+    public static async Task<IResult> VerifyLivenessAsync(
         VerifyLivenessRequest request,
         HttpContext httpContext,
         IOptions<BiometricLivenessOptions> livenessOptions,
         IClock clock,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromServices] IBiometricLivenessVerifier? livenessVerifier = null)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
         ArgumentNullException.ThrowIfNull(livenessOptions);
@@ -179,15 +185,15 @@ public static class BiometricEndpoints
 
         if (ClinicalScopeGuard.RequireTenant(httpContext, out string tenantId) is { } tenantDenied)
         {
-            return Task.FromResult<IResult>(tenantDenied);
+            return tenantDenied;
         }
 
         var principal = ClinicalScopeGuard.ResolvePrincipal(httpContext);
         if (principal is null || string.IsNullOrWhiteSpace(principal.UserId))
         {
-            return Task.FromResult<IResult>(ClinicalScopeGuard.Forbidden(
+            return ClinicalScopeGuard.Forbidden(
                 ClinicalScopeGuard.TenantAccessDeniedDetail,
-                conditionCode: RbacExplanationBuilder.TenantScopeCondition));
+                conditionCode: RbacExplanationBuilder.TenantScopeCondition);
         }
 
         string issuerId = principal.UserId.Trim();
@@ -203,41 +209,41 @@ public static class BiometricEndpoints
         {
             if (!canCaptureConsent)
             {
-                return Task.FromResult<IResult>(ClinicalScopeGuard.Forbidden(
+                return ClinicalScopeGuard.Forbidden(
                     "Coordinator biometric liveness fallback requires econsent_consent:capture permission.",
-                    conditionCode: RbacExplanationBuilder.RoleCondition));
+                    conditionCode: RbacExplanationBuilder.RoleCondition);
             }
 
             if (ClinicalScopeGuard.RequireAnyStudyAndSiteScope(httpContext) is { } fallbackCallerScopeDenied)
             {
-                return Task.FromResult<IResult>(fallbackCallerScopeDenied);
+                return fallbackCallerScopeDenied;
             }
 
             if (ClinicalScopeGuard.RequireStudyAndSite(httpContext, requestedStudyId, requestedSiteId) is { } fallbackScopeDenied)
             {
-                return Task.FromResult<IResult>(fallbackScopeDenied);
+                return fallbackScopeDenied;
             }
 
             if (string.IsNullOrWhiteSpace(requestedSiteId))
             {
-                return Task.FromResult<IResult>(ClinicalScopeGuard.Forbidden(
+                return ClinicalScopeGuard.Forbidden(
                     ClinicalScopeGuard.SiteAccessDeniedDetail,
-                    conditionCode: RbacExplanationBuilder.SiteScopeCondition));
+                    conditionCode: RbacExplanationBuilder.SiteScopeCondition);
             }
         }
         else if (!canCaptureConsent && !isSubjectCaller)
         {
-            return Task.FromResult<IResult>(ClinicalScopeGuard.Forbidden(
+            return ClinicalScopeGuard.Forbidden(
                 "Biometric liveness verification requires econsent_consent:capture permission or a matching participant identity.",
-                conditionCode: RbacExplanationBuilder.RoleCondition));
+                conditionCode: RbacExplanationBuilder.RoleCondition);
         }
 
         if (request is null || string.IsNullOrWhiteSpace(request.SubjectPseudonym))
         {
-            return Task.FromResult<IResult>(TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
             {
                 ["subject_pseudonym"] = ["SubjectPseudonym is required."]
-            }));
+            });
         }
 
         string subject = request.SubjectPseudonym.Trim();
@@ -248,40 +254,40 @@ public static class BiometricEndpoints
             {
                 if (ClinicalScopeGuard.RequireAnyStudyAndSiteScope(httpContext) is { } callerScopeDenied)
                 {
-                    return Task.FromResult<IResult>(callerScopeDenied);
+                    return callerScopeDenied;
                 }
 
                 if (requestedStudyId is not null
                     && ClinicalScopeGuard.RequireStudy(httpContext, requestedStudyId) is { } studyDenied)
                 {
-                    return Task.FromResult<IResult>(studyDenied);
+                    return studyDenied;
                 }
 
                 if (requestedSiteId is not null
                     && ClinicalScopeGuard.RequireSite(httpContext, requestedSiteId) is { } siteDenied)
                 {
-                    return Task.FromResult<IResult>(siteDenied);
+                    return siteDenied;
                 }
             }
             else
             {
                 if (!string.Equals(issuerId, subject, StringComparison.Ordinal))
                 {
-                    return Task.FromResult<IResult>(ClinicalScopeGuard.Forbidden(
+                    return ClinicalScopeGuard.Forbidden(
                         "Participants may only verify biometric liveness for their own subject pseudonym.",
-                        conditionCode: RbacExplanationBuilder.RoleCondition));
+                        conditionCode: RbacExplanationBuilder.RoleCondition);
                 }
 
                 if (requestedStudyId is not null
                     && ClinicalScopeGuard.RequireStudy(httpContext, requestedStudyId) is { } subjectStudyDenied)
                 {
-                    return Task.FromResult<IResult>(subjectStudyDenied);
+                    return subjectStudyDenied;
                 }
 
                 if (requestedSiteId is not null
                     && ClinicalScopeGuard.RequireSite(httpContext, requestedSiteId) is { } subjectSiteDenied)
                 {
-                    return Task.FromResult<IResult>(subjectSiteDenied);
+                    return subjectSiteDenied;
                 }
             }
         }
@@ -300,26 +306,77 @@ public static class BiometricEndpoints
             var frames = request.VideoFrames;
             if (frames is null || frames.Count == 0)
             {
-                return Task.FromResult<IResult>(TypedResults.BadRequest(new VerifyLivenessResponse(
+                return TypedResults.BadRequest(new VerifyLivenessResponse(
                     LivenessToken: string.Empty,
                     IsLive: false,
                     AntiSpoofScore: 0.15m,
                     ExpiresAt: now,
-                    Status: "REJECTED")));
+                    Status: "REJECTED"));
             }
 
-            if (!TryValidateVideoFramesInMemory(frames, out string frameValidationError))
+            if (frames.Count > MaxFrameCount)
             {
-                return Task.FromResult<IResult>(TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
                 {
-                    ["video_frames"] = [frameValidationError]
-                }));
+                    ["video_frames"] = [$"At most {MaxFrameCount} video frames are permitted per liveness check."]
+                });
             }
 
-            score = 0.98m;
+            var rentedBuffers = new List<byte[]>(frames.Count);
+            var decodedFrames = new List<BiometricFrameInput>(frames.Count);
+            try
+            {
+                if (!TryDecodeAndValidateVideoFramesInMemory(frames, rentedBuffers, decodedFrames, out string frameValidationError))
+                {
+                    return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                    {
+                        ["video_frames"] = [frameValidationError]
+                    });
+                }
+
+                var verifier = livenessVerifier ?? httpContext.RequestServices?.GetService<IBiometricLivenessVerifier>();
+                if (verifier is null)
+                {
+                    return KernelErrorEndpoints.Problem(IntelligenceErrors.BiometricLivenessUnavailable);
+                }
+
+                var check = new BiometricLivenessCheck(
+                    SubjectPseudonym: subject,
+                    TenantScope: tenantId,
+                    ChallengeId: request.ChallengeId,
+                    Frames: decodedFrames,
+                    StudyScope: requestedStudyId is null ? (LivenessScopeCode?)null : new LivenessScopeCode(requestedStudyId),
+                    SiteScope: requestedSiteId is null ? (LivenessScopeCode?)null : new LivenessScopeCode(requestedSiteId));
+
+                BiometricLivenessVerdict verdict = await verifier.VerifyAsync(check, cancellationToken);
+                if (verdict.Status == BiometricLivenessVerdictStatus.Unavailable)
+                {
+                    return KernelErrorEndpoints.Problem(IntelligenceErrors.BiometricLivenessUnavailable);
+                }
+
+                if (!verdict.IsVerified)
+                {
+                    decimal rejectedScore = Math.Clamp(verdict.AntiSpoofScore, 0m, 1m);
+                    return TypedResults.BadRequest(new VerifyLivenessResponse(
+                        LivenessToken: string.Empty,
+                        IsLive: false,
+                        AntiSpoofScore: rejectedScore,
+                        ExpiresAt: now,
+                        Status: "REJECTED"));
+                }
+
+                score = verdict.AntiSpoofScore;
+            }
+            finally
+            {
+                foreach (byte[] rentedBuffer in rentedBuffers)
+                {
+                    CryptographicOperations.ZeroMemory(rentedBuffer);
+                    ArrayPool<byte>.Shared.Return(rentedBuffer, clearArray: false);
+                }
+            }
         }
 
-        bool isLive = score >= 0.80m;
         string mode = isFallback
             ? BiometricLivenessTokenService.CoordinatorFallbackMode
             : BiometricLivenessTokenService.CameraMode;
@@ -328,7 +385,7 @@ public static class BiometricEndpoints
         string token = BiometricLivenessTokenService.IssueToken(
             subjectPseudonym: subject,
             antiSpoofScore: score,
-            isLive: isLive,
+            isLive: true,
             mode: mode,
             secret: livenessSecret,
             now: now,
@@ -340,17 +397,12 @@ public static class BiometricEndpoints
 
         var response = new VerifyLivenessResponse(
             LivenessToken: token,
-            IsLive: isLive,
+            IsLive: true,
             AntiSpoofScore: score,
             ExpiresAt: expiresAt,
-            Status: isLive ? "VERIFIED" : "REJECTED");
+            Status: "VERIFIED");
 
-        if (!isLive)
-        {
-            return Task.FromResult<IResult>(TypedResults.BadRequest(response));
-        }
-
-        return Task.FromResult<IResult>(TypedResults.Ok(response));
+        return TypedResults.Ok(response);
     }
 
     private static string? NormalizeScopeCode(LivenessScopeCode? scopeCode) =>
@@ -358,7 +410,11 @@ public static class BiometricEndpoints
             ? raw.Trim()
             : null;
 
-    private static bool TryValidateVideoFramesInMemory(IReadOnlyList<string> frames, out string errorMessage)
+    private static bool TryDecodeAndValidateVideoFramesInMemory(
+        IReadOnlyList<string> frames,
+        List<byte[]> rentedBuffers,
+        List<BiometricFrameInput> decodedFrames,
+        out string errorMessage)
     {
         if (frames.Count > MaxFrameCount)
         {
@@ -392,39 +448,39 @@ public static class BiometricEndpoints
 
             int maxDecodedLength = (int)Math.Min(MaxFrameBytes + 1L, ((long)trimmed.Length + 3L) / 4L * 3L);
             byte[] rentedBuffer = ArrayPool<byte>.Shared.Rent(Math.Max(64, maxDecodedLength));
-            try
+            rentedBuffers.Add(rentedBuffer);
+
+            if (!Convert.TryFromBase64String(trimmed.ToString(), rentedBuffer, out int bytesWritten))
             {
-                if (!Convert.TryFromBase64String(trimmed.ToString(), rentedBuffer, out int bytesWritten))
-                {
-                    errorMessage = "Each video frame must be valid base64 data.";
-                    return false;
-                }
-
-                if (bytesWritten <= 0 || bytesWritten > MaxFrameBytes)
-                {
-                    errorMessage = $"Each video frame must be between 1 and {MaxFrameBytes} bytes.";
-                    return false;
-                }
-
-                totalDecodedBytes += bytesWritten;
-                if (totalDecodedBytes > MaxTotalFrameBytes)
-                {
-                    errorMessage = $"Total decoded video frame bytes must not exceed {MaxTotalFrameBytes} bytes.";
-                    return false;
-                }
-
-                ReadOnlySpan<byte> frameBytes = rentedBuffer.AsSpan(0, bytesWritten);
-                if (!HasValidImageHeaderAndDimensions(frameBytes))
-                {
-                    errorMessage = "Each video frame must be a valid PNG, JPEG, or WebP image with non-zero width and height.";
-                    return false;
-                }
+                errorMessage = "Each video frame must be valid base64 data.";
+                return false;
             }
-            finally
+
+            if (bytesWritten <= 0 || bytesWritten > MaxFrameBytes)
             {
-                CryptographicOperations.ZeroMemory(rentedBuffer);
-                ArrayPool<byte>.Shared.Return(rentedBuffer, clearArray: false);
+                errorMessage = $"Each video frame must be between 1 and {MaxFrameBytes} bytes.";
+                return false;
             }
+
+            totalDecodedBytes += bytesWritten;
+            if (totalDecodedBytes > MaxTotalFrameBytes)
+            {
+                errorMessage = $"Total decoded video frame bytes must not exceed {MaxTotalFrameBytes} bytes.";
+                return false;
+            }
+
+            ReadOnlySpan<byte> frameBytes = rentedBuffer.AsSpan(0, bytesWritten);
+            if (!TryInspectImageHeaderAndDimensions(frameBytes, out string mediaType, out int width, out int height))
+            {
+                errorMessage = "Each video frame must be a valid PNG, JPEG, or WebP image with non-zero width and height.";
+                return false;
+            }
+
+            decodedFrames.Add(new BiometricFrameInput(
+                MediaType: mediaType,
+                Width: width,
+                Height: height,
+                ImageBytes: rentedBuffer.AsMemory(0, bytesWritten)));
         }
 
         errorMessage = string.Empty;
@@ -451,10 +507,43 @@ public static class BiometricEndpoints
     }
 
     internal static bool HasValidImageHeaderAndDimensions(ReadOnlySpan<byte> bytes) =>
-        IsValidPng(bytes) || IsValidJpeg(bytes) || IsValidWebP(bytes);
+        TryInspectImageHeaderAndDimensions(bytes, out _, out _, out _);
 
-    private static bool IsValidPng(ReadOnlySpan<byte> bytes)
+    private static bool TryInspectImageHeaderAndDimensions(
+        ReadOnlySpan<byte> bytes,
+        out string mediaType,
+        out int width,
+        out int height)
     {
+        if (TryInspectPng(bytes, out width, out height))
+        {
+            mediaType = "image/png";
+            return true;
+        }
+
+        if (TryInspectJpeg(bytes, out width, out height))
+        {
+            mediaType = "image/jpeg";
+            return true;
+        }
+
+        if (TryInspectWebP(bytes, out width, out height))
+        {
+            mediaType = "image/webp";
+            return true;
+        }
+
+        mediaType = string.Empty;
+        width = 0;
+        height = 0;
+        return false;
+    }
+
+    private static bool TryInspectPng(ReadOnlySpan<byte> bytes, out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+
         // 8-byte PNG signature + 25-byte IHDR chunk (4 length + 4 "IHDR" + 13 IHDR data + 4 CRC) = 33 bytes minimum.
         ReadOnlySpan<byte> pngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
         if (bytes.Length < 33 || !bytes[..8].SequenceEqual(pngSignature))
@@ -468,13 +557,23 @@ public static class BiometricEndpoints
             return false;
         }
 
-        uint width = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(16, 4));
-        uint height = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(20, 4));
-        return width > 0 && width <= int.MaxValue && height > 0 && height <= int.MaxValue;
+        uint rawWidth = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(16, 4));
+        uint rawHeight = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(20, 4));
+        if (rawWidth == 0 || rawWidth > int.MaxValue || rawHeight == 0 || rawHeight > int.MaxValue)
+        {
+            return false;
+        }
+
+        width = (int)rawWidth;
+        height = (int)rawHeight;
+        return true;
     }
 
-    private static bool IsValidJpeg(ReadOnlySpan<byte> bytes)
+    private static bool TryInspectJpeg(ReadOnlySpan<byte> bytes, out int width, out int height)
     {
+        width = 0;
+        height = 0;
+
         // SOI (FF D8) followed by markers starting with FF.
         if (bytes.Length < 11 || bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[2] != 0xFF)
         {
@@ -531,9 +630,16 @@ public static class BiometricEndpoints
                     return false;
                 }
 
-                ushort height = BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(offset + 3, 2));
-                ushort width = BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(offset + 5, 2));
-                return width > 0 && height > 0;
+                ushort rawHeight = BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(offset + 3, 2));
+                ushort rawWidth = BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(offset + 5, 2));
+                if (rawWidth == 0 || rawHeight == 0)
+                {
+                    return false;
+                }
+
+                width = rawWidth;
+                height = rawHeight;
+                return true;
             }
 
             offset += segmentLength;
@@ -545,8 +651,11 @@ public static class BiometricEndpoints
     private static bool IsJpegStartOfFrameMarker(byte marker) =>
         marker is >= 0xC0 and <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
 
-    private static bool IsValidWebP(ReadOnlySpan<byte> bytes)
+    private static bool TryInspectWebP(ReadOnlySpan<byte> bytes, out int width, out int height)
     {
+        width = 0;
+        height = 0;
+
         if (bytes.Length < 25
             || !bytes[..4].SequenceEqual("RIFF"u8)
             || !bytes.Slice(8, 4).SequenceEqual("WEBP"u8))
@@ -576,8 +685,8 @@ public static class BiometricEndpoints
                 return false;
             }
 
-            int width = BinaryPrimitives.ReadUInt16LittleEndian(bytes.Slice(26, 2)) & 0x3FFF;
-            int height = BinaryPrimitives.ReadUInt16LittleEndian(bytes.Slice(28, 2)) & 0x3FFF;
+            width = BinaryPrimitives.ReadUInt16LittleEndian(bytes.Slice(26, 2)) & 0x3FFF;
+            height = BinaryPrimitives.ReadUInt16LittleEndian(bytes.Slice(28, 2)) & 0x3FFF;
             return width > 0 && height > 0;
         }
 
@@ -590,8 +699,8 @@ public static class BiometricEndpoints
             }
 
             uint packed = BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(21, 4));
-            int width = (int)(packed & 0x3FFF) + 1;
-            int height = (int)((packed >> 14) & 0x3FFF) + 1;
+            width = (int)(packed & 0x3FFF) + 1;
+            height = (int)((packed >> 14) & 0x3FFF) + 1;
             return width > 0 && height > 0;
         }
 
@@ -603,9 +712,16 @@ public static class BiometricEndpoints
                 return false;
             }
 
-            long width = (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1L;
-            long height = (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)) + 1L;
-            return width > 0 && height > 0 && width * height <= uint.MaxValue;
+            long rawWidth = (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1L;
+            long rawHeight = (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)) + 1L;
+            if (rawWidth <= 0 || rawWidth > int.MaxValue || rawHeight <= 0 || rawHeight > int.MaxValue || rawWidth * rawHeight > uint.MaxValue)
+            {
+                return false;
+            }
+
+            width = (int)rawWidth;
+            height = (int)rawHeight;
+            return true;
         }
 
         return false;

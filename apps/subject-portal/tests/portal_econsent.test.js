@@ -423,7 +423,78 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
         expect(globalThis.fetch).not.toHaveBeenCalled();
         document.getElementById("btn-modal-cancel").click();
 
-        // 3b. Verified live backend token unlocks signing and stops camera tracks immediately
+        // 3b. Unavailable server-side liveness verifier (503 M.Intelligence.BiometricLiveness.Unavailable) keeps signing gated and routes to coordinator
+        globalThis.fetch.mockImplementationOnce(() =>
+          Promise.resolve({
+            ok: false,
+            status: 503,
+            json: () =>
+              Promise.resolve({
+                type: "https://cadence.clinical/errors/M.Intelligence.BiometricLiveness.Unavailable",
+                title: "M.Intelligence.BiometricLiveness.Unavailable",
+                status: 503,
+                code: "M.Intelligence.BiometricLiveness.Unavailable",
+                detail:
+                  "Live camera biometric liveness verification is unavailable.",
+              }),
+          })
+        );
+
+        await portal.verifyBiometricLiveness(false);
+        expect(portal.state.livenessVerified).toBe(false);
+        expect(portal.state.consentLivenessToken).toBeNull();
+        expect(btnSign.disabled).toBe(true);
+        expect(livenessBanner.style.display).toBe("block");
+        expect(livenessBanner.getAttribute("role")).toBe("alert");
+        expect(livenessBanner.textContent).toBe(
+          portal.LIVE_VERIFIER_UNAVAILABLE_GUIDANCE
+        );
+        expect(livenessBanner.textContent).toContain("study coordinator");
+
+        // 3c. Negative server-side liveness verdicts (400 REJECTED or below-threshold anti_spoof_score) keep signing gated with coordinator guidance
+        globalThis.fetch.mockImplementationOnce(() =>
+          Promise.resolve({
+            ok: false,
+            status: 400,
+            json: () =>
+              Promise.resolve({
+                liveness_token: "",
+                is_live: false,
+                anti_spoof_score: 0.31,
+                expires_at: new Date().toISOString(),
+                status: "REJECTED",
+              }),
+          })
+        );
+
+        await portal.verifyBiometricLiveness(false);
+        expect(portal.state.livenessVerified).toBe(false);
+        expect(portal.state.consentLivenessToken).toBeNull();
+        expect(btnSign.disabled).toBe(true);
+        expect(livenessBanner.getAttribute("role")).toBe("alert");
+        expect(livenessBanner.textContent).toContain("study coordinator");
+
+        globalThis.fetch.mockImplementationOnce(() =>
+          Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                liveness_token: "unexpected-low-score-token",
+                is_live: true,
+                anti_spoof_score: 0.55,
+                expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+                status: "VERIFIED",
+              }),
+          })
+        );
+
+        await portal.verifyBiometricLiveness(false);
+        expect(portal.state.livenessVerified).toBe(false);
+        expect(portal.state.consentLivenessToken).toBeNull();
+        expect(btnSign.disabled).toBe(true);
+        expect(livenessBanner.textContent).toContain("study coordinator");
+
+        // 3d. Verified live backend token unlocks signing and stops camera tracks immediately
         stopTrack.mockClear();
         getUserMediaMock.mockClear();
         globalThis.fetch.mockImplementationOnce((_url, init) => {

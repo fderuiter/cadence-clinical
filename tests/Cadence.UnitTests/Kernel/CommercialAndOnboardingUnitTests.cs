@@ -230,21 +230,21 @@ public sealed class CommercialAndOnboardingUnitTests
         subscription.Tier.Should().Be(CommercialTier.Select);
         subscription.Status.Should().Be(SubscriptionStatus.Trialing);
         subscription.TrialEndsAt.Should().Be(trialEnd);
-        subscription.GetEnabledProductFamilies().Should().HaveCount(5);
+        EnabledProductFamilies(subscription).Should().HaveCount(5);
 
         subscription.SwitchTier(CommercialTier.Complete, T0.AddDays(2), "actor-complete-1", "Switch trial tier to Complete");
         subscription.Tier.Should().Be(CommercialTier.Complete);
         subscription.Status.Should().Be(SubscriptionStatus.Trialing);
         subscription.TrialEndsAt.Should().Be(trialEnd);
-        subscription.GetEnabledProductFamilies().Should().HaveCount(8);
+        EnabledProductFamilies(subscription).Should().HaveCount(8);
 
         subscription.SwitchTier(CommercialTier.Select, T0.AddDays(3), "actor-narrow", "Narrow trial tier to Select");
-        subscription.GetEnabledProductFamilies().Should().HaveCount(5);
+        EnabledProductFamilies(subscription).Should().HaveCount(5);
 
         subscription.SwitchTier(CommercialTier.Complete, T0.AddDays(4), "actor-complete-2", "Re-expand trial tier to Complete");
         subscription.Tier.Should().Be(CommercialTier.Complete);
         subscription.TrialEndsAt.Should().Be(trialEnd);
-        subscription.GetEnabledProductFamilies().Should().HaveCount(8);
+        EnabledProductFamilies(subscription).Should().HaveCount(8);
         subscription.Periods.Should().Contain(p => p.CreatedBy == actor.Id && p.ReasonForChange == "Start trial", "original period row is preserved untouched in bitemporal history");
 
         // Validation rejects missing or invalid scoping fields with structured per-field errors.
@@ -1058,6 +1058,14 @@ public sealed class CommercialAndOnboardingUnitTests
             ValueTask.FromResult(AuthorizationDecision.Permit());
     }
 
+    private static IReadOnlyList<ProductFamily> EnabledProductFamilies(Subscription subscription) =>
+        subscription.Entitlements
+            .Where(e => e.IsCurrent && e.IsEnabled && e.Period.Valid.End is null)
+            .Select(e => e.Family)
+            .Distinct()
+            .OrderBy(f => (int)f)
+            .ToArray();
+
     private sealed class InMemorySubscriptionUnitOfWork(Subscription subscription)
         : ITenantEntitlementReader, IKernelUnitOfWorkFactory, IKernelCommandTransaction, IKernelUnitOfWork
     {
@@ -1076,7 +1084,7 @@ public sealed class CommercialAndOnboardingUnitTests
                 subscription.StartedAt,
                 subscription.TrialEndsAt,
                 subscription.IsExpiredAt(asOf),
-                subscription.GetEnabledProductFamilies(),
+                EnabledProductFamilies(subscription),
                 subscription.GetScoping()));
 
         public IKernelCommandTransaction Begin(CommandExecution execution) => this;

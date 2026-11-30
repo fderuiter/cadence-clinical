@@ -6,7 +6,7 @@
   },
   "servers": [
     {
-      "url": "http://localhost/"
+      "url": "/"
     }
   ],
   "paths": {
@@ -914,12 +914,26 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service Unavailable. Kernel errors: \u0060M.Intelligence.BiometricLiveness.Unavailable\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
           }
         },
         "x-kernel-errors": [
           {
             "code": "K.Actor.Unresolved",
             "status": 401
+          },
+          {
+            "code": "M.Intelligence.BiometricLiveness.Unavailable",
+            "status": 503
           }
         ]
       }

@@ -6,10 +6,15 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Time;
+using Cadence.Modules.Intelligence;
+using Cadence.Modules.Intelligence.Biometrics;
+using Cadence.Modules.Intelligence.Domain;
 using Cadence.Modules.Intelligence.Endpoints;
+using Cadence.Modules.Intelligence.Inference.Providers;
 using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
 using Cadence.Testing.Security;
@@ -20,8 +25,12 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 
 using Xunit;
 
@@ -294,11 +303,54 @@ public sealed class BiometricLivenessTests
             .Should().BeTrue();
     }
 
-    /// <summary>Tests VerifyLivenessAsync endpoint with valid video frames returns OK and VERIFIED token.</summary>
+    /// <summary>Tests that IssueToken and VerifyToken reject negative liveness verdicts and sub-threshold anti-spoof scores.</summary>
+    [Fact]
+    public void BiometricLivenessTokenService_NonLiveOrSubThresholdScore_FailsClosed()
+    {
+        var clock = new FakeClock();
+        long iat = clock.UtcNow.ToUnixTimeSeconds();
+
+        Action issueNonLive = () => BiometricLivenessTokenService.IssueToken(
+            "SUBJ-SCORE-01", 0.95m, isLive: false, mode: "camera", secret: TestSecret, now: clock.UtcNow, tenantId: DefaultTenant, issuerId: DefaultIssuer);
+        issueNonLive.Should().Throw<ArgumentException>();
+
+        Action issueLowScore = () => BiometricLivenessTokenService.IssueToken(
+            "SUBJ-SCORE-01", 0.79m, isLive: true, mode: "camera", secret: TestSecret, now: clock.UtcNow, tenantId: DefaultTenant, issuerId: DefaultIssuer);
+        issueLowScore.Should().Throw<ArgumentOutOfRangeException>();
+
+        Action issueHighScore = () => BiometricLivenessTokenService.IssueToken(
+            "SUBJ-SCORE-01", 1.01m, isLive: true, mode: "camera", secret: TestSecret, now: clock.UtcNow, tenantId: DefaultTenant, issuerId: DefaultIssuer);
+        issueHighScore.Should().Throw<ArgumentOutOfRangeException>();
+
+        string rawNonLiveSigned = SignRawPayload(new BiometricLivenessTokenData(
+            "SUBJ-SCORE-01", 0.95m, false, "camera", iat, iat + 600, Guid.NewGuid().ToString(), DefaultTenant, DefaultIssuer));
+        BiometricLivenessTokenService.VerifyToken(
+                rawNonLiveSigned, "SUBJ-SCORE-01", out var d1, secret: TestSecret, now: clock.UtcNow, expectedTenantId: DefaultTenant)
+            .Should().BeFalse();
+        d1.Should().BeNull();
+
+        string rawLowScoreSigned = SignRawPayload(new BiometricLivenessTokenData(
+            "SUBJ-SCORE-01", 0.79m, true, "camera", iat, iat + 600, Guid.NewGuid().ToString(), DefaultTenant, DefaultIssuer));
+        BiometricLivenessTokenService.VerifyToken(
+                rawLowScoreSigned, "SUBJ-SCORE-01", out var d2, secret: TestSecret, now: clock.UtcNow, expectedTenantId: DefaultTenant)
+            .Should().BeFalse();
+        d2.Should().BeNull();
+    }
+
+    /// <summary>Tests VerifyLivenessAsync endpoint with valid video frames and a verified server-side verdict returns OK and VERIFIED token.</summary>
     [Fact]
     public async Task VerifyLivenessAsync_ValidFrames_ReturnsOkWithVerifiedToken()
     {
         var clock = new FakeClock();
+        BiometricLivenessCheck? capturedCheck = null;
+        int capturedFrameCount = 0;
+        var verifier = new DelegateBiometricLivenessVerifier(check =>
+        {
+            capturedCheck = check;
+            capturedFrameCount = check.Frames.Count;
+            check.Frames.Should().OnlyContain(f => f.MediaType == "image/png" && f.Width == 2 && f.Height == 2 && f.ImageBytes.Length > 0);
+            return BiometricLivenessVerdict.Verified(0.96m);
+        });
         var request = new VerifyLivenessRequest(
             SubjectPseudonym: "SUBJ-100",
             VideoFrames: new List<string> { ValidPngFrame1, ValidPngFrame2 },
@@ -312,14 +364,22 @@ public sealed class BiometricLivenessTests
             CreateCallerContext(userId: "SUBJ-100", roles: ["subject"], tenantId: DefaultTenant, studies: ["STUDY-ALPHA"], sites: ["SITE-ALPHA"]),
             TestSecurityContext.BiometricLivenessOptions,
             clock,
-            TestContext.Current.CancellationToken);
+            TestContext.Current.CancellationToken,
+            verifier);
+
+        capturedCheck.Should().NotBeNull();
+        capturedFrameCount.Should().Be(2);
+        capturedCheck!.SubjectPseudonym.Should().Be("SUBJ-100");
+        capturedCheck.TenantScope.Should().Be(DefaultTenant);
+        capturedCheck.StudyScope?.Value.Should().Be("STUDY-ALPHA");
+        capturedCheck.SiteScope?.Value.Should().Be("SITE-ALPHA");
 
         result.Should().BeOfType<Ok<VerifyLivenessResponse>>();
         var okResult = (Ok<VerifyLivenessResponse>)result;
         okResult.Value.Should().NotBeNull();
         okResult.Value!.IsLive.Should().BeTrue();
         okResult.Value.Status.Should().Be("VERIFIED");
-        okResult.Value.AntiSpoofScore.Should().Be(0.98m);
+        okResult.Value.AntiSpoofScore.Should().Be(0.96m);
 
         bool isVerified = BiometricLivenessTokenService.VerifyToken(
             okResult.Value.LivenessToken,
@@ -524,9 +584,10 @@ public sealed class BiometricLivenessTests
         var clock = new FakeClock();
         var caller = CreateCallerContext(userId: "SUBJ-IMG-01", roles: ["subject"], tenantId: DefaultTenant);
         var request = new VerifyLivenessRequest("SUBJ-IMG-01", [framePayload], "ch-img", FallbackMode: false);
+        var verifier = new DelegateBiometricLivenessVerifier(_ => BiometricLivenessVerdict.Verified(0.94m));
 
         var result = await BiometricEndpoints.VerifyLivenessAsync(
-            request, caller, TestSecurityContext.BiometricLivenessOptions, clock, TestContext.Current.CancellationToken);
+            request, caller, TestSecurityContext.BiometricLivenessOptions, clock, TestContext.Current.CancellationToken, verifier);
 
         if (expectedValid)
         {
@@ -694,6 +755,308 @@ public sealed class BiometricLivenessTests
         verifiedClaims!.Mode.Should().Be("coordinator_fallback");
         verifiedClaims.StudyScope.Should().Be("STUDY-ALPHA");
         verifiedClaims.SiteScope.Should().Be("SITE-ALPHA");
+
+        // 4. Valid PNG frame on TestServer without a configured IBiometricLivenessVerifier fails closed with 503 M.Intelligence.BiometricLiveness.Unavailable
+        using var unverifiedCameraResp = await subjectBetaKernelClient.PostAsJsonAsync(
+            "/api/v1/ai/biometrics/verify-liveness",
+            new { subject_pseudonym = "SUBJ-CANARY-BETA", video_frames = new[] { ValidPngFrame1 }, fallback_mode = false },
+            TestContext.Current.CancellationToken);
+        unverifiedCameraResp.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        string unverifiedProblemJson = await unverifiedCameraResp.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        unverifiedProblemJson.Should().Contain(IntelligenceErrors.BiometricLivenessUnavailable.Code);
+    }
+
+    /// <summary>Tests that unavailable and negative liveness verdicts never mint tokens while authorized coordinator fallback stays available.</summary>
+    [Fact]
+    public async Task VerifyLivenessAsync_UnavailableOrNegativeVerdict_FailsClosedWithoutMintingToken()
+    {
+        var clock = new FakeClock();
+        var subjectCaller = CreateCallerContext(
+            userId: "SUBJ-VERDICT-01",
+            roles: ["subject"],
+            tenantId: DefaultTenant,
+            studies: ["STUDY-ALPHA"],
+            sites: ["SITE-ALPHA"]);
+        var cameraRequest = new VerifyLivenessRequest(
+            SubjectPseudonym: "SUBJ-VERDICT-01",
+            VideoFrames: [ValidPngFrame1, ValidJpegFrame],
+            ChallengeId: "ch-verdict",
+            FallbackMode: false,
+            StudyId: "STUDY-ALPHA",
+            SiteId: "SITE-ALPHA");
+
+        // 1a. Missing verifier registration -> 503 M.Intelligence.BiometricLiveness.Unavailable
+        var missingVerifierResult = await BiometricEndpoints.VerifyLivenessAsync(
+            cameraRequest,
+            subjectCaller,
+            TestSecurityContext.BiometricLivenessOptions,
+            clock,
+            TestContext.Current.CancellationToken,
+            livenessVerifier: null);
+        var missingProblem = missingVerifierResult.Should().BeOfType<ProblemHttpResult>().Subject;
+        missingProblem.StatusCode.Should().Be(StatusCodes.Status503ServiceUnavailable);
+        missingProblem.ProblemDetails.Extensions["code"].Should().Be(IntelligenceErrors.BiometricLivenessUnavailable.Code);
+
+        // 1b. Production and Development default registration (even with FakeProvider=true, when no Intelligence:BiometricLiveness:Endpoint is set) -> UnavailableBiometricLivenessVerifier -> 503
+        var prodServices = new ServiceCollection();
+        var prodConfig = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        prodServices.AddCadenceIntelligenceModule(prodConfig, new StubHostEnvironment(Environments.Production), "Host=localhost;Database=cadence");
+        using var prodProvider = prodServices.BuildServiceProvider();
+        var defaultVerifier = prodProvider.GetRequiredService<IBiometricLivenessVerifier>();
+        defaultVerifier.Should().BeOfType<UnavailableBiometricLivenessVerifier>();
+
+        var devFakeServices = new ServiceCollection();
+        var devFakeConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Intelligence:FakeProvider"] = "true" })
+            .Build();
+        devFakeServices.AddCadenceIntelligenceModule(devFakeConfig, new StubHostEnvironment(Environments.Development), "Host=localhost;Database=cadence");
+        using var devFakeProvider = devFakeServices.BuildServiceProvider();
+        devFakeProvider.GetRequiredService<IBiometricLivenessVerifier>()
+            .Should().BeOfType<UnavailableBiometricLivenessVerifier>();
+
+        var unavailableResult = await BiometricEndpoints.VerifyLivenessAsync(
+            cameraRequest,
+            subjectCaller,
+            TestSecurityContext.BiometricLivenessOptions,
+            clock,
+            TestContext.Current.CancellationToken,
+            defaultVerifier);
+        var unavailableProblem = unavailableResult.Should().BeOfType<ProblemHttpResult>().Subject;
+        unavailableProblem.StatusCode.Should().Be(StatusCodes.Status503ServiceUnavailable);
+        unavailableProblem.ProblemDetails.Extensions["code"].Should().Be(IntelligenceErrors.BiometricLivenessUnavailable.Code);
+
+        // 1c. Coordinator fallback remains available when camera verifier is unavailable (K-AI-8)
+        var crcCaller = CreateCallerContext(
+            userId: DefaultIssuer,
+            roles: ["crc"],
+            tenantId: DefaultTenant,
+            studies: ["STUDY-ALPHA"],
+            sites: ["SITE-ALPHA"]);
+        var fallbackWhileUnavailable = await BiometricEndpoints.VerifyLivenessAsync(
+            new VerifyLivenessRequest("SUBJ-VERDICT-01", [], "ch-fallback", FallbackMode: true, StudyId: "STUDY-ALPHA", SiteId: "SITE-ALPHA"),
+            crcCaller,
+            TestSecurityContext.BiometricLivenessOptions,
+            clock,
+            TestContext.Current.CancellationToken,
+            defaultVerifier);
+        fallbackWhileUnavailable.Should().BeOfType<Ok<VerifyLivenessResponse>>()
+            .Which.Value!.LivenessToken.Should().NotBeNullOrWhiteSpace();
+
+        // 2. Negative anti-spoofing verdict -> 400 BadRequest REJECTED with empty liveness_token
+        var negativeVerifier = new DelegateBiometricLivenessVerifier(_ => BiometricLivenessVerdict.Rejected(0.34m));
+        var rejectedResult = await BiometricEndpoints.VerifyLivenessAsync(
+            cameraRequest,
+            subjectCaller,
+            TestSecurityContext.BiometricLivenessOptions,
+            clock,
+            TestContext.Current.CancellationToken,
+            negativeVerifier);
+        var rejectedBody = rejectedResult.Should().BeOfType<BadRequest<VerifyLivenessResponse>>().Which.Value!;
+        rejectedBody.IsLive.Should().BeFalse();
+        rejectedBody.Status.Should().Be("REJECTED");
+        rejectedBody.AntiSpoofScore.Should().Be(0.34m);
+        rejectedBody.LivenessToken.Should().BeEmpty();
+    }
+
+    /// <summary>Tests HttpBiometricLivenessVerifier in-deployment endpoint validation and verified, negative, and unavailable upstream responses over HTTP.</summary>
+    [Fact]
+    public async Task HttpBiometricLivenessVerifier_EnforcesInDeploymentEndpointAndHandlesUpstreamVerdicts()
+    {
+        // 1. Public/external endpoint URL is rejected at module registration (biometric frames never leave deployment)
+        var externalConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Intelligence:BiometricLiveness:Endpoint"] = "https://api.example.com/v1/liveness",
+            })
+            .Build();
+        Action registerExternal = () => new ServiceCollection()
+            .AddCadenceIntelligenceModule(externalConfig, new StubHostEnvironment(Environments.Production), "Host=localhost;Database=cadence");
+        registerExternal.Should().Throw<InvalidOperationException>()
+            .WithMessage("*Intelligence:BiometricLiveness:Endpoint*inside the deployment*");
+
+        // 2. Wire HttpBiometricLivenessVerifier on a TestServer to verify end-to-end HTTP responses
+        Func<HttpRequestMessage, HttpResponseMessage> upstreamHandler = _ =>
+            new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        var stubHandler = new DelegateHttpMessageHandler(req => upstreamHandler(req));
+        var endpointUri = new Uri("http://biometric-verifier.internal:8090/v1/verify");
+        var verifierOptions = new BiometricLivenessVerifierOptions
+        {
+            Endpoint = endpointUri,
+            ApiKey = "internal-verifier-token", // pragma: allowlist secret
+            MinimumAntiSpoofScore = 0.85m,
+            TimeoutSeconds = 5,
+        };
+
+        var clock = new FakeClock();
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret;
+        builder.Configuration["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey;
+        builder.Configuration[BiometricLivenessOptions.ConfigurationKey] = TestSecurityContext.BiometricLivenessKeyBase64;
+        builder.Services.ConfigureHttpJsonOptions(o =>
+            o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
+        builder.Services.AddSingleton<IClock>(clock);
+        builder.Services.AddCadenceSecurity();
+        builder.Services.AddCadenceBiometricLiveness();
+        builder.Services.AddHttpClient(InferenceHttpClients.NameFor(BiometricLivenessVerifierOptions.ClientId))
+            .ConfigurePrimaryHttpMessageHandler(() => stubHandler);
+        builder.Services.AddSingleton<IBiometricLivenessVerifier>(sp =>
+            new HttpBiometricLivenessVerifier(sp.GetRequiredService<IHttpClientFactory>(), verifierOptions));
+
+        await using var app = builder.Build();
+        app.UseCadenceSecurity();
+        app.MapBiometricEndpoints();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+
+        using var subjectClient = app.GetTestClient();
+        foreach (var (name, value) in TestSecurityContext.CreateHmacHeaders(new GatewayIdentity(
+            UserId: "SUBJ-HTTP-01",
+            Roles: ["subject"],
+            SiteIds: ["SITE-ALPHA"],
+            TenantId: DefaultTenant,
+            StudyIds: ["STUDY-ALPHA"],
+            ProductFamilies: TestSecurityContext.AllProductFamilies)))
+        {
+            subjectClient.DefaultRequestHeaders.TryAddWithoutValidation(name, value);
+        }
+
+        // 2a. Upstream HTTP 500 -> 503 M.Intelligence.BiometricLiveness.Unavailable
+        upstreamHandler = _ => new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        using (var upstreamErrorResp = await subjectClient.PostAsJsonAsync(
+            "/api/v1/ai/biometrics/verify-liveness",
+            new { subject_pseudonym = "SUBJ-HTTP-01", video_frames = new[] { ValidPngFrame1 }, fallback_mode = false },
+            TestContext.Current.CancellationToken))
+        {
+            upstreamErrorResp.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+            var problem = await upstreamErrorResp.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);
+            problem.Should().NotBeNull();
+            problem!.Status.Should().Be(StatusCodes.Status503ServiceUnavailable);
+        }
+
+        // 2b. Upstream network exception -> 503 M.Intelligence.BiometricLiveness.Unavailable
+        upstreamHandler = _ => throw new HttpRequestException("Verifier connection refused");
+        using (var networkFailResp = await subjectClient.PostAsJsonAsync(
+            "/api/v1/ai/biometrics/verify-liveness",
+            new { subject_pseudonym = "SUBJ-HTTP-01", video_frames = new[] { ValidPngFrame1 }, fallback_mode = false },
+            TestContext.Current.CancellationToken))
+        {
+            networkFailResp.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        }
+
+        // 2c. Upstream negative verdict (is_live: false) -> 400 BadRequest REJECTED, empty token
+        upstreamHandler = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"is_live":false,"anti_spoof_score":0.28,"status":"REJECTED"}""", Encoding.UTF8, "application/json"),
+        };
+        using (var negativeResp = await subjectClient.PostAsJsonAsync(
+            "/api/v1/ai/biometrics/verify-liveness",
+            new { subject_pseudonym = "SUBJ-HTTP-01", video_frames = new[] { ValidPngFrame1 }, fallback_mode = false },
+            TestContext.Current.CancellationToken))
+        {
+            negativeResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            var body = await negativeResp.Content.ReadFromJsonAsync<VerifyLivenessResponse>(TestContext.Current.CancellationToken);
+            body.Should().NotBeNull();
+            body!.IsLive.Should().BeFalse();
+            body.Status.Should().Be("REJECTED");
+            body.AntiSpoofScore.Should().Be(0.28m);
+            body.LivenessToken.Should().BeEmpty();
+        }
+
+        // 2d. Upstream sub-threshold score (0.82 < configured MinimumAntiSpoofScore 0.85) -> 400 BadRequest REJECTED
+        upstreamHandler = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"is_live":true,"anti_spoof_score":0.82,"status":"VERIFIED"}""", Encoding.UTF8, "application/json"),
+        };
+        using (var subThresholdResp = await subjectClient.PostAsJsonAsync(
+            "/api/v1/ai/biometrics/verify-liveness",
+            new { subject_pseudonym = "SUBJ-HTTP-01", video_frames = new[] { ValidPngFrame1 }, fallback_mode = false },
+            TestContext.Current.CancellationToken))
+        {
+            subThresholdResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            var body = await subThresholdResp.Content.ReadFromJsonAsync<VerifyLivenessResponse>(TestContext.Current.CancellationToken);
+            body!.IsLive.Should().BeFalse();
+            body.Status.Should().Be("REJECTED");
+            body.LivenessToken.Should().BeEmpty();
+        }
+
+        // 2e. Upstream verified verdict (>= 0.85) -> 200 OK with valid scoped HMAC token
+        HttpRequestMessage? capturedUpstreamReq = null;
+        string? capturedUpstreamJson = null;
+        upstreamHandler = req =>
+        {
+            capturedUpstreamReq = req;
+            capturedUpstreamJson = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"is_live":true,"anti_spoof_score":0.94,"status":"VERIFIED"}""", Encoding.UTF8, "application/json"),
+            };
+        };
+        using (var verifiedResp = await subjectClient.PostAsJsonAsync(
+            "/api/v1/ai/biometrics/verify-liveness",
+            new
+            {
+                subject_pseudonym = "SUBJ-HTTP-01",
+                video_frames = new[] { ValidPngFrame1 },
+                challenge_id = "ch-live-94",
+                fallback_mode = false,
+                study_id = "STUDY-ALPHA",
+                site_id = "SITE-ALPHA",
+            },
+            TestContext.Current.CancellationToken))
+        {
+            verifiedResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            capturedUpstreamReq.Should().NotBeNull();
+            capturedUpstreamReq!.Headers.Authorization?.Scheme.Should().Be("Bearer");
+            capturedUpstreamReq.Headers.Authorization?.Parameter.Should().Be("internal-verifier-token");
+            capturedUpstreamJson.Should().Contain("\"subject_pseudonym\":\"SUBJ-HTTP-01\"");
+            capturedUpstreamJson.Should().Contain("\"media_type\":\"image/png\"");
+
+            var body = await verifiedResp.Content.ReadFromJsonAsync<VerifyLivenessResponse>(TestContext.Current.CancellationToken);
+            body.Should().NotBeNull();
+            body!.IsLive.Should().BeTrue();
+            body.Status.Should().Be("VERIFIED");
+            body.AntiSpoofScore.Should().Be(0.94m);
+            BiometricLivenessTokenService.VerifyToken(
+                    body.LivenessToken,
+                    "SUBJ-HTTP-01",
+                    out var claims,
+                    secret: TestSecret,
+                    now: clock.UtcNow,
+                    expectedTenantId: DefaultTenant,
+                    expectedStudyId: "STUDY-ALPHA",
+                    expectedSiteId: "SITE-ALPHA")
+                .Should().BeTrue();
+            claims!.AntiSpoofScore.Should().Be(0.94m);
+            claims.Mode.Should().Be("camera");
+        }
+    }
+
+    private sealed class DelegateBiometricLivenessVerifier(Func<BiometricLivenessCheck, BiometricLivenessVerdict> evaluate)
+        : IBiometricLivenessVerifier
+    {
+        public ValueTask<BiometricLivenessVerdict> VerifyAsync(BiometricLivenessCheck check, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult(evaluate(check));
+        }
+    }
+
+    private sealed class DelegateHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler)
+        : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(handler(request));
+        }
+    }
+
+    private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "Cadence.UnitTests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
     private static string SignRawPayload(BiometricLivenessTokenData payload)

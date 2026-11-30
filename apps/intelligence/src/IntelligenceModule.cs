@@ -1,13 +1,18 @@
 using System;
+using System.Collections.Frozen;
+using System.Globalization;
 using System.Linq;
+using System.Net.Http;
 
 using Anthropic;
 
 using Cadence.Kernel.Modules;
 using Cadence.Modules.Intelligence.Application;
+using Cadence.Modules.Intelligence.Biometrics;
 using Cadence.Modules.Intelligence.Domain;
 using Cadence.Modules.Intelligence.Endpoints;
 using Cadence.Modules.Intelligence.Evaluation;
+using Cadence.Modules.Intelligence.Inference.Providers;
 using Cadence.Modules.Intelligence.Infrastructure.Models;
 using Cadence.Modules.Intelligence.Infrastructure.Persistence;
 using Cadence.Modules.Intelligence.Infrastructure.Tasks;
@@ -100,6 +105,7 @@ public static class IntelligenceModule
 
         // Providers beyond Anthropic, tenant policy, residency, supplier records, the outbound guard and the sandbox (ADR-2636).
         services.AddIntelligenceInference(configuration, environment);
+        RegisterBiometricLivenessVerifier(services, configuration);
 
         services.TryAddSingleton<IModelProviderRegistry, ModelProviderRegistry>();
         services.TryAddSingleton<IRunChatClientFactory, ProviderRunChatClientFactory>();
@@ -132,5 +138,58 @@ public static class IntelligenceModule
         var group = app.MapGroup(string.Empty).WithGroupName(IntelligenceDbContext.Module);
         group.MapIntentEndpoints().MapIntelligenceEndpoints().MapBiometricEndpoints();
         return app;
+    }
+
+    private static void RegisterBiometricLivenessVerifier(
+        IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var section = configuration.GetSection(BiometricLivenessVerifierOptions.Section);
+        string? rawEndpoint = section[nameof(BiometricLivenessVerifierOptions.Endpoint)];
+        if (!string.IsNullOrWhiteSpace(rawEndpoint))
+        {
+            if (!Uri.TryCreate(rawEndpoint.Trim(), UriKind.Absolute, out var endpointUri))
+            {
+                throw new InvalidOperationException(
+                    $"{BiometricLivenessVerifierOptions.Section}:{nameof(BiometricLivenessVerifierOptions.Endpoint)} must be inside the deployment: '{rawEndpoint}' is not an absolute URL.");
+            }
+
+            var verifierOptions = new BiometricLivenessVerifierOptions
+            {
+                Endpoint = endpointUri,
+                ApiKey = section[nameof(BiometricLivenessVerifierOptions.ApiKey)],
+            };
+            if (section[nameof(BiometricLivenessVerifierOptions.MinimumAntiSpoofScore)] is { Length: > 0 } rawScore)
+            {
+                if (!decimal.TryParse(rawScore, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal minScore))
+                {
+                    throw new InvalidOperationException(
+                        $"{BiometricLivenessVerifierOptions.Section}:{nameof(BiometricLivenessVerifierOptions.MinimumAntiSpoofScore)} must be a decimal number.");
+                }
+
+                verifierOptions.MinimumAntiSpoofScore = minScore;
+            }
+
+            if (section[nameof(BiometricLivenessVerifierOptions.TimeoutSeconds)] is { Length: > 0 } rawTimeout)
+            {
+                if (!int.TryParse(rawTimeout, NumberStyles.Integer, CultureInfo.InvariantCulture, out int timeoutSeconds))
+                {
+                    throw new InvalidOperationException(
+                        $"{BiometricLivenessVerifierOptions.Section}:{nameof(BiometricLivenessVerifierOptions.TimeoutSeconds)} must be an integer.");
+                }
+
+                verifierOptions.TimeoutSeconds = timeoutSeconds;
+            }
+
+            HttpBiometricLivenessVerifier.ValidateOptions(verifierOptions);
+            var hosts = new[] { endpointUri.IdnHost }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+            services.AddHttpClient(InferenceHttpClients.NameFor(BiometricLivenessVerifierOptions.ClientId))
+                .AddHttpMessageHandler(_ => new ProviderEndpointHandler(BiometricLivenessVerifierOptions.ClientId, hosts));
+            services.TryAddSingleton<IBiometricLivenessVerifier>(sp =>
+                new HttpBiometricLivenessVerifier(sp.GetRequiredService<IHttpClientFactory>(), verifierOptions));
+            return;
+        }
+
+        services.TryAddSingleton<IBiometricLivenessVerifier>(UnavailableBiometricLivenessVerifier.Instance);
     }
 }

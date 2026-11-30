@@ -35,6 +35,7 @@ import {
 import { renderLedger } from "./features/audit.js";
 import { renderCompliance } from "./features/compliance.js";
 import {
+  LIVE_VERIFIER_UNAVAILABLE_GUIDANCE,
   ensureConsentLivenessFresh,
   expireConsentLiveness,
   isConsentLivenessExpired,
@@ -212,6 +213,7 @@ export {
   renderConsentUI,
   submitConsentAnswers,
   verifyBiometricLiveness,
+  LIVE_VERIFIER_UNAVAILABLE_GUIDANCE,
   isConsentLivenessExpired,
   expireConsentLiveness,
   ensureConsentLivenessFresh,

@@ -107,11 +107,6 @@ public sealed class DeviceRepository(ExecutionDbContext context)
         return items;
     }
 
-    public async Task AddInventoryAsync(DeviceInventoryItem device, CancellationToken ct = default)
-    {
-        await Context.DeviceInventoryItems.AddAsync(device, ct).ConfigureAwait(false);
-    }
-
     public async Task AddInventoryRangeAsync(IEnumerable<DeviceInventoryItem> devices, CancellationToken ct = default)
     {
         await Context.DeviceInventoryItems.AddRangeAsync(devices, ct).ConfigureAwait(false);
