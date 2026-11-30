@@ -30,6 +30,7 @@ using Cadence.Modules.Execution.Domain;
 using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 using NSubstitute;
 
@@ -253,8 +254,12 @@ public sealed class ReservedNullFlavorAndSdvTests
     public async Task KernelObservationRecordsFindUnverifiedSdvTargetsExcludesNotAskedPlaceholders()
     {
         var ct = TestContext.Current.CancellationToken;
+        await using var inMemoryProvider = new ServiceCollection()
+            .AddEntityFrameworkInMemoryDatabase()
+            .BuildServiceProvider();
         var options = new DbContextOptionsBuilder<KernelDbContext>()
             .UseInMemoryDatabase($"sdv-notasked-{Guid.NewGuid():N}")
+            .UseInternalServiceProvider(inMemoryProvider)
             .Options;
         var factory = new SimpleKernelDbContextFactory(options);
         await using var seed = new KernelDbContext(options);
