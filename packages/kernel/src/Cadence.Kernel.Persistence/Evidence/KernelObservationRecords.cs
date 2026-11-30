@@ -31,10 +31,7 @@ internal sealed class KernelObservationRecords(
     private static readonly Capability EnrollmentUnblindCapability = new("enrollment.unblind", VerbClass.Read);
 
     private static readonly string UnverifiedSdvTargetSql = $"""
-        WITH tenant_ctx AS MATERIALIZED (
-            SELECT @tenant AS tenant_id
-        ),
-        unverified AS MATERIALIZED (
+        WITH unverified AS MATERIALIZED (
             SELECT
                 o.id,
                 o.tenant_id,
@@ -45,7 +42,7 @@ internal sealed class KernelObservationRecords(
                 o.observed_at,
                 o.revision
             FROM kernel.observations AS o
-            JOIN tenant_ctx AS tc
+            JOIN (SELECT @tenant AS tenant_id OFFSET 0) AS tc
                 ON o.tenant_id = tc.tenant_id
             JOIN (SELECT DISTINCT req.id FROM unnest(@ids) AS req(id)) AS req
                 ON o.id = req.id
