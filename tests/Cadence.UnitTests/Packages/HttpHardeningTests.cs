@@ -146,7 +146,6 @@ public sealed class HttpHardeningTests
     [Theory]
     [InlineData("api.example.org", "https://api.example.org/edge")]
     [InlineData("portal.trusted.example", "https://portal.trusted.example/edge")]
-    [InlineData("evil.attacker.org", "https://internal.cadence.local/edge")]
     public async Task ForwardedHost_WhenRestrictedByAllowedHosts_HonoursAllowlistedHostsOnly(
         string forwardedHost,
         string expectedServerUrl)
@@ -172,6 +171,167 @@ public sealed class HttpHardeningTests
         using var doc = await JsonDocument.ParseAsync(context.Response.Body, cancellationToken: TestContext.Current.CancellationToken);
         string? actualUrl = doc.RootElement.GetProperty("servers")[0].GetProperty("url").GetString();
         actualUrl.Should().Be(expectedServerUrl);
+    }
+
+    [Fact]
+    public async Task ForwardedHost_FromTrustedProxy_UpdatesRequestHost_AndIgnoresUntrustedProxyAddresses()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var service = CreateService(
+            "Production",
+            (CadenceHttpHardening.TrustedProxiesKey, "10.0.0.0/8"),
+            (CadenceHttpHardening.AllowedHostsKey, "public.cadence.example,cadence.example.org"));
+
+        string? observedTrustedHost = null;
+        var trustedContext = await service.Server.SendAsync(http =>
+        {
+            http.Connection.RemoteIpAddress = IPAddress.Parse("10.1.2.3");
+            http.Request.Method = HttpMethods.Get;
+            http.Request.Scheme = "http";
+            http.Request.Host = new HostString("tickets-internal:8080");
+            http.Request.Path = "/api/v1/tickets/status";
+            http.Request.Headers["X-Forwarded-Proto"] = "https";
+            http.Request.Headers["X-Forwarded-Host"] = "public.cadence.example:8443";
+        }, ct);
+        observedTrustedHost = trustedContext.Request.Host.Value;
+
+        trustedContext.Response.StatusCode.Should().Be(StatusCodes.Status200OK);
+        observedTrustedHost.Should().Be("public.cadence.example:8443");
+
+        var loopbackContext = await service.Server.SendAsync(http =>
+        {
+            http.Connection.RemoteIpAddress = IPAddress.Loopback;
+            http.Request.Method = HttpMethods.Get;
+            http.Request.Scheme = "http";
+            http.Request.Host = new HostString("localhost:8009");
+            http.Request.Path = "/api/v1/tickets/status";
+            http.Request.Headers["X-Forwarded-Host"] = "public.cadence.example";
+        }, ct);
+
+        loopbackContext.Response.StatusCode.Should().Be(StatusCodes.Status200OK);
+        loopbackContext.Request.Host.Value.Should().Be("public.cadence.example");
+
+        var untrustedContext = await service.Server.SendAsync(http =>
+        {
+            http.Connection.RemoteIpAddress = IPAddress.Parse("198.51.100.42");
+            http.Request.Method = HttpMethods.Get;
+            http.Request.Scheme = "http";
+            http.Request.Host = new HostString("cadence.example.org");
+            http.Request.Path = "/api/v1/tickets/status";
+            http.Request.Headers["X-Forwarded-Host"] = "evil.attacker.org";
+        }, ct);
+
+        untrustedContext.Response.StatusCode.Should().Be(StatusCodes.Status200OK);
+        untrustedContext.Request.Host.Value.Should().Be("cadence.example.org");
+    }
+
+    [Fact]
+    public async Task UnallowedHostOrForwardedHost_Returns400BadRequest_WhileHealthProbesSucceed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var service = CreateStatelessService(
+            "Production",
+            (CadenceHttpHardening.TrustedProxiesKey, "10.0.0.0/8"),
+            (CadenceHttpHardening.AllowedHostsKey, "api.example.org,*.trusted.example"));
+
+        var unallowedDirectHost = await service.Server.SendAsync(http =>
+        {
+            http.Connection.RemoteIpAddress = IPAddress.Parse("198.51.100.25");
+            http.Request.Method = HttpMethods.Get;
+            http.Request.Scheme = "https";
+            http.Request.Host = new HostString("evil.attacker.org");
+            http.Request.Path = "/api/v1/studies";
+        }, ct);
+        unallowedDirectHost.Response.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+
+        var unallowedForwardedHostWithInternalHost = await service.Server.SendAsync(http =>
+        {
+            http.Connection.RemoteIpAddress = IPAddress.Parse("10.1.2.3");
+            http.Request.Method = HttpMethods.Get;
+            http.Request.Scheme = "http";
+            http.Request.Host = new HostString("designer-internal:8080");
+            http.Request.Path = "/api/v1/studies";
+            http.Request.Headers["X-Forwarded-Proto"] = "https";
+            http.Request.Headers["X-Forwarded-Host"] = "evil.attacker.org";
+        }, ct);
+        unallowedForwardedHostWithInternalHost.Response.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+
+        var unallowedForwardedHostEvenWhenHostHeaderAllowed = await service.Server.SendAsync(http =>
+        {
+            http.Connection.RemoteIpAddress = IPAddress.Parse("10.1.2.3");
+            http.Request.Method = HttpMethods.Get;
+            http.Request.Scheme = "http";
+            http.Request.Host = new HostString("api.example.org");
+            http.Request.Path = "/api/v1/studies";
+            http.Request.Headers["X-Forwarded-Proto"] = "https";
+            http.Request.Headers["X-Forwarded-Host"] = "evil.attacker.org";
+        }, ct);
+        unallowedForwardedHostEvenWhenHostHeaderAllowed.Response.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+
+        foreach (string probePath in new[] { "/healthz", "/healthz/live", "/healthz/ready" })
+        {
+            var internalProbe = await service.Server.SendAsync(http =>
+            {
+                http.Connection.RemoteIpAddress = IPAddress.Parse("10.1.2.3");
+                http.Request.Method = HttpMethods.Get;
+                http.Request.Scheme = "http";
+                http.Request.Host = new HostString("designer-internal:8080");
+                http.Request.Path = probePath;
+                http.Request.Headers["X-Forwarded-Host"] = "evil.attacker.org";
+            }, ct);
+
+            internalProbe.Response.StatusCode.Should().Be(
+                StatusCodes.Status200OK,
+                $"probe '{probePath}' must remain exempt from public host rejection");
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("*")]
+    [InlineData("api.example.org,*")]
+    public void ProductionStartup_WhenAllowedHostsUnsetOrWildcard_ThrowsInvalidOperationException(string? allowedHosts)
+    {
+        Action start = () =>
+        {
+            using var service = new WebApplicationFactory<Cadence.Apps.Designer.Program>().WithWebHostBuilder(host =>
+            {
+                host.UseEnvironment("Production").UseTestGatewaySecret();
+                if (allowedHosts is not null)
+                {
+                    host.UseSetting(CadenceHttpHardening.AllowedHostsKey, allowedHosts);
+                }
+
+                host.ConfigureTestServices(services => services.RemoveBackgroundHostedServices());
+            });
+            _ = service.Services;
+        };
+
+        start.Should().Throw<InvalidOperationException>()
+            .WithMessage($"*{CadenceHttpHardening.AllowedHostsKey}*");
+    }
+
+    [Theory]
+    [InlineData("Development", null)]
+    [InlineData("Development", "*")]
+    [InlineData("Testing", null)]
+    [InlineData("Testing", "*")]
+    public void DevelopmentAndTestingStartup_AllowUnsetOrWildcardAllowedHosts(string environment, string? allowedHosts)
+    {
+        using var service = new WebApplicationFactory<Cadence.Apps.Designer.Program>().WithWebHostBuilder(host =>
+        {
+            host.UseEnvironment(environment).UseTestGatewaySecret();
+            if (allowedHosts is not null)
+            {
+                host.UseSetting(CadenceHttpHardening.AllowedHostsKey, allowedHosts);
+            }
+
+            host.ConfigureTestServices(services => services.RemoveBackgroundHostedServices());
+        });
+
+        _ = service.Services;
     }
 
     [Fact]
@@ -281,6 +441,13 @@ public sealed class HttpHardeningTests
         new WebApplicationFactory<Cadence.Apps.Designer.Program>().WithWebHostBuilder(host =>
         {
             host.UseEnvironment(environment).UseTestGatewaySecret();
+            if (!string.Equals(environment, "Development", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(environment, "Testing", StringComparison.OrdinalIgnoreCase)
+                && settings.All(item => !string.Equals(item.Key, CadenceHttpHardening.AllowedHostsKey, StringComparison.OrdinalIgnoreCase)))
+            {
+                host.UseSetting(CadenceHttpHardening.AllowedHostsKey, "cadence.example.org,localhost");
+            }
+
             foreach (var (key, value) in settings)
             {
                 host.UseSetting(key, value);
@@ -299,6 +466,13 @@ public sealed class HttpHardeningTests
         new WebApplicationFactory<Cadence.Apps.Tickets.Program>().WithWebHostBuilder(host =>
         {
             host.UseEnvironment(environment).UseTestGatewaySecret().UseTestPostgresConnectionString();
+            if (!string.Equals(environment, "Development", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(environment, "Testing", StringComparison.OrdinalIgnoreCase)
+                && settings.All(item => !string.Equals(item.Key, CadenceHttpHardening.AllowedHostsKey, StringComparison.OrdinalIgnoreCase)))
+            {
+                host.UseSetting(CadenceHttpHardening.AllowedHostsKey, "cadence.example.org,localhost");
+            }
+
             foreach (var (key, value) in settings)
             {
                 host.UseSetting(key, value);

@@ -136,6 +136,12 @@ else
 // Services backed by PostgreSQL get ConnectionStrings__cadence from the database reference and apply their own migrations
 // on start, as in docker compose.
 var routes = new List<(string Variable, IResourceBuilder<ProjectResource> Service)>();
+string trustedProxies = builder.Configuration["CADENCE_TRUSTED_PROXIES"] is { Length: > 0 } configuredTrustedProxies
+    ? configuredTrustedProxies
+    : "127.0.0.1,::1";
+string allowedHosts = builder.Configuration["CADENCE_ALLOWED_HOSTS"] is { Length: > 0 } configuredAllowedHosts
+    ? configuredAllowedHosts
+    : "localhost,127.0.0.1,[::1]";
 
 IResourceBuilder<ProjectResource> Service(IResourceBuilder<ProjectResource> project)
 {
@@ -144,7 +150,9 @@ IResourceBuilder<ProjectResource> Service(IResourceBuilder<ProjectResource> proj
         .WithHttpEndpoint(port: service.Port, name: "http")
         .WithHttpHealthCheck("/healthz/ready")
         .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
-        .WithEnvironment("AUDIT_LOG_SECRET_KEY", auditLogSecretKey);
+        .WithEnvironment("AUDIT_LOG_SECRET_KEY", auditLogSecretKey)
+        .WithEnvironment("CADENCE_TRUSTED_PROXIES", trustedProxies)
+        .WithEnvironment("CADENCE_ALLOWED_HOSTS", allowedHosts);
 
     if (service.Database)
     {
@@ -237,7 +245,9 @@ if (full)
 var gateway = builder.AddProject<Projects.Cadence_Apps_Gateway>("gateway")
     .WithHttpEndpoint(port: ServiceTopology.GatewayPort, name: "http")
     .WithHttpHealthCheck("/healthz/live")
-    .WithEnvironment("GATEWAY_SECRET", gatewaySecret);
+    .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
+    .WithEnvironment("CADENCE_TRUSTED_PROXIES", trustedProxies)
+    .WithEnvironment("CADENCE_ALLOWED_HOSTS", allowedHosts);
 useOidcOnGateway(gateway);
 var routed = new HashSet<string>(StringComparer.Ordinal);
 foreach (var (variable, service) in routes)
