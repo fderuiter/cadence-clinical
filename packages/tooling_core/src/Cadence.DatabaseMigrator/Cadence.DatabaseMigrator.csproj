@@ -10,6 +10,12 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Single EF Core design-time startup host for `cadence migrations` (`startup-project`); PrivateAssets keeps
+         design/compiler packages out of Cadence.ArchitectureTests. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+
   <!-- Every assembly that owns a DbContext with a design-time factory; Program.ModuleAssemblies lists the same set.
        This is a non-deployed developer/CI migration runner, so K-XS-2 exempts its Kernel.Persistence reference
        by name (tests/Cadence.ArchitectureTests/Architecture/KernelBoundaryRules.cs). -->

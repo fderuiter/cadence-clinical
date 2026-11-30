@@ -190,13 +190,21 @@ public sealed class SchemaDocumentationTests : IDisposable
         }
 
         string customOut = Path.Combine(_root, "TestResults", "migrations");
+        string expectedStartupProject = Path.Combine(
+            repoRoot,
+            "packages",
+            "tooling_core",
+            "src",
+            "Cadence.DatabaseMigrator",
+            "Cadence.DatabaseMigrator.csproj");
         MigrationToolingService.Add("executionmodule", "AddExecutionIndex", repoRoot, FakeRunner).Should().Be(0);
         MigrationToolingService.Script("kernel", customOut, repoRoot, FakeRunner).Should().Be(0);
+        MigrationToolingService.List("ctms", repoRoot, FakeRunner).Should().Be(0);
         MigrationToolingService.Verify("intelligence", repoRoot, FakeRunner).Should().Be(0);
         MigrationToolingService.Add("all", "InvalidForAll", repoRoot, FakeRunner).Should().Be(1);
         MigrationToolingService.Script("unknown-module", customOut, repoRoot, FakeRunner).Should().Be(1);
 
-        invocations.Should().HaveCount(3);
+        invocations.Should().HaveCount(4);
         invocations[0].Args.Should().ContainInOrder(
             "ef",
             "migrations",
@@ -204,8 +212,12 @@ public sealed class SchemaDocumentationTests : IDisposable
             "AddExecutionIndex",
             "--project",
             Path.Combine(repoRoot, "apps", "execution", "module", "Cadence.Modules.Execution.csproj"),
+            "--startup-project",
+            expectedStartupProject,
             "--output-dir",
-            "Infrastructure/Migrations");
+            "Infrastructure/Migrations",
+            "--context",
+            "ExecutionModuleDbContext");
 
         string expectedKernelSql = Path.Combine(customOut, "kernel.sql");
         invocations[1].Args.Should().ContainInOrder(
@@ -215,11 +227,26 @@ public sealed class SchemaDocumentationTests : IDisposable
             "--idempotent",
             "--project",
             Path.Combine(repoRoot, "packages", "kernel", "src", "Cadence.Kernel.Persistence", "Cadence.Kernel.Persistence.csproj"),
+            "--startup-project",
+            expectedStartupProject,
             "--output",
-            expectedKernelSql);
+            expectedKernelSql,
+            "--context",
+            "KernelDbContext");
         File.Exists(expectedKernelSql).Should().BeTrue();
 
         invocations[2].Args.Should().ContainInOrder(
+            "ef",
+            "migrations",
+            "list",
+            "--project",
+            Path.Combine(repoRoot, "apps", "ctms", "src", "Cadence.Apps.Ctms.csproj"),
+            "--startup-project",
+            expectedStartupProject,
+            "--context",
+            "CtmsDbContext");
+
+        invocations[3].Args.Should().ContainInOrder(
             "run",
             "--project",
             "packages/tooling_core/src/Cadence.SchemaDocExporter/Cadence.SchemaDocExporter.csproj",
@@ -283,11 +310,21 @@ public sealed class SchemaDocumentationTests : IDisposable
         MigrationToolingService.Optimize("execution", null, repoRoot, FakeRunner, unconfiguredEnv).Should().Be(1);
         MigrationToolingService.Optimize("all", null, repoRoot, FakeRunner, primaryConfiguredEnv).Should().Be(0);
 
-        // Offline bundle supplies -- --connection placeholder
+        string expectedStartupProject = Path.Combine(
+            repoRoot,
+            "packages",
+            "tooling_core",
+            "src",
+            "Cadence.DatabaseMigrator",
+            "Cadence.DatabaseMigrator.csproj");
+
+        // Offline bundle supplies --startup-project + -- --connection placeholder
         invocations[0].Should().ContainInOrder(
             "ef",
             "migrations",
             "bundle",
+            "--startup-project",
+            expectedStartupProject,
             "--context",
             "KernelDbContext",
             "--output",
@@ -300,11 +337,13 @@ public sealed class SchemaDocumentationTests : IDisposable
         // Configured ConnectionStrings__cadence omits placeholder
         invocations[1].Should().NotContain(MigrationToolingService.DesignTimePlaceholderConnection);
 
-        // Offline optimize passes CompiledModelNamespace + placeholder
+        // Offline optimize passes --startup-project + CompiledModelNamespace + placeholder
         invocations[2].Should().ContainInOrder(
             "ef",
             "dbcontext",
             "optimize",
+            "--startup-project",
+            expectedStartupProject,
             "--context",
             "KernelDbContext",
             "--output-dir",

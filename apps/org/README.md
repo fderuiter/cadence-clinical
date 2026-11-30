@@ -17,7 +17,7 @@ Organization directory scaffold. It holds the personnel assignment, delegation o
 
 - `GET /healthz`, `GET /healthz/live`, `GET /healthz/ready` (anonymous; mapped by `MapCadenceHealthAndStatusEndpoints` and `UseCadenceWebDefaults` in [packages/telemetry](../../packages/telemetry/README.md)). `/healthz/ready` checks `OrgDbContext`.
 - `GET /api/v1/org/status` (anonymous status payload).
-- OpenAPI and the Scalar reference UI are mapped in the Development environment only.
+- OpenAPI is mapped in the Development environment only.
 - The gateway forwards `/api/v1/org/**` to this service. Compose publishes host port 8012 (container port 8080).
 
 ## Security
@@ -31,7 +31,7 @@ Organization directory scaffold. It holds the personnel assignment, delegation o
 ## Key dependencies
 
 - Project references: `Cadence.Core.Domain`, `Cadence.Kernel.Abstractions`, `Cadence.Security`, `Cadence.Telemetry`, `Cadence.Database`.
-- Packages: `Microsoft.AspNetCore.OpenApi`, `Scalar.AspNetCore`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore`, `FluentValidation` (versions in `Directory.Packages.props`).
+- Packages: `Microsoft.AspNetCore.OpenApi`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore`, `FluentValidation` (versions in `Directory.Packages.props`).
 
 ## Tests
 

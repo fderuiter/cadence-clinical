@@ -86,13 +86,15 @@ public static partial class MigrationToolingService
             processRunner,
             getEnvironmentVariable,
             buildFileName: static module => $"{module}_migration_bundle",
-            buildEfArgs: static (projectPath, dbContextName, outFile) =>
+            buildEfArgs: static (projectPath, startupProjectPath, dbContextName, outFile) =>
             [
                 "ef",
                 "migrations",
                 "bundle",
                 "--project",
                 projectPath,
+                "--startup-project",
+                startupProjectPath,
                 "--context",
                 dbContextName,
                 "--output",
@@ -109,7 +111,7 @@ public static partial class MigrationToolingService
         Func<string, string, IReadOnlyList<string>, int>? processRunner,
         Func<string, string?>? getEnvironmentVariable,
         Func<string, string> buildFileName,
-        Func<string, string, string, List<string>> buildEfArgs,
+        Func<string, string, string, string, List<string>> buildEfArgs,
         Func<string, string, string> startBanner,
         Func<string, string> doneBanner)
     {
@@ -120,6 +122,7 @@ public static partial class MigrationToolingService
         }
 
         repoRoot ??= WorkspacePrimitives.FindRepoRoot();
+        string startupProjectPath = GetMigratorProjectPath(repoRoot);
         string resolvedOutputDir = ResolveOutputDirectory(repoRoot, outputDir);
         Directory.CreateDirectory(resolvedOutputDir);
 
@@ -133,7 +136,7 @@ public static partial class MigrationToolingService
             }
 
             string outFile = Path.Combine(resolvedOutputDir, buildFileName(target.Module));
-            List<string> args = buildEfArgs(projectPath, target.DbContextName, outFile);
+            List<string> args = buildEfArgs(projectPath, startupProjectPath, target.DbContextName, outFile);
             AppendDesignTimeConnectionIfUnset(args, getEnvironmentVariable);
 
             Console.WriteLine(startBanner(target.Module, target.DbContextName));
@@ -177,6 +180,7 @@ public static partial class MigrationToolingService
         }
 
         repoRoot ??= WorkspacePrimitives.FindRepoRoot();
+        string startupProjectPath = GetMigratorProjectPath(repoRoot);
         string effectiveOutputDir = string.IsNullOrWhiteSpace(outputDir)
             ? DefaultCompiledModelsRelativeDir
             : outputDir.Trim();
@@ -204,6 +208,8 @@ public static partial class MigrationToolingService
                 "optimize",
                 "--project",
                 projectPath,
+                "--startup-project",
+                startupProjectPath,
                 "--context",
                 target.DbContextName,
                 "--output-dir",
@@ -448,6 +454,9 @@ public static partial class MigrationToolingService
             return 1;
         }
     }
+
+    private static string GetMigratorProjectPath(string repoRoot) =>
+        Path.Combine(repoRoot, "packages", "tooling_core", "src", "Cadence.DatabaseMigrator", "Cadence.DatabaseMigrator.csproj");
 
     private static string ResolveOutputDirectory(string repoRoot, string? outputDir)
     {

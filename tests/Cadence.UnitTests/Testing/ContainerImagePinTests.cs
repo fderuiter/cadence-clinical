@@ -359,6 +359,146 @@ public sealed partial class ContainerImagePinTests
             <ResolvedCompileFileDefinitions Include="ArchUnitNET.xUnitV3.dll" NuGetPackageId="TngTech.ArchUnitNET.xUnitV3" NuGetPackageVersion="0.13.5" />
             """);
         alignedXunitV3Exit.Should().Be(0, $"aligned xunit.v3 and TngTech.ArchUnitNET.xUnitV3 packages must pass: {alignedXunitV3Out}");
+
+        var (scalarExit, scalarOut) = RunSkewProbeBuild(
+            """<ResolvedCompileFileDefinitions Include="Scalar.AspNetCore.dll" NuGetPackageId="Scalar.AspNetCore" NuGetPackageVersion="3.2.0" />""");
+        scalarExit.Should().NotBe(0, "resolving retired Scalar.AspNetCore must fail compilation");
+        scalarOut.Should().Contain("CADDEP005");
+
+        var (efDesignOutsideMigratorExit, efDesignOutsideMigratorOut) = RunSkewProbeBuild(
+            """<_PackageDependenciesDesignTime Include="Microsoft.EntityFrameworkCore.Design/10.0.15" Name="Microsoft.EntityFrameworkCore.Design" />""");
+        efDesignOutsideMigratorExit.Should().NotBe(0, "resolving Microsoft.EntityFrameworkCore.Design outside Cadence.DatabaseMigrator must fail compilation");
+        efDesignOutsideMigratorOut.Should().Contain("CADDEP005");
+
+        var (roslynOutsideMigratorExit, roslynOutsideMigratorOut) = RunSkewProbeBuild(
+            """<ResolvedCompileFileDefinitions Include="Microsoft.CodeAnalysis.CSharp.Workspaces.dll" NuGetPackageId="Microsoft.CodeAnalysis.CSharp.Workspaces" NuGetPackageVersion="5.0.0" />""");
+        roslynOutsideMigratorExit.Should().NotBe(0, "resolving Roslyn workspace/compiler assemblies outside Cadence.DatabaseMigrator must fail compilation");
+        roslynOutsideMigratorOut.Should().Contain("CADDEP005");
+
+        var (newtonsoftRuntimeExit, newtonsoftRuntimeOut) = RunSkewProbeBuild(
+            """<ResolvedCompileFileDefinitions Include="Newtonsoft.Json.dll" NuGetPackageId="Newtonsoft.Json" NuGetPackageVersion="13.0.4" />""");
+        newtonsoftRuntimeExit.Should().NotBe(0, "resolving Newtonsoft.Json in standalone runtime hosts or packages must fail compilation");
+        newtonsoftRuntimeOut.Should().Contain("CADDEP005");
+
+        var (migratorDesignExit, migratorDesignOut) = RunSkewProbeBuild(
+            """
+            <_PackageDependenciesDesignTime Include="Microsoft.EntityFrameworkCore.Design/10.0.15" Name="Microsoft.EntityFrameworkCore.Design" />
+            <ResolvedCompileFileDefinitions Include="Microsoft.CodeAnalysis.CSharp.Workspaces.dll" NuGetPackageId="Microsoft.CodeAnalysis.CSharp.Workspaces" NuGetPackageVersion="5.0.0" />
+            <ResolvedCompileFileDefinitions Include="Newtonsoft.Json.dll" NuGetPackageId="Newtonsoft.Json" NuGetPackageVersion="13.0.4" />
+            """,
+            projectName: "Cadence.DatabaseMigrator");
+        migratorDesignExit.Should().Be(0, $"Cadence.DatabaseMigrator is the designated EF Core design host: {migratorDesignOut}");
+    }
+
+    [Fact]
+    public void EfDesignIsolationAndOpenApiPrivateAssets_KeepRoslynAndScalarOutOfRuntimeClosures()
+    {
+        string packagesProps = File.ReadAllText(Path.Combine(Root, "Directory.Packages.props"));
+        packagesProps.Should().NotContain("Scalar.AspNetCore", "Scalar.AspNetCore is retired repository-wide");
+
+        string migratorRelative = "packages/tooling_core/src/Cadence.DatabaseMigrator/Cadence.DatabaseMigrator.csproj";
+        var allAssets = Directory.EnumerateFiles(Root, "project.assets.json", SearchOption.AllDirectories)
+            .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}.git{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+        allAssets.Should().NotBeEmpty();
+
+        foreach (string assetsPath in allAssets)
+        {
+            string relative = Path.GetRelativePath(Root, assetsPath).Replace('\\', '/');
+            string content = File.ReadAllText(assetsPath);
+            content.Should().NotContain("\"Scalar.AspNetCore/", $"{relative} must not resolve retired Scalar.AspNetCore");
+
+            if (!string.Equals(relative, "packages/tooling_core/src/Cadence.DatabaseMigrator/obj/project.assets.json", StringComparison.Ordinal))
+            {
+                content.Should().NotContain("\"Microsoft.EntityFrameworkCore.Design/",
+                    $"{relative} must not resolve Microsoft.EntityFrameworkCore.Design outside {migratorRelative}");
+                content.Should().NotContain("\"Microsoft.CodeAnalysis.CSharp.Workspaces/",
+                    $"{relative} must not resolve Roslyn workspaces outside {migratorRelative}");
+                content.Should().NotContain("\"Mono.TextTemplating/",
+                    $"{relative} must not resolve Mono.TextTemplating outside {migratorRelative}");
+            }
+        }
+
+        string buildPropsContent = File.ReadAllText(Path.Combine(Root, "Directory.Build.props"));
+        string packagesPropsContent = File.ReadAllText(Path.Combine(Root, "Directory.Packages.props"));
+        AssertMsBuildCohortMutationFails(
+            buildPropsContent,
+            packagesPropsContent.Replace(
+                "</ItemGroup>\n</Project>",
+                "  <PackageVersion Include=\"Scalar.AspNetCore\" Version=\"3.2.0\" />\n  </ItemGroup>\n</Project>",
+                StringComparison.Ordinal));
+
+        AssertMalformedManifestFails(
+            "apps/tickets/src/Cadence.Apps.Tickets.csproj",
+            """
+            <Project Sdk="Microsoft.NET.Sdk.Web">
+              <ItemGroup>
+                <PackageReference Include="Microsoft.AspNetCore.OpenApi" PrivateAssets="analyzers" />
+                <PackageReference Include="Scalar.AspNetCore" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        AssertMalformedManifestFails(
+            "packages/database/src/Cadence.Database.csproj",
+            """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="Microsoft.EntityFrameworkCore.Design" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        AssertMalformedManifestFails(
+            migratorRelative,
+            """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="Microsoft.EntityFrameworkCore.Design" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        AssertMalformedManifestFails(
+            "apps/tickets/src/Cadence.Apps.Tickets.csproj",
+            """
+            <Project Sdk="Microsoft.NET.Sdk.Web">
+              <ItemGroup>
+                <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        AssertMalformedManifestFails(
+            "apps/tickets/src/Cadence.Apps.Tickets.csproj",
+            """
+            <Project Sdk="Microsoft.NET.Sdk.Web">
+              <ItemGroup>
+                <PackageReference Include="Microsoft.AspNetCore.OpenApi" PrivateAssets="all" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        AssertMalformedManifestFails(
+            "apps/execution/module/Cadence.Modules.Execution.csproj",
+            """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="Microsoft.AspNetCore.OpenApi" PrivateAssets="analyzers" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        AssertMalformedManifestFails(
+            "packages/compliance/src/Cadence.Compliance.csproj",
+            """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="Microsoft.AspNetCore.OpenApi" PrivateAssets="all" />
+              </ItemGroup>
+            </Project>
+            """);
     }
 
     [Fact]
@@ -1002,6 +1142,38 @@ public sealed partial class ContainerImagePinTests
             }
 
             RunGit(tempGit, "add", ".github/dependabot.yml");
+
+            Directory.CreateDirectory(Path.Combine(tempGit, "apps", "tickets", "src"));
+            string ticketsCsprojPath = Path.Combine(tempGit, "apps", "tickets", "src", "Cadence.Apps.Tickets.csproj");
+            const string cleanTicketsCsproj = """
+                <Project Sdk="Microsoft.NET.Sdk.Web">
+                  <ItemGroup>
+                    <PackageReference Include="Microsoft.AspNetCore.OpenApi" PrivateAssets="analyzers" />
+                  </ItemGroup>
+                </Project>
+                """;
+            const string driftedTicketsCsproj = """
+                <Project Sdk="Microsoft.NET.Sdk.Web">
+                  <ItemGroup>
+                    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+                  </ItemGroup>
+                </Project>
+                """;
+            File.WriteAllText(ticketsCsprojPath, driftedTicketsCsproj);
+            RunGit(tempGit, "add", "apps/tickets/src/Cadence.Apps.Tickets.csproj");
+            File.WriteAllText(ticketsCsprojPath, cleanTicketsCsproj);
+
+            using (var csprojReader = GitIndexReader.TryOpen(tempGit)!)
+            {
+                csprojReader.Should().NotBeNull();
+                DependencyValidatorService.ValidateDependencies(
+                    tempGit,
+                    preCommit: true,
+                    indexReader: csprojReader).Should().Be(1,
+                    "pre-commit dependency validation must inspect staged .csproj blobs for OpenApi PrivateAssets and EF Design isolation");
+            }
+
+            RunGit(tempGit, "add", "apps/tickets/src/Cadence.Apps.Tickets.csproj");
             using var cleanReader = GitIndexReader.TryOpen(tempGit)!;
             cleanReader.Should().NotBeNull();
             DependencyValidatorService.ValidateDependencies(
@@ -1060,7 +1232,7 @@ public sealed partial class ContainerImagePinTests
         }
     }
 
-    private static (int ExitCode, string Output) RunSkewProbeBuild(string injectedItemsXml)
+    private static (int ExitCode, string Output) RunSkewProbeBuild(string injectedItemsXml, string projectName = "SkewProbe")
     {
         string tempDir = CreateTempDir();
         try
@@ -1092,7 +1264,7 @@ public sealed partial class ContainerImagePinTests
             File.WriteAllText(Path.Combine(tempDir, "Directory.Build.props"), "<Project />");
             File.WriteAllText(Path.Combine(tempDir, "Directory.Build.targets"), "<Project />");
             File.WriteAllText(Path.Combine(tempDir, "Directory.Packages.props"), "<Project />");
-            string projectFile = Path.Combine(tempDir, "SkewProbe.csproj");
+            string projectFile = Path.Combine(tempDir, $"{projectName}.csproj");
             File.WriteAllText(projectFile, csproj);
             File.WriteAllText(Path.Combine(tempDir, "Probe.cs"), "namespace SkewProbe; public static class Probe { }\n");
 

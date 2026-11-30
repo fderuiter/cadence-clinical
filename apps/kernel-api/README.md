@@ -111,7 +111,7 @@ Proposals an agent or a person made (ADR-2489), for the Canvas's Needs Attention
 | `GET studies/{studyRef}/validation/findings`      | Validation findings for `studyRef` (study `NodeRef` or study code), filtered by repeatable `status`, `severity`, `stage`, `dataset`, `rule_id`, and `limit` (1 to 200, default 50), withholding restricted or blinded targets.                                           |
 | `GET studies/{studyRef}/attention?limit=`         | Unified Study Home attention read for `studyRef` (study `NodeRef` or study code): pinned `study_ref`, open proposals (masked in place), and visible `Open` or `Investigating` validation findings capped by `limit` (1 to 200, default 20).                              |
 
-Also `GET /healthz`, `/healthz/live`, `/healthz/ready` and `GET /api/v1/kernel/status` (anonymous). OpenAPI and the Scalar reference are mapped in Development only as named per-module documents (`/openapi/{document}.json`); the exported contracts are [docs/openapi/kernel_openapi.json](../../docs/openapi/kernel_openapi.json), [docs/openapi/intelligence_openapi.json](../../docs/openapi/intelligence_openapi.json), and [docs/openapi/execution_forms_openapi.json](../../docs/openapi/execution_forms_openapi.json).
+Also `GET /healthz`, `/healthz/live`, `/healthz/ready` and `GET /api/v1/kernel/status` (anonymous). OpenAPI is mapped in Development only as named per-module documents (`/openapi/{document}.json`); the exported contracts are [docs/openapi/kernel_openapi.json](../../docs/openapi/kernel_openapi.json), [docs/openapi/intelligence_openapi.json](../../docs/openapi/intelligence_openapi.json), and [docs/openapi/execution_forms_openapi.json](../../docs/openapi/execution_forms_openapi.json).
 
 The gateway forwards `/api/v1/kernel/**`, `/api/v1/ai/**` and `/api/v1/execution/forms/**` here. Compose publishes host port 8018 (container port 8080); the gateway's default upstream is `http://localhost:8018` (`KERNEL_SERVICE_URL`).
 
@@ -126,7 +126,7 @@ The gateway forwards `/api/v1/kernel/**`, `/api/v1/ai/**` and `/api/v1/execution
 ## Key dependencies
 
 - Project references: `Cadence.Kernel.Abstractions`, `Cadence.Kernel.Application`, `Cadence.Kernel.Persistence`, `Cadence.Kernel.Api`, `Cadence.Ddf`, `Cadence.Modules.Intelligence`, `Cadence.Modules.Execution`, `Cadence.Security`, `Cadence.Database`, `Cadence.Telemetry`.
-- Packages: `Microsoft.AspNetCore.OpenApi`, `Scalar.AspNetCore`, `Npgsql.EntityFrameworkCore.PostgreSQL` (versions in `Directory.Packages.props`).
+- Packages: `Microsoft.AspNetCore.OpenApi`, `Npgsql.EntityFrameworkCore.PostgreSQL` (versions in `Directory.Packages.props`).
 
 ## Tests
 

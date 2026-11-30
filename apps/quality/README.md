@@ -17,7 +17,7 @@ Quality management scaffold. It holds the deviation, root cause analysis and CAP
 
 - `GET /healthz`, `GET /healthz/live`, `GET /healthz/ready` (anonymous; mapped by `MapCadenceHealthAndStatusEndpoints` and `UseCadenceWebDefaults` in [packages/telemetry](../../packages/telemetry/README.md)). `/healthz/ready` checks `QualityDbContext`.
 - `GET /api/v1/quality/status` (anonymous status payload).
-- OpenAPI and the Scalar reference UI are mapped in the Development environment only.
+- OpenAPI is mapped in the Development environment only.
 - The gateway forwards `/api/v1/quality/**` to this service. Compose publishes host port 8005 (container port 8080).
 
 ## Security
@@ -33,7 +33,7 @@ Regulated history is kept: `QualityRootCauseAnalysis` and `QualityCapaRecord` ro
 ## Key dependencies
 
 - Project references: `Cadence.Core.Domain`, `Cadence.Kernel.Abstractions`, `Cadence.Security`, `Cadence.Telemetry`, `Cadence.Database`.
-- Packages: `Microsoft.AspNetCore.OpenApi`, `Scalar.AspNetCore`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore`, `FluentValidation` (versions in `Directory.Packages.props`).
+- Packages: `Microsoft.AspNetCore.OpenApi`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore`, `FluentValidation` (versions in `Directory.Packages.props`).
 
 ## Tests
 

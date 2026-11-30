@@ -36,7 +36,7 @@ namespace Cadence.UnitTests.Gateway;
 
 /// <summary>
 /// Verifies that the API gateway serves unified (<c>/openapi/cdisc.json</c>) and per-contract
-/// (<c>/openapi/{contract}.json</c>) OpenAPI documents plus Scalar UI in <c>Development</c>, rewrites <c>servers</c>
+/// (<c>/openapi/{contract}.json</c>) OpenAPI documents in <c>Development</c> without Scalar UI routes, rewrites <c>servers</c>
 /// from trusted forwarded headers, ignores untrusted spoofing, hides docs outside <c>Development</c>, and leaves
 /// YARP <c>/api/v1/*</c> routes untouched.
 /// </summary>
@@ -71,7 +71,9 @@ public sealed class GatewayOpenApiTests
         foreach (string scalarPath in new[] { "/scalar/cdisc", "/scalar/kernel", "/scalar/v1" })
         {
             using var scalarResponse = await client.GetAsync(scalarPath, ct);
-            scalarResponse.StatusCode.Should().Be(HttpStatusCode.OK, $"'{scalarPath}' must render Scalar in Development");
+            scalarResponse.StatusCode.Should().Be(
+                HttpStatusCode.Unauthorized,
+                $"retired '{scalarPath}' route must not be mapped anonymously in Development");
         }
 
         var yarpRoutes = gateway.Services.GetRequiredService<IProxyConfigProvider>().GetConfig().Routes;

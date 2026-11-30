@@ -130,7 +130,6 @@ new_webapi() {
   dotnet add "$csproj" reference packages/database/src/Cadence.Database.csproj
   # Common CPM-managed packages (version resolved from Directory.Packages.props).
   dotnet add "$csproj" package Microsoft.AspNetCore.OpenApi
-  dotnet add "$csproj" package Scalar.AspNetCore
   dotnet add "$csproj" package Npgsql.EntityFrameworkCore.PostgreSQL
   dotnet add "$csproj" package Microsoft.EntityFrameworkCore
   dotnet add "$csproj" package FluentValidation

@@ -19,7 +19,7 @@ Knowledge base and training service. It serves controlled SOP resolution (`GET /
 - `GET /api/v1/knowledge/status` (anonymous status payload).
 - `GET /api/v1/knowledge/contextual-help?route=&persona=`, `GET /api/v1/knowledge/categories`, `GET /api/v1/knowledge/articles`, and `GET /api/v1/knowledge/articles/{article_id}` (`knowledge:read`, staff roles; see [ADR-2641](../../docs/adr/2026-11-20-contextual-sop-resolution-and-audited-ticket-escalation.md)). `ContextualHelpScorer` preserves canonical Clinical Canvas `stage` and `section` query parameters (`?stage=&section=`) while stripping non-routing query keys, scoring section- and stage-specific mappings above bare `/studies/:studyCode` and `/studies` patterns across all seeded live, Canvas, `/forbidden`, and `/unavailable` SOPs (`KnowledgeCatalogSeeder`). Contextual help hydrates only the winning published `KnowledgeArticleVersion` and omits bodies on `related_articles`, while `GET /api/v1/knowledge/articles` filters `q` case-insensitively in SQL and projects summary metadata (`body_markdown: null`, `body_html: null`) for on-demand hydration via `GET /api/v1/knowledge/articles/{article_id}`.
 - Study training curricula, batch assignments, certificates, and delegation log sign-off under `/api/v1/training/**`.
-- OpenAPI and the Scalar reference UI are mapped in the Development environment only.
+- OpenAPI is mapped in the Development environment only.
 - The gateway forwards `/api/v1/knowledge/**` and `/api/v1/training/**` to this service. Compose publishes host port 8015 (container port 8080); the gateway's default upstream is `http://localhost:8015` (`KNOWLEDGE_SERVICE_URL`).
 
 ## Security
@@ -43,7 +43,7 @@ pre-selects nothing.
 ## Key dependencies
 
 - Project references: `Cadence.Core.Domain`, `Cadence.Kernel.Abstractions`, `Cadence.Security`, `Cadence.Telemetry`, `Cadence.Database`.
-- Packages: `Microsoft.AspNetCore.OpenApi`, `Scalar.AspNetCore`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore`, `FluentValidation` (versions in `Directory.Packages.props`).
+- Packages: `Microsoft.AspNetCore.OpenApi`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore`, `FluentValidation` (versions in `Directory.Packages.props`).
 
 ## Tests
 

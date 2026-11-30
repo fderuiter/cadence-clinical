@@ -57,6 +57,7 @@ public static partial class MigrationToolingService
 
         string migrationsDir = target.GetMigrationsDirectory(repoRoot);
         var beforeSnapshot = SnapshotMigrationCSharpFiles(migrationsDir);
+        string startupProjectPath = GetMigratorProjectPath(repoRoot);
 
         var args = new List<string>
         {
@@ -66,6 +67,8 @@ public static partial class MigrationToolingService
             migrationName.Trim(),
             "--project",
             projectPath,
+            "--startup-project",
+            startupProjectPath,
             "--output-dir",
             target.MigrationsRelativeDir,
             "--context",
@@ -111,7 +114,7 @@ public static partial class MigrationToolingService
             processRunner,
             getEnvironmentVariable,
             buildFileName: static module => $"{module}.sql",
-            buildEfArgs: static (projectPath, dbContextName, outFile) =>
+            buildEfArgs: static (projectPath, startupProjectPath, dbContextName, outFile) =>
             [
                 "ef",
                 "migrations",
@@ -119,6 +122,8 @@ public static partial class MigrationToolingService
                 "--idempotent",
                 "--project",
                 projectPath,
+                "--startup-project",
+                startupProjectPath,
                 "--output",
                 outFile,
                 "--context",
@@ -171,6 +176,7 @@ public static partial class MigrationToolingService
             return 0;
         }
 
+        string startupProjectPath = GetMigratorProjectPath(repoRoot);
         foreach (var target in targets)
         {
             string projectPath = target.GetProjectPath(repoRoot);
@@ -187,6 +193,8 @@ public static partial class MigrationToolingService
                 "list",
                 "--project",
                 projectPath,
+                "--startup-project",
+                startupProjectPath,
                 "--context",
                 target.DbContextName,
             };

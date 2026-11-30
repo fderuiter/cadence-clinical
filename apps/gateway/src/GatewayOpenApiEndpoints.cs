@@ -18,14 +18,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-using Scalar.AspNetCore;
-
 namespace Cadence.Apps.Gateway;
 
 /// <summary>
 /// Serves unified (<c>/openapi/cdisc.json</c>) and per-contract (<c>/openapi/{contract}.json</c>) OpenAPI documents
-/// alongside Scalar interactive documentation on the API gateway in <c>Development</c>, rewriting <c>servers</c>
-/// from the active request scheme, host, and forwarded path base without modifying YARP <c>/api/v1/*</c> routes.
+/// on the API gateway in <c>Development</c>, rewriting <c>servers</c> from the active request scheme, host, and
+/// forwarded path base without modifying YARP <c>/api/v1/*</c> routes.
 /// </summary>
 public static class GatewayOpenApiEndpoints
 {
@@ -56,19 +54,6 @@ public static class GatewayOpenApiEndpoints
         builder.Services.AddHttpClient(UpstreamOpenApiHttpClientName, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(5);
-        });
-
-        string? specDir = TryFindOpenApiDirectory(builder.Environment.ContentRootPath);
-        IReadOnlyList<string> contracts = DiscoverContractNames(specDir);
-
-        builder.Services.Configure<ScalarOptions>(options =>
-        {
-            options.AddDocument(UnifiedDocumentName, "Cadence Clinical Unified Gateway API");
-            options.AddDocument("v1", "Cadence API Gateway (Host)");
-            foreach (string contract in contracts)
-            {
-                options.AddDocument(contract, $"Cadence {contract} Contract");
-            }
         });
 
         return builder;

@@ -35,7 +35,6 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <!-- PrivateAssets: keeps the OpenAPI source generator out of the host's other projects (spec §2.4). -->
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
 
   <!-- Supplier records (ADR-2636 §4.5) ship inside the assembly, so a deployment cannot lose or edit them unseen. -->

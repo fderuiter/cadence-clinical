@@ -23,7 +23,7 @@ Support ticket service. It serves authenticated support ticket creation (`POST /
 - `POST /api/v1/tickets/{ticket_id}/transitions` (`tickets:transition`, requires `X-Change-Reason`, enforces `TicketTransitionGraph`, pauses/resumes SLA targets via `IClock`, requires root-cause summary + resolution code on `RESOLVED`, and scans for participant PII).
 - `POST /api/v1/tickets/{ticket_id}/sign` (`tickets:sign`, requires `X-Change-Reason` and a single-use step-up `X-Sig-Token` with semantic action `tickets.ticket.sign` backed by `tickets.consumed_signature_tokens`; locks the ticket against subsequent comments or transitions).
 - `GET /api/v1/tickets/{ticket_id}/audit-trail` (`tickets:read`, returns the Merkle-chained `audit_log_entries` history for the ticket and its caller-visible comments, failing closed on `INTERNAL_SPONSOR` comment audit entries unless the caller holds `SponsorCommentCapableRoles`).
-- OpenAPI and the Scalar reference UI are mapped in the Development environment only.
+- OpenAPI is mapped in the Development environment only.
 - The gateway forwards `/api/v1/tickets/**` to this service. Compose publishes host port 8009 (container port 8080).
 
 ## Security
@@ -37,7 +37,7 @@ Support ticket service. It serves authenticated support ticket creation (`POST /
 ## Key dependencies
 
 - Project references: `Cadence.Core.Domain`, `Cadence.Kernel.Abstractions`, `Cadence.Security`, `Cadence.Telemetry`, `Cadence.Database`, `Cadence.Deid`.
-- Packages: `Microsoft.AspNetCore.OpenApi`, `Scalar.AspNetCore`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore`, `FluentValidation` (versions in `Directory.Packages.props`).
+- Packages: `Microsoft.AspNetCore.OpenApi`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore`, `FluentValidation` (versions in `Directory.Packages.props`).
 
 ## Tests
 

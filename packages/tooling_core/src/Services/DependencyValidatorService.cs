@@ -78,6 +78,7 @@ public static partial class DependencyValidatorService
         {
             var snapshot = new RepoSnapshot(repoRoot, reader);
             var packageManifests = DiscoverPackageManifests(snapshot);
+            var csprojManifests = DiscoverCsprojManifests(snapshot, hasSolution: snapshot.Exists("Cadence.sln"));
             bool hasSolution = snapshot.Exists("Cadence.sln");
             bool hasPnpmWorkspace = snapshot.Exists("pnpm-workspace.yaml");
             bool hasDotnetTools = snapshot.Exists(".config/dotnet-tools.json");
@@ -90,6 +91,7 @@ public static partial class DependencyValidatorService
 
             if (!hasSolution &&
                 packageManifests.Count == 0 &&
+                csprojManifests.Count == 0 &&
                 !hasPnpmWorkspace &&
                 !hasDotnetTools &&
                 !hasBuildProps &&
@@ -126,6 +128,8 @@ public static partial class DependencyValidatorService
             {
                 errors += ValidateDirectoryPackagesProps(snapshot, msBuildProps);
             }
+
+            errors += ValidateDotNetProjectManifests(snapshot, csprojManifests, hasSolution);
 
             if (hasDotnetTools)
             {

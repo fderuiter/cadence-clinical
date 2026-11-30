@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using System.Xml;
 using System.Xml.Linq;
 
 namespace Cadence.ToolingCore.Services;
@@ -305,6 +304,14 @@ public static partial class DependencyValidatorService
             errors++;
         }
 
+        if (string.Equals(id, "Scalar.AspNetCore", StringComparison.OrdinalIgnoreCase) ||
+            id.StartsWith("Scalar.AspNetCore.", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine(
+                $"[DEPENDENCY VIOLATION] {relativePath} pins retired package '{id}'; remove Scalar.AspNetCore and rely on native Development OpenAPI endpoints (CADDEP005).");
+            errors++;
+        }
+
         errors += ValidateNugetCohortIndirection(relativePath, id, version);
 
         if (version.StartsWith("$(", StringComparison.Ordinal) && version.EndsWith(')'))
@@ -521,33 +528,6 @@ public static partial class DependencyValidatorService
         }
 
         return errors;
-    }
-
-    private static bool TryLoadXmlDocument(RepoSnapshot snapshot, string relativePath, out XDocument doc)
-    {
-        doc = null!;
-        if (!snapshot.TryReadText(relativePath, out string xml, out string? readError))
-        {
-            Console.WriteLine($"[ERROR] Failed to read {relativePath}: {readError}");
-            return false;
-        }
-
-        try
-        {
-            doc = XDocument.Parse(xml, LoadOptions.SetLineInfo);
-            if (doc.Root is null || !string.Equals(doc.Root.Name.LocalName, "Project", StringComparison.Ordinal))
-            {
-                Console.WriteLine($"[ERROR] {relativePath} root XML element must be <Project>.");
-                return false;
-            }
-
-            return true;
-        }
-        catch (XmlException ex)
-        {
-            Console.WriteLine($"[ERROR] Failed to parse XML in {relativePath}: {ex.Message}");
-            return false;
-        }
     }
 
     private static bool IsVersionAtLeast(string? rawVersion, int minMajor, int minMinor)

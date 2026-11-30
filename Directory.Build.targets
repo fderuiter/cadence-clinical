@@ -7,6 +7,18 @@
     <NoWarn>$([System.String]::Copy(';$(NoWarn);').Replace(';CS1591;', ';').Trim(';'))</NoWarn>
   </PropertyGroup>
 
+  <!-- NuGet's PrivateAssets="analyzers" on a PackageReference does not suppress analyzer assets across transitive
+       ProjectReference edges (NuGet/Home#6279), and overriding PrivateAssets lets Microsoft.AspNetCore.OpenApi.targets
+       sweep referenced web hosts' XML docs (colliding on T:Program in multi-host test projects). Enforce the declared
+       analyzer boundary by stripping Microsoft.AspNetCore.OpenApi's source generator whenever a project does not
+       declare a direct PackageReference to Microsoft.AspNetCore.OpenApi. -->
+  <Target Name="EnforcePrivateOpenApiAnalyzers" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_DirectOpenApiPackageRef Include="@(PackageReference)" Condition="'%(Identity)' == 'Microsoft.AspNetCore.OpenApi'" />
+      <Analyzer Remove="@(Analyzer)" Condition="'@(_DirectOpenApiPackageRef)' == '' and '%(Analyzer.NuGetPackageId)' == 'Microsoft.AspNetCore.OpenApi'" />
+    </ItemGroup>
+  </Target>
+
   <!-- Older .NET 10 SDK builds (e.g. 10.0.113) bundle Native AOT pack metadata at 10.0.13, which triggers NU1903
        (GHSA-p3jp-9v83-76w9) against the NuGet v3 vulnerability feed. Floor the Native AOT compiler and runtime packs
        at $(DotNetServicingVersion) before ProcessFrameworkReferences without downgrading newer SDKs. -->
@@ -26,8 +38,9 @@
   </Target>
 
   <!-- Fail compilation whenever a net10.0 project resolves a .NET 11+ framework package/assembly, splits IdentityModel
-       versions, drifts from $(IdentityModelVersion) or $(AspireHostingVersion), or pulls legacy xUnit v2 / split test
-       cohorts into the xUnit v3 graph (ADR-2527, ADR-2528). -->
+       versions, drifts from $(IdentityModelVersion) or $(AspireHostingVersion), pulls legacy xUnit v2 / split test
+       cohorts into the xUnit v3 graph (ADR-2527, ADR-2528), or resolves retired Scalar.AspNetCore / unshielded EF Core
+       design-time and Roslyn compiler packages outside Cadence.DatabaseMigrator. -->
   <Target Name="ValidateDependencyAlignment"
           AfterTargets="ResolvePackageAssets;ResolveAssemblyReferences"
           BeforeTargets="CoreCompile"
@@ -96,6 +109,13 @@
                                  Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_ResolvedNuGetPackages.PackageName)', '^(?i)TngTech\.ArchUnitNET(?:$|\.)'))" />
       <_ArchUnitVersions Include="@(_ResolvedArchUnitPackages->'%(PackageVersion)')" />
       <_DistinctArchUnitVersions Include="@(_ArchUnitVersions->Distinct())" />
+
+      <_ForbiddenScalarPackages Include="@(_ResolvedNuGetPackages->Distinct())"
+                                Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_ResolvedNuGetPackages.PackageName)', '^(?i)Scalar\.AspNetCore(?:$|\.)'))" />
+      <_ForbiddenDesignPackages Include="@(_ResolvedNuGetPackages->Distinct())"
+                                Condition="'$(MSBuildProjectName)' != 'Cadence.DatabaseMigrator' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(_ResolvedNuGetPackages.PackageName)', '^(?i)(?:Microsoft\.EntityFrameworkCore\.Design$|Mono\.TextTemplating$|Microsoft\.CodeAnalysis\.(?!NetAnalyzers$|BannedApiAnalyzers$))'))" />
+      <_ForbiddenRuntimeNewtonsoftPackages Include="@(_ResolvedNuGetPackages->Distinct())"
+                                           Condition="'$(IsTestProject)' != 'true' and '$(MSBuildProjectName)' != 'Cadence.DatabaseMigrator' and '$(MSBuildProjectName)' != 'Cadence.AppHost' and '$(MSBuildProjectName)' != 'Cadence.Modules.Intelligence' and '$(MSBuildProjectName)' != 'Cadence.Kernel.Host' and '$(MSBuildProjectName)' != 'Cadence.OpenApiExporter' and '$(MSBuildProjectName)' != 'Cadence.SchemaDocExporter' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(_ResolvedNuGetPackages.PackageName)', '^(?i)Newtonsoft\.Json$'))" />
     </ItemGroup>
 
     <Error Code="CADDEP001"
@@ -113,5 +133,9 @@
     <Error Code="CADDEP004"
            Condition="'@(_LegacyXunitPackages)' != '' or @(_DistinctXunitV3Versions->Count()) &gt; 1 or @(_DistinctArchUnitVersions->Count()) &gt; 1"
            Text="Project '$(MSBuildProjectName)' resolved legacy xUnit v2 packages or split test cohorts: legacy=[@(_LegacyXunitPackages, ', ')], xunit.v3=[@(_ResolvedXunitV3Packages, ', ')], ArchUnitNET=[@(_ResolvedArchUnitPackages, ', ')]. Migrate to xunit.v3 and TngTech.ArchUnitNET.xUnitV3 with aligned versions in Directory.Packages.props." />
+
+    <Error Code="CADDEP005"
+           Condition="'@(_ForbiddenScalarPackages)' != '' or '@(_ForbiddenDesignPackages)' != '' or '@(_ForbiddenRuntimeNewtonsoftPackages)' != ''"
+           Text="Project '$(MSBuildProjectName)' resolved retired Scalar.AspNetCore or unshielded design-time/runtime packages: scalar=[@(_ForbiddenScalarPackages, ', ')], design=[@(_ForbiddenDesignPackages, ', ')], runtime=[@(_ForbiddenRuntimeNewtonsoftPackages, ', ')]. Keep Microsoft.EntityFrameworkCore.Design (PrivateAssets=&quot;all&quot;) isolated in Cadence.DatabaseMigrator, retire Scalar.AspNetCore, and keep standalone runtime hosts and packages free of Newtonsoft.Json." />
   </Target>
 </Project>

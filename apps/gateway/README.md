@@ -26,7 +26,7 @@ caller's identity to backend services as HMAC-signed headers.
 
 See ADR-2256 (`docs/adr/2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md`).
 
-Only `/healthz` and `/api/v1/status` are anonymous on the gateway itself (plus `/openapi/*.json` and `/scalar/*` in `Development`).
+Only `/healthz` and `/api/v1/status` are anonymous on the gateway itself (plus `/openapi/*.json` in `Development`).
 
 ## Electronic signatures (step-up)
 
@@ -134,9 +134,9 @@ The client address comes from `X-Forwarded-For`, which the gateway honours only 
 `CADENCE_TRUSTED_PROXIES` (see [packages/telemetry](../../packages/telemetry/README.md)). Behind a front proxy, set it
 to the proxy's address; otherwise every caller behind the proxy shares one limit.
 
-## Development OpenAPI & Scalar documentation
+## Development OpenAPI documentation
 
-In `Development`, `src/GatewayOpenApiEndpoints.cs` serves the unified gateway contract (`/openapi/cdisc.json`), every per-contract specification (`/openapi/{contract}.json`), the gateway host document (`/openapi/v1.json`), and interactive Scalar API documentation (`/scalar`, `/scalar/cdisc`, `/scalar/{contract}`) without altering YARP `/api/v1/*` proxy routing. When `cdisc_openapi.json` is absent on disk, `/openapi/cdisc.json` aggregates available local `{contract}_openapi.json` files first and falls back to live upstream OpenAPI endpoints only for missing contracts. Each OpenAPI response rewrites `servers` from the active request scheme, host, and forwarded path base. For TLS edge termination with HTTP-to-HTTPS redirects that preserve `/_proxy_health`, layer `docker/docker-compose.tls.yml` (`docker/nginx/tls/default.conf`) on top of `docker/docker-compose.yml`.
+In `Development`, `src/GatewayOpenApiEndpoints.cs` serves the unified gateway contract (`/openapi/cdisc.json`), every per-contract specification (`/openapi/{contract}.json`), and the gateway host document (`/openapi/v1.json`) without altering YARP `/api/v1/*` proxy routing. When `cdisc_openapi.json` is absent on disk, `/openapi/cdisc.json` aggregates available local `{contract}_openapi.json` files first and falls back to live upstream OpenAPI endpoints only for missing contracts. Each OpenAPI response rewrites `servers` from the active request scheme, host, and forwarded path base. For TLS edge termination with HTTP-to-HTTPS redirects that preserve `/_proxy_health`, layer `docker/docker-compose.tls.yml` (`docker/nginx/tls/default.conf`) on top of `docker/docker-compose.yml`.
 
 ## Tests
 

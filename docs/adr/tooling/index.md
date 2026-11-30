@@ -7,3 +7,5 @@ Active Architectural Decision Records for **7. DevOps, Tooling & CI/CD**.
 - Entries below use `# ADR-TOOLING-YYYYMMDD-<slug>: <title>` and are sorted alphabetically by filename.
 
 ## Decisions
+
+- [ADR-TOOLING-20261130-isolate-ef-core-design-tooling-in-databasemigrator-and-retire-scalaraspnetcore: Isolate EF Core design tooling in DatabaseMigrator and retire Scalar.AspNetCore](2026-11-30-isolate-ef-core-design-tooling-in-databasemigrator-and-retire-scalaraspnetcore.md) (2026-11-30)

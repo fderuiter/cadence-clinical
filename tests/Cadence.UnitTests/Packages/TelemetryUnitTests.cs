@@ -246,7 +246,15 @@ public class TelemetryUnitTests
         using var app = builder.Build();
         app.UseCadenceWebDefaults();
 
-        ((IEndpointRouteBuilder)app).DataSources.Should().NotBeEmpty();
+        var routePatterns = ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(ds => ds.Endpoints)
+            .OfType<RouteEndpoint>()
+            .Select(e => e.RoutePattern.RawText)
+            .Where(p => p is not null)
+            .ToList();
+
+        routePatterns.Should().Contain("/openapi/{documentName}.json");
+        routePatterns.Should().NotContain(p => p!.Contains("scalar", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

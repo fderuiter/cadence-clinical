@@ -28,8 +28,6 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
-using Scalar.AspNetCore;
-
 namespace Cadence.Telemetry;
 
 /// <summary>
@@ -322,7 +320,6 @@ public static partial class CadenceTelemetryExtensions
         if (environment.IsDevelopment())
         {
             endpoints.MapOpenApi().AllowAnonymous();
-            endpoints.MapScalarApiReference().AllowAnonymous();
         }
 
         return endpoints;

@@ -28,7 +28,7 @@ Interoperability scaffold. It holds the ePRO submission, instrument, subject ass
 - Statistical computing environment (`Endpoints/SceEndpoints.cs`, `/api/v1/interop/sce`): programs, lockfile
   validation, database-lock tokens (issue, list, revoke), program execution, runs, run verification and run artifacts;
   the permissions are under [Security](#security).
-- OpenAPI and the Scalar reference UI are mapped in the Development environment only.
+- OpenAPI is mapped in the Development environment only.
 - The gateway forwards `/api/v1/interop/**` to this service. Compose publishes host port 8004 (container port 8080).
 
 ## Security
@@ -83,7 +83,7 @@ public key alone is `422` and signs nothing. Neither route, nor polling, accepts
 ## Key dependencies
 
 - Project references: `Cadence.Core.Domain`, `Cadence.Kernel.Abstractions`, `Cadence.Security`, `Cadence.Telemetry`, `Cadence.Database`.
-- Packages: `Microsoft.AspNetCore.OpenApi`, `Scalar.AspNetCore`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore`, `FluentValidation` (versions in `Directory.Packages.props`).
+- Packages: `Microsoft.AspNetCore.OpenApi`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore`, `FluentValidation` (versions in `Directory.Packages.props`).
 
 ## Configuration and secrets at rest
 

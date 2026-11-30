@@ -70,7 +70,7 @@ Safety and pharmacovigilance scaffold. It holds the safety case, ICSR reporting 
     the reason for change is required (`400`), and the signer is always the verified caller. The report's compiler
     cannot approve it (`403`), and a LOCKED report cannot be signed again (`409`). The signature manifest, approver and
     the `DSUR_APPROVED` audit entry name the caller (#5462, [ADR-2518](../../docs/adr/2026-10-19-dsur-approval-is-its-own-capability-signed-by-the-verified-caller.md)). The former `/periodic-reports/{id}/sign` alias is removed.
-- OpenAPI and the Scalar reference UI are mapped in the Development environment only.
+- OpenAPI is mapped in the Development environment only.
 - The gateway forwards `/api/v1/safety/**` to this service. Compose publishes host port 8008 (container port 8080).
 
 ## Security
@@ -95,7 +95,7 @@ outside a verified request fails. E-signature tokens are single use across insta
 ## Key dependencies
 
 - Project references: `Cadence.Compliance`, `Cadence.Core.Domain`, `Cadence.Kernel.Abstractions`, `Cadence.Security`, `Cadence.Telemetry`, `Cadence.Database`, `Cadence.Templating`.
-- Packages: `Fluid.Core`, `Microsoft.AspNetCore.OpenApi`, `Scalar.AspNetCore`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore`, `FluentValidation` (versions in `Directory.Packages.props`).
+- Packages: `Fluid.Core`, `Microsoft.AspNetCore.OpenApi`, `Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore`, `FluentValidation` (versions in `Directory.Packages.props`).
 
 ## Tests
 

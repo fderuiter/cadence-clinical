@@ -15,7 +15,7 @@ Study design service. Today it exposes a CDISC USDM compile endpoint backed by `
 - `GET /api/v1/studies/`: returns an empty array.
 - `POST /api/v1/protocols/compile`: body `{ usdmJson, studyId?, versionTag? }`; returns the DDF compilation result with its accessibility report. A `usdmJson` that is not JSON, or JSON not shaped like a USDM study (an array or string at the root, a number where a name belongs), gets `400` problem details titled "The USDM document cannot be read." rather than a server error (#5040). A study whose item rules do not compile (a rule that does not parse, names an unknown item or makes a skip-logic cycle, or a duplicated item) gets `422` problem details with `problems` ([ADR-2502](../../docs/adr/2026-09-30-ddf-item-rules-use-the-one-rule-language.md)). A form that fails the compiler's accessibility check is not returned: the route answers `422` problem details with `violations` and `layoutErrors` ([ADR-2501](../../docs/adr/2026-09-30-the-ddf-compiler-refuses-forms-that-fail-the-accessibility-check.md)).
 - `POST /api/v1/studies/{id}/rules/batch-validate`, `GET /api/v1/studies/{id}/rules/batch-validate/{jobId}`, and `POST /api/v1/studies/{id}/rules/amendment-regression`: study-scoped rule batch validation and protocol amendment regression over explicit or pinned `RulePack` library items (`422` problem details when no valid released packs are supplied or pinned; `Records` defaults to `[]`).
-- OpenAPI and the Scalar reference UI are mapped in the Development environment only.
+- OpenAPI is mapped in the Development environment only.
 - The gateway forwards `/api/v1/studies/**` and `/api/v1/protocols/**` here. Compose publishes host port 8001 (container port 8080).
 
 ## Security
@@ -29,7 +29,7 @@ None. Neo4j is retired ([ADR-2245](../../docs/adr/2026-09-29-native-postgresql-p
 ## Key dependencies
 
 - Project references: `Cadence.Core.Domain`, `Cadence.Kernel.Abstractions`, `Cadence.Rules`, `Cadence.Ddf`, `Cadence.Security`, `Cadence.Telemetry`.
-- Packages: OpenTelemetry, `Microsoft.AspNetCore.OpenApi`, `Scalar.AspNetCore`.
+- Packages: OpenTelemetry, `Microsoft.AspNetCore.OpenApi`.
 
 ## Tests
 
