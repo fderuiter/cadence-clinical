@@ -100,13 +100,13 @@
           signed commercial quote token to activate full write access.
         </p>
       </div>
-      <a
+      <ClinicalAnchorLink
         id="btn-jump-scoping-intake"
         href="#scoped-upgrade-intake"
         class="btn btn-primary"
       >
         Go to Study Scoping Intake
-      </a>
+      </ClinicalAnchorLink>
     </section>
 
     <section
@@ -140,9 +140,13 @@
           below.
         </p>
       </div>
-      <a href="#scoped-upgrade-intake" class="btn btn-secondary">
+      <ClinicalAnchorLink
+        id="btn-jump-trial-scoping-intake"
+        href="#scoped-upgrade-intake"
+        class="btn btn-secondary"
+      >
         Activate Subscription
-      </a>
+      </ClinicalAnchorLink>
     </section>
 
     <section class="plans-tiers-grid" aria-label="Commercial packaging tiers">
@@ -215,14 +219,11 @@
     </section>
 
     <section
-      v-if="
-        authStore.isAuthenticated &&
-        !authStore.needsTrialOnboarding &&
-        authStore.hasRole('Sponsor Admin')
-      "
+      v-if="authStore.isAuthenticated && !authStore.needsTrialOnboarding"
       id="scoped-upgrade-intake"
       class="plans-section scoping-intake-section"
       aria-labelledby="heading-scoped-upgrade"
+      tabindex="-1"
     >
       <h2 id="heading-scoped-upgrade">Scoped Study Subscription Activation</h2>
       <p class="plans-section-intro">
@@ -234,6 +235,7 @@
       </p>
 
       <form
+        v-if="authStore.hasRole('Sponsor Admin')"
         id="form-scoped-activation"
         class="scoping-form"
         novalidate
@@ -451,6 +453,24 @@
           </button>
         </div>
       </form>
+
+      <div
+        v-else
+        id="scoped-upgrade-role-guidance"
+        class="plans-role-guidance"
+        role="note"
+      >
+        <p class="plans-role-guidance-title">
+          <strong>Sponsor Admin authorization required</strong>
+        </p>
+        <p class="plans-role-guidance-copy">
+          Submitting study scoping parameters and activating a signed commercial
+          quote token requires the <strong>Sponsor Admin</strong> workspace
+          role. Share your target packaging tier, planned clinical site and
+          participant counts, study duration, and participating countries with a
+          tenant Sponsor Admin to activate full workspace write access.
+        </p>
+      </div>
     </section>
 
     <section
@@ -529,8 +549,9 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { nextTick, onMounted, reactive, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { ClinicalAnchorLink, handoffFocus } from "ui";
 import {
   describeKernelError,
   extractKernelFieldErrors,
@@ -548,6 +569,7 @@ import { demoNowMs, nextDemoStep } from "../utils/demoMode.js";
 
 const MAX_PARTICIPANT_COUNT = 1e6;
 const authStore = useAuthStore();
+const route = useRoute();
 const router = useRouter();
 
 const isBusy = ref(false);
@@ -604,10 +626,37 @@ watch(
   { immediate: true }
 );
 
+async function focusScopedUpgradeFromHash() {
+  if (
+    route?.hash !== "#scoped-upgrade-intake" ||
+    !authStore.isAuthenticated ||
+    authStore.needsTrialOnboarding
+  ) {
+    return;
+  }
+  await nextTick();
+  await handoffFocus(() => document.getElementById("scoped-upgrade-intake"), {
+    scrollIfOffscreen: true,
+  });
+}
+
+watch(
+  () => [
+    route?.fullPath,
+    route?.hash,
+    authStore.isAuthenticated,
+    authStore.needsTrialOnboarding,
+  ],
+  () => {
+    void focusScopedUpgradeFromHash();
+  }
+);
+
 onMounted(() => {
   if (authStore.isAuthenticated) {
     authStore.loadEntitlements();
   }
+  void focusScopedUpgradeFromHash();
 });
 
 function ctaLabelFor(tierCode) {
@@ -861,6 +910,30 @@ async function handleActivateSubscription() {
   border: 1px solid var(--semantic-color-border);
   border-radius: 12px;
   padding: clamp(16px, 4vw, 28px);
+}
+
+.scoping-intake-section:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.plans-role-guidance {
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--semantic-color-info-bg);
+  border: 1px solid var(--semantic-color-info-border);
+  color: var(--semantic-color-text);
+}
+
+.plans-role-guidance-title {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+
+.plans-role-guidance-copy {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--semantic-color-text-body);
 }
 
 .scoping-form {

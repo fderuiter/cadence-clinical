@@ -11,7 +11,7 @@
     tabindex="0"
   >
     <div class="view-header">
-      <h2 id="tasks-view-heading" tabindex="-1">My Daily Questionnaires</h2>
+      <h1 id="tasks-view-heading" tabindex="-1">My Daily Questionnaires</h1>
       <p>
         Please complete your scheduled questionnaires on time to help us ensure
         high data quality.
@@ -89,10 +89,18 @@
           margin-bottom: 12px;
         "
       >
-        <h3 style="margin: 0; display: flex; align-items: center; gap: 8px">
+        <h2
+          style="
+            margin: 0;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+          "
+        >
           <ClinicalIcon name="refresh" :size="16" />
           <span>Offline Sync Queue</span>
-        </h3>
+        </h2>
         <button
           id="btn-sync-now"
           type="button"

@@ -3,7 +3,7 @@
     <!-- View Header -->
     <div class="section-header">
       <div class="header-text-group">
-        <h2>Interactive Medical Coding Workbench</h2>
+        <h1>Interactive Medical Coding Workbench</h1>
         <p>
           Standardized MedDRA and WHODrug terminology coding with verbatim
           cluster grouping, AI match confidence filtering, and 21 CFR Part 11
@@ -92,7 +92,7 @@
           ><ClinicalIcon name="x-circle" :size="16"
         /></span>
         <div>
-          <h3>Access Restricted: Data Management Authorization Required</h3>
+          <h2>Access Restricted: Data Management Authorization Required</h2>
           <p>
             You do not possess the required <strong>DATA_MANAGER</strong> or
             <strong>SPONSOR_DESIGNER</strong> role to interact with clinical
@@ -388,6 +388,7 @@ onMounted(() => {
   margin-bottom: var(--spacing-md);
 }
 
+.header-text-group h1,
 .header-text-group h2 {
   margin: 0 0 6px 0;
   font-size: 1.5rem;
@@ -505,6 +506,7 @@ onMounted(() => {
   font-size: 2rem;
 }
 
+.gating-content h2,
 .gating-content h3 {
   margin: 0 0 6px 0;
   font-size: 1.1rem;

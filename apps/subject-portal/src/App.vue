@@ -1,7 +1,9 @@
 <template>
   <div id="app">
     <!-- Accessible Skip to Content Link -->
-    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <ClinicalAnchorLink href="#main-content" class="skip-link"
+      >Skip to main content</ClinicalAnchorLink
+    >
 
     <!-- Persistent Demo Mode Synthetic Data Banner -->
     <DemoBanner />
@@ -86,7 +88,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, ref } from "vue";
-import { ClinicalBreadcrumbs, ClinicalToastHost } from "ui";
+import { ClinicalAnchorLink, ClinicalBreadcrumbs, ClinicalToastHost } from "ui";
 
 import DemoBanner from "./components/DemoBanner.vue";
 import LedgerFooter from "./components/LedgerFooter.vue";

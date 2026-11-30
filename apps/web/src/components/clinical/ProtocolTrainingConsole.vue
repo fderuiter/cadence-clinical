@@ -43,7 +43,7 @@
       >
         <div class="batch-card card">
           <div class="batch-header">
-            <h3>Multi-Site &amp; Role Batch Curriculum Assignment</h3>
+            <h2>Multi-Site &amp; Role Batch Curriculum Assignment</h2>
             <p class="section-desc">
               Select target clinical trial sites and roles to batch-assign
               training curricula. Bypasses duplicate active assignments
@@ -147,7 +147,7 @@
           <!-- Batch Execution Result Manifest -->
           <div v-if="batchResult" class="batch-result-card">
             <div class="result-header">
-              <h4>Batch Assignment Summary</h4>
+              <h3>Batch Assignment Summary</h3>
               <SupportDetails
                 v-if="batchResult.batch_transaction_id"
                 summary-label="Transaction reference"
@@ -173,7 +173,7 @@
               "
               class="skipped-table-wrapper"
             >
-              <h5>Skipped Duplicate Assignments</h5>
+              <h4>Skipped Duplicate Assignments</h4>
               <table class="data-table">
                 <thead>
                   <tr>
@@ -213,9 +213,9 @@
         <div class="delegations-card card">
           <div class="delegation-header">
             <div>
-              <h3>
+              <h2>
                 21 CFR Part 11 Principal Investigator Delegation Log Sign-Off
-              </h3>
+              </h2>
               <p class="section-desc">
                 Review pending site staff delegation duties and execute legally
                 binding electronic bulk signatures with digital seals (SHA-256)

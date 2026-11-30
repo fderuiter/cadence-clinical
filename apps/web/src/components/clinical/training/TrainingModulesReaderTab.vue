@@ -6,7 +6,7 @@
     class="tab-content modules-layout"
   >
     <div class="module-sidebar">
-      <h4 class="sidebar-heading">Curriculum Sections</h4>
+      <h3 class="sidebar-heading">Curriculum Sections</h3>
       <ul class="module-list">
         <li v-for="(mod, idx) in activeCurriculum.modules" :key="mod.id">
           <button

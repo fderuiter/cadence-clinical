@@ -305,16 +305,25 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
     await expect(page.locator("#btn-tab-btn-wallet")).toBeVisible();
     expect(unbackedStartupRequests).toEqual([]);
 
-    // Ensure landing page header is loaded
-    await expect(page.locator(".portal-header h1")).toContainText("My Cadence");
+    // Ensure landing page header is loaded with demoted brand span and active view h1
+    await expect(page.locator(".portal-header .brand-title")).toContainText(
+      "My Cadence"
+    );
+    await expect(page.locator("main#main-content h1:visible")).toHaveCount(1);
 
     await page.screenshot({
       path: "/tmp/subject-portal-production-wallet-only.png",
       fullPage: true,
     });
 
-    // Run Axe automated accessibility audit on the whole page
+    // Run Axe automated accessibility audit on the whole page including heading gates
     const auditResults = await new AxeBuilder({ page })
+      .options({
+        rules: {
+          "page-has-heading-one": { enabled: true },
+          "heading-order": { enabled: true },
+        },
+      })
       .withTags(WCAG_AA_TAGS)
       .analyze();
 
@@ -2003,7 +2012,7 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
 
     // Verify neutral ink on portal body/headings vs interactive brand blue
     const portalInkCheck = await page.evaluate(() => {
-      const heading = document.querySelector("h2");
+      const heading = document.querySelector("main h1, h2");
       const rootStyle = window.getComputedStyle(document.documentElement);
       return {
         bodyColor: window.getComputedStyle(document.body).color,
@@ -3004,5 +3013,70 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
         `Mobile clipped :focus-visible controls on ${tab.id}:\n${report.clipped.join("\n")}`
       ).toEqual([]);
     }
+  });
+
+  test("skip-link preserves hash route on questionnaire, retains form input, and enforces single main h1 and heading-order across all portal views", async ({
+    page,
+  }) => {
+    await page.goto(DEMO_PORTAL_URL);
+    await completeInitialPinSetupIfOpen(page);
+    await expect(page.locator("#view-tasks")).toBeVisible();
+    await expect(page.locator(".portal-header h1")).toHaveCount(0);
+
+    // Verify all 6 tabbed portal views expose exactly one visible main h1 and pass page-has-heading-one + heading-order
+    const tabViews = [
+      { btn: "#btn-tab-btn-tasks", view: "#view-tasks" },
+      { btn: "#btn-tab-btn-compliance", view: "#view-compliance" },
+      { btn: "#btn-tab-btn-inbox", view: "#view-inbox" },
+      { btn: "#btn-tab-btn-consent", view: "#view-consent" },
+      { btn: "#btn-tab-btn-wallet", view: "#view-wallet" },
+      { btn: "#btn-tab-btn-lay-summaries", view: "#view-lay-summaries" },
+    ];
+    for (const item of tabViews) {
+      await page.locator(item.btn).click();
+      await expect(page.locator(item.view)).toBeVisible();
+      await expect(page.locator("main#main-content h1:visible")).toHaveCount(1);
+      const headingAudit = await new AxeBuilder({ page })
+        .options({
+          rules: {
+            "page-has-heading-one": { enabled: true },
+            "heading-order": { enabled: true },
+          },
+        })
+        .withTags(WCAG_AA_TAGS)
+        .analyze();
+      expect(headingAudit.violations).toEqual([]);
+    }
+
+    // Return to Tasks, open Questionnaire (#/questionnaire), fill input, and activate .skip-link
+    await page.locator("#btn-tab-btn-tasks").click();
+    await expect(page.locator("#view-tasks")).toBeVisible();
+    await page.locator("#task-card-assign_01 .btn-start-task").click();
+    await expect(page.locator("#questionnaire-form")).toBeVisible();
+    await expect(page).toHaveURL(/#\/questionnaire/);
+    await expect(page.locator("main#main-content h1:visible")).toHaveCount(1);
+
+    const questionnaireAudit = await new AxeBuilder({ page })
+      .options({
+        rules: {
+          "page-has-heading-one": { enabled: true },
+          "heading-order": { enabled: true },
+        },
+      })
+      .withTags(WCAG_AA_TAGS)
+      .analyze();
+    expect(questionnaireAudit.violations).toEqual([]);
+
+    const bpInput = page.locator("#vssbp");
+    await bpInput.fill("122");
+
+    const skipLink = page.locator("a.skip-link");
+    await skipLink.focus();
+    await page.keyboard.press("Enter");
+
+    await expect(page).toHaveURL(/#\/questionnaire/);
+    await expect(page.locator("#questionnaire-form")).toBeVisible();
+    await expect(bpInput).toHaveValue("122");
+    await expect(page.locator("#main-content")).toBeFocused();
   });
 });

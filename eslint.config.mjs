@@ -399,4 +399,12 @@ export default [
     plugins: { "custom-vue": customVuePlugin },
     rules: { "custom-vue/no-emoji-glyphs": "error" },
   },
+  {
+    files: ["apps/*/src/**/*.vue", "packages/ui/src/**/*.vue"],
+    plugins: { "custom-vue": customVuePlugin },
+    rules: {
+      "custom-vue/no-unguarded-fragment-links": "error",
+      "custom-vue/consistent-heading-hierarchy": "error",
+    },
+  },
 ];
