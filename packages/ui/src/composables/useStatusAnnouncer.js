@@ -11,11 +11,12 @@ import {
  * Shared WCAG 2.2 SC 4.1.3 live-region status & error announcer composable.
  * @param {{
  *   debounceMs?: number,
- *   duplicateClearDelayMs?: number,
- *   initialPoliteMessage?: string,
- *   initialAssertiveMessage?: string,
+ *   reannounceDelayMs?: number,
+ *   initialPolite?: string,
+ *   initialAssertive?: string,
  *   statusSource?: import("vue").Ref<string | null | undefined> | import("vue").ComputedRef<string | null | undefined> | (() => string | null | undefined),
- *   errorSource?: import("vue").Ref<string | null | undefined> | import("vue").ComputedRef<string | null | undefined> | (() => string | null | undefined)
+ *   errorSource?: import("vue").Ref<string | null | undefined> | import("vue").ComputedRef<string | null | undefined> | (() => string | null | undefined),
+ *   announceOnMount?: boolean
  * }} [options]
  */
 export function useStatusAnnouncer(options = {}) {
@@ -38,9 +39,14 @@ export function useStatusAnnouncer(options = {}) {
   let assertiveTimer = null;
   let politeReannounceTimer = null;
   let assertiveReannounceTimer = null;
+  const channelGeneration = {
+    polite: 0,
+    assertive: 0,
+  };
 
   function clearTimers(channel) {
     if (!channel || channel === "polite") {
+      channelGeneration.polite += 1;
       if (politeTimer !== null) {
         clearTimeout(politeTimer);
         politeTimer = null;
@@ -51,6 +57,7 @@ export function useStatusAnnouncer(options = {}) {
       }
     }
     if (!channel || channel === "assertive") {
+      channelGeneration.assertive += 1;
       if (assertiveTimer !== null) {
         clearTimeout(assertiveTimer);
         assertiveTimer = null;
@@ -75,8 +82,12 @@ export function useStatusAnnouncer(options = {}) {
     }
 
     if (targetRef.value === text || lastRef.value === text) {
+      const generation = channelGeneration[channel];
       targetRef.value = "";
       void nextTick(() => {
+        if (channelGeneration[channel] !== generation) {
+          return;
+        }
         if (reannounceDelayMs <= 0) {
           targetRef.value = text;
           lastRef.value = text;
@@ -87,6 +98,9 @@ export function useStatusAnnouncer(options = {}) {
             assertiveReannounceTimer = null;
           } else {
             politeReannounceTimer = null;
+          }
+          if (channelGeneration[channel] !== generation) {
+            return;
           }
           targetRef.value = text;
           lastRef.value = text;

@@ -102,6 +102,129 @@ describe("Centralized Live-Region Primitives & Vue AST Gates (WCAG 2.2 SC 4.1.3)
       await vi.advanceTimersByTimeAsync(250);
       expect(announcer.politeMessage.value).toBe("");
     });
+
+    it("cancels pending duplicate announcements when cleared before the queued nextTick callback runs", async () => {
+      vi.useFakeTimers();
+      const announcer = useStatusAnnouncer({
+        debounceMs: 120,
+        reannounceDelayMs: 16,
+      });
+
+      announcer.announceAssertive("Invalid Security PIN. Please try again.");
+      expect(announcer.assertiveMessage.value).toBe(
+        "Invalid Security PIN. Please try again."
+      );
+
+      // Queue duplicate assertive announcement (clears to "" and schedules nextTick)
+      announcer.announceAssertive("Invalid Security PIN. Please try again.");
+      expect(announcer.assertiveMessage.value).toBe("");
+
+      // Clear channel before the queued nextTick callback runs
+      announcer.clear("assertive");
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(announcer.assertiveMessage.value).toBe("");
+
+      // Same guarantee on the polite channel and with reannounceDelayMs = 0
+      const zeroDelayAnnouncer = useStatusAnnouncer({
+        debounceMs: 120,
+        reannounceDelayMs: 0,
+      });
+      zeroDelayAnnouncer.announcePolite("Showing 4 of 18 documents", {
+        immediate: true,
+      });
+      expect(zeroDelayAnnouncer.politeMessage.value).toBe(
+        "Showing 4 of 18 documents"
+      );
+
+      zeroDelayAnnouncer.announcePolite("Showing 4 of 18 documents", {
+        immediate: true,
+      });
+      expect(zeroDelayAnnouncer.politeMessage.value).toBe("");
+
+      zeroDelayAnnouncer.clearStatus();
+      await nextTick();
+      expect(zeroDelayAnnouncer.politeMessage.value).toBe("");
+    });
+
+    it("cancels pending duplicate announcements when replaced or disposed before the queued nextTick callback runs without clobbering the other channel", async () => {
+      vi.useFakeTimers();
+      const scope = effectScope();
+      let announcer;
+      let zeroDelayAnnouncer;
+
+      scope.run(() => {
+        announcer = useStatusAnnouncer({
+          debounceMs: 120,
+          reannounceDelayMs: 16,
+        });
+        zeroDelayAnnouncer = useStatusAnnouncer({
+          debounceMs: 120,
+          reannounceDelayMs: 0,
+        });
+      });
+
+      // 1. Repeat-then-replace (immediate) with timer-backed reannounceDelayMs
+      announcer.announceAssertive("PIN is required.");
+      announcer.announceAssertive("PIN is required.");
+      expect(announcer.assertiveMessage.value).toBe("");
+
+      announcer.announceAssertive("Network timeout while verifying PIN.");
+      expect(announcer.assertiveMessage.value).toBe(
+        "Network timeout while verifying PIN."
+      );
+
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(announcer.assertiveMessage.value).toBe(
+        "Network timeout while verifying PIN."
+      );
+
+      // 2. Repeat-then-replace (immediate) with reannounceDelayMs = 0
+      zeroDelayAnnouncer.announceAssertive("First validation error");
+      zeroDelayAnnouncer.announceAssertive("First validation error");
+      zeroDelayAnnouncer.announceAssertive("Newer validation error");
+      expect(zeroDelayAnnouncer.assertiveMessage.value).toBe(
+        "Newer validation error"
+      );
+      await nextTick();
+      expect(zeroDelayAnnouncer.assertiveMessage.value).toBe(
+        "Newer validation error"
+      );
+
+      // 3. Repeat-then-replace (debounced) before nextTick does not flash stale duplicate mid-debounce
+      announcer.announcePolite("Showing 4 of 18 documents", {
+        immediate: true,
+      });
+      announcer.announcePolite("Showing 4 of 18 documents", {
+        immediate: true,
+      });
+      announcer.announcePolite("Showing 1 of 18 documents");
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(40);
+      expect(announcer.politeMessage.value).toBe("");
+
+      await vi.advanceTimersByTimeAsync(80);
+      expect(announcer.politeMessage.value).toBe("Showing 1 of 18 documents");
+
+      // 4. Cross-channel isolation: clearing assertive before nextTick leaves polite duplicate intact
+      announcer.announcePolite("Showing 1 of 18 documents", {
+        immediate: true,
+      });
+      announcer.clear("assertive");
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(30);
+      expect(announcer.politeMessage.value).toBe("Showing 1 of 18 documents");
+
+      // 5. Repeat-then-dispose before nextTick cancels the queued duplicate callback
+      announcer.announceAssertive("Session expired.");
+      announcer.announceAssertive("Session expired.");
+      expect(announcer.assertiveMessage.value).toBe("");
+      scope.stop();
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(announcer.assertiveMessage.value).toBe("");
+    });
   });
 
   describe("ClinicalLiveRegion primitive", () => {
