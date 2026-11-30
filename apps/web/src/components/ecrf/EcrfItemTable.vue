@@ -61,6 +61,7 @@
           :value="formState.entries[item.item_id]?.text ?? ''"
           :disabled="
             formState.locked ||
+            !formState.canRecord ||
             formState.saving ||
             !!formState.entries[item.item_id]?.missing
           "
@@ -115,6 +116,7 @@
           :data-tabular-nums="item.value_kind !== 'text' ? 'true' : undefined"
           :disabled="
             formState.locked ||
+            !formState.canRecord ||
             formState.saving ||
             !!formState.entries[item.item_id]?.missing
           "
@@ -148,7 +150,7 @@
             }}</span>
           </div>
           <button
-            v-if="!formState.locked"
+            v-if="!formState.locked && formState.canRecord"
             :id="`ecrf-revert-${item.item_id}`"
             :data-testid="`ecrf-revert-${item.item_id}`"
             type="button"
@@ -192,7 +194,9 @@
               ? `ecrf-item-${item.item_id}-guidance`
               : undefined
           "
-          :disabled="formState.locked || formState.saving"
+          :disabled="
+            formState.locked || !formState.canRecord || formState.saving
+          "
           @change="
             emit(
               'entry-missing',
@@ -237,7 +241,9 @@
             autocomplete="off"
             placeholder="Specify detail (e.g. equipment failure)"
             :value="formState.entries[item.item_id]?.detail ?? ''"
-            :disabled="formState.locked || formState.saving"
+            :disabled="
+              formState.locked || !formState.canRecord || formState.saving
+            "
             @input="
               emit(
                 'entry-detail',
@@ -697,6 +703,7 @@
           v-model="reason"
           type="text"
           autocomplete="off"
+          :disabled="!formState.canRecord || formState.saving"
           placeholder="Initial data entry"
           aria-describedby="ecrf-save-reason-counter"
         />
@@ -723,6 +730,7 @@
         type="submit"
         :disabled="
           formState.saving ||
+          !formState.canRecord ||
           !formState.dirty ||
           formState.hasIncompleteEdits ||
           trimmedReasonLength < MINIMUM_CHANGE_REASON_LENGTH

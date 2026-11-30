@@ -22,8 +22,12 @@ export type EcrfFormItem = Omit<
   sdv_required?: boolean;
   medical_review_required?: boolean;
 };
-export type EcrfForm = Omit<Schemas["ExecutionForms_FormResponse"], "items"> & {
+export type EcrfForm = Omit<
+  Schemas["ExecutionForms_FormResponse"],
+  "items" | "can_record"
+> & {
   items: EcrfFormItem[];
+  can_record?: boolean;
 };
 export type EcrfFormLock = Schemas["ExecutionForms_FormLockResponse"];
 export type EcrfFormAssertion = Schemas["ExecutionForms_FormAssertionResponse"];

@@ -186,6 +186,7 @@ public static partial class CadenceTelemetryExtensions
         services.AddHttpContextAccessor();
         services.AddOpenApi(documentName, options =>
         {
+            options.AddSchemaTransformer<KernelWireTypesOpenApiTransformer>();
             options.ShouldInclude = includeUngrouped
                 ? description => description.GroupName is null
                     || string.Equals(description.GroupName, documentName, StringComparison.Ordinal)
@@ -270,7 +271,12 @@ public static partial class CadenceTelemetryExtensions
         {
             builder.Services.AddProblemDetails();
         }
-        builder.Services.AddOpenApi(options => AddCadenceOpenApiServerTransformer(options));
+        builder.Services.AddOpenApi(options =>
+        {
+            options.AddSchemaTransformer<KernelWireTypesOpenApiTransformer>();
+            AddCadenceOpenApiServerTransformer(options);
+        });
+        builder.Services.ConfigureAll<OpenApiOptions>(options => options.AddSchemaTransformer<KernelWireTypesOpenApiTransformer>());
         if (string.Equals(builder.Environment.ApplicationName, KernelHostApplicationName, StringComparison.Ordinal))
         {
             builder.Services.AddCadenceOpenApiDocument(KernelOpenApiDocument, includeUngrouped: true);

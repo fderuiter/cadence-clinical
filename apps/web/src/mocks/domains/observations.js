@@ -95,9 +95,11 @@ export function createObservationsDomain(ctx) {
   const { state, nextCounter } = ctx;
 
   state.observations = createInitialObservations();
+  state.idempotentObservationRecords = new Map();
 
   function seed() {
     state.observations = createInitialObservations();
+    state.idempotentObservationRecords = new Map();
     state.observations.set(`observation:${OBS_4_UUID}`, {
       ref: `observation:${OBS_4_UUID}`,
       enrollment_ref: `enrollment:${ENROLLMENT_1001_UUID}`,
@@ -252,6 +254,42 @@ export function createObservationsDomain(ctx) {
     return null;
   }
 
+  function canonicalJson(value) {
+    if (value === null || typeof value !== "object") {
+      return JSON.stringify(value);
+    }
+    if (Array.isArray(value)) {
+      return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
+    }
+    const keys = Object.keys(value)
+      .filter((key) => value[key] !== undefined)
+      .sort();
+    return `{${keys
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+      .join(",")}}`;
+  }
+
+  function hasExistingObservation(normalizedRef) {
+    if (state.observations.has(normalizedRef)) {
+      return true;
+    }
+    if (state.forms instanceof Map) {
+      for (const form of state.forms.values()) {
+        const items = Array.isArray(form?.items) ? form.items : [];
+        if (
+          items.some(
+            (it) =>
+              it?.observation_id &&
+              normalizeObservationRef(it.observation_id) === normalizedRef
+          )
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   ctx.getObservation = getObservation;
 
   function recordRevisionJudgment({
@@ -376,12 +414,57 @@ export function createObservationsDomain(ctx) {
   const methods = {
     getObservation,
 
-    recordObservation(body, reasonForChange) {
+    recordObservation(body, reasonForChange, idempotencyKey = "") {
       const suppliedId = String(body?.observation_id ?? "").trim();
       const suppliedNormalized = suppliedId
         ? normalizeObservationRef(suppliedId)
         : null;
-      if (suppliedNormalized && state.observations.has(suppliedNormalized)) {
+      const canonicalEnrollmentUuid =
+        DEMO_PARTICIPANTS[0]?.enrollmentUuid || ENROLLMENT_1001_UUID;
+      const enrollmentRef =
+        body?.enrollment_ref || `enrollment:${canonicalEnrollmentUuid}`;
+      const concept = body?.concept || "SYSBP";
+      const trimmedReason =
+        String(reasonForChange || "").trim() ||
+        "Initial clinical observation entry";
+      const trimmedIdempotencyKey = String(idempotencyKey || "").trim();
+      const fingerprint = canonicalJson({
+        observation_id: suppliedNormalized,
+        enrollment_ref: enrollmentRef,
+        concept,
+        value: body?.value ?? null,
+        observed_at: body?.observed_at ?? null,
+        reason_for_change: trimmedReason,
+      });
+
+      if (
+        trimmedIdempotencyKey &&
+        state.idempotentObservationRecords.has(trimmedIdempotencyKey)
+      ) {
+        const prior = state.idempotentObservationRecords.get(
+          trimmedIdempotencyKey
+        );
+        if (prior.fingerprint !== fingerprint) {
+          return {
+            conflict: true,
+            problem: {
+              title: "K.Command.IdempotencyConflict",
+              status: 409,
+              code: "K.Command.IdempotencyConflict",
+              detail:
+                "The idempotency key was already used with a different payload.",
+            },
+          };
+        }
+        return {
+          replayed: true,
+          invalid: false,
+          conflict: false,
+          data: cloneJson(prior.response),
+        };
+      }
+
+      if (suppliedNormalized && hasExistingObservation(suppliedNormalized)) {
         return {
           conflict: true,
           problem: {
@@ -409,17 +492,13 @@ export function createObservationsDomain(ctx) {
       const normalized =
         suppliedNormalized ||
         normalizeObservationRef(makeUuidFromIndex("00006400", nextCounter()));
-      const canonicalEnrollmentUuid =
-        DEMO_PARTICIPANTS[0]?.enrollmentUuid || ENROLLMENT_1001_UUID;
-      const enrollmentRef =
-        body?.enrollment_ref || `enrollment:${canonicalEnrollmentUuid}`;
       const now = new Date().toISOString();
       const observedAt = body?.observed_at || now;
       const nextValue = cloneJson(body.value);
       const record = {
         ref: normalized,
         enrollment_ref: enrollmentRef,
-        concept: body?.concept || "SYSBP",
+        concept,
         value: nextValue,
         observed_at: observedAt,
         version: 1,
@@ -430,8 +509,7 @@ export function createObservationsDomain(ctx) {
           {
             number: 1,
             value: cloneJson(nextValue),
-            reason_for_change:
-              reasonForChange || "Initial clinical observation entry",
+            reason_for_change: trimmedReason,
             recorded_by: "usr-crc-01",
             recorded_at: now,
             recorded_until: null,
@@ -446,8 +524,7 @@ export function createObservationsDomain(ctx) {
             action: "observation.record",
             subject: normalized,
             version: 1,
-            reason_for_change:
-              reasonForChange || "Initial clinical observation entry",
+            reason_for_change: trimmedReason,
           },
         ],
       };
@@ -459,16 +536,23 @@ export function createObservationsDomain(ctx) {
         normalized,
         "usr-crc-01"
       );
+      const response = {
+        ref: normalized,
+        enrollment_ref: enrollmentRef,
+        value: cloneJson(nextValue),
+        version: 1,
+        revision: 1,
+      };
+      if (trimmedIdempotencyKey) {
+        state.idempotentObservationRecords.set(trimmedIdempotencyKey, {
+          fingerprint,
+          response: cloneJson(response),
+        });
+      }
       return {
         invalid: false,
         conflict: false,
-        data: {
-          ref: normalized,
-          enrollment_ref: enrollmentRef,
-          value: cloneJson(nextValue),
-          version: 1,
-          revision: 1,
-        },
+        data: response,
       };
     },
 
