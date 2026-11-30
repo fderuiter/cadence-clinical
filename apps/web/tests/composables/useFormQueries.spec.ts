@@ -613,4 +613,32 @@ describe("useFormQueries (#5461, ADR-2625)", () => {
       expect.objectContaining({ assignee: "cra.lead" })
     );
   });
+
+  it("rejects raise, act, reassign, and actMany when reason is shorter than 10 trimmed characters", async () => {
+    const q = query({ status: "open" });
+    const queries = useFormQueries();
+
+    expect(await queries.raise(TARGET, "Confirm value", "  short  ")).toBe(
+      false
+    );
+    expect(ecrfQueriesApi.raise).not.toHaveBeenCalled();
+    expect(queries.outcome.value?.message).toContain("at least 10 characters");
+
+    expect(await queries.act(q, "answer", "Confirmed", "  short  ")).toBe(
+      false
+    );
+    expect(ecrfQueriesApi.transition).not.toHaveBeenCalled();
+    expect(queries.outcome.value?.message).toContain("at least 10 characters");
+
+    expect(
+      await queries.reassign(q, { assignee: "crc.bob" }, "  short  ")
+    ).toBe(false);
+    expect(ecrfQueriesApi.reassign).not.toHaveBeenCalled();
+    expect(queries.outcome.value?.message).toContain("at least 10 characters");
+
+    const bulk = await queries.actMany([q], "cancel", "Duplicate", "  short  ");
+    expect(bulk).toEqual([]);
+    expect(ecrfQueriesApi.transition).not.toHaveBeenCalled();
+    expect(queries.outcome.value?.message).toContain("at least 10 characters");
+  });
 });
