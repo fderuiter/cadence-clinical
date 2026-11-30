@@ -617,10 +617,20 @@ export function createEcrfAndQueriesDomain(ctx) {
           item.recorded_by = "usr-crc-01";
           item.recorded_at = entry.observed_at || now;
 
-          const obsId =
+          const rawObsId = String(
             item.observation_id ||
-            entry.observation_id ||
-            makeUuidFromIndex("00006200", nextCounter());
+              entry.observation_id ||
+              makeUuidFromIndex("00006200", nextCounter())
+          )
+            .trim()
+            .replace(/^observation:/i, "")
+            .split("@")[0];
+          const obsId =
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+              rawObsId
+            )
+              ? rawObsId.toLowerCase()
+              : rawObsId;
           item.observation_id = obsId;
           const obsRef = `observation:${obsId}`;
           const existingObs = state.observations.get(obsRef);
