@@ -1,8 +1,42 @@
 import { http, HttpResponse } from "msw";
 import { decodeReasonHeader, readJsonBody } from "./shared.js";
 
+function missingReasonResponse() {
+  return HttpResponse.json(
+    {
+      title: "Reason for change required",
+      status: 422,
+      code: "K.Command.ReasonForChangeRequired",
+      detail:
+        "X-Change-Reason must contain at least 10 non-whitespace characters.",
+    },
+    { status: 422 }
+  );
+}
+
 export function createKernelObservationsHandlers(store) {
   return [
+    http.post("*/api/v1/kernel/observations", async ({ request }) => {
+      const reason = decodeReasonHeader(request);
+      if (!reason || reason.trim().length < 10) {
+        return missingReasonResponse();
+      }
+      const body = await readJsonBody(request);
+      const result = store.recordObservation(body, reason);
+      if (result.conflict) {
+        return HttpResponse.json(result.problem, {
+          status: 409,
+          headers: { "Content-Type": "application/problem+json" },
+        });
+      }
+      if (result.invalid) {
+        return HttpResponse.json(result.problem, {
+          status: 422,
+          headers: { "Content-Type": "application/problem+json" },
+        });
+      }
+      return HttpResponse.json(result.data, { status: 201 });
+    }),
     http.get(
       "*/api/v1/kernel/observations/:observationRef",
       ({ params, request }) => {
@@ -33,16 +67,7 @@ export function createKernelObservationsHandlers(store) {
       async ({ params, request }) => {
         const reason = decodeReasonHeader(request);
         if (!reason || reason.trim().length < 10) {
-          return HttpResponse.json(
-            {
-              title: "Reason for change required",
-              status: 422,
-              code: "K.Command.ReasonForChangeRequired",
-              detail:
-                "X-Change-Reason must contain at least 10 non-whitespace characters.",
-            },
-            { status: 422 }
-          );
+          return missingReasonResponse();
         }
         const body = await readJsonBody(request);
         const result = store.correctObservation(
@@ -62,11 +87,15 @@ export function createKernelObservationsHandlers(store) {
     http.post(
       "*/api/v1/kernel/observations/:observationRef/verifications",
       async ({ params, request }) => {
+        const reason = decodeReasonHeader(request);
+        if (!reason || reason.trim().length < 10) {
+          return missingReasonResponse();
+        }
         const body = await readJsonBody(request);
         const result = store.verifyObservation(
           decodeURIComponent(String(params.observationRef)),
           body,
-          decodeReasonHeader(request)
+          reason
         );
         if (result.conflict) {
           return HttpResponse.json(result.problem, { status: 409 });
@@ -77,11 +106,15 @@ export function createKernelObservationsHandlers(store) {
     http.post(
       "*/api/v1/kernel/assertions/:assertionRef/retraction",
       async ({ params, request }) => {
+        const reason = decodeReasonHeader(request);
+        if (!reason || reason.trim().length < 10) {
+          return missingReasonResponse();
+        }
         const body = await readJsonBody(request);
         const result = store.retractAssertion(
           decodeURIComponent(String(params.assertionRef)),
           body,
-          decodeReasonHeader(request)
+          reason
         );
         if (result.conflict) {
           return HttpResponse.json(result.problem, { status: 409 });

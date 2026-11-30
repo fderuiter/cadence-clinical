@@ -402,4 +402,33 @@ describe("useEcrfSdv indexed verification and selection lookups", () => {
       "NOT_DONE_ITEM",
     ]);
   });
+
+  it("rejects SDV reasons shorter than 10 trimmed characters in single-row and bulk verification", async () => {
+    const item = makeItem({
+      item_id: "SYSBP",
+      observation_id: "obs-1",
+      revision: 2,
+    });
+    const form = ref<EcrfForm | null>(
+      makeForm({ items: [item], assertions: [] })
+    );
+    const items = computed(() => form.value?.items ?? []);
+    const reload = vi.fn().mockResolvedValue(undefined);
+    const sdv = useEcrfSdv({ form, items, reload });
+
+    sdv.beginVerify(item);
+    sdv.setSdvReason("   short   ");
+    await sdv.confirmSdv();
+    expect(kernelApi.verifyObservation).not.toHaveBeenCalled();
+    expect(sdv.pendingSdv.value).toMatchObject({
+      mode: "verify",
+      item_id: "SYSBP",
+    });
+
+    sdv.selectAllUnverifiedSdv();
+    sdv.setBulkSdvReason("  9chars!  ");
+    await sdv.submitBulkSdv();
+    expect(kernelApi.verifyObservation).not.toHaveBeenCalled();
+    expect(sdv.selectedSdvItems.value).toEqual(["SYSBP"]);
+  });
 });

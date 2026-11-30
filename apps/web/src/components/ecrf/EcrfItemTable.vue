@@ -438,7 +438,7 @@
                 :disabled="
                   sdv.sdvBusy ||
                   formState.assertionsLocked ||
-                  !sdv.sdvReason.trim()
+                  sdv.sdvReason.trim().length < MINIMUM_CHANGE_REASON_LENGTH
                 "
                 @click="sdv.confirmSdv()"
               >
@@ -514,7 +514,9 @@
                 class="btn btn-primary"
                 type="button"
                 :disabled="
-                  queries.busy || !raiseText.trim() || !raiseReason.trim()
+                  queries.busy ||
+                  !raiseText.trim() ||
+                  raiseReason.trim().length < MINIMUM_CHANGE_REASON_LENGTH
                 "
                 @click="confirmRaise"
               >
@@ -577,39 +579,45 @@
       <AlertTriangle class="ecrf-inline-icon" :size="16" aria-hidden="true" />
       <div>
         <strong>Signed form notice:</strong>
-        This form has a Current signature ({{ currentSignatureSummary }}).
-        Saving changes will supersede the Current attestation and require
-        re-signing.
+        This form has a Current signature (<a
+          href="#ecrf-form-signatures-section"
+          class="ecrf-signed-notice-link"
+          >{{ currentSignatureSummary }}</a
+        >). Saving {{ formState.editedItems.length }}
+        {{ formState.editedItems.length === 1 ? "change" : "changes" }} will
+        supersede the Current attestation and require re-signing.
       </div>
     </div>
 
-    <div v-if="!formState.locked" class="ecrf-form-row">
+    <div v-if="!formState.locked" class="ecrf-form-row ecrf-form-row--save">
       <label for="ecrf-save-reason">Reason for change</label>
-      <input
-        id="ecrf-save-reason"
-        v-model="reason"
-        type="text"
-        autocomplete="off"
-        :disabled="!formState.canRecord || formState.saving"
-        placeholder="Initial data entry"
-        aria-describedby="ecrf-save-reason-counter"
-      />
-      <span
-        id="ecrf-save-reason-counter"
-        data-testid="ecrf-save-reason-counter"
-        :class="[
-          'ecrf-reason-counter',
-          'tabular-nums',
-          {
-            'ecrf-reason-counter--short':
-              trimmedReasonLength > 0 &&
-              trimmedReasonLength < MINIMUM_CHANGE_REASON_LENGTH,
-          },
-        ]"
-      >
-        {{ trimmedReasonLength }} / {{ MINIMUM_CHANGE_REASON_LENGTH }} min
-        characters
-      </span>
+      <div class="ecrf-reason-input-group">
+        <input
+          id="ecrf-save-reason"
+          v-model="reason"
+          type="text"
+          autocomplete="off"
+          :disabled="!formState.canRecord || formState.saving"
+          placeholder="Initial data entry"
+          aria-describedby="ecrf-save-reason-counter"
+        />
+        <span
+          id="ecrf-save-reason-counter"
+          data-testid="ecrf-save-reason-counter"
+          :class="[
+            'ecrf-reason-counter',
+            'tabular-nums',
+            {
+              'ecrf-reason-counter--short':
+                trimmedReasonLength > 0 &&
+                trimmedReasonLength < MINIMUM_CHANGE_REASON_LENGTH,
+            },
+          ]"
+        >
+          {{ trimmedReasonLength }} / {{ MINIMUM_CHANGE_REASON_LENGTH }} min
+          characters
+        </span>
+      </div>
       <button
         id="ecrf-form-save"
         class="btn btn-primary"
@@ -846,7 +854,14 @@ async function confirmRaise() {
   const text = raiseText.value.trim();
   const changeReason = raiseReason.value.trim();
   const assignee = raiseAssignee.value.trim();
-  if (!props.formState.form || !target || !text || !changeReason) return;
+  if (
+    !props.formState.form ||
+    !target ||
+    !text ||
+    changeReason.length < MINIMUM_CHANGE_REASON_LENGTH
+  ) {
+    return;
+  }
   const wasUnasked = !target.observation_id;
   const options = {
     ...(raiseOwnerRole.value !== "site"
@@ -1166,6 +1181,11 @@ function formatUnsavedEntry(entry: EcrfUnsavedItem): string {
   box-sizing: border-box;
   font-size: 0.8rem;
 }
+@media (hover: none) and (pointer: coarse), (max-width: 768px) {
+  .ecrf-missing-detail-input {
+    font-size: 1rem;
+  }
+}
 .ecrf-signed-notice {
   display: flex;
   align-items: flex-start;
@@ -1178,8 +1198,28 @@ function formatUnsavedEntry(entry: EcrfUnsavedItem): string {
   color: var(--warning);
   font-size: 0.85rem;
 }
+.ecrf-signed-notice-link {
+  color: inherit;
+  font-family: var(--semantic-font-mono);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.ecrf-form-row--save {
+  align-items: flex-start;
+}
+.ecrf-form-row--save > label {
+  padding-top: 6px;
+}
+.ecrf-reason-input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: min(18rem, 100%);
+}
 .ecrf-reason-counter {
+  font-family: var(--semantic-font-mono);
   font-size: 0.75rem;
+  text-align: right;
   color: var(--semantic-color-text-secondary);
 }
 .ecrf-reason-counter--short {

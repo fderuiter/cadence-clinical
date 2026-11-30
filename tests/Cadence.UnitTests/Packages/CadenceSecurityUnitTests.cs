@@ -30,6 +30,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
@@ -1518,5 +1519,158 @@ public class CadenceSecurityUnitTests
         using var configured = new StartupValidationFactory<Cadence.Apps.Designer.Program>(builder => builder
             .UseTestGatewaySecret());
         configured.ValidateStartup().Should().BeNull();
+    }
+}
+
+[Collection(ProcessEnvironmentMutationCollection.Name)]
+public sealed class CadenceSecurityEnvironmentFallbackTests
+{
+    [Fact]
+    public async Task AddCadenceSecurity_CustomConfigurationWithoutEnvironmentProvider_FallsBackToProcessEnvironmentWhenOmitted_AndRejectsInvalidOverrides()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        string? originalEnv = Environment.GetEnvironmentVariable(AuditSecretKey.EnvironmentVariable);
+        const string validEnvSecret = "process-env-audit-hmac-secret-16+"; // pragma: allowlist secret
+
+        try
+        {
+            Environment.SetEnvironmentVariable(AuditSecretKey.EnvironmentVariable, validEnvSecret);
+
+            // 1. Standalone ServiceCollection with custom IConfiguration (no environment provider) omitting AUDIT_LOG_SECRET_KEY falls back to process environment.
+            var customServiceConfig = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    [CadenceSecurityServiceCollectionExtensions.GatewaySecretConfigurationKey] = TestSecurityContext.GatewaySecret,
+                })
+                .Build();
+            var services = new ServiceCollection();
+            services.AddSingleton<IConfiguration>(customServiceConfig);
+            services.AddLogging();
+            services.AddCadenceSecurity();
+            using (var provider = services.BuildServiceProvider())
+            {
+                foreach (var validator in provider.GetServices<IStartupValidator>())
+                {
+                    validator.Validate();
+                }
+
+                provider.GetRequiredService<IOptions<CadenceSecurityOptions>>().Value
+                    .AuditLogSecretKey.Should().Be(validEnvSecret);
+            }
+
+            // 2. WebApplicationBuilder with cleared sources and custom in-memory configuration omitting AUDIT_LOG_SECRET_KEY falls back to process environment.
+            var omittedBuilder = WebApplication.CreateBuilder();
+            omittedBuilder.WebHost.UseTestServer();
+            omittedBuilder.Configuration.Sources.Clear();
+            omittedBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [CadenceSecurityServiceCollectionExtensions.GatewaySecretConfigurationKey] = TestSecurityContext.GatewaySecret,
+            });
+            omittedBuilder.Services.AddCadenceSecurity();
+
+            await using (var omittedApp = omittedBuilder.Build())
+            {
+                await omittedApp.StartAsync(ct);
+
+                var options = omittedApp.Services.GetRequiredService<IOptions<CadenceSecurityOptions>>().Value;
+                options.AuditLogSecretKey.Should().Be(validEnvSecret);
+
+                var engine = omittedApp.Services.GetRequiredService<AuditDigestEngine>();
+                var record = engine.LogEvent(new AuditLogPayload
+                {
+                    ServiceName = "designer",
+                    ActionType = "CREATE",
+                    EntityName = "ProtocolDraft",
+                    EntityId = "PD-ENV-1",
+                    UserId = "designer-01",
+                    TenantId = "tenant-01",
+                    ReasonForChange = "Verify environment fallback",
+                });
+
+                string expectedDigest = AuditDigestCalculator.ComputeAuditDigest(
+                    record.EventId,
+                    record.ServiceName,
+                    record.ActionType,
+                    record.EntityName,
+                    record.EntityId,
+                    record.UserId,
+                    record.TenantId,
+                    record.ReasonForChange,
+                    record.Timestamp.ToString("o"),
+                    record.PreviousDigest,
+                    validEnvSecret);
+                record.Sha256Digest.Should().Be(expectedDigest);
+
+                await omittedApp.StopAsync(ct);
+            }
+
+            // 3. Chained standalone ConfigurationRoot without an environment provider also falls back when key is omitted.
+            var chainedBuilder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+            chainedBuilder.Configuration.AddConfiguration(customServiceConfig);
+            chainedBuilder.Services.AddLogging();
+            chainedBuilder.Services.AddCadenceSecurity();
+            using (var chainedHost = chainedBuilder.Build())
+            {
+                await chainedHost.StartAsync(ct);
+                chainedHost.Services.GetRequiredService<IOptions<CadenceSecurityOptions>>().Value
+                    .AuditLogSecretKey.Should().Be(validEnvSecret);
+                await chainedHost.StopAsync(ct);
+            }
+
+            // 4. Explicit null, blank, whitespace, or short values in custom/chained configuration never fall back to process environment and fail startup.
+            foreach (string? invalidOverride in new string?[] { null, string.Empty, "   ", "too-short" }) // pragma: allowlist secret
+            {
+                var explicitCustomConfig = new ConfigurationBuilder()
+                    .AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        [CadenceSecurityServiceCollectionExtensions.GatewaySecretConfigurationKey] = TestSecurityContext.GatewaySecret,
+                        [AuditSecretKey.EnvironmentVariable] = invalidOverride,
+                    })
+                    .Build();
+
+                var invalidBuilder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+                invalidBuilder.Configuration.AddConfiguration(explicitCustomConfig);
+                invalidBuilder.Services.AddLogging();
+                invalidBuilder.Services.AddCadenceSecurity();
+                using var invalidHost = invalidBuilder.Build();
+
+                Func<Task> startInvalid = () => invalidHost.StartAsync(ct);
+                var ex = (await startInvalid.Should().ThrowAsync<OptionsValidationException>()).Which;
+                ex.Message.Should().Contain(AuditSecretKey.EnvironmentVariable)
+                    .And.NotContain(validEnvSecret);
+                if (!string.IsNullOrWhiteSpace(invalidOverride))
+                {
+                    ex.Message.Should().NotContain(invalidOverride);
+                }
+            }
+
+            // 5. When custom configuration omits AUDIT_LOG_SECRET_KEY and the process environment is unset, blank, whitespace, or short, startup fails closed.
+            foreach (string? invalidEnv in new string?[] { null, string.Empty, "   ", "short-env-key" }) // pragma: allowlist secret
+            {
+                Environment.SetEnvironmentVariable(AuditSecretKey.EnvironmentVariable, invalidEnv);
+
+                var failClosedBuilder = WebApplication.CreateBuilder();
+                failClosedBuilder.WebHost.UseTestServer();
+                failClosedBuilder.Configuration.Sources.Clear();
+                failClosedBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    [CadenceSecurityServiceCollectionExtensions.GatewaySecretConfigurationKey] = TestSecurityContext.GatewaySecret,
+                });
+                failClosedBuilder.Services.AddCadenceSecurity();
+
+                await using var failClosedApp = failClosedBuilder.Build();
+                Func<Task> startFailClosed = () => failClosedApp.StartAsync(ct);
+                var ex = (await startFailClosed.Should().ThrowAsync<OptionsValidationException>()).Which;
+                ex.Message.Should().Contain(AuditSecretKey.EnvironmentVariable);
+                if (!string.IsNullOrWhiteSpace(invalidEnv))
+                {
+                    ex.Message.Should().NotContain(invalidEnv.Trim());
+                }
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(AuditSecretKey.EnvironmentVariable, originalEnv);
+        }
     }
 }
