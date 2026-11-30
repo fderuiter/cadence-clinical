@@ -1,128 +1,117 @@
 <template>
-  <div
-    v-if="isOpen"
-    class="modal-backdrop"
-    role="presentation"
-    @click.self="handleCancel"
+  <ClinicalModal
+    id="re-auth-modal"
+    :is-open="isOpen"
+    :teleport="false"
+    :dismissible="!busy"
+    size="sm"
+    backdrop-class="modal-backdrop"
+    dialog-class="modal-card reauth-modal-card"
+    body-class="reauth-modal-body"
+    footer-class="reauth-modal-footer"
+    aria-labelledby="reauth-modal-title"
+    close-label="Close modal"
+    :initial-focus="credentialInputRef"
+    @close="handleCancel"
+    @contextmenu.prevent
   >
-    <div
-      id="re-auth-modal"
-      ref="modalRef"
-      class="modal-card reauth-modal-card"
-      role="dialog"
-      aria-modal="true"
-      :aria-labelledby="'reauth-modal-title'"
-      tabindex="-1"
-      @contextmenu.prevent
-    >
-      <div class="modal-header">
-        <h3 id="reauth-modal-title">
-          <span class="lock-icon" aria-hidden="true"
-            ><ClinicalIcon name="lock" :size="16"
-          /></span>
-          {{ title }}
-        </h3>
-        <button
-          class="close-btn"
-          aria-label="Close modal"
-          :disabled="busy"
-          @click="handleCancel"
-        >
-          ×
-        </button>
-      </div>
+    <template #header>
+      <h3 id="reauth-modal-title" class="reauth-modal-heading">
+        <span class="lock-icon" aria-hidden="true"
+          ><ClinicalIcon name="lock" :size="16"
+        /></span>
+        {{ title }}
+      </h3>
+    </template>
 
-      <div class="modal-body">
-        <p class="modal-instructions">
-          In compliance with <strong>FDA 21 CFR Part 11 / EU Annex 11</strong>,
-          document approval requires an electronic signature. Please re-enter
-          your credential (PIN or password) and confirm your signing reason.
-        </p>
+    <p class="modal-instructions">
+      In compliance with <strong>FDA 21 CFR Part 11 / EU Annex 11</strong>,
+      document approval requires an electronic signature. Please re-enter your
+      credential (PIN or password) and confirm your signing reason.
+    </p>
 
-        <div v-if="filename" class="document-context-card">
-          <span class="context-label">Target Document:</span>
-          <span class="context-value font-mono">{{ filename }}</span>
-        </div>
-
-        <div class="form-group">
-          <label for="reauth-username">Signer Identity</label>
-          <input
-            id="reauth-username"
-            type="text"
-            class="form-control"
-            :value="username || 'Current User'"
-            disabled
-            readonly
-          />
-        </div>
-
-        <div class="form-group">
-          <label for="reauth-credential">
-            Credential (PIN or Password) <span class="required-star">*</span>
-          </label>
-          <input
-            id="reauth-credential"
-            ref="credentialInputRef"
-            v-model="credentialVal"
-            type="password"
-            class="form-control"
-            placeholder="Enter your PIN or password"
-            autocomplete="current-password"
-            :disabled="busy"
-            @keyup.enter="handleConfirm"
-          />
-        </div>
-
-        <div class="form-group">
-          <label for="reauth-signing-reason">
-            Meaning of Signature / Reason <span class="required-star">*</span>
-          </label>
-          <select
-            id="reauth-signing-reason"
-            v-model="signingReasonVal"
-            class="form-control"
-            :disabled="busy"
-          >
-            <option v-for="r in availableReasons" :key="r" :value="r">
-              {{ r }}
-            </option>
-          </select>
-        </div>
-
-        <ModalErrorAlert
-          :error="effectiveError"
-          retry-label="Retry"
-          dismiss-label="Dismiss"
-          @retry="handleConfirm"
-          @dismiss="localError = ''"
-        />
-      </div>
-
-      <div class="modal-footer">
-        <button
-          type="button"
-          class="btn btn-secondary"
-          :disabled="busy"
-          @click="handleCancel"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          class="btn btn-primary"
-          :disabled="busy || !credentialVal.trim()"
-          @click="handleConfirm"
-        >
-          {{ busy ? "Verifying & Signing..." : "Confirm & Sign" }}
-        </button>
-      </div>
+    <div v-if="filename" class="document-context-card">
+      <span class="context-label">Target Document:</span>
+      <span class="context-value font-mono">{{ filename }}</span>
     </div>
-  </div>
+
+    <div class="form-group">
+      <label for="reauth-username">Signer Identity</label>
+      <input
+        id="reauth-username"
+        type="text"
+        class="form-control"
+        :value="username || 'Current User'"
+        disabled
+        readonly
+      />
+    </div>
+
+    <div class="form-group">
+      <label for="reauth-credential">
+        Credential (PIN or Password) <span class="required-star">*</span>
+      </label>
+      <input
+        id="reauth-credential"
+        ref="credentialInputRef"
+        v-model="credentialVal"
+        type="password"
+        class="form-control"
+        placeholder="Enter your PIN or password"
+        autocomplete="current-password"
+        :disabled="busy"
+        @keyup.enter="handleConfirm"
+      />
+    </div>
+
+    <div class="form-group">
+      <label for="reauth-signing-reason">
+        Meaning of Signature / Reason <span class="required-star">*</span>
+      </label>
+      <select
+        id="reauth-signing-reason"
+        v-model="signingReasonVal"
+        class="form-control"
+        :disabled="busy"
+      >
+        <option v-for="r in availableReasons" :key="r" :value="r">
+          {{ r }}
+        </option>
+      </select>
+    </div>
+
+    <ModalErrorAlert
+      :error="effectiveError"
+      retry-label="Retry"
+      dismiss-label="Dismiss"
+      @retry="handleConfirm"
+      @dismiss="localError = ''"
+    />
+
+    <template #footer>
+      <button
+        type="button"
+        class="btn btn-secondary"
+        :disabled="busy"
+        @click="handleCancel"
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary"
+        :disabled="busy || !credentialVal.trim()"
+        @click="handleConfirm"
+      >
+        {{ busy ? "Verifying & Signing..." : "Confirm & Sign" }}
+      </button>
+    </template>
+  </ClinicalModal>
 </template>
 
 <script setup>
 import { ref, computed, watch } from "vue";
-import { ModalErrorAlert, useFocusTrap, ClinicalIcon } from "ui";
+import { ClinicalModal, ModalErrorAlert, ClinicalIcon } from "ui";
 
 const props = defineProps({
   isOpen: {
@@ -169,18 +158,11 @@ const props = defineProps({
 
 const emit = defineEmits(["close", "cancel", "confirm"]);
 
-const modalRef = ref(null);
 const credentialInputRef = ref(null);
 
 const credentialVal = ref("");
 const signingReasonVal = ref(props.defaultReason || "APPROVAL");
 const localError = ref("");
-
-useFocusTrap(modalRef, {
-  isOpen: () => props.isOpen,
-  onEscape: handleCancel,
-  initialFocus: credentialInputRef,
-});
 
 const availableReasons = computed(() => {
   return props.reasons && props.reasons.length > 0
@@ -246,43 +228,17 @@ defineExpose({
 </script>
 
 <style scoped>
-.modal-backdrop {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: var(--semantic-color-backdrop);
-  backdrop-filter: blur(3px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1100;
-  padding: 16px;
+:deep(.reauth-modal-card) {
+  max-width: 480px;
 }
 
-.reauth-modal-card {
-  background: var(--semantic-color-surface);
-  border-radius: var(--radius-lg, 12px);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-xl);
-  width: 100%;
-  max-width: 480px;
-  overflow: hidden;
+:deep(.reauth-modal-body) {
   display: flex;
   flex-direction: column;
+  gap: 16px;
 }
 
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
-  background: var(--semantic-color-surface-muted);
-}
-
-.modal-header h3 {
+.reauth-modal-heading {
   margin: 0;
   font-size: 1.1rem;
   font-weight: 600;
@@ -290,29 +246,6 @@ defineExpose({
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.close-btn {
-  background: transparent;
-  border: none;
-  font-size: 1.5rem;
-  line-height: 1;
-  color: var(--semantic-color-text-secondary);
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
-}
-
-.close-btn:hover:not(:disabled) {
-  color: var(--semantic-color-text);
-  background: var(--border);
-}
-
-.modal-body {
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 
 .modal-instructions {

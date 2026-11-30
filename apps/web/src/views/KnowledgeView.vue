@@ -2618,6 +2618,7 @@ export default {
   flex-direction: column;
   gap: 8px;
   max-height: calc(100vh - 280px);
+  max-height: calc(100dvh - 280px);
 }
 
 .article-card {
@@ -3081,6 +3082,7 @@ export default {
   left: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   background-color: var(--semantic-color-backdrop);
   backdrop-filter: blur(2px);
   display: flex;
@@ -3099,6 +3101,7 @@ export default {
   display: flex;
   flex-direction: column;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow: hidden;
 }
 

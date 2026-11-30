@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, useAttrs, useId, useSlots } from "vue";
+import { X } from "lucide-vue-next";
 import { useFocusTrap } from "../../composables/useFocusTrap.js";
 import {
   MaybeTeleport,
@@ -60,6 +61,10 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  keepMounted: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 const emit = defineEmits([
@@ -112,6 +117,12 @@ const onBackdropClick = () => {
   closeModal();
 };
 
+const modalStateAttrs = computed(() =>
+  props.keepMounted && !modalOpen.value
+    ? { "aria-modal": undefined, "aria-hidden": "true", inert: "" }
+    : {}
+);
+
 useFocusTrap(
   dialogRef,
   buildClinicalOverlayFocusTrapOptions(props, {
@@ -119,28 +130,43 @@ useFocusTrap(
     onEscape: closeModal,
   })
 );
+
+defineExpose({
+  dialogRef,
+});
 </script>
 
 <template>
   <MaybeTeleport :to="teleportTarget" :disabled="!teleport">
     <div
-      v-if="modalOpen"
+      v-if="modalOpen || keepMounted"
       :id="overlayId"
-      :class="['clinical-modal-backdrop', backdropClass]"
+      :class="[
+        'clinical-modal-backdrop',
+        { 'is-closed': !modalOpen },
+        backdropClass,
+      ]"
       role="presentation"
+      :aria-hidden="!modalOpen ? 'true' : undefined"
+      :inert="!modalOpen || undefined"
       @click.self="onBackdropClick"
     >
       <div
         :id="id"
         ref="dialogRef"
-        v-bind="attrs"
-        :class="['clinical-modal-dialog', `size-${size}`, dialogClass]"
+        :class="[
+          'clinical-modal-dialog',
+          `size-${size}`,
+          { 'is-closed': !modalOpen },
+          dialogClass,
+        ]"
         :role="role"
         aria-modal="true"
         :aria-labelledby="computedLabelledby"
         :aria-label="computedAriaLabel"
         :aria-describedby="computedDescribedby"
         tabindex="-1"
+        v-bind="{ ...attrs, ...modalStateAttrs }"
       >
         <div v-if="showHeader" :class="['modal-header', headerClass]">
           <slot name="header" :title-id="titleId" :close="closeModal">
@@ -156,7 +182,12 @@ useFocusTrap(
             :disabled="!dismissible"
             @click="closeModal"
           >
-            ✕
+            <X
+              :size="16"
+              :stroke-width="1.75"
+              aria-hidden="true"
+              focusable="false"
+            />
           </button>
         </div>
 
@@ -164,7 +195,7 @@ useFocusTrap(
           <slot />
         </div>
 
-        <div v-if="showFooter" :class="['modal-footer', footerClass]">
+        <footer v-if="showFooter" :class="['modal-footer', footerClass]">
           <slot name="footer" :close="closeModal">
             <button
               type="button"
@@ -182,7 +213,7 @@ useFocusTrap(
               Confirm
             </button>
           </slot>
-        </div>
+        </footer>
       </div>
     </div>
   </MaybeTeleport>
@@ -204,6 +235,10 @@ useFocusTrap(
   -webkit-overflow-scrolling: touch;
 }
 
+.clinical-modal-backdrop.is-closed {
+  display: none;
+}
+
 .clinical-modal-dialog {
   background: var(--semantic-color-surface);
   border-radius: var(--radius-md);
@@ -212,6 +247,7 @@ useFocusTrap(
   display: flex;
   flex-direction: column;
   max-height: 90vh;
+  max-height: 90dvh;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -257,14 +293,21 @@ useFocusTrap(
 }
 
 .modal-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
   background: transparent;
   border: none;
-  font-size: 18px;
+  font-size: 16px;
   color: var(--semantic-color-text-secondary);
   cursor: pointer;
-  padding: 4px 8px;
-  border-radius: var(--radius-xs);
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  line-height: 1;
+  box-sizing: border-box;
 }
 
 .modal-close-btn:disabled,
@@ -284,6 +327,7 @@ useFocusTrap(
   min-height: 0;
   padding: 20px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   font-size: 14px;
   color: var(--semantic-color-text);
@@ -349,13 +393,69 @@ useFocusTrap(
   background: var(--semantic-color-primary-dark);
 }
 
-@media (max-width: 480px) {
+@media (max-width: 1024px), (pointer: coarse) {
+  .clinical-modal-dialog.clinical-modal-dialog
+    :deep(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+          [type="file"]
+        )
+    ),
+  .clinical-modal-dialog.clinical-modal-dialog :deep(select),
+  .clinical-modal-dialog.clinical-modal-dialog :deep(textarea) {
+    font-size: max(1rem, 16px);
+  }
+}
+
+@media (max-width: 640px) {
+  .modal-close-btn {
+    min-width: var(--touch-target-min, 48px);
+    min-height: var(--touch-target-min, 48px);
+  }
+}
+
+@media (max-height: 480px) {
   .clinical-modal-backdrop {
+    align-items: flex-start;
     padding: 8px;
   }
 
   .clinical-modal-dialog {
     max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    margin: auto 0;
+  }
+
+  .modal-header {
+    padding: 10px 16px;
+  }
+
+  .modal-body {
+    padding: 14px 16px;
+  }
+
+  .modal-footer {
+    padding: 10px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .clinical-modal-backdrop {
+    align-items: flex-end;
+    justify-content: stretch;
+    padding: 0;
+  }
+
+  .clinical-modal-dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: 90vh;
+    max-height: 90dvh;
+    margin: 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    border-radius: var(--radius-xl, 16px) var(--radius-xl, 16px) 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   .modal-header {
@@ -368,27 +468,9 @@ useFocusTrap(
 
   .modal-footer {
     gap: 8px;
-    padding: 12px 16px;
-  }
-}
-
-@media (max-height: 480px) {
-  .clinical-modal-backdrop {
-    align-items: flex-start;
-    padding: 8px;
-  }
-
-  .clinical-modal-dialog {
-    display: block;
-    max-height: calc(100vh - 16px);
-    margin: auto 0;
-    overflow-x: hidden;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .modal-body {
-    overflow-y: visible;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
   }
 }
 

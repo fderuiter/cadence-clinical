@@ -15,7 +15,7 @@ Shared frontend package (JavaScript, TypeScript types and Vue 3 components) used
   - `ClinicalBreadcrumbs`
   - `ClinicalContextBar`
   - `ClinicalDataTable` (client/external/none pagination, controlled sort with `16px` `1.75px`-stroke `lucide-vue-next` icons and `44px`/`48px` targets, `sticky: "left" | "right"` columns, `stickyHeader`, `density`, automatic `<= 480px` slot-projected `ClinicalRecordCard` mode with mobile sort selector bar, focusable or masked rows, and header/cell/pagination slots per [ADR-2656](../../docs/adr/2026-11-23-clinical-data-table-keyboard-and-aria-compliance.md), [ADR-2673](../../docs/adr/2026-11-24-centralize-css-states-and-migrate-live-clinical-hubs.md), and [ADR-FRONTEND-20261128](../../docs/adr/frontend/2026-11-28-slot-projected-clinicalrecordcard-mobile-mode-and-shared-use2dgrid.md))
-  - `ClinicalDrawer` (side drawer, desktop docked inspector, plus `position="bottom"` / `mobileBottomSheet` `90dvh` safe-area bottom sheet)
+  - `ClinicalDrawer` (side drawer, `desktopMode="docked"` non-modal `>= 1280px` desktop inspector, `keepMounted`, plus `position="bottom"` / `mobileBottomSheet` `90dvh` safe-area bottom sheet per [ADR-FRONTEND-20261130](../../docs/adr/frontend/2026-11-30-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs.md))
   - `ClinicalDropzone`
   - `ClinicalExplanation`
   - `ClinicalFieldLayout` (`touch` and `compact` densities, required markers, hints, and status alerts)
@@ -26,7 +26,7 @@ Shared frontend package (JavaScript, TypeScript types and Vue 3 components) used
   - `ClinicalIconButton`
   - `ClinicalInput` (`48px` touch or `compact` `36px` staff `<input>`, `<select>`, and `<textarea>` controls with `16px` coarse/mobile font sizing plus `type`, `inputmode`, and `tabularNums` / `data-tabular-nums` alignment)
   - `ClinicalLookupInput`
-  - `ClinicalModal`
+  - `ClinicalModal` (`90dvh` safe-area bottom sheet on `320px`-`480px`, scrollable `90dvh` dialog on `481px+` with `calc(100dvh - 16px)` short-landscape fallback, `keepMounted` state retention, and `lucide-vue-next` close control per [ADR-FRONTEND-20261130](../../docs/adr/frontend/2026-11-30-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs.md))
   - `ClinicalPopover` (anchored viewport-clamped popover with `12px` visual-viewport margin, vertical overflow scroll, hover bridge, outside-pointer dismissal, and `Escape` dismissal per [ADR-2689](../../docs/adr/2026-11-25-centralize-floating-primitives-and-top-right-toast-stack.md))
   - `ClinicalQueryFlag`
   - `ClinicalQueryPanel`
@@ -76,5 +76,5 @@ in `vite.config.js` are a ratchet floor: raise them when coverage rises, never l
 
 ### Bounded Drawer & Mobile Record-Card Primitives
 
-- `ClinicalDrawer`: Bounded-chrome `100dvh` side drawer (`#header` + scrollable `.clinical-drawer-body` + optional `#footer`), `keepMounted` state retention, `@media (max-height: 540px)` compact short-viewport scrolling, and `@media (max-width: 480px)` `90dvh` safe-area bottom sheet ([ADR-2674](../../docs/adr/2026-11-24-migrate-web-drawers-to-bounded-clinical-drawer.md)).
+- `ClinicalDrawer`: Bounded-chrome `100dvh` side drawer (`#header` + scrollable `.clinical-drawer-body` + optional `#footer`), `desktopMode="docked"` non-modal desktop mode (`>= 1280px`, omitting `aria-modal` and keeping background siblings interactive), `keepMounted` state retention, `@media (max-height: 540px)` compact short-viewport scrolling, and `@media (max-width: 480px)` `90dvh` safe-area bottom sheet ([ADR-2674](../../docs/adr/2026-11-24-migrate-web-drawers-to-bounded-clinical-drawer.md), [ADR-FRONTEND-20261130](../../docs/adr/frontend/2026-11-30-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs.md)).
 - `ClinicalRecordCard` & `ClinicalDataTable`: `ClinicalDataTable` automatically projects rows into `ClinicalRecordCard` items at `<= 480px` viewport or container widths (`mobileMode="auto" | "cards"`) reusing `#cell-*`, `#masked-row`, `#after-row`, and `#empty` slots alongside a mobile sort selector bar, while emitting `:data-label="col.label"` on desktop `<td>`/`<th>` cells ([ADR-FRONTEND-20261128](../../docs/adr/frontend/2026-11-28-slot-projected-clinicalrecordcard-mobile-mode-and-shared-use2dgrid.md)).
