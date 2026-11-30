@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -98,6 +99,12 @@ public static class TrainingEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        group.MapGet("/archived-duty-endorsements", ListArchivedDutyEndorsementsAsync)
+            .WithName("ListArchivedDutyEndorsements")
+            .RequirePermission("training_log:read").RequireCallerStudyAndSiteScope()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .Produces<List<ArchivedDutyEndorsementDto>>(StatusCodes.Status200OK);
+
         return app;
     }
 
@@ -161,4 +168,22 @@ public static class TrainingEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken) =>
         curriculumService.CompleteAssignmentAsync(assignment_id, request, httpContext, cancellationToken);
+
+    private static Task<IResult> ListArchivedDutyEndorsementsAsync(
+        string? study_id,
+        string? site_id,
+        string? status,
+        DateTimeOffset? valid_at,
+        DateTimeOffset? known_at,
+        [FromServices] ITrainingCurriculumService curriculumService,
+        HttpContext httpContext,
+        CancellationToken cancellationToken) =>
+        curriculumService.ListArchivedDutyEndorsementsAsync(
+            study_id,
+            site_id,
+            status,
+            valid_at,
+            known_at,
+            httpContext,
+            cancellationToken);
 }

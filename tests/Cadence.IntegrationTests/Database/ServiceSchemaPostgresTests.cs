@@ -138,6 +138,8 @@ public sealed class ServiceSchemaPostgresTests(ThrowawayPostgresDatabase databas
         [
             "edc.site_activation_periods",
             "org.delegation_of_authority_periods",
+            "ctms.ctms_doa_task_endorsement_periods",
+            "knowledge.archived_duty_endorsement_periods",
         ];
 
         foreach (string qualified in expectedBitemporalTables)
@@ -184,6 +186,7 @@ public sealed class ServiceSchemaPostgresTests(ThrowawayPostgresDatabase databas
             "econsent.consent_document_revisions",
             "eisf.eisf_document_revisions",
             "knowledge.knowledge_article_versions",
+            "knowledge.archived_duty_endorsements",
         ];
 
         foreach (string qualified in sampleInsertOnlyTables)

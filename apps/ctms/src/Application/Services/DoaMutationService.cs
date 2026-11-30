@@ -11,6 +11,7 @@ using Cadence.Apps.Ctms.Endpoints;
 using Cadence.Apps.Ctms.Infrastructure.Kernel;
 using Cadence.Apps.Ctms.Infrastructure.Persistence;
 using Cadence.Database.Concurrency;
+using Cadence.Database.Temporal;
 using Cadence.Database.Tenancy;
 using Cadence.Kernel;
 using Cadence.Kernel.Tenancy;
@@ -159,6 +160,13 @@ public sealed class DoaMutationService(
         };
 
         db.CtmsDoaTaskEndorsements.Add(endorsement);
+        DateTimeOffset initialValidFrom = ParseDelegationStartDate(endorsement.StartDate, now);
+        if (initialValidFrom > now)
+        {
+            initialValidFrom = now;
+        }
+
+        await RecordEndorsementPeriodTransitionAsync(endorsement, now, initialValidFrom, user, reason, ct);
 
         var auditEntry = new CtmsAuditLog
         {
@@ -221,7 +229,7 @@ public sealed class DoaMutationService(
         string trimmedRecordId = request.RecordId.Trim();
         Guid? parsedGrantId = TryParseGrantGuid(trimmedRecordId);
         var endorsement = await db.CtmsDoaTaskEndorsements.FirstOrDefaultAsync(
-            d => d.Id == trimmedRecordId || (parsedGrantId.HasValue && d.KernelGrantId == parsedGrantId.Value),
+            d => !d.IsDeleted && (d.Id == trimmedRecordId || (parsedGrantId.HasValue && d.KernelGrantId == parsedGrantId.Value)),
             ct);
 
         if (endorsement is null)
@@ -292,6 +300,7 @@ public sealed class DoaMutationService(
         endorsement.RevokedBy = user;
         endorsement.ReasonForChange = reason;
         endorsement.VersionIndex = baselineVersion + 1;
+        await RecordEndorsementPeriodTransitionAsync(endorsement, now, now, user, reason, ct);
 
         var auditEntry = new CtmsAuditLog
         {
@@ -352,7 +361,7 @@ public sealed class DoaMutationService(
         }
 
         string trimmedRecordId = request.RecordId.Trim();
-        var endorsement = await db.CtmsDoaTaskEndorsements.FirstOrDefaultAsync(d => d.Id == trimmedRecordId, ct);
+        var endorsement = await db.CtmsDoaTaskEndorsements.FirstOrDefaultAsync(d => !d.IsDeleted && d.Id == trimmedRecordId, ct);
         if (endorsement is null)
         {
             return TypedResults.Problem(
@@ -429,6 +438,7 @@ public sealed class DoaMutationService(
         endorsement.SignedOffBy = user;
         endorsement.ReasonForChange = reason;
         endorsement.VersionIndex = baselineVersion + 1;
+        await RecordEndorsementPeriodTransitionAsync(endorsement, now, now, user, reason, ct);
 
         var auditEntry = new CtmsAuditLog
         {
@@ -552,5 +562,90 @@ public sealed class DoaMutationService(
         }
 
         return Guid.TryParse(raw, out var parsed) ? parsed : null;
+    }
+
+    private async Task RecordEndorsementPeriodTransitionAsync(
+        CtmsDoaTaskEndorsement endorsement,
+        DateTimeOffset recordedAt,
+        DateTimeOffset validFrom,
+        string actor,
+        string reason,
+        CancellationToken ct)
+    {
+        var trackedPeriods = await db.CtmsDoaTaskEndorsementPeriods
+            .Where(p => p.EndorsementId == endorsement.Id)
+            .ToListAsync(ct);
+
+        var openRows = trackedPeriods
+            .Where(p => p.RecordedPeriod.UpperBoundInfinite && p.ValidPeriod.UpperBoundInfinite)
+            .ToList();
+
+        DateTimeOffset effectiveRecorded = recordedAt;
+        foreach (var openRow in openRows)
+        {
+            var closedRecorded = StandaloneBitemporalModelExtensions.CloseRecordedAt(openRow.RecordedPeriod, recordedAt);
+            openRow.RecordedPeriod = closedRecorded;
+            if (closedRecorded.UpperBound > effectiveRecorded)
+            {
+                effectiveRecorded = closedRecorded.UpperBound;
+            }
+        }
+
+        var nextRecorded = StandaloneBitemporalModelExtensions.CreateOpenPeriod(effectiveRecorded);
+        foreach (var prior in openRows.Where(p => p.ValidPeriod.LowerBound < effectiveRecorded))
+        {
+            db.CtmsDoaTaskEndorsementPeriods.Add(new CtmsDoaTaskEndorsementPeriod
+            {
+                TenantId = endorsement.TenantId,
+                EndorsementId = endorsement.Id,
+                StudyId = prior.StudyId,
+                SiteId = prior.SiteId,
+                KernelGrantId = prior.KernelGrantId,
+                StaffUserId = prior.StaffUserId,
+                TaskCodes = prior.TaskCodes,
+                StartDate = prior.StartDate,
+                EndDate = prior.EndDate,
+                IsActive = prior.IsActive,
+                SignedOff = prior.SignedOff,
+                SignedOffAt = prior.SignedOffAt,
+                SignedOffBy = prior.SignedOffBy,
+                PiSignatureHash = prior.PiSignatureHash,
+                RevokedAt = prior.RevokedAt,
+                RevokedBy = prior.RevokedBy,
+                LegacySourceTable = prior.LegacySourceTable,
+                LegacySourceId = prior.LegacySourceId,
+                CreatedBy = prior.CreatedBy,
+                ReasonForChange = prior.ReasonForChange,
+                ValidPeriod = StandaloneBitemporalModelExtensions.CreateClosedPeriod(prior.ValidPeriod.LowerBound, effectiveRecorded),
+                RecordedPeriod = nextRecorded,
+            });
+        }
+
+        DateTimeOffset nextValidStart = openRows.Count > 0 ? effectiveRecorded : validFrom;
+        db.CtmsDoaTaskEndorsementPeriods.Add(new CtmsDoaTaskEndorsementPeriod
+        {
+            TenantId = endorsement.TenantId,
+            EndorsementId = endorsement.Id,
+            StudyId = endorsement.StudyId,
+            SiteId = endorsement.SiteId,
+            KernelGrantId = endorsement.KernelGrantId,
+            StaffUserId = endorsement.StaffUserId,
+            TaskCodes = endorsement.TaskCodes,
+            StartDate = endorsement.StartDate,
+            EndDate = endorsement.EndDate,
+            IsActive = endorsement.IsActive,
+            SignedOff = endorsement.SignedOff,
+            SignedOffAt = endorsement.SignedOffAt,
+            SignedOffBy = endorsement.SignedOffBy,
+            PiSignatureHash = endorsement.PiSignatureHash,
+            RevokedAt = endorsement.RevokedAt,
+            RevokedBy = endorsement.RevokedBy,
+            LegacySourceTable = endorsement.LegacySourceTable,
+            LegacySourceId = endorsement.LegacySourceId,
+            CreatedBy = actor,
+            ReasonForChange = reason,
+            ValidPeriod = StandaloneBitemporalModelExtensions.CreateOpenPeriod(nextValidStart),
+            RecordedPeriod = nextRecorded,
+        });
     }
 }

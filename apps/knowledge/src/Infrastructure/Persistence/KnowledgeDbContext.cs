@@ -31,6 +31,8 @@ public sealed class KnowledgeDbContext(DbContextOptions<KnowledgeDbContext> opti
     public DbSet<TrainingAssignment> TrainingAssignments => Set<TrainingAssignment>();
     public DbSet<OrgAuditLog> OrgAuditLogs => Set<OrgAuditLog>();
     public DbSet<TrainingCertificate> TrainingCertificates => Set<TrainingCertificate>();
+    public DbSet<ArchivedDutyEndorsement> ArchivedDutyEndorsements => Set<ArchivedDutyEndorsement>();
+    public DbSet<ArchivedDutyEndorsementPeriod> ArchivedDutyEndorsementPeriods => Set<ArchivedDutyEndorsementPeriod>();
     public DbSet<AuditLogEntry> AuditLogEntries => Set<AuditLogEntry>();
     public DbSet<TransactionalOutboxMessage> TransactionalOutbox => Set<TransactionalOutboxMessage>();
 
@@ -48,6 +50,8 @@ public sealed class KnowledgeDbContext(DbContextOptions<KnowledgeDbContext> opti
         modelBuilder.ApplyConfiguration(new TrainingCurriculumConfiguration());
         modelBuilder.ApplyConfiguration(new TrainingAssignmentConfiguration());
         modelBuilder.ApplyConfiguration(new TrainingCertificateConfiguration());
+        modelBuilder.ApplyConfiguration(new ArchivedDutyEndorsementConfiguration());
+        modelBuilder.ApplyConfiguration(new ArchivedDutyEndorsementPeriodConfiguration(this));
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ConfigureStandaloneTenancy(this);

@@ -119,6 +119,123 @@ public class TrainingEndpointsTests
     }
 
     [Fact]
+    public async Task ListArchivedDutyEndorsements_SupportsCurrentSnapshots_BitemporalAsOfQueries_AndSiteScopeIsolation()
+    {
+        using var db = CreateDbContext(nameof(ListArchivedDutyEndorsements_SupportsCurrentSnapshots_BitemporalAsOfQueries_AndSiteScopeIsolation));
+        var t0 = new DateTimeOffset(2026, 9, 1, 8, 0, 0, TimeSpan.Zero);
+        var t1 = new DateTimeOffset(2026, 9, 5, 12, 0, 0, TimeSpan.Zero);
+
+        db.ArchivedDutyEndorsements.AddRange(
+            new ArchivedDutyEndorsement
+            {
+                Id = "arch-1",
+                TenantId = DefaultTenant,
+                StudyId = new KernelStudyCode(Study),
+                SiteId = new KernelSiteCode("SITE-01"),
+                StaffUserId = "rn-1",
+                StaffName = "Morgan Lee",
+                StaffRole = "research_nurse",
+                TaskCode = "VITALS",
+                Duties = "Capture predose vital signs",
+                Status = "SIGNED_OFF",
+                SignedOff = true,
+                PiSignatureHash = "sha256-pi-99",
+                PiApprovedAt = t1,
+                CreatedAt = t0,
+                CreatedBy = "dm-1",
+                ArchivedAt = _clock.UtcNow,
+            },
+            new ArchivedDutyEndorsement
+            {
+                Id = "arch-other-site",
+                TenantId = DefaultTenant,
+                StudyId = new KernelStudyCode(Study),
+                SiteId = new KernelSiteCode("SITE-02"),
+                StaffUserId = "rn-2",
+                StaffName = "Taylor Kim",
+                StaffRole = "research_nurse",
+                TaskCode = "ECG",
+                Duties = "Record 12-lead ECG",
+                Status = "PENDING",
+                SignedOff = false,
+                CreatedAt = t0,
+                CreatedBy = "dm-1",
+                ArchivedAt = _clock.UtcNow,
+            });
+
+        db.ArchivedDutyEndorsementPeriods.AddRange(
+            new ArchivedDutyEndorsementPeriod
+            {
+                Id = "leg:p1",
+                TenantId = DefaultTenant,
+                EndorsementId = "arch-1",
+                StudyId = new KernelStudyCode(Study),
+                SiteId = new KernelSiteCode("SITE-01"),
+                StaffUserId = "rn-1",
+                StaffName = "Morgan Lee",
+                StaffRole = "research_nurse",
+                TaskCode = "VITALS",
+                Duties = "Capture predose vital signs",
+                Status = "PENDING",
+                SignedOff = false,
+                CreatedBy = "dm-1",
+                ReasonForChange = "Initial assignment",
+                ValidPeriod = Cadence.Database.Temporal.StandaloneBitemporalModelExtensions.CreateClosedPeriod(t0, t1),
+                RecordedPeriod = Cadence.Database.Temporal.StandaloneBitemporalModelExtensions.CreateOpenPeriod(t0),
+            },
+            new ArchivedDutyEndorsementPeriod
+            {
+                Id = "leg:p2",
+                TenantId = DefaultTenant,
+                EndorsementId = "arch-1",
+                StudyId = new KernelStudyCode(Study),
+                SiteId = new KernelSiteCode("SITE-01"),
+                StaffUserId = "rn-1",
+                StaffName = "Morgan Lee",
+                StaffRole = "research_nurse",
+                TaskCode = "VITALS",
+                Duties = "Capture predose vital signs",
+                Status = "SIGNED_OFF",
+                SignedOff = true,
+                PiSignatureHash = "sha256-pi-99",
+                PiApprovedAt = t1,
+                CreatedBy = "pi-1",
+                ReasonForChange = "PI sign-off",
+                ValidPeriod = Cadence.Database.Temporal.StandaloneBitemporalModelExtensions.CreateOpenPeriod(t1),
+                RecordedPeriod = Cadence.Database.Temporal.StandaloneBitemporalModelExtensions.CreateOpenPeriod(t1),
+            });
+        await db.SaveChangesAsync(Ct);
+
+        var siteScopedResult = await Invoke(
+            "ListArchivedDutyEndorsementsAsync",
+            Study,
+            null,
+            null,
+            null,
+            null,
+            CreateCurriculumService(db),
+            SiteCaller("SITE-01"),
+            Ct);
+        var current = siteScopedResult.Should().BeOfType<Ok<List<ArchivedDutyEndorsementDto>>>().Which.Value!;
+        current.Should().ContainSingle().Which.Should().Match<ArchivedDutyEndorsementDto>(d =>
+            d.Id == "arch-1" && d.SignedOff && d.PiSignatureHash == "sha256-pi-99");
+
+        var historicalResult = await Invoke(
+            "ListArchivedDutyEndorsementsAsync",
+            Study,
+            "SITE-01",
+            null,
+            t0.AddHours(2),
+            t0.AddHours(2),
+            CreateCurriculumService(db),
+            SiteCaller("SITE-01"),
+            Ct);
+        var historical = historicalResult.Should().BeOfType<Ok<List<ArchivedDutyEndorsementDto>>>().Which.Value!;
+        historical.Should().ContainSingle().Which.Should().Match<ArchivedDutyEndorsementDto>(d =>
+            d.Id == "arch-1" && !d.SignedOff && d.Status == "PENDING");
+    }
+
+    [Fact]
     public async Task GetCurriculum_ThatDoesNotExist_Returns404()
     {
         using var db = CreateDbContext(nameof(GetCurriculum_ThatDoesNotExist_Returns404));

@@ -166,6 +166,13 @@ public class CollectionInstance : AggregateRoot<CollectionInstanceId>
         LastSavedAt = KernelTimestamps.ToStoredPrecision(savedAt);
         Saves++;
     }
+
+    /// <summary>Populates <see cref="Members"/> when persistence hydrates instances without an outer join.</summary>
+    internal void HydrateMembers(IEnumerable<CollectionInstanceMember> members)
+    {
+        _members.Clear();
+        _members.AddRange(members);
+    }
 }
 
 /// <summary>

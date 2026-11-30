@@ -868,6 +868,13 @@ public sealed class DoaEndpointsTests : IAsyncDisposable
             endorsed.SignedOff.Should().BeTrue();
             endorsed.KernelGrantId.Should().NotBeNull();
 
+            var periods = await verifyDb.CtmsDoaTaskEndorsementPeriods
+                .AsNoTracking()
+                .Where(p => p.EndorsementId == delegationId)
+                .ToListAsync(ct);
+            periods.Should().NotBeEmpty("delegation and PI sign-off transitions must append bitemporal endorsement period rows");
+            periods.Should().Contain(p => p.SignedOff && p.RecordedPeriod.UpperBoundInfinite);
+
             var audit = await verifyDb.CtmsAuditLogs
                 .AsNoTracking()
                 .SingleOrDefaultAsync(a => a.Action == "DOA_PI_SIGN_OFF" && a.UserId == "pi-1", ct);

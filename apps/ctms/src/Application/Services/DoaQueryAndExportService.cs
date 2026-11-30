@@ -12,6 +12,7 @@ using Cadence.Apps.Ctms.Endpoints;
 using Cadence.Apps.Ctms.Infrastructure.Kernel;
 using Cadence.Apps.Ctms.Infrastructure.Persistence;
 using Cadence.Compliance;
+using Cadence.Database.Temporal;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Security.Rbac;
@@ -248,11 +249,12 @@ public sealed class DoaQueryAndExportService(
     {
         var siteCode = new KernelSiteCode(trimmedSite);
         var siteEndorsements = await db.CtmsDoaTaskEndorsements.AsNoTracking()
-            .Where(d => d.SiteId == siteCode)
+            .Where(d => d.SiteId == siteCode && !d.IsDeleted)
             .ToListAsync(ct);
 
         var endorsements = siteEndorsements
-            .Where(d => authorizedStudies.Contains(d.StudyId.Raw))
+            .Where(d => authorizedStudies.Contains(d.StudyId.Raw)
+                || (string.IsNullOrEmpty(d.StudyId.Raw) && authorizedStudies.Count > 0))
             .OrderBy(d => d.StartDate, StringComparer.Ordinal)
             .ToList();
 
@@ -281,6 +283,29 @@ public sealed class DoaQueryAndExportService(
 
         var pairedGrantIds = new HashSet<Guid>();
         var results = new List<DelegationResponseDto>();
+        HashSet<string> endorsementIdsWithPeriods = [];
+        Dictionary<string, CtmsDoaTaskEndorsementPeriod> activePeriodsByEndorsementId = new(StringComparer.Ordinal);
+        if (pointInTime)
+        {
+            var sitePeriodEndorsementIds = await db.CtmsDoaTaskEndorsementPeriods.AsNoTracking()
+                .Where(p => p.SiteId == siteCode)
+                .Select(p => p.EndorsementId)
+                .Distinct()
+                .ToListAsync(ct);
+            endorsementIdsWithPeriods = sitePeriodEndorsementIds.ToHashSet(StringComparer.Ordinal);
+
+            var asOfPeriods = await db.CtmsDoaTaskEndorsementPeriods.AsNoTracking()
+                .Where(p => p.SiteId == siteCode)
+                .QueryAsOfAsync(db, effectiveValidAt, effectiveKnownAt, ct);
+            foreach (var period in asOfPeriods)
+            {
+                if (authorizedStudies.Contains(period.StudyId.Raw)
+                    || (string.IsNullOrEmpty(period.StudyId.Raw) && authorizedStudies.Count > 0))
+                {
+                    activePeriodsByEndorsementId[period.EndorsementId] = period;
+                }
+            }
+        }
 
         foreach (var d in endorsements)
         {
@@ -310,6 +335,50 @@ public sealed class DoaQueryAndExportService(
                 else
                 {
                     results.Add(DoaMutationService.ToResponseDto(d));
+                }
+
+                continue;
+            }
+
+            if (endorsementIdsWithPeriods.Contains(d.Id))
+            {
+                if (!activePeriodsByEndorsementId.TryGetValue(d.Id, out var period))
+                {
+                    continue;
+                }
+
+                Guid? periodGrantId = period.KernelGrantId ?? (period.SignedOff ? d.KernelGrantId : null);
+                if (period.SignedOff && periodGrantId is { } periodKgId && kernelGrantsById.TryGetValue(periodKgId, out var periodGrant))
+                {
+                    results.Add(new DelegationResponseDto(
+                        RecordId: d.Id,
+                        Site: period.SiteId,
+                        StaffUserId: period.StaffUserId,
+                        TaskCodes: DoaMutationService.ParseTaskCodes(period.TaskCodes),
+                        StartDate: period.StartDate,
+                        EndDate: periodGrant.ValidTo?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? period.EndDate,
+                        IsActive: periodGrant.InEffect && period.IsActive,
+                        SignedOff: true,
+                        ReasonForChange: period.ReasonForChange,
+                        CreatedBy: period.CreatedBy,
+                        VersionIndex: d.VersionIndex,
+                        KernelGrantId: periodKgId));
+                }
+                else
+                {
+                    results.Add(new DelegationResponseDto(
+                        RecordId: d.Id,
+                        Site: period.SiteId,
+                        StaffUserId: period.StaffUserId,
+                        TaskCodes: DoaMutationService.ParseTaskCodes(period.TaskCodes),
+                        StartDate: period.StartDate,
+                        EndDate: period.EndDate,
+                        IsActive: period.IsActive,
+                        SignedOff: period.SignedOff,
+                        ReasonForChange: period.ReasonForChange,
+                        CreatedBy: period.CreatedBy,
+                        VersionIndex: d.VersionIndex,
+                        KernelGrantId: period.SignedOff ? periodGrantId : null));
                 }
 
                 continue;

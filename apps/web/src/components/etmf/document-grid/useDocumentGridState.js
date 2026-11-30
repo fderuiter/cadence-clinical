@@ -3,8 +3,8 @@ import {
   canExportEtmf,
   canStageEtmfQc,
   canTagEtmf,
-} from "../../../canvas/authority.ts";
-import { use2DGrid } from "../../../composables/use2DGrid";
+} from "../../../canvas/authority/etmfTraining";
+import { use2DGrid } from "ui";
 import { useAuthStore } from "../../../stores/auth";
 import { useEtmfStore } from "../../../stores/etmf";
 import { formatDate } from "../../../utils/formatDate";

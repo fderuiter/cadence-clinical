@@ -39,6 +39,7 @@ using Cadence.Standards;
 using Cadence.Telemetry;
 
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -57,6 +58,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 // The only host that registers kernel persistence (K-XS-2). In production it connects as the application role and
 // its migrations and role grant are applied separately with KernelDatabase; a local stack that connects as the
 // schema owner sets Database__MigrateOnStartup to true instead.
+builder.Services.AddCadencePostgresOptions(builder.Configuration, builder.Environment);
 string connectionString = CadenceDatabaseExtensions.ResolvePostgresConnectionString(builder.Configuration, builder.Environment);
 KernelMigrationHostedService.Register(builder.Services, builder.Configuration, connectionString);
 
@@ -72,10 +74,16 @@ string[] platformOperators =
     KernelAuthorityOptions.KnowledgeTrainingOperator.Id,
     KernelAuthorityOptions.ExecutionQueryProjectionOperator.Id,
 ];
-string? quoteSigningSecret = builder.Configuration["CommercialQuote:SigningSecret"]
-    ?? builder.Configuration["Security:GatewaySecret"]
-    ?? builder.Configuration["GATEWAY_SECRET"];
-builder.Services.AddSingleton(new CommercialQuoteOptions(quoteSigningSecret));
+builder.Services.AddOptions<CommercialQuoteOptions>()
+    .Configure<IConfiguration>((quoteOptions, configuration) =>
+        quoteOptions.SigningSecret ??= configuration["CommercialQuote:SigningSecret"]
+            ?? configuration["Security:GatewaySecret"]
+            ?? configuration["GATEWAY_SECRET"])
+    .Validate(
+        quoteOptions => !string.IsNullOrWhiteSpace(quoteOptions.SigningSecret)
+            && quoteOptions.SigningSecret.Trim().Length >= SubscriptionQuoteToken.MinSecretLength,
+        $"CommercialQuote:SigningSecret must be set to a secret of at least {SubscriptionQuoteToken.MinSecretLength} characters (or unset when Security:GatewaySecret or GATEWAY_SECRET supplies one).")
+    .ValidateOnStart();
 builder.Services.AddKernelLockCertificateSigner(builder.Configuration);
 builder.Services.AddSingleton<InMemoryScopeLockEventSink>();
 builder.Services.AddSingleton<IScopeLockEventSink>(sp => sp.GetRequiredService<InMemoryScopeLockEventSink>());

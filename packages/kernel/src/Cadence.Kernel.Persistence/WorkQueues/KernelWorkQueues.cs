@@ -664,7 +664,7 @@ internal sealed class ObservationsAwaitingVerificationSource(KernelTenantDbConte
         var obsIds = recorded.Select(o => o.Id).ToList();
         var formsWithMembers = await db.CollectionInstances.AsNoTracking()
             .Where(c => c.Members.Any(m => obsIds.Contains(m.ObservationId)))
-            .ToListAsync(cancellationToken)
+            .ToListWithMembersAsync(db, cancellationToken)
             .ConfigureAwait(false);
         var formByObs = new Dictionary<ObservationId, CollectionInstanceId>();
         foreach (var inst in formsWithMembers)
@@ -924,6 +924,7 @@ internal sealed class KernelWorkItemBlindingMask(KernelTenantDbContextFactory co
         }
 
         var observations = await db.Observations.AsNoTracking()
+            .IgnoreAutoIncludes()
             .Where(o => allObsIds.Contains(o.Id))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -1144,7 +1145,7 @@ internal sealed class KernelWorkItemTargetResolver(KernelTenantDbContextFactory 
             ? []
             : await db.CollectionInstances.AsNoTracking()
                 .Where(c => referencedFormIds.Contains(c.Id) || c.Members.Any(m => referencedObsIds.Contains(m.ObservationId)))
-                .ToListAsync(cancellationToken)
+                .ToListWithMembersAsync(db, cancellationToken)
                 .ConfigureAwait(false);
 
         var formByObs = new Dictionary<ObservationId, CollectionInstance>();

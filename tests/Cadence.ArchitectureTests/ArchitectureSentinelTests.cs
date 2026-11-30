@@ -657,6 +657,8 @@ public partial class ArchitectureSentinelTests
         [
             "site_activation_periods",
             "delegation_of_authority_periods",
+            "ctms_doa_task_endorsement_periods",
+            "archived_duty_endorsement_periods",
         ];
         discoveredPeriodTables.Keys.Should().Contain(expectedBitemporalTables);
         foreach (string periodTable in expectedBitemporalTables)

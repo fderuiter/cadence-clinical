@@ -47,7 +47,7 @@ public sealed class CtmsSiteScopeService(CtmsDbContext db) : ICtmsSiteScopeServi
         string trimmedSite = siteId.Trim();
         var siteCode = new KernelSiteCode(trimmedSite);
         return await db.CtmsSiteGreenlightGates.AnyAsync(g => g.SiteId == trimmedSite, ct)
-            || await db.CtmsDoaTaskEndorsements.AnyAsync(d => d.SiteId == siteCode, ct)
+            || await db.CtmsDoaTaskEndorsements.AnyAsync(d => d.SiteId == siteCode && !d.IsDeleted, ct)
             || await db.CtmsSiteMilestones.AnyAsync(m => m.SiteId == trimmedSite, ct)
             || await db.CtmsMonitoringVisits.AnyAsync(v => v.SiteId == trimmedSite, ct)
             || await db.CtmsCraAllocations.AnyAsync(a => a.SiteId == trimmedSite, ct)

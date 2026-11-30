@@ -25,6 +25,7 @@ public sealed class CtmsDbContext(DbContextOptions<CtmsDbContext> options) : DbC
     public DbSet<CtmsCraAllocation> CtmsCraAllocations => Set<CtmsCraAllocation>();
     public DbSet<CtmsDefeatedMonitoringVisit> CtmsDefeatedMonitoringVisits => Set<CtmsDefeatedMonitoringVisit>();
     public DbSet<CtmsDoaTaskEndorsement> CtmsDoaTaskEndorsements => Set<CtmsDoaTaskEndorsement>();
+    public DbSet<CtmsDoaTaskEndorsementPeriod> CtmsDoaTaskEndorsementPeriods => Set<CtmsDoaTaskEndorsementPeriod>();
     public DbSet<CtmsGeneratedLetter> CtmsGeneratedLetters => Set<CtmsGeneratedLetter>();
     public DbSet<CtmsInvestigatorGrant> CtmsInvestigatorGrants => Set<CtmsInvestigatorGrant>();
     public DbSet<CtmsMonitoringVisitFinding> CtmsMonitoringVisitFindings => Set<CtmsMonitoringVisitFinding>();
@@ -49,6 +50,7 @@ public sealed class CtmsDbContext(DbContextOptions<CtmsDbContext> options) : DbC
         modelBuilder.ApplyConfiguration(new CtmsCraAllocationConfiguration());
         modelBuilder.ApplyConfiguration(new CtmsDefeatedMonitoringVisitConfiguration());
         modelBuilder.ApplyConfiguration(new CtmsDoaTaskEndorsementConfiguration());
+        modelBuilder.ApplyConfiguration(new CtmsDoaTaskEndorsementPeriodConfiguration(this));
         modelBuilder.ApplyConfiguration(new CtmsGeneratedLetterConfiguration());
         modelBuilder.ApplyConfiguration(new CtmsInvestigatorGrantConfiguration());
         modelBuilder.ApplyConfiguration(new CtmsMonitoringVisitFindingConfiguration());

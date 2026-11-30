@@ -12,6 +12,7 @@ using Cadence.Apps.Knowledge.Endpoints;
 using Cadence.Apps.Knowledge.Infrastructure;
 using Cadence.Apps.Knowledge.Infrastructure.Persistence;
 using Cadence.Compliance;
+using Cadence.Database.Temporal;
 using Cadence.Database.Tenancy;
 using Cadence.Kernel;
 using Cadence.Kernel.Tenancy;
@@ -70,6 +71,15 @@ public interface ITrainingCurriculumService
     Task<IResult> CompleteAssignmentAsync(
         string assignmentId,
         CompleteTrainingAssignmentRequest request,
+        HttpContext httpContext,
+        CancellationToken cancellationToken);
+
+    Task<IResult> ListArchivedDutyEndorsementsAsync(
+        string? studyId,
+        string? siteId,
+        string? status,
+        DateTimeOffset? validAt,
+        DateTimeOffset? knownAt,
         HttpContext httpContext,
         CancellationToken cancellationToken);
 }
@@ -466,6 +476,46 @@ public sealed class TrainingCurriculumService(
         return TypedResults.Ok(dtos);
     }
 
+    public async Task<IResult> ListArchivedDutyEndorsementsAsync(
+        string? studyId,
+        string? siteId,
+        string? status,
+        DateTimeOffset? validAt,
+        DateTimeOffset? knownAt,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!ClinicalScopeGuard.ResolveStudyAndSiteFilters(httpContext, studyId, siteId, out var studies, out _, out var denied))
+        {
+            return denied!;
+        }
+
+        if (validAt is not null || knownAt is not null)
+        {
+            DateTimeOffset now = clock.UtcNow;
+            var periods = await dbContext.ArchivedDutyEndorsementPeriods
+                .AsNoTracking()
+                .QueryAsOfAsync(dbContext, validAt ?? now, knownAt ?? now, cancellationToken);
+            var historicalDtos = periods
+                .Where(p => MatchesArchiveFilter(p.StudyId, p.SiteId, p.Status, studies, studyId, siteId, status, httpContext))
+                .OrderBy(p => p.SiteId.Raw, StringComparer.Ordinal)
+                .ThenBy(p => p.StaffUserId, StringComparer.Ordinal)
+                .ThenBy(p => p.EndorsementId, StringComparer.Ordinal)
+                .Select(ToArchivedPeriodDto)
+                .ToList();
+            return TypedResults.Ok(historicalDtos);
+        }
+
+        var snapshots = await dbContext.ArchivedDutyEndorsements.AsNoTracking().ToListAsync(cancellationToken);
+        var currentDtos = snapshots
+            .Where(e => MatchesArchiveFilter(e.StudyId, e.SiteId, e.Status, studies, studyId, siteId, status, httpContext))
+            .OrderByDescending(e => e.CreatedAt)
+            .ThenBy(e => e.Id, StringComparer.Ordinal)
+            .Select(ToArchivedSnapshotDto)
+            .ToList();
+        return TypedResults.Ok(currentDtos);
+    }
+
     public async Task<IResult> GetAssignmentDetailAsync(
         string assignmentId,
         HttpContext httpContext,
@@ -790,6 +840,67 @@ public sealed class TrainingCurriculumService(
             a.KernelArtifactVersionRef,
             a.KernelQualificationRef,
             a.CreatedAt);
+
+    private static bool MatchesArchiveFilter(
+        KernelStudyCode rowStudy,
+        KernelSiteCode rowSite,
+        string rowStatus,
+        IReadOnlyCollection<string>? callerStudies,
+        string? studyFilter,
+        string? siteFilter,
+        string? statusFilter,
+        HttpContext httpContext) =>
+        (callerStudies is null || callerStudies.Contains(rowStudy.Raw, StringComparer.Ordinal))
+        && (string.IsNullOrEmpty(studyFilter) || string.Equals(rowStudy.Raw, studyFilter, StringComparison.Ordinal))
+        && (string.IsNullOrEmpty(siteFilter) || string.Equals(rowSite.Raw, siteFilter, StringComparison.Ordinal))
+        && (string.IsNullOrEmpty(statusFilter) || string.Equals(rowStatus, statusFilter, StringComparison.OrdinalIgnoreCase))
+        && ClinicalScopeGuard.CanAccessSite(httpContext, rowSite.Raw);
+
+    private static ArchivedDutyEndorsementDto ToArchivedSnapshotDto(ArchivedDutyEndorsement e) =>
+        new(
+            e.Id,
+            e.StudyId,
+            e.SiteId,
+            e.StaffUserId,
+            e.StaffName,
+            e.StaffRole,
+            e.TaskCode,
+            e.Duties,
+            e.Status,
+            e.SignedOff,
+            e.PiSignatureHash,
+            e.PiApprovedAt,
+            e.BatchTransactionId,
+            e.CreatedAt,
+            e.CreatedBy,
+            ReasonForChange: null,
+            ValidFrom: null,
+            ValidTo: null,
+            RecordedFrom: null,
+            RecordedTo: null);
+
+    private static ArchivedDutyEndorsementDto ToArchivedPeriodDto(ArchivedDutyEndorsementPeriod p) =>
+        new(
+            p.EndorsementId,
+            p.StudyId,
+            p.SiteId,
+            p.StaffUserId,
+            p.StaffName,
+            p.StaffRole,
+            p.TaskCode,
+            p.Duties,
+            p.Status,
+            p.SignedOff,
+            p.PiSignatureHash,
+            p.PiApprovedAt,
+            p.BatchTransactionId,
+            CreatedAt: null,
+            p.CreatedBy,
+            p.ReasonForChange,
+            p.ValidPeriod.LowerBoundInfinite ? null : p.ValidPeriod.LowerBound,
+            p.ValidPeriod.UpperBoundInfinite ? null : p.ValidPeriod.UpperBound,
+            p.RecordedPeriod.LowerBoundInfinite ? null : p.RecordedPeriod.LowerBound,
+            p.RecordedPeriod.UpperBoundInfinite ? null : p.RecordedPeriod.UpperBound);
 
     private static List<T> DeserializeList<T>(string? json)
     {

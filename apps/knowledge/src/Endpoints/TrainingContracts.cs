@@ -123,3 +123,26 @@ public sealed record CompleteTrainingAssignmentResponse(
     [property: JsonPropertyName("kernel_artifact_version_ref")] string KernelArtifactVersionRef,
     [property: JsonPropertyName("kernel_qualification_ref")] string KernelQualificationRef,
     [property: JsonPropertyName("executed_at")] DateTimeOffset ExecutedAt);
+
+public sealed record ArchivedDutyEndorsementDto(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("study_id")] KernelStudyCode StudyId,
+    [property: JsonPropertyName("site_id")] KernelSiteCode SiteId,
+    [property: JsonPropertyName("staff_user_id")] string StaffUserId,
+    [property: JsonPropertyName("staff_name")] string StaffName,
+    [property: JsonPropertyName("staff_role")] string StaffRole,
+    [property: JsonPropertyName("task_code")] string TaskCode,
+    [property: JsonPropertyName("duties")] string Duties,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("signed_off")] bool SignedOff,
+    [property: JsonPropertyName("pi_signature_hash")] string? PiSignatureHash,
+    [property: JsonPropertyName("pi_approved_at")] DateTimeOffset? PiApprovedAt,
+    [property: JsonPropertyName("batch_transaction_id")] string? BatchTransactionId,
+    [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt,
+    [property: JsonPropertyName("created_by")] string CreatedBy,
+    [property: JsonPropertyName("reason_for_change")] string? ReasonForChange,
+    [property: JsonPropertyName("valid_from")] DateTimeOffset? ValidFrom,
+    [property: JsonPropertyName("valid_to")] DateTimeOffset? ValidTo,
+    [property: JsonPropertyName("recorded_from")] DateTimeOffset? RecordedFrom,
+    [property: JsonPropertyName("recorded_to")] DateTimeOffset? RecordedTo);
+
