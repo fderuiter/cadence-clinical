@@ -477,10 +477,22 @@ public sealed class KernelCommandPipeline(
                     return null;
                 }
 
-            case DeclareEffectivity declareEffectivity
-                when (declareEffectivity.DeclaredAt - recordedAt).TotalDays > scoping.StudyDurationMonths * 31.0:
+            case DeclareEffectivity declareEffectivity:
                 {
-                    return $"Effectivity horizon exceeds the workspace subscription's contracted study duration ({scoping.StudyDurationMonths} months).";
+                    string trimmedCountry = declareEffectivity.Scope?.Country?.Trim() ?? string.Empty;
+                    if (scoping.Countries.Count > 0
+                        && !string.IsNullOrWhiteSpace(trimmedCountry)
+                        && !scoping.Countries.Any(c => string.Equals(c, trimmedCountry, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return $"Country '{trimmedCountry}' is outside the workspace subscription's contracted countries ({string.Join(", ", scoping.Countries)}).";
+                    }
+
+                    if ((declareEffectivity.DeclaredAt - recordedAt).TotalDays > scoping.StudyDurationMonths * 31.0)
+                    {
+                        return $"Effectivity horizon exceeds the workspace subscription's contracted study duration ({scoping.StudyDurationMonths} months).";
+                    }
+
+                    return null;
                 }
 
             case ChangeEffectivityStatus changeEffectivity

@@ -44,29 +44,11 @@ public static class CadenceTransactions
             return await unitOfWork(cancellationToken).ConfigureAwait(false);
         }
 
-        int attempt = 0;
-        return await db.Database.CreateExecutionStrategy().ExecuteAsync(
+        return await ExecuteWithNewTransactionAsync(
+            db,
             unitOfWork,
-            async (context, work, ct) =>
-            {
-                if (attempt++ > 0)
-                {
-                    // Changes and audit actions the failed attempt staged were never committed; the retry starts from
-                    // the database and records its own.
-                    context.ChangeTracker.Clear();
-                    _ = AuditActions.Drain(context);
-                }
-
-#pragma warning disable RS0030 // The one sanctioned call: this method is the execution-strategy wrapper the ban points to.
-                await using IDbContextTransaction transaction = await context.Database
-                    .BeginTransactionAsync(isolationLevel, ct)
-                    .ConfigureAwait(false);
-#pragma warning restore RS0030
-                TResult result = await work(ct).ConfigureAwait(false);
-                await transaction.CommitAsync(ct).ConfigureAwait(false);
-                return result;
-            },
-            verifySucceeded: null,
+            clearChangeTrackerOnRetry: true,
+            isolationLevel,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -94,5 +76,126 @@ public static class CadenceTransactions
             },
             isolationLevel,
             cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs a standalone <see cref="DbContext.SaveChangesAsync(bool, CancellationToken)"/> call inside an explicit
+    /// <see cref="IsolationLevel.ReadCommitted"/> transaction on PostgreSQL when no ambient transaction is open so
+    /// transaction-scoped advisory locks (<c>pg_advisory_xact_lock</c>) acquired in <c>SavingChangesAsync</c> stay held
+    /// until commit or rollback without clearing caller-staged change-tracker entries before commit.
+    /// </summary>
+    /// <param name="db">The context saving its staged changes.</param>
+    /// <param name="acceptAllChangesOnSuccess">Whether to accept all tracked changes after commit succeeds.</param>
+    /// <param name="saveWithoutAcceptingChanges">Delegate calling <c>base.SaveChangesAsync(false, ct)</c>.</param>
+    /// <param name="isolationLevel">The transaction isolation level when opening a new transaction.</param>
+    /// <param name="cancellationToken">Cancels the save.</param>
+    /// <returns>The number of state entries written to the database.</returns>
+    public static async Task<int> ExecuteSaveChangesInTransactionAsync(
+        this DbContext db,
+        bool acceptAllChangesOnSuccess,
+        Func<bool, CancellationToken, Task<int>> saveWithoutAcceptingChanges,
+        IsolationLevel isolationLevel = IsolationLevel.ReadCommitted,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(saveWithoutAcceptingChanges);
+
+        if (!db.Database.IsNpgsql() || db.Database.CurrentTransaction is not null)
+        {
+            return await saveWithoutAcceptingChanges(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+        }
+
+        int written = await ExecuteWithNewTransactionAsync(
+            db,
+            ct => saveWithoutAcceptingChanges(false, ct),
+            clearChangeTrackerOnRetry: false,
+            isolationLevel,
+            cancellationToken).ConfigureAwait(false);
+
+        if (acceptAllChangesOnSuccess)
+        {
+            db.ChangeTracker.AcceptAllChanges();
+        }
+
+        return written;
+    }
+
+    /// <summary>
+    /// Runs a standalone synchronous <see cref="DbContext.SaveChanges(bool)"/> call inside an explicit
+    /// <see cref="IsolationLevel.ReadCommitted"/> transaction on PostgreSQL when no ambient transaction is open so
+    /// transaction-scoped advisory locks (<c>pg_advisory_xact_lock</c>) acquired in <c>SavingChanges</c> stay held
+    /// until commit or rollback without clearing caller-staged change-tracker entries before commit.
+    /// </summary>
+    /// <param name="db">The context saving its staged changes.</param>
+    /// <param name="acceptAllChangesOnSuccess">Whether to accept all tracked changes after commit succeeds.</param>
+    /// <param name="saveWithoutAcceptingChanges">Delegate calling <c>base.SaveChanges(false)</c>.</param>
+    /// <param name="isolationLevel">The transaction isolation level when opening a new transaction.</param>
+    /// <returns>The number of state entries written to the database.</returns>
+    public static int ExecuteSaveChangesInTransaction(
+        this DbContext db,
+        bool acceptAllChangesOnSuccess,
+        Func<bool, int> saveWithoutAcceptingChanges,
+        IsolationLevel isolationLevel = IsolationLevel.ReadCommitted)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(saveWithoutAcceptingChanges);
+
+        if (!db.Database.IsNpgsql() || db.Database.CurrentTransaction is not null)
+        {
+            return saveWithoutAcceptingChanges(acceptAllChangesOnSuccess);
+        }
+
+        int written = db.Database.CreateExecutionStrategy().Execute(
+            saveWithoutAcceptingChanges,
+            (context, save) =>
+            {
+#pragma warning disable RS0030 // The one sanctioned call: this method is the execution-strategy wrapper the ban points to.
+                using IDbContextTransaction transaction = context.Database.BeginTransaction(isolationLevel);
+#pragma warning restore RS0030
+                int affected = save(false);
+                transaction.Commit();
+                return affected;
+            },
+            verifySucceeded: null);
+
+        if (acceptAllChangesOnSuccess)
+        {
+            db.ChangeTracker.AcceptAllChanges();
+        }
+
+        return written;
+    }
+
+    private static async Task<TResult> ExecuteWithNewTransactionAsync<TResult>(
+        DbContext db,
+        Func<CancellationToken, Task<TResult>> unitOfWork,
+        bool clearChangeTrackerOnRetry,
+        IsolationLevel isolationLevel,
+        CancellationToken cancellationToken)
+    {
+        int attempt = 0;
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(
+            unitOfWork,
+            async (context, work, ct) =>
+            {
+                if (attempt++ > 0 && clearChangeTrackerOnRetry)
+                {
+                    // Changes and audit actions the failed attempt staged were never committed; the retry starts from
+                    // the database and records its own.
+                    context.ChangeTracker.Clear();
+                    _ = AuditActions.Drain(context);
+                }
+
+#pragma warning disable RS0030 // The one sanctioned call: this method is the execution-strategy wrapper the ban points to.
+                await using IDbContextTransaction transaction = await context.Database
+                    .BeginTransactionAsync(isolationLevel, ct)
+                    .ConfigureAwait(false);
+#pragma warning restore RS0030
+                TResult result = await work(ct).ConfigureAwait(false);
+                await transaction.CommitAsync(ct).ConfigureAwait(false);
+                return result;
+            },
+            verifySucceeded: null,
+            cancellationToken).ConfigureAwait(false);
     }
 }

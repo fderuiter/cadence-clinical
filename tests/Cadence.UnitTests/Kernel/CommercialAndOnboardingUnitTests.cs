@@ -820,6 +820,217 @@ public sealed class CommercialAndOnboardingUnitTests
             "development-demo:grant:dm.lead:simulation.run");
     }
 
+    [Fact(DisplayName = "DeclareEffectivity_EnforcesContractedCountriesAndStudyDurationHorizon_InKernelCommandPipeline")]
+    public async Task DeclareEffectivityEnforcesContractedCountriesAndStudyDurationHorizonInKernelCommandPipeline()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tenantId = TenantId.New();
+        var subscriptionId = SubscriptionId.New();
+        var protocolVersionId = ProtocolVersionId.New();
+        var clock = new FakeClock(T0);
+
+        var scopedReader = new StubEntitlementReader(new TenantEntitlementSnapshot(
+            tenantId,
+            subscriptionId,
+            CommercialTier.Select,
+            SubscriptionStatus.Active,
+            StartedAt: T0,
+            TrialEndsAt: null,
+            IsReadOnly: false,
+            ProductFamilies: [ProductFamily.Blueprint, ProductFamily.Capture, ProductFamily.Orbit],
+            Scoping: new SubscriptionScoping(
+                StudyPhase: "Phase I",
+                StudyDurationMonths: 12,
+                Countries: ["us", "NL"],
+                SiteCount: 5,
+                ParticipantCount: 50,
+                ActiveStudyCount: 2,
+                BillingConfirmation: "qtk1.scoped-test")));
+
+        var unitOfWork = new AdmittingEffectivityUnitOfWorkFactory();
+        var serviceCollection = new ServiceCollection()
+            .AddSingleton<IClock>(clock)
+            .AddSingleton<ICurrentActor>(new FixedActor(Actor.Person("01960000-0000-7000-8000-000000000099")))
+            .AddSingleton<IAuthorizer>(new PermitAllAuthorizer())
+            .AddSingleton<ITenantEntitlementReader>(scopedReader)
+            .AddSingleton<IKernelUnitOfWorkFactory>(unitOfWork)
+            .AddKernelCommandPipeline();
+        serviceCollection.RemoveAll<ICommandHandler<DeclareEffectivity, EffectivityState>>();
+        serviceCollection.AddSingleton<ICommandHandler<DeclareEffectivity, EffectivityState>, StubDeclareEffectivityHandler>();
+        await using var services = serviceCollection.BuildServiceProvider();
+
+        var sender = services.GetRequiredService<IKernelCommandSender>();
+
+        // 1. Out-of-scope country ("DE" not in ["us", "NL"]) is refused with 403 K.Commercial.ScopingCapExceeded.
+        var uncontractedCountry = await sender.SendAsync(
+            new DeclareEffectivity(
+                tenantId,
+                EffectivityId.New(),
+                protocolVersionId,
+                EffectivityScope.InCountry("DE"),
+                T0.AddDays(14),
+                "idem-effectivity-de",
+                "Attempt country effectivity outside contracted countries"),
+            cancellationToken: ct);
+
+        uncontractedCountry.IsSuccess.Should().BeFalse();
+        uncontractedCountry.Error!.Code.Should().Be(CommercialErrors.ScopingCapExceeded.Code);
+        uncontractedCountry.Error.HttpStatus.Should().Be(403);
+        uncontractedCountry.Error.Message.Should().Contain("DE").And.Contain("us, NL");
+        unitOfWork.CommittedCount.Should().Be(0);
+        unitOfWork.Refusals.Should().ContainSingle(r => r.Code == CommercialErrors.ScopingCapExceeded.Code);
+
+        // 2. Contracted country ("US") beyond 12-month study duration horizon is also refused with 403 K.Commercial.ScopingCapExceeded.
+        var beyondHorizon = await sender.SendAsync(
+            new DeclareEffectivity(
+                tenantId,
+                EffectivityId.New(),
+                protocolVersionId,
+                EffectivityScope.InCountry("US"),
+                T0.AddDays(400),
+                "idem-effectivity-us-horizon",
+                "Attempt country effectivity beyond contracted duration"),
+            cancellationToken: ct);
+
+        beyondHorizon.IsSuccess.Should().BeFalse();
+        beyondHorizon.Error!.Code.Should().Be(CommercialErrors.ScopingCapExceeded.Code);
+        beyondHorizon.Error.HttpStatus.Should().Be(403);
+        unitOfWork.CommittedCount.Should().Be(0);
+
+        // 3. Contracted country ("US" matched case-insensitively against "us") and Study-wide scope within 12 months both succeed.
+        var allowedCountry = await sender.SendAsync(
+            new DeclareEffectivity(
+                tenantId,
+                EffectivityId.New(),
+                protocolVersionId,
+                EffectivityScope.InCountry("US"),
+                T0.AddDays(30),
+                "idem-effectivity-us-ok",
+                "Declare US country effectivity within contracted scope"),
+            cancellationToken: ct);
+        allowedCountry.IsSuccess.Should().BeTrue(allowedCountry.Error?.Message);
+
+        var allowedStudyWide = await sender.SendAsync(
+            new DeclareEffectivity(
+                tenantId,
+                EffectivityId.New(),
+                protocolVersionId,
+                EffectivityScope.Study(),
+                T0.AddDays(30),
+                "idem-effectivity-study-ok",
+                "Declare study-wide effectivity within contracted scope"),
+            cancellationToken: ct);
+        allowedStudyWide.IsSuccess.Should().BeTrue(allowedStudyWide.Error?.Message);
+        unitOfWork.CommittedCount.Should().Be(2);
+    }
+
+    private sealed class StubDeclareEffectivityHandler : ICommandHandler<DeclareEffectivity, EffectivityState>
+    {
+        public Task<CommandResult<EffectivityState>> HandleAsync(
+            DeclareEffectivity command,
+            ICommandContext context,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(CommandResult<EffectivityState>.Success(
+                new EffectivityState(
+                    command.EffectivityId,
+                    command.ProtocolVersionId,
+                    command.Scope,
+                    EffectivityStatus.Pending,
+                    command.DeclaredAt,
+                    [])));
+    }
+
+    private sealed class AdmittingEffectivityUnitOfWorkFactory
+        : IKernelUnitOfWorkFactory, IKernelCommandTransaction, IKernelUnitOfWork
+    {
+        public int CommittedCount { get; private set; }
+
+        public List<KernelError> Refusals { get; } = [];
+
+        public IKernelUnitOfWork Work => this;
+
+        public IKernelCommandTransaction Begin(CommandExecution execution) => this;
+
+        public Task<IdempotentOutcome?> FindPriorOutcomeAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IdempotentOutcome?>(null);
+
+        public void RecordPermit(AuthorizationDecision permit)
+        {
+        }
+
+        public void RecordProposalExecution(NodeRef proposal)
+        {
+        }
+
+        public Task<CommitOutcome> CommitAsync(string resultJson, CancellationToken cancellationToken)
+        {
+            CommittedCount++;
+            return Task.FromResult(CommitOutcome.Committed);
+        }
+
+        public Task RecordDenialAsync(AuthorizationDecision denial, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task RecordRefusalAsync(KernelError refusal, CancellationToken cancellationToken)
+        {
+            Refusals.Add(refusal);
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        public Task<TAggregate?> FindAsync<TAggregate>(object id, CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            Task.FromResult<TAggregate?>(null);
+
+        public Task<bool> ExistsAsync<TAggregate>(object id, CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            Task.FromResult(false);
+
+        public Task<TAggregate?> ReadAsync<TAggregate>(object id, CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            Task.FromResult<TAggregate?>(null);
+
+        public Task<IReadOnlyList<TAggregate>> ReadAllAsync<TAggregate>(
+            Expression<Func<TAggregate, bool>> filter,
+            CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            Task.FromResult<IReadOnlyList<TAggregate>>([]);
+
+        public Task LockAsync<TAggregate>(object id, CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            Task.CompletedTask;
+
+        public Task LockCollectionAsync(CollectionInstanceId instance, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task ShareScopesAsync(IReadOnlyList<NodeRef> scopes, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task LockScopeAsync(NodeRef scope, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public void Add(AggregateRootBase aggregate)
+        {
+        }
+
+        public void Raise(object domainEvent, DateTimeOffset? occurredValid = null)
+        {
+        }
+
+        public void LinkInput(NodeRef input, LineageEdgeKind kind, DateTimeOffset? validFrom = null, NodeRef? target = null)
+        {
+        }
+
+        public void IncludePart(NodeRef part, bool newVersion)
+        {
+        }
+
+        public void LinkPart(NodeRef from, NodeRef to, LineageEdgeKind kind)
+        {
+        }
+    }
+
     private static async Task RunDemoSeedAsync(RecordingDemoSeedSender sender, CancellationToken ct)
     {
         await using var demoProvider = new ServiceCollection()

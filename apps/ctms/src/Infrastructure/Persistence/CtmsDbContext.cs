@@ -1,9 +1,12 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Cadence.Apps.Ctms.Domain;
 using Cadence.Apps.Ctms.Infrastructure.Persistence.Configurations;
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
+using Cadence.Database;
 using Cadence.Database.Configurations;
 using Cadence.Database.Signatures;
 using Cadence.Database.Tenancy;
@@ -17,6 +20,16 @@ namespace Cadence.Apps.Ctms.Infrastructure.Persistence;
 /// </summary>
 public sealed class CtmsDbContext(DbContextOptions<CtmsDbContext> options) : DbContext(options), ITenantScopedDbContext
 {
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
+        this.ExecuteSaveChangesInTransaction(acceptAllChangesOnSuccess, base.SaveChanges);
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default) =>
+        this.ExecuteSaveChangesInTransactionAsync(
+            acceptAllChangesOnSuccess,
+            base.SaveChangesAsync,
+            cancellationToken: cancellationToken);
     public Guid? ActiveInMemoryTenantFilter => StandaloneTenantModelExtensions.ResolveInMemoryTenantFilter(this);
 
     public string? ActiveInMemoryTenantStringFilter => StandaloneTenantModelExtensions.ResolveInMemoryTenantStringFilter(this);

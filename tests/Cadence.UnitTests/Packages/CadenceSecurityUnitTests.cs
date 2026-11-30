@@ -1519,4 +1519,245 @@ public class CadenceSecurityUnitTests
             .UseTestGatewaySecret());
         configured.ValidateStartup().Should().BeNull();
     }
+
+    [Fact]
+    [GxPRequirement("PRD-SYS-001")]
+    [GxPRequirement("PRD-SYS-192")]
+    public async Task SubscriptionScopingGuard_InspectsPaddedJsonAbove64KiB_NestedObjectsArraysUsdmCodes_AndEmbeddedUsdmJsonStrings()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var guard = new SubscriptionScopingGuardMiddleware();
+        var scoping = new TenantScopingCaps("Phase I", 12, ["US"], SiteCount: 1, ParticipantCount: 1, ActiveStudyCount: 1);
+        var principal = new Principal
+        {
+            UserId = "pm-scoping-01",
+            TenantId = "scoped-tenant-json",
+            Roles = ["study_manager"],
+            ProductFamilies = TestSecurityContext.AllProductFamilies,
+            TenantScoping = scoping,
+        };
+
+        string pad = new('x', 70_000);
+
+        string[] violatingPayloads =
+        [
+            $$"""{"study_id":"STUDY-01","pad":"{{pad}}","country_code":"DE","site_ids":["SITE-1"],"meaning":"Certify"}""",
+            $$"""{"study_id":"STUDY-01","pad":"{{pad}}","study_phase":"Phase III"}""",
+            """[{"site_id":"SITE-US","country":"US"},{"site_id":"SITE-JP","country_code":"JP"}]""",
+            """{"study":{"versions":[{"studyPhase":{"standardCode":{"decode":"Phase II"}}}]}}""",
+            """{"study":{"countries":[{"code":"DE","decode":"Germany"}]}}""",
+            """{"title":"USDM Import","usdm_json":"{\"study\":{\"studyPhase\":{\"decode\":\"Phase III\"},\"countries\":[{\"iso_country_code\":\"FR\"}]}}"}""",
+        ];
+
+        foreach (string json in violatingPayloads)
+        {
+            var ctx = new DefaultHttpContext();
+            ctx.Request.Method = HttpMethods.Post;
+            ctx.Request.Path = "/api/v1/ctms/startup/matrix/batch-certify";
+            ctx.Request.ContentType = "application/json; charset=utf-8";
+            byte[] bytes = Encoding.UTF8.GetBytes(json);
+            ctx.Request.Body = new MemoryStream(bytes);
+            ctx.Request.ContentLength = bytes.Length;
+            ctx.Response.Body = new MemoryStream();
+            ctx.Items[GatewayAuthenticationHandler.PrincipalItemKey] = principal;
+
+            bool nextRan = false;
+            await guard.InvokeAsync(ctx, _ =>
+            {
+                nextRan = true;
+                return Task.CompletedTask;
+            });
+
+            nextRan.Should().BeFalse($"payload must be blocked fail-closed: {json[..Math.Min(80, json.Length)]}");
+            ctx.Response.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+            ctx.Response.Body.Position = 0;
+            using var problem = await JsonDocument.ParseAsync(ctx.Response.Body, cancellationToken: ct);
+            problem.RootElement.GetProperty("code").GetString().Should().Be("K.Commercial.ScopingCapExceeded");
+        }
+
+        // Valid > 64 KiB payload (including leading UTF-8 BOM) within contracted US / Phase I scope passes and rewinds Request.Body to 0.
+        string allowedLargeJson = $$"""{"study_id":"STUDY-01","pad":"{{pad}}","country_code":"US","study_phase":"Phase I"}""";
+        byte[] utf8Bom = [0xEF, 0xBB, 0xBF];
+        byte[] allowedBodyUtf8 = Encoding.UTF8.GetBytes(allowedLargeJson);
+        byte[] allowedBytes = [.. utf8Bom, .. allowedBodyUtf8];
+        var allowedCtx = new DefaultHttpContext();
+        allowedCtx.Request.Method = HttpMethods.Post;
+        allowedCtx.Request.Path = "/api/v1/ctms/startup/matrix/batch-certify";
+        allowedCtx.Request.ContentType = "application/problem+json";
+        allowedCtx.Request.Body = new MemoryStream(allowedBytes);
+        allowedCtx.Request.ContentLength = allowedBytes.Length;
+        allowedCtx.Items[GatewayAuthenticationHandler.PrincipalItemKey] = principal;
+
+        long downstreamPosition = -1;
+        int downstreamLength = 0;
+        await guard.InvokeAsync(allowedCtx, async downstream =>
+        {
+            downstreamPosition = downstream.Request.Body.Position;
+            using var reader = new StreamReader(downstream.Request.Body, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
+            string text = await reader.ReadToEndAsync(ct);
+            downstreamLength = Encoding.UTF8.GetByteCount(text);
+        });
+
+        downstreamPosition.Should().Be(0);
+        downstreamLength.Should().Be(allowedBodyUtf8.Length);
+    }
+
+    [Fact]
+    [GxPRequirement("PRD-SYS-001")]
+    [GxPRequirement("PRD-SYS-192")]
+    public async Task SubscriptionScopingGuard_FailsClosedOnOversizedUnseekableOrMalformedJson_AndSkipsNonJsonBinaryUploads()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var guard = new SubscriptionScopingGuardMiddleware();
+        var scoping = new TenantScopingCaps("Phase I", 12, ["US"], SiteCount: 1, ParticipantCount: 1, ActiveStudyCount: 1);
+        var principal = new Principal
+        {
+            UserId = "pm-scoping-02",
+            TenantId = "scoped-tenant-failclosed",
+            Roles = ["study_manager"],
+            ProductFamilies = TestSecurityContext.AllProductFamilies,
+            TenantScoping = scoping,
+        };
+
+        // 1. Failing/broken request body stream -> 403 K.Commercial.ScopingCapExceeded (never fails open).
+        var brokenStreamCtx = new DefaultHttpContext();
+        brokenStreamCtx.Request.Method = HttpMethods.Post;
+        brokenStreamCtx.Request.Path = "/api/v1/designer/protocols";
+        brokenStreamCtx.Request.ContentType = "application/json";
+        brokenStreamCtx.Request.Body = new ThrowingReadStream();
+        brokenStreamCtx.Response.Body = new MemoryStream();
+        brokenStreamCtx.Items[GatewayAuthenticationHandler.PrincipalItemKey] = principal;
+
+        bool brokenRan = false;
+        await guard.InvokeAsync(brokenStreamCtx, _ =>
+        {
+            brokenRan = true;
+            return Task.CompletedTask;
+        });
+        brokenRan.Should().BeFalse();
+        brokenStreamCtx.Response.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+
+        // 2. Chunked JSON body (ContentLength == null) exceeding endpoint IRequestSizeLimitMetadata -> 403 K.Commercial.ScopingCapExceeded.
+        byte[] oversizedChunked = Encoding.UTF8.GetBytes($$"""{"country":"US","pad":"{{new string('a', 2048)}}"}""");
+        var limitEndpoint = new Endpoint(
+            _ => Task.CompletedTask,
+            new EndpointMetadataCollection(new FixedRequestSizeLimitMetadata(1024)),
+            "limited-json-endpoint");
+        var oversizedCtx = new DefaultHttpContext();
+        oversizedCtx.Request.Method = HttpMethods.Post;
+        oversizedCtx.Request.Path = "/api/v1/designer/protocols";
+        oversizedCtx.Request.ContentType = "application/json";
+        oversizedCtx.Request.Body = new MemoryStream(oversizedChunked);
+        oversizedCtx.Request.ContentLength = null;
+        oversizedCtx.SetEndpoint(limitEndpoint);
+        oversizedCtx.Response.Body = new MemoryStream();
+        oversizedCtx.Items[GatewayAuthenticationHandler.PrincipalItemKey] = principal;
+
+        bool oversizedRan = false;
+        await guard.InvokeAsync(oversizedCtx, _ =>
+        {
+            oversizedRan = true;
+            return Task.CompletedTask;
+        });
+        oversizedRan.Should().BeFalse();
+        oversizedCtx.Response.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        oversizedCtx.Response.Body.Position = 0;
+        using (var problem = await JsonDocument.ParseAsync(oversizedCtx.Response.Body, cancellationToken: ct))
+        {
+            problem.RootElement.GetProperty("code").GetString().Should().Be("K.Commercial.ScopingCapExceeded");
+        }
+
+        // 3. Malformed JSON declared as application/json -> fails closed with 403 K.Commercial.ScopingCapExceeded.
+        byte[] malformedBytes = Encoding.UTF8.GetBytes("""{"country":"US", invalid""");
+        var malformedCtx = new DefaultHttpContext();
+        malformedCtx.Request.Method = HttpMethods.Post;
+        malformedCtx.Request.Path = "/api/v1/ctms/site-milestones";
+        malformedCtx.Request.ContentType = "application/json";
+        malformedCtx.Request.Body = new MemoryStream(malformedBytes);
+        malformedCtx.Request.ContentLength = malformedBytes.Length;
+        malformedCtx.Response.Body = new MemoryStream();
+        malformedCtx.Items[GatewayAuthenticationHandler.PrincipalItemKey] = principal;
+
+        bool malformedRan = false;
+        await guard.InvokeAsync(malformedCtx, _ =>
+        {
+            malformedRan = true;
+            return Task.CompletedTask;
+        });
+        malformedRan.Should().BeFalse();
+        malformedCtx.Response.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+
+        // 4. Non-JSON binary uploads (DICOM / multipart / octet-stream) are never buffered or rejected, even with "json" in boundary parameters.
+        string[] binaryContentTypes =
+        [
+            "application/dicom",
+            "multipart/related; type=\"application/dicom\"; boundary=dicom-json-part",
+            "application/octet-stream",
+            "multipart/form-data; boundary=----FormBoundaryJson",
+        ];
+
+        foreach (string binaryContentType in binaryContentTypes)
+        {
+            var binaryStream = new ThrowingReadStream();
+            var binaryCtx = new DefaultHttpContext();
+            binaryCtx.Request.Method = HttpMethods.Post;
+            binaryCtx.Request.Path = "/api/v1/imaging/studies";
+            binaryCtx.Request.ContentType = binaryContentType;
+            binaryCtx.Request.ContentLength = 100_000_000;
+            binaryCtx.Request.Body = binaryStream;
+            binaryCtx.Items[GatewayAuthenticationHandler.PrincipalItemKey] = principal;
+
+            bool binaryRan = false;
+            await guard.InvokeAsync(binaryCtx, _ =>
+            {
+                binaryRan = true;
+                return Task.CompletedTask;
+            });
+
+            binaryRan.Should().BeTrue($"non-JSON content type '{binaryContentType}' must bypass JSON buffering");
+            binaryStream.ReadCalls.Should().Be(0);
+        }
+    }
+
+    private sealed record FixedRequestSizeLimitMetadata(long? MaxRequestBodySize)
+        : Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata;
+
+    private sealed class ThrowingReadStream : Stream
+    {
+        public int ReadCalls { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            ReadCalls++;
+            throw new IOException("Simulated non-bufferable transport stream failure.");
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, System.Threading.CancellationToken cancellationToken = default)
+        {
+            ReadCalls++;
+            return ValueTask.FromException<int>(new IOException("Simulated non-bufferable transport stream failure."));
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
 }
