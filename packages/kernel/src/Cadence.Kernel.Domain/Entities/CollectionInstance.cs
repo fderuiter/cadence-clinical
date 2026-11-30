@@ -137,13 +137,6 @@ public class CollectionInstance : AggregateRoot<CollectionInstanceId>
         _members.Add(new CollectionInstanceMember(this, itemId, observation, KernelTimestamps.ToStoredPrecision(joinedAt)));
     }
 
-    internal void HydrateMembers(IEnumerable<CollectionInstanceMember> members)
-    {
-        ArgumentNullException.ThrowIfNull(members);
-        _members.Clear();
-        _members.AddRange(members);
-    }
-
     /// <summary>
     /// The content hash a form signature binds to (spec §9.5, 21 CFR 11.70, #5463): the kernel content hash of
     /// <c>{"values": [{"observation_id", "revision", "value"}, …]}</c>, one entry per member ordered by observation id. A
@@ -172,6 +165,13 @@ public class CollectionInstance : AggregateRoot<CollectionInstanceId>
     {
         LastSavedAt = KernelTimestamps.ToStoredPrecision(savedAt);
         Saves++;
+    }
+
+    /// <summary>Populates <see cref="Members"/> when persistence hydrates instances without an outer join.</summary>
+    internal void HydrateMembers(IEnumerable<CollectionInstanceMember> members)
+    {
+        _members.Clear();
+        _members.AddRange(members);
     }
 }
 

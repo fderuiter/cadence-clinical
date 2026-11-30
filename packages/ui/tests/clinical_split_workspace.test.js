@@ -352,4 +352,130 @@ describe("useResponsiveSplitWorkspace & ClinicalSplitWorkspace", () => {
 
     app.unmount();
   });
+
+  it("synchronizes both rendered pane/drawer and grid-template-columns for non-default compactBreakpoint values above and below 1280px", async () => {
+    const viewport = createViewportController(1366);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+
+    const customBreakpoint = ref(1440);
+    const variant = ref("master-detail");
+    const inlineOpen = ref(true);
+
+    const app = createApp({
+      render() {
+        return h(
+          ClinicalSplitWorkspace,
+          {
+            compactBreakpoint: customBreakpoint.value,
+            layoutVariant: variant.value,
+            inlineOpen: inlineOpen.value,
+            masterWidth: "320px",
+            detailWidth: "380px",
+            drawerTitle: "Custom Breakpoint Inspector",
+            teleport: false,
+          },
+          {
+            master: ({ isCompact, presentationMode, openDetail }) =>
+              h(
+                "button",
+                {
+                  id: "btn-custom-master",
+                  type: "button",
+                  "data-compact": String(isCompact),
+                  "data-mode": presentationMode,
+                  onClick: (event) => openDetail(event),
+                },
+                "Select Record"
+              ),
+            detail: () => h("div", { id: "custom-detail-pane" }, "Detail Body"),
+          }
+        );
+      },
+    });
+
+    app.mount(host);
+    await nextTick();
+
+    const workspaceEl = host.querySelector(".clinical-split-workspace");
+    const masterBtn = host.querySelector("#btn-custom-master");
+
+    // 1. compactBreakpoint=1440 at 1366px (> 1280px default):
+    // Drawer mode is active AND grid stays single-column (no empty 2nd track squeezing master).
+    expect(workspaceEl.classList.contains("is-compact")).toBe(true);
+    expect(masterBtn.getAttribute("data-compact")).toBe("true");
+    expect(masterBtn.getAttribute("data-mode")).toBe("drawer");
+    expect(host.querySelector(".clinical-split-detail")).toBeNull();
+    expect(window.getComputedStyle(workspaceEl).gridTemplateColumns).toBe(
+      "minmax(0px, 1fr)"
+    );
+
+    masterBtn.focus();
+    masterBtn.click();
+    await nextTick();
+    await nextTick();
+    expect(host.querySelector(".clinical-drawer-panel")).not.toBeNull();
+    expect(window.getComputedStyle(workspaceEl).gridTemplateColumns).toBe(
+      "minmax(0px, 1fr)"
+    );
+
+    // Expanding viewport to 1440px transitions to inline split mode and two-column grid.
+    viewport.setWidth(1440);
+    await nextTick();
+    expect(workspaceEl.classList.contains("is-compact")).toBe(false);
+    expect(masterBtn.getAttribute("data-mode")).toBe("inline");
+    expect(host.querySelector(".clinical-drawer-panel")).toBeNull();
+    expect(
+      host.querySelector(".clinical-split-detail #custom-detail-pane")
+    ).not.toBeNull();
+    expect(window.getComputedStyle(workspaceEl).gridTemplateColumns).toBe(
+      "320px minmax(0px, 1fr)"
+    );
+
+    // 2. compactBreakpoint=960 at 1024px (< 1280px default):
+    // Inline split mode is active AND grid uses two columns instead of stacking vertically.
+    customBreakpoint.value = 960;
+    viewport.setWidth(1024);
+    await nextTick();
+
+    expect(workspaceEl.classList.contains("is-compact")).toBe(false);
+    expect(masterBtn.getAttribute("data-compact")).toBe("false");
+    expect(masterBtn.getAttribute("data-mode")).toBe("inline");
+    expect(host.querySelector(".clinical-drawer-panel")).toBeNull();
+    expect(
+      host.querySelector(".clinical-split-detail #custom-detail-pane")
+    ).not.toBeNull();
+    expect(window.getComputedStyle(workspaceEl).gridTemplateColumns).toBe(
+      "320px minmax(0px, 1fr)"
+    );
+
+    // main-inspector variant also follows resolved non-compact mode below 1280px
+    variant.value = "main-inspector";
+    await nextTick();
+    expect(window.getComputedStyle(workspaceEl).gridTemplateColumns).toBe(
+      "minmax(0px, 1fr) 380px"
+    );
+
+    // Collapsing inlineOpen collapses to single column even when above compactBreakpoint
+    inlineOpen.value = false;
+    await nextTick();
+    expect(workspaceEl.classList.contains("is-inline-single")).toBe(true);
+    expect(window.getComputedStyle(workspaceEl).gridTemplateColumns).toBe(
+      "minmax(0px, 1fr)"
+    );
+    inlineOpen.value = true;
+    await nextTick();
+
+    // Narrowing below custom 960px breakpoint switches back to compact drawer + single-column grid
+    viewport.setWidth(959);
+    await nextTick();
+    expect(workspaceEl.classList.contains("is-compact")).toBe(true);
+    expect(masterBtn.getAttribute("data-mode")).toBe("drawer");
+    expect(host.querySelector(".clinical-split-detail")).toBeNull();
+    expect(window.getComputedStyle(workspaceEl).gridTemplateColumns).toBe(
+      "minmax(0px, 1fr)"
+    );
+
+    app.unmount();
+  });
 });

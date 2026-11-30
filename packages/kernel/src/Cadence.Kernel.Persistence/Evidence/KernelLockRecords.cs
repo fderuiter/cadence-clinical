@@ -1192,13 +1192,13 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
 
         var collections = collectionScopeIds.Count == 0
             ? new Dictionary<CollectionInstanceId, CollectionInstance>()
-            : await db.CollectionInstances.AsNoTracking()
-                .IgnoreAutoIncludes()
+            : (await db.CollectionInstances.AsNoTracking()
                 .Where(c => collectionScopeIds.Contains(c.Id)
                     && (validAt == null || c.CollectedAt <= validAt.Value)
                     && (knownAt == null || c.OpenedAt <= knownAt.Value))
-                .ToDictionaryAsync(c => c.Id, cancellationToken)
-                .ConfigureAwait(false);
+                .ToListWithMembersAsync(db, cancellationToken)
+                .ConfigureAwait(false))
+                .ToDictionary(c => c.Id);
 
         var enrollmentIds = applied
             .Select(a => a.EnrollmentId)

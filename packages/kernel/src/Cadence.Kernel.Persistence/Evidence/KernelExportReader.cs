@@ -110,13 +110,15 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
 
         collectionsRaw = [.. collectionsRaw.Where(c => includedEnrollmentIds.Contains(c.EnrollmentId))];
 
-        var observationsRaw = await db.Observations.AsNoTracking()
+        var allStudyObservations = await db.Observations.AsNoTracking()
             .Where(o => o.StudyId == study && o.ObservedAt <= validAt)
             .OrderBy(o => o.ObservedAt)
             .ThenBy(o => o.Id)
             .ToListWithRevisionsAsync(db, cancellationToken)
             .ConfigureAwait(false);
-        observationsRaw = [.. observationsRaw.Where(obs => includedEnrollmentIds.Contains(obs.EnrollmentId))];
+        var observationsRaw = allStudyObservations
+            .Where(obs => includedEnrollmentIds.Contains(obs.EnrollmentId))
+            .ToList();
 
         var assertionsRaw = new List<Assertion>();
         var assertionStream = db.Assertions.AsNoTracking()

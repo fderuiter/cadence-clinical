@@ -7,12 +7,12 @@
 
   <!-- Spec §2.4: Domain is pure. No EF Core, ASP.NET Core or Npgsql references (enforced by KernelLayeringTests). -->
   <ItemGroup>
-    <ProjectReference Include="..\Cadence.Kernel.Abstractions\Cadence.Kernel.Abstractions.csproj" />
-    <ProjectReference Include="..\..\..\engine_core\src\Cadence.Core.Domain.csproj" />
+    <InternalsVisibleTo Include="Cadence.Kernel.Persistence" />
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Cadence.Kernel.Persistence" />
+    <ProjectReference Include="..\Cadence.Kernel.Abstractions\Cadence.Kernel.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\engine_core\src\Cadence.Core.Domain.csproj" />
   </ItemGroup>
 
 </Project>

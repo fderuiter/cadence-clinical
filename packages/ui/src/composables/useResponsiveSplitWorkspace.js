@@ -2,14 +2,24 @@ import {
   computed,
   getCurrentInstance,
   getCurrentScope,
+  isRef,
   onMounted,
   onScopeDispose,
   ref,
   shallowRef,
+  unref,
+  watch,
 } from "vue";
 
 export const SPLIT_WORKSPACE_COMPACT_BREAKPOINT = 1280;
 export const SPLIT_WORKSPACE_SHEET_BREAKPOINT = 640;
+
+function resolvePositiveBreakpoint(source, fallback) {
+  const raw = typeof source === "function" ? source() : unref(source);
+  return typeof raw === "number" && Number.isFinite(raw) && raw > 0
+    ? raw
+    : fallback;
+}
 
 function resolveInteractiveTrigger(eventOrEl) {
   if (typeof HTMLElement !== "undefined" && eventOrEl instanceof HTMLElement) {
@@ -68,18 +78,16 @@ function subscribeMediaQuery(mql, listener) {
 }
 
 export function useResponsiveSplitWorkspace(options = {}) {
-  const compactBreakpoint =
-    typeof options.compactBreakpoint === "number" &&
-    options.compactBreakpoint > 0
-      ? options.compactBreakpoint
-      : SPLIT_WORKSPACE_COMPACT_BREAKPOINT;
-  const sheetBreakpoint =
-    typeof options.sheetBreakpoint === "number" && options.sheetBreakpoint > 0
-      ? options.sheetBreakpoint
-      : SPLIT_WORKSPACE_SHEET_BREAKPOINT;
-
-  const compactQuery = `(max-width: ${compactBreakpoint - 1}px)`;
-  const sheetQuery = `(max-width: ${sheetBreakpoint}px)`;
+  const resolveCompactBreakpoint = () =>
+    resolvePositiveBreakpoint(
+      options.compactBreakpoint,
+      SPLIT_WORKSPACE_COMPACT_BREAKPOINT
+    );
+  const resolveSheetBreakpoint = () =>
+    resolvePositiveBreakpoint(
+      options.sheetBreakpoint,
+      SPLIT_WORKSPACE_SHEET_BREAKPOINT
+    );
 
   const evaluateQuery = (query, maxWidthPx, inclusive) => {
     if (typeof window === "undefined") return false;
@@ -97,9 +105,14 @@ export function useResponsiveSplitWorkspace(options = {}) {
     return false;
   };
 
-  const evaluateCompact = () =>
-    evaluateQuery(compactQuery, compactBreakpoint, false);
-  const evaluateSheet = () => evaluateQuery(sheetQuery, sheetBreakpoint, true);
+  const evaluateCompact = () => {
+    const bp = resolveCompactBreakpoint();
+    return evaluateQuery(`(max-width: ${bp - 1}px)`, bp, false);
+  };
+  const evaluateSheet = () => {
+    const bp = resolveSheetBreakpoint();
+    return evaluateQuery(`(max-width: ${bp}px)`, bp, true);
+  };
 
   const isCompact = ref(evaluateCompact());
   const isMobileSheet = ref(evaluateSheet());
@@ -156,38 +169,84 @@ export function useResponsiveSplitWorkspace(options = {}) {
     }
   };
 
-  let cleanupFns = [];
+  let mediaCleanupFns = [];
+  let resizeCleanupFn = null;
+  let watchStopFn = null;
   let attached = false;
 
-  const stop = () => {
-    for (const fn of cleanupFns) {
+  const hasReactiveBreakpoints =
+    isRef(options.compactBreakpoint) ||
+    typeof options.compactBreakpoint === "function" ||
+    isRef(options.sheetBreakpoint) ||
+    typeof options.sheetBreakpoint === "function";
+
+  const clearMediaListeners = () => {
+    for (const fn of mediaCleanupFns) {
       fn();
     }
-    cleanupFns = [];
+    mediaCleanupFns = [];
+  };
+
+  const bindMediaListeners = () => {
+    clearMediaListeners();
+    if (!attached || typeof window === "undefined") return;
+    if (typeof window.matchMedia === "function") {
+      const compactMql = window.matchMedia(
+        `(max-width: ${resolveCompactBreakpoint() - 1}px)`
+      );
+      const sheetMql = window.matchMedia(
+        `(max-width: ${resolveSheetBreakpoint()}px)`
+      );
+      mediaCleanupFns.push(subscribeMediaQuery(compactMql, syncViewport));
+      mediaCleanupFns.push(subscribeMediaQuery(sheetMql, syncViewport));
+    }
+  };
+
+  const ensureBreakpointWatcher = () => {
+    if (!hasReactiveBreakpoints || watchStopFn) return;
+    watchStopFn = watch(
+      [resolveCompactBreakpoint, resolveSheetBreakpoint],
+      () => {
+        if (attached) {
+          bindMediaListeners();
+        }
+        syncViewport();
+      },
+      { flush: "sync" }
+    );
+  };
+
+  const stop = () => {
+    clearMediaListeners();
+    if (resizeCleanupFn) {
+      resizeCleanupFn();
+      resizeCleanupFn = null;
+    }
+    if (watchStopFn) {
+      watchStopFn();
+      watchStopFn = null;
+    }
     attached = false;
   };
 
   const attachListeners = () => {
+    ensureBreakpointWatcher();
     if (attached || typeof window === "undefined") return;
     attached = true;
     syncViewport();
-
-    if (typeof window.matchMedia === "function") {
-      const compactMql = window.matchMedia(compactQuery);
-      const sheetMql = window.matchMedia(sheetQuery);
-      cleanupFns.push(subscribeMediaQuery(compactMql, syncViewport));
-      cleanupFns.push(subscribeMediaQuery(sheetMql, syncViewport));
-    }
+    bindMediaListeners();
 
     if (typeof window.addEventListener === "function") {
       window.addEventListener("resize", syncViewport);
-      cleanupFns.push(() => {
+      resizeCleanupFn = () => {
         if (typeof window.removeEventListener === "function") {
           window.removeEventListener("resize", syncViewport);
         }
-      });
+      };
     }
   };
+
+  ensureBreakpointWatcher();
 
   if (getCurrentScope()) {
     attachListeners();

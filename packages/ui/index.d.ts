@@ -458,8 +458,8 @@ export const SPLIT_WORKSPACE_COMPACT_BREAKPOINT: 1280;
 export const SPLIT_WORKSPACE_SHEET_BREAKPOINT: 640;
 
 export function useResponsiveSplitWorkspace(options?: {
-  compactBreakpoint?: number;
-  sheetBreakpoint?: number;
+  compactBreakpoint?: number | import("vue").Ref<number> | (() => number);
+  sheetBreakpoint?: number | import("vue").Ref<number> | (() => number);
   initialOpen?: boolean;
   onModeChange?: (mode: SplitWorkspacePresentationMode) => void;
 }): {

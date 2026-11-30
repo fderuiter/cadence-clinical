@@ -44,6 +44,9 @@ export default defineConfig({
     },
   },
   test: {
+    css: {
+      include: [/ClinicalSplitWorkspace/],
+    },
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],

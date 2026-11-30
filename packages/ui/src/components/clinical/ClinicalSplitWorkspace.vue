@@ -105,8 +105,8 @@ const emit = defineEmits([
 ]);
 
 const workspace = useResponsiveSplitWorkspace({
-  compactBreakpoint: props.compactBreakpoint,
-  sheetBreakpoint: props.sheetBreakpoint,
+  compactBreakpoint: () => props.compactBreakpoint,
+  sheetBreakpoint: () => props.sheetBreakpoint,
   onModeChange: (mode) => emit("mode-change", mode),
 });
 
@@ -312,13 +312,15 @@ defineExpose({
   box-sizing: border-box;
 }
 
-@media (min-width: 1280px) {
-  .clinical-split-workspace.variant-master-detail:not(.is-inline-single) {
-    grid-template-columns: var(--split-master-width, 340px) minmax(0, 1fr);
-  }
+.clinical-split-workspace.variant-master-detail:not(.is-compact):not(
+    .is-inline-single
+  ) {
+  grid-template-columns: var(--split-master-width, 340px) minmax(0, 1fr);
+}
 
-  .clinical-split-workspace.variant-main-inspector:not(.is-inline-single) {
-    grid-template-columns: minmax(0, 1fr) var(--split-detail-width, 360px);
-  }
+.clinical-split-workspace.variant-main-inspector:not(.is-compact):not(
+    .is-inline-single
+  ) {
+  grid-template-columns: minmax(0, 1fr) var(--split-detail-width, 360px);
 }
 </style>

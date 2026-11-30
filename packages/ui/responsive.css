@@ -126,7 +126,7 @@
 }
 
 @media (min-width: 1280px) {
-  .split-workspace-grid {
+  .split-workspace-grid:not(.is-compact):not(.is-inline-single) {
     grid-template-columns: var(--split-master-width, 340px) minmax(0, 1fr);
   }
 }
