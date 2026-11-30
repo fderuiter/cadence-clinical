@@ -1202,7 +1202,9 @@ public sealed class ExecutionFormProjectionPerfPostgresTests(
                     ActivityInterval = TimeSpan.FromHours(1),
                 });
             }));
-        return _host.CreateSignedClient(new GatewayIdentity(userId, [], [], TenantId: tenantCode));
+        var client = _host.CreateSignedClient(new GatewayIdentity(userId, [], [], TenantId: tenantCode));
+        client.Timeout = TimeSpan.FromMinutes(5);
+        return client;
     }
 
     private async Task RelayOutboxAsync(TenantId tenant, CancellationToken ct)

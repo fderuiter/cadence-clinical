@@ -106,6 +106,8 @@ public sealed class SecretScannerTests : IDisposable
         };
         psi.ArgumentList.Add("-e");
         psi.ArgumentList.Add(script);
+        psi.Environment.Remove("AUDIT_LOG_SECRET_KEY");
+        psi.Environment.Remove("GATEWAY_SECRET_KEY");
 
         using var process = Process.Start(psi)!;
         string stdout = process.StandardOutput.ReadToEnd().Trim();

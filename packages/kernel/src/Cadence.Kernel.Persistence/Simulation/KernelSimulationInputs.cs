@@ -14,6 +14,7 @@ using Cadence.Kernel.Domain.Standards;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Execution;
 using Cadence.Kernel.Lineage;
+using Cadence.Kernel.Persistence.Evidence;
 using Cadence.Kernel.Persistence.Lineage;
 using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Protocol;
@@ -176,12 +177,11 @@ internal sealed class KernelSimulationInputs(KernelTenantDbContextFactory contex
         var collectionsRaw = includedEnrollmentIds.Count == 0
             ? []
             : await db.CollectionInstances.AsNoTracking()
-                .Include(c => c.Members)
                 .Where(c => c.StudyId == studyId && c.CollectedAt <= validAt && c.OpenedAt <= knownAt)
                 .OrderBy(c => c.CollectedAt)
                 .ThenBy(c => c.OpenedAt)
                 .ThenBy(c => c.Id)
-                .ToListAsync(cancellationToken)
+                .ToListWithMembersAsync(db, cancellationToken)
                 .ConfigureAwait(false);
 
         collectionsRaw = [.. collectionsRaw.Where(c => includedEnrollmentIds.Contains(c.EnrollmentId))];
@@ -189,11 +189,10 @@ internal sealed class KernelSimulationInputs(KernelTenantDbContextFactory contex
         var observationsRaw = includedEnrollmentIds.Count == 0
             ? []
             : await db.Observations.AsNoTracking()
-                .Include(o => o.Revisions)
                 .Where(o => o.StudyId == studyId && o.ObservedAt <= validAt)
                 .OrderBy(o => o.ObservedAt)
                 .ThenBy(o => o.Id)
-                .ToListAsync(cancellationToken)
+                .ToListWithRevisionsAsync(db, cancellationToken)
                 .ConfigureAwait(false);
 
         observationsRaw = [.. observationsRaw.Where(o => includedEnrollmentIds.Contains(o.EnrollmentId))];
