@@ -118,8 +118,8 @@ public sealed class BatchFormHydrationIndexTests
 
     /// <summary>
     /// Verifies that <see cref="BatchAssertionIndex"/> produces the exact per-form <see cref="AssertionView"/> slice as
-    /// <see cref="KernelCollectionInstanceRecords.FilterFormAssertions"/> across queries, answers, retractions, and
-    /// revision-bound <see cref="AssertionKind.Verified"/> checks (ADR-2621).
+    /// linear scan oracles across queries, answers, retractions, and revision-bound <see cref="AssertionKind.Verified"/>
+    /// checks (ADR-2621).
     /// </summary>
     [Fact(DisplayName = "BatchAssertionIndex_MatchesFilterFormAssertionsAndRevisionBoundVerification")]
     public void BatchAssertionIndexMatchesFilterFormAssertionsAndRevisionBoundVerification()
@@ -166,8 +166,24 @@ public sealed class BatchFormHydrationIndexTests
         var form2Members = new HashSet<Guid> { obsOtherForm.Id.Value };
         var emptyFormMembers = new HashSet<Guid> { Guid.NewGuid() };
 
-        index.ForForm(form1Members).Should().Equal(KernelCollectionInstanceRecords.FilterFormAssertions(allAssertions, form1Members));
-        index.ForForm(form2Members).Should().Equal(KernelCollectionInstanceRecords.FilterFormAssertions(allAssertions, form2Members));
+        var form1QueryGuids = allAssertions
+            .Where(a => a.Kind == AssertionKind.Queried && a.Target.Kind == NodeKinds.Observation && form1Members.Contains(a.Target.Id))
+            .Select(a => a.AssertionId.Value)
+            .ToHashSet();
+        var expectedForm1Assertions = allAssertions
+            .Where(a => (a.Target.Kind == NodeKinds.Observation && form1Members.Contains(a.Target.Id))
+                || (a.Target.Kind == NodeKinds.Assertion && form1QueryGuids.Contains(a.Target.Id)));
+
+        var form2QueryGuids = allAssertions
+            .Where(a => a.Kind == AssertionKind.Queried && a.Target.Kind == NodeKinds.Observation && form2Members.Contains(a.Target.Id))
+            .Select(a => a.AssertionId.Value)
+            .ToHashSet();
+        var expectedForm2Assertions = allAssertions
+            .Where(a => (a.Target.Kind == NodeKinds.Observation && form2Members.Contains(a.Target.Id))
+                || (a.Target.Kind == NodeKinds.Assertion && form2QueryGuids.Contains(a.Target.Id)));
+
+        index.ForForm(form1Members).Should().Equal(expectedForm1Assertions);
+        index.ForForm(form2Members).Should().Equal(expectedForm2Assertions);
         index.ForForm(emptyFormMembers).Should().BeEmpty();
 
         index.IsVerified(obs1.Id.Value, 1).Should().BeTrue();

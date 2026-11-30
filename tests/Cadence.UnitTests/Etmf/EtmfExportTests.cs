@@ -58,8 +58,9 @@ public class EtmfExportTests
         new EtmfDocumentService(dbContext, new EtmfUnitOfWork(dbContext), _clock);
 
     [Fact]
-    public void CreateZipArchive_CreatesValidZipWithManifestsAndTaxonomyStructure()
+    public async Task CreateZipArchive_CreatesValidZipWithManifestsAndTaxonomyStructure()
     {
+        var ct = TestContext.Current.CancellationToken;
         var doc1 = TmfDocument.CreateApproved(
             id: "DOC-101",
             studyId: "STUDY-99",
@@ -95,7 +96,7 @@ public class EtmfExportTests
         );
 
         var docs = new List<TmfDocument> { doc1, doc2 };
-        var zipBytes = EtmfExportPackager.CreateZipArchive("EXP-001", "STUDY-99", docs, _clock.UtcNow);
+        var zipBytes = await EtmfExportPackager.CreateZipArchiveAsync("EXP-001", "STUDY-99", docs, storage: null, _clock.UtcNow, ct: ct);
 
         zipBytes.Should().NotBeNullOrEmpty();
 
@@ -116,12 +117,14 @@ public class EtmfExportTests
         var csvEntry = archive.GetEntry("manifest.csv");
         csvEntry.Should().NotBeNull();
 
-        using var jsonReader = new StreamReader(jsonEntry!.Open());
-        var jsonText = jsonReader.ReadToEnd();
+        await using var jsonStream = await jsonEntry!.OpenAsync(ct);
+        using var jsonReader = new StreamReader(jsonStream);
+        var jsonText = await jsonReader.ReadToEndAsync(ct);
         jsonText.Should().Contain("EXP-001").And.Contain("STUDY-99").And.Contain("DOC-101").And.Contain("DOC-102");
 
-        using var csvReader = new StreamReader(csvEntry!.Open());
-        var csvText = csvReader.ReadToEnd();
+        await using var csvStream = await csvEntry!.OpenAsync(ct);
+        using var csvReader = new StreamReader(csvStream);
+        var csvText = await csvReader.ReadToEndAsync(ct);
         csvText.Should().Contain("document_id,filename,zone,section,artifact_code,artifact_type,version_number,sha256,path")
                .And.Contain("DOC-101")
                .And.Contain("DOC-102");
@@ -188,7 +191,7 @@ public class EtmfExportTests
         job.Should().NotBeNull();
         job!.Status.Should().Be("QUEUED");
 
-        var dequeuedJobId = await queue.DequeueAsync(ct);
+        var (dequeuedJobId, _) = await queue.DequeueWithTenantAsync(ct);
         dequeuedJobId.Should().Be(job.Id);
     }
 
@@ -345,7 +348,7 @@ public class EtmfExportTests
             .SingleAsync(a => a.EntityName == nameof(TmfExportJob) && a.EntityId == job.Id, ct);
         auditEntry.UserId.Should().Be("cra-1");
 
-        var dequeuedJobId = await queue.DequeueAsync(ct);
+        var (dequeuedJobId, _) = await queue.DequeueWithTenantAsync(ct);
         dequeuedJobId.Should().Be(job.Id);
     }
 
@@ -532,7 +535,7 @@ public class EtmfExportTests
 
             var job = await dbContext.TmfExportJobs.AsNoTracking().SingleAsync(j => j.StudyId == "STUDY-RACE", ct);
             job.TotalDocuments.Should().Be(51);
-            (await queue.DequeueAsync(ct)).Should().Be(job.Id);
+            (await queue.DequeueWithTenantAsync(ct)).JobId.Should().Be(job.Id);
         }
         finally
         {
@@ -776,8 +779,9 @@ public class EtmfExportTests
     }
 
     [Fact]
-    public void CreateZipArchive_SanitizesLegacyTraversalAndSlashRows_ConfinesEntriesAndDisambiguatesCollisions()
+    public async Task CreateZipArchive_SanitizesLegacyTraversalAndSlashRows_ConfinesEntriesAndDisambiguatesCollisions()
     {
+        var ct = TestContext.Current.CancellationToken;
         var legacyDocs = new List<TmfDocument>
         {
             new("DOC-TRAV-1")
@@ -860,8 +864,8 @@ public class EtmfExportTests
             }
         };
 
-        var firstZip = EtmfExportPackager.CreateZipArchive("EXP-SEC-1", "STUDY-01", legacyDocs, _clock.UtcNow);
-        var secondZip = EtmfExportPackager.CreateZipArchive("EXP-SEC-1", "STUDY-01", legacyDocs, _clock.UtcNow);
+        var firstZip = await EtmfExportPackager.CreateZipArchiveAsync("EXP-SEC-1", "STUDY-01", legacyDocs, storage: null, _clock.UtcNow, ct: ct);
+        var secondZip = await EtmfExportPackager.CreateZipArchiveAsync("EXP-SEC-1", "STUDY-01", legacyDocs, storage: null, _clock.UtcNow, ct: ct);
 
         using var ms1 = new MemoryStream(firstZip);
         using var archive1 = new ZipArchive(ms1, ZipArchiveMode.Read);
