@@ -1,5 +1,6 @@
 // 5. My Consent: approved content, comprehension check and consent signing.
 import { watch } from "vue";
+import { DEMO_CAMERA_CHECK_PNG_FRAMES } from "demo-fixtures/mocks";
 import {
   handoffFocus,
   interpretComprehensionResult,
@@ -403,10 +404,193 @@ export function updateConsentReadinessGuidance() {
   bindStepJump("link-jump-liveness", "consent-liveness-card");
 }
 
-const CAMERA_CHECK_PNG_FRAMES = Object.freeze([
-  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNQSX4NRAwQCgAlagXJu/VFxAAAAABJRU5ErkJggg==",
-  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGOQc1gPRAwQCgAbNgQ16pJthAAAAABJRU5ErkJggg==",
-]);
+const COORDINATOR_FALLBACK_GUIDANCE =
+  "Coordinator identity checks can only be started by your study coordinator during a clinic or video visit.";
+
+const LIVE_SESSION_REQUIRED_GUIDANCE =
+  "Live camera verification requires an active signed-in session. Signing remains locked until your identity is verified — please sign in online or ask your study coordinator to complete an in-person or video check with you.";
+
+const LIVE_CAMERA_UNAVAILABLE_GUIDANCE =
+  "Live camera verification is unavailable on this device or camera access was not granted. Signing remains locked until your identity is verified — please allow camera access and try again, or ask your study coordinator to complete an in-person or video check with you.";
+
+const LIVE_VERIFICATION_FAILED_GUIDANCE =
+  "We could not verify your camera check. Signing remains locked until your identity is verified — please try again or ask your study coordinator to complete an in-person or video check with you.";
+
+function setLivenessBlockedState(banner, message) {
+  state.livenessVerified = false;
+  state.consentLivenessToken = null;
+  state.consentLivenessExpiresAt = null;
+  if (banner) {
+    banner.setAttribute("role", "alert");
+    banner.setAttribute("aria-live", "assertive");
+    banner.textContent = message;
+    banner.style.display = "block";
+    banner.style.backgroundColor = "var(--semantic-color-error-bg-soft)";
+    banner.style.color = "var(--semantic-color-error-text-dark)";
+    banner.style.border = "1px solid var(--semantic-color-error)";
+  }
+  const btnSign =
+    typeof document !== "undefined"
+      ? document.getElementById("btn-trigger-consent-sign")
+      : null;
+  if (btnSign) {
+    btnSign.disabled = true;
+  }
+  renderConsentUI();
+}
+
+function isValidPngBase64Frame(frameBase64) {
+  if (
+    typeof frameBase64 !== "string" ||
+    frameBase64.length < 32 ||
+    frameBase64.length > 3 * 1024 * 1024
+  ) {
+    return false;
+  }
+  try {
+    const binary = atob(frameBase64);
+    if (binary.length < 24) {
+      return false;
+    }
+    const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    for (let i = 0; i < pngSignature.length; i += 1) {
+      if (binary.charCodeAt(i) !== pngSignature[i]) {
+        return false;
+      }
+    }
+    if (binary.slice(12, 16) !== "IHDR") {
+      return false;
+    }
+    const width =
+      ((binary.charCodeAt(16) << 24) |
+        (binary.charCodeAt(17) << 16) |
+        (binary.charCodeAt(18) << 8) |
+        binary.charCodeAt(19)) >>>
+      0;
+    const height =
+      ((binary.charCodeAt(20) << 24) |
+        (binary.charCodeAt(21) << 16) |
+        (binary.charCodeAt(22) << 8) |
+        binary.charCodeAt(23)) >>>
+      0;
+    return width > 0 && height > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function captureConsentedCameraFrames() {
+  const getUserMedia = globalThis.navigator?.mediaDevices?.getUserMedia;
+  if (typeof getUserMedia !== "function" || typeof document === "undefined") {
+    return null;
+  }
+
+  let stream = null;
+  let videoEl = null;
+  let canvasEl = null;
+  try {
+    stream = await getUserMedia.call(globalThis.navigator.mediaDevices, {
+      video: {
+        facingMode: "user",
+        width: { ideal: 320 },
+        height: { ideal: 240 },
+      },
+      audio: false,
+    });
+    const videoTracks =
+      typeof stream?.getVideoTracks === "function"
+        ? stream.getVideoTracks()
+        : typeof stream?.getTracks === "function"
+          ? stream.getTracks()
+          : [];
+    if (!stream || videoTracks.length === 0) {
+      return null;
+    }
+
+    videoEl = document.createElement("video");
+    videoEl.muted = true;
+    videoEl.playsInline = true;
+    if ("srcObject" in videoEl) {
+      videoEl.srcObject = stream;
+    }
+    if (typeof videoEl.play === "function") {
+      try {
+        await videoEl.play();
+      } catch {
+        // Proceed if media frame dimensions/context are still readable
+      }
+    }
+
+    const width = Math.max(1, Number(videoEl.videoWidth) || 320);
+    const height = Math.max(1, Number(videoEl.videoHeight) || 240);
+    canvasEl = document.createElement("canvas");
+    canvasEl.width = width;
+    canvasEl.height = height;
+    const ctx =
+      typeof canvasEl.getContext === "function"
+        ? canvasEl.getContext("2d")
+        : null;
+    if (!ctx || typeof ctx.drawImage !== "function") {
+      return null;
+    }
+
+    const demoFrameSet = new Set(
+      Array.isArray(DEMO_CAMERA_CHECK_PNG_FRAMES)
+        ? DEMO_CAMERA_CHECK_PNG_FRAMES
+        : []
+    );
+    const capturedFrames = [];
+    for (let i = 0; i < 2; i += 1) {
+      ctx.drawImage(videoEl, 0, 0, width, height);
+      const dataUrl =
+        typeof canvasEl.toDataURL === "function"
+          ? canvasEl.toDataURL("image/png")
+          : "";
+      if (
+        typeof dataUrl !== "string" ||
+        !dataUrl.startsWith("data:image/png;base64,")
+      ) {
+        return null;
+      }
+      const base64Frame = dataUrl.slice("data:image/png;base64,".length).trim();
+      if (
+        !isValidPngBase64Frame(base64Frame) ||
+        demoFrameSet.has(base64Frame)
+      ) {
+        return null;
+      }
+      capturedFrames.push(base64Frame);
+    }
+
+    return capturedFrames;
+  } catch {
+    return null;
+  } finally {
+    if (canvasEl) {
+      canvasEl.width = 0;
+      canvasEl.height = 0;
+    }
+    if (videoEl) {
+      try {
+        videoEl.pause?.();
+      } catch {
+        // Ignore pause cleanup errors
+      }
+      if ("srcObject" in videoEl) {
+        videoEl.srcObject = null;
+      }
+    }
+    if (stream && typeof stream.getTracks === "function") {
+      for (const track of stream.getTracks()) {
+        try {
+          track.stop?.();
+        } catch {
+          // Ignore track stop errors
+        }
+      }
+    }
+  }
+}
 
 export async function verifyBiometricLiveness(isFallback = false) {
   ensureLivenessExpiryWatcher();
@@ -415,64 +599,83 @@ export async function verifyBiometricLiveness(isFallback = false) {
   if (banner) banner.style.display = "none";
 
   if (isFallback) {
-    state.livenessVerified = false;
-    state.consentLivenessToken = null;
-    state.consentLivenessExpiresAt = null;
-    if (banner) {
-      banner.setAttribute("role", "alert");
-      banner.setAttribute("aria-live", "assertive");
-      banner.textContent =
-        "Coordinator identity checks can only be started by your study coordinator during a clinic or video visit.";
-      banner.style.display = "block";
-      banner.style.backgroundColor = "var(--semantic-color-error-bg-soft)";
-      banner.style.color = "var(--semantic-color-error-text-dark)";
-      banner.style.border = "1px solid var(--semantic-color-error)";
-    }
-    const btnSign =
-      typeof document !== "undefined"
-        ? document.getElementById("btn-trigger-consent-sign")
-        : null;
-    if (btnSign) {
-      btnSign.disabled = true;
-    }
-    renderConsentUI();
+    setLivenessBlockedState(banner, COORDINATOR_FALLBACK_GUIDANCE);
     return;
   }
 
-  const payload = {
-    subject_pseudonym: state.session.userId,
-    video_frames: [...CAMERA_CHECK_PNG_FRAMES],
-    fallback_mode: false,
-  };
+  const demoMode = isDemoModeActive();
 
   try {
     let response;
-    if (isAuthenticatedSession()) {
+    if (demoMode) {
+      const demoFrames = Array.isArray(DEMO_CAMERA_CHECK_PNG_FRAMES)
+        ? [...DEMO_CAMERA_CHECK_PNG_FRAMES]
+        : [];
+      if (demoFrames.length === 0) {
+        setLivenessBlockedState(banner, LIVE_CAMERA_UNAVAILABLE_GUIDANCE);
+        return;
+      }
+
+      if (isAuthenticatedSession()) {
+        response = await dispatchApi("api/v1/ai/biometrics/verify-liveness", {
+          method: "POST",
+          body: JSON.stringify({
+            subject_pseudonym: state.session.userId,
+            video_frames: demoFrames,
+            fallback_mode: false,
+          }),
+        });
+      } else if (allowUnbackedAction("Biometric liveness verification")) {
+        const token = `mock_liveness_token_${state.session.userId}_camera_${Date.now()}`;
+        response = {
+          liveness_token: token,
+          is_live: true,
+          anti_spoof_score: 0.98,
+          expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+          status: "VERIFIED",
+        };
+      } else {
+        setLivenessBlockedState(banner, LIVE_SESSION_REQUIRED_GUIDANCE);
+        return;
+      }
+    } else {
+      if (!isAuthenticatedSession()) {
+        setLivenessBlockedState(banner, LIVE_SESSION_REQUIRED_GUIDANCE);
+        return;
+      }
+
+      const liveFrames = await captureConsentedCameraFrames();
+      if (!liveFrames || liveFrames.length === 0) {
+        setLivenessBlockedState(banner, LIVE_CAMERA_UNAVAILABLE_GUIDANCE);
+        return;
+      }
+
       response = await dispatchApi("api/v1/ai/biometrics/verify-liveness", {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          subject_pseudonym: state.session.userId,
+          video_frames: liveFrames,
+          fallback_mode: false,
+        }),
       });
-    } else if (allowUnbackedAction("Biometric liveness verification")) {
-      // Explicit demo mode camera simulation
-      const token = `mock_liveness_token_${state.session.userId}_camera_${Date.now()}`;
-      response = {
-        liveness_token: token,
-        is_live: true,
-        anti_spoof_score: 0.98,
-        expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-        status: "VERIFIED",
-      };
-    } else {
-      throw new Error(
-        "Biometric liveness verification service is unavailable while unauthenticated or offline."
-      );
     }
 
-    if (response && response.is_live && response.liveness_token) {
+    const tokenValue =
+      typeof response?.liveness_token === "string"
+        ? response.liveness_token.trim()
+        : "";
+    const isSyntheticToken = tokenValue.startsWith("mock_liveness_token_");
+
+    if (
+      response &&
+      response.is_live === true &&
+      tokenValue.length > 0 &&
+      (demoMode || !isSyntheticToken)
+    ) {
       const resolvedExpiresAt =
         response.expires_at ||
         new Date(Date.now() + 15 * 60 * 1000).toISOString();
-      state.consentLivenessToken = response.liveness_token;
+      state.consentLivenessToken = tokenValue;
       state.consentLivenessExpiresAt = resolvedExpiresAt;
       state.livenessVerified = !isConsentLivenessExpired();
       scheduleLivenessExpiryCheck(resolvedExpiresAt);
@@ -488,19 +691,8 @@ export async function verifyBiometricLiveness(isFallback = false) {
         banner.style.border = "1px solid var(--semantic-color-success)";
       }
     } else {
-      state.livenessVerified = false;
-      state.consentLivenessToken = null;
-      state.consentLivenessExpiresAt = null;
-      if (banner) {
-        banner.setAttribute("role", "alert");
-        banner.setAttribute("aria-live", "assertive");
-        banner.textContent =
-          "We could not complete the camera check. Please try again or ask your study coordinator for assistance.";
-        banner.style.display = "block";
-        banner.style.backgroundColor = "var(--semantic-color-error-bg-soft)";
-        banner.style.color = "var(--semantic-color-error-text-dark)";
-        banner.style.border = "1px solid var(--semantic-color-error)";
-      }
+      setLivenessBlockedState(banner, LIVE_VERIFICATION_FAILED_GUIDANCE);
+      return;
     }
 
     const btnSign =
@@ -516,20 +708,8 @@ export async function verifyBiometricLiveness(isFallback = false) {
     }
 
     renderConsentUI();
-  } catch (err) {
-    state.livenessVerified = false;
-    state.consentLivenessToken = null;
-    state.consentLivenessExpiresAt = null;
-    if (banner) {
-      banner.setAttribute("role", "alert");
-      banner.setAttribute("aria-live", "assertive");
-      banner.textContent = "Camera check unavailable: " + (err.message || err);
-      banner.style.display = "block";
-      banner.style.backgroundColor = "var(--semantic-color-error-bg-soft)";
-      banner.style.color = "var(--semantic-color-error-text-dark)";
-      banner.style.border = "1px solid var(--semantic-color-error)";
-    }
-    renderConsentUI();
+  } catch {
+    setLivenessBlockedState(banner, LIVE_VERIFICATION_FAILED_GUIDANCE);
   }
 }
 

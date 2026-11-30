@@ -229,12 +229,24 @@
             <ClinicalIcon name="camera" :size="20" />
           </div>
           <p style="margin: 0; font-size: 14px; font-weight: 500">
-            Camera Ready for Quick Check
+            {{
+              isDemo
+                ? "Simulated Camera Preview (Demo Mode)"
+                : hasLiveCameraSupport
+                  ? "Camera Ready for Quick Check"
+                  : "Live Camera Verification Unavailable"
+            }}
           </p>
           <p
             style="margin: 4px 0 0 0; font-size: 12px; color: var(--text-muted)"
           >
-            Center your face in view, then select Complete Camera Check.
+            {{
+              isDemo
+                ? "Select Complete Camera Check to preview verification in demo mode."
+                : hasLiveCameraSupport
+                  ? "Center your face in view, then select Complete Camera Check and allow camera access."
+                  : "Signing remains locked until verified. Ask your study coordinator to complete an in-person or video check with you."
+            }}
           </p>
         </div>
 
@@ -354,6 +366,15 @@ import { isDemoModeActive } from "../utils/demoMode.js";
 const ui = useUiStore();
 const consent = useConsentStore();
 const session = useSessionStore();
+
+const isDemo = computed(() => {
+  void session.session?.isDemoMode;
+  return isDemoModeActive();
+});
+
+const hasLiveCameraSupport = computed(
+  () => typeof globalThis.navigator?.mediaDevices?.getUserMedia === "function"
+);
 
 const hasConsentTab = computed(() => {
   void session.session?.isDemoMode;

@@ -229,7 +229,7 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
     expect(livenessBanner.textContent).toContain("Camera check complete");
   });
 
-  it("blocks direct study coordinator fallback in the participant portal and sends valid PNG frames in camera mode", async () => {
+  it("blocks direct study coordinator fallback in the participant portal and sends demo PNG frames in demo mode", async () => {
     const portal = await import("../src/index.js");
     await portal.initializeApp();
     await portal.loadConsentDetails();
@@ -247,9 +247,9 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
       "Coordinator identity checks can only be started by your study coordinator"
     );
 
-    portal.state.session.token = "jwt-subject-session";
+    portal.state.session.token = "jwt-demo-subject-session";
     portal.state.session.isOfflineMode = false;
-    portal.state.session.isDemoMode = false;
+    portal.state.session.isDemoMode = true;
     globalThis.fetch.mockImplementationOnce((_url, init) => {
       const parsedBody = JSON.parse(init.body);
       expect(parsedBody.fallback_mode).toBe(false);
@@ -266,7 +266,7 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
         ok: true,
         json: () =>
           Promise.resolve({
-            liveness_token: "live-camera-token",
+            liveness_token: "demo-camera-token",
             is_live: true,
             anti_spoof_score: 0.98,
             expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
@@ -277,7 +277,201 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
 
     await portal.verifyBiometricLiveness(false);
     expect(portal.state.livenessVerified).toBe(true);
-    expect(portal.state.consentLivenessToken).toBe("live-camera-token");
+    expect(portal.state.consentLivenessToken).toBe("demo-camera-token");
+  });
+
+  it("cannot report successful verification from simulation in production/non-demo mode and keeps signing gated with coordinator guidance until real consented camera capture succeeds", async () => {
+    const portal = await import("../src/index.js");
+    await portal.initializeApp();
+    await portal.loadConsentDetails();
+
+    portal.state.consentPassed = true;
+    portal.state.session.userId = "subject_001";
+    portal.state.session.token = "jwt-live-subject-session";
+    portal.state.session.isOfflineMode = false;
+    portal.state.session.isDemoMode = true; // Even if mutated, production runtime ignores simulation
+
+    const previousMockTestEnv = window.__MOCK_TEST_ENV__;
+    const originalMediaDevices = Object.getOwnPropertyDescriptor(
+      globalThis.navigator,
+      "mediaDevices"
+    );
+
+    vi.stubEnv("MODE", "production");
+    vi.stubEnv("VITE_DEMO_MODE", "false");
+    window.__MOCK_TEST_ENV__ = false;
+    Object.defineProperty(globalThis.navigator, "mediaDevices", {
+      configurable: true,
+      value: undefined,
+    });
+
+    try {
+      // 1. Production mode without camera device: never uses simulation or dispatches synthetic frames
+      globalThis.fetch.mockClear();
+      globalThis.fetch.mockImplementation(() =>
+        Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              liveness_token: "unexpected-simulated-token",
+              is_live: true,
+              anti_spoof_score: 0.99,
+              expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+              status: "VERIFIED",
+            }),
+        })
+      );
+
+      await portal.verifyBiometricLiveness(false);
+
+      const btnSign = document.getElementById("btn-trigger-consent-sign");
+      const livenessBanner = document.getElementById("liveness-status-banner");
+
+      expect(portal.state.livenessVerified).toBe(false);
+      expect(portal.state.consentLivenessToken).toBeNull();
+      expect(btnSign.disabled).toBe(true);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      expect(livenessBanner.style.display).toBe("block");
+      expect(livenessBanner.getAttribute("role")).toBe("alert");
+      expect(livenessBanner.textContent).toContain("study coordinator");
+
+      // 2. Camera permission denied by participant: stays gated with coordinator guidance
+      Object.defineProperty(globalThis.navigator, "mediaDevices", {
+        configurable: true,
+        value: {
+          getUserMedia: vi
+            .fn()
+            .mockRejectedValue(new Error("NotAllowedError: Permission denied")),
+        },
+      });
+
+      await portal.verifyBiometricLiveness(false);
+      expect(portal.state.livenessVerified).toBe(false);
+      expect(portal.state.consentLivenessToken).toBeNull();
+      expect(btnSign.disabled).toBe(true);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      expect(livenessBanner.textContent).toContain("study coordinator");
+
+      // 3. Real consented getUserMedia + canvas PNG capture + verified backend token unlocks signing
+      const livePngFrames = [
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC",
+      ];
+      let frameIdx = 0;
+      const stopTrack = vi.fn();
+      const mockTrack = { stop: stopTrack };
+      const getUserMediaMock = vi.fn().mockResolvedValue({
+        getVideoTracks: () => [mockTrack],
+        getTracks: () => [mockTrack],
+      });
+      Object.defineProperty(globalThis.navigator, "mediaDevices", {
+        configurable: true,
+        value: { getUserMedia: getUserMediaMock },
+      });
+
+      const playSpy = vi
+        .spyOn(HTMLMediaElement.prototype, "play")
+        .mockResolvedValue(undefined);
+      const pauseSpy = vi
+        .spyOn(HTMLMediaElement.prototype, "pause")
+        .mockImplementation(() => {});
+      const getContextSpy = vi
+        .spyOn(HTMLCanvasElement.prototype, "getContext")
+        .mockReturnValue({ drawImage: vi.fn() });
+      const toDataUrlSpy = vi
+        .spyOn(HTMLCanvasElement.prototype, "toDataURL")
+        .mockImplementation(() => {
+          const frame = livePngFrames[frameIdx % livePngFrames.length];
+          frameIdx += 1;
+          return `data:image/png;base64,${frame}`;
+        });
+
+      try {
+        // 3a. Live mode rejects synthetic mock_liveness_token_* responses even if HTTP 200 is returned
+        globalThis.fetch.mockImplementationOnce(() =>
+          Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                liveness_token: "mock_liveness_token_subject_001_camera_123",
+                is_live: true,
+                anti_spoof_score: 0.98,
+                expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+                status: "VERIFIED",
+              }),
+          })
+        );
+
+        await portal.verifyBiometricLiveness(false);
+        expect(portal.state.livenessVerified).toBe(false);
+        expect(portal.state.consentLivenessToken).toBeNull();
+        expect(btnSign.disabled).toBe(true);
+        expect(livenessBanner.textContent).toContain("study coordinator");
+
+        // 3a-ii. Signature submission also blocks injected synthetic mock_liveness_token_* in production mode
+        portal.state.consentLivenessToken =
+          "mock_liveness_token_subject_001_camera_999";
+        portal.state.livenessVerified = true;
+        globalThis.fetch.mockClear();
+        portal.openSignatureModal("consent");
+        document.getElementById("sign-username").value = "subject_001";
+        document.getElementById("sign-password").value = "secret-pass"; // pragma: allowlist secret
+        await portal.verifyAndSubmitSignature();
+        expect(portal.state.consentSigned).toBe(false);
+        expect(portal.state.consentLivenessToken).toBeNull();
+        expect(portal.state.livenessVerified).toBe(false);
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+        document.getElementById("btn-modal-cancel").click();
+
+        // 3b. Verified live backend token unlocks signing and stops camera tracks immediately
+        stopTrack.mockClear();
+        getUserMediaMock.mockClear();
+        globalThis.fetch.mockImplementationOnce((_url, init) => {
+          const parsedBody = JSON.parse(init.body);
+          expect(parsedBody.fallback_mode).toBe(false);
+          expect(parsedBody.subject_pseudonym).toBe("subject_001");
+          expect(parsedBody.video_frames).toEqual(livePngFrames);
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                liveness_token: "verified-live-camera-token",
+                is_live: true,
+                anti_spoof_score: 0.99,
+                expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+                status: "VERIFIED",
+              }),
+          });
+        });
+
+        await portal.verifyBiometricLiveness(false);
+
+        expect(getUserMediaMock).toHaveBeenCalledTimes(1);
+        expect(stopTrack).toHaveBeenCalledTimes(1);
+        expect(portal.state.livenessVerified).toBe(true);
+        expect(portal.state.consentLivenessToken).toBe(
+          "verified-live-camera-token"
+        );
+        expect(btnSign.disabled).toBe(false);
+      } finally {
+        playSpy.mockRestore();
+        pauseSpy.mockRestore();
+        getContextSpy.mockRestore();
+        toDataUrlSpy.mockRestore();
+      }
+    } finally {
+      window.__MOCK_TEST_ENV__ = previousMockTestEnv;
+      vi.unstubAllEnvs();
+      if (originalMediaDevices) {
+        Object.defineProperty(
+          globalThis.navigator,
+          "mediaDevices",
+          originalMediaDevices
+        );
+      } else {
+        delete globalThis.navigator.mediaDevices;
+      }
+    }
   });
 
   it("verifies strict credential hygiene: cleans PIN/password inputs immediately on submit or cancel", async () => {

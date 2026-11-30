@@ -590,6 +590,7 @@ public sealed class BiometricLivenessTests
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Configuration["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret;
+        builder.Configuration["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey;
         builder.Configuration[BiometricLivenessOptions.ConfigurationKey] = TestSecurityContext.BiometricLivenessKeyBase64;
         builder.Services.ConfigureHttpJsonOptions(o =>
             o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
