@@ -1,8 +1,19 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useSignOutGuard } from "ui";
 import { rehydrateOnboardingPersona } from "../../auth/sessionCoordinator.js";
+import {
+  buildStudiesWorkspacePath,
+  readInstantiatedClinicalScope,
+  resolveSiteReadinessPath,
+} from "../../canvas/palette";
 import { isRouteAuthorizedForRoles } from "../../router";
+import { isScreenAvailable } from "../../router/availability";
 import { resolveStorePinia } from "../../stores/onboardingSummary.js";
+import {
+  getExplicitWorkspaceScopeFlags,
+  intersectWorkspaceScopeWithGrants,
+} from "../../stores/studyScopeBridge";
+import { isDemoBuild } from "../../utils/demoMode.js";
 import {
   clearShellStickyHeaderHeight,
   ensureFocusedElementClearsStickyChrome,
@@ -12,6 +23,30 @@ import {
 } from "../../utils/stickyChromeOffset";
 import { hasUserScopedDrafts } from "../../utils/userScopedStorage.js";
 import { hasShellBlockingModalOverlay } from "./appShellScope.js";
+
+function pickQueryVal(query, keys) {
+  if (!query) return "";
+  for (const key of keys) {
+    const raw = query[key];
+    const v = Array.isArray(raw) ? raw[0] : raw;
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return "";
+}
+
+function readShellRouteScope(targetRoute) {
+  const q = targetRoute?.query;
+  return {
+    studyId: pickQueryVal(q, ["studyId", "study_id", "study"]),
+    siteId: pickQueryVal(q, ["siteId", "site_id", "site"]),
+    subjectId: pickQueryVal(q, [
+      "subjectId",
+      "subject_id",
+      "subject",
+      "participant",
+    ]),
+  };
+}
 
 export function useAppShellChromeAndSession({
   authStore,
@@ -34,6 +69,7 @@ export function useAppShellChromeAndSession({
   const headerHeight = ref(48);
   const effectiveHeaderHeight = ref(48);
   let headerResizeObserver = null;
+  let handlingPersonaSwitch = false;
 
   function focusSkipTarget(targetId) {
     const target = document.getElementById(targetId);
@@ -79,17 +115,127 @@ export function useAppShellChromeAndSession({
     }
   }
 
-  const checkActiveRouteAuth = () =>
-    authStore.isAuthenticated &&
-    route?.path !== "/forbidden" &&
-    route?.path !== "/login" &&
-    !isRouteAuthorizedForRoles(route, normalizedRoles.value) &&
-    router?.replace?.("/forbidden");
+  function resolveRoleSplitEquivalent(intersectedScope) {
+    const routeName = String(route?.name || "");
+    const routePath = String(route?.path || "");
+    const explicitFlags = getExplicitWorkspaceScopeFlags(
+      resolveStorePinia(authStore) || pinia
+    );
+    const allowFallbackStudy =
+      !isDemoBuild() || Boolean(explicitFlags?.studyExplicit);
+    const allowFallbackSite =
+      !isDemoBuild() || Boolean(explicitFlags?.siteExplicit);
+    const fallbackClinical = readInstantiatedClinicalScope();
+    const routeScope = readShellRouteScope(route);
+    const scope = {
+      studyCode:
+        intersectedScope?.studyId ??
+        (routeScope.studyId ||
+          (allowFallbackStudy ? fallbackClinical?.activeStudyId : "") ||
+          ""),
+      siteId:
+        intersectedScope?.siteId ??
+        (routeScope.siteId ||
+          (allowFallbackSite ? fallbackClinical?.activeSiteId : "") ||
+          ""),
+      subjectCode:
+        intersectedScope?.subjectId ??
+        (routeScope.subjectId ||
+          (allowFallbackStudy ? fallbackClinical?.activeSubjectId : "") ||
+          ""),
+    };
+    if (
+      routeName === "ctms" ||
+      routePath === "/ctms" ||
+      routeName === "ssu" ||
+      routePath === "/ssu"
+    ) {
+      const mapped = resolveSiteReadinessPath(normalizedRoles.value, scope);
+      if (mapped && mapped.split("?")[0] !== routePath) {
+        const rawTab =
+          typeof route?.query?.tab === "string" ? route.query.tab.trim() : "";
+        if (rawTab) {
+          const separator = mapped.includes("?") ? "&" : "?";
+          return `${mapped}${separator}tab=${encodeURIComponent(rawTab)}`;
+        }
+        return mapped;
+      }
+    }
+    if (
+      (routeName === "ecrf" || routePath === "/ecrf") &&
+      isScreenAvailable("study") &&
+      scope.studyCode
+    ) {
+      return buildStudiesWorkspacePath(scope);
+    }
+    return null;
+  }
+
+  const checkActiveRouteAuth = (intersectedScope = null) => {
+    if (
+      !authStore.isAuthenticated ||
+      route?.path === "/forbidden" ||
+      route?.path === "/login"
+    ) {
+      return false;
+    }
+    if (!isRouteAuthorizedForRoles(route, normalizedRoles.value)) {
+      const mappedEquivalent = resolveRoleSplitEquivalent(intersectedScope);
+      return router?.replace?.(mappedEquivalent || "/forbidden");
+    }
+    return false;
+  };
 
   async function handlePersonaChange(event) {
     const nextPersona = event?.target?.value;
-    if (nextPersona) {
+    if (!nextPersona) return;
+    handlingPersonaSwitch = true;
+    try {
+      const capturedRouteScope = readShellRouteScope(route);
+      const explicitFlags = getExplicitWorkspaceScopeFlags(
+        resolveStorePinia(authStore) || pinia
+      );
+      const allowFallbackStudy =
+        !isDemoBuild() || Boolean(explicitFlags?.studyExplicit);
+      const allowFallbackSite =
+        !isDemoBuild() || Boolean(explicitFlags?.siteExplicit);
+      const fallbackClinical = readInstantiatedClinicalScope();
+      const paramStudyCode =
+        typeof route?.params?.studyCode === "string"
+          ? route.params.studyCode.trim()
+          : "";
+      const hasStandaloneScopeQuery = Boolean(
+        capturedRouteScope.studyId ||
+        capturedRouteScope.siteId ||
+        capturedRouteScope.subjectId
+      );
       authStore.switchPersona(nextPersona);
+      const intersected = intersectWorkspaceScopeWithGrants({
+        reason: "persona-switch",
+        personaKey: nextPersona,
+        studyIds: authStore.studyIds,
+        assignedStudies: authStore.assignedStudies,
+        hasAllStudiesScope: authStore.hasAllStudiesScope,
+        siteIds: authStore.siteIds,
+        assignedSites: authStore.assignedSites,
+        routeScope: {
+          studyId:
+            paramStudyCode ||
+            capturedRouteScope.studyId ||
+            (allowFallbackStudy ? fallbackClinical?.activeStudyId : "") ||
+            "",
+          siteId: hasStandaloneScopeQuery
+            ? capturedRouteScope.siteId
+            : capturedRouteScope.siteId ||
+              (allowFallbackSite ? fallbackClinical?.activeSiteId : "") ||
+              "",
+          subjectId: hasStandaloneScopeQuery
+            ? capturedRouteScope.subjectId
+            : capturedRouteScope.subjectId ||
+              (allowFallbackStudy ? fallbackClinical?.activeSubjectId : "") ||
+              "",
+        },
+      });
       rehydrateOnboardingPersona(
         authStore.currentPersona || nextPersona,
         resolveStorePinia(authStore) || pinia
@@ -98,7 +244,46 @@ export function useAppShellChromeAndSession({
         (p) => p.key === nextPersona
       );
       statusAnnouncement.value = `Switched workspace view to ${matched?.label || nextPersona}`;
-      await checkActiveRouteAuth();
+      const redirected = await checkActiveRouteAuth(intersected);
+      const isCanvasRoute =
+        route?.name === "study" ||
+        Boolean(route?.path && route.path.startsWith("/studies"));
+      if (!redirected && !isCanvasRoute && hasStandaloneScopeQuery) {
+        const scopeDropped =
+          (capturedRouteScope.studyId &&
+            capturedRouteScope.studyId !== intersected.studyId) ||
+          (capturedRouteScope.siteId &&
+            capturedRouteScope.siteId !== intersected.siteId) ||
+          (capturedRouteScope.subjectId &&
+            capturedRouteScope.subjectId !== intersected.subjectId);
+        if (scopeDropped && typeof router?.replace === "function") {
+          const nextQuery = { ...(route?.query || {}) };
+          for (const k of [
+            "studyId",
+            "study_id",
+            "study",
+            "siteId",
+            "site_id",
+            "site",
+            "subjectId",
+            "subject_id",
+            "subject",
+            "participant",
+          ]) {
+            delete nextQuery[k];
+          }
+          if (intersected.studyId) nextQuery.studyId = intersected.studyId;
+          if (intersected.siteId) nextQuery.siteId = intersected.siteId;
+          if (intersected.subjectId) {
+            nextQuery.subjectId = intersected.subjectId;
+          } else {
+            delete nextQuery.enrollmentId;
+          }
+          await router.replace({ query: nextQuery });
+        }
+      }
+    } finally {
+      handlingPersonaSwitch = false;
     }
   }
 
@@ -253,6 +438,7 @@ export function useAppShellChromeAndSession({
   watch(
     () => [authStore.currentPersona, normalizedRoles.value],
     () => {
+      if (handlingPersonaSwitch) return;
       void checkActiveRouteAuth();
     }
   );

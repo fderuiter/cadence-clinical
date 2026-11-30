@@ -445,6 +445,70 @@ function canonicalParticipantNodeFromSummary(
   return fallback ? { kind: "participant", id: fallback.id } : null;
 }
 
+function findKnownParticipantSite(
+  studyCode: string,
+  candidate: {
+    node?: { kind: "enrollment" | "participant"; id: string } | null;
+    subjectCode?: string;
+    enrollmentId?: string;
+  },
+  canvasStore?: {
+    studyCode?: string;
+    knownParticipants?: Record<string, SubjectSummary>;
+    knownParticipantsByEnrollmentId?: Record<string, SubjectSummary>;
+  } | null,
+  clinicalSubjects?: ReadonlyArray<{
+    id?: string;
+    recordId?: string;
+    siteId?: string;
+    site_id?: string;
+  }>
+): string {
+  if (studyCode && canvasStore?.studyCode === studyCode) {
+    const byNode =
+      candidate.node?.kind === "enrollment"
+        ? (canvasStore.knownParticipantsByEnrollmentId?.[candidate.node.id] ??
+          canvasStore.knownParticipants?.[candidate.node.id])
+        : candidate.node?.kind === "participant"
+          ? canvasStore.knownParticipants?.[candidate.node.id]
+          : undefined;
+    const byEnrollment = candidate.enrollmentId
+      ? canvasStore.knownParticipantsByEnrollmentId?.[candidate.enrollmentId]
+      : undefined;
+    const byCode =
+      candidate.subjectCode && canvasStore.knownParticipants
+        ? Object.values(canvasStore.knownParticipants).find(
+            (item) => item?.subject_id === candidate.subjectCode
+          )
+        : undefined;
+    const site = cleanQueryString((byNode ?? byEnrollment ?? byCode)?.site_id);
+    if (site) return site;
+  }
+  if (Array.isArray(clinicalSubjects)) {
+    const byClinical = clinicalSubjects.find(
+      (item) =>
+        (candidate.node && item?.recordId === candidate.node.id) ||
+        (candidate.subjectCode && item?.id === candidate.subjectCode)
+    );
+    const site = cleanQueryString(byClinical?.siteId ?? byClinical?.site_id);
+    if (site) return site;
+  }
+  if (isDemoBuild() && studyCode === DEMO_STUDY.code) {
+    const byDemo = DEMO_PARTICIPANTS.find(
+      (item) =>
+        (candidate.node &&
+          (item.enrollmentUuid === candidate.node.id ||
+            item.participantUuid === candidate.node.id)) ||
+        (candidate.enrollmentId &&
+          item.enrollmentUuid === candidate.enrollmentId) ||
+        (candidate.subjectCode && item.subjectCode === candidate.subjectCode)
+    );
+    const site = cleanQueryString(byDemo?.siteCode);
+    if (site) return site;
+  }
+  return "";
+}
+
 /**
  * Resolves the active participant and kernel enrollment ID from Clinical Canvas state
  * when the current study matches the canvas store's loaded study.
@@ -457,12 +521,17 @@ export function resolveCanvasParticipantContext(
     knownParticipants?: Record<string, SubjectSummary>;
     knownParticipantsByEnrollmentId?: Record<string, SubjectSummary>;
     record?: { subjectCode?: string; enrollmentId?: string | null };
+    participantsFilter?: { siteId?: string };
   }
 ): { subjectCode: string; participantRef: string; enrollmentId: string } {
   const study = activeStudyCode.trim();
   if (!study || canvasStore.studyCode !== study) {
     return { subjectCode: "", participantRef: "", enrollmentId: "" };
   }
+  const explicitSite =
+    cleanQueryString(routeQuery?.site) ||
+    cleanQueryString(routeQuery?.siteId) ||
+    cleanQueryString(canvasStore.participantsFilter?.siteId);
   const parsedRef =
     parseNodeRef(routeQuery?.participant) ?? parseNodeRef(routeQuery?.node);
   const participantNode =
@@ -491,11 +560,39 @@ export function resolveCanvasParticipantContext(
         )
       : undefined;
   const known = knownById ?? knownByCode;
+  if (explicitSite && (extractedNode || rawParticipantCode)) {
+    const routeTargetSite =
+      cleanQueryString(known?.site_id) ||
+      findKnownParticipantSite(
+        study,
+        { node: extractedNode, subjectCode: rawParticipantCode },
+        canvasStore
+      );
+    if (
+      routeTargetSite &&
+      routeTargetSite.toUpperCase() !== explicitSite.toUpperCase()
+    ) {
+      return { subjectCode: "", participantRef: "", enrollmentId: "" };
+    }
+  }
+
+  let fallbackRecordSubject = cleanQueryString(canvasStore.record?.subjectCode);
+  if (fallbackRecordSubject && explicitSite) {
+    const recordSite = findKnownParticipantSite(
+      study,
+      {
+        subjectCode: fallbackRecordSubject,
+        enrollmentId: cleanQueryString(canvasStore.record?.enrollmentId),
+      },
+      canvasStore
+    );
+    if (recordSite && recordSite.toUpperCase() !== explicitSite.toUpperCase()) {
+      fallbackRecordSubject = "";
+    }
+  }
+
   const subjectCode =
-    known?.subject_id ||
-    rawParticipantCode ||
-    canvasStore.record?.subjectCode ||
-    "";
+    known?.subject_id || rawParticipantCode || fallbackRecordSubject || "";
   const persistedEnrollment = parseNodeRef(known?.enrollment_ref);
   let resolvedRefNode: {
     kind: "enrollment" | "participant";
@@ -625,27 +722,15 @@ export function resolveActiveWorkspaceScope(
         )
       : undefined;
 
-  let participantSite = "";
-  if (!routeSite && studyCode && canvasStore?.studyCode === studyCode) {
-    if (extractedRouteParticipantNode?.kind === "enrollment") {
-      const known =
-        canvasStore.knownParticipantsByEnrollmentId?.[
-          extractedRouteParticipantNode.id
-        ] ?? canvasStore.knownParticipants?.[extractedRouteParticipantNode.id];
-      participantSite = cleanQueryString(known?.site_id);
-    } else if (extractedRouteParticipantNode?.kind === "participant") {
-      participantSite = cleanQueryString(
-        canvasStore.knownParticipants?.[extractedRouteParticipantNode.id]
-          ?.site_id
-      );
-    }
-  }
-  if (!routeSite && !participantSite && extractedRouteParticipantNode) {
-    participantSite =
-      cleanQueryString(
-        matchedClinicalSubject?.siteId ?? matchedClinicalSubject?.site_id
-      ) || cleanQueryString(matchedDemoParticipant?.siteCode);
-  }
+  const participantSite =
+    !routeSite && extractedRouteParticipantNode
+      ? findKnownParticipantSite(
+          studyCode,
+          { node: extractedRouteParticipantNode },
+          canvasStore,
+          clinicalSubjects
+        )
+      : "";
 
   let storeSite = "";
   if (!routeSite && studyCode) {
@@ -696,7 +781,7 @@ export function resolveActiveWorkspaceScope(
   const siteMatchesClinicalStore =
     !routeSite || !clinicalSiteId || clinicalSiteId === routeSite;
 
-  const subjectCode =
+  const candidateSubjectCode =
     routeSubject ||
     canvasParticipant.subjectCode ||
     resolvedNodeSubjectCode ||
@@ -709,11 +794,35 @@ export function resolveActiveWorkspaceScope(
       ? verifiedClinicalSubject
       : "");
 
-  let participantRef =
-    routeSubject && routeSubject !== canvasParticipant.subjectCode
+  const knownParticipantSiteForActive = explicitSiteId
+    ? findKnownParticipantSite(
+        studyCode,
+        {
+          node: extractedRouteParticipantNode,
+          subjectCode: candidateSubjectCode,
+          enrollmentId: routeEnrollment || canvasParticipant.enrollmentId,
+        },
+        canvasStore,
+        clinicalSubjects
+      )
+    : "";
+  const participantMatchesExplicitSite =
+    !explicitSiteId ||
+    !knownParticipantSiteForActive ||
+    knownParticipantSiteForActive.toUpperCase() ===
+      explicitSiteId.toUpperCase();
+
+  const subjectCode = participantMatchesExplicitSite
+    ? candidateSubjectCode
+    : "";
+
+  let participantRef = !participantMatchesExplicitSite
+    ? ""
+    : routeSubject && routeSubject !== canvasParticipant.subjectCode
       ? ""
       : canvasParticipant.participantRef;
   if (
+    participantMatchesExplicitSite &&
     !participantRef &&
     (parsedParticipantParam?.kind === "enrollment" ||
       parsedParticipantParam?.kind === "participant")
@@ -724,6 +833,7 @@ export function resolveActiveWorkspaceScope(
     });
   }
   if (
+    participantMatchesExplicitSite &&
     !participantRef &&
     subjectCode &&
     studyCode &&
@@ -739,28 +849,36 @@ export function resolveActiveWorkspaceScope(
     }
   }
 
-  const enrollmentId =
-    (routeSubject
-      ? routeEnrollment
-      : routeEnrollment || canvasParticipant.enrollmentId) || "";
+  const enrollmentId = !participantMatchesExplicitSite
+    ? ""
+    : (routeSubject
+        ? routeEnrollment
+        : routeEnrollment || canvasParticipant.enrollmentId) || "";
 
-  const recordParticipantParam = routeParamStudy
-    ? parsedParticipantParam?.kind === "enrollment" ||
-      parsedParticipantParam?.kind === "participant"
-      ? formatNodeRef({
-          kind: parsedParticipantParam.kind,
-          id: parsedParticipantParam.id,
-        })
-      : !rawParticipantParam.includes(":")
-        ? rawParticipantParam
-        : ""
-    : "";
+  const recordParticipantParam =
+    routeParamStudy && participantMatchesExplicitSite
+      ? parsedParticipantParam?.kind === "enrollment" ||
+        parsedParticipantParam?.kind === "participant"
+        ? formatNodeRef({
+            kind: parsedParticipantParam.kind,
+            id: parsedParticipantParam.id,
+          })
+        : !rawParticipantParam.includes(":")
+          ? rawParticipantParam
+          : ""
+      : "";
+  const isParticipantInspectorNode =
+    parsedNodeParam?.kind === "enrollment" ||
+    parsedNodeParam?.kind === "participant" ||
+    Boolean(extractParticipantNodeFromQueryValue(rawNodeParam));
   const inspectorNodeParam =
-    routeParamStudy && parsedNodeParam
-      ? formatNodeRef(parsedNodeParam)
-      : routeParamStudy
-        ? rawNodeParam
-        : "";
+    !participantMatchesExplicitSite && isParticipantInspectorNode
+      ? ""
+      : routeParamStudy && parsedNodeParam
+        ? formatNodeRef(parsedNodeParam)
+        : routeParamStudy
+          ? rawNodeParam
+          : "";
 
   return {
     studyCode,

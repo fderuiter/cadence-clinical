@@ -39,6 +39,7 @@ import { useClinicalScopeStore } from "../stores/clinicalScope";
 import {
   resolveHydratedWorkspaceScope,
   syncWorkspaceScope,
+  watchStandaloneScopeStore,
 } from "../stores/workspaceScope";
 import { isDemoBuild } from "../utils/demoMode.js";
 
@@ -176,24 +177,19 @@ const activeTab = computed({
   },
 });
 
-watch(
-  [
-    () => scopeStore.activeStudyId,
-    () => scopeStore.activeSiteId,
-    () => scopeStore.activeSubjectId,
-  ],
-  ([nextStudy, nextSite, nextSubject]) => {
-    if (nextStudy) {
-      setActiveStudyCode(nextStudy);
-    }
+watchStandaloneScopeStore({
+  scopeStore,
+  readRouteScope: () => readRouteScopeQuery(route),
+  onSync: ({ studyId: nextStudy, siteId: nextSite, subjectId }) => {
+    if (nextStudy) setActiveStudyCode(nextStudy);
     if (!isStandaloneRoute.value) return;
     void replaceRouteQueryParams(router, route, {
       studyId: nextStudy || null,
       siteId: nextSite || null,
-      subjectId: nextSubject || null,
+      subjectId: subjectId || null,
     });
-  }
-);
+  },
+});
 
 const effectiveDelegatedStaff = computed(
   () => demoWorkspaceRef.value?.effectiveDelegatedStaff ?? []

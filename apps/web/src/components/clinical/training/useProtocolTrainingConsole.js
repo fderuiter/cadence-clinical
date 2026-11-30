@@ -167,22 +167,31 @@ export function useProtocolTrainingConsole(props) {
       const asnList = await trainingApi.listAssignments(asnQuery);
       assignments.value = Array.isArray(asnList) ? asnList : [];
 
-      if (assignments.value.length > 0 && !selectedAssignmentId.value) {
-        selectedAssignmentId.value = assignments.value[0].id;
+      const stillValid = assignments.value.some(
+        (a) => a.id === selectedAssignmentId.value
+      );
+      if (!stillValid) {
+        selectedAssignmentId.value = assignments.value[0]?.id || "";
       }
 
       if (selectedAssignmentId.value) {
         await loadAssignmentDetails(selectedAssignmentId.value);
-      } else if (effectiveStudyId.value) {
-        const curQuery = { study_id: effectiveStudyId.value };
-        if (props.protocolVersion) {
-          curQuery.protocol_version = props.protocolVersion;
-        }
-        const curList = await trainingApi.listCurricula(curQuery);
-        curricula.value = Array.isArray(curList) ? curList : [];
-        if (curricula.value.length > 0) {
-          selectedCurriculumId.value = curricula.value[0].id;
-          await loadCurriculumDetails(selectedCurriculumId.value);
+      } else {
+        activeAssignment.value = null;
+        if (effectiveStudyId.value) {
+          const curQuery = { study_id: effectiveStudyId.value };
+          if (props.protocolVersion) {
+            curQuery.protocol_version = props.protocolVersion;
+          }
+          const curList = await trainingApi.listCurricula(curQuery);
+          curricula.value = Array.isArray(curList) ? curList : [];
+          if (curricula.value.length > 0) {
+            selectedCurriculumId.value = curricula.value[0].id;
+            await loadCurriculumDetails(selectedCurriculumId.value);
+          } else {
+            selectedCurriculumId.value = "";
+            activeCurriculum.value = null;
+          }
         }
       }
 
@@ -301,6 +310,8 @@ export function useProtocolTrainingConsole(props) {
     () => {
       selectedAssignmentId.value = "";
       selectedCurriculumId.value = "";
+      activeAssignment.value = null;
+      selectedDelegationIds.value = [];
       refreshData();
     }
   );

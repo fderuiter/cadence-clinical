@@ -176,7 +176,7 @@
             type="text"
             class="text-input"
             placeholder="e.g. PROTOCOL-2026-01"
-            @change="fetchCountryMatrix"
+            @change="onMatrixStudyChange"
           />
         </div>
 
@@ -1130,8 +1130,16 @@ import {
   GREENLIGHT_CERTIFY_ROLE_REASON,
   canCertifyGreenlight,
 } from "../../canvas/authority";
+import {
+  readRouteScopeQuery,
+  resolveRouteAndRouter,
+} from "../../composables/useRouteScopeSync";
 import { useAuthStore } from "../../stores/auth";
 import { useToastStore } from "../../stores/toasts.js";
+import {
+  resolveHydratedWorkspaceScope,
+  syncWorkspaceScope,
+} from "../../stores/workspaceScope";
 
 const DOC_TYPE_TAXONOMY = {
   FDA_1572: {
@@ -1163,11 +1171,11 @@ const DOC_TYPE_TAXONOMY = {
 const props = defineProps({
   studyId: {
     type: String,
-    default: "PROTOCOL-2026-01",
+    default: "",
   },
   siteId: {
     type: String,
-    default: "SITE-101",
+    default: "",
   },
   countryCode: {
     type: String,
@@ -1182,14 +1190,28 @@ const props = defineProps({
 const emit = defineEmits(["greenlight-certified"]);
 
 const authStore = useAuthStore();
+const { route, router } = resolveRouteAndRouter();
+const hydratedScope = resolveHydratedWorkspaceScope(route, {
+  studyId: props.studyId,
+  siteId: props.siteId,
+});
+const isCanvasRoute = computed(() =>
+  Boolean(
+    route?.name === "study" ||
+    (typeof route?.params?.studyCode === "string" &&
+      route.params.studyCode.trim())
+  )
+);
 const canCertify = computed(() => canCertifyGreenlight(authStore));
 
 // View Mode: 'matrix' (default) or 'single'
 const viewMode = ref(props.initialViewMode === "single" ? "single" : "matrix");
 
 // Reactive Scope State
-const activeStudyId = ref(props.studyId || "PROTOCOL-2026-01");
-const activeSiteId = ref(props.siteId || "SITE-101");
+const activeStudyId = ref(
+  props.studyId || hydratedScope.studyId || "PROTOCOL-2026-01"
+);
+const activeSiteId = ref(props.siteId || hydratedScope.siteId || "SITE-101");
 const activeCountry = ref(props.countryCode || "US");
 const loading = ref(false);
 const isSubmitting = ref(false);
@@ -1253,6 +1275,47 @@ watch(
     }
   }
 );
+
+watch(
+  () => [route?.query?.studyId, route?.query?.siteId, route?.query?.site],
+  () => {
+    if (!route?.query) return;
+    const nextScope = readRouteScopeQuery(route);
+    const incomingStudy = isCanvasRoute.value
+      ? String(route?.params?.studyCode || "").trim()
+      : nextScope.studyId;
+    let studyUpdated = false;
+    if (incomingStudy && incomingStudy !== activeStudyId.value) {
+      activeStudyId.value = incomingStudy;
+      studyUpdated = true;
+    }
+    if (nextScope.siteId && nextScope.siteId !== activeSiteId.value) {
+      activeSiteId.value = nextScope.siteId;
+      if (!studyUpdated && viewMode.value === "single") {
+        evaluateGreenlight();
+      }
+    }
+    if (studyUpdated) {
+      refreshAll();
+    }
+  }
+);
+
+function syncConsoleScope({ includeSite = false } = {}) {
+  const nextStudy = isCanvasRoute.value
+    ? String(route?.params?.studyCode || activeStudyId.value || "").trim()
+    : (activeStudyId.value || "").trim();
+  const nextSite = (activeSiteId.value || "").trim();
+  syncWorkspaceScope({
+    ...(nextStudy ? { studyId: nextStudy } : {}),
+    ...(includeSite || viewMode.value === "single" ? { siteId: nextSite } : {}),
+    router,
+    route,
+    syncRouteQuery: true,
+    lockStudyParam: isCanvasRoute.value,
+    siteQueryKey: isCanvasRoute.value ? "site" : "siteId",
+  });
+}
 
 function onDocFileSelected(event) {
   const file = event.target?.files?.[0] || null;
@@ -1474,6 +1537,7 @@ function dismissBatchSuccess() {
 function inspectSiteDetail(site) {
   siteInspectHandoff.rememberTrigger(`[id="btn-inspect-site-${site.site_id}"]`);
   activeSiteId.value = site.site_id;
+  syncConsoleScope({ includeSite: true });
   switchToSingleView();
   void siteInspectHandoff.handoff(".single-view-container .console-title");
 }
@@ -1626,7 +1690,13 @@ async function refreshAll() {
   }
 }
 
+function onMatrixStudyChange() {
+  syncConsoleScope({ includeSite: false });
+  fetchCountryMatrix();
+}
+
 function onScopeChange() {
+  syncConsoleScope({ includeSite: true });
   refreshAll();
 }
 

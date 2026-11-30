@@ -1000,7 +1000,15 @@ export const useAuthStore = defineStore("auth", {
       } else if (isDemoBuild() && this.isDemoMode) {
         this.user = { ...resolveDemoIdentity(personaKey) };
       }
-      resetCanvasSessionCaches();
+      resetCanvasSessionCaches({
+        reason: "persona-switch",
+        personaKey,
+        studyIds: this.studyIds,
+        assignedStudies: this.assignedStudies,
+        hasAllStudiesScope: this.hasAllStudiesScope,
+        siteIds: this.siteIds,
+        assignedSites: this.assignedSites,
+      });
       rehydrateStoresForPersona(personaKey, this._p);
       try {
         useNotificationsStore().fetchNotifications();

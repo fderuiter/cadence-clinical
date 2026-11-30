@@ -93,7 +93,11 @@ describe("StudyTrainingView.vue", () => {
       study_id: "CAD-101",
       site_id: "SITE-101",
     });
-    expect(wrapper.find("#training-site-filter").exists()).toBe(false);
+    expect(wrapper.find("#training-study-filter").exists()).toBe(false);
+    expect(wrapper.find("#training-site-filter").exists()).toBe(true);
+    expect(
+      (wrapper.find("#training-site-filter").element as HTMLInputElement).value
+    ).toBe("SITE-101");
     wrapper.unmount();
   });
 
