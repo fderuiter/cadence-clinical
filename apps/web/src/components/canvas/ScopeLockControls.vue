@@ -118,7 +118,9 @@
                 :id="`${prefix}-freeze`"
                 type="button"
                 class="btn btn-secondary scope-lock-action-btn"
-                :disabled="busy || !reason.trim()"
+                :disabled="
+                  busy || reason.trim().length < MINIMUM_CHANGE_REASON_LENGTH
+                "
                 @click="openApply('Frozen')"
               >
                 Freeze {{ scopeLabel }}
@@ -129,7 +131,11 @@
                 :id="`${prefix}-lock`"
                 type="button"
                 class="btn btn-primary scope-lock-action-btn"
-                :disabled="busy || !reason.trim() || isLockBlockedByReadiness"
+                :disabled="
+                  busy ||
+                  reason.trim().length < MINIMUM_CHANGE_REASON_LENGTH ||
+                  isLockBlockedByReadiness
+                "
                 @click="openApply('Locked')"
               >
                 Lock {{ scopeLabel }}
@@ -141,7 +147,9 @@
                 :data-testid="`${prefix}-unlock-${held.kind.toLowerCase()}`"
                 type="button"
                 class="btn btn-secondary scope-lock-action-btn"
-                :disabled="busy || !reason.trim()"
+                :disabled="
+                  busy || reason.trim().length < MINIMUM_CHANGE_REASON_LENGTH
+                "
                 @click="openRelease(held.lockRef, held.kind)"
               >
                 Unlock {{ scopeLabel }} ({{ held.kind }})
@@ -222,6 +230,7 @@ import type {
   DirectScopeLockItem,
 } from "../../canvas/kernelLocks";
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import { useSignedKernelLock } from "../../composables/useSignedKernelLock";
 import SignatureCaptureModal from "../SignatureCaptureModal.vue";
 import LockBlockerList from "./LockBlockerList.vue";

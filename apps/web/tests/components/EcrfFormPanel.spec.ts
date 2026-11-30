@@ -4040,4 +4040,74 @@ describe("missing reasons, detail persistence, signature supersession, and 10-ch
 
     hostWrapper.unmount();
   });
+
+  it("disables SDV confirm, bulk SDV submit, and raise-query confirm until reasons reach 10 trimmed characters", async () => {
+    vi.mocked(ecrfFormsApi.getForm).mockResolvedValue(
+      form({
+        items: [
+          item({
+            item_id: "SYSBP",
+            unit: "mm[Hg]",
+            value_kind: "Quantity",
+            required: true,
+            value: { type: "quantity", value: 120, unit: "mm[Hg]" },
+            observation_id: OBS_ID,
+            revision: 3,
+          }),
+        ],
+      }) as never
+    );
+
+    wrapper = mount(EcrfFormPanel, {
+      props: {
+        formId: FORM_ID,
+        canVerifySource: true,
+        canManageQueries: true,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+
+    // 1. Bulk SDV toolbar submit button requires >= 10 trimmed chars
+    await wrapper.find("#ecrf-sdv-select-all").trigger("click");
+    await wrapper.find("#ecrf-bulk-sdv-reason").setValue("  short  ");
+    expect(
+      wrapper.find("#ecrf-bulk-sdv-submit").attributes("disabled")
+    ).toBeDefined();
+    await wrapper
+      .find("#ecrf-bulk-sdv-reason")
+      .setValue("Verified against triage chart");
+    expect(
+      wrapper.find("#ecrf-bulk-sdv-submit").attributes("disabled")
+    ).toBeUndefined();
+
+    // 2. Per-row SDV confirm button requires >= 10 trimmed chars
+    await wrapper.find("#ecrf-verify-SYSBP").trigger("click");
+    await wrapper.find("#ecrf-sdv-reason").setValue("  9chars!  ");
+    expect(
+      wrapper.find("#ecrf-sdv-confirm").attributes("disabled")
+    ).toBeDefined();
+    await wrapper
+      .find("#ecrf-sdv-reason")
+      .setValue("Matched vital signs source sheet");
+    expect(
+      wrapper.find("#ecrf-sdv-confirm").attributes("disabled")
+    ).toBeUndefined();
+
+    // 3. Raise query confirm button requires query text AND >= 10 trimmed chars in reason
+    await wrapper.find("#ecrf-raise-SYSBP").trigger("click");
+    await wrapper
+      .find("#ecrf-raise-text")
+      .setValue("Confirm seated cuff measurement.");
+    await wrapper.find("#ecrf-raise-reason").setValue("  short  ");
+    expect(
+      wrapper.find("#ecrf-raise-confirm").attributes("disabled")
+    ).toBeDefined();
+    await wrapper
+      .find("#ecrf-raise-reason")
+      .setValue("Discrepancy noted during monitoring");
+    expect(
+      wrapper.find("#ecrf-raise-confirm").attributes("disabled")
+    ).toBeUndefined();
+  });
 });

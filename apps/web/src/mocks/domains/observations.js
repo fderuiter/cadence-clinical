@@ -136,11 +136,22 @@ export function createObservationsDomain(ctx) {
     });
   }
 
+  function normalizeObservationRef(rawRef) {
+    const trimmed = String(rawRef || "")
+      .trim()
+      .split("@")[0];
+    const bare = trimmed.replace(/^observation:/i, "");
+    const canonicalBare =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        bare
+      )
+        ? bare.toLowerCase()
+        : bare;
+    return `observation:${canonicalBare}`;
+  }
+
   function getObservation(observationRef, scopeHint = {}) {
-    const rawObsRef = String(observationRef).split("@")[0];
-    const normalized = rawObsRef.startsWith("observation:")
-      ? rawObsRef
-      : `observation:${rawObsRef}`;
+    const normalized = normalizeObservationRef(observationRef);
     const canonicalEnrollmentUuid =
       DEMO_PARTICIPANTS[0]?.enrollmentUuid || ENROLLMENT_1001_UUID;
     let obs = state.observations.get(normalized);
@@ -220,6 +231,27 @@ export function createObservationsDomain(ctx) {
     return result;
   }
 
+  function reservedCallerNullFlavorFailure(value) {
+    const valueReason =
+      value?.type === "missing" ? String(value.reason || "").toLowerCase() : "";
+    if (
+      valueReason === "masked" ||
+      valueReason === "notasked" ||
+      valueReason === "not_asked"
+    ) {
+      return {
+        invalid: true,
+        problem: {
+          title: "Invalid observation value",
+          status: 422,
+          code: "K.Observation.ValueInvalid",
+          detail: `Null flavor '${value.reason}' is system-reserved and cannot be recorded by callers.`,
+        },
+      };
+    }
+    return null;
+  }
+
   ctx.getObservation = getObservation;
 
   function recordRevisionJudgment({
@@ -235,10 +267,7 @@ export function createObservationsDomain(ctx) {
     auditAction,
     activityVerb,
   }) {
-    const rawObsRef = String(observationRef).split("@")[0];
-    const normalized = rawObsRef.startsWith("observation:")
-      ? rawObsRef
-      : `observation:${rawObsRef}`;
+    const normalized = normalizeObservationRef(observationRef);
     if (!state.observations.has(normalized)) {
       getObservation(normalized);
     }
@@ -347,30 +376,106 @@ export function createObservationsDomain(ctx) {
   const methods = {
     getObservation,
 
-    correctObservation(observationRef, body, reasonForChange) {
-      const valueReason =
-        body?.value?.type === "missing"
-          ? String(body.value.reason || "").toLowerCase()
-          : "";
-      if (
-        valueReason === "masked" ||
-        valueReason === "notasked" ||
-        valueReason === "not_asked"
-      ) {
+    recordObservation(body, reasonForChange) {
+      const suppliedId = String(body?.observation_id ?? "").trim();
+      const suppliedNormalized = suppliedId
+        ? normalizeObservationRef(suppliedId)
+        : null;
+      if (suppliedNormalized && state.observations.has(suppliedNormalized)) {
+        return {
+          conflict: true,
+          problem: {
+            title: "K.Aggregate.AlreadyExists",
+            status: 409,
+            code: "K.Aggregate.AlreadyExists",
+            detail: "An aggregate with the same identity already exists.",
+          },
+        };
+      }
+      const reservedFailure = reservedCallerNullFlavorFailure(body?.value);
+      if (reservedFailure) return reservedFailure;
+      if (!body?.value) {
         return {
           invalid: true,
           problem: {
             title: "Invalid observation value",
             status: 422,
             code: "K.Observation.ValueInvalid",
-            detail: `Null flavor '${body.value.reason}' is system-reserved and cannot be recorded by callers.`,
+            detail:
+              "A value is required: a quantity, coded, text, boolean, dateTime or missing value.",
           },
         };
       }
-      const rawObsRef = String(observationRef).split("@")[0];
-      const normalized = rawObsRef.startsWith("observation:")
-        ? rawObsRef
-        : `observation:${rawObsRef}`;
+      const normalized =
+        suppliedNormalized ||
+        normalizeObservationRef(makeUuidFromIndex("00006400", nextCounter()));
+      const canonicalEnrollmentUuid =
+        DEMO_PARTICIPANTS[0]?.enrollmentUuid || ENROLLMENT_1001_UUID;
+      const enrollmentRef =
+        body?.enrollment_ref || `enrollment:${canonicalEnrollmentUuid}`;
+      const now = new Date().toISOString();
+      const observedAt = body?.observed_at || now;
+      const nextValue = cloneJson(body.value);
+      const record = {
+        ref: normalized,
+        enrollment_ref: enrollmentRef,
+        concept: body?.concept || "SYSBP",
+        value: nextValue,
+        observed_at: observedAt,
+        version: 1,
+        sdv_required: body?.sdv_required !== false,
+        medical_review_required: Boolean(body?.medical_review_required),
+        locks: [],
+        revisions: [
+          {
+            number: 1,
+            value: cloneJson(nextValue),
+            reason_for_change:
+              reasonForChange || "Initial clinical observation entry",
+            recorded_by: "usr-crc-01",
+            recorded_at: now,
+            recorded_until: null,
+          },
+        ],
+        assertions: [],
+        audit: [
+          {
+            sequence: 1,
+            recorded_at: now,
+            actor_id: "usr-crc-01",
+            action: "observation.record",
+            subject: normalized,
+            version: 1,
+            reason_for_change:
+              reasonForChange || "Initial clinical observation entry",
+          },
+        ],
+      };
+      state.observations.set(normalized, record);
+      ctx.recordActivity(
+        "observation.recorded",
+        "collection",
+        "observation",
+        normalized,
+        "usr-crc-01"
+      );
+      return {
+        invalid: false,
+        conflict: false,
+        data: {
+          ref: normalized,
+          enrollment_ref: enrollmentRef,
+          value: cloneJson(nextValue),
+          version: 1,
+          revision: 1,
+        },
+      };
+    },
+
+    correctObservation(observationRef, body, reasonForChange) {
+      const reservedFailure = reservedCallerNullFlavorFailure(body?.value);
+      if (reservedFailure) return reservedFailure;
+      const normalized = normalizeObservationRef(observationRef);
       const existing = state.observations.get(normalized);
       if (!existing) {
         getObservation(normalized);

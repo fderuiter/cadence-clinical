@@ -72,9 +72,21 @@ export function useObservationViewModel(options: {
   const reasonOpen = ref(false);
 
   function setMissingReason(reason: string) {
+    const previousReason = missingReason.value;
     missingReason.value = reason;
     if (reason) {
       newValue.value = "";
+      const current = observation.value?.value;
+      if (
+        !previousReason &&
+        !missingDetail.value &&
+        current?.type === "missing" &&
+        !isUnrecordedValue(current) &&
+        String(current.reason).toLowerCase() !== "masked" &&
+        typeof current.detail === "string"
+      ) {
+        missingDetail.value = current.detail;
+      }
     } else {
       missingDetail.value = "";
     }

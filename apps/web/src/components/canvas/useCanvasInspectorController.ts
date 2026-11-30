@@ -15,7 +15,7 @@ import type {
   KernelProtocolVersion,
 } from "../../api/kernelApi";
 import { useAiAssistance } from "../../ai/aiAssistance";
-import { resolveInspectorNodeWorkspaceLocation } from "../../canvas/lockBlockerRoutes";
+import { resolveInspectorNodeWorkspaceLocation } from "../../canvas/inspectorWorkspaceLinks";
 import { formatNodeRef, parseNodeRef } from "../../canvas/nodeRef";
 import { getNodeDisplay } from "../../canvas/nodeResolver";
 import { useKernelCanI } from "../../composables/useKernelCanI";

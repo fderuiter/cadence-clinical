@@ -128,7 +128,11 @@
         id="observation-assertion-confirm"
         type="submit"
         class="btn btn-primary"
-        :disabled="busy || assertionsLocked || !reason.trim()"
+        :disabled="
+          busy ||
+          assertionsLocked ||
+          reason.trim().length < MINIMUM_CHANGE_REASON_LENGTH
+        "
       >
         {{ confirmLabel }}
       </button>
@@ -173,6 +177,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { handoffFocus } from "ui";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import {
   ASSERTION_ALREADY_RETRACTED,
   ASSERTION_ALREADY_REVIEWED,
@@ -326,7 +331,7 @@ function reloadAfterStale() {
 async function confirmPending() {
   const mode = pendingMode.value;
   const text = reason.value.trim();
-  if (!mode || !text || busy.value) return;
+  if (!mode || text.length < MINIMUM_CHANGE_REASON_LENGTH || busy.value) return;
 
   busy.value = true;
   assertionOutcome.value = null;

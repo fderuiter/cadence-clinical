@@ -195,7 +195,10 @@
         id="ecrf-bulk-sdv-submit"
         class="btn btn-primary"
         type="button"
-        :disabled="sdv.sdvBusy || !sdv.bulkSdvReason.trim()"
+        :disabled="
+          sdv.sdvBusy ||
+          sdv.bulkSdvReason.trim().length < MINIMUM_CHANGE_REASON_LENGTH
+        "
         @click="sdv.submitBulkSdv()"
       >
         {{
@@ -258,6 +261,7 @@ import {
   toDirectScopeLocks,
 } from "../../canvas/kernelLocks";
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../composables/useEcrfForm";
 import type { useEcrfSdv } from "../../composables/useEcrfSdv";
 import NodeRefChip from "../canvas/NodeRefChip.vue";
 import ScopeLockControls, {

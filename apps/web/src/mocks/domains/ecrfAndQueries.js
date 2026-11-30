@@ -566,10 +566,6 @@ export function createEcrfAndQueriesDomain(ctx) {
       const form =
         state.forms.get(formId) || state.forms.get(DEFAULT_FORM_UUID);
       const incoming = Array.isArray(body?.values) ? body.values : [];
-      const now = new Date().toISOString();
-      const savedValues = [];
-      let anyChanged = false;
-
       for (const entry of incoming) {
         if (isReservedCallerNullFlavor(entry?.value)) {
           return {
@@ -582,6 +578,12 @@ export function createEcrfAndQueriesDomain(ctx) {
             },
           };
         }
+      }
+      const now = new Date().toISOString();
+      const savedValues = [];
+      let anyChanged = false;
+
+      for (const entry of incoming) {
         let item = form.items.find((it) => it.item_id === entry.item_id);
         if (!item) {
           const idx = nextCounter();
