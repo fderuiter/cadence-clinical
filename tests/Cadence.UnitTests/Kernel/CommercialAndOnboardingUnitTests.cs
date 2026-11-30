@@ -394,7 +394,11 @@ public sealed class CommercialAndOnboardingUnitTests
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
             .UseTestPostgresConnectionString()
-            .UseSetting("Security:GatewaySecret", string.Empty)))
+            .UseSetting("Security:GatewaySecret", string.Empty)
+            .ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CommercialQuote:SigningSecret"] = null,
+            }))))
         {
             blankSecurityFallback.ValidateStartup().Should().BeOfType<OptionsValidationException>()
                 .Which.Message.Should().Contain("CommercialQuote:SigningSecret");
@@ -404,7 +408,12 @@ public sealed class CommercialAndOnboardingUnitTests
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
             .UseTestPostgresConnectionString()
-            .UseSetting("GATEWAY_SECRET", string.Empty)))
+            .UseSetting("GATEWAY_SECRET", string.Empty)
+            .ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CommercialQuote:SigningSecret"] = null,
+                ["Security:GatewaySecret"] = null,
+            }))))
         {
             var ex = missingGatewayFallback.ValidateStartup().Should().BeOfType<OptionsValidationException>().Which;
             ex.Message.Should().Contain("GATEWAY_SECRET").And.Contain("CommercialQuote:SigningSecret");
@@ -441,7 +450,12 @@ public sealed class CommercialAndOnboardingUnitTests
             builder
                 .UseTestGatewaySecret()
                 .UseTestBiometricLivenessKey()
-                .UseTestPostgresConnectionString();
+                .UseTestPostgresConnectionString()
+                .ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["CommercialQuote:SigningSecret"] = null,
+                    ["Security:GatewaySecret"] = null,
+                }));
 
             builder.ConfigureServices(services =>
             {

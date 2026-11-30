@@ -55,8 +55,9 @@ public static class CadenceSecurityServiceCollectionExtensions
                 secOptions.GatewaySecret ??= callbackOptions.GatewaySecret
                     ?? configuration?[GatewaySecretConfigurationKey];
                 secOptions.AuditLogSecretKey ??= callbackOptions.AuditLogSecretKey
-                    ?? configuration?[AuditSecretKey.EnvironmentVariable]
-                    ?? AuditSecretKey.ReadEnvironmentVariable();
+                    ?? (configuration is not null
+                        ? configuration[AuditSecretKey.EnvironmentVariable]
+                        : AuditSecretKey.ReadEnvironmentVariable());
             })
             .Validate(
                 secOptions => !string.IsNullOrWhiteSpace(secOptions.AuditLogSecretKey)
