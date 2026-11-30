@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -9,6 +10,8 @@ using Cadence.Apps.Etmf.Domain;
 using Cadence.Apps.Etmf.Endpoints;
 using Cadence.Apps.Etmf.Infrastructure.Persistence;
 using Cadence.Apps.Etmf.Services;
+using Cadence.Core.Domain;
+using Cadence.Kernel.Explanations;
 using Cadence.Kernel.Time;
 using Cadence.Security.Rbac;
 using Cadence.Storage;
@@ -315,6 +318,53 @@ public sealed class EtmfQcService(
         var now = clock.UtcNow;
         var user = CallerScope.RequiredUserId(httpContext, "An admitted eTMF request has no signed caller.");
         var roles = CallerScope.Roles(httpContext);
+
+        var transitions = await dbContext.TmfDocumentQcTransitions
+            .AsNoTracking()
+            .Where(t => t.DocumentId == docId)
+            .OrderByDescending(t => t.TransitionSequence)
+            .Select(t => new { t.TransitionSequence, t.ToStatus, t.ActorId })
+            .ToListAsync(ct);
+
+        int currentSeq = transitions.Count > 0 ? transitions[0].TransitionSequence : 0;
+        string? latestTechnicalQcActorId = transitions
+            .FirstOrDefault(t => string.Equals(t.ToStatus, TmfDocumentLifecycleState.TechnicalQc, StringComparison.OrdinalIgnoreCase))
+            ?.ActorId;
+
+        if (decision != "REJECT")
+        {
+            var canApprove = doc.CanApprove(user, latestTechnicalQcActorId);
+            if (canApprove.IsFailure && canApprove.Error!.Type == ErrorType.Forbidden)
+            {
+                string detail = canApprove.Error.Description;
+                return TypedResults.Problem(
+                    title: "Self-approval forbidden",
+                    detail: detail,
+                    statusCode: StatusCodes.Status403Forbidden,
+                    extensions: new Dictionary<string, object?>
+                    {
+                        ["code"] = canApprove.Error.Code,
+                        ["explanation"] = ProblemExplanation.From(new Explanation(
+                            Claim: detail,
+                            Producer: RbacExplanationBuilder.RbacProducer,
+                            Subject: null,
+                            Steps: [new ExplanationStep(detail, [])],
+                            Conditions:
+                            [
+                                EvaluatedCondition.Unsatisfied(
+                                    "gxp.separation_of_duties",
+                                    "Assign a second independent clinical reviewer who did not upload or stage this Trial Master File document."),
+                            ],
+                            NextActions:
+                            [
+                                new NextAction(
+                                    "Ask another qualified Clinical Research Associate, Clinical Monitor, or Sponsor Data Manager to complete the QC review.",
+                                    Capability: "etmf_document:transition_clinical_qc"),
+                            ])),
+                    });
+            }
+        }
+
         var previousTaxonomy = new EtmfArtifactTaxonomy(doc.ArtifactType, doc.ArtifactCode);
 
         if (decision == "OVERRIDE" && !string.IsNullOrWhiteSpace(request.OverrideArtifactCode))
@@ -323,9 +373,6 @@ public sealed class EtmfQcService(
             doc.OverrideTaxonomy(tax.Zone, tax.Section, tax.ArtifactType, request.OverrideArtifactCode);
         }
 
-        var currentSeq = await dbContext.TmfDocumentQcTransitions
-            .Where(t => t.DocumentId == docId)
-            .MaxAsync(t => (int?)t.TransitionSequence, ct) ?? 0;
         var nextSeq = currentSeq + 1;
 
         TmfDocumentQcTransition transition;

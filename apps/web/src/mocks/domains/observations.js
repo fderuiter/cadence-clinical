@@ -86,9 +86,11 @@ export function createObservationsDomain(ctx) {
   const { state, nextCounter } = ctx;
 
   state.observations = createInitialObservations();
+  state.idempotentObservationRecords = new Map();
 
   function seed() {
     state.observations = createInitialObservations();
+    state.idempotentObservationRecords = new Map();
     state.observations.set(`observation:${OBS_4_UUID}`, {
       ref: `observation:${OBS_4_UUID}`,
       enrollment_ref: `enrollment:${ENROLLMENT_1001_UUID}`,
@@ -125,10 +127,22 @@ export function createObservationsDomain(ctx) {
     });
   }
 
+  function normalizeObservationRef(rawRef) {
+    const trimmed = String(rawRef || "")
+      .trim()
+      .split("@")[0];
+    const bare = trimmed.replace(/^observation:/i, "");
+    const canonicalBare =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        bare
+      )
+        ? bare.toLowerCase()
+        : bare;
+    return `observation:${canonicalBare}`;
+  }
+
   function getObservation(observationRef, scopeHint = {}) {
-    const normalized = String(observationRef).startsWith("observation:")
-      ? String(observationRef)
-      : `observation:${observationRef}`;
+    const normalized = normalizeObservationRef(observationRef);
     const canonicalEnrollmentUuid =
       DEMO_PARTICIPANTS[0]?.enrollmentUuid || ENROLLMENT_1001_UUID;
     let obs = state.observations.get(normalized);
@@ -206,34 +220,212 @@ export function createObservationsDomain(ctx) {
     return result;
   }
 
+  function reservedCallerNullFlavorFailure(value) {
+    const valueReason =
+      value?.type === "missing" ? String(value.reason || "").toLowerCase() : "";
+    if (
+      valueReason === "masked" ||
+      valueReason === "notasked" ||
+      valueReason === "not_asked"
+    ) {
+      return {
+        invalid: true,
+        problem: {
+          title: "Invalid observation value",
+          status: 422,
+          code: "K.Observation.ValueInvalid",
+          detail: `Null flavor '${value.reason}' is system-reserved and cannot be recorded by callers.`,
+        },
+      };
+    }
+    return null;
+  }
+
+  function canonicalJson(value) {
+    if (value === null || typeof value !== "object") {
+      return JSON.stringify(value);
+    }
+    if (Array.isArray(value)) {
+      return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
+    }
+    const keys = Object.keys(value)
+      .filter((key) => value[key] !== undefined)
+      .sort();
+    return `{${keys
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+      .join(",")}}`;
+  }
+
+  function hasExistingObservation(normalizedRef) {
+    if (state.observations.has(normalizedRef)) {
+      return true;
+    }
+    if (state.forms instanceof Map) {
+      for (const form of state.forms.values()) {
+        const items = Array.isArray(form?.items) ? form.items : [];
+        if (
+          items.some(
+            (it) =>
+              it?.observation_id &&
+              normalizeObservationRef(it.observation_id) === normalizedRef
+          )
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   ctx.getObservation = getObservation;
 
   const methods = {
     getObservation,
 
-    correctObservation(observationRef, body, reasonForChange) {
-      const valueReason =
-        body?.value?.type === "missing"
-          ? String(body.value.reason || "").toLowerCase()
-          : "";
+    recordObservation(body, reasonForChange, idempotencyKey = "") {
+      const suppliedId = String(body?.observation_id ?? "").trim();
+      const suppliedNormalized = suppliedId
+        ? normalizeObservationRef(suppliedId)
+        : null;
+      const canonicalEnrollmentUuid =
+        DEMO_PARTICIPANTS[0]?.enrollmentUuid || ENROLLMENT_1001_UUID;
+      const enrollmentRef =
+        body?.enrollment_ref || `enrollment:${canonicalEnrollmentUuid}`;
+      const concept = body?.concept || "SYSBP";
+      const trimmedReason =
+        String(reasonForChange || "").trim() ||
+        "Initial clinical observation entry";
+      const trimmedIdempotencyKey = String(idempotencyKey || "").trim();
+      const fingerprint = canonicalJson({
+        observation_id: suppliedNormalized,
+        enrollment_ref: enrollmentRef,
+        concept,
+        value: body?.value ?? null,
+        observed_at: body?.observed_at ?? null,
+        reason_for_change: trimmedReason,
+      });
+
       if (
-        valueReason === "masked" ||
-        valueReason === "notasked" ||
-        valueReason === "not_asked"
+        trimmedIdempotencyKey &&
+        state.idempotentObservationRecords.has(trimmedIdempotencyKey)
       ) {
+        const prior = state.idempotentObservationRecords.get(
+          trimmedIdempotencyKey
+        );
+        if (prior.fingerprint !== fingerprint) {
+          return {
+            conflict: true,
+            problem: {
+              title: "K.Command.IdempotencyConflict",
+              status: 409,
+              code: "K.Command.IdempotencyConflict",
+              detail:
+                "The idempotency key was already used with a different payload.",
+            },
+          };
+        }
+        return {
+          replayed: true,
+          invalid: false,
+          conflict: false,
+          data: cloneJson(prior.response),
+        };
+      }
+
+      if (suppliedNormalized && hasExistingObservation(suppliedNormalized)) {
+        return {
+          conflict: true,
+          problem: {
+            title: "K.Aggregate.AlreadyExists",
+            status: 409,
+            code: "K.Aggregate.AlreadyExists",
+            detail: "An aggregate with the same identity already exists.",
+          },
+        };
+      }
+      const reservedFailure = reservedCallerNullFlavorFailure(body?.value);
+      if (reservedFailure) return reservedFailure;
+      if (!body?.value) {
         return {
           invalid: true,
           problem: {
             title: "Invalid observation value",
             status: 422,
             code: "K.Observation.ValueInvalid",
-            detail: `Null flavor '${body.value.reason}' is system-reserved and cannot be recorded by callers.`,
+            detail:
+              "A value is required: a quantity, coded, text, boolean, dateTime or missing value.",
           },
         };
       }
-      const normalized = String(observationRef).startsWith("observation:")
-        ? String(observationRef)
-        : `observation:${observationRef}`;
+      const normalized =
+        suppliedNormalized ||
+        normalizeObservationRef(makeUuidFromIndex("00006400", nextCounter()));
+      const now = new Date().toISOString();
+      const observedAt = body?.observed_at || now;
+      const nextValue = cloneJson(body.value);
+      const record = {
+        ref: normalized,
+        enrollment_ref: enrollmentRef,
+        concept,
+        value: nextValue,
+        observed_at: observedAt,
+        version: 1,
+        locks: [],
+        revisions: [
+          {
+            number: 1,
+            value: cloneJson(nextValue),
+            reason_for_change: trimmedReason,
+            recorded_by: "usr-crc-01",
+            recorded_at: now,
+            recorded_until: null,
+          },
+        ],
+        assertions: [],
+        audit: [
+          {
+            sequence: 1,
+            recorded_at: now,
+            actor_id: "usr-crc-01",
+            action: "observation.record",
+            subject: normalized,
+            version: 1,
+            reason_for_change: trimmedReason,
+          },
+        ],
+      };
+      state.observations.set(normalized, record);
+      ctx.recordActivity(
+        "observation.recorded",
+        "collection",
+        "observation",
+        normalized,
+        "usr-crc-01"
+      );
+      const response = {
+        ref: normalized,
+        enrollment_ref: enrollmentRef,
+        value: cloneJson(nextValue),
+        version: 1,
+        revision: 1,
+      };
+      if (trimmedIdempotencyKey) {
+        state.idempotentObservationRecords.set(trimmedIdempotencyKey, {
+          fingerprint,
+          response: cloneJson(response),
+        });
+      }
+      return {
+        invalid: false,
+        conflict: false,
+        data: response,
+      };
+    },
+
+    correctObservation(observationRef, body, reasonForChange) {
+      const reservedFailure = reservedCallerNullFlavorFailure(body?.value);
+      if (reservedFailure) return reservedFailure;
+      const normalized = normalizeObservationRef(observationRef);
       const existing = state.observations.get(normalized);
       if (!existing) {
         getObservation(normalized);
@@ -334,10 +526,7 @@ export function createObservationsDomain(ctx) {
       body,
       reason = "Source data verified in demo session"
     ) {
-      const rawObsRef = String(observationRef).split("@")[0];
-      const normalized = rawObsRef.startsWith("observation:")
-        ? rawObsRef
-        : `observation:${rawObsRef}`;
+      const normalized = normalizeObservationRef(observationRef);
       if (!state.observations.has(normalized)) {
         getObservation(normalized);
       }

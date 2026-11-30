@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
-import {
+import viteConfig, {
   buildWebCspContent,
   injectHoistedWebCspMeta,
   resolveWebOidcOrigin,
 } from "../vite.config.js";
 
 describe("apps/web mode-aware CSP profiles", () => {
+  it("enables xfwd and changeOrigin on the /api gateway proxy route", () => {
+    expect(viteConfig.server?.proxy?.["/api"]).toMatchObject({
+      changeOrigin: true,
+      secure: false,
+      xfwd: true,
+    });
+  });
   it("emits strict same-origin + blob CSP with zero localhost tokens in demo mode even when VITE_KEYCLOAK_URL is set", () => {
     const csp = buildWebCspContent({
       mode: "demo",

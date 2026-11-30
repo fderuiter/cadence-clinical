@@ -357,6 +357,7 @@ public sealed class ServiceOptionsStartupValidationTests
 
         using var s3Factory = new StartupValidationFactory<Cadence.Apps.Etmf.Program>(webBuilder => webBuilder
             .UseEnvironment(Environments.Production)
+            .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost")
             .UseTestGatewaySecret()
             .UseTestPostgresConnectionString()
             .UseSetting("Storage:Provider", "s3")
@@ -430,6 +431,7 @@ public sealed class ServiceOptionsStartupValidationTests
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["CADENCE_ALLOWED_HOSTS"] = "localhost",
             ["Cors:AllowedOrigins:0"] = invalidOrigin,
         });
         builder.AddCadenceWebDefaults();
@@ -520,6 +522,7 @@ public sealed class ServiceOptionsStartupValidationTests
         {
             builder
                 .UseEnvironment(Environments.Production)
+                .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost")
                 .UseTestGatewaySecret()
                 .UseTestPostgresConnectionString()
                 .UseTestStorage();
