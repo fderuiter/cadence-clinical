@@ -14,6 +14,8 @@ import {
   resolveCollectionTitle,
   resolveEnrollmentByIdOrCode,
   resolveSiteUuid,
+  subjectEnrollmentRef,
+  subjectEnrollmentUuid,
 } from "./shared.js";
 
 function isNotAskedObservationValue(value) {
@@ -182,16 +184,21 @@ export function createLocksAndEntitlementsDomain(ctx) {
         if (scopeKind === "study_site" && String(subjSiteUuid) !== scopeUuid) {
           continue;
         }
+        const subjEnrollmentUuid = subjectEnrollmentUuid(subj);
         if (
           scopeKind === "enrollment" &&
-          String(subj.enrollment_id || subj.id || "") !== scopeUuid
+          String(subj.enrollment_id || "") !== scopeUuid &&
+          String(subjEnrollmentUuid || "") !== scopeUuid &&
+          String(subj.id || "") !== scopeUuid
         ) {
           continue;
         }
         const statusNorm = String(subj.status || "").toLowerCase();
         if (statusNorm === "screening") {
           screeningEnrollmentCount += 1;
-          const enrollRef = `enrollment:${subj.enrollment_id || subj.id}`;
+          const enrollRef = subj.enrollment_id
+            ? `enrollment:${subj.enrollment_id}`
+            : subjectEnrollmentRef(subj);
           blockers.push({
             kind: "ScreeningEnrollment",
             owner: "Site Coordinator",
@@ -537,7 +544,13 @@ export function createLocksAndEntitlementsDomain(ctx) {
         const subj = obsEnrollmentUuid
           ? resolveEnrollmentByIdOrCode(state.subjects, obsEnrollmentUuid)
           : null;
-        if (scopeKind === "enrollment" && obsEnrollmentUuid !== scopeUuid) {
+        if (
+          scopeKind === "enrollment" &&
+          obsEnrollmentUuid !== scopeUuid &&
+          (!subj ||
+            (subjectEnrollmentUuid(subj) !== scopeUuid &&
+              String(subj.id || "") !== scopeUuid))
+        ) {
           continue;
         }
         const subjSiteUuid =

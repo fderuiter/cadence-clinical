@@ -137,9 +137,10 @@ export function createObservationsDomain(ctx) {
   }
 
   function getObservation(observationRef, scopeHint = {}) {
-    const normalized = String(observationRef).startsWith("observation:")
-      ? String(observationRef)
-      : `observation:${observationRef}`;
+    const rawObsRef = String(observationRef).split("@")[0];
+    const normalized = rawObsRef.startsWith("observation:")
+      ? rawObsRef
+      : `observation:${rawObsRef}`;
     const canonicalEnrollmentUuid =
       DEMO_PARTICIPANTS[0]?.enrollmentUuid || ENROLLMENT_1001_UUID;
     let obs = state.observations.get(normalized);
@@ -366,9 +367,10 @@ export function createObservationsDomain(ctx) {
           },
         };
       }
-      const normalized = String(observationRef).startsWith("observation:")
-        ? String(observationRef)
-        : `observation:${observationRef}`;
+      const rawObsRef = String(observationRef).split("@")[0];
+      const normalized = rawObsRef.startsWith("observation:")
+        ? rawObsRef
+        : `observation:${rawObsRef}`;
       const existing = state.observations.get(normalized);
       if (!existing) {
         getObservation(normalized);
@@ -509,9 +511,10 @@ export function createObservationsDomain(ctx) {
       body,
       reason = "Verification withdrawn in demo session"
     ) {
-      const normalized = String(assertionRef).startsWith("assertion:")
-        ? String(assertionRef)
-        : `assertion:${assertionRef}`;
+      const rawAssertionRef = String(assertionRef).split("@")[0];
+      const normalized = rawAssertionRef.startsWith("assertion:")
+        ? rawAssertionRef
+        : `assertion:${rawAssertionRef}`;
       const rawUuid = normalized.replace(/^assertion:/, "");
       const now = new Date().toISOString();
       let targetObsRef = `observation:${OBS_1_UUID}`;

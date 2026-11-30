@@ -1354,7 +1354,166 @@ describe("Targeted SDV flags, medical review (SDR), open-query exclusion, and cr
         detail: "Revision 2 awaiting source data review",
       });
 
-      // 5. Contrast: medical_review_required standalone observation blocks BOTH InterimCut and FinalDatabaseLock with Medical Monitor owner
+      // Enrollment-scoped readiness also includes the standalone observation on FinalDatabaseLock without flagging it on InterimCut
+      const enrollmentScopeRef = String(
+        seededStandalone.enrollment_ref || ""
+      ).split("@")[0];
+      const enrollmentInterim = await (
+        await fetch(
+          `${origin}/api/v1/kernel/studies/DEMO-01/locks/readiness?scope_ref=${encodeURIComponent(enrollmentScopeRef)}&milestone=InterimCut`,
+          { headers: demoHeaders }
+        )
+      ).json();
+      expect(
+        enrollmentInterim.blockers.some(
+          (b: { target_ref: string }) => b.target_ref === standaloneRef
+        )
+      ).toBe(false);
+
+      const enrollmentFinal = await (
+        await fetch(
+          `${origin}/api/v1/kernel/studies/DEMO-01/locks/readiness?scope_ref=${encodeURIComponent(enrollmentScopeRef)}&milestone=FinalDatabaseLock`,
+          { headers: demoHeaders }
+        )
+      ).json();
+      expect(
+        enrollmentFinal.blockers.some(
+          (b: { kind: string; target_ref: string; owner: string }) =>
+            b.kind === "UnreviewedValue" &&
+            b.target_ref === standaloneRef &&
+            b.owner === "Trial Data Manager"
+        )
+      ).toBe(true);
+
+      // 5. UI parity: LocksSection discovers standalone observations under the enrollment picker and enforces InterimCut vs FinalDatabaseLock gates
+      const { kernelApi: realKernelApi } = await vi.importActual<
+        typeof import("../../src/api/kernelApi")
+      >("../../src/api/kernelApi");
+      mockSearch.mockImplementation(realKernelApi.search);
+      mockGetChildren.mockImplementation(realKernelApi.getChildren);
+      mockGetNode.mockImplementation(realKernelApi.getNode);
+      mockGetZoomPath.mockImplementation(realKernelApi.getZoomPath);
+      mockListStudyLocks.mockImplementation(realKernelApi.listStudyLocks);
+      mockGetStudyLockReadiness.mockImplementation(
+        realKernelApi.getStudyLockReadiness
+      );
+      mockCanI.mockImplementation(realKernelApi.canI);
+
+      localStorage.setItem("cadence_demo_persona", "data_manager");
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const auth = useAuthStore();
+      auth.setAuth({
+        authenticated: true,
+        token: "demo-token-001", // pragma: allowlist secret
+        tokenParsed: {
+          sub: "usr-dm-01",
+          preferred_username: "dm.alice",
+          email: "dm.alice@cadence.test",
+          realm_access: { roles: ["data_manager"] },
+        },
+      });
+      const router = makeRouter();
+      await router.push("/studies/CADENCE-101");
+      await router.isReady();
+
+      const locksUi = mountAttached(LocksSection, {
+        props: { studyCode: "CADENCE-101" },
+        global: { plugins: [pinia, router] },
+      });
+      await vi.waitFor(() => {
+        expect(locksUi.find("#lock-apply-scope-kind").exists()).toBe(true);
+      });
+
+      await locksUi.find("#lock-apply-scope-kind").setValue("observation");
+      await locksUi.find("#lock-apply-scope-kind").trigger("change");
+      await vi.waitFor(() => {
+        expect(
+          locksUi.findAll("#lock-picker-enrollment option").length
+        ).toBeGreaterThan(1);
+      });
+
+      await locksUi
+        .find("#lock-picker-enrollment")
+        .setValue(enrollmentScopeRef);
+      await locksUi.find("#lock-picker-enrollment").trigger("change");
+      await vi.waitFor(() => {
+        const opts = locksUi
+          .findAll("#lock-picker-form option")
+          .map((opt) => (opt.element as HTMLOptionElement).value);
+        expect(opts).toContain("__standalone_observations__");
+      });
+
+      const formOptions = locksUi
+        .findAll("#lock-picker-form option")
+        .map((opt) => ({
+          value: (opt.element as HTMLOptionElement).value,
+          text: opt.text(),
+        }));
+      expect(formOptions).toContainEqual({
+        value: "__standalone_observations__",
+        text: "Standalone observations (not in a form)",
+      });
+
+      await locksUi
+        .find("#lock-picker-form")
+        .setValue("__standalone_observations__");
+      await locksUi.find("#lock-picker-form").trigger("change");
+      await vi.waitFor(() => {
+        const obsValues = locksUi
+          .findAll("#lock-picker-observation option")
+          .map((opt) => (opt.element as HTMLOptionElement).value);
+        expect(obsValues).toContain(standaloneRef);
+      });
+
+      await locksUi.find("#lock-picker-observation").setValue(standaloneRef);
+      await vi.waitFor(() => {
+        expect(
+          locksUi.find('[data-testid="study-locks-readiness-status"]').text()
+        ).toContain("Ready");
+      });
+
+      await locksUi.find("#lock-apply-kind").setValue("Locked");
+      await locksUi
+        .find("#lock-apply-reason")
+        .setValue("Verify standalone milestone lock gate");
+      await nextTick();
+
+      // Default milestone is InterimCut -> Ready and Sign & apply Locked enabled
+      expect(
+        locksUi.find('[data-testid="study-locks-readiness-status"]').text()
+      ).toContain("Ready");
+      expect(
+        locksUi.find("#btn-apply-study-lock").attributes("disabled")
+      ).toBeUndefined();
+
+      // Switch to FinalDatabaseLock -> Blocked by Trial Data Manager source data review and Sign & apply Locked disabled
+      await locksUi
+        .find('[data-testid="lock-milestone-final"]')
+        .trigger("click");
+      await vi.waitFor(() => {
+        expect(
+          locksUi.find('[data-testid="study-locks-readiness-status"]').text()
+        ).toContain("Blocked");
+      });
+
+      expect(
+        locksUi.find("#btn-apply-study-lock").attributes("disabled")
+      ).toBeDefined();
+
+      await locksUi
+        .find('[data-testid="study-locks-review-blockers"]')
+        .trigger("click");
+      await flushPromises();
+      const drawerText = locksUi
+        .find('[data-testid="study-locks-readiness-blockers"]')
+        .text();
+      expect(drawerText).toContain("Trial Data Manager");
+      expect(drawerText).toContain("Revision 2 awaiting source data review");
+      expect(drawerText).toContain("Review observation");
+      locksUi.unmount();
+
+      // 6. Contrast: medical_review_required standalone observation blocks BOTH InterimCut and FinalDatabaseLock with Medical Monitor owner
       await fetch(
         `${origin}/api/v1/kernel/observations/${encodeURIComponent(flaggedRef)}`,
         { headers: demoHeaders }
