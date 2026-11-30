@@ -9,3 +9,4 @@ Active Architectural Decision Records for **2. API Gateway, Security & Identity*
 ## Decisions
 
 - [ADR-SECURITY-20261128-bind-default-gatewayauthenticationoptions-with-startup-validation: Bind Default GatewayAuthenticationOptions With Startup Validation](2026-11-28-bind-default-gatewayauthenticationoptions-with-startup-validation.md) (2026-11-28)
+- [ADR-SECURITY-20261128-validate-service-gateway-storage-database-and-cors-options-on-startup: Validate Service, Gateway, Storage, Database, and CORS Options on Startup](2026-11-28-validate-service-gateway-storage-database-and-cors-options-on-startup.md) (2026-11-28)

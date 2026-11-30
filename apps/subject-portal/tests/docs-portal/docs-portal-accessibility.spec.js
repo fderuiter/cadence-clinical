@@ -269,6 +269,7 @@ test.describe("Documentation Portal Accessibility, Navigation & Table Integrity 
     }
 
     expect(missingShards).toEqual([]);
+    expect(categoryRowCount).toBeGreaterThanOrEqual(136);
     const dataRowCount = categoryRowCount + adrEntryCount;
     expect(dataRowCount).toBeGreaterThanOrEqual(715);
   });
