@@ -321,9 +321,12 @@ watch(
   { flush: "post" }
 );
 
+let projectionTransitionSeq = 0;
+
 watch(
   shouldProjectCards,
   async (nextProjected) => {
+    const transitionSeq = ++projectionTransitionSeq;
     if (nextProjected) {
       loadClinicalRecordCard();
     }
@@ -332,6 +335,7 @@ watch(
     if (
       !activeEl ||
       activeEl === document.body ||
+      activeEl === document.documentElement ||
       !rootRef.value.contains(activeEl)
     ) {
       return;
@@ -342,12 +346,14 @@ watch(
     }
     await nextTick();
     await nextTick();
-    if (!rootRef.value) return;
-    if (
-      document.activeElement &&
-      document.activeElement !== document.body &&
-      rootRef.value.contains(document.activeElement)
-    ) {
+    if (transitionSeq !== projectionTransitionSeq || !rootRef.value) return;
+    const currentActive = document.activeElement;
+    const droppedToBody =
+      !currentActive ||
+      currentActive === document.body ||
+      currentActive === document.documentElement ||
+      !currentActive.isConnected;
+    if (!droppedToBody) {
       return;
     }
     let replacement = null;

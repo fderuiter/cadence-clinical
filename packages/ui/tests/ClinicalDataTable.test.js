@@ -727,4 +727,129 @@ describe("ClinicalDataTable WCAG 2.2 keyboard & ARIA primitive", () => {
       window.dispatchEvent(new Event("resize"));
     }
   });
+
+  it("preserves focus moved to an outside button while mobile cards load, and restores focus inside the table only when dropped to document.body", async () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 1024,
+    });
+    window.dispatchEvent(new Event("resize"));
+
+    try {
+      const host = mountHost(
+        () => () =>
+          h("div", { class: "page-shell" }, [
+            h(
+              "button",
+              {
+                id: "outside-toolbar-filter",
+                type: "button",
+              },
+              "Outside Filter"
+            ),
+            h(
+              ClinicalDataTable,
+              {
+                title: "Focus Transition Cohort",
+                mobileMode: "auto",
+                columns: [
+                  {
+                    key: "id",
+                    label: "Subject ID",
+                    sortable: true,
+                    cardRole: "identifier",
+                  },
+                  { key: "glucose", label: "Glucose", sortable: true },
+                  { key: "actions", label: "Actions", cardRole: "actions" },
+                ],
+                data: sampleRows,
+              },
+              {
+                "cell-actions": ({ row }) =>
+                  h(
+                    "button",
+                    {
+                      id: `inspect-${row.id}`,
+                      type: "button",
+                    },
+                    `Inspect ${row.id}`
+                  ),
+              }
+            ),
+          ])
+      );
+
+      await nextTick();
+
+      const outsideBtn = host.querySelector("#outside-toolbar-filter");
+      const tableActionBtn = host.querySelector("#inspect-SUBJ-003");
+      expect(outsideBtn).not.toBeNull();
+      expect(tableActionBtn).not.toBeNull();
+
+      // 1. Focus starts inside the table, then user moves focus to an outside button before card transition settles
+      tableActionBtn.focus();
+      expect(document.activeElement).toBe(tableActionBtn);
+
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 390,
+      });
+      window.dispatchEvent(new Event("resize"));
+      await nextTick();
+
+      // Table unmounted and watcher is still awaiting async card transition ticks
+      expect(host.querySelector("table.clinical-table")).toBeNull();
+      outsideBtn.focus();
+      expect(document.activeElement).toBe(outsideBtn);
+
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      await nextTick();
+
+      expect(
+        host.querySelectorAll(".clinical-record-card").length
+      ).toBeGreaterThan(0);
+      expect(document.activeElement).toBe(outsideBtn);
+
+      // 2. Return to desktop, focus inside table, and let layout switch drop focus to document.body without outside focus
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 1024,
+      });
+      window.dispatchEvent(new Event("resize"));
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      await nextTick();
+
+      const restoredDesktopBtn = host.querySelector("#inspect-SUBJ-003");
+      expect(restoredDesktopBtn).not.toBeNull();
+      restoredDesktopBtn.focus();
+      expect(document.activeElement).toBe(restoredDesktopBtn);
+
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 390,
+      });
+      window.dispatchEvent(new Event("resize"));
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      await nextTick();
+
+      const tableContainer = host.querySelector(
+        ".clinical-data-table-container"
+      );
+      expect(document.activeElement).not.toBe(document.body);
+      expect(tableContainer.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement.id).toBe("inspect-SUBJ-003");
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: originalInnerWidth,
+      });
+      window.dispatchEvent(new Event("resize"));
+    }
+  });
 });
