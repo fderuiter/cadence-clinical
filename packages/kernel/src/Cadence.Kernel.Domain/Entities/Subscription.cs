@@ -108,15 +108,6 @@ public class Subscription : AggregateRoot<SubscriptionId>
 
     public SubscriptionScoping? GetScoping() => CurrentPeriod.GetScoping();
 
-    /// <summary>Currently enabled product families in recorded time.</summary>
-    public IReadOnlyList<ProductFamily> GetEnabledProductFamilies() =>
-        _entitlements
-            .Where(e => e.IsCurrent && e.IsEnabled && e.Period.Valid.End is null)
-            .Select(e => e.Family)
-            .Distinct()
-            .OrderBy(f => (int)f)
-            .ToArray();
-
     /// <summary>Appends a bitemporal <see cref="SubscriptionStatus.Expired"/> revision without mutating prior rows.</summary>
     public void Expire(DateTimeOffset expiredAt, string actorId, string reasonForChange)
     {

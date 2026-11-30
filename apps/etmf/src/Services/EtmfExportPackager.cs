@@ -48,21 +48,6 @@ public static class EtmfExportPackager
     public static string BuildExportObjectKey(string studyId, string jobId) =>
         $"exports/{SanitizeKeySegment(studyId, "study")}/{SanitizeKeySegment(jobId, "job")}.zip";
 
-    public static byte[] CreateZipArchive(
-        string exportId,
-        string studyId,
-        IReadOnlyList<TmfDocument> documents,
-        DateTimeOffset exportedAt,
-        Action<int, int>? progressCallback = null)
-    {
-        return CreateZipArchiveCore(
-            exportId,
-            studyId,
-            documents.Select(d => (d, Encoding.UTF8.GetBytes(d.Content ?? string.Empty))).ToList(),
-            exportedAt,
-            progressCallback);
-    }
-
     public static async Task<byte[]> CreateZipArchiveAsync(
         string exportId,
         string studyId,
