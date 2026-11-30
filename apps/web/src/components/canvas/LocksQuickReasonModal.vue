@@ -44,7 +44,9 @@
       <button
         type="button"
         class="btn btn-primary"
-        :disabled="busy || !quickDialogReason.trim()"
+        :disabled="
+          busy || quickDialogReason.trim().length < MINIMUM_CHANGE_REASON_LENGTH
+        "
         @click="emit('confirm')"
       >
         Continue to Signature
@@ -55,6 +57,7 @@
 
 <script setup lang="ts">
 import { ClinicalInput, ClinicalModal } from "ui";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import type { QuickDialogState } from "./useStudyLocksController";
 
 defineProps<{
