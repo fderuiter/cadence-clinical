@@ -44,6 +44,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -77,8 +78,7 @@ public sealed class GatewayAuthenticationOptionsBindingTests
             .UseTestPostgresConnectionString()
             .UseSetting(CadenceSecurityServiceCollectionExtensions.GatewaySecretConfigurationKey, rawSecret));
 
-        host.ValidateStartup().Should().BeOfType<OptionsValidationException>()
-            .Which.Message.Should().Contain("GATEWAY_SECRET");
+        AssertBothGatewayOptionsRegistrationsFailedStartup(host.ValidateStartup());
     }
 
     [Theory]
@@ -92,8 +92,7 @@ public sealed class GatewayAuthenticationOptionsBindingTests
             .UseTestStorage()
             .UseSetting(CadenceSecurityServiceCollectionExtensions.GatewaySecretConfigurationKey, rawSecret));
 
-        host.ValidateStartup().Should().BeOfType<OptionsValidationException>()
-            .Which.Message.Should().Contain("GATEWAY_SECRET");
+        AssertBothGatewayOptionsRegistrationsFailedStartup(host.ValidateStartup());
     }
 
     [Theory]
@@ -107,8 +106,67 @@ public sealed class GatewayAuthenticationOptionsBindingTests
             .UseTestFieldProtectionKeys()
             .UseSetting(CadenceSecurityServiceCollectionExtensions.GatewaySecretConfigurationKey, rawSecret));
 
-        host.ValidateStartup().Should().BeOfType<OptionsValidationException>()
-            .Which.Message.Should().Contain("GATEWAY_SECRET");
+        AssertBothGatewayOptionsRegistrationsFailedStartup(host.ValidateStartup());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(RawDivergentMarker)]
+    [Trait("Category", "GxP_IQ")]
+    public async Task HostStartup_WithValidDefaultAndShortNamedGatewaySecretOverride_FailsAtStartupWithOptionsValidationException(
+        string invalidNamedSecret)
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        // 1. Generic host StartAsync fails at startup when default secret is valid but named scheme override is short/empty.
+        var hostBuilder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        hostBuilder.Services.AddCadenceSecurity();
+        hostBuilder.Services.Configure<GatewayAuthenticationOptions>(o => o.GatewaySecret = OptionsSecretMarker);
+        hostBuilder.Services.Configure<GatewayAuthenticationOptions>(
+            GatewayAuthenticationHandler.SchemeName,
+            o => o.GatewaySecret = invalidNamedSecret);
+
+        using (var host = hostBuilder.Build())
+        {
+            host.Services.GetRequiredService<IOptions<GatewayAuthenticationOptions>>().Value.GatewaySecret
+                .Should().Be(OptionsSecretMarker);
+
+            Func<Task> startNamedInvalid = () => host.StartAsync(ct);
+            var namedEx = (await startNamedInvalid.Should().ThrowAsync<OptionsValidationException>()).Which;
+            namedEx.OptionsName.Should().Be(GatewayAuthenticationHandler.SchemeName);
+            namedEx.Message.Should().Contain("GATEWAY_SECRET");
+        }
+
+        // 2. Real service host StartupValidationFactory fails startup validation under valid default + short/empty named override.
+        using (var serviceHost = new StartupValidationFactory<Cadence.Apps.Ctms.Program>(builder => builder
+            .UseTestPostgresConnectionString()
+            .UseSetting(CadenceSecurityServiceCollectionExtensions.GatewaySecretConfigurationKey, OptionsSecretMarker)
+            .ConfigureTestServices(services =>
+            {
+                services.Configure<GatewayAuthenticationOptions>(o => o.GatewaySecret = OptionsSecretMarker);
+                services.Configure<GatewayAuthenticationOptions>(
+                    GatewayAuthenticationHandler.SchemeName,
+                    o => o.GatewaySecret = invalidNamedSecret);
+            })))
+        {
+            var serviceValidationEx = serviceHost.ValidateStartup().Should().BeOfType<OptionsValidationException>().Subject;
+            serviceValidationEx.OptionsName.Should().Be(GatewayAuthenticationHandler.SchemeName);
+            serviceValidationEx.Message.Should().Contain("GATEWAY_SECRET");
+        }
+
+        // 3. Symmetric check: valid named scheme secret + short/empty default override also fails at startup.
+        var reverseBuilder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        reverseBuilder.Services.AddCadenceSecurity();
+        reverseBuilder.Services.Configure<GatewayAuthenticationOptions>(o => o.GatewaySecret = invalidNamedSecret);
+        reverseBuilder.Services.Configure<GatewayAuthenticationOptions>(
+            GatewayAuthenticationHandler.SchemeName,
+            o => o.GatewaySecret = OptionsSecretMarker);
+
+        using var reverseHost = reverseBuilder.Build();
+        Func<Task> startDefaultInvalid = () => reverseHost.StartAsync(ct);
+        var defaultEx = (await startDefaultInvalid.Should().ThrowAsync<OptionsValidationException>()).Which;
+        defaultEx.OptionsName.Should().Be(Options.DefaultName);
+        defaultEx.Message.Should().Contain("GATEWAY_SECRET");
     }
 
     [Fact]
@@ -663,6 +721,15 @@ public sealed class GatewayAuthenticationOptionsBindingTests
                     previousEnvSecret);
             }
         }
+    }
+
+    private static void AssertBothGatewayOptionsRegistrationsFailedStartup(Exception? startupFailure)
+    {
+        var aggregate = startupFailure.Should().BeOfType<AggregateException>().Subject;
+        aggregate.InnerExceptions.Should().AllBeOfType<OptionsValidationException>()
+            .Which.Select(static ex => ex.OptionsName)
+            .Should().BeEquivalentTo(Options.DefaultName, GatewayAuthenticationHandler.SchemeName);
+        aggregate.Message.Should().Contain("GATEWAY_SECRET");
     }
 
     private static HttpRequestMessage CreateSignedRequest(

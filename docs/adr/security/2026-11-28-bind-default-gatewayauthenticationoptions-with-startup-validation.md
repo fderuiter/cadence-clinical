@@ -29,7 +29,7 @@ Downstream services worked around this gap with inconsistent raw configuration f
 
 ### Option 1: Bind and Synchronize Default and Named `GatewayAuthenticationOptions` with `ValidateOnStart()` and Remove Raw Fallbacks (Selected)
 
-- **Overview:** Register `AddOptions<GatewayAuthenticationOptions>()` (default) with `IConfiguration["GATEWAY_SECRET"]` binding, `MinimumSecretLength = 32` validation, and `.ValidateOnStart()`, alongside named validation on `GatewayAuthenticationHandler.SchemeName` and an explicit `IPostConfigureOptions<GatewayAuthenticationOptions>` synchronizer. Refactor CTMS, eTMF, and Payments to inject `IOptions<GatewayAuthenticationOptions>` exclusively without `IConfiguration` or `Environment.GetEnvironmentVariable` fallbacks.
+- **Overview:** Register `AddOptions<GatewayAuthenticationOptions>()` (default) and `AddOptions<GatewayAuthenticationOptions>(GatewayAuthenticationHandler.SchemeName)` with `IConfiguration["GATEWAY_SECRET"]` binding, `MinimumSecretLength = 32` validation, and `.ValidateOnStart()` on both registrations, backed by an explicit `IPostConfigureOptions<GatewayAuthenticationOptions>` synchronizer. Refactor CTMS, eTMF, and Payments to inject `IOptions<GatewayAuthenticationOptions>` exclusively without `IConfiguration` or `Environment.GetEnvironmentVariable` fallbacks.
 - **Pros:**
   - Enforces fail-closed startup validation across every backend service calling `AddCadenceSecurity`.
   - Eliminates configuration split-brain between `ElectronicSignatureEndpointFilter` and downstream application handlers.

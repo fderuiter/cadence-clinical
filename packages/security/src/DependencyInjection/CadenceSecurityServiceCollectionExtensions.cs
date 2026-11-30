@@ -66,7 +66,8 @@ public static class CadenceSecurityServiceCollectionExtensions
         services.AddOptions<GatewayAuthenticationOptions>(GatewayAuthenticationHandler.SchemeName)
             .Validate(
                 static authOptions => authOptions.GatewaySecret is { Length: >= GatewayAuthenticationOptions.MinimumSecretLength },
-                GatewaySecretValidationMessage);
+                GatewaySecretValidationMessage)
+            .ValidateOnStart();
 
         services.AddTransient<AuditorWriteGuardMiddleware>();
         services.AddTransient<ExpiredSubscriptionWriteGuardMiddleware>();

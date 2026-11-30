@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -112,8 +113,11 @@ public sealed class ExecutionAuthenticationTests(ExecutionApiFactory factory) : 
             .UseTestDemographicsKey().UseTestRandomizationKey().UseTestCgtBarcodeKey()
             .UseSetting("GATEWAY_SECRET", string.Empty));
 
-        unconfigured.ValidateStartup().Should().BeOfType<OptionsValidationException>()
-            .Which.Message.Should().Contain("GATEWAY_SECRET");
+        var failure = unconfigured.ValidateStartup().Should().BeOfType<AggregateException>().Subject;
+        failure.InnerExceptions.Should().AllBeOfType<OptionsValidationException>()
+            .Which.Select(ex => ex.OptionsName)
+            .Should().BeEquivalentTo(Options.DefaultName, GatewayAuthenticationHandler.SchemeName);
+        failure.Message.Should().Contain("GATEWAY_SECRET");
     }
 
     private static async Task<HttpResponseMessage> SendWithHeadersAsync(
