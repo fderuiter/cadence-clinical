@@ -138,6 +138,13 @@ public class Observation : AggregateRoot<ObservationId>
         Value = value;
         Revision = number;
     }
+
+    /// <summary>Populates <see cref="Revisions"/> when persistence hydrates observations without an outer join.</summary>
+    internal void HydrateRevisions(IEnumerable<ObservationRevision> revisions)
+    {
+        _revisions.Clear();
+        _revisions.AddRange(revisions);
+    }
 }
 
 /// <summary>
