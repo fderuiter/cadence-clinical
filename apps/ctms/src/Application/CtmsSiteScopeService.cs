@@ -21,12 +21,6 @@ public interface ICtmsSiteScopeService
 
     Task<HashSet<string>> GetKnownStudiesForSiteAsync(string trimmedSite, CancellationToken ct);
 
-    Task<ProblemHttpResult?> RequireDoaSiteScopeAsync(
-        HttpContext? httpContext,
-        string? siteId,
-        CancellationToken ct,
-        string? studyId = null);
-
     Task<CtmsScopeGuard.DoaSiteScopeResult> ResolveDoaSiteScopeAsync(
         HttpContext? httpContext,
         string? siteId,
@@ -55,16 +49,6 @@ public sealed class CtmsSiteScopeService(CtmsDbContext db) : ICtmsSiteScopeServi
             || await db.CtmsRegulatoryForms.AnyAsync(f => f.SiteId == trimmedSite, ct)
             || await db.CtmsGeneratedLetters.AnyAsync(l => l.SiteId == trimmedSite, ct)
             || await db.DoaDelegationRecords.AnyAsync(r => r.SiteId == trimmedSite, ct);
-    }
-
-    public async Task<ProblemHttpResult?> RequireDoaSiteScopeAsync(
-        HttpContext? httpContext,
-        string? siteId,
-        CancellationToken ct,
-        string? studyId = null)
-    {
-        var result = await ResolveDoaSiteScopeAsync(httpContext, siteId, studyId, ct);
-        return result.Error;
     }
 
     public async Task<CtmsScopeGuard.DoaSiteScopeResult> ResolveDoaSiteScopeAsync(
