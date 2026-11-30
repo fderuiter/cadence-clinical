@@ -1127,4 +1127,262 @@ describe("Targeted SDV flags, medical review (SDR), open-query exclusion, and cr
       `form=${FORM_REF}`
     );
   });
+
+  it("enforces final-lock source-data review on unflagged standalone observations in MSW demo mode while keeping InterimCut exempt", async () => {
+    const { setupServer } = await import("msw/node");
+    const { createWebDemoStore } = await import("../../src/mocks/demoStore.js");
+    const { buildWebGatewayHandlers } =
+      await import("../../src/mocks/handlers.js");
+
+    const store = createWebDemoStore();
+    const server = setupServer(
+      ...buildWebGatewayHandlers({ forceDemo: true, store })
+    );
+    server.listen();
+
+    try {
+      const origin = window.location.origin;
+      const demoHeaders = {
+        Authorization: "Bearer demo-token-001", // pragma: allowlist secret
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-Cadence-Demo-Persona": "data_manager",
+      };
+      const standaloneUuid = "01960000-0000-7000-8000-000000000951"; // deid-ignore
+      const standaloneRef = `observation:${standaloneUuid}`;
+      const flaggedUuid = "01960000-0000-7000-8000-000000000952"; // deid-ignore
+      const flaggedRef = `observation:${flaggedUuid}`;
+
+      // Materialize an unflagged standalone observation via MSW GET (sdv_required: true, medical_review_required: false)
+      const getObsRes = await fetch(
+        `${origin}/api/v1/kernel/observations/${encodeURIComponent(standaloneRef)}`,
+        { headers: demoHeaders }
+      );
+      expect(getObsRes.status).toBe(200);
+      const seededStandalone = await getObsRes.json();
+      expect(seededStandalone.sdv_required).toBe(true);
+      expect(seededStandalone.medical_review_required).toBe(false);
+
+      // Verify revision 1 so SDV is satisfied and only source/medical review gates are isolated
+      const verifyRes = await fetch(
+        `${origin}/api/v1/kernel/observations/${encodeURIComponent(standaloneRef)}/verifications`,
+        {
+          method: "POST",
+          headers: {
+            ...demoHeaders,
+            "X-Change-Reason": "Verified standalone vitals against source",
+          },
+          body: JSON.stringify({
+            enrollment_ref: seededStandalone.enrollment_ref,
+            revision: 1,
+          }),
+        }
+      );
+      expect(verifyRes.status).toBe(201);
+
+      // 1. InterimCut: unflagged standalone observation is exempt from medical review and ready for lock
+      const interimRes = await fetch(
+        `${origin}/api/v1/kernel/studies/DEMO-01/locks/readiness?scope_ref=${encodeURIComponent(standaloneRef)}&milestone=InterimCut`,
+        { headers: demoHeaders }
+      );
+      expect(interimRes.status).toBe(200);
+      const interimReadiness = await interimRes.json();
+      expect(interimReadiness.milestone).toBe("InterimCut");
+      expect(interimReadiness.ready_for_lock).toBe(true);
+      expect(interimReadiness.unverified_value_count).toBe(0);
+      expect(interimReadiness.unreviewed_value_count).toBe(0);
+      expect(interimReadiness.blockers).toEqual([]);
+      expect(
+        interimReadiness.explanation.conditions.some(
+          (c: { code: string }) => c.code === "lock.observations_reviewed"
+        )
+      ).toBe(false);
+
+      // 2. FinalDatabaseLock: same unflagged standalone observation blocks with Trial Data Manager source-data review
+      const finalBlockedRes = await fetch(
+        `${origin}/api/v1/kernel/studies/DEMO-01/locks/readiness?scope_ref=${encodeURIComponent(standaloneRef)}&milestone=FinalDatabaseLock`,
+        { headers: demoHeaders }
+      );
+      expect(finalBlockedRes.status).toBe(200);
+      const finalBlocked = await finalBlockedRes.json();
+      expect(finalBlocked.milestone).toBe("FinalDatabaseLock");
+      expect(finalBlocked.ready_for_lock).toBe(false);
+      expect(finalBlocked.unreviewed_value_count).toBe(1);
+      expect(finalBlocked.blockers).toEqual([
+        expect.objectContaining({
+          kind: "UnreviewedValue",
+          owner: "Trial Data Manager",
+          target_ref: standaloneRef,
+          target_kind: "observation",
+          form_ref: null,
+          current_revision: 1,
+          detail: "Revision 1 awaiting source data review",
+          next_capability: "observation.review",
+        }),
+      ]);
+      expect(finalBlocked.blockers[0].next_action).toContain(
+        "Trial Data Manager: record source data review on revision 1"
+      );
+      expect(
+        finalBlocked.explanation.conditions.find(
+          (c: { code: string }) => c.code === "lock.observations_reviewed"
+        )
+      ).toMatchObject({
+        code: "lock.observations_reviewed",
+        met: false,
+        evidence: [standaloneRef],
+      });
+
+      // Also surfaces in study-scoped FinalDatabaseLock readiness alongside form items
+      const studyFinalRes = await fetch(
+        `${origin}/api/v1/kernel/studies/DEMO-01/locks/readiness?milestone=FinalDatabaseLock`,
+        { headers: demoHeaders }
+      );
+      expect(studyFinalRes.status).toBe(200);
+      const studyFinal = await studyFinalRes.json();
+      expect(
+        studyFinal.blockers.some(
+          (b: { kind: string; target_ref: string; owner: string }) =>
+            b.kind === "UnreviewedValue" &&
+            b.target_ref === standaloneRef &&
+            b.owner === "Trial Data Manager"
+        )
+      ).toBe(true);
+
+      // Attempting POST /api/v1/kernel/locks as Locked at FinalDatabaseLock fails closed with 409 K.Assertion.ScopeNotReady
+      const commitBlockedRes = await fetch(`${origin}/api/v1/kernel/locks`, {
+        method: "POST",
+        headers: {
+          ...demoHeaders,
+          "X-Change-Reason": "Attempt final lock before source data review",
+        },
+        body: JSON.stringify({
+          study_ref: finalBlocked.study_ref,
+          scope_ref: standaloneRef,
+          kind: "Locked",
+          milestone: "FinalDatabaseLock",
+        }),
+      });
+      expect(commitBlockedRes.status).toBe(409);
+      const commitProblem = await commitBlockedRes.json();
+      expect(commitProblem.code).toBe("K.Assertion.ScopeNotReady");
+
+      // 3. Record source-data review on revision 1 -> FinalDatabaseLock becomes ready and commit succeeds
+      const reviewRes = await fetch(
+        `${origin}/api/v1/kernel/observations/${encodeURIComponent(standaloneRef)}/reviews`,
+        {
+          method: "POST",
+          headers: {
+            ...demoHeaders,
+            "X-Change-Reason": "Completed final source data review",
+          },
+          body: JSON.stringify({
+            enrollment_ref: seededStandalone.enrollment_ref,
+            revision: 1,
+          }),
+        }
+      );
+      expect(reviewRes.status).toBe(201);
+
+      const finalReadyRes = await fetch(
+        `${origin}/api/v1/kernel/studies/DEMO-01/locks/readiness?scope_ref=${encodeURIComponent(standaloneRef)}&milestone=FinalDatabaseLock`,
+        { headers: demoHeaders }
+      );
+      const finalReady = await finalReadyRes.json();
+      expect(finalReady.ready_for_lock).toBe(true);
+      expect(finalReady.unreviewed_value_count).toBe(0);
+
+      // 4. Correcting standalone observation to revision 2 invalidates revision 1 review for FinalDatabaseLock while InterimCut stays exempt after re-SDV
+      const correctRes = await fetch(
+        `${origin}/api/v1/kernel/observations/${encodeURIComponent(standaloneRef)}/corrections`,
+        {
+          method: "POST",
+          headers: {
+            ...demoHeaders,
+            "X-Change-Reason": "Corrected telemetry value from source log",
+          },
+          body: JSON.stringify({
+            enrollment_ref: seededStandalone.enrollment_ref,
+            expected_version: 1,
+            value: {
+              type: "quantity",
+              value: "126",
+              unit: "mm[Hg]",
+              comparator: null,
+            },
+          }),
+        }
+      );
+      expect(correctRes.status).toBe(200);
+
+      await fetch(
+        `${origin}/api/v1/kernel/observations/${encodeURIComponent(standaloneRef)}/verifications`,
+        {
+          method: "POST",
+          headers: {
+            ...demoHeaders,
+            "X-Change-Reason": "Re-verified revision 2 against source chart",
+          },
+          body: JSON.stringify({
+            enrollment_ref: seededStandalone.enrollment_ref,
+            revision: 2,
+          }),
+        }
+      );
+
+      const rev2Interim = await (
+        await fetch(
+          `${origin}/api/v1/kernel/studies/DEMO-01/locks/readiness?scope_ref=${encodeURIComponent(standaloneRef)}&milestone=InterimCut`,
+          { headers: demoHeaders }
+        )
+      ).json();
+      expect(rev2Interim.ready_for_lock).toBe(true);
+      expect(rev2Interim.unreviewed_value_count).toBe(0);
+
+      const rev2Final = await (
+        await fetch(
+          `${origin}/api/v1/kernel/studies/DEMO-01/locks/readiness?scope_ref=${encodeURIComponent(standaloneRef)}&milestone=FinalDatabaseLock`,
+          { headers: demoHeaders }
+        )
+      ).json();
+      expect(rev2Final.ready_for_lock).toBe(false);
+      expect(rev2Final.unreviewed_value_count).toBe(1);
+      expect(rev2Final.blockers[0]).toMatchObject({
+        kind: "UnreviewedValue",
+        owner: "Trial Data Manager",
+        current_revision: 2,
+        detail: "Revision 2 awaiting source data review",
+      });
+
+      // 5. Contrast: medical_review_required standalone observation blocks BOTH InterimCut and FinalDatabaseLock with Medical Monitor owner
+      await fetch(
+        `${origin}/api/v1/kernel/observations/${encodeURIComponent(flaggedRef)}`,
+        { headers: demoHeaders }
+      );
+      const flaggedEntry = store.state.observations.get(flaggedRef);
+      flaggedEntry.sdv_required = false;
+      flaggedEntry.medical_review_required = true;
+
+      for (const milestone of ["InterimCut", "FinalDatabaseLock"] as const) {
+        const flaggedReadiness = await (
+          await fetch(
+            `${origin}/api/v1/kernel/studies/DEMO-01/locks/readiness?scope_ref=${encodeURIComponent(flaggedRef)}&milestone=${milestone}`,
+            { headers: demoHeaders }
+          )
+        ).json();
+        expect(flaggedReadiness.ready_for_lock).toBe(false);
+        expect(flaggedReadiness.blockers).toEqual([
+          expect.objectContaining({
+            kind: "UnreviewedValue",
+            owner: "Medical Monitor",
+            target_ref: flaggedRef,
+            detail: "Revision 1 awaiting medical review",
+            next_capability: "observation.review",
+          }),
+        ]);
+      }
+    } finally {
+      server.close();
+    }
+  });
 });
