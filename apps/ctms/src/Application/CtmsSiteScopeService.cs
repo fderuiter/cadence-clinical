@@ -10,7 +10,6 @@ using Cadence.Kernel.References;
 using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cadence.Apps.Ctms.Application;
