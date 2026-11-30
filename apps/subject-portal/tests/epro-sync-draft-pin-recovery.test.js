@@ -806,16 +806,17 @@ describe("Client-side ePRO sync, draft preservation, PIN recovery, and offline s
       req.onsuccess = () => resolve(req.result);
     });
     expect(rawStored[0].answers).toBeUndefined();
+    expect(rawStored[0].ciphertext).toBeUndefined();
+    expect(rawStored[0].iv).toBeUndefined();
     expect(rawStored[0].subject_id).toBeUndefined();
-    expect(rawStored[0].username).toBeUndefined();
     const {
-      client_id: _clientId,
-      device_timestamp: _deviceTimestamp,
-      resolved_at: _resolvedAt,
-      ...scrubbedStoredRecord
+      client_id: _cid,
+      device_timestamp: _dt,
+      resolved_at: _rt,
+      ...scrubbedRecord
     } = rawStored[0];
-    expect(JSON.stringify(scrubbedStoredRecord)).not.toContain("132");
-    expect(JSON.stringify(scrubbedStoredRecord)).not.toContain("vssbp");
+    expect(JSON.stringify(scrubbedRecord)).not.toContain("132");
+    expect(JSON.stringify(scrubbedRecord)).not.toContain("vssbp");
   });
 
   it("Req 7 & PII Guardrails: renders offline-accessible coordinator phone and email links in participant card, sync drawer, PIN dialog, and inbox while masking PII", async () => {
