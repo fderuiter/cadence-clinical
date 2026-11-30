@@ -109,6 +109,74 @@ Indexes:
 
 - `IX_TrainingCurricula_tenant_id`: (`tenant_id`)
 
+## knowledge.archived_duty_endorsement_periods
+
+Entity: `ArchivedDutyEndorsementPeriod`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `Id` | `character varying(64)` | no |  | PK |
+| `BatchTransactionId` | `character varying(100)` | yes |  |  |
+| `CreatedBy` | `character varying(255)` | no |  |  |
+| `Duties` | `text` | no |  |  |
+| `EndorsementId` | `character varying(255)` | no |  |  |
+| `PiApprovedAt` | `timestamp with time zone` | yes |  |  |
+| `PiSignatureHash` | `character varying(255)` | yes |  |  |
+| `ReasonForChange` | `character varying(1000)` | no |  |  |
+| `SignedOff` | `boolean` | no |  |  |
+| `SiteId` | `character varying(255)` | no |  |  |
+| `StaffName` | `character varying(255)` | no |  |  |
+| `StaffRole` | `character varying(255)` | no |  |  |
+| `StaffUserId` | `character varying(255)` | no |  |  |
+| `Status` | `character varying(50)` | no |  |  |
+| `StudyId` | `character varying(255)` | no |  |  |
+| `TaskCode` | `character varying(100)` | no |  |  |
+| `_version` | `bigint` | no | `0` |  |
+| `recorded_period` | `tstzrange` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `valid_period` | `tstzrange` | no |  |  |
+
+Foreign keys:
+
+- `FK_archived_duty_endorsement_periods_archived_duty_endorsement~`: (`EndorsementId`) references `knowledge.archived_duty_endorsements` (`Id`), on delete restrict
+
+Indexes:
+
+- `IX_archived_duty_endorsement_periods_EndorsementId`: (`EndorsementId`)
+- `IX_archived_duty_endorsement_periods_StudyId_SiteId`: (`StudyId`, `SiteId`)
+- `IX_archived_duty_endorsement_periods_tenant_id`: (`tenant_id`)
+
+## knowledge.archived_duty_endorsements
+
+Entity: `ArchivedDutyEndorsement`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `Id` | `character varying(255)` | no |  | PK |
+| `ArchivedAt` | `timestamp with time zone` | no |  |  |
+| `BatchTransactionId` | `character varying(100)` | yes |  |  |
+| `CreatedAt` | `timestamp with time zone` | no |  |  |
+| `CreatedBy` | `character varying(255)` | no |  |  |
+| `Duties` | `text` | no |  |  |
+| `PiApprovedAt` | `timestamp with time zone` | yes |  |  |
+| `PiSignatureHash` | `character varying(255)` | yes |  |  |
+| `SignedOff` | `boolean` | no |  |  |
+| `SiteId` | `character varying(255)` | no |  |  |
+| `StaffName` | `character varying(255)` | no |  |  |
+| `StaffRole` | `character varying(255)` | no |  |  |
+| `StaffUserId` | `character varying(255)` | no |  |  |
+| `Status` | `character varying(50)` | no |  |  |
+| `StudyId` | `character varying(255)` | no |  |  |
+| `TaskCode` | `character varying(100)` | no |  |  |
+| `_version` | `bigint` | no | `0` |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Indexes:
+
+- `IX_archived_duty_endorsements_StaffUserId`: (`StaffUserId`)
+- `IX_archived_duty_endorsements_StudyId_SiteId`: (`StudyId`, `SiteId`)
+- `IX_archived_duty_endorsements_tenant_id`: (`tenant_id`)
+
 ## knowledge.audit_log_entries
 
 Entity: `AuditLogEntry`

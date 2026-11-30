@@ -48,8 +48,8 @@ namespace Cadence.IntegrationTests.Database;
 public sealed class DelegationMigrationCutoverPostgresTests(ThrowawayPostgresDatabase database)
     : IClassFixture<ThrowawayPostgresDatabase>
 {
-    private const string PreCutoverCtmsMigration = "20261123170408_AddConsumedSignatureTokens";
-    private const string PreCutoverKnowledgeMigration = "20261123170456_AddTransactionalOutbox";
+    private const string CtmsCutoverMigrationSuffix = "_RetireStandaloneDoaTables";
+    private const string KnowledgeCutoverMigrationSuffix = "_ConsolidateTrainingAndRetireDelegations";
     private const string ReconciliationFailureSqlState = "KD001";
 
     private static readonly Guid TenantAlphaId = DeterministicTenantCodeResolver.ComputeDeterministicGuid("tenant-alpha");
@@ -66,7 +66,7 @@ public sealed class DelegationMigrationCutoverPostgresTests(ThrowawayPostgresDat
         CancellationToken ct = TestContext.Current.CancellationToken;
 
         await using var host = BuildServiceHost<CtmsDbContext>(database.ConnectionString!, "ctms");
-        await MigrateToAsync<CtmsDbContext>(host.Services, PreCutoverCtmsMigration, ct);
+        await MigrateBeforeAsync<CtmsDbContext>(host.Services, CtmsCutoverMigrationSuffix, ct);
 
         await SeedLegacyCtmsDelegationsAsync(database.ConnectionString!, ct);
 
@@ -109,9 +109,9 @@ public sealed class DelegationMigrationCutoverPostgresTests(ThrowawayPostgresDat
         (await TableExistsAsync(database.ConnectionString!, "ctms", "doa_delegation_records", ct)).Should().BeFalse();
         (await TableExistsAsync(database.ConnectionString!, "ctms", "doa_delegation_periods", ct)).Should().BeFalse();
 
-        // Tenant isolation: tenant-alpha sees its 4 endorsements and 8 period slices; tenant-beta sees its 1 endorsement and 1 period.
+        // Tenant isolation: tenant-alpha sees its 4 endorsements and 9 period slices (5 + 2 + 2 synthesized); tenant-beta sees its 1 endorsement and 1 period.
         (await CountTenantRowsAsync(database.ConnectionString!, "ctms", "ctms_doa_task_endorsements", TenantAlphaId, ct)).Should().Be(4L);
-        (await CountTenantRowsAsync(database.ConnectionString!, "ctms", "ctms_doa_task_endorsement_periods", TenantAlphaId, ct)).Should().Be(8L);
+        (await CountTenantRowsAsync(database.ConnectionString!, "ctms", "ctms_doa_task_endorsement_periods", TenantAlphaId, ct)).Should().Be(9L);
         (await CountTenantRowsAsync(database.ConnectionString!, "ctms", "ctms_doa_task_endorsements", TenantBetaId, ct)).Should().Be(1L);
         (await CountTenantRowsAsync(database.ConnectionString!, "ctms", "ctms_doa_task_endorsement_periods", TenantBetaId, ct)).Should().Be(1L);
 
@@ -126,7 +126,9 @@ public sealed class DelegationMigrationCutoverPostgresTests(ThrowawayPostgresDat
         // 3. Query through DoaQueryAndExportService on PostgreSQL across current and bitemporal as_of instants.
         var clock = new FakeClock(T2.AddDays(5));
         var kernelTrust = new InMemoryCtmsKernelTrustClient(clock);
-        await using var queryDb = CreateTenantScopedCtmsContext(database.ConnectionString!, "tenant-alpha");
+        using var _ = host.Services.GetRequiredService<ITenantScope>().Bind(TenantAlphaId);
+        await using var queryScope = host.Services.CreateAsyncScope();
+        var queryDb = queryScope.ServiceProvider.GetRequiredService<CtmsDbContext>();
         var siteScope = new CtmsSiteScopeService(queryDb);
         var queryService = new DoaQueryAndExportService(queryDb, new CtmsUnitOfWork(queryDb), siteScope, clock, kernelTrust);
         var caller = CreateCaller("tenant-alpha", ["CARDIO-2026"], ["SITE-101"]);
@@ -180,7 +182,7 @@ public sealed class DelegationMigrationCutoverPostgresTests(ThrowawayPostgresDat
         CancellationToken ct = TestContext.Current.CancellationToken;
 
         await using var host = BuildServiceHost<KnowledgeDbContext>(database.ConnectionString!, "knowledge");
-        await MigrateToAsync<KnowledgeDbContext>(host.Services, PreCutoverKnowledgeMigration, ct);
+        await MigrateBeforeAsync<KnowledgeDbContext>(host.Services, KnowledgeCutoverMigrationSuffix, ct);
 
         await SeedLegacyKnowledgeDelegationsAsync(database.ConnectionString!, ct);
 
@@ -237,7 +239,9 @@ public sealed class DelegationMigrationCutoverPostgresTests(ThrowawayPostgresDat
 
         // 3. Query retained archive through TrainingCurriculumService across current and bitemporal as_of instants.
         var clock = new FakeClock(T2.AddDays(5));
-        await using var queryDb = CreateTenantScopedKnowledgeContext(database.ConnectionString!, "tenant-alpha");
+        using var _ = host.Services.GetRequiredService<ITenantScope>().Bind(TenantAlphaId);
+        await using var queryScope = host.Services.CreateAsyncScope();
+        var queryDb = queryScope.ServiceProvider.GetRequiredService<KnowledgeDbContext>();
         var service = new TrainingCurriculumService(
             queryDb,
             new KnowledgeUnitOfWork(queryDb),
@@ -305,45 +309,47 @@ public sealed class DelegationMigrationCutoverPostgresTests(ThrowawayPostgresDat
         return builder.Build();
     }
 
+    private static async Task MigrateBeforeAsync<TContext>(
+        IServiceProvider services,
+        string cutoverMigrationSuffix,
+        CancellationToken ct)
+        where TContext : DbContext
+    {
+        string preCutoverMigration;
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TContext>();
+            var orderedMigrations = db.GetService<IMigrationsAssembly>()
+                .Migrations.Keys
+                .OrderBy(id => id, StringComparer.Ordinal)
+                .ToList();
+            int cutoverIndex = orderedMigrations.FindIndex(
+                id => id.EndsWith(cutoverMigrationSuffix, StringComparison.Ordinal));
+            cutoverIndex.Should().BeGreaterThan(0, $"migration ending with '{cutoverMigrationSuffix}' must have a predecessor");
+            preCutoverMigration = orderedMigrations[cutoverIndex - 1];
+        }
+
+        await MigrateToAsync<TContext>(services, preCutoverMigration, ct);
+    }
+
     private static async Task MigrateToAsync<TContext>(IServiceProvider services, string? targetMigration, CancellationToken ct)
         where TContext : DbContext
     {
         await using var scope = services.CreateAsyncScope();
+        using var _ = scope.ServiceProvider.GetService<ITenantScope>()?.Suppress();
         var db = scope.ServiceProvider.GetRequiredService<TContext>();
+        string? connectionString = db.Database.GetConnectionString();
+        if (!string.IsNullOrWhiteSpace(connectionString)
+            && new NpgsqlConnectionStringBuilder(connectionString).SearchPath?.Split(',')[0].Trim() is { Length: > 0 } schema)
+        {
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync(ct);
+            await using var createSchema = new NpgsqlCommand($"CREATE SCHEMA IF NOT EXISTS \"{schema}\";", conn);
+            await createSchema.ExecuteNonQueryAsync(ct);
+        }
+
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(targetMigration, ct);
-    }
-
-    private static CtmsDbContext CreateTenantScopedCtmsContext(string connectionString, string tenantCode)
-    {
-        Guid tenantGuid = DeterministicTenantCodeResolver.ComputeDeterministicGuid(tenantCode);
-        var accessor = new FixedTenantAccessor(tenantGuid);
-        var options = new DbContextOptionsBuilder<CtmsDbContext>()
-            .UseNpgsql(
-                connectionString,
-                npgsql => npgsql.MigrationsHistoryTable(StandaloneTenantIsolationSql.MigrationsHistoryTable, "ctms"))
-            .AddInterceptors(
-                new SearchPathConnectionInterceptor("ctms"),
-                new StandaloneTenantConnectionInterceptor(accessor),
-                new StandaloneTenantSaveChangesInterceptor(accessor))
-            .Options;
-        return new CtmsDbContext(options);
-    }
-
-    private static KnowledgeDbContext CreateTenantScopedKnowledgeContext(string connectionString, string tenantCode)
-    {
-        Guid tenantGuid = DeterministicTenantCodeResolver.ComputeDeterministicGuid(tenantCode);
-        var accessor = new FixedTenantAccessor(tenantGuid);
-        var options = new DbContextOptionsBuilder<KnowledgeDbContext>()
-            .UseNpgsql(
-                connectionString,
-                npgsql => npgsql.MigrationsHistoryTable(StandaloneTenantIsolationSql.MigrationsHistoryTable, "knowledge"))
-            .AddInterceptors(
-                new SearchPathConnectionInterceptor("knowledge"),
-                new StandaloneTenantConnectionInterceptor(accessor),
-                new StandaloneTenantSaveChangesInterceptor(accessor))
-            .Options;
-        return new KnowledgeDbContext(options);
     }
 
     private static DefaultHttpContext CreateCaller(string tenantCode, string[] studies, string[] sites)
@@ -372,9 +378,12 @@ public sealed class DelegationMigrationCutoverPostgresTests(ThrowawayPostgresDat
             $"""
             INSERT INTO "ctms"."ctms_site_greenlight_gates" (
                 "Id", "StudyId", "SiteId", "SiteName", "CountryCode", "OverallStatus",
+                "ReadinessPercentage", "FacetRegulatoryIrb", "FacetCtaBudget", "FacetEisfBaseline",
+                "FacetDoaLog", "FacetStaffTraining", "FacetIpRelease", "IsOverridden",
                 "CreatedAt", "CreatedBy", "ReasonForChange", "VersionIndex", tenant_id
             ) VALUES (
                 'gate-101', 'CARDIO-2026', 'SITE-101', 'Metro Cardiology', 'US', 'Pending',
+                50, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE,
                 '{T0:O}', 'sysadmin-1', 'Seed site scope for upgrade test', 1, '{TenantAlphaId}'
             );
 
@@ -672,11 +681,5 @@ public sealed class DelegationMigrationCutoverPostgresTests(ThrowawayPostgresDat
         Func<Task> act = () => ExecuteForTenantAsync(connectionString, tenantId, sql, ct);
         var ex = await act.Should().ThrowAsync<PostgresException>();
         ex.Which.SqlState.Should().Be(expectedSqlState);
-    }
-
-    private sealed class FixedTenantAccessor(Guid tenantId) : ICurrentTenantAccessor
-    {
-        public ValueTask<Guid?> GetCurrentTenantIdAsync(CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<Guid?>(tenantId);
     }
 }

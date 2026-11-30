@@ -791,6 +791,78 @@
           }
         }
       }
+    },
+    "/api/v1/training/archived-duty-endorsements": {
+      "get": {
+        "tags": [
+          "Study Training \u0026 Gating"
+        ],
+        "operationId": "ListArchivedDutyEndorsements",
+        "parameters": [
+          {
+            "name": "study_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "site_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "valid_at",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "known_at",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Knowledge_ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Knowledge_ArchivedDutyEndorsementDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -813,6 +885,126 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "Knowledge_ArchivedDutyEndorsementDto": {
+        "required": [
+          "id",
+          "study_id",
+          "site_id",
+          "staff_user_id",
+          "staff_name",
+          "staff_role",
+          "task_code",
+          "duties",
+          "status",
+          "signed_off",
+          "pi_signature_hash",
+          "pi_approved_at",
+          "batch_transaction_id",
+          "created_at",
+          "created_by",
+          "reason_for_change",
+          "valid_from",
+          "valid_to",
+          "recorded_from",
+          "recorded_to"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "study_id": {
+            "$ref": "#/components/schemas/Knowledge_KernelStudyCode"
+          },
+          "site_id": {
+            "$ref": "#/components/schemas/Knowledge_KernelSiteCode"
+          },
+          "staff_user_id": {
+            "type": "string"
+          },
+          "staff_name": {
+            "type": "string"
+          },
+          "staff_role": {
+            "type": "string"
+          },
+          "task_code": {
+            "type": "string"
+          },
+          "duties": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "signed_off": {
+            "type": "boolean"
+          },
+          "pi_signature_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pi_approved_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "batch_transaction_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "valid_from": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "valid_to": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "recorded_from": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "recorded_to": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

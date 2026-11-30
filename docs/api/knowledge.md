@@ -11,6 +11,7 @@ Generated from `docs/openapi/knowledge_openapi.json` by `pnpm cadence generate-a
 | `GET` | `/api/v1/knowledge/categories` | ListKnowledgeCategories |  |
 | `GET` | `/api/v1/knowledge/contextual-help` | ResolveContextualHelp |  |
 | `GET` | `/api/v1/knowledge/status` | KnowledgeStatus | Returns Knowledge base operational status. |
+| `GET` | `/api/v1/training/archived-duty-endorsements` | ListArchivedDutyEndorsements |  |
 | `GET` | `/api/v1/training/assignments` | ListAssignments |  |
 | `GET` | `/api/v1/training/assignments/{assignment_id}` | GetAssignmentDetail |  |
 | `POST` | `/api/v1/training/assignments/{assignment_id}/complete` | CompleteTrainingAssignment |  |

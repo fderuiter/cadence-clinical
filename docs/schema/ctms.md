@@ -172,18 +172,63 @@ Indexes:
 - `IX_ctms_defeated_monitoring_visits_VisitId`: (`VisitId`)
 - `IX_ctms_defeated_monitoring_visits_tenant_id`: (`tenant_id`)
 
+## ctms.ctms_doa_task_endorsement_periods
+
+Entity: `CtmsDoaTaskEndorsementPeriod`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `Id` | `character varying(64)` | no |  | PK |
+| `CreatedBy` | `character varying(255)` | no |  |  |
+| `EndDate` | `character varying(50)` | yes |  |  |
+| `EndorsementId` | `character varying(255)` | no |  |  |
+| `IsActive` | `boolean` | no |  |  |
+| `KernelGrantId` | `uuid` | yes |  |  |
+| `LegacySourceId` | `character varying(255)` | yes |  |  |
+| `LegacySourceTable` | `character varying(64)` | yes |  |  |
+| `PiSignatureHash` | `character varying(255)` | yes |  |  |
+| `ReasonForChange` | `character varying(1000)` | no |  |  |
+| `RevokedAt` | `timestamp with time zone` | yes |  |  |
+| `RevokedBy` | `character varying(255)` | yes |  |  |
+| `SignedOff` | `boolean` | no |  |  |
+| `SignedOffAt` | `timestamp with time zone` | yes |  |  |
+| `SignedOffBy` | `character varying(255)` | yes |  |  |
+| `SiteId` | `character varying(255)` | no |  |  |
+| `StaffUserId` | `character varying(255)` | no |  |  |
+| `StartDate` | `character varying(50)` | no |  |  |
+| `StudyId` | `character varying(255)` | no |  |  |
+| `TaskCodes` | `jsonb` | no |  |  |
+| `_version` | `bigint` | no | `0` |  |
+| `recorded_period` | `tstzrange` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `valid_period` | `tstzrange` | no |  |  |
+
+Foreign keys:
+
+- `FK_ctms_doa_task_endorsement_periods_ctms_doa_task_endorsement~`: (`EndorsementId`) references `ctms.ctms_doa_task_endorsements` (`Id`), on delete restrict
+
+Indexes:
+
+- `IX_ctms_doa_task_endorsement_periods_EndorsementId`: (`EndorsementId`)
+- `IX_ctms_doa_task_endorsement_periods_SiteId_StudyId`: (`SiteId`, `StudyId`)
+- `IX_ctms_doa_task_endorsement_periods_tenant_id`: (`tenant_id`)
+
 ## ctms.ctms_doa_task_endorsements
 
 Entity: `CtmsDoaTaskEndorsement`
 
 | Column | Type | Null | Default | Key |
 | --- | --- | --- | --- | --- |
-| `Id` | `character varying(36)` | no |  | PK |
+| `Id` | `character varying(255)` | no |  | PK |
 | `CreatedAt` | `timestamp with time zone` | no |  |  |
 | `CreatedBy` | `character varying(255)` | no |  |  |
 | `EndDate` | `character varying(50)` | yes |  |  |
 | `IsActive` | `boolean` | no |  |  |
+| `IsDeleted` | `boolean` | no | `False` |  |
 | `KernelGrantId` | `uuid` | yes |  |  |
+| `LegacySourceId` | `character varying(255)` | yes |  |  |
+| `LegacySourceTable` | `character varying(64)` | yes |  |  |
+| `PiSignatureHash` | `character varying(255)` | yes |  |  |
 | `ReasonForChange` | `character varying(1000)` | no |  |  |
 | `RevokedAt` | `timestamp with time zone` | yes |  |  |
 | `RevokedBy` | `character varying(255)` | yes |  |  |

@@ -194,7 +194,9 @@
               ? `ecrf-item-${item.item_id}-guidance`
               : undefined
           "
-          :disabled="formState.locked || !formState.canRecord || formState.saving"
+          :disabled="
+            formState.locked || !formState.canRecord || formState.saving
+          "
           @change="
             emit(
               'entry-missing',
