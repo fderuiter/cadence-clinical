@@ -255,7 +255,7 @@ internal sealed class KernelObservationRecords(
     {
         var foundObservations = await db.Observations.AsNoTracking()
             .Where(o => observationIds.Contains(o.Id))
-            .ToListAsync(cancellationToken)
+            .ToListWithRevisionsAsync(db, cancellationToken)
             .ConfigureAwait(false);
         if (foundObservations.Count == 0)
         {
@@ -292,7 +292,7 @@ internal sealed class KernelObservationRecords(
         var unverifiedIds = unverified.Select(o => o.Id).ToList();
         var instances = await db.CollectionInstances.AsNoTracking()
             .Where(ci => ci.Members.Any(m => unverifiedIds.Contains(m.ObservationId)))
-            .ToListAsync(cancellationToken)
+            .ToListWithMembersAsync(db, cancellationToken)
             .ConfigureAwait(false);
         var studyIds = unverified.Select(o => o.StudyId).Distinct().ToList();
         var studyVersions = await db.ProtocolVersions.AsNoTracking()
