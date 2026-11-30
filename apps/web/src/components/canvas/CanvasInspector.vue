@@ -251,7 +251,7 @@
       </template>
 
       <template v-else-if="missing">
-        <h2 id="canvas-inspector-title" class="inspector-title">
+        <h2 id="canvas-inspector-title" class="inspector-title" tabindex="-1">
           Participant not loaded
         </h2>
         <p class="inspector-empty">
@@ -261,7 +261,9 @@
       </template>
 
       <template v-else>
-        <h2 id="canvas-inspector-title" class="inspector-title">Inspector</h2>
+        <h2 id="canvas-inspector-title" class="inspector-title" tabindex="-1">
+          Inspector
+        </h2>
         <p class="inspector-empty">
           Select a participant or study record to see its details here.
         </p>

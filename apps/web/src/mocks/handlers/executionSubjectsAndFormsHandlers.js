@@ -95,13 +95,14 @@ export function createExecutionSubjectsAndFormsHandlers(store) {
     http.post("*/api/v1/execution/forms/queries/escalate", ({ request }) => {
       const url = new URL(request.url);
       const reason = decodeReasonHeader(request);
-      if (!reason) {
+      if (!reason || reason.trim().length < 10) {
         return HttpResponse.json(
           {
             title: "Reason for change required",
             status: 422,
             code: "K.Command.ReasonForChangeRequired",
-            detail: "X-Change-Reason header is required.",
+            detail:
+              "X-Change-Reason must contain at least 10 non-whitespace characters.",
           },
           { status: 422 }
         );
@@ -161,12 +162,25 @@ export function createExecutionSubjectsAndFormsHandlers(store) {
     http.post(
       "*/api/v1/execution/forms/:formId/queries",
       async ({ params, request }) => {
+        const reason = decodeReasonHeader(request);
+        if (!reason || reason.trim().length < 10) {
+          return HttpResponse.json(
+            {
+              title: "Reason for change required",
+              status: 422,
+              code: "K.Command.ReasonForChangeRequired",
+              detail:
+                "X-Change-Reason must contain at least 10 non-whitespace characters.",
+            },
+            { status: 422 }
+          );
+        }
         const body = await readJsonBody(request);
         return HttpResponse.json(
           store.raiseQuery(
             decodeURIComponent(String(params.formId)),
             body,
-            decodeReasonHeader(request)
+            reason
           ),
           { status: 201 }
         );
@@ -175,13 +189,26 @@ export function createExecutionSubjectsAndFormsHandlers(store) {
     http.post(
       "*/api/v1/execution/forms/:formId/queries/:queryId/:action",
       async ({ params, request }) => {
+        const reason = decodeReasonHeader(request);
+        if (!reason || reason.trim().length < 10) {
+          return HttpResponse.json(
+            {
+              title: "Reason for change required",
+              status: 422,
+              code: "K.Command.ReasonForChangeRequired",
+              detail:
+                "X-Change-Reason must contain at least 10 non-whitespace characters.",
+            },
+            { status: 422 }
+          );
+        }
         const body = await readJsonBody(request);
         const result = store.transitionQuery(
           decodeURIComponent(String(params.formId)),
           decodeURIComponent(String(params.queryId)),
           String(params.action),
           body,
-          decodeReasonHeader(request)
+          reason
         );
         if (result.notFound) {
           return HttpResponse.json(result.problem, { status: 404 });

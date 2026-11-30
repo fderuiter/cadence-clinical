@@ -512,47 +512,6 @@ public sealed class CollectionValidationService(
         _ => RuleValue.FromText(value.ToDisplayString()),
     };
 
-    /// <summary>Identifies the primary item on <paramref name="target"/> referenced by <paramref name="violation"/>.</summary>
-    public static string? ResolvePrimaryItemId(CollectionInstanceRecord target, RuleViolation violation)
-    {
-        ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(violation);
-
-        var targetItems = new HashSet<string>(target.Items.Count + target.Values.Count, StringComparer.Ordinal);
-        for (var i = 0; i < target.Items.Count; i++)
-        {
-            targetItems.Add(target.Items[i].Id);
-        }
-
-        for (var i = 0; i < target.Values.Count; i++)
-        {
-            targetItems.Add(target.Values[i].ItemId);
-        }
-
-        var specId = target.CollectionSpecId;
-        for (var i = 0; i < violation.Observed.Count; i++)
-        {
-            var variable = violation.Observed[i].Variable;
-            if (targetItems.Contains(variable))
-            {
-                return variable;
-            }
-
-            if (TryStripSpecPrefix(variable, specId, out var stripped) && targetItems.Contains(stripped))
-            {
-                return stripped;
-            }
-        }
-
-        if (target.Items.Count > 0)
-        {
-            return target.Items[0].Id;
-        }
-
-        var fallback = violation.Observed.Count > 0 ? violation.Observed[0].Variable : null;
-        return fallback is not null && fallback.Length <= FindingTarget.MaxNameLength ? fallback : null;
-    }
-
     private static string? ResolvePrimaryItemId(
         CollectionInstanceRecord target,
         Dictionary<string, RuleValue> targetOwnValues,

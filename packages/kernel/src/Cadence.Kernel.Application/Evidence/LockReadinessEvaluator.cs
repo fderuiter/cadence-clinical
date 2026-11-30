@@ -949,24 +949,6 @@ public static class LockReadinessEvaluator
         NodeRef scope,
         int openQueryCount,
         int missingRequiredCount,
-        IReadOnlyList<LockReadinessBlocker> blockers) =>
-        BuildExplanation(
-            scope,
-            openQueryCount,
-            missingRequiredCount,
-            blockers?.Count(b => b.Kind == LockBlockerKind.ErrorFinding) ?? 0,
-            blockers!,
-            blockers?.Count(b => b.Kind == LockBlockerKind.UnverifiedValue) ?? 0,
-            blockers?.Count(b => b.Kind == LockBlockerKind.UnsignedForm) ?? 0,
-            blockers?.Count(b => b.Kind == LockBlockerKind.UnopenedVisit) ?? 0,
-            LockMilestone.InterimCut,
-            blockers?.Count(b => b.Kind == LockBlockerKind.ScreeningEnrollment) ?? 0,
-            blockers?.Count(b => b.Kind == LockBlockerKind.UnreviewedValue) ?? 0);
-
-    public static Explanation BuildExplanation(
-        NodeRef scope,
-        int openQueryCount,
-        int missingRequiredCount,
         int openErrorFindingCount,
         IReadOnlyList<LockReadinessBlocker> blockers,
         int unverifiedValueCount = 0,

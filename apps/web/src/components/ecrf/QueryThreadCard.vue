@@ -177,7 +177,8 @@
           :disabled="
             busy ||
             assertionsLocked ||
-            !reassignReason?.trim() ||
+            (reassignReason?.trim().length ?? 0) <
+              MINIMUM_CHANGE_REASON_LENGTH ||
             !hasReassignChange
           "
         >
@@ -254,7 +255,7 @@
           :disabled="
             busy ||
             assertionsLocked ||
-            !actionReason.trim() ||
+            actionReason.trim().length < MINIMUM_CHANGE_REASON_LENGTH ||
             (actionTakesText(activeAction) && !actionText.trim())
           "
         >
@@ -311,6 +312,7 @@ import {
   isLiveQuery,
   isSystemQuery,
 } from "../../composables/useFormQueries";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../composables/useEcrfForm";
 import { QUERY_ACTION_TEXT } from "./QueryBulkToolbar.vue";
 import QueryContextLinks from "./QueryContextLinks.vue";
 
