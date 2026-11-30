@@ -114,6 +114,7 @@ export interface WorkspaceScopeSnapshot {
   enrollmentId: string;
   recordParticipantParam?: string;
   inspectorNodeParam?: string;
+  versionParam?: string;
 }
 
 const DATA_COLLECTION_SPONSOR_ROLES = [
@@ -246,6 +247,7 @@ export interface ScopedStudyLocationOptions {
   section?: string;
   site?: string;
   participant?: string;
+  version?: string;
   node?: string;
   form?: string;
   item?: string;
@@ -347,15 +349,21 @@ export function buildScopedStudyLocation(
         : recordParticipant || fallbackParticipant;
     const node =
       nextExplicitNode !== undefined ? nextExplicitNode : inspectorNode;
+    const version =
+      options.version !== undefined
+        ? cleanQueryString(options.version)
+        : cleanQueryString(currentScope?.versionParam);
 
     if (site) query.site = site;
     if (participant) query.participant = participant;
+    if (version) query.version = version;
     if (node) query.node = node;
   } else {
     if (options.site) query.site = cleanQueryString(options.site);
     if (options.participant) {
       query.participant = cleanQueryString(options.participant);
     }
+    if (options.version) query.version = cleanQueryString(options.version);
     if (options.node) query.node = cleanQueryString(options.node);
   }
 
@@ -667,8 +675,10 @@ export function resolveActiveWorkspaceScope(
 
   const rawParticipantParam = cleanQueryString(route?.query?.participant);
   const rawNodeParam = cleanQueryString(route?.query?.node);
+  const rawVersionParam = cleanQueryString(route?.query?.version);
   const parsedParticipantParam = parseNodeRef(rawParticipantParam);
   const parsedNodeParam = parseNodeRef(rawNodeParam);
+  const parsedVersionParam = parseNodeRef(rawVersionParam);
   const routeSubject =
     cleanQueryString(route?.query?.subjectId) ||
     cleanQueryString(route?.query?.subject) ||
@@ -761,6 +771,12 @@ export function resolveActiveWorkspaceScope(
       : routeParamStudy
         ? rawNodeParam
         : "";
+  const versionParam =
+    routeParamStudy && parsedVersionParam?.kind === "protocol_version"
+      ? formatNodeRef(parsedVersionParam)
+      : routeParamStudy && parsedNodeParam?.kind === "protocol_version"
+        ? formatNodeRef(parsedNodeParam)
+        : "";
 
   return {
     studyCode,
@@ -771,6 +787,7 @@ export function resolveActiveWorkspaceScope(
     enrollmentId,
     recordParticipantParam,
     inspectorNodeParam,
+    versionParam,
   };
 }
 

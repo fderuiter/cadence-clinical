@@ -11,19 +11,33 @@ import {
 import { parseNodeRef } from "../../canvas/nodeRef";
 import {
   ensureNodesResolved,
+  getNodeDisplay,
   normalizeLookupNodeRef,
   seedNodeSummary,
 } from "../../canvas/nodeResolver";
+import { pickDefaultProtocolVersionRef } from "../../canvas/protocolVersionDefaults";
+import { openEntityPeekDrawer } from "../../composables/useEntityPeekDrawer";
 import { useKernelStudyRef } from "../../composables/useKernelStudyRef";
+import {
+  formatSoaRowFrequency,
+  formatSoaVisitTiming,
+  resolveSoaApplicableFootnotes,
+  type SoaContextSnapshot,
+  type SoaSelectionPayload,
+} from "./soaInspectorContext";
 
 export interface UseScheduleOfActivitiesProps {
   readonly studyCode: string;
-  readonly selectedRef: string;
+  readonly versionRef?: string;
+  readonly selectedRef?: string;
 }
 
 export function useScheduleOfActivities(
   props: UseScheduleOfActivitiesProps,
-  onSelectNode: (nodeRef: string) => void
+  callbacks: {
+    onSelect: (payload: SoaSelectionPayload) => void;
+    onContextChange?: (snapshot: SoaContextSnapshot) => void;
+  }
 ) {
   const versions = ref<KernelProtocolVersion[]>([]);
   const localVersionRef = ref("");
@@ -46,21 +60,22 @@ export function useScheduleOfActivities(
       )
   );
 
-  function pickDefaultVersionRef(list: KernelProtocolVersion[]): string {
-    const visible = list.filter((v) => v.ref && !isMasked(v));
-    const approved = visible.find((v) => v.status === "Approved");
-    return approved?.ref ?? visible[0]?.ref ?? "";
-  }
+  const propVersionRef = computed(() => {
+    const explicit = props.versionRef || "";
+    if (explicit && parseNodeRef(explicit)?.kind === "protocol_version") {
+      return explicit;
+    }
+    const legacy = props.selectedRef || "";
+    if (legacy && parseNodeRef(legacy)?.kind === "protocol_version") {
+      return legacy;
+    }
+    return "";
+  });
 
   const activeVersionRef = computed(() => {
-    if (
-      props.selectedRef &&
-      parseNodeRef(props.selectedRef)?.kind === "protocol_version"
-    ) {
-      return props.selectedRef;
-    }
+    if (propVersionRef.value) return propVersionRef.value;
     if (localVersionRef.value) return localVersionRef.value;
-    return pickDefaultVersionRef(versions.value);
+    return pickDefaultProtocolVersionRef(versions.value);
   });
 
   const activeVersion = computed<KernelProtocolVersion | null>(() => {
@@ -74,6 +89,10 @@ export function useScheduleOfActivities(
       ) ?? null
     );
   });
+
+  const resolvedActiveVersionRef = computed(
+    () => activeVersion.value?.ref ?? activeVersionRef.value
+  );
 
   const parentVersion = computed<KernelProtocolVersion | null>(() => {
     const parentRef = activeVersion.value?.parent_version;
@@ -95,9 +114,9 @@ export function useScheduleOfActivities(
   );
 
   watch(
-    () => props.selectedRef,
+    propVersionRef,
     (next) => {
-      if (next && parseNodeRef(next)?.kind === "protocol_version") {
+      if (next) {
         localVersionRef.value = next;
       }
     },
@@ -129,7 +148,7 @@ export function useScheduleOfActivities(
         }
       }
       if (!localVersionRef.value) {
-        localVersionRef.value = pickDefaultVersionRef(listed);
+        localVersionRef.value = pickDefaultProtocolVersionRef(listed);
       }
     },
   });
@@ -213,13 +232,26 @@ export function useScheduleOfActivities(
   }
 
   watch(
-    activeVersionRef,
+    resolvedActiveVersionRef,
     (versionRef) => {
       if (versionRef) {
         void loadSchedule(versionRef);
       } else {
         soa.value = null;
       }
+    },
+    { immediate: true }
+  );
+
+  watch(
+    () =>
+      [resolvedActiveVersionRef.value, activeVersion.value, soa.value] as const,
+    ([verRef, ver, matrix]) => {
+      callbacks.onContextChange?.({
+        versionRef: verRef,
+        version: ver,
+        soa: matrix,
+      });
     },
     { immediate: true }
   );
@@ -255,23 +287,7 @@ export function useScheduleOfActivities(
   });
 
   function isScheduled(row: KernelSoaRow, colIdx: number): boolean {
-    return (row.columns ?? []).includes(colIdx);
-  }
-
-  function formatVisitTiming(col: KernelSoaColumn): string {
-    if (col.study_day === null || col.study_day === undefined) {
-      return "Event-driven";
-    }
-    const wb = Number(col.window_before ?? 0);
-    const wa = Number(col.window_after ?? 0);
-    const win = wb || wa ? ` (-${wb}/+${wa}d)` : "";
-    return `Day ${col.study_day}${win}`;
-  }
-
-  function formatRowFrequency(row: KernelSoaRow): string {
-    const freq = Number(row.frequency ?? row.columns?.length ?? 0);
-    if (freq === 0) return "Unscheduled / log";
-    return `${freq} ${freq === 1 ? "visit" : "visits"}`;
+    return (row.columns ?? []).some((idx) => Number(idx) === colIdx);
   }
 
   function cellAriaLabel(
@@ -288,24 +304,41 @@ export function useScheduleOfActivities(
     for (const candidate of candidates) {
       if (candidate && parseNodeRef(candidate)) return candidate;
     }
-    return activeVersionRef.value;
+    return resolvedActiveVersionRef.value;
   }
 
   function onVersionChange(event: Event) {
     const next = (event.target as HTMLSelectElement).value;
     if (!next) return;
     localVersionRef.value = next;
-    onSelectNode(next);
+    callbacks.onSelect({
+      versionRef: next,
+      nodeRef: next,
+      visitId: null,
+      specId: null,
+    });
   }
 
   function onColumnClick(col: KernelSoaColumn) {
     const target = resolveGovernedOrVersionRef(col.protocol_element);
-    if (target) onSelectNode(target);
+    if (!target) return;
+    callbacks.onSelect({
+      versionRef: resolvedActiveVersionRef.value,
+      nodeRef: target,
+      visitId: col.activity_id,
+      specId: null,
+    });
   }
 
   function onRowClick(row: KernelSoaRow) {
     const target = resolveGovernedOrVersionRef(row.protocol_element);
-    if (target) onSelectNode(target);
+    if (!target) return;
+    callbacks.onSelect({
+      versionRef: resolvedActiveVersionRef.value,
+      nodeRef: target,
+      visitId: null,
+      specId: row.collection_spec_id,
+    });
   }
 
   function onCellClick(row: KernelSoaRow, col: KernelSoaColumn) {
@@ -313,8 +346,38 @@ export function useScheduleOfActivities(
       row.protocol_element,
       col.protocol_element
     );
-    if (target) onSelectNode(target);
+    if (!target) return;
+    callbacks.onSelect({
+      versionRef: resolvedActiveVersionRef.value,
+      nodeRef: target,
+      visitId: col.activity_id,
+      specId: row.collection_spec_id,
+    });
   }
+
+  function openParentVersionPeek() {
+    if (!parentVersionNodeRef.value) return;
+    openEntityPeekDrawer({
+      nodeRef: parentVersionNodeRef.value,
+      label: parentVersionLabel.value || "Parent protocol version",
+    });
+  }
+
+  function rowElementRef(raw?: string | null): string | null {
+    return raw && parseNodeRef(raw) ? raw : null;
+  }
+
+  const parentDisplayText = computed(() =>
+    parentVersionNodeRef.value
+      ? getNodeDisplay(parentVersionNodeRef.value, parentVersionLabel.value)
+          .label
+      : parentVersionLabel.value
+  );
+
+  const parentPeekLabel = computed(() => {
+    const m = /^Version\s+(\d+)/i.exec(parentVersionLabel.value);
+    return m ? `Peek v${m[1]}.0` : "Peek";
+  });
 
   const statusLine = computed(() => {
     if (loading.value || soaLoading.value) {
@@ -343,21 +406,27 @@ export function useScheduleOfActivities(
     soaError,
     soa,
     visibleVersions,
-    activeVersionRef,
+    activeVersionRef: resolvedActiveVersionRef,
     activeVersion,
     parentVersionNodeRef,
     parentVersionLabel,
+    parentDisplayText,
+    parentPeekLabel,
     epochSpans,
     statusLine,
     helpers: {
       isScheduled,
-      formatVisitTiming,
-      formatRowFrequency,
+      rowElementRef,
+      formatVisitTiming: formatSoaVisitTiming,
+      formatRowFrequency: formatSoaRowFrequency,
+      footnotesForCell: (row: KernelSoaRow, col: KernelSoaColumn) =>
+        resolveSoaApplicableFootnotes(soa.value, row, col),
       cellAriaLabel,
       onVersionChange,
       onColumnClick,
       onRowClick,
       onCellClick,
+      openParentVersionPeek,
     },
   };
 }
