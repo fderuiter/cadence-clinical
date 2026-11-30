@@ -1,7 +1,6 @@
 const { execSync, spawn } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
-const { createRequire } = require("module");
 const path = require("path");
 const { pathToFileURL } = require("url");
 
@@ -534,82 +533,49 @@ function extractMermaidBlocks(markdown, fileLabel) {
   return blocks;
 }
 
-function getWorkspaceRequireCandidates(workspaceRoot) {
-  const anchors = [
-    path.join(workspaceRoot, "package.json"),
-    path.join(workspaceRoot, "apps", "web", "package.json"),
-    path.join(workspaceRoot, "apps", "subject-portal", "package.json"),
+let cachedMermaidCompiler = null;
+
+async function loadMermaidCompiler(workspaceRoot) {
+  if (cachedMermaidCompiler) {
+    return cachedMermaidCompiler;
+  }
+
+  const candidates = [
+    path.join(workspaceRoot, "docs", ".vitepress", "mermaidCompiler.mjs"),
+    path.join(repoRoot, "docs", ".vitepress", "mermaidCompiler.mjs"),
   ];
-  const requires = [];
-  for (const anchor of anchors) {
-    if (fs.existsSync(anchor)) {
-      requires.push(createRequire(anchor));
-    }
-  }
-  requires.push(createRequire(__filename));
-  return requires;
-}
 
-function loadJsdomConstructor(workspaceRoot) {
-  for (const req of getWorkspaceRequireCandidates(workspaceRoot)) {
+  const nodeModulesPath = path.join(workspaceRoot, "node_modules");
+  if (fs.existsSync(nodeModulesPath)) {
     try {
-      const jsdomMod = req("jsdom");
-      if (jsdomMod && typeof jsdomMod.JSDOM === "function") {
-        return jsdomMod.JSDOM;
-      }
+      const realNodeModules = fs.realpathSync(nodeModulesPath);
+      candidates.push(
+        path.join(
+          path.dirname(realNodeModules),
+          "docs",
+          ".vitepress",
+          "mermaidCompiler.mjs"
+        )
+      );
     } catch {
-      // Continue searching workspace package anchors.
+      // Ignore realpath resolution errors on ephemeral test directories.
     }
   }
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      cachedMermaidCompiler = await import(pathToFileURL(candidate).href);
+      return cachedMermaidCompiler;
+    }
+  }
+
   throw new Error(
-    "Mermaid syntax gate could not resolve 'jsdom' from workspace node_modules."
+    "Mermaid syntax gate could not resolve 'docs/.vitepress/mermaidCompiler.mjs'."
   );
-}
-
-async function loadMermaidInstance(workspaceRoot) {
-  for (const req of getWorkspaceRequireCandidates(workspaceRoot)) {
-    try {
-      const mermaidEntry = req.resolve("mermaid");
-      const mermaidMod = await import(pathToFileURL(mermaidEntry).href);
-      return mermaidMod.default || mermaidMod;
-    } catch {
-      // Continue searching workspace package anchors.
-    }
-  }
-  throw new Error(
-    "Mermaid syntax gate could not resolve 'mermaid' from workspace node_modules."
-  );
-}
-
-function installDomGlobals(domWindow, globalKeys) {
-  for (const key of globalKeys) {
-    if (domWindow[key] !== undefined) {
-      Object.defineProperty(globalThis, key, {
-        value: domWindow[key],
-        configurable: true,
-        writable: true,
-      });
-    }
-  }
-}
-
-let cachedMermaidRuntime = null;
-
-async function getMermaidParserRuntime(workspaceRoot, globalKeys) {
-  if (!cachedMermaidRuntime) {
-    const JSDOM = loadJsdomConstructor(workspaceRoot);
-    const dom = new JSDOM("<!doctype html><html><body></body></html>");
-    installDomGlobals(dom.window, globalKeys);
-    const mermaid = await loadMermaidInstance(workspaceRoot);
-    cachedMermaidRuntime = { dom, mermaid };
-  } else {
-    installDomGlobals(cachedMermaidRuntime.dom.window, globalKeys);
-  }
-  return cachedMermaidRuntime;
 }
 
 /**
- * Validates every `mermaid` / `mmd` diagram across portal Markdown sources using Mermaid's real parser under JSDOM.
+ * Validates every `mermaid` / `mmd` diagram across portal Markdown sources using the internal compiler.
  * Runs unconditionally in `pnpm docs:build` even when `CADENCE_DOCS_SKIP_CHECKS=1` is set.
  * @param {string} docsDir - Portal `docs/` directory.
  * @param {{ repoRoot?: string, includeUnstagedRootDocs?: boolean, silent?: boolean }} [options]
@@ -686,67 +652,30 @@ async function validatePortalMermaidDiagrams(docsDir, options = {}) {
     return { filesScanned, pagesWithMermaid: 0, diagramCount: 0 };
   }
 
-  const globalKeys = [
-    "window",
-    "document",
-    "navigator",
-    "DOMParser",
-    "Element",
-    "HTMLElement",
-    "SVGElement",
-    "Node",
-  ];
-  const savedDescriptors = new Map();
-  for (const key of globalKeys) {
-    savedDescriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-  }
-
+  const { validateMermaidSyntax } = await loadMermaidCompiler(workspaceRoot);
   const failures = [];
-  let runtimeDom = null;
-  try {
-    const { dom, mermaid } = await getMermaidParserRuntime(
-      workspaceRoot,
-      globalKeys
-    );
-    runtimeDom = dom;
-    mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: "strict",
-    });
 
-    for (const block of blocks) {
-      if (block.unclosed) {
-        const message = `${block.file}:${block.line} - Unclosed mermaid code fence`;
-        console.error(`[MERMAID SYNTAX] ${message}`);
-        failures.push(message);
-        continue;
-      }
-      try {
-        await mermaid.parse(block.code);
-      } catch (err) {
-        const rawMessage =
-          err && typeof err.message === "string" ? err.message : String(err);
-        const compactMessage = rawMessage
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter(Boolean)
-          .slice(0, 3)
-          .join(" | ");
-        const message = `${block.file}:${block.line} - ${compactMessage}`;
-        console.error(`[MERMAID SYNTAX] ${message}`);
-        failures.push(message);
-      }
+  for (const block of blocks) {
+    if (block.unclosed) {
+      const message = `${block.file}:${block.line} - Unclosed mermaid code fence`;
+      console.error(`[MERMAID SYNTAX] ${message}`);
+      failures.push(message);
+      continue;
     }
-  } finally {
-    if (runtimeDom && runtimeDom.window && runtimeDom.window.document.body) {
-      runtimeDom.window.document.body.innerHTML = "";
-    }
-    for (const [key, descriptor] of savedDescriptors.entries()) {
-      if (descriptor) {
-        Object.defineProperty(globalThis, key, descriptor);
-      } else {
-        delete globalThis[key];
-      }
+    try {
+      validateMermaidSyntax(block.code);
+    } catch (err) {
+      const rawMessage =
+        err && typeof err.message === "string" ? err.message : String(err);
+      const compactMessage = rawMessage
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .slice(0, 3)
+        .join(" | ");
+      const message = `${block.file}:${block.line} - ${compactMessage}`;
+      console.error(`[MERMAID SYNTAX] ${message}`);
+      failures.push(message);
     }
   }
 
