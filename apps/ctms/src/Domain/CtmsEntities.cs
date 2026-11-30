@@ -144,7 +144,6 @@ public sealed class CtmsClinicalQuery : AggregateRoot<string>
     {
         Status = initialStatus;
     }
-    internal void SetStatusForTesting(CtmsClinicalQueryStatus status) => Status = status;
 }
 
 public sealed class CtmsCraAllocation : AggregateRoot<string>
@@ -161,7 +160,6 @@ public sealed class CtmsCraAllocation : AggregateRoot<string>
     {
         Status = initialStatus;
     }
-    internal void SetStatusForTesting(CtmsCraAllocationStatus status) => Status = status;
 }
 
 public sealed class CtmsDefeatedMonitoringVisit : AggregateRoot<string>
@@ -178,7 +176,6 @@ public sealed class CtmsDefeatedMonitoringVisit : AggregateRoot<string>
     {
         Status = initialStatus;
     }
-    internal void SetStatusForTesting(CtmsDefeatedMonitoringVisitStatus status) => Status = status;
 }
 
 public sealed class CtmsDelegation : AggregateRoot<string>
@@ -235,7 +232,6 @@ public sealed class CtmsGeneratedLetter : AggregateRoot<string>
     {
         Status = initialStatus;
     }
-    internal void SetStatusForTesting(CtmsGeneratedLetterStatus status) => Status = status;
 }
 
 public sealed class CtmsInvestigatorGrant : AggregateRoot<string>
@@ -251,7 +247,6 @@ public sealed class CtmsInvestigatorGrant : AggregateRoot<string>
     {
         Status = initialStatus;
     }
-    internal void SetStatusForTesting(CtmsInvestigatorGrantStatus status) => Status = status;
 }
 
 public sealed class CtmsMonitoringVisitFinding : AggregateRoot<string>
@@ -359,7 +354,6 @@ public sealed class CtmsRegulatoryForm : AggregateRoot<string>
     {
         ApprovalStatus = initialStatus;
     }
-    internal void SetApprovalStatusForTesting(CtmsRegulatoryFormStatus status) => ApprovalStatus = status;
 }
 
 public sealed class CtmsSiteMilestone : StatefulAggregateRoot<string, CtmsSiteMilestoneStatus, CtmsSiteMilestoneTrigger>
@@ -449,7 +443,6 @@ public sealed class DoaDelegationRecord : AggregateRoot<string>
     {
         Status = initialStatus;
     }
-    internal void SetStatusForTesting(DoaDelegationStatus status) => Status = status;
 }
 
 public sealed class DoaDelegationPeriod : IBitemporalPeriodEntity
@@ -485,7 +478,6 @@ public sealed class CtmsInvestigatorPayable : AggregateRoot<string>
     {
         PaymentStatus = initialStatus;
     }
-    internal void SetPaymentStatusForTesting(CtmsPaymentStatus status) => PaymentStatus = status;
 }
 
 public sealed class CtmsSiteGreenlightGate : AggregateRoot<string>
@@ -517,7 +509,6 @@ public sealed class CtmsSiteGreenlightGate : AggregateRoot<string>
     {
         OverallStatus = initialStatus;
     }
-    internal void SetOverallStatusForTesting(CtmsGreenlightStatus status) => OverallStatus = status;
 
     public void Approve(string certifiedBy, DateTimeOffset certifiedAt, string greenlightToken)
     {

@@ -560,13 +560,8 @@ public sealed class TrialSubjectWorkflowPostgresTests : IAsyncLifetime
         return JsonDocument.Parse(body).RootElement.Clone();
     }
 
-    private static async Task ExecuteSqlAsync(string connectionString, string sql)
-    {
-        await using var conn = new NpgsqlConnection(connectionString);
-        await conn.OpenAsync().ConfigureAwait(false);
-        await using var cmd = new NpgsqlCommand(sql, conn);
-        await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
-    }
+    private static Task ExecuteSqlAsync(string connectionString, string sql) =>
+        Cadence.TestSupport.Database.PostgresTestServer.ExecuteAdminDdlAsync(connectionString, sql);
 
     private static async Task<long> ScalarLongAsync(
         NpgsqlConnection conn,

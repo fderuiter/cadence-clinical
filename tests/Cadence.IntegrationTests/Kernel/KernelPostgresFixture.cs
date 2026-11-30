@@ -375,13 +375,8 @@ public class KernelPostgresFixture : IAsyncLifetime
         }
     }
 
-    private static async Task ExecuteAsync(string connectionString, string sql)
-    {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-        await using var command = new NpgsqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-    }
+    private static Task ExecuteAsync(string connectionString, string sql) =>
+        PostgresTestServer.ExecuteAdminDdlAsync(connectionString, sql);
 }
 
 /// <summary>An <see cref="ICurrentActor"/> tests can set.</summary>

@@ -23,8 +23,6 @@ public interface IDeviceRepository
 
     Task<IReadOnlyList<DeviceInventoryItem>> FindMatchingDevicesForQuarantineAsync(string studyId, string siteId, string scope, string udiDi, string lotNumber, string? serialNumber, string? deviceInventoryId, CancellationToken ct = default);
 
-    Task AddInventoryAsync(DeviceInventoryItem device, CancellationToken ct = default);
-
     Task AddInventoryRangeAsync(IEnumerable<DeviceInventoryItem> devices, CancellationToken ct = default);
 
     Task<DeviceDeficiency?> GetDeficiencyByIdAsync(Guid id, CancellationToken ct = default);

@@ -1106,7 +1106,6 @@ import {
   watch,
 } from "vue";
 import {
-  isNavigationFailure,
   useRoute,
   useRouter,
   type LocationQueryRaw,
@@ -1155,8 +1154,8 @@ import {
   canVerifySource,
 } from "../canvas/authority";
 import {
+  executePaletteTarget,
   promoteParticipantInspectorNode,
-  readInstantiatedClinicalScope,
   syncInstantiatedClinicalScope,
   type PaletteTarget,
 } from "../canvas/palette";
@@ -1269,18 +1268,72 @@ function toggleNavigator() {
   manualNavigatorCollapsed.value = !navigatorCollapsed.value;
 }
 
-async function focusAndScrollInspector(options?: {
-  scrollIntoView?: boolean;
-}): Promise<void> {
-  inspectorRef.value?.expand();
-  await nextTick();
-  syncTopbarHeight();
-  await nextTick();
-  if (options?.scrollIntoView === false || typeof document === "undefined") {
+const INSPECTOR_SCROLL_CANCEL_KEYS = new Set([
+  "Tab",
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+]);
+let inspectorScrollPinObserver: ResizeObserver | null = null;
+let inspectorScrollPinTimer: ReturnType<typeof setTimeout> | null = null;
+let inspectorScrollPinRaf: number | null = null;
+let inspectorScrollPinRoutePath = "";
+let inspectorScrollPinned = false;
+
+function onInspectorScrollUserInterrupt(event: Event) {
+  if (
+    event.type === "keydown" &&
+    event instanceof KeyboardEvent &&
+    !INSPECTOR_SCROLL_CANCEL_KEYS.has(event.key)
+  ) {
     return;
   }
+  stopInspectorScrollPin();
+}
+
+function stopInspectorScrollPin() {
+  inspectorScrollPinned = false;
+  inspectorScrollPinRoutePath = "";
+  if (inspectorScrollPinObserver) {
+    inspectorScrollPinObserver.disconnect();
+    inspectorScrollPinObserver = null;
+  }
+  if (inspectorScrollPinTimer) {
+    clearTimeout(inspectorScrollPinTimer);
+    inspectorScrollPinTimer = null;
+  }
+  if (
+    inspectorScrollPinRaf !== null &&
+    typeof window !== "undefined" &&
+    typeof window.cancelAnimationFrame === "function"
+  ) {
+    window.cancelAnimationFrame(inspectorScrollPinRaf);
+    inspectorScrollPinRaf = null;
+  }
+  if (typeof window !== "undefined") {
+    window.removeEventListener("wheel", onInspectorScrollUserInterrupt, true);
+    window.removeEventListener(
+      "touchmove",
+      onInspectorScrollUserInterrupt,
+      true
+    );
+    window.removeEventListener(
+      "pointerdown",
+      onInspectorScrollUserInterrupt,
+      true
+    );
+    window.removeEventListener("keydown", onInspectorScrollUserInterrupt, true);
+  }
+}
+
+function alignStackedInspectorIntoView() {
+  if (typeof document === "undefined") return false;
   const inspectorEl = document.getElementById("canvas-inspector");
-  if (!inspectorEl) return;
+  if (!inspectorEl) return false;
   const computedPos =
     typeof window !== "undefined" &&
     typeof window.getComputedStyle === "function"
@@ -1291,9 +1344,86 @@ async function focusAndScrollInspector(options?: {
     window.innerWidth > 960 &&
     computedPos === "sticky";
   if (isDesktopSticky) {
-    return;
+    return false;
+  }
+  syncTopbarHeight();
+  const active = document.activeElement;
+  if (!active || !inspectorEl.contains(active)) {
+    const inspectorHeading =
+      inspectorEl.querySelector<HTMLElement>("#canvas-inspector-title") ??
+      inspectorEl.querySelector<HTMLElement>("#btn-toggle-inspector");
+    inspectorHeading?.focus?.({ preventScroll: true });
   }
   inspectorEl.scrollIntoView?.({ block: "start", behavior: "auto" });
+  return true;
+}
+
+function startInspectorScrollPin() {
+  stopInspectorScrollPin();
+  inspectorScrollPinned = true;
+  inspectorScrollPinRoutePath = route.fullPath;
+  if (typeof window !== "undefined") {
+    window.addEventListener("wheel", onInspectorScrollUserInterrupt, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("touchmove", onInspectorScrollUserInterrupt, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("pointerdown", onInspectorScrollUserInterrupt, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("keydown", onInspectorScrollUserInterrupt, true);
+    if (typeof window.requestAnimationFrame === "function") {
+      inspectorScrollPinRaf = window.requestAnimationFrame(() => {
+        inspectorScrollPinRaf = null;
+        if (inspectorScrollPinned) {
+          alignStackedInspectorIntoView();
+        }
+      });
+    }
+  }
+  if (
+    typeof ResizeObserver !== "undefined" &&
+    typeof document !== "undefined"
+  ) {
+    inspectorScrollPinObserver = new ResizeObserver(() => {
+      if (!inspectorScrollPinned) return;
+      if (!alignStackedInspectorIntoView()) {
+        stopInspectorScrollPin();
+      }
+    });
+    const workspaceEl = document.getElementById("canvas-workspace");
+    const navigatorEl = document.querySelector(".navigator");
+    if (workspaceEl) inspectorScrollPinObserver.observe(workspaceEl);
+    if (navigatorEl) inspectorScrollPinObserver.observe(navigatorEl);
+  }
+  inspectorScrollPinTimer = setTimeout(() => {
+    stopInspectorScrollPin();
+  }, 1000);
+}
+
+async function focusAndScrollInspector(options?: {
+  scrollIntoView?: boolean;
+}): Promise<void> {
+  inspectorRef.value?.expand();
+  await nextTick();
+  syncTopbarHeight();
+  if (options?.scrollIntoView === false || typeof document === "undefined") {
+    await nextTick();
+    return;
+  }
+  if (!alignStackedInspectorIntoView()) {
+    await nextTick();
+    return;
+  }
+  startInspectorScrollPin();
+  await nextTick();
+  if (inspectorScrollPinned) {
+    alignStackedInspectorIntoView();
+  }
 }
 
 function syncTopbarHeight() {
@@ -2664,108 +2794,31 @@ function openParticipantsForSite(siteCode: string) {
 
 async function goToPaletteTarget(target: PaletteTarget) {
   paletteOpen.value = false;
-  const targetStudy = (target.studyCode || studyCode.value).trim();
-  const isCrossStudy = Boolean(
-    studyCode.value && targetStudy && targetStudy !== studyCode.value
-  );
-  const previousScope = isCrossStudy ? readInstantiatedClinicalScope() : null;
-  if (isCrossStudy) {
-    syncInstantiatedClinicalScope({
-      activeStudyId: targetStudy,
-      activeSiteId: "",
-      activeSubjectId: "",
-    });
-  }
-  const restorePreviousScope = () => {
-    if (previousScope) {
-      syncInstantiatedClinicalScope({
-        activeStudyId: previousScope.activeStudyId ?? "",
-        activeSiteId: previousScope.activeSiteId ?? "",
-        activeSubjectId: previousScope.activeSubjectId ?? "",
-      });
-    }
-  };
-  if (target.ask) {
-    // Ask keeps the view and its selection within the same study, and opens Assist with the question.
-    const failure = await router.push({
-      name: "study",
-      params: { studyCode: targetStudy },
-      query: isCrossStudy
-        ? { ask: target.ask }
-        : { ...route.query, ask: target.ask },
-    });
-    if (isNavigationFailure(failure)) {
-      restorePreviousScope();
-      return;
-    }
-    await canvas.requestInspectorFocus({
-      nodeRef: null,
-      scrollIntoView: true,
-    });
-    return;
-  }
-  if (target.participant) {
-    if (!isCrossStudy) {
-      canvas.rememberParticipants([target.participant]);
-    }
-    const nodeText = participantNodeRef(target.participant);
-    const activeSite = siteFilter.value || zoomSite.value;
-    const compatibleSite =
-      !isCrossStudy &&
-      activeSite &&
-      (!target.participant.site_id || target.participant.site_id === activeSite)
-        ? activeSite
-        : undefined;
-    const failure = await router.push(
-      studyLocation(
-        {
-          stage: target.stage,
-          section: target.section,
-          site: compatibleSite,
-          node: nodeText,
-        },
-        targetStudy
-      )
-    );
-    if (isNavigationFailure(failure)) {
-      restorePreviousScope();
-      return;
-    }
-    if (targetStudy && targetStudy !== canvas.studyCode) {
-      canvas.openStudy(targetStudy);
-    }
+  if (target.participant && !target.studyCode) {
     canvas.rememberParticipants([target.participant]);
-    await canvas.requestInspectorFocus({
-      nodeRef: nodeText,
-      scrollIntoView: true,
-    });
-    return;
   }
-  if (isCrossStudy) {
-    const failure = await router.push(
-      studyLocation(
-        {
-          stage: target.stage,
-          section: target.section,
-        },
-        targetStudy
-      )
-    );
-    if (isNavigationFailure(failure)) {
-      restorePreviousScope();
-      return;
-    }
-    return;
-  }
-  await router.push(
-    scopedStudyLocation(
-      {
-        stage: target.stage,
-        section: target.section,
-      },
-      targetStudy
-    )
-  );
+  await executePaletteTarget(target, {
+    router,
+    currentRouteName: route.name,
+    currentQuery: route.query,
+    activeStudyCode: studyCode.value,
+    workspaceScope: {
+      studyCode: studyCode.value,
+      siteId: siteFilter.value || zoomSite.value,
+      explicitSiteId: siteFilter.value,
+      recordParticipantParam: single(route.query.participant).trim(),
+      inspectorNodeParam: single(route.query.node).trim(),
+    },
+    onFocusInspector: async (nodeRef) => {
+      if (target.participant) {
+        canvas.rememberParticipants([target.participant]);
+      }
+      await canvas.requestInspectorFocus({
+        nodeRef: nodeRef ?? null,
+        scrollIntoView: true,
+      });
+    },
+  });
 }
 
 function openTypedStudy() {
@@ -2813,15 +2866,14 @@ watch(callerAuthKey, (next, prev) => {
 
 watch(
   [studyCode, siteFilter, () => canvas.studyCode],
-  ([code, site, openCanvasCode], prev) => {
-    const prevSite = prev?.[1] ?? "";
+  ([code, site, openCanvasCode]) => {
     if (code && !authStore.isLoggingOut && !authStore.sessionExpired) {
       if (openCanvasCode !== code) {
         canvas.openStudy(code);
       }
       syncWorkspaceScope({
         studyId: code,
-        ...(site || prevSite ? { siteId: site } : {}),
+        siteId: site,
       });
     }
   },
@@ -3444,6 +3496,15 @@ watch(
   (next, prev) => {
     if (!prev || next.key === prev.key) return;
     stopReturnFocusObserver();
+    if (
+      inspectorScrollPinned &&
+      route.fullPath === inspectorScrollPinRoutePath
+    ) {
+      return;
+    }
+    if (inspectorScrollPinned) {
+      stopInspectorScrollPin();
+    }
 
     if (typeof document !== "undefined") {
       const activeSelector = captureElementTriggerSelector(
@@ -3643,13 +3704,21 @@ onMounted(() => {
 });
 watch(
   () => [route.fullPath, aiEnabled.value],
-  () => {
+  ([nextFullPath]) => {
+    if (
+      inspectorScrollPinned &&
+      inspectorScrollPinRoutePath &&
+      nextFullPath !== inspectorScrollPinRoutePath
+    ) {
+      stopInspectorScrollPin();
+    }
     void nextTick(() => syncTopbarHeight());
   }
 );
 onUnmounted(() => {
   knowledgeStore.clearCanvasEscalationContext();
   stopReturnFocusObserver();
+  stopInspectorScrollPin();
   unregisterInspectorFocus?.();
   unregisterInspectorFocus = null;
   unregisterCanvasExplain?.();
