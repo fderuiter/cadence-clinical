@@ -2,6 +2,8 @@ import path from "node:path";
 
 const SCOPED_NAVIGATION_CODEC_FILES = [
   "apps/web/src/canvas/palette.ts",
+  "apps/web/src/canvas/paletteScope.ts",
+  "apps/web/src/canvas/paletteExecution.ts",
   "apps/web/src/canvas/ecrfRedirect.ts",
   "apps/web/src/composables/useScopedNavigation.ts",
   "apps/web/src/router/index.js",

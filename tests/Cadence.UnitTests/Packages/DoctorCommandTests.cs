@@ -1090,7 +1090,7 @@ public sealed class DoctorCommandTests : IDisposable
             psi.ArgumentList.Add(arg);
         }
 
-        using var proc = Process.Start(psi)!;
+        using var proc = PosixProcessLauncher.Start(psi)!;
         string stdout = proc.StandardOutput.ReadToEnd().Trim();
         string stderr = proc.StandardError.ReadToEnd().Trim();
         proc.WaitForExit();
@@ -1111,7 +1111,7 @@ public sealed class DoctorCommandTests : IDisposable
             psi.ArgumentList.Add(arg);
         }
 
-        using var proc = Process.Start(psi)!;
+        using var proc = PosixProcessLauncher.Start(psi)!;
         string stdout = proc.StandardOutput.ReadToEnd().Trim();
         string stderr = proc.StandardError.ReadToEnd().Trim();
         proc.WaitForExit();
@@ -1164,7 +1164,7 @@ public sealed class DoctorCommandTests : IDisposable
         Directory.CreateDirectory(psi.Environment["HOME"]!);
         psi.Environment.Remove("DOTNET_ROOT");
 
-        using var proc = Process.Start(psi)!;
+        using var proc = PosixProcessLauncher.Start(psi)!;
         string stdout = proc.StandardOutput.ReadToEnd();
         string stderr = proc.StandardError.ReadToEnd();
         proc.WaitForExit();
@@ -1213,7 +1213,11 @@ public sealed class DoctorCommandTests : IDisposable
         {
             if (!OperatingSystem.IsWindows() && File.Exists(filePath))
             {
-                WritePosixExecutable(filePath, File.ReadAllText(filePath));
+                File.SetUnixFileMode(
+                    filePath,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                    UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                    UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
             }
         }
     }
