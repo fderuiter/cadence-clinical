@@ -60,3 +60,9 @@ public readonly record struct ProductEntitlementId(Guid Value) : IEntityId<Produ
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out ProductEntitlementId result) =>
         EntityIdOperations.TryParse(s, provider, out result);
 }
+
+/// <summary>Compatibility <see cref="TypeConverter"/> forwarding to <see cref="EntityIdTypeConverter{TId}"/> for <see cref="ProductEntitlementId"/>.</summary>
+public sealed class ProductEntitlementIdTypeConverter : EntityIdTypeConverter<ProductEntitlementId>;
+
+/// <summary>Compatibility JSON converter forwarding to <see cref="EntityIdJsonConverter{TId}"/> for <see cref="ProductEntitlementId"/>.</summary>
+public sealed class ProductEntitlementIdJsonConverter : EntityIdJsonConverter<ProductEntitlementId>;

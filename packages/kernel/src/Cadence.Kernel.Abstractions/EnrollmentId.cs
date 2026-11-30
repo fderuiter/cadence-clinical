@@ -60,3 +60,9 @@ public readonly record struct EnrollmentId(Guid Value) : IEntityId<EnrollmentId>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out EnrollmentId result) =>
         EntityIdOperations.TryParse(s, provider, out result);
 }
+
+/// <summary>Compatibility <see cref="TypeConverter"/> forwarding to <see cref="EntityIdTypeConverter{TId}"/> for <see cref="EnrollmentId"/>.</summary>
+public sealed class EnrollmentIdTypeConverter : EntityIdTypeConverter<EnrollmentId>;
+
+/// <summary>Compatibility JSON converter forwarding to <see cref="EntityIdJsonConverter{TId}"/> for <see cref="EnrollmentId"/>.</summary>
+public sealed class EnrollmentIdJsonConverter : EntityIdJsonConverter<EnrollmentId>;

@@ -60,3 +60,9 @@ public readonly record struct TaskConfigurationId(Guid Value) : IEntityId<TaskCo
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out TaskConfigurationId result) =>
         EntityIdOperations.TryParse(s, provider, out result);
 }
+
+/// <summary>Compatibility <see cref="TypeConverter"/> forwarding to <see cref="EntityIdTypeConverter{TId}"/> for <see cref="TaskConfigurationId"/>.</summary>
+public sealed class TaskConfigurationIdTypeConverter : EntityIdTypeConverter<TaskConfigurationId>;
+
+/// <summary>Compatibility JSON converter forwarding to <see cref="EntityIdJsonConverter{TId}"/> for <see cref="TaskConfigurationId"/>.</summary>
+public sealed class TaskConfigurationIdJsonConverter : EntityIdJsonConverter<TaskConfigurationId>;

@@ -60,3 +60,9 @@ public readonly record struct ArtifactId(Guid Value) : IEntityId<ArtifactId>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out ArtifactId result) =>
         EntityIdOperations.TryParse(s, provider, out result);
 }
+
+/// <summary>Compatibility <see cref="TypeConverter"/> forwarding to <see cref="EntityIdTypeConverter{TId}"/> for <see cref="ArtifactId"/>.</summary>
+public sealed class ArtifactIdTypeConverter : EntityIdTypeConverter<ArtifactId>;
+
+/// <summary>Compatibility JSON converter forwarding to <see cref="EntityIdJsonConverter{TId}"/> for <see cref="ArtifactId"/>.</summary>
+public sealed class ArtifactIdJsonConverter : EntityIdJsonConverter<ArtifactId>;

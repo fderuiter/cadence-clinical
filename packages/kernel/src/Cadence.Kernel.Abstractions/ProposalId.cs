@@ -60,3 +60,9 @@ public readonly record struct ProposalId(Guid Value) : IEntityId<ProposalId>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out ProposalId result) =>
         EntityIdOperations.TryParse(s, provider, out result);
 }
+
+/// <summary>Compatibility <see cref="TypeConverter"/> forwarding to <see cref="EntityIdTypeConverter{TId}"/> for <see cref="ProposalId"/>.</summary>
+public sealed class ProposalIdTypeConverter : EntityIdTypeConverter<ProposalId>;
+
+/// <summary>Compatibility JSON converter forwarding to <see cref="EntityIdJsonConverter{TId}"/> for <see cref="ProposalId"/>.</summary>
+public sealed class ProposalIdJsonConverter : EntityIdJsonConverter<ProposalId>;

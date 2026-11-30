@@ -1,9 +1,11 @@
 using System;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Modules;
+using Cadence.Kernel.Serialization;
 
 using FluentAssertions;
 
@@ -68,4 +70,28 @@ public sealed class ConsumerContractTests
         result.Error.Should().NotBeNull();
         result.Error!.Code.Should().Be("note.empty");
     }
+
+    [Fact]
+    public void Consumer_can_reference_concrete_and_generic_entity_id_converters_directly()
+    {
+        var studyId = StudyId.New();
+        var studyTypeConverter = new StudyIdTypeConverter();
+        var genericTypeConverter = new EntityIdTypeConverter<StudyId>();
+
+        studyTypeConverter.ConvertFromString(studyId.ToString()).Should().Be(studyId);
+        genericTypeConverter.ConvertFromString(studyId.ToString()).Should().Be(studyId);
+
+        var customJsonOptions = new JsonSerializerOptions();
+        customJsonOptions.Converters.Add(new StudyIdJsonConverter());
+        customJsonOptions.Converters.Add(new TenantIdJsonConverter());
+
+        var payload = new ConsumerIdsPayload(studyId, Tenant);
+        var json = JsonSerializer.Serialize(payload, customJsonOptions);
+        var roundTripped = JsonSerializer.Deserialize<ConsumerIdsPayload>(json, customJsonOptions);
+
+        json.Should().Contain(studyId.ToString()).And.Contain(Tenant.ToString());
+        roundTripped.Should().Be(payload);
+    }
+
+    private sealed record ConsumerIdsPayload(StudyId StudyId, TenantId TenantId);
 }

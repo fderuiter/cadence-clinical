@@ -248,7 +248,7 @@ internal sealed class KernelCollectionInstanceRecords(
         var instances = await db.CollectionInstances.AsNoTracking()
             .Where(c => c.EnrollmentId == enrollment)
             .OrderBy(c => c.OpenedAt).ThenBy(c => c.Id)
-            .ToListAsync(cancellationToken)
+            .ToListWithMembersAsync(db, cancellationToken)
             .ConfigureAwait(false);
         if (instances.Count == 0)
         {
@@ -1221,7 +1221,7 @@ internal sealed class KernelCollectionInstanceRecords(
         var blinding = blindingClassifier ?? BlindedTreatmentClassifier.Instance;
         var instances = await query
             .OrderBy(c => c.OpenedAt).ThenBy(c => c.Id)
-            .ToListAsync(cancellationToken)
+            .ToListWithMembersAsync(db, cancellationToken)
             .ConfigureAwait(false);
         if (instances.Count == 0)
         {
@@ -1250,7 +1250,7 @@ internal sealed class KernelCollectionInstanceRecords(
             ? new Dictionary<ObservationId, Observation>()
             : (await db.Observations.AsNoTracking()
                     .Where(o => allMemberIds.Contains(o.Id))
-                    .ToListAsync(cancellationToken)
+                    .ToListWithRevisionsAsync(db, cancellationToken)
                     .ConfigureAwait(false))
                 .ToDictionary(o => o.Id);
 

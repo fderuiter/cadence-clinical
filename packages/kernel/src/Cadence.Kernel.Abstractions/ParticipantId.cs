@@ -59,3 +59,9 @@ public readonly record struct ParticipantId(Guid Value) : IEntityId<ParticipantI
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out ParticipantId result) =>
         EntityIdOperations.TryParse(s, provider, out result);
 }
+
+/// <summary>Compatibility <see cref="TypeConverter"/> forwarding to <see cref="EntityIdTypeConverter{TId}"/> for <see cref="ParticipantId"/>.</summary>
+public sealed class ParticipantIdTypeConverter : EntityIdTypeConverter<ParticipantId>;
+
+/// <summary>Compatibility JSON converter forwarding to <see cref="EntityIdJsonConverter{TId}"/> for <see cref="ParticipantId"/>.</summary>
+public sealed class ParticipantIdJsonConverter : EntityIdJsonConverter<ParticipantId>;

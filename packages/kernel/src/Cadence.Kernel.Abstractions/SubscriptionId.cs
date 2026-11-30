@@ -60,3 +60,9 @@ public readonly record struct SubscriptionId(Guid Value) : IEntityId<Subscriptio
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out SubscriptionId result) =>
         EntityIdOperations.TryParse(s, provider, out result);
 }
+
+/// <summary>Compatibility <see cref="TypeConverter"/> forwarding to <see cref="EntityIdTypeConverter{TId}"/> for <see cref="SubscriptionId"/>.</summary>
+public sealed class SubscriptionIdTypeConverter : EntityIdTypeConverter<SubscriptionId>;
+
+/// <summary>Compatibility JSON converter forwarding to <see cref="EntityIdJsonConverter{TId}"/> for <see cref="SubscriptionId"/>.</summary>
+public sealed class SubscriptionIdJsonConverter : EntityIdJsonConverter<SubscriptionId>;

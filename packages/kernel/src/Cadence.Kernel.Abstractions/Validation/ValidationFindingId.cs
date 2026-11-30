@@ -86,3 +86,9 @@ public readonly record struct ValidationFindingId(Guid Value) : IEntityId<Valida
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out ValidationFindingId result) =>
         EntityIdOperations.TryParse(s, provider, out result);
 }
+
+/// <summary>Compatibility <see cref="TypeConverter"/> forwarding to <see cref="EntityIdTypeConverter{TId}"/> for <see cref="ValidationFindingId"/>.</summary>
+public sealed class ValidationFindingIdTypeConverter : EntityIdTypeConverter<ValidationFindingId>;
+
+/// <summary>Compatibility JSON converter forwarding to <see cref="EntityIdJsonConverter{TId}"/> for <see cref="ValidationFindingId"/>.</summary>
+public sealed class ValidationFindingIdJsonConverter : EntityIdJsonConverter<ValidationFindingId>;

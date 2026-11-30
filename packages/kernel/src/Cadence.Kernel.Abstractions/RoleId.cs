@@ -60,3 +60,9 @@ public readonly record struct RoleId(Guid Value) : IEntityId<RoleId>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out RoleId result) =>
         EntityIdOperations.TryParse(s, provider, out result);
 }
+
+/// <summary>Compatibility <see cref="TypeConverter"/> forwarding to <see cref="EntityIdTypeConverter{TId}"/> for <see cref="RoleId"/>.</summary>
+public sealed class RoleIdTypeConverter : EntityIdTypeConverter<RoleId>;
+
+/// <summary>Compatibility JSON converter forwarding to <see cref="EntityIdJsonConverter{TId}"/> for <see cref="RoleId"/>.</summary>
+public sealed class RoleIdJsonConverter : EntityIdJsonConverter<RoleId>;

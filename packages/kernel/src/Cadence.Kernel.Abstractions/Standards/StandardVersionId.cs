@@ -59,3 +59,9 @@ public readonly record struct StandardVersionId(Guid Value) : IEntityId<Standard
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out StandardVersionId result) =>
         EntityIdOperations.TryParse(s, provider, out result);
 }
+
+/// <summary>Compatibility <see cref="TypeConverter"/> forwarding to <see cref="EntityIdTypeConverter{TId}"/> for <see cref="StandardVersionId"/>.</summary>
+public sealed class StandardVersionIdTypeConverter : EntityIdTypeConverter<StandardVersionId>;
+
+/// <summary>Compatibility JSON converter forwarding to <see cref="EntityIdJsonConverter{TId}"/> for <see cref="StandardVersionId"/>.</summary>
+public sealed class StandardVersionIdJsonConverter : EntityIdJsonConverter<StandardVersionId>;

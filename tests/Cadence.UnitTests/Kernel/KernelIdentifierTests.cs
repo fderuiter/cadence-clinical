@@ -10,7 +10,10 @@ using Cadence.Kernel.Domain.Bitemporal;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Serialization;
+using Cadence.Kernel.Standards;
 using Cadence.Kernel.Trust;
+using Cadence.Kernel.Validation;
 using Cadence.Testing;
 using Cadence.Testing.Time;
 
@@ -264,4 +267,46 @@ public class KernelIdentifierTests
         // As of t3 (post-correction), old record is superseded
         superseded.IsEffectiveAsOf(t0, t3).Should().BeFalse();
     }
+
+    /// <summary>
+    /// Validates that callers referencing concrete compatibility converter classes (<c>*IdTypeConverter</c>,
+    /// <c>*IdJsonConverter</c>) directly behave identically to the closed generic converters across namespaces.
+    /// </summary>
+    [Fact(DisplayName = "Identifiers_CompatibilityAndGenericConverters_RoundtripDirectly")]
+    [Trait("Category", "GxP_OQ")]
+    public void IdentifiersCompatibilityAndGenericConvertersRoundtripDirectly()
+    {
+        var studyId = StudyId.New();
+        var libraryItemId = LibraryItemId.New();
+        var findingId = ValidationFindingId.New();
+
+        var studyTypeConverter = new StudyIdTypeConverter();
+        var genericStudyTypeConverter = new EntityIdTypeConverter<StudyId>();
+        var libraryTypeConverter = new LibraryItemIdTypeConverter();
+        var findingTypeConverter = new ValidationFindingIdTypeConverter();
+
+        studyTypeConverter.ConvertFromString(studyId.ToString()).Should().Be(studyId);
+        genericStudyTypeConverter.ConvertFromString(studyId.ToString()).Should().Be(studyId);
+        libraryTypeConverter.ConvertFromString(libraryItemId.ToString()).Should().Be(libraryItemId);
+        findingTypeConverter.ConvertFromString(findingId.ToString()).Should().Be(findingId);
+
+        var customOptions = new JsonSerializerOptions();
+        customOptions.Converters.Add(new StudyIdJsonConverter());
+        customOptions.Converters.Add(new LibraryItemIdJsonConverter());
+        customOptions.Converters.Add(new ValidationFindingIdJsonConverter());
+
+        var payload = new ConverterRoundtripPayload(studyId, libraryItemId, findingId);
+        string json = JsonSerializer.Serialize(payload, customOptions);
+        var roundTripped = JsonSerializer.Deserialize<ConverterRoundtripPayload>(json, customOptions);
+
+        json.Should().Contain(studyId.ToString())
+            .And.Contain(libraryItemId.ToString())
+            .And.Contain(findingId.ToString());
+        roundTripped.Should().Be(payload);
+    }
+
+    private sealed record ConverterRoundtripPayload(
+        StudyId Study,
+        LibraryItemId Item,
+        ValidationFindingId Finding);
 }

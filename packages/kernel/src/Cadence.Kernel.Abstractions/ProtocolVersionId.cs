@@ -59,3 +59,9 @@ public readonly record struct ProtocolVersionId(Guid Value) : IEntityId<Protocol
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out ProtocolVersionId result) =>
         EntityIdOperations.TryParse(s, provider, out result);
 }
+
+/// <summary>Compatibility <see cref="TypeConverter"/> forwarding to <see cref="EntityIdTypeConverter{TId}"/> for <see cref="ProtocolVersionId"/>.</summary>
+public sealed class ProtocolVersionIdTypeConverter : EntityIdTypeConverter<ProtocolVersionId>;
+
+/// <summary>Compatibility JSON converter forwarding to <see cref="EntityIdJsonConverter{TId}"/> for <see cref="ProtocolVersionId"/>.</summary>
+public sealed class ProtocolVersionIdJsonConverter : EntityIdJsonConverter<ProtocolVersionId>;

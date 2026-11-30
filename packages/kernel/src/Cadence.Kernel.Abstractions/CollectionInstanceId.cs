@@ -60,3 +60,9 @@ public readonly record struct CollectionInstanceId(Guid Value) : IEntityId<Colle
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out CollectionInstanceId result) =>
         EntityIdOperations.TryParse(s, provider, out result);
 }
+
+/// <summary>Compatibility <see cref="TypeConverter"/> forwarding to <see cref="EntityIdTypeConverter{TId}"/> for <see cref="CollectionInstanceId"/>.</summary>
+public sealed class CollectionInstanceIdTypeConverter : EntityIdTypeConverter<CollectionInstanceId>;
+
+/// <summary>Compatibility JSON converter forwarding to <see cref="EntityIdJsonConverter{TId}"/> for <see cref="CollectionInstanceId"/>.</summary>
+public sealed class CollectionInstanceIdJsonConverter : EntityIdJsonConverter<CollectionInstanceId>;

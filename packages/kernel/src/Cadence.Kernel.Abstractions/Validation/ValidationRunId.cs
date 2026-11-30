@@ -59,3 +59,9 @@ public readonly record struct ValidationRunId(Guid Value) : IEntityId<Validation
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out ValidationRunId result) =>
         EntityIdOperations.TryParse(s, provider, out result);
 }
+
+/// <summary>Compatibility <see cref="TypeConverter"/> forwarding to <see cref="EntityIdTypeConverter{TId}"/> for <see cref="ValidationRunId"/>.</summary>
+public sealed class ValidationRunIdTypeConverter : EntityIdTypeConverter<ValidationRunId>;
+
+/// <summary>Compatibility JSON converter forwarding to <see cref="EntityIdJsonConverter{TId}"/> for <see cref="ValidationRunId"/>.</summary>
+public sealed class ValidationRunIdJsonConverter : EntityIdJsonConverter<ValidationRunId>;

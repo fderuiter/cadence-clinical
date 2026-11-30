@@ -102,29 +102,23 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
         var includedEnrollmentIds = studySiteByEnrollment.Keys.ToHashSet();
 
         var collectionsRaw = await db.CollectionInstances.AsNoTracking()
-            .Include(c => c.Members)
             .Where(c => c.StudyId == study && c.CollectedAt <= validAt && c.OpenedAt <= knownAt)
             .OrderBy(c => c.CollectedAt)
             .ThenBy(c => c.OpenedAt)
-            .ToListAsync(cancellationToken)
+            .ToListWithMembersAsync(db, cancellationToken)
             .ConfigureAwait(false);
 
         collectionsRaw = [.. collectionsRaw.Where(c => includedEnrollmentIds.Contains(c.EnrollmentId))];
 
-        var observationsRaw = new List<Observation>();
-        var observationStream = db.Observations.AsNoTracking()
-            .Include(o => o.Revisions)
+        var allStudyObservations = await db.Observations.AsNoTracking()
             .Where(o => o.StudyId == study && o.ObservedAt <= validAt)
             .OrderBy(o => o.ObservedAt)
             .ThenBy(o => o.Id)
-            .AsAsyncEnumerable();
-        await foreach (var obs in observationStream.WithCancellation(cancellationToken).ConfigureAwait(false))
-        {
-            if (includedEnrollmentIds.Contains(obs.EnrollmentId))
-            {
-                observationsRaw.Add(obs);
-            }
-        }
+            .ToListWithRevisionsAsync(db, cancellationToken)
+            .ConfigureAwait(false);
+        var observationsRaw = allStudyObservations
+            .Where(obs => includedEnrollmentIds.Contains(obs.EnrollmentId))
+            .ToList();
 
         var assertionsRaw = new List<Assertion>();
         var assertionStream = db.Assertions.AsNoTracking()
@@ -231,27 +225,20 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
         var collectionsRaw = statusAtCut is null
             ? []
             : await db.CollectionInstances.AsNoTracking()
-                .Include(c => c.Members)
                 .Where(c => c.EnrollmentId == enrollment && c.CollectedAt <= validAt && c.OpenedAt <= knownAt)
                 .OrderBy(c => c.CollectedAt)
                 .ThenBy(c => c.OpenedAt)
-                .ToListAsync(cancellationToken)
+                .ToListWithMembersAsync(db, cancellationToken)
                 .ConfigureAwait(false);
 
-        var observationsRaw = new List<Observation>();
-        if (statusAtCut is not null)
-        {
-            var observationStream = db.Observations.AsNoTracking()
-                .Include(o => o.Revisions)
+        var observationsRaw = statusAtCut is null
+            ? []
+            : await db.Observations.AsNoTracking()
                 .Where(o => o.EnrollmentId == enrollment && o.ObservedAt <= validAt)
                 .OrderBy(o => o.ObservedAt)
                 .ThenBy(o => o.Id)
-                .AsAsyncEnumerable();
-            await foreach (var obs in observationStream.WithCancellation(cancellationToken).ConfigureAwait(false))
-            {
-                observationsRaw.Add(obs);
-            }
-        }
+                .ToListWithRevisionsAsync(db, cancellationToken)
+                .ConfigureAwait(false);
 
         var assertionsRaw = await ReadEnrollmentAssertionsBoundedAsync(
             db,
