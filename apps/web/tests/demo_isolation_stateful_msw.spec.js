@@ -937,5 +937,226 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
 
       wrapper.unmount();
     });
+
+    it("enforces HTTP 422 on reserved null flavors and <10-char X-Change-Reason while preserving content_hash and MissingValue.Detail across MSW endpoints", async () => {
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const authStore = useAuthStore();
+      authStore.startDemoSession();
+      authStore.switchPersona("crc");
+
+      const origin = window.location.origin;
+      const formId = "00000000-0000-0000-0000-000000002001"; // deid-ignore
+      const obsRef = "observation:00000000-0000-0000-0000-000000003001"; // deid-ignore
+
+      const initialFormRes = await fetch(
+        `${origin}/api/v1/execution/forms/${formId}`,
+        { headers: DEMO_HEADERS }
+      );
+      expect(initialFormRes.status).toBe(200);
+      const initialForm = await initialFormRes.json();
+      const initialHash = initialForm.content_hash;
+      const firstItem = initialForm.items[0];
+
+      // 1. PUT /api/v1/execution/forms/:formId/values rejects <10-char X-Change-Reason and Masked/NotAsked atomically without mutating content_hash
+      const shortFormReasonRes = await fetch(
+        `${origin}/api/v1/execution/forms/${formId}/values`,
+        {
+          method: "PUT",
+          headers: {
+            ...DEMO_HEADERS,
+            "Idempotency-Key": "idem-short-form-1",
+            "X-Change-Reason": "  short  ",
+          },
+          body: JSON.stringify({
+            values: [
+              {
+                item_id: firstItem.item_id,
+                value: {
+                  type: "missing",
+                  reason: "NotDone",
+                  detail: "Patient declined cuff",
+                },
+                expected_revision: firstItem.revision,
+              },
+            ],
+          }),
+        }
+      );
+      expect(shortFormReasonRes.status).toBe(422);
+      expect((await shortFormReasonRes.json()).code).toBe(
+        "K.Command.ReasonForChangeRequired"
+      );
+
+      for (const reserved of ["Masked", "NotAsked"]) {
+        const reservedFormRes = await fetch(
+          `${origin}/api/v1/execution/forms/${formId}/values`,
+          {
+            method: "PUT",
+            headers: {
+              ...DEMO_HEADERS,
+              "Idempotency-Key": `idem-reserved-form-${reserved}`,
+              "X-Change-Reason": "Attempted reserved null flavor submission",
+            },
+            body: JSON.stringify({
+              values: [
+                {
+                  item_id: firstItem.item_id,
+                  value: {
+                    type: "missing",
+                    reason: "NotDone",
+                    detail: "Valid item in mixed batch",
+                  },
+                  expected_revision: firstItem.revision,
+                },
+                {
+                  item_id: "PULSE",
+                  value: { type: "missing", reason: reserved },
+                },
+              ],
+            }),
+          }
+        );
+        expect(reservedFormRes.status).toBe(422);
+        expect((await reservedFormRes.json()).code).toBe(
+          "K.Collection.ValuesInvalid"
+        );
+      }
+
+      const unchangedFormRes = await fetch(
+        `${origin}/api/v1/execution/forms/${formId}`,
+        { headers: DEMO_HEADERS }
+      );
+      expect((await unchangedFormRes.json()).content_hash).toBe(initialHash);
+
+      // Valid reasoned MissingValue with detail persists through reload
+      const validFormSaveRes = await fetch(
+        `${origin}/api/v1/execution/forms/${formId}/values`,
+        {
+          method: "PUT",
+          headers: {
+            ...DEMO_HEADERS,
+            "Idempotency-Key": "idem-valid-form-missing-detail",
+            "X-Change-Reason": "Recorded missing reason per triage flowsheet",
+          },
+          body: JSON.stringify({
+            values: [
+              {
+                item_id: firstItem.item_id,
+                value: {
+                  type: "missing",
+                  reason: "NotDone",
+                  detail: "Participant declined repeat measurement",
+                },
+                expected_revision: firstItem.revision,
+              },
+            ],
+          }),
+        }
+      );
+      expect(validFormSaveRes.status).toBe(200);
+      const reloadedForm = await (
+        await fetch(`${origin}/api/v1/execution/forms/${formId}`, {
+          headers: DEMO_HEADERS,
+        })
+      ).json();
+      expect(
+        reloadedForm.items.find((it) => it.item_id === firstItem.item_id).value
+      ).toEqual({
+        type: "missing",
+        reason: "NotDone",
+        detail: "Participant declined repeat measurement",
+      });
+
+      // 2. POST /api/v1/kernel/observations rejects Masked/NotAsked and <10-char X-Change-Reason, and records valid MissingValue.Detail
+      for (const reserved of ["Masked", "NotAsked"]) {
+        const recReserved = await fetch(
+          `${origin}/api/v1/kernel/observations`,
+          {
+            method: "POST",
+            headers: {
+              ...DEMO_HEADERS,
+              "Idempotency-Key": `idem-obs-rec-${reserved}`,
+              "X-Change-Reason": "Initial clinical observation capture",
+            },
+            body: JSON.stringify({
+              enrollment_ref: `enrollment:${initialForm.enrollment_id}`,
+              concept: "TEMP",
+              value: { type: "missing", reason: reserved },
+            }),
+          }
+        );
+        expect(recReserved.status).toBe(422);
+        expect((await recReserved.json()).code).toBe(
+          "K.Observation.ValueInvalid"
+        );
+      }
+
+      const recShort = await fetch(`${origin}/api/v1/kernel/observations`, {
+        method: "POST",
+        headers: {
+          ...DEMO_HEADERS,
+          "Idempotency-Key": "idem-obs-rec-short",
+          "X-Change-Reason": "  short  ",
+        },
+        body: JSON.stringify({
+          enrollment_ref: `enrollment:${initialForm.enrollment_id}`,
+          concept: "TEMP",
+          value: {
+            type: "missing",
+            reason: "NotDone",
+            detail: "Probe unavailable",
+          },
+        }),
+      });
+      expect(recShort.status).toBe(422);
+
+      const recValid = await fetch(`${origin}/api/v1/kernel/observations`, {
+        method: "POST",
+        headers: {
+          ...DEMO_HEADERS,
+          "Idempotency-Key": "idem-obs-rec-valid",
+          "X-Change-Reason": "Documented unavailable tympanic thermometer",
+        },
+        body: JSON.stringify({
+          enrollment_ref: `enrollment:${initialForm.enrollment_id}`,
+          concept: "TEMP",
+          value: {
+            type: "missing",
+            reason: "NotDone",
+            detail: "Probe unavailable",
+          },
+        }),
+      });
+      expect(recValid.status).toBe(201);
+      expect((await recValid.json()).value).toEqual({
+        type: "missing",
+        reason: "NotDone",
+        detail: "Probe unavailable",
+      });
+
+      // 3. POST /api/v1/kernel/observations/:ref/corrections rejects Masked/NotAsked and <10-char X-Change-Reason
+      for (const reserved of ["Masked", "NotAsked"]) {
+        const corrReserved = await fetch(
+          `${origin}/api/v1/kernel/observations/${encodeURIComponent(obsRef)}/corrections`,
+          {
+            method: "POST",
+            headers: {
+              ...DEMO_HEADERS,
+              "Idempotency-Key": `idem-obs-corr-${reserved}`,
+              "X-Change-Reason": "Attempted reserved correction reason",
+            },
+            body: JSON.stringify({
+              expected_version: 1,
+              value: { type: "missing", reason: reserved },
+            }),
+          }
+        );
+        expect(corrReserved.status).toBe(422);
+        expect((await corrReserved.json()).code).toBe(
+          "K.Observation.ValueInvalid"
+        );
+      }
+    });
   });
 });

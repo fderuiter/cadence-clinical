@@ -206,31 +206,114 @@ export function createObservationsDomain(ctx) {
     return result;
   }
 
+  function reservedCallerNullFlavorFailure(value) {
+    const valueReason =
+      value?.type === "missing" ? String(value.reason || "").toLowerCase() : "";
+    if (
+      valueReason === "masked" ||
+      valueReason === "notasked" ||
+      valueReason === "not_asked"
+    ) {
+      return {
+        invalid: true,
+        problem: {
+          title: "Invalid observation value",
+          status: 422,
+          code: "K.Observation.ValueInvalid",
+          detail: `Null flavor '${value.reason}' is system-reserved and cannot be recorded by callers.`,
+        },
+      };
+    }
+    return null;
+  }
+
   ctx.getObservation = getObservation;
 
   const methods = {
     getObservation,
 
-    correctObservation(observationRef, body, reasonForChange) {
-      const valueReason =
-        body?.value?.type === "missing"
-          ? String(body.value.reason || "").toLowerCase()
-          : "";
-      if (
-        valueReason === "masked" ||
-        valueReason === "notasked" ||
-        valueReason === "not_asked"
-      ) {
+    recordObservation(body, reasonForChange) {
+      const reservedFailure = reservedCallerNullFlavorFailure(body?.value);
+      if (reservedFailure) return reservedFailure;
+      if (!body?.value) {
         return {
           invalid: true,
           problem: {
             title: "Invalid observation value",
             status: 422,
             code: "K.Observation.ValueInvalid",
-            detail: `Null flavor '${body.value.reason}' is system-reserved and cannot be recorded by callers.`,
+            detail:
+              "A value is required: a quantity, coded, text, boolean, dateTime or missing value.",
           },
         };
       }
+      const rawId = body?.observation_id || makeUuidFromIndex(nextCounter());
+      const normalized = String(rawId).startsWith("observation:")
+        ? String(rawId)
+        : `observation:${rawId}`;
+      const canonicalEnrollmentUuid =
+        DEMO_PARTICIPANTS[0]?.enrollmentUuid || ENROLLMENT_1001_UUID;
+      const enrollmentRef =
+        body?.enrollment_ref || `enrollment:${canonicalEnrollmentUuid}`;
+      const now = new Date().toISOString();
+      const observedAt = body?.observed_at || now;
+      const nextValue = cloneJson(body.value);
+      const record = {
+        ref: normalized,
+        enrollment_ref: enrollmentRef,
+        concept: body?.concept || "SYSBP",
+        value: nextValue,
+        observed_at: observedAt,
+        version: 1,
+        locks: [],
+        revisions: [
+          {
+            number: 1,
+            value: cloneJson(nextValue),
+            reason_for_change:
+              reasonForChange || "Initial clinical observation entry",
+            recorded_by: "usr-crc-01",
+            recorded_at: now,
+            recorded_until: null,
+          },
+        ],
+        assertions: [],
+        audit: [
+          {
+            sequence: 1,
+            recorded_at: now,
+            actor_id: "usr-crc-01",
+            action: "observation.record",
+            subject: normalized,
+            version: 1,
+            reason_for_change:
+              reasonForChange || "Initial clinical observation entry",
+          },
+        ],
+      };
+      state.observations.set(normalized, record);
+      ctx.recordActivity(
+        "observation.recorded",
+        "collection",
+        "observation",
+        normalized,
+        "usr-crc-01"
+      );
+      return {
+        invalid: false,
+        data: {
+          ref: normalized,
+          enrollment_ref: enrollmentRef,
+          value: cloneJson(nextValue),
+          version: 1,
+          revision: 1,
+        },
+      };
+    },
+
+    correctObservation(observationRef, body, reasonForChange) {
+      const reservedFailure = reservedCallerNullFlavorFailure(body?.value);
+      if (reservedFailure) return reservedFailure;
       const normalized = String(observationRef).startsWith("observation:")
         ? String(observationRef)
         : `observation:${observationRef}`;

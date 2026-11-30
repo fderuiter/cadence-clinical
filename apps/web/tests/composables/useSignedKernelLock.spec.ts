@@ -163,9 +163,23 @@ describe("useSignedKernelLock", () => {
     )!;
     await flushPromises();
 
-    // Rejects blank inputs
+    // Rejects blank or <10 trimmed character inputs
     expect(
       lock.openApply({ scopeRef: SCOPE_REF, kind: "Frozen", reason: "   " })
+    ).toBe(false);
+    expect(
+      lock.openApply({
+        scopeRef: SCOPE_REF,
+        kind: "Frozen",
+        reason: "  short  ",
+      })
+    ).toBe(false);
+    expect(
+      lock.openRelease({
+        lockRef: LOCK_REF,
+        lockKind: "Frozen",
+        reason: "  short  ",
+      })
     ).toBe(false);
     expect(lock.modalOp.value).toBeNull();
 
