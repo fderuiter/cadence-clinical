@@ -1,5 +1,10 @@
 import { http, HttpResponse } from "msw";
-import { decodeReasonHeader, readJsonBody } from "./shared.js";
+import {
+  decodeReasonHeader,
+  readIdempotencyKey,
+  readJsonBody,
+  readRequiredReasonHeader,
+} from "./shared.js";
 
 function missingReasonResponse() {
   return HttpResponse.json(
@@ -10,19 +15,23 @@ function missingReasonResponse() {
       detail:
         "X-Change-Reason must contain at least 10 non-whitespace characters.",
     },
-    { status: 422 }
+    {
+      status: 422,
+      headers: { "Content-Type": "application/problem+json" },
+    }
   );
 }
 
 export function createKernelObservationsHandlers(store) {
   return [
     http.post("*/api/v1/kernel/observations", async ({ request }) => {
-      const reason = decodeReasonHeader(request);
+      const reason = readRequiredReasonHeader(request);
       if (!reason || reason.trim().length < 10) {
         return missingReasonResponse();
       }
+      const idempotencyKey = readIdempotencyKey(request).trim();
       const body = await readJsonBody(request);
-      const result = store.recordObservation(body, reason);
+      const result = store.recordObservation(body, reason, idempotencyKey);
       if (result.conflict) {
         return HttpResponse.json(result.problem, {
           status: 409,
@@ -35,7 +44,12 @@ export function createKernelObservationsHandlers(store) {
           headers: { "Content-Type": "application/problem+json" },
         });
       }
-      return HttpResponse.json(result.data, { status: 201 });
+      return HttpResponse.json(result.data, {
+        status: 201,
+        headers: {
+          Location: `/api/v1/kernel/observations/${result.data.ref}`,
+        },
+      });
     }),
     http.get(
       "*/api/v1/kernel/observations/:observationRef",
