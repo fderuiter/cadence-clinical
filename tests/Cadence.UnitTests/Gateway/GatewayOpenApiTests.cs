@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http.Headers;
@@ -16,6 +17,7 @@ using Cadence.Topology;
 using FluentAssertions;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -174,6 +176,149 @@ public sealed class GatewayOpenApiTests
 
             using var authResponse = await authClient.GetAsync(path, ct);
             authResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
+    }
+
+    [Fact]
+    public async Task DevelopmentGateway_UnifiedOpenApiFallback_UsesAvailableLocalContractFilesWhenConsolidatedSpecMissingAndUpstreamsOffline()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"cadence-gateway-openapi-{Guid.NewGuid():N}");
+        string tempSpecDir = Path.Combine(tempRoot, "docs", "openapi");
+        Directory.CreateDirectory(tempSpecDir);
+
+        try
+        {
+            const string localTicketsSpec = """
+                {
+                  "openapi": "3.1.1",
+                  "info": {
+                    "title": "Cadence.Apps.Tickets | v1",
+                    "version": "1.0.0"
+                  },
+                  "servers": [
+                    {
+                      "url": "/"
+                    }
+                  ],
+                  "paths": {
+                    "/api/v1/tickets/local-fallback-probe": {
+                      "get": {
+                        "operationId": "GetLocalTicketsFallbackProbe",
+                        "responses": {
+                          "200": {
+                            "description": "OK",
+                            "content": {
+                              "application/json": {
+                                "schema": {
+                                  "$ref": "#/components/schemas/LocalTicketsFallbackProbeResponse"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "components": {
+                    "schemas": {
+                      "LocalTicketsFallbackProbeResponse": {
+                        "type": "object",
+                        "properties": {
+                          "ok": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+                """;
+            await File.WriteAllTextAsync(Path.Combine(tempSpecDir, "tickets_openapi.json"), localTicketsSpec, ct);
+
+            var allOfflineSettings = ServiceTopology.Services
+                .Select(service => (service.UrlVariable, "http://127.0.0.1:1"))
+                .ToArray();
+
+            await using (var offlineGateway = GatewayResilienceTests.CreateGateway("http://127.0.0.1:1", allOfflineSettings)
+                             .WithWebHostBuilder(host => host.UseContentRoot(tempRoot)))
+            {
+                using var offlineClient = offlineGateway.CreateClient(new WebApplicationFactoryClientOptions
+                {
+                    BaseAddress = new Uri("http://gateway.cadence.local:8000"),
+                });
+
+                using var contractResponse = await offlineClient.GetAsync("/openapi/tickets.json", ct);
+                contractResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+                using var missingContractResponse = await offlineClient.GetAsync("/openapi/execution.json", ct);
+                missingContractResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+                using var unifiedResponse = await offlineClient.GetAsync("/openapi/cdisc.json", ct);
+                unifiedResponse.StatusCode.Should().Be(
+                    HttpStatusCode.OK,
+                    "unified OpenAPI fallback must aggregate available local per-contract files even when cdisc_openapi.json is missing and upstreams are offline");
+
+                using var unifiedDoc = JsonDocument.Parse(await unifiedResponse.Content.ReadAsStringAsync(ct));
+                unifiedDoc.RootElement.GetProperty("servers")[0].GetProperty("url").GetString()
+                    .Should().Be("http://gateway.cadence.local:8000");
+                unifiedDoc.RootElement.GetProperty("paths").TryGetProperty("/api/v1/tickets/local-fallback-probe", out _)
+                    .Should().BeTrue("the local tickets contract must be included in the unified fallback spec");
+                unifiedDoc.RootElement.GetProperty("components").GetProperty("schemas")
+                    .TryGetProperty("LocalTicketsFallbackProbeResponse", out _)
+                    .Should().BeTrue("the local contract schemas must be included in the unified fallback spec");
+            }
+
+            await using var liveExecution = await GatewayResilienceTests.StartDownstreamAsync(app =>
+            {
+                app.MapGet("/openapi/v1.json", () => Results.Content(
+                    """
+                    {
+                      "openapi": "3.1.1",
+                      "info": { "title": "Cadence.Apps.Execution | v1", "version": "1.0.0" },
+                      "paths": {
+                        "/api/v1/execution/live-upstream-probe": {
+                          "get": {
+                            "operationId": "GetLiveExecutionProbe",
+                            "responses": { "200": { "description": "OK" } }
+                          }
+                        }
+                      }
+                    }
+                    """,
+                    "application/json"));
+            });
+
+            string liveExecutionUrl = GatewayResilienceTests.DownstreamUrl(liveExecution);
+            var mixedSettings = ServiceTopology.Services
+                .Select(service => (
+                    service.UrlVariable,
+                    string.Equals(service.Name, "execution", StringComparison.Ordinal) ? liveExecutionUrl : "http://127.0.0.1:1"))
+                .ToArray();
+
+            await using var mixedGateway = GatewayResilienceTests.CreateGateway(liveExecutionUrl, mixedSettings)
+                .WithWebHostBuilder(host => host.UseContentRoot(tempRoot));
+            using var mixedClient = mixedGateway.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("http://gateway.cadence.local:8000"),
+            });
+
+            using var mixedResponse = await mixedClient.GetAsync("/openapi/cdisc.json", ct);
+            mixedResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+            using var mixedDoc = JsonDocument.Parse(await mixedResponse.Content.ReadAsStringAsync(ct));
+            var paths = mixedDoc.RootElement.GetProperty("paths");
+            paths.TryGetProperty("/api/v1/tickets/local-fallback-probe", out _)
+                .Should().BeTrue("local tickets_openapi.json must still appear when tickets upstream is offline");
+            paths.TryGetProperty("/api/v1/execution/live-upstream-probe", out _)
+                .Should().BeTrue("contracts without local files must still be fetched from reachable upstreams");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
         }
     }
 }

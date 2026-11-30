@@ -158,27 +158,39 @@ public static class GatewayOpenApiEndpoints
             string unifiedPath = Path.Combine(specDir, "cdisc_openapi.json");
             if (File.Exists(unifiedPath))
             {
-                string raw = await File.ReadAllTextAsync(unifiedPath, ct);
-                if (JsonNode.Parse(raw) is JsonObject parsed)
+                JsonObject? parsed = await TryReadJsonObjectFileAsync(unifiedPath, ct);
+                if (parsed is not null)
                 {
                     return parsed;
                 }
             }
         }
 
-        var upstreamSpecs = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
-        foreach (string contract in contracts)
+        IReadOnlyList<string> contractsToLoad = contracts
+            .Union(DiscoverContractNames(specDir), StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+
+        (string Contract, JsonObject? Spec)[] loadedSpecs = await Task.WhenAll(
+            contractsToLoad.Select(async contract =>
+                (contract, await LoadContractSpecAsync(specDir, contract, resolveServiceUrl, httpClientFactory, ct))));
+
+        var resolvedSpecs = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string contract, JsonObject? spec) in loadedSpecs)
         {
-            JsonObject? spec = await FetchUpstreamContractSpecAsync(contract, resolveServiceUrl, httpClientFactory, ct);
             if (spec is not null)
             {
-                upstreamSpecs[contract] = spec;
+                resolvedSpecs[contract] = spec;
             }
         }
 
-        return upstreamSpecs.Count > 0
-            ? OpenApiSyncService.AggregateOpenApiSpecs(AppContext.BaseDirectory, AppContext.BaseDirectory, upstreamSpecs)
-            : null;
+        if (resolvedSpecs.Count == 0)
+        {
+            return null;
+        }
+
+        string aggregationDir = specDir ?? Path.Combine(AppContext.BaseDirectory, "__cadence_no_local_specs__");
+        return OpenApiSyncService.AggregateOpenApiSpecs(aggregationDir, aggregationDir, resolvedSpecs);
     }
 
     private static async Task<JsonObject?> LoadContractSpecAsync(
@@ -193,8 +205,8 @@ public static class GatewayOpenApiEndpoints
             string contractPath = Path.Combine(specDir, $"{contract}{SpecFileSuffix}");
             if (File.Exists(contractPath))
             {
-                string raw = await File.ReadAllTextAsync(contractPath, ct);
-                if (JsonNode.Parse(raw) is JsonObject parsed)
+                JsonObject? parsed = await TryReadJsonObjectFileAsync(contractPath, ct);
+                if (parsed is not null)
                 {
                     return parsed;
                 }
@@ -202,6 +214,19 @@ public static class GatewayOpenApiEndpoints
         }
 
         return await FetchUpstreamContractSpecAsync(contract, resolveServiceUrl, httpClientFactory, ct);
+    }
+
+    private static async Task<JsonObject?> TryReadJsonObjectFileAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            string raw = await File.ReadAllTextAsync(path, ct);
+            return JsonNode.Parse(raw) as JsonObject;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException)
+        {
+            return null;
+        }
     }
 
     private static async Task<JsonObject?> FetchUpstreamContractSpecAsync(
