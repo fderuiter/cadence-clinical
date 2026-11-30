@@ -1,5 +1,3 @@
-using Cadence.Security.FieldProtection;
-
 namespace Cadence.Apps.Execution.Infrastructure.Security;
 
 /// <summary>
@@ -19,7 +17,4 @@ public sealed class CgtBarcodeProtectionOptions
 
     /// <summary>Base64-encoded 32-byte HMAC-SHA256 key.</summary>
     public string? KeyBase64 { get; set; }
-
-    /// <summary>Decodes <see cref="KeyBase64"/> to raw 32-byte key material, throwing if missing or invalid.</summary>
-    public byte[] GetKeyBytes() => FieldProtectionKey.Decode(KeyBase64, ConfigurationKey);
 }
