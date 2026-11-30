@@ -1,12 +1,10 @@
-using System;
-
 using Cadence.Apps.Execution.Application.Abstractions;
 
 namespace Cadence.Apps.Execution.Infrastructure.Security;
 
 /// <summary>
 /// Rule 7 demographics normalization (`01_spec.md` §3): gender/sex mapping and the fixed
-/// `/365.25`-divisor age approximation.
+/// `/365.25`-divisor age approximation as an intentional non-throwing seam.
 /// @req:PRD-SUB-001
 /// </summary>
 public sealed class DemographicsNormalizationService : IDemographicsNormalizationService

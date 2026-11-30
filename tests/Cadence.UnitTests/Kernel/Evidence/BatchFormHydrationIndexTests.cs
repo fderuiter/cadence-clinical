@@ -117,9 +117,8 @@ public sealed class BatchFormHydrationIndexTests
     }
 
     /// <summary>
-    /// Verifies that <see cref="BatchAssertionIndex"/> produces the exact per-form <see cref="AssertionView"/> slice as
-    /// linear scan oracles across queries, answers, retractions, and revision-bound <see cref="AssertionKind.Verified"/>
-    /// checks (ADR-2621).
+    /// Verifies that <see cref="BatchAssertionIndex"/> produces the exact per-form <see cref="AssertionView"/> slice
+    /// across queries, answers, retractions, and revision-bound <see cref="AssertionKind.Verified"/> checks (ADR-2621).
     /// </summary>
     [Fact(DisplayName = "BatchAssertionIndex_MatchesFilterFormAssertionsAndRevisionBoundVerification")]
     public void BatchAssertionIndexMatchesFilterFormAssertionsAndRevisionBoundVerification()
@@ -166,24 +165,25 @@ public sealed class BatchFormHydrationIndexTests
         var form2Members = new HashSet<Guid> { obsOtherForm.Id.Value };
         var emptyFormMembers = new HashSet<Guid> { Guid.NewGuid() };
 
-        var form1QueryGuids = allAssertions
-            .Where(a => a.Kind == AssertionKind.Queried && a.Target.Kind == NodeKinds.Observation && form1Members.Contains(a.Target.Id))
-            .Select(a => a.AssertionId.Value)
-            .ToHashSet();
-        var expectedForm1Assertions = allAssertions
-            .Where(a => (a.Target.Kind == NodeKinds.Observation && form1Members.Contains(a.Target.Id))
-                || (a.Target.Kind == NodeKinds.Assertion && form1QueryGuids.Contains(a.Target.Id)));
+        var expectedForm1Ids = new HashSet<AssertionId>
+        {
+            verifyRev1.Id,
+            retractedVerifyObs2.Id,
+            openQuery.Id,
+            answeredQuery.Id,
+            answer.Id,
+        };
+        index.ForForm(form1Members).Should().Equal(allAssertions.Where(a => expectedForm1Ids.Contains(a.AssertionId)));
+        index.ForForm(form1Members).Select(a => a.AssertionId).Should().Equal(
+            verifyRev1.Id,
+            retractedVerifyObs2.Id,
+            openQuery.Id,
+            answeredQuery.Id,
+            answer.Id);
 
-        var form2QueryGuids = allAssertions
-            .Where(a => a.Kind == AssertionKind.Queried && a.Target.Kind == NodeKinds.Observation && form2Members.Contains(a.Target.Id))
-            .Select(a => a.AssertionId.Value)
-            .ToHashSet();
-        var expectedForm2Assertions = allAssertions
-            .Where(a => (a.Target.Kind == NodeKinds.Observation && form2Members.Contains(a.Target.Id))
-                || (a.Target.Kind == NodeKinds.Assertion && form2QueryGuids.Contains(a.Target.Id)));
-
-        index.ForForm(form1Members).Should().Equal(expectedForm1Assertions);
-        index.ForForm(form2Members).Should().Equal(expectedForm2Assertions);
+        index.ForForm(form2Members).Should().Equal(
+            allAssertions.Where(a => a.AssertionId == otherQuery.Id || a.AssertionId == otherAnswer.Id));
+        index.ForForm(form2Members).Select(a => a.AssertionId).Should().Equal(otherQuery.Id, otherAnswer.Id);
         index.ForForm(emptyFormMembers).Should().BeEmpty();
 
         index.IsVerified(obs1.Id.Value, 1).Should().BeTrue();

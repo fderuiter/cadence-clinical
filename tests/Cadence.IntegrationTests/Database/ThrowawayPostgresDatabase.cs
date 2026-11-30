@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 
 using Cadence.Database.Tenancy;
 using Cadence.Testing.Persistence;
+using Cadence.TestSupport.Database;
 
 using Npgsql;
 
@@ -113,13 +114,8 @@ public sealed class ThrowawayPostgresDatabase : IAsyncLifetime
         }
     }
 
-    private static async Task ExecuteAsync(string connectionString, string sql)
-    {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-        await using var command = new NpgsqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-    }
+    private static Task ExecuteAsync(string connectionString, string sql) =>
+        PostgresTestServer.ExecuteAdminDdlAsync(connectionString, sql);
 
     public static async Task BootstrapStandaloneTenantDirectoryAsync(string adminDbConnectionString, string? ownerRole = null)
     {

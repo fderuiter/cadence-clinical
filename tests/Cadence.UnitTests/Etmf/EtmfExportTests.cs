@@ -101,7 +101,7 @@ public class EtmfExportTests
         zipBytes.Should().NotBeNullOrEmpty();
 
         using var memoryStream = new MemoryStream(zipBytes);
-        using var archive = new ZipArchive(memoryStream, ZipArchiveMode.Read);
+        await using var archive = new ZipArchive(memoryStream, ZipArchiveMode.Read);
 
         archive.Entries.Should().HaveCount(4); // doc1, doc2, manifest.json, manifest.csv
 

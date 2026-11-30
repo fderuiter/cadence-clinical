@@ -5,7 +5,7 @@ import {
   createWebHistory,
 } from "vue-router";
 import { TOKEN_MIN_VALIDITY_SECONDS } from "../api/authorization.js";
-import { resolveActiveWorkspaceScope } from "../canvas/palette";
+import { resolveActiveWorkspaceScope } from "../canvas/paletteScope";
 import { getRegisteredI18nApp } from "../i18n/runtime.js";
 import { useAuthStore, ROLE_ALIASES } from "../stores/auth";
 import { readPassiveOnboardingBypassOverview } from "../stores/onboardingSummary.js";

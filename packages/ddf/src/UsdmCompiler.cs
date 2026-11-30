@@ -343,4 +343,3 @@ public static class UsdmCompiler
         return Convert.ToHexString(bytes).ToLowerInvariant();
     }
 }
-

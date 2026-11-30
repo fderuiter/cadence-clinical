@@ -2,9 +2,9 @@ namespace Cadence.Apps.Execution.Application.Abstractions;
 
 /// <summary>
 /// Rule 7 demographics derivation/normalization seam (`01_spec.md` §3, Rule 7): gender/sex mapping
-/// and the fixed `/365.25`-divisor age approximation. Every method returns a safe default on
-/// missing input and never throws. It exists to support generic reference-range/eligibility
-/// matching, never the demographics write path.
+/// and the fixed `/365.25`-divisor age approximation. Implementations intentionally never throw
+/// and return a safe default on failure to support generic reference-range/eligibility matching,
+/// never the demographics write path.
 /// @req:PRD-SUB-001
 /// </summary>
 public interface IDemographicsNormalizationService

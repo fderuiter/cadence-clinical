@@ -40,13 +40,16 @@ internal sealed class KernelCollectionInstanceRecords(
             o.revision AS "Revision",
             {BlindedObservationSql.Predicate(includeMaskedRevisions: false)} AS "IsBlinded"
         FROM kernel.observations AS o
+        JOIN (SELECT @tenant AS tenant_id OFFSET 0) AS tc
+            ON o.tenant_id = tc.tenant_id
+        JOIN (SELECT DISTINCT req.id FROM unnest(@ids) AS req(id)) AS req
+            ON o.id = req.id
         LEFT JOIN kernel.collection_instance_members AS cim
             ON cim.tenant_id = o.tenant_id AND cim.observation_id = o.id
         LEFT JOIN kernel.collection_instances AS ci
             ON ci.tenant_id = cim.tenant_id AND ci.id = cim.collection_instance_id
         LEFT JOIN kernel.concepts AS c
             ON c.tenant_id = o.tenant_id AND c.id = o.concept_id
-        WHERE o.tenant_id = @tenant AND o.id = ANY(@ids)
         ORDER BY o.id, 3 DESC
         """;
 
