@@ -173,9 +173,11 @@ public static partial class DependencyValidatorService
 
     private static int ValidateDirectoryPackagesProps(
         RepoSnapshot snapshot,
-        Dictionary<string, string>? msBuildProps)
+        Dictionary<string, string>? msBuildProps,
+        out HashSet<string>? declaredPackageVersions)
     {
         const string relativePath = "Directory.Packages.props";
+        declaredPackageVersions = null;
         if (!TryLoadXmlDocument(snapshot, relativePath, out var doc))
         {
             return 1;
@@ -236,6 +238,7 @@ public static partial class DependencyValidatorService
             errors++;
         }
 
+        declaredPackageVersions = seenPackageIds;
         return errors;
     }
 
@@ -340,11 +343,6 @@ public static partial class DependencyValidatorService
 
     private static int ValidateNugetCohortIndirection(string relativePath, string id, string version)
     {
-        if (string.Equals(id, "OpenTelemetry.Exporter.Prometheus.AspNetCore", StringComparison.Ordinal))
-        {
-            return 0;
-        }
-
         if (id.StartsWith("OpenTelemetry", StringComparison.Ordinal))
         {
             if (!string.Equals(version, "$(OpenTelemetryVersion)", StringComparison.Ordinal) &&

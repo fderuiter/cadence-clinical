@@ -16,6 +16,7 @@ export function createStripMockWorkerInProdPlugin(appDir) {
     configResolved(resolved) {
       shouldStripMsw =
         resolved.mode === "production" &&
+        resolved.build?.write !== false &&
         process.env.VITE_DEMO_MODE !== "true" &&
         process.env.VITE_ENABLE_MSW !== "true";
     },

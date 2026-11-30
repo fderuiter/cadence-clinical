@@ -1,0 +1,43 @@
+# pnpm-lock.yaml multi-version package family ratchet baseline.
+# One pre-existing multi-version npm package family per line, sorted ordinally. May only shrink.
+# Prune resolved entries with CADENCE_UPDATE_BASELINE=1 pnpm cadence check dependencies.
+@babel/helper-string-parser
+@babel/helper-validator-identifier
+@babel/parser
+@babel/types
+@types/estree
+@vitejs/plugin-vue
+@vue/compiler-core
+@vue/compiler-dom
+@vue/compiler-sfc
+@vue/compiler-ssr
+@vue/devtools-api
+@vue/devtools-kit
+@vue/devtools-shared
+@vue/shared
+ast-kit
+commander
+confbox
+cose-base
+d3-array
+d3-path
+d3-shape
+entities
+eslint-visitor-keys
+estree-walker
+hookified
+ignore
+internmap
+js-tokens
+json-schema-traverse
+layout-base
+local-pkg
+magic-string
+perfect-debounce
+pkg-types
+quansync
+source-map-js
+string-width
+type-fest
+vite
+yargs-parser

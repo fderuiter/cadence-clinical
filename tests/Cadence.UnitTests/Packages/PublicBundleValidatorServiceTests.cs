@@ -306,6 +306,39 @@ public sealed class PublicBundleValidatorServiceTests : IDisposable
             "Unicode emoji glyphs in built application bundles must fail public-bundle");
     }
 
+    [Fact]
+    public void ValidatePublicBundles_EnforcesStandaloneWebAndSubjectPortalColdBootCaps_AndBlocksRouteIconsPreloads()
+    {
+        SeedCleanBundles();
+        Write(
+            "apps/web/dist/index.html",
+            $"<!doctype html><html><head>{ValidCsp}<link rel=\"modulepreload\" href=\"/cadence-clinical/assets/vendor-oversize.js\"></head><body><script type=\"module\" src=\"/cadence-clinical/assets/index.js\"></script></body></html>\n");
+        Write("apps/web/dist/assets/index.js", "console.log('web');\n");
+        Write("apps/web/dist/assets/vendor-oversize.js", new string('w', (int)PublicBundleValidatorService.MaxWebColdBootRawBytes));
+
+        PublicBundleValidatorService.ValidatePublicBundles(_dir).Should().Be(1,
+            "standalone apps/web/dist cold-boot raw payload over MaxWebColdBootRawBytes must fail closed");
+
+        SeedCleanBundles();
+        File.Delete(Path.Combine(_dir, "apps/web/dist/assets/vendor-oversize.js"));
+        Write(
+            "apps/subject-portal/dist/index.html",
+            $"<!doctype html><html><head>{ValidCsp}<link rel=\"modulepreload\" href=\"/subject-portal/assets/portal-oversize.js\"></head><body><script type=\"module\" src=\"/subject-portal/assets/index.js\"></script></body></html>\n");
+        Write("apps/subject-portal/dist/assets/index.js", "console.log('portal');\n");
+        Write("apps/subject-portal/dist/assets/portal-oversize.js", new string('p', (int)PublicBundleValidatorService.MaxSubjectPortalColdBootRawBytes));
+
+        PublicBundleValidatorService.ValidatePublicBundles(_dir).Should().Be(1,
+            "standalone apps/subject-portal/dist cold-boot raw payload over MaxSubjectPortalColdBootRawBytes must fail closed");
+
+        var routeIconsPreloadFindings = PublicBundleValidatorService.ScanBundleFile(
+            "apps/subject-portal/dist/index.html",
+            "index.html",
+            $"<!doctype html><html><head>{ValidCsp}<link rel=\"modulepreload\" href=\"/subject-portal/assets/routeIcons-C7_VgyPg.js\"></head><body></body></html>",
+            isDocsBundle: false);
+        routeIconsPreloadFindings.Select(f => f.Category).Should().Contain("bundle_preload",
+            "routeIcons chunks must stay lazy-loaded outside HTML script/modulepreload tags");
+    }
+
     private void SeedCleanBundles()
     {
         Write("docs/.vitepress/dist/index.html", CleanHtml());

@@ -81,10 +81,12 @@ public static partial class DependencyValidatorService
 
     private static int ValidatePnpmWorkspaceCatalog(
         RepoSnapshot snapshot,
-        out Dictionary<string, string>? catalog)
+        out Dictionary<string, string>? catalog,
+        out Dictionary<string, string>? scopedOverrides)
     {
         const string relativePath = "pnpm-workspace.yaml";
         catalog = null;
+        scopedOverrides = null;
 
         if (!snapshot.TryReadBytes(relativePath, out byte[] bytes, out string? readError))
         {
@@ -105,7 +107,8 @@ public static partial class DependencyValidatorService
 
         string text = WorkspacePrimitives.StrictUtf8.GetString(WorkspacePrimitives.StripBom(bytes));
         var parsed = new Dictionary<string, string>(StringComparer.Ordinal);
-        bool inCatalog = false;
+        var parsedOverrides = new Dictionary<string, string>(StringComparer.Ordinal);
+        string activeSection = string.Empty;
         int errors = 0;
 
         foreach (string rawLine in GitIndexReader.SplitLines(text))
@@ -118,24 +121,34 @@ public static partial class DependencyValidatorService
 
             if (!char.IsWhiteSpace(rawLine[0]))
             {
-                inCatalog = string.Equals(trimmed, "catalog:", StringComparison.Ordinal);
+                activeSection = trimmed;
                 continue;
             }
 
-            if (!inCatalog || !YamlPrimitives.TrySplitMapping(trimmed, out string key, out string rawVal))
+            if (!YamlPrimitives.TrySplitMapping(trimmed, out string rawKey, out string rawVal))
             {
                 continue;
             }
 
+            string key = YamlPrimitives.UnquoteScalar(rawKey);
             string value = YamlPrimitives.UnquoteScalar(rawVal);
-            if (key.Length == 0 || value.Length == 0)
+            if (string.Equals(activeSection, "catalog:", StringComparison.Ordinal))
             {
-                Console.WriteLine($"[ERROR] {relativePath} catalog entry '{rawLine.Trim()}' must specify a non-empty package name and version.");
-                errors++;
-                continue;
-            }
+                if (key.Length == 0 || value.Length == 0)
+                {
+                    Console.WriteLine($"[ERROR] {relativePath} catalog entry '{rawLine.Trim()}' must specify a non-empty package name and version.");
+                    errors++;
+                    continue;
+                }
 
-            parsed[key] = value;
+                parsed[key] = value;
+            }
+            else if (string.Equals(activeSection, "overrides:", StringComparison.Ordinal) &&
+                     key.Contains('>', StringComparison.Ordinal) &&
+                     value.Length > 0)
+            {
+                parsedOverrides[key] = value;
+            }
         }
 
         if (parsed.Count == 0)
@@ -145,6 +158,7 @@ public static partial class DependencyValidatorService
         }
 
         catalog = parsed;
+        scopedOverrides = parsedOverrides;
         return errors;
     }
 

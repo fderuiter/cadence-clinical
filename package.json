@@ -59,7 +59,6 @@
     "@typescript-eslint/parser": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "axe-core": "catalog:",
-    "concurrently": "^10.0.7",
     "eslint": "^10.15.0",
     "eslint-plugin-vue": "catalog:",
     "eslint-plugin-vuejs-accessibility": "^2.6.3",
@@ -69,7 +68,6 @@
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
     "vitepress": "^1.6.4",
-    "vitepress-plugin-mermaid": "^2.0.17",
     "vitest": "catalog:",
     "vue": "catalog:",
     "vue-eslint-parser": "^10.4.2"

@@ -121,6 +121,168 @@ const DOCUMENT_MANAGER_DEFERRED_OVERLAYS: ReadonlyArray<string> = [
   "src/components/etmf/BatchUploadDrawer.vue",
 ];
 
+const MAX_TOTAL_WEB_JS_RAW_BYTES = 1_980_000;
+const MAX_DEFAULT_CHUNK_RAW_BYTES = Math.floor(100 * 1024);
+const MAX_TOTAL_WEB_NODE_MODULES_RENDERED_BYTES = 400_000;
+const MAX_DEFAULT_CHUNK_NODE_MODULES_RENDERED_BYTES = 6_000;
+
+const NAMED_CHUNK_RAW_BYTE_CAPS: ReadonlyArray<{
+  prefix: string;
+  maxRawBytes: number;
+}> = [
+  { prefix: "assets/StudyCanvasView-", maxRawBytes: Math.floor(160 * 1024) },
+  { prefix: "assets/vendor-vue-", maxRawBytes: Math.floor(120 * 1024) },
+];
+
+const NAMED_CHUNK_NODE_MODULES_BYTE_CAPS: ReadonlyArray<{
+  prefix: string;
+  maxRenderedBytes: number;
+}> = [
+  { prefix: "assets/vendor-vue-", maxRenderedBytes: 280_000 },
+  { prefix: "assets/vendor-auth-", maxRenderedBytes: 70_000 },
+  { prefix: "assets/auth-", maxRenderedBytes: 16_000 },
+  { prefix: "assets/routeIcons-", maxRenderedBytes: 14_000 },
+];
+
+const LIVE_VIEW_CLOSURE_BUDGETS: ReadonlyArray<{
+  suffix: string;
+  maxIncJsBytes: number;
+  maxIncCssBytes: number;
+}> = [
+  {
+    suffix: "src/views/StudyCanvasView.vue",
+    maxIncJsBytes: 315_000,
+    maxIncCssBytes: 45_000,
+  },
+  {
+    suffix: "src/views/TicketsView.vue",
+    maxIncJsBytes: 290_000,
+    maxIncCssBytes: 85_000,
+  },
+  {
+    suffix: "src/views/DocumentManagerView.vue",
+    maxIncJsBytes: 246_000,
+    maxIncCssBytes: 55_000,
+  },
+  {
+    suffix: "src/views/ObservationView.vue",
+    maxIncJsBytes: 245_000,
+    maxIncCssBytes: 60_000,
+  },
+  {
+    suffix: "src/views/StudyTrainingView.vue",
+    maxIncJsBytes: 190_000,
+    maxIncCssBytes: 70_000,
+  },
+  {
+    suffix: "src/views/KnowledgeView.vue",
+    maxIncJsBytes: 165_000,
+    maxIncCssBytes: 48_000,
+  },
+  {
+    suffix: "src/views/OverviewView.vue",
+    maxIncJsBytes: 125_000,
+    maxIncCssBytes: 24_000,
+  },
+  {
+    suffix: "src/views/CtmsView.vue",
+    maxIncJsBytes: 195_000,
+    maxIncCssBytes: 20_000,
+  },
+  {
+    suffix: "src/views/CtmsLiveWorkspace.vue",
+    maxIncJsBytes: 195_000,
+    maxIncCssBytes: 20_000,
+  },
+  {
+    suffix: "src/views/PlansView.vue",
+    maxIncJsBytes: 48_000,
+    maxIncCssBytes: 16_000,
+  },
+  {
+    suffix: "src/views/TrialSetupView.vue",
+    maxIncJsBytes: 32_000,
+    maxIncCssBytes: 8_000,
+  },
+  {
+    suffix: "src/views/UnavailableView.vue",
+    maxIncJsBytes: 25_000,
+    maxIncCssBytes: 8_000,
+  },
+  {
+    suffix: "src/views/LoginView.vue",
+    maxIncJsBytes: 24_000,
+    maxIncCssBytes: 6_000,
+  },
+  {
+    suffix: "src/views/ForbiddenView.vue",
+    maxIncJsBytes: 18_000,
+    maxIncCssBytes: 6_000,
+  },
+];
+
+const CANVAS_LAZY_SECTION_BUDGETS: ReadonlyArray<{
+  suffix: string;
+  maxIncJsBytes: number;
+  maxIncCssBytes: number;
+}> = [
+  {
+    suffix: "src/components/canvas/CanvasFormWorkspace.vue",
+    maxIncJsBytes: 565_000,
+    maxIncCssBytes: 125_000,
+  },
+  {
+    suffix: "src/components/canvas/ParticipantRecord.vue",
+    maxIncJsBytes: 455_000,
+    maxIncCssBytes: 88_000,
+  },
+  {
+    suffix: "src/components/canvas/QueriesSection.vue",
+    maxIncJsBytes: 390_000,
+    maxIncCssBytes: 65_000,
+  },
+  {
+    suffix: "src/components/canvas/ProtocolVersionsSection.vue",
+    maxIncJsBytes: 270_000,
+    maxIncCssBytes: 48_000,
+  },
+  {
+    suffix: "src/components/canvas/LocksSection.vue",
+    maxIncJsBytes: 235_000,
+    maxIncCssBytes: 110_000,
+  },
+  {
+    suffix: "src/components/canvas/ParticipantsSection.vue",
+    maxIncJsBytes: 180_000,
+    maxIncCssBytes: 24_000,
+  },
+  {
+    suffix: "src/components/canvas/SitesSection.vue",
+    maxIncJsBytes: 135_000,
+    maxIncCssBytes: 24_000,
+  },
+  {
+    suffix: "src/components/canvas/ValidationSection.vue",
+    maxIncJsBytes: 130_000,
+    maxIncCssBytes: 24_000,
+  },
+  {
+    suffix: "src/components/canvas/ScheduleOfActivitiesSection.vue",
+    maxIncJsBytes: 105_000,
+    maxIncCssBytes: 16_000,
+  },
+  {
+    suffix: "src/components/canvas/ExportsSection.vue",
+    maxIncJsBytes: 90_000,
+    maxIncCssBytes: 10_000,
+  },
+  {
+    suffix: "src/components/canvas/CanvasPalette.vue",
+    maxIncJsBytes: 90_000,
+    maxIncCssBytes: 10_000,
+  },
+];
+
 interface BundleSnapshot {
   htmlSource: string;
   chunksByFile: Map<string, Rollup.OutputChunk>;
@@ -503,5 +665,125 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
         "SignatureCaptureModal.vue",
       ]
     );
+  });
+
+  it("enforces per-chunk byte caps and node_modules byte limits across every emitted apps/web chunk", () => {
+    const { chunksByFile } = snapshot;
+
+    let totalJsRawBytes = 0;
+    let totalNodeModulesRenderedBytes = 0;
+
+    for (const [fileName, chunk] of chunksByFile.entries()) {
+      const chunkRawBytes = Buffer.byteLength(chunk.code, "utf8");
+      totalJsRawBytes += chunkRawBytes;
+
+      const namedRawCap = NAMED_CHUNK_RAW_BYTE_CAPS.find(({ prefix }) =>
+        fileName.startsWith(prefix)
+      );
+      const rawCap = namedRawCap
+        ? namedRawCap.maxRawBytes
+        : MAX_DEFAULT_CHUNK_RAW_BYTES;
+      expect(
+        chunkRawBytes,
+        `Chunk ${fileName} (${chunkRawBytes} B) exceeds per-chunk raw cap (${rawCap} B)`
+      ).toBeLessThanOrEqual(rawCap);
+
+      let chunkNodeModulesRenderedBytes = 0;
+      for (const [rawModId, modInfo] of Object.entries(chunk.modules)) {
+        const modId = rawModId.replace(/\\/g, "/");
+        if (modId.includes("/node_modules/")) {
+          chunkNodeModulesRenderedBytes += modInfo.renderedLength ?? 0;
+        }
+      }
+      totalNodeModulesRenderedBytes += chunkNodeModulesRenderedBytes;
+
+      const namedNodeModulesCap = NAMED_CHUNK_NODE_MODULES_BYTE_CAPS.find(
+        ({ prefix }) => fileName.startsWith(prefix)
+      );
+      const nodeModulesCap = namedNodeModulesCap
+        ? namedNodeModulesCap.maxRenderedBytes
+        : MAX_DEFAULT_CHUNK_NODE_MODULES_RENDERED_BYTES;
+      expect(
+        chunkNodeModulesRenderedBytes,
+        `Chunk ${fileName} node_modules payload (${chunkNodeModulesRenderedBytes} B) exceeds cap (${nodeModulesCap} B)`
+      ).toBeLessThanOrEqual(nodeModulesCap);
+    }
+
+    expect(totalJsRawBytes).toBeLessThanOrEqual(MAX_TOTAL_WEB_JS_RAW_BYTES);
+    expect(totalNodeModulesRenderedBytes).toBeLessThanOrEqual(
+      MAX_TOTAL_WEB_NODE_MODULES_RENDERED_BYTES
+    );
+  });
+
+  it("enforces incremental JS and CSS closure budgets across all live views and lazy Clinical Canvas sections", () => {
+    const { chunksByFile, assetsByFile, bootChunkFiles, bootCssFiles } =
+      snapshot;
+
+    const measureIncrementalClosure = (suffix: string) => {
+      const entryFile = findEntryChunkBySuffix(suffix, chunksByFile);
+      const closure = collectStaticClosure([entryFile], chunksByFile);
+      const incJsFiles = Array.from(closure.jsFiles).filter(
+        (f) => !bootChunkFiles.has(f)
+      );
+      const incCssFiles = Array.from(closure.cssFiles).filter(
+        (f) => !bootCssFiles.has(f)
+      );
+      const { rawBytes: incJsBytes } = measureJsBytes(incJsFiles, chunksByFile);
+      const incCssBytes = measureCssBytes(incCssFiles, assetsByFile);
+      return { incJsBytes, incCssBytes };
+    };
+
+    const budgetedViewSuffixes = new Set(
+      LIVE_VIEW_CLOSURE_BUDGETS.map((entry) => entry.suffix)
+    );
+    const discoveredLiveViewSuffixes = new Set<string>();
+    for (const chunk of chunksByFile.values()) {
+      for (const rawModId of Object.keys(chunk.modules)) {
+        const cleanId = rawModId.replace(/\\/g, "/").split("?", 1)[0];
+        const match = /(src\/views\/[^/]+\.vue)$/.exec(cleanId);
+        if (match) {
+          discoveredLiveViewSuffixes.add(match[1]);
+        }
+      }
+    }
+
+    for (const discoveredView of discoveredLiveViewSuffixes) {
+      expect(
+        budgetedViewSuffixes.has(discoveredView),
+        `Live route view ${discoveredView} must declare an explicit closure budget in LIVE_VIEW_CLOSURE_BUDGETS`
+      ).toBe(true);
+    }
+
+    for (const {
+      suffix,
+      maxIncJsBytes,
+      maxIncCssBytes,
+    } of LIVE_VIEW_CLOSURE_BUDGETS) {
+      const { incJsBytes, incCssBytes } = measureIncrementalClosure(suffix);
+      expect(
+        incJsBytes,
+        `${suffix} incremental JS (${incJsBytes} B) exceeds budget (${maxIncJsBytes} B)`
+      ).toBeLessThanOrEqual(maxIncJsBytes);
+      expect(
+        incCssBytes,
+        `${suffix} incremental CSS (${incCssBytes} B) exceeds budget (${maxIncCssBytes} B)`
+      ).toBeLessThanOrEqual(maxIncCssBytes);
+    }
+
+    for (const {
+      suffix,
+      maxIncJsBytes,
+      maxIncCssBytes,
+    } of CANVAS_LAZY_SECTION_BUDGETS) {
+      const { incJsBytes, incCssBytes } = measureIncrementalClosure(suffix);
+      expect(
+        incJsBytes,
+        `${suffix} incremental JS (${incJsBytes} B) exceeds budget (${maxIncJsBytes} B)`
+      ).toBeLessThanOrEqual(maxIncJsBytes);
+      expect(
+        incCssBytes,
+        `${suffix} incremental CSS (${incCssBytes} B) exceeds budget (${maxIncCssBytes} B)`
+      ).toBeLessThanOrEqual(maxIncCssBytes);
+    }
   });
 });

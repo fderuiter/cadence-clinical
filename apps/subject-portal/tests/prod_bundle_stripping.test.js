@@ -41,14 +41,46 @@ describe("subject-portal non-demo production bundle stripping", () => {
           ? output.output.filter((item) => item.type === "chunk")
           : []
       );
+      const chunksByFile = new Map(
+        chunks.map((chunk) => [chunk.fileName, chunk])
+      );
+      const entryClosureFiles = new Set(
+        chunks.filter((chunk) => chunk.isEntry).map((chunk) => chunk.fileName)
+      );
+      const queue = Array.from(entryClosureFiles);
+      while (queue.length > 0) {
+        const current = queue.shift();
+        const currentChunk = chunksByFile.get(current);
+        for (const imported of currentChunk?.imports ?? []) {
+          if (imported.endsWith(".js") && !entryClosureFiles.has(imported)) {
+            entryClosureFiles.add(imported);
+            queue.push(imported);
+          }
+        }
+      }
+
       const allModuleIds = chunks.flatMap((chunk) =>
         Object.keys(chunk.modules).map((id) => id.replace(/\\/g, "/"))
       );
-      const entryModuleIds = chunks
-        .filter((chunk) => chunk.isEntry)
-        .flatMap((chunk) =>
-          Object.keys(chunk.modules).map((id) => id.replace(/\\/g, "/"))
-        );
+      const entryModuleIds = Array.from(entryClosureFiles).flatMap(
+        (fileName) => {
+          const chunk = chunksByFile.get(fileName);
+          return Object.keys(chunk?.modules ?? {}).map((id) =>
+            id.replace(/\\/g, "/")
+          );
+        }
+      );
+
+      expect(
+        entryModuleIds.filter((id) =>
+          id.endsWith("packages/ui/src/icons/routeIcons.js")
+        )
+      ).toEqual([]);
+      expect(
+        entryModuleIds.filter((id) =>
+          id.endsWith("packages/ui/src/icons/clinicalIcons.js")
+        )
+      ).toEqual([]);
 
       for (const demoView of SUBJECT_PORTAL_NON_DEMO_STUBBED_VIEWS) {
         expect(

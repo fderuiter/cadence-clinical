@@ -28,7 +28,25 @@ public static partial class PublicBundleValidatorService
     /// <summary>Maximum allowed gzip-compressed cold-boot payload for staged <c>/demo/</c> (<c>450 KiB</c>).</summary>
     public const long MaxDemoColdBootGzipBytes = 460_800;
 
-    /// <summary>Maximum allowed uncompressed asset volume in staged <c>/subject-portal/assets/</c> (<c>920 KiB</c>).</summary>
+    /// <summary>Maximum allowed uncompressed cold-boot payload for standalone non-demo <c>apps/web/dist</c> (<c>360 KiB</c>).</summary>
+    public const long MaxWebColdBootRawBytes = 368_640;
+
+    /// <summary>Maximum allowed gzip-compressed cold-boot payload for standalone non-demo <c>apps/web/dist</c> (<c>120 KiB</c>).</summary>
+    public const long MaxWebColdBootGzipBytes = 122_880;
+
+    /// <summary>Maximum allowed uncompressed cold-boot payload for standalone non-demo <c>apps/subject-portal/dist</c> (<c>620 KiB</c>).</summary>
+    public const long MaxSubjectPortalColdBootRawBytes = 634_880;
+
+    /// <summary>Maximum allowed gzip-compressed cold-boot payload for standalone non-demo <c>apps/subject-portal/dist</c> (<c>180 KiB</c>).</summary>
+    public const long MaxSubjectPortalColdBootGzipBytes = 184_320;
+
+    /// <summary>Maximum allowed uncompressed cold-boot payload for demo-mode <c>subject-portal</c> (<c>700 KiB</c>).</summary>
+    public const long MaxSubjectPortalDemoColdBootRawBytes = 716_800;
+
+    /// <summary>Maximum allowed gzip-compressed cold-boot payload for demo-mode <c>subject-portal</c> (<c>200 KiB</c>).</summary>
+    public const long MaxSubjectPortalDemoColdBootGzipBytes = 204_800;
+
+    /// <summary>Maximum allowed uncompressed asset volume in <c>subject-portal/assets/</c> (<c>920 KiB</c>).</summary>
     public const long MaxSubjectPortalAssetsRawBytes = 942_080;
 
     private static readonly HashSet<string> BundleTextExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -135,6 +153,7 @@ public static partial class PublicBundleValidatorService
                 allFindings.AddRange(ScanBundleFile(relativeToRepo, relativeInsideBundle, content, fileIsDocsPortal, fileIsDemoBundle));
             }
 
+            string normalizedFullDir = fullDir.Replace('\\', '/').TrimEnd('/');
             if (isDocsBundle)
             {
                 string stagedDemoDir = Path.Combine(fullDir, "demo");
@@ -147,15 +166,28 @@ public static partial class PublicBundleValidatorService
                 if (Directory.Exists(stagedPortalDir))
                 {
                     ValidateStagedSubjectPortalAssetBudget(repoRoot, stagedPortalDir, allFindings);
+                    ValidateSubjectPortalColdBootBudget(repoRoot, stagedPortalDir, isDemoMode: true, allFindings);
                 }
             }
-            else if (fullDir.Replace('\\', '/').EndsWith("/docs/.vitepress/dist/demo", StringComparison.OrdinalIgnoreCase))
+            else if (normalizedFullDir.EndsWith("/docs/.vitepress/dist/demo", StringComparison.OrdinalIgnoreCase))
             {
                 ValidateStagedDemoColdBootBudget(repoRoot, fullDir, allFindings);
             }
-            else if (fullDir.Replace('\\', '/').EndsWith("/docs/.vitepress/dist/subject-portal", StringComparison.OrdinalIgnoreCase))
+            else if (normalizedFullDir.EndsWith("/docs/.vitepress/dist/subject-portal", StringComparison.OrdinalIgnoreCase))
             {
                 ValidateStagedSubjectPortalAssetBudget(repoRoot, fullDir, allFindings);
+                ValidateSubjectPortalColdBootBudget(repoRoot, fullDir, isDemoMode: true, allFindings);
+            }
+            else if (displayDir.Equals("apps/web/dist", StringComparison.OrdinalIgnoreCase) ||
+                     normalizedFullDir.EndsWith("/apps/web/dist", StringComparison.OrdinalIgnoreCase))
+            {
+                ValidateStandaloneWebColdBootBudget(repoRoot, fullDir, isStandaloneDemoBundle, allFindings);
+            }
+            else if (displayDir.Equals("apps/subject-portal/dist", StringComparison.OrdinalIgnoreCase) ||
+                     normalizedFullDir.EndsWith("/apps/subject-portal/dist", StringComparison.OrdinalIgnoreCase))
+            {
+                ValidateStagedSubjectPortalAssetBudget(repoRoot, fullDir, allFindings);
+                ValidateSubjectPortalColdBootBudget(repoRoot, fullDir, isStandaloneDemoBundle, allFindings);
             }
         }
 

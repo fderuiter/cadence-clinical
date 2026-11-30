@@ -151,7 +151,7 @@ must make it fail.
 | `path-patterns`       | `validate-path-patterns`                                               | yes             | Runs on the staged files                                                                                                                                                                                      |
 | `query-linter`        | `query-style-linter`                                                   | yes             | Runs on the staged files                                                                                                                                                                                      |
 | `vulnerabilities`     | `validate-vulnerabilities`                                             | yes             | Quick: validates `docs/SDLC/vulnerability_exclusions_ledger.json` offline and scans only ecosystems with staged manifests, lockfiles or ledger edits                                                          |
-| `dependencies`        | `validate-dependencies`                                                |                 | Quick: validates staged dependency manifests, `.github/dependabot.yml`, Compose, CI workflow, and AppHost blobs                                                                                               |
+| `dependencies`        | `validate-dependencies`                                                |                 | Quick: validates staged dependency manifests, `pnpm-lock.yaml` peer/multi-version ratchets, comment-safe NuGet/npm usage, `.github/dependabot.yml`, Compose, CI workflow, and AppHost blobs                   |
 | `doc-index`           | `validate-doc-index`                                                   |                 | Runs                                                                                                                                                                                                          |
 | `demo-manifest`       | `validate-demo-manifest`                                               | yes             | Quick: runs when staged files touch `packages/demo-fixtures`, `DevelopmentDemoData.cs`, `ExecutionDbSeeder.cs` or `docker/cadence-realm.json`, otherwise skips it                                             |
 | `rtm`                 | `gxp-rtm-validate`                                                     |                 | Runs                                                                                                                                                                                                          |
@@ -219,7 +219,9 @@ empty): any unbaselined duplicate or stale baseline entry fails the gate. Run
 The `public-bundle` gate (also `validate-public-bundle`, ADR-2497) scans every generated text file in
 `docs/.vitepress/dist`, `apps/web/dist`, and `apps/subject-portal/dist` after compilation with zero comment or pragma
 exemptions, rejecting national identifiers, unapproved email domains, secrets, external assets, executable local backend
-URLs, and missing or permissive `Content-Security-Policy` `<meta>` directives. It is skipped by `--pre-commit`, is
+URLs, missing or permissive `Content-Security-Policy` `<meta>` directives, eager `routeIcons` preloads, and cold-boot or
+asset byte-budget overflows across both staged (`docs/.vitepress/dist/demo`, `docs/.vitepress/dist/subject-portal`) and
+standalone (`apps/web/dist`, `apps/subject-portal/dist`) bundles. It is skipped by `--pre-commit`, is
 skipped by unscoped `cadence check` only when all three `dist/` folders are absent (partial `dist/` output fails
 closed), and always fails closed on direct `cadence check public-bundle` calls in `docs-build` and `deploy-docs.yml`.
 

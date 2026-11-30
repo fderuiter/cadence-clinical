@@ -18,6 +18,9 @@ public static partial class PublicBundleValidatorService
     [GeneratedRegex(@"^(?:vendor-auth|vendor-media|keycloak|keycloak-js|axe|axe-core|hls)(?:[-.][A-Za-z0-9_-]+)?\.(?:m?js|cjs)$", RegexOptions.IgnoreCase)]
     private static partial Regex ForbiddenDemoPreloadFileNameRegex();
 
+    [GeneratedRegex(@"^routeIcons(?:[-.][A-Za-z0-9_-]+)?\.(?:m?js|cjs)$", RegexOptions.IgnoreCase)]
+    private static partial Regex RouteIconsChunkFileNameRegex();
+
     private static void ValidateHtmlBundlePreloadsAndScripts(
         string displayPath,
         string content,
@@ -91,6 +94,17 @@ public static partial class PublicBundleValidatorService
                         column,
                         "bundle_preload",
                         $"Demo HTML <link rel=\"modulepreload\"> must not eagerly preload '{assetFileName}'"));
+                }
+
+                if ((tagName == "script" || isModulePreload) && RouteIconsChunkFileNameRegex().IsMatch(assetFileName))
+                {
+                    (int line, int column) = LineAndColumn(content, tagMatch.Index);
+                    findings.Add(new PublicBundleFinding(
+                        displayPath,
+                        line,
+                        column,
+                        "bundle_preload",
+                        $"HTML <{tagName}> must not eagerly load lazy icon chunk '{assetFileName}' (ADR-2679)"));
                 }
             }
         }
@@ -181,9 +195,50 @@ public static partial class PublicBundleValidatorService
     private static void ValidateStagedDemoColdBootBudget(
         string repoRoot,
         string demoDir,
+        List<PublicBundleFinding> findings) =>
+        ValidateHtmlColdBootBudget(
+            repoRoot,
+            demoDir,
+            bundleLabel: "Staged /demo/",
+            maxRawBytes: MaxDemoColdBootRawBytes,
+            maxGzipBytes: MaxDemoColdBootGzipBytes,
+            findings);
+
+    private static void ValidateStandaloneWebColdBootBudget(
+        string repoRoot,
+        string webDir,
+        bool isDemoMode,
+        List<PublicBundleFinding> findings) =>
+        ValidateHtmlColdBootBudget(
+            repoRoot,
+            webDir,
+            bundleLabel: isDemoMode ? "Standalone demo apps/web/dist" : "Standalone apps/web/dist",
+            maxRawBytes: isDemoMode ? MaxDemoColdBootRawBytes : MaxWebColdBootRawBytes,
+            maxGzipBytes: isDemoMode ? MaxDemoColdBootGzipBytes : MaxWebColdBootGzipBytes,
+            findings);
+
+    private static void ValidateSubjectPortalColdBootBudget(
+        string repoRoot,
+        string portalDir,
+        bool isDemoMode,
+        List<PublicBundleFinding> findings) =>
+        ValidateHtmlColdBootBudget(
+            repoRoot,
+            portalDir,
+            bundleLabel: isDemoMode ? "Demo subject-portal" : "Standalone apps/subject-portal/dist",
+            maxRawBytes: isDemoMode ? MaxSubjectPortalDemoColdBootRawBytes : MaxSubjectPortalColdBootRawBytes,
+            maxGzipBytes: isDemoMode ? MaxSubjectPortalDemoColdBootGzipBytes : MaxSubjectPortalColdBootGzipBytes,
+            findings);
+
+    private static void ValidateHtmlColdBootBudget(
+        string repoRoot,
+        string bundleDir,
+        string bundleLabel,
+        long maxRawBytes,
+        long maxGzipBytes,
         List<PublicBundleFinding> findings)
     {
-        string indexPath = Path.Combine(demoDir, "index.html");
+        string indexPath = Path.Combine(bundleDir, "index.html");
         if (!File.Exists(indexPath))
         {
             return;
@@ -197,7 +252,7 @@ public static partial class PublicBundleValidatorService
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            findings.Add(new PublicBundleFinding(displayPath, 1, 1, "bundle_budget", $"Unable to read staged demo index.html: {ex.Message}"));
+            findings.Add(new PublicBundleFinding(displayPath, 1, 1, "bundle_budget", $"Unable to read {bundleLabel} index.html: {ex.Message}"));
             return;
         }
 
@@ -238,7 +293,7 @@ public static partial class PublicBundleValidatorService
                     continue;
                 }
 
-                string? resolved = TryResolveBundleAssetPath(demoDir, attrGroups["val"].Value.Trim());
+                string? resolved = TryResolveBundleAssetPath(bundleDir, attrGroups["val"].Value.Trim());
                 if (resolved is not null && File.Exists(resolved))
                 {
                     coldBootFiles.Add(resolved);
@@ -255,24 +310,24 @@ public static partial class PublicBundleValidatorService
             gzipTotal += ComputeGzipByteLength(rawBytes);
         }
 
-        if (rawTotal >= MaxDemoColdBootRawBytes)
+        if (rawTotal >= maxRawBytes)
         {
             findings.Add(new PublicBundleFinding(
                 displayPath,
                 1,
                 1,
                 "bundle_budget",
-                $"Staged /demo/ cold-boot transfer ({rawTotal:N0} bytes) exceeds the 1.35 MiB ({MaxDemoColdBootRawBytes:N0} bytes) budget"));
+                $"{bundleLabel} cold-boot transfer ({rawTotal:N0} bytes) exceeds the {maxRawBytes:N0}-byte budget"));
         }
 
-        if (gzipTotal >= MaxDemoColdBootGzipBytes)
+        if (gzipTotal >= maxGzipBytes)
         {
             findings.Add(new PublicBundleFinding(
                 displayPath,
                 1,
                 1,
                 "bundle_budget",
-                $"Staged /demo/ gzipped cold-boot transfer ({gzipTotal:N0} bytes) exceeds the 450 KiB ({MaxDemoColdBootGzipBytes:N0} bytes) budget"));
+                $"{bundleLabel} gzipped cold-boot transfer ({gzipTotal:N0} bytes) exceeds the {maxGzipBytes:N0}-byte budget"));
         }
     }
 
@@ -332,7 +387,16 @@ public static partial class PublicBundleValidatorService
         }
 
         string clean = StripQueryAndHash(rawUrl).Replace('\\', '/');
-        string[] knownPrefixes = ["/cadence-clinical/demo/", "/demo/", "./", "/"];
+        string[] knownPrefixes =
+        [
+            "/cadence-clinical/subject-portal/",
+            "/cadence-clinical/demo/",
+            "/cadence-clinical/",
+            "/subject-portal/",
+            "/demo/",
+            "./",
+            "/",
+        ];
         string? matchedPrefix = knownPrefixes.FirstOrDefault(p => clean.StartsWith(p, StringComparison.OrdinalIgnoreCase));
         if (matchedPrefix is not null)
         {

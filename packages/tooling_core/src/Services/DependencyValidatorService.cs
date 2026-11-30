@@ -21,6 +21,8 @@ public static partial class DependencyValidatorService
         "Directory.Packages.props",
         ".config/dotnet-tools.json",
         "pnpm-workspace.yaml",
+        PnpmLockRelativePath,
+        PnpmLockMultiVersionBaselinePath,
         DependabotRelativePath,
         "packages/testing/src/Persistence/PostgresTestImage.cs",
         "docker/docker-compose.yml",
@@ -80,9 +82,11 @@ public static partial class DependencyValidatorService
             var packageManifests = DiscoverPackageManifests(snapshot);
             bool hasSolution = snapshot.Exists("Cadence.sln");
             bool hasPnpmWorkspace = snapshot.Exists("pnpm-workspace.yaml");
+            bool hasPnpmLock = snapshot.Exists(PnpmLockRelativePath);
             bool hasDotnetTools = snapshot.Exists(".config/dotnet-tools.json");
             bool hasBuildProps = snapshot.Exists("Directory.Build.props");
             bool hasPackagesProps = snapshot.Exists("Directory.Packages.props");
+            bool hasCsprojs = DiscoverCsprojPaths(snapshot).Count > 0;
             string? dependabotPath = ResolveDependabotPath(snapshot);
             bool hasDependabot = dependabotPath is not null;
             bool hasPostgresImageSource = snapshot.Exists("packages/testing/src/Persistence/PostgresTestImage.cs");
@@ -91,9 +95,11 @@ public static partial class DependencyValidatorService
             if (!hasSolution &&
                 packageManifests.Count == 0 &&
                 !hasPnpmWorkspace &&
+                !hasPnpmLock &&
                 !hasDotnetTools &&
                 !hasBuildProps &&
                 !hasPackagesProps &&
+                !hasCsprojs &&
                 !hasDependabot &&
                 !hasPostgresImageSource &&
                 !hasDockerCompose)
@@ -109,12 +115,22 @@ public static partial class DependencyValidatorService
             }
 
             Dictionary<string, string>? catalog = null;
+            Dictionary<string, string>? scopedOverrides = null;
             if (hasPnpmWorkspace)
             {
-                errors += ValidatePnpmWorkspaceCatalog(snapshot, out catalog);
+                errors += ValidatePnpmWorkspaceCatalog(snapshot, out catalog, out scopedOverrides);
             }
 
             errors += ValidateWorkspacePackageManifests(snapshot, packageManifests, catalog);
+            if (hasPnpmWorkspace)
+            {
+                errors += ValidateWorkspaceNpmPackageUsage(snapshot, packageManifests);
+            }
+
+            if (hasPnpmLock)
+            {
+                errors += ValidatePnpmLockfile(snapshot, catalog, scopedOverrides, preCommit);
+            }
 
             Dictionary<string, string>? msBuildProps = null;
             if (hasBuildProps)
@@ -122,9 +138,15 @@ public static partial class DependencyValidatorService
                 errors += ValidateDirectoryBuildProps(snapshot, out msBuildProps);
             }
 
+            HashSet<string>? declaredPackageVersions = null;
             if (hasPackagesProps)
             {
-                errors += ValidateDirectoryPackagesProps(snapshot, msBuildProps);
+                errors += ValidateDirectoryPackagesProps(snapshot, msBuildProps, out declaredPackageVersions);
+            }
+
+            if (hasCsprojs)
+            {
+                errors += ValidateDotNetPackageReachabilityAndUsage(snapshot, declaredPackageVersions);
             }
 
             if (hasDotnetTools)

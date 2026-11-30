@@ -1559,10 +1559,11 @@ export function resolveClinicalIcon(
   name?: ClinicalIconName | (string & {})
 ): import("vue").Component;
 export function renderClinicalIconSvg(
-  name: ClinicalIconName | (string & {}),
+  iconOrName: ClinicalIconName | import("vue").Component | (string & {}),
   options?: {
     size?: number | string;
     className?: string;
+    icons?: Record<string, import("vue").Component>;
   }
 ): string;
 

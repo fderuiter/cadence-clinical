@@ -10,6 +10,9 @@
 
 import { isDemoBuild } from "../utils/demoMode";
 
+const IS_PRODUCTION_LIVE_BUILD =
+  import.meta.env.MODE === "production" && !isDemoBuild();
+
 /** Route names whose screens call endpoints the .NET services serve. */
 export const AVAILABLE_SCREENS = new Set([
   // Clinical Canvas: participants, protocol versions, site activation, startup readiness, documents,
@@ -38,39 +41,41 @@ export const AVAILABLE_SCREENS = new Set([
 ]);
 
 /** Routes unlocked in interactive static demo builds backed by stateful MSW handlers. */
-export const DEMO_AVAILABLE_SCREENS = new Set([
-  ...AVAILABLE_SCREENS,
-  "mdr",
-  "digitization",
-  "icf-builder",
-  "econsent-authoring",
-  "amendment-diff",
-  "imaging",
-  "devices",
-  "device-investigation",
-  "adjudication",
-  "cec",
-  "audit",
-  "auditor",
-  "rules",
-  "coding",
-  "data-lock",
-  "lakehouse",
-  "sensors",
-  "labs",
-  "dct",
-  "safety",
-  "exports",
-  "etmf",
-  "quality",
-  "notifications",
-  "tickets",
-  "documents",
-  "knowledge",
-  "training",
-  "participant-wallet",
-  "lay-summaries",
-]);
+export const DEMO_AVAILABLE_SCREENS = IS_PRODUCTION_LIVE_BUILD
+  ? AVAILABLE_SCREENS
+  : /* @__PURE__ */ new Set([
+      ...AVAILABLE_SCREENS,
+      "mdr",
+      "digitization",
+      "icf-builder",
+      "econsent-authoring",
+      "amendment-diff",
+      "imaging",
+      "devices",
+      "device-investigation",
+      "adjudication",
+      "cec",
+      "audit",
+      "auditor",
+      "rules",
+      "coding",
+      "data-lock",
+      "lakehouse",
+      "sensors",
+      "labs",
+      "dct",
+      "safety",
+      "exports",
+      "etmf",
+      "quality",
+      "notifications",
+      "tickets",
+      "documents",
+      "knowledge",
+      "training",
+      "participant-wallet",
+      "lay-summaries",
+    ]);
 
 /** Routes that do not depend on study-scoped module APIs (public plans, onboarding, sign-in, error pages). */
 const ALWAYS_AVAILABLE = new Set([
@@ -94,10 +99,6 @@ export { SCREEN_CATALOG, screenMetadata, screenTitle } from "./screenCatalog";
  * @property {string} summary
  * @property {string[]} requiresRole
  */
-
-const IS_PRODUCTION_LIVE_BUILD =
-  import.meta.env.MODE === "production" &&
-  import.meta.env.VITE_DEMO_MODE !== "true";
 
 /** @type {readonly string[]} */
 export const DEMO_PRODUCT_FAMILY_ORDER = IS_PRODUCTION_LIVE_BUILD
@@ -638,11 +639,10 @@ export function isScreenAvailable(routeName, env) {
   if (ALWAYS_AVAILABLE.has(routeName) || AVAILABLE_SCREENS.has(routeName)) {
     return true;
   }
-  const demoActive =
-    env !== undefined
-      ? isDemoBuild(env)
-      : import.meta.env?.MODE === "demo" ||
-        import.meta.env?.VITE_DEMO_MODE === "true";
+  if (env === undefined && IS_PRODUCTION_LIVE_BUILD) {
+    return false;
+  }
+  const demoActive = env !== undefined ? isDemoBuild(env) : isDemoBuild();
   if (demoActive) {
     return DEMO_AVAILABLE_SCREENS.has(routeName);
   }

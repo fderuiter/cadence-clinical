@@ -11,6 +11,7 @@ import {
 } from "./iconNames.js";
 import { CLINICAL_SHELL_ICONS } from "./shellIcons.js";
 import { CLINICAL_ROUTE_ICONS } from "./routeIcons.js";
+import { registerClinicalIconSvgResolver } from "./renderClinicalIconSvg.js";
 
 export {
   CLINICAL_SHELL_ICONS,
@@ -52,3 +53,5 @@ export function resolveClinicalIcon(name = "info") {
   }
   return CLINICAL_SHELL_ICONS.info;
 }
+
+registerClinicalIconSvgResolver(resolveClinicalIcon);
