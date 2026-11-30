@@ -17,7 +17,7 @@
     <PackageVersion Include="Microsoft.Extensions.Options" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="$(DotNetServicingVersion)" />
-    <PackageVersion Include="Scalar.AspNetCore" Version="3.2.0" />
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.4.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="$(OpenTelemetryVersion)" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="$(OpenTelemetryInstrumentationVersion)" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="$(OpenTelemetryInstrumentationVersion)" />
@@ -72,12 +72,12 @@
     <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.5" />
 
     <!-- AI model port and providers (ADR-2630; keep Microsoft.Extensions.AI.* aligned on 10.x for net10.0) -->
-    <PackageVersion Include="Anthropic" Version="13.14.0" />
+    <PackageVersion Include="Anthropic" Version="13.15.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="$(DotNetAiVersion)" />
     <PackageVersion Include="Anthropic.Aws" Version="1.0.2" />
-    <PackageVersion Include="Anthropic.Bedrock" Version="1.0.6" />
+    <PackageVersion Include="Anthropic.Bedrock" Version="1.0.7" />
     <PackageVersion Include="Anthropic.Foundry" Version="1.0.0" />
-    <PackageVersion Include="Anthropic.Vertex" Version="1.0.3" />
+    <PackageVersion Include="Anthropic.Vertex" Version="1.0.4" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="$(DotNetAiVersion)" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="$(DotNetAiVersion)" />
 
