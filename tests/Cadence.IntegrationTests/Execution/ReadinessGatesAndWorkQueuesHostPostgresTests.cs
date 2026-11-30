@@ -341,6 +341,14 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
         fixture.SkipIfUnavailable();
         var ct = TestContext.Current.CancellationToken;
         var seed = await SeedWorkspaceAsync(ct);
+        const string siteBPi = "pi.site-b@readiness.test";
+        foreach (var cap in new[] { "collection.sign", "attestation.sign" })
+        {
+            await _scenario.Protocol.OkAsync(
+                new IssueGrant(seed.Tenant, GrantId.New(), Actor.Person(siteBPi), cap, null, AuthorityScope.StudySite(seed.SiteB), _scenario.Tick(), null, false, KernelProtocolScenario.Key(), "Site B PI grant"),
+                ct);
+        }
+
         await RelayOutboxAsync(ct);
 
         using var crc = CreateClient(seed.TenantCode, SiteACrc);
@@ -642,15 +650,6 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
             ct);
         signature.Meaning.Should().Be("Approved");
 
-        const string siteBPi = "pi.site-b@readiness.test";
-        fixture.Clock.Set(SystemClock.Instance.UtcNow.AddMinutes(-5));
-        foreach (var cap in new[] { "collection.sign", "attestation.sign" })
-        {
-            await _scenario.Protocol.OkAsync(
-                new IssueGrant(seed.Tenant, GrantId.New(), Actor.Person(siteBPi), cap, null, AuthorityScope.StudySite(seed.SiteB), _scenario.Tick(), null, false, KernelProtocolScenario.Key(), "Site B PI grant"),
-                ct);
-        }
-
         using var piB = CreateClient(seed.TenantCode, siteBPi);
         await SendJsonAsync<FormSignatureResponse>(
             piB,
@@ -693,6 +692,10 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
         fixture.SkipIfUnavailable();
         var ct = TestContext.Current.CancellationToken;
         var seed = await SeedWorkspaceAsync(ct);
+        var agent = Actor.AutomationAgent("triage-copilot").ActingFor(Actor.Person(DataManager));
+        await _scenario.Protocol.OkAsync(
+            new IssueGrant(seed.Tenant, GrantId.New(), agent.AsIdentity(), "validation_finding.investigate", null, AuthorityScope.Study(seed.Study), _scenario.Tick(), null, false, KernelProtocolScenario.Key(), "Agent grant"),
+            ct);
         await RelayOutboxAsync(ct);
 
         using var crcA = CreateClient(seed.TenantCode, SiteACrc);
@@ -814,10 +817,6 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
                 "Register plan"),
             ct);
 
-        var agent = Actor.AutomationAgent("triage-copilot").ActingFor(Actor.Person(DataManager));
-        await _scenario.Protocol.OkAsync(
-            new IssueGrant(seed.Tenant, GrantId.New(), agent.AsIdentity(), "validation_finding.investigate", null, AuthorityScope.Study(seed.Study), _scenario.Tick(), null, false, KernelProtocolScenario.Key(), "Agent grant"),
-            ct);
         var proposalId = ProposalId.New();
         fixture.CurrentActor.Actor = agent;
         try
