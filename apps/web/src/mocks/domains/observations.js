@@ -125,10 +125,22 @@ export function createObservationsDomain(ctx) {
     });
   }
 
+  function normalizeObservationRef(rawRef) {
+    const trimmed = String(rawRef || "")
+      .trim()
+      .split("@")[0];
+    const bare = trimmed.replace(/^observation:/i, "");
+    const canonicalBare =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        bare
+      )
+        ? bare.toLowerCase()
+        : bare;
+    return `observation:${canonicalBare}`;
+  }
+
   function getObservation(observationRef, scopeHint = {}) {
-    const normalized = String(observationRef).startsWith("observation:")
-      ? String(observationRef)
-      : `observation:${observationRef}`;
+    const normalized = normalizeObservationRef(observationRef);
     const canonicalEnrollmentUuid =
       DEMO_PARTICIPANTS[0]?.enrollmentUuid || ENROLLMENT_1001_UUID;
     let obs = state.observations.get(normalized);
@@ -233,6 +245,21 @@ export function createObservationsDomain(ctx) {
     getObservation,
 
     recordObservation(body, reasonForChange) {
+      const suppliedId = String(body?.observation_id ?? "").trim();
+      const suppliedNormalized = suppliedId
+        ? normalizeObservationRef(suppliedId)
+        : null;
+      if (suppliedNormalized && state.observations.has(suppliedNormalized)) {
+        return {
+          conflict: true,
+          problem: {
+            title: "K.Aggregate.AlreadyExists",
+            status: 409,
+            code: "K.Aggregate.AlreadyExists",
+            detail: "An aggregate with the same identity already exists.",
+          },
+        };
+      }
       const reservedFailure = reservedCallerNullFlavorFailure(body?.value);
       if (reservedFailure) return reservedFailure;
       if (!body?.value) {
@@ -247,10 +274,9 @@ export function createObservationsDomain(ctx) {
           },
         };
       }
-      const rawId = body?.observation_id || makeUuidFromIndex(nextCounter());
-      const normalized = String(rawId).startsWith("observation:")
-        ? String(rawId)
-        : `observation:${rawId}`;
+      const normalized =
+        suppliedNormalized ||
+        normalizeObservationRef(makeUuidFromIndex("00006400", nextCounter()));
       const canonicalEnrollmentUuid =
         DEMO_PARTICIPANTS[0]?.enrollmentUuid || ENROLLMENT_1001_UUID;
       const enrollmentRef =
@@ -301,6 +327,7 @@ export function createObservationsDomain(ctx) {
       );
       return {
         invalid: false,
+        conflict: false,
         data: {
           ref: normalized,
           enrollment_ref: enrollmentRef,
@@ -314,9 +341,7 @@ export function createObservationsDomain(ctx) {
     correctObservation(observationRef, body, reasonForChange) {
       const reservedFailure = reservedCallerNullFlavorFailure(body?.value);
       if (reservedFailure) return reservedFailure;
-      const normalized = String(observationRef).startsWith("observation:")
-        ? String(observationRef)
-        : `observation:${observationRef}`;
+      const normalized = normalizeObservationRef(observationRef);
       const existing = state.observations.get(normalized);
       if (!existing) {
         getObservation(normalized);
@@ -417,10 +442,7 @@ export function createObservationsDomain(ctx) {
       body,
       reason = "Source data verified in demo session"
     ) {
-      const rawObsRef = String(observationRef).split("@")[0];
-      const normalized = rawObsRef.startsWith("observation:")
-        ? rawObsRef
-        : `observation:${rawObsRef}`;
+      const normalized = normalizeObservationRef(observationRef);
       if (!state.observations.has(normalized)) {
         getObservation(normalized);
       }

@@ -23,8 +23,17 @@ export function createKernelObservationsHandlers(store) {
       }
       const body = await readJsonBody(request);
       const result = store.recordObservation(body, reason);
+      if (result.conflict) {
+        return HttpResponse.json(result.problem, {
+          status: 409,
+          headers: { "Content-Type": "application/problem+json" },
+        });
+      }
       if (result.invalid) {
-        return HttpResponse.json(result.problem, { status: 422 });
+        return HttpResponse.json(result.problem, {
+          status: 422,
+          headers: { "Content-Type": "application/problem+json" },
+        });
       }
       return HttpResponse.json(result.data, { status: 201 });
     }),
