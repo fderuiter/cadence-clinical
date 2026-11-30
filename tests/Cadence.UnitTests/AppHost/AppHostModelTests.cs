@@ -55,8 +55,11 @@ public sealed class AppHostModelTests
 
         foreach (var (name, project) in projects)
         {
-            var variables = await EnvironmentNamesAsync(project);
-            variables.Should().Contain("GATEWAY_SECRET", name);
+            var environment = await EnvironmentAsync(project);
+            var variables = environment.Keys;
+            variables.Should().Contain(["GATEWAY_SECRET", "CADENCE_TRUSTED_PROXIES", "CADENCE_ALLOWED_HOSTS"], name);
+            environment["CADENCE_TRUSTED_PROXIES"].Should().Be("127.0.0.1,::1", name);
+            environment["CADENCE_ALLOWED_HOSTS"].Should().Be("localhost,127.0.0.1,[::1]", name);
             if (name != "gateway")
             {
                 variables.Should().Contain("AUDIT_LOG_SECRET_KEY", name);
