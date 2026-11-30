@@ -413,6 +413,7 @@ public sealed class TrialSubjectWorkflowPostgresTests : IAsyncLifetime
         IKeycloakOnboardingClient keycloakClient) =>
         new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment("Production")
+            .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost")
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
             .UseSetting("ConnectionStrings:cadence", AppConnectionString)

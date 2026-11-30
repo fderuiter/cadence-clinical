@@ -23,7 +23,9 @@ public sealed class GatewayServiceUrlValidationTests
     [GxPRequirement("PRD-SYS-190")]
     public void HostStartup_OutsideDevelopment_WithoutServiceUrls_FailsFast()
     {
-        using var gateway = CreateGateway(host => host.UseEnvironment("Production"));
+        using var gateway = CreateGateway(host => host
+            .UseEnvironment("Production")
+            .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost"));
 
         Action start = () => gateway.CreateClient();
 
