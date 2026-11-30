@@ -141,28 +141,45 @@ internal sealed class KernelAuthorityStore(
         """;
 
     private static readonly string FormQueryPathsSql = $"""
-        SELECT DISTINCT ON (le.to_id)
-            le.to_id AS "Id",
-            study.sponsor_id AS "OrganizationId",
-            ss.study_id AS "StudyId",
-            site.country AS "Country",
-            ss.id AS "StudySiteId",
-            {StudyMayHaveBlindedEvidenceSql("ss.study_id")} AS "MayBeBlinded"
-        FROM kernel.lineage_edges AS le
-        JOIN kernel.enrollments AS e
-            ON e.tenant_id = le.tenant_id AND e.id = le.from_id
-        JOIN kernel.study_sites AS ss
-            ON ss.tenant_id = e.tenant_id AND ss.id = e.study_site_id
-        JOIN kernel.studies AS study
-            ON study.tenant_id = ss.tenant_id AND study.id = ss.study_id
-        JOIN kernel.sites AS site
-            ON site.tenant_id = ss.tenant_id AND site.id = ss.site_id
-        WHERE le.tenant_id = @tenant
-          AND le.to_kind = 'form_query'
-          AND le.to_id = ANY(@ids)
-          AND le.from_kind = 'enrollment'
-          AND le.kind = 'GovernedBy'
-        ORDER BY le.to_id, le.recorded_at DESC, le.id DESC
+        WITH base_rows AS (
+            SELECT DISTINCT ON (le.to_id)
+                le.to_id AS id,
+                study.sponsor_id AS organization_id,
+                ss.study_id AS study_id,
+                site.country AS country,
+                ss.id AS study_site_id
+            FROM kernel.lineage_edges AS le
+            JOIN kernel.enrollments AS e
+                ON e.tenant_id = le.tenant_id AND e.id = le.from_id
+            JOIN kernel.study_sites AS ss
+                ON ss.tenant_id = e.tenant_id AND ss.id = e.study_site_id
+            JOIN kernel.studies AS study
+                ON study.tenant_id = ss.tenant_id AND study.id = ss.study_id
+            JOIN kernel.sites AS site
+                ON site.tenant_id = ss.tenant_id AND site.id = ss.site_id
+            WHERE le.tenant_id = @tenant
+              AND le.to_kind = 'form_query'
+              AND le.to_id = ANY(@ids)
+              AND le.from_kind = 'enrollment'
+              AND le.kind = 'GovernedBy'
+            ORDER BY le.to_id, le.recorded_at DESC, le.id DESC
+        ),
+        study_blinding AS MATERIALIZED (
+            SELECT
+                ds.study_id,
+                {StudyMayHaveBlindedEvidenceSql("ds.study_id")} AS may_be_blinded
+            FROM (SELECT DISTINCT study_id FROM base_rows WHERE study_id IS NOT NULL) AS ds
+        )
+        SELECT
+            b.id AS "Id",
+            b.organization_id AS "OrganizationId",
+            b.study_id AS "StudyId",
+            b.country AS "Country",
+            b.study_site_id AS "StudySiteId",
+            COALESCE(sb.may_be_blinded, FALSE) AS "MayBeBlinded"
+        FROM base_rows AS b
+        LEFT JOIN study_blinding AS sb
+            ON sb.study_id = b.study_id
         """;
 
     private const string GrantPathsSql = """
@@ -268,6 +285,21 @@ internal sealed class KernelAuthorityStore(
         """;
 
     private const string CollectionInstancePathsSql = """
+        WITH tenant_ctx AS MATERIALIZED (
+            SELECT @tenant AS tenant_id
+        ),
+        matched_instances AS MATERIALIZED (
+            SELECT
+                ci.id,
+                ci.tenant_id,
+                ci.study_id,
+                ci.study_site_id
+            FROM kernel.collection_instances AS ci
+            JOIN tenant_ctx AS tc
+                ON ci.tenant_id = tc.tenant_id
+            JOIN (SELECT DISTINCT req.id FROM unnest(@ids) AS req(id)) AS req
+                ON ci.id = req.id
+        )
         SELECT
             ci.id AS "Id",
             s.sponsor_id AS "OrganizationId",
@@ -275,66 +307,142 @@ internal sealed class KernelAuthorityStore(
             ss_site.country AS "Country",
             ss.id AS "StudySiteId",
             FALSE AS "MayBeBlinded"
-        FROM kernel.collection_instances AS ci
+        FROM matched_instances AS ci
         JOIN kernel.studies AS s
             ON s.tenant_id = ci.tenant_id AND s.id = ci.study_id
         JOIN kernel.study_sites AS ss
             ON ss.tenant_id = ci.tenant_id AND ss.id = ci.study_site_id
         JOIN kernel.sites AS ss_site
             ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
-        WHERE ci.tenant_id = @tenant AND ci.id = ANY(@ids)
         """;
 
     private static readonly string ObservationPathsSql = $"""
+        WITH tenant_ctx AS MATERIALIZED (
+            SELECT @tenant AS tenant_id
+        ),
+        matched_observations AS MATERIALIZED (
+            SELECT
+                o.id,
+                o.tenant_id,
+                o.study_id,
+                o.enrollment_id
+            FROM kernel.observations AS o
+            JOIN tenant_ctx AS tc
+                ON o.tenant_id = tc.tenant_id
+            JOIN (SELECT DISTINCT req.id FROM unnest(@ids) AS req(id)) AS req
+                ON o.id = req.id
+        ),
+        enrollment_scopes AS MATERIALIZED (
+            SELECT
+                e.id AS enrollment_id,
+                ss_site.country,
+                ss.id AS study_site_id
+            FROM (
+                SELECT DISTINCT mo.tenant_id, mo.enrollment_id
+                FROM matched_observations AS mo
+            ) AS de
+            JOIN kernel.enrollments AS e
+                ON e.tenant_id = de.tenant_id AND e.id = de.enrollment_id
+            JOIN kernel.study_sites AS ss
+                ON ss.tenant_id = e.tenant_id AND ss.id = e.study_site_id
+            JOIN kernel.sites AS ss_site
+                ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+        ),
+        base_rows AS (
+            SELECT
+                mo.id AS id,
+                s.sponsor_id AS organization_id,
+                mo.study_id AS study_id,
+                es.country AS country,
+                es.study_site_id AS study_site_id
+            FROM matched_observations AS mo
+            JOIN enrollment_scopes AS es
+                ON es.enrollment_id = mo.enrollment_id
+            JOIN kernel.studies AS s
+                ON s.tenant_id = mo.tenant_id AND s.id = mo.study_id
+        ),
+        study_blinding AS MATERIALIZED (
+            SELECT
+                ds.study_id,
+                {StudyMayHaveBlindedEvidenceSql("ds.study_id")} AS may_be_blinded
+            FROM (SELECT DISTINCT study_id FROM base_rows WHERE study_id IS NOT NULL) AS ds
+        )
         SELECT
-            o.id AS "Id",
-            s.sponsor_id AS "OrganizationId",
-            o.study_id AS "StudyId",
-            ss_site.country AS "Country",
-            ss.id AS "StudySiteId",
-            {StudyMayHaveBlindedEvidenceSql("o.study_id")} AS "MayBeBlinded"
-        FROM kernel.observations AS o
-        JOIN kernel.enrollments AS e
-            ON e.tenant_id = o.tenant_id AND e.id = o.enrollment_id
-        JOIN kernel.studies AS s
-            ON s.tenant_id = o.tenant_id AND s.id = o.study_id
-        JOIN kernel.study_sites AS ss
-            ON ss.tenant_id = e.tenant_id AND ss.id = e.study_site_id
-        JOIN kernel.sites AS ss_site
-            ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
-        WHERE o.tenant_id = @tenant AND o.id = ANY(@ids)
+            b.id AS "Id",
+            b.organization_id AS "OrganizationId",
+            b.study_id AS "StudyId",
+            b.country AS "Country",
+            b.study_site_id AS "StudySiteId",
+            COALESCE(sb.may_be_blinded, FALSE) AS "MayBeBlinded"
+        FROM base_rows AS b
+        LEFT JOIN study_blinding AS sb
+            ON sb.study_id = b.study_id
         """;
 
     private static readonly string AssertionPathsSql = $"""
+        WITH tenant_ctx AS MATERIALIZED (
+            SELECT @tenant AS tenant_id
+        ),
+        matched_assertions AS MATERIALIZED (
+            SELECT
+                a.id,
+                a.tenant_id,
+                a.study_id,
+                a.enrollment_id,
+                a.target_kind,
+                a.target_id,
+                a.retracts_id
+            FROM kernel.assertions AS a
+            JOIN tenant_ctx AS tc
+                ON a.tenant_id = tc.tenant_id
+            JOIN (SELECT DISTINCT req.id FROM unnest(@ids) AS req(id)) AS req
+                ON a.id = req.id
+        ),
+        base_rows AS (
+            SELECT
+                a.id AS id,
+                s.sponsor_id AS organization_id,
+                s.id AS study_id,
+                ss_site.country AS country,
+                ss.id AS study_site_id
+            FROM matched_assertions AS a
+            JOIN kernel.studies AS s
+                ON s.tenant_id = a.tenant_id AND s.id = a.study_id
+            LEFT JOIN kernel.assertions AS pa
+                ON a.enrollment_id IS NULL
+               AND (a.target_kind = 'assertion' OR a.retracts_id IS NOT NULL)
+               AND pa.tenant_id = a.tenant_id
+               AND pa.id = COALESCE(a.retracts_id, CASE WHEN a.target_kind = 'assertion' THEN a.target_id END)
+            LEFT JOIN kernel.enrollments AS e
+                ON COALESCE(a.enrollment_id, pa.enrollment_id) IS NOT NULL
+               AND e.tenant_id = a.tenant_id
+               AND e.id = COALESCE(a.enrollment_id, pa.enrollment_id)
+            LEFT JOIN kernel.study_sites AS ss
+                ON ss.tenant_id = a.tenant_id
+               AND ss.study_id = a.study_id
+               AND ss.id = COALESCE(
+                   e.study_site_id,
+                   CASE WHEN a.target_kind = 'study_site' THEN a.target_id END,
+                   CASE WHEN pa.target_kind = 'study_site' THEN pa.target_id END)
+            LEFT JOIN kernel.sites AS ss_site
+                ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+        ),
+        study_blinding AS MATERIALIZED (
+            SELECT
+                ds.study_id,
+                {StudyMayHaveBlindedEvidenceSql("ds.study_id")} AS may_be_blinded
+            FROM (SELECT DISTINCT study_id FROM base_rows WHERE study_id IS NOT NULL) AS ds
+        )
         SELECT
-            a.id AS "Id",
-            s.sponsor_id AS "OrganizationId",
-            s.id AS "StudyId",
-            ss_site.country AS "Country",
-            ss.id AS "StudySiteId",
-            {StudyMayHaveBlindedEvidenceSql("s.id")} AS "MayBeBlinded"
-        FROM kernel.assertions AS a
-        JOIN kernel.studies AS s
-            ON s.tenant_id = a.tenant_id AND s.id = a.study_id
-        LEFT JOIN kernel.assertions AS pa
-            ON a.enrollment_id IS NULL
-           AND (a.target_kind = 'assertion' OR a.retracts_id IS NOT NULL)
-           AND pa.tenant_id = a.tenant_id
-           AND pa.id = COALESCE(a.retracts_id, CASE WHEN a.target_kind = 'assertion' THEN a.target_id END)
-        LEFT JOIN kernel.enrollments AS e
-            ON COALESCE(a.enrollment_id, pa.enrollment_id) IS NOT NULL
-           AND e.tenant_id = a.tenant_id
-           AND e.id = COALESCE(a.enrollment_id, pa.enrollment_id)
-        LEFT JOIN kernel.study_sites AS ss
-            ON ss.tenant_id = a.tenant_id
-           AND ss.study_id = a.study_id
-           AND ss.id = COALESCE(
-               e.study_site_id,
-               CASE WHEN a.target_kind = 'study_site' THEN a.target_id END,
-               CASE WHEN pa.target_kind = 'study_site' THEN pa.target_id END)
-        LEFT JOIN kernel.sites AS ss_site
-            ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
-        WHERE a.tenant_id = @tenant AND a.id = ANY(@ids)
+            b.id AS "Id",
+            b.organization_id AS "OrganizationId",
+            b.study_id AS "StudyId",
+            b.country AS "Country",
+            b.study_site_id AS "StudySiteId",
+            COALESCE(sb.may_be_blinded, FALSE) AS "MayBeBlinded"
+        FROM base_rows AS b
+        LEFT JOIN study_blinding AS sb
+            ON sb.study_id = b.study_id
         """;
 
     // SqlQueryRaw passes SQL through string.Format, so regex quantifiers double their braces ({{n}} -> {n} in SQL).
@@ -373,35 +481,77 @@ internal sealed class KernelAuthorityStore(
         """;
 
     private const string ObservationClassificationSql = """
+        WITH tenant_ctx AS MATERIALIZED (
+            SELECT @tenant AS tenant_id
+        ),
+        matched_observations AS MATERIALIZED (
+            SELECT
+                o.id,
+                o.tenant_id,
+                o.study_id,
+                o.enrollment_id,
+                o.concept_id,
+                CASE WHEN @includeAllValues OR o.value ->> 'type' = 'missing' THEN o.value::text END AS value_json
+            FROM kernel.observations AS o
+            JOIN tenant_ctx AS tc
+                ON o.tenant_id = tc.tenant_id
+            JOIN (SELECT DISTINCT req.id FROM unnest(@ids) AS req(id)) AS req
+                ON o.id = req.id
+        ),
+        enrollment_scopes AS MATERIALIZED (
+            SELECT
+                e.id AS enrollment_id,
+                ss_site.country,
+                ss.id AS study_site_id
+            FROM (
+                SELECT DISTINCT mo.tenant_id, mo.enrollment_id
+                FROM matched_observations AS mo
+                WHERE mo.enrollment_id IS NOT NULL
+            ) AS de
+            JOIN kernel.enrollments AS e
+                ON e.tenant_id = de.tenant_id AND e.id = de.enrollment_id
+            LEFT JOIN kernel.study_sites AS ss
+                ON ss.tenant_id = e.tenant_id AND ss.id = e.study_site_id
+            LEFT JOIN kernel.sites AS ss_site
+                ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
+        ),
+        concept_meta AS MATERIALIZED (
+            SELECT
+                c.id AS concept_id,
+                c.external_code,
+                c.preferred_label,
+                c.definition
+            FROM (
+                SELECT DISTINCT mo.tenant_id, mo.concept_id
+                FROM matched_observations AS mo
+            ) AS dc
+            JOIN kernel.concepts AS c
+                ON c.tenant_id = dc.tenant_id AND c.id = dc.concept_id
+        )
         SELECT
-            o.id AS "Id",
+            mo.id AS "Id",
             s.sponsor_id AS "OrganizationId",
-            o.study_id AS "StudyId",
-            ss_site.country AS "Country",
-            ss.id AS "StudySiteId",
-            o.concept_id AS "ConceptId",
-            CASE WHEN @includeAllValues OR o.value ->> 'type' = 'missing' THEN o.value::text END AS "ValueJson",
-            c.external_code AS "ConceptExternalCode",
-            c.preferred_label AS "ConceptPreferredLabel",
-            c.definition AS "ConceptDefinition",
+            mo.study_id AS "StudyId",
+            es.country AS "Country",
+            es.study_site_id AS "StudySiteId",
+            mo.concept_id AS "ConceptId",
+            mo.value_json AS "ValueJson",
+            cm.external_code AS "ConceptExternalCode",
+            cm.preferred_label AS "ConceptPreferredLabel",
+            cm.definition AS "ConceptDefinition",
             ci.collection_spec_id AS "CollectionSpecId",
             cim.item_id AS "ItemId"
-        FROM kernel.observations AS o
+        FROM matched_observations AS mo
         JOIN kernel.studies AS s
-            ON s.tenant_id = o.tenant_id AND s.id = o.study_id
-        LEFT JOIN kernel.enrollments AS e
-            ON e.tenant_id = o.tenant_id AND e.id = o.enrollment_id
-        LEFT JOIN kernel.study_sites AS ss
-            ON ss.tenant_id = e.tenant_id AND ss.id = e.study_site_id
-        LEFT JOIN kernel.sites AS ss_site
-            ON ss_site.tenant_id = ss.tenant_id AND ss_site.id = ss.site_id
-        LEFT JOIN kernel.concepts AS c
-            ON c.tenant_id = o.tenant_id AND c.id = o.concept_id
+            ON s.tenant_id = mo.tenant_id AND s.id = mo.study_id
+        LEFT JOIN enrollment_scopes AS es
+            ON es.enrollment_id = mo.enrollment_id
+        LEFT JOIN concept_meta AS cm
+            ON cm.concept_id = mo.concept_id
         LEFT JOIN kernel.collection_instance_members AS cim
-            ON cim.tenant_id = o.tenant_id AND cim.observation_id = o.id
+            ON cim.tenant_id = mo.tenant_id AND cim.observation_id = mo.id
         LEFT JOIN kernel.collection_instances AS ci
             ON ci.tenant_id = cim.tenant_id AND ci.id = cim.collection_instance_id
-        WHERE o.tenant_id = @tenant AND o.id = ANY(@ids)
         """;
 
     private const string FindingTargetSiteJoinsSql = """
@@ -421,14 +571,23 @@ internal sealed class KernelAuthorityStore(
         """;
 
     private static readonly string ValidationFindingPathsSql = $"""
-        WITH detected AS (
+        WITH tenant_ctx AS MATERIALIZED (
+            SELECT @tenant AS tenant_id
+        ),
+        requested_ids AS MATERIALIZED (
+            SELECT DISTINCT req.id
+            FROM unnest(@ids) AS req(id)
+        ),
+        detected AS (
             SELECT DISTINCT ON (d.finding_id)
                 d.tenant_id,
                 d.finding_id,
                 d.study_id,
         {FindingTargetParseColumnsSql}
-            FROM kernel.validation_detections AS d
-            WHERE d.tenant_id = @tenant AND d.finding_id = ANY(@ids)
+            FROM tenant_ctx AS tc
+            CROSS JOIN requested_ids AS req
+            JOIN kernel.validation_detections AS d
+                ON d.tenant_id = tc.tenant_id AND d.finding_id = req.id
             ORDER BY d.finding_id, d.run_id DESC
         ),
         finding_base AS (
@@ -443,10 +602,17 @@ internal sealed class KernelAuthorityStore(
                 NULL::uuid AS enrollment_id,
                 NULL::uuid AS direct_study_site_id,
                 NULL::text AS subject_code_candidate
-            FROM kernel.validation_findings AS vf
-            WHERE vf.tenant_id = @tenant
-              AND vf.id = ANY(@ids)
-              AND NOT EXISTS (SELECT 1 FROM detected AS d WHERE d.finding_id = vf.id)
+            FROM tenant_ctx AS tc
+            CROSS JOIN requested_ids AS req
+            JOIN kernel.validation_findings AS vf
+                ON vf.tenant_id = tc.tenant_id AND vf.id = req.id
+            WHERE NOT EXISTS (SELECT 1 FROM detected AS d WHERE d.finding_id = vf.id)
+        ),
+        study_blinding AS MATERIALIZED (
+            SELECT
+                ds.study_id,
+                {StudyMayHaveBlindedEvidenceSql("ds.study_id")} AS may_be_blinded
+            FROM (SELECT DISTINCT study_id FROM finding_base WHERE study_id IS NOT NULL) AS ds
         )
         SELECT
             d.finding_id AS "Id",
@@ -455,11 +621,11 @@ internal sealed class KernelAuthorityStore(
             ss_site.country AS "Country",
             ss.id AS "StudySiteId",
             (
-                {StudyMayHaveBlindedEvidenceSql("s.id")}
+                COALESCE(sb.may_be_blinded, FALSE)
                 OR EXISTS (
                     SELECT 1
                     FROM kernel.validation_detections AS vd_blind
-                    WHERE vd_blind.tenant_id = @tenant
+                    WHERE vd_blind.tenant_id = d.tenant_id
                       AND vd_blind.finding_id = d.finding_id
                       AND (
                           vd_blind.dataset ~* '{BlindedMarkerRegexSql}'
@@ -471,6 +637,8 @@ internal sealed class KernelAuthorityStore(
         FROM finding_base AS d
         JOIN kernel.studies AS s
             ON s.tenant_id = d.tenant_id AND s.id = d.study_id
+        LEFT JOIN study_blinding AS sb
+            ON sb.study_id = s.id
         {FindingTargetSiteJoinsSql}
         LEFT JOIN kernel.study_sites AS ss
             ON ss.tenant_id = d.tenant_id
@@ -481,7 +649,10 @@ internal sealed class KernelAuthorityStore(
         """;
 
     private const string ValidationFindingClassificationSql = $"""
-        WITH detected AS (
+        WITH tenant_ctx AS MATERIALIZED (
+            SELECT @tenant AS tenant_id
+        ),
+        detected AS (
             SELECT DISTINCT ON (d.finding_id)
                 d.tenant_id,
                 d.finding_id,
@@ -492,10 +663,12 @@ internal sealed class KernelAuthorityStore(
                 d.variable,
                 d.observed::text AS observed_json,
         {FindingTargetParseColumnsSql}
-            FROM kernel.validation_detections AS d
+            FROM tenant_ctx AS tc
+            CROSS JOIN (SELECT DISTINCT req.id FROM unnest(@ids) AS req(id)) AS req
+            JOIN kernel.validation_detections AS d
+                ON d.tenant_id = tc.tenant_id AND d.finding_id = req.id
             JOIN kernel.validation_runs AS r
                 ON r.tenant_id = d.tenant_id AND r.id = d.run_id
-            WHERE d.tenant_id = @tenant AND d.finding_id = ANY(@ids)
             ORDER BY d.finding_id, r.completed_at DESC, r.created_at DESC, r.id DESC
         )
         SELECT
@@ -539,6 +712,22 @@ internal sealed class KernelAuthorityStore(
         """;
 
     private const string EnrollmentSiblingMembersSql = """
+        WITH tenant_ctx AS MATERIALIZED (
+            SELECT @tenant AS tenant_id
+        ),
+        matched_forms AS MATERIALIZED (
+            SELECT
+                sib.id,
+                sib.tenant_id,
+                sib.enrollment_id,
+                sib.study_id,
+                sib.collection_spec_id
+            FROM kernel.collection_instances AS sib
+            JOIN tenant_ctx AS tc
+                ON sib.tenant_id = tc.tenant_id
+            JOIN (SELECT DISTINCT req.id FROM unnest(@enrollmentIds) AS req(id)) AS req
+                ON sib.enrollment_id = req.id
+        )
         SELECT
             sib.enrollment_id AS "EnrollmentId",
             sib.study_id AS "StudyId",
@@ -551,14 +740,13 @@ internal sealed class KernelAuthorityStore(
             c.external_code AS "ConceptExternalCode",
             c.preferred_label AS "ConceptPreferredLabel",
             c.definition AS "ConceptDefinition"
-        FROM kernel.collection_instances AS sib
+        FROM matched_forms AS sib
         JOIN kernel.collection_instance_members AS cim
             ON cim.tenant_id = sib.tenant_id AND cim.collection_instance_id = sib.id
         JOIN kernel.observations AS obs
             ON obs.tenant_id = cim.tenant_id AND obs.id = cim.observation_id
         LEFT JOIN kernel.concepts AS c
             ON c.tenant_id = obs.tenant_id AND c.id = obs.concept_id
-        WHERE sib.tenant_id = @tenant AND sib.enrollment_id = ANY(@enrollmentIds)
         """;
 
     private const string AttestationPathsSql = $"""

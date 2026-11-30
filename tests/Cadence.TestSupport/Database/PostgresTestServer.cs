@@ -4,6 +4,8 @@ using System.Threading.Tasks;
 
 using Cadence.Testing.Persistence;
 
+using Npgsql;
+
 using Testcontainers.PostgreSql;
 
 namespace Cadence.TestSupport.Database;
@@ -34,6 +36,28 @@ public sealed class PostgresTestServer : IAsyncDisposable
     /// <summary>The skip message for a fixture with neither opt-in set.</summary>
     public const string SkipReason =
         "PostgreSQL integration tests need CADENCE_TEST_POSTGRES=<connection string> or CADENCE_TEST_DOCKER=1.";
+
+    /// <summary>
+    /// Command timeout in seconds for cluster-level DDL (<c>CREATE DATABASE</c>, <c>DROP DATABASE ... WITH (FORCE)</c>,
+    /// <c>CREATE ROLE</c>, <c>DROP ROLE</c>), whose forced PostgreSQL checkpoints across concurrent test classes can
+    /// exceed Npgsql's 30-second default timeout when large multi-schema migrations flush thousands of relation files.
+    /// </summary>
+    public const int AdminDdlTimeoutSeconds = 180;
+
+    /// <summary>Executes cluster- or database-level administrative DDL using <see cref="AdminDdlTimeoutSeconds"/>.</summary>
+    public static async Task ExecuteAdminDdlAsync(string connectionString, string sql, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(sql, connection)
+        {
+            CommandTimeout = AdminDdlTimeoutSeconds,
+        };
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
 
     private readonly PostgreSqlContainer? _container;
 

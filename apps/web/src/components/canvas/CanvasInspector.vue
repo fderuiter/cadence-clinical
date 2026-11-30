@@ -157,12 +157,14 @@
         <InspectorSimulatePanel
           v-else-if="currentVerb === 'simulate' && kernelRef"
           :study-code="studyCode"
+          :kernel-ref="kernelRef"
           :protocol-version="protocolVersion"
           :has-participant="Boolean(participant)"
           :simulation-result="simulationResult"
           :simulation-loading="simulationLoading"
           :simulation-error="simulationError"
           @retry="runSimulation"
+          @run-candidate="runCandidateSimulation"
           @explain="openExplain()"
         />
 
@@ -249,7 +251,7 @@
       </template>
 
       <template v-else-if="missing">
-        <h2 id="canvas-inspector-title" class="inspector-title">
+        <h2 id="canvas-inspector-title" class="inspector-title" tabindex="-1">
           Participant not loaded
         </h2>
         <p class="inspector-empty">
@@ -259,7 +261,9 @@
       </template>
 
       <template v-else>
-        <h2 id="canvas-inspector-title" class="inspector-title">Inspector</h2>
+        <h2 id="canvas-inspector-title" class="inspector-title" tabindex="-1">
+          Inspector
+        </h2>
         <p class="inspector-empty">
           Select a participant or study record to see its details here.
         </p>
@@ -295,18 +299,24 @@
 <script setup lang="ts">
 import { formatCommandTitle } from "../../canvas/nodeResolver";
 import { isDemoBuild } from "../../utils/demoMode";
+import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import AssistPanel from "../ai/AssistPanel.vue";
 import CanvasErrorAlert from "./CanvasErrorAlert.vue";
 import InspectorParticipantDetails from "./InspectorParticipantDetails.vue";
 import InspectorRecordDetails from "./InspectorRecordDetails.vue";
-import InspectorSimulatePanel from "./InspectorSimulatePanel.vue";
 import KernelActPanel from "./KernelActPanel.vue";
 import KernelExplanation from "./KernelExplanation.vue";
-import KernelLineagePanel from "./KernelLineagePanel.vue";
 import {
   useCanvasInspectorController,
   type CanvasInspectorProps,
 } from "./useCanvasInspectorController";
+
+const InspectorSimulatePanel = defineLazyOverlay(
+  () => import("./InspectorSimulatePanel.vue")
+);
+const KernelLineagePanel = defineLazyOverlay(
+  () => import("./KernelLineagePanel.vue")
+);
 
 const props = defineProps<CanvasInspectorProps>();
 
@@ -338,6 +348,7 @@ const {
   openExplain,
   openProtocolVersionExplain,
   openVerb,
+  runCandidateSimulation,
   runSimulation,
   shownVerb,
   shownVerbNote,

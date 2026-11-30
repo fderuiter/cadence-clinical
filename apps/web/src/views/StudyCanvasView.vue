@@ -461,6 +461,14 @@
             @select="selectVersion"
           />
 
+          <ScheduleOfActivitiesSection
+            v-else-if="section?.id === 'schedule-of-activities'"
+            :key="`soa-${studyCode}`"
+            :study-code="studyCode"
+            :selected-ref="selectedVersionText"
+            @select-node="selectSoaNode"
+          />
+
           <SiteActivationPanel
             v-else-if="section?.id === 'site-activation'"
             :key="studyCode"
@@ -591,7 +599,7 @@
                 >
               </li>
             </ul>
-            <p id="stage-empty" class="stage-empty">
+            <p v-if="!stage.complete" id="stage-empty" class="stage-empty">
               {{
                 stage.sections.length
                   ? `The rest of ${stage.label} arrives as its services are built.`
@@ -1046,6 +1054,9 @@ const ParticipantsSection = defineLazyOverlay(
 const ProtocolVersionsSection = defineLazyOverlay(
   () => import("../components/canvas/ProtocolVersionsSection.vue")
 );
+const ScheduleOfActivitiesSection = defineLazyOverlay(
+  () => import("../components/canvas/ScheduleOfActivitiesSection.vue")
+);
 const SitesSection = defineLazyOverlay(
   () => import("../components/canvas/SitesSection.vue")
 );
@@ -1257,18 +1268,72 @@ function toggleNavigator() {
   manualNavigatorCollapsed.value = !navigatorCollapsed.value;
 }
 
-async function focusAndScrollInspector(options?: {
-  scrollIntoView?: boolean;
-}): Promise<void> {
-  inspectorRef.value?.expand();
-  await nextTick();
-  syncTopbarHeight();
-  await nextTick();
-  if (options?.scrollIntoView === false || typeof document === "undefined") {
+const INSPECTOR_SCROLL_CANCEL_KEYS = new Set([
+  "Tab",
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+]);
+let inspectorScrollPinObserver: ResizeObserver | null = null;
+let inspectorScrollPinTimer: ReturnType<typeof setTimeout> | null = null;
+let inspectorScrollPinRaf: number | null = null;
+let inspectorScrollPinRoutePath = "";
+let inspectorScrollPinned = false;
+
+function onInspectorScrollUserInterrupt(event: Event) {
+  if (
+    event.type === "keydown" &&
+    event instanceof KeyboardEvent &&
+    !INSPECTOR_SCROLL_CANCEL_KEYS.has(event.key)
+  ) {
     return;
   }
+  stopInspectorScrollPin();
+}
+
+function stopInspectorScrollPin() {
+  inspectorScrollPinned = false;
+  inspectorScrollPinRoutePath = "";
+  if (inspectorScrollPinObserver) {
+    inspectorScrollPinObserver.disconnect();
+    inspectorScrollPinObserver = null;
+  }
+  if (inspectorScrollPinTimer) {
+    clearTimeout(inspectorScrollPinTimer);
+    inspectorScrollPinTimer = null;
+  }
+  if (
+    inspectorScrollPinRaf !== null &&
+    typeof window !== "undefined" &&
+    typeof window.cancelAnimationFrame === "function"
+  ) {
+    window.cancelAnimationFrame(inspectorScrollPinRaf);
+    inspectorScrollPinRaf = null;
+  }
+  if (typeof window !== "undefined") {
+    window.removeEventListener("wheel", onInspectorScrollUserInterrupt, true);
+    window.removeEventListener(
+      "touchmove",
+      onInspectorScrollUserInterrupt,
+      true
+    );
+    window.removeEventListener(
+      "pointerdown",
+      onInspectorScrollUserInterrupt,
+      true
+    );
+    window.removeEventListener("keydown", onInspectorScrollUserInterrupt, true);
+  }
+}
+
+function alignStackedInspectorIntoView() {
+  if (typeof document === "undefined") return false;
   const inspectorEl = document.getElementById("canvas-inspector");
-  if (!inspectorEl) return;
+  if (!inspectorEl) return false;
   const computedPos =
     typeof window !== "undefined" &&
     typeof window.getComputedStyle === "function"
@@ -1279,9 +1344,86 @@ async function focusAndScrollInspector(options?: {
     window.innerWidth > 960 &&
     computedPos === "sticky";
   if (isDesktopSticky) {
-    return;
+    return false;
+  }
+  syncTopbarHeight();
+  const active = document.activeElement;
+  if (!active || !inspectorEl.contains(active)) {
+    const inspectorHeading =
+      inspectorEl.querySelector<HTMLElement>("#canvas-inspector-title") ??
+      inspectorEl.querySelector<HTMLElement>("#btn-toggle-inspector");
+    inspectorHeading?.focus?.({ preventScroll: true });
   }
   inspectorEl.scrollIntoView?.({ block: "start", behavior: "auto" });
+  return true;
+}
+
+function startInspectorScrollPin() {
+  stopInspectorScrollPin();
+  inspectorScrollPinned = true;
+  inspectorScrollPinRoutePath = route.fullPath;
+  if (typeof window !== "undefined") {
+    window.addEventListener("wheel", onInspectorScrollUserInterrupt, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("touchmove", onInspectorScrollUserInterrupt, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("pointerdown", onInspectorScrollUserInterrupt, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("keydown", onInspectorScrollUserInterrupt, true);
+    if (typeof window.requestAnimationFrame === "function") {
+      inspectorScrollPinRaf = window.requestAnimationFrame(() => {
+        inspectorScrollPinRaf = null;
+        if (inspectorScrollPinned) {
+          alignStackedInspectorIntoView();
+        }
+      });
+    }
+  }
+  if (
+    typeof ResizeObserver !== "undefined" &&
+    typeof document !== "undefined"
+  ) {
+    inspectorScrollPinObserver = new ResizeObserver(() => {
+      if (!inspectorScrollPinned) return;
+      if (!alignStackedInspectorIntoView()) {
+        stopInspectorScrollPin();
+      }
+    });
+    const workspaceEl = document.getElementById("canvas-workspace");
+    const navigatorEl = document.querySelector(".navigator");
+    if (workspaceEl) inspectorScrollPinObserver.observe(workspaceEl);
+    if (navigatorEl) inspectorScrollPinObserver.observe(navigatorEl);
+  }
+  inspectorScrollPinTimer = setTimeout(() => {
+    stopInspectorScrollPin();
+  }, 1000);
+}
+
+async function focusAndScrollInspector(options?: {
+  scrollIntoView?: boolean;
+}): Promise<void> {
+  inspectorRef.value?.expand();
+  await nextTick();
+  syncTopbarHeight();
+  if (options?.scrollIntoView === false || typeof document === "undefined") {
+    await nextTick();
+    return;
+  }
+  if (!alignStackedInspectorIntoView()) {
+    await nextTick();
+    return;
+  }
+  startInspectorScrollPin();
+  await nextTick();
+  if (inspectorScrollPinned) {
+    alignStackedInspectorIntoView();
+  }
 }
 
 function syncTopbarHeight() {
@@ -2571,6 +2713,26 @@ async function selectVersion(
   });
 }
 
+async function selectSoaNode(nodeRef: string) {
+  if (!nodeRef || !parseNodeRef(nodeRef)) return;
+  await router.push(
+    scopedStudyLocation({
+      stage: "design",
+      section: "schedule-of-activities",
+      node: nodeRef,
+    })
+  );
+  await nextTick();
+  if (parseNodeRef(nodeRef)?.kind === "protocol_version") {
+    await activeVersionLoadPromise;
+  }
+  await nextTick();
+  await canvas.requestInspectorFocus({
+    nodeRef,
+    scrollIntoView: true,
+  });
+}
+
 function applyParticipantFilter(filter: {
   status: string;
   siteId: string;
@@ -3085,6 +3247,7 @@ watch(
 const SECTION_HEADING_TARGETS: Record<string, string[]> = {
   participants: ["#participants-title"],
   "protocol-versions": ["#protocol-versions-title"],
+  "schedule-of-activities": ["#schedule-of-activities-title"],
   sites: ["#sites-section-title", "#study-sites-title"],
   "site-activation": ["#site-activation-title"],
   "startup-greenlight": ["#ctms-greenlight-title"],
@@ -3333,6 +3496,15 @@ watch(
   (next, prev) => {
     if (!prev || next.key === prev.key) return;
     stopReturnFocusObserver();
+    if (
+      inspectorScrollPinned &&
+      route.fullPath === inspectorScrollPinRoutePath
+    ) {
+      return;
+    }
+    if (inspectorScrollPinned) {
+      stopInspectorScrollPin();
+    }
 
     if (typeof document !== "undefined") {
       const activeSelector = captureElementTriggerSelector(
@@ -3532,13 +3704,21 @@ onMounted(() => {
 });
 watch(
   () => [route.fullPath, aiEnabled.value],
-  () => {
+  ([nextFullPath]) => {
+    if (
+      inspectorScrollPinned &&
+      inspectorScrollPinRoutePath &&
+      nextFullPath !== inspectorScrollPinRoutePath
+    ) {
+      stopInspectorScrollPin();
+    }
     void nextTick(() => syncTopbarHeight());
   }
 );
 onUnmounted(() => {
   knowledgeStore.clearCanvasEscalationContext();
   stopReturnFocusObserver();
+  stopInspectorScrollPin();
   unregisterInspectorFocus?.();
   unregisterInspectorFocus = null;
   unregisterCanvasExplain?.();

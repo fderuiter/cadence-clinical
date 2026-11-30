@@ -261,7 +261,7 @@ const active = ref(0);
 const selectedCategory = ref<PaletteCategory>("all");
 
 const MAX_STUDY_CODE = 255;
-const MAX_RESULTS = 30;
+const MAX_RESULTS = 45;
 const DEMO_MAX_RESULTS = 80;
 const maxResults = computed(() =>
   isDemoBuild() ? DEMO_MAX_RESULTS : MAX_RESULTS
