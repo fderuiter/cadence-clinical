@@ -1,17 +1,19 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Hosting;
 
 namespace Cadence.Telemetry;
 
 /// <summary>
-/// HTTP hardening shared by every service: which proxies may set <c>X-Forwarded-*</c> headers, which forwarded
-/// hostnames are accepted, how OpenAPI <c>servers</c> entries reflect active proxy origins, and opt-in HTTPS
+/// HTTP hardening shared by every service: which proxies may set <c>X-Forwarded-*</c> headers, which public and
+/// forwarded hostnames are accepted, how OpenAPI <c>servers</c> entries reflect active proxy origins, and opt-in HTTPS
 /// redirection that preserves plain-HTTP container probes.
 /// </summary>
 public static class CadenceHttpHardening
@@ -23,9 +25,9 @@ public static class CadenceHttpHardening
     public const string TrustedProxiesKey = "CADENCE_TRUSTED_PROXIES";
 
     /// <summary>
-    /// Optional comma- or semicolon-separated allowlist of hostnames (or subdomain wildcards such as
-    /// <c>*.example.org</c>) accepted in <c>X-Forwarded-Host</c>. When unset or empty, all forwarded hostnames from
-    /// trusted proxies are accepted.
+    /// Comma- or semicolon-separated allowlist of hostnames (or subdomain wildcards such as <c>*.example.org</c>)
+    /// accepted in <c>Host</c> and trusted <c>X-Forwarded-Host</c> headers. Required (without <c>*</c>) outside
+    /// <c>Development</c> and <c>Testing</c>; non-probe requests for unapproved hosts fail closed with HTTP <c>400</c>.
     /// </summary>
     public const string AllowedHostsKey = "CADENCE_ALLOWED_HOSTS";
 
@@ -126,6 +128,143 @@ public static class CadenceHttpHardening
         }
 
         return parsed;
+    }
+
+    /// <summary>
+    /// Validates <see cref="AllowedHostsKey"/> syntax in every environment and enforces a non-empty, wildcard-free
+    /// allowlist outside <c>Development</c> and <c>Testing</c>.
+    /// </summary>
+    public static IReadOnlyList<string> ValidateAllowedHosts(string? allowedHosts, IHostEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+
+        IReadOnlyList<string> parsed = ParseAllowedHosts(allowedHosts);
+        if (!environment.IsDevelopment() && !environment.IsEnvironment("Testing"))
+        {
+            if (parsed.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    $"{AllowedHostsKey} must be set outside Development and Testing to a comma-separated allowlist of public hostnames (for example api.example.org).");
+            }
+
+            if (parsed.Contains("*", StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"{AllowedHostsKey} must not contain wildcard '*' outside Development and Testing; specify explicit hostnames or subdomain wildcards (*.example.org).");
+            }
+        }
+
+        return parsed;
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="host"/> is permitted by <paramref name="allowedHosts"/>
+    /// (case-insensitive hostname, IPv4, bracketed IPv6, or <c>*.domain</c> subdomain match, ignoring valid port suffixes).
+    /// </summary>
+    public static bool IsHostAllowed(HostString host, IReadOnlyList<string> allowedHosts)
+    {
+        ArgumentNullException.ThrowIfNull(allowedHosts);
+
+        if (allowedHosts.Count == 0 || allowedHosts.Contains("*", StringComparer.Ordinal))
+        {
+            return true;
+        }
+
+        if (!host.HasValue)
+        {
+            return false;
+        }
+
+        string candidateHost = host.Host;
+        string rawValue = host.Value!;
+        if (string.IsNullOrWhiteSpace(candidateHost))
+        {
+            return false;
+        }
+
+        if (rawValue.Length > candidateHost.Length)
+        {
+            if (rawValue[candidateHost.Length] != ':' || host.Port is not (>= 1 and <= 65535))
+            {
+                return false;
+            }
+
+            for (int i = candidateHost.Length + 1; i < rawValue.Length; i++)
+            {
+                if (!char.IsAsciiDigit(rawValue[i]))
+                {
+                    return false;
+                }
+            }
+        }
+
+        foreach (string pattern in allowedHosts)
+        {
+            if (pattern == "*")
+            {
+                return true;
+            }
+
+            if (pattern.StartsWith("*.", StringComparison.Ordinal))
+            {
+                string suffix = pattern[1..];
+                if (candidateHost.Length > suffix.Length
+                    && candidateHost.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            else if (string.Equals(candidateHost, pattern, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="remoteIpAddress"/> is loopback or matches
+    /// <see cref="ForwardedHeadersOptions.KnownProxies"/> or <see cref="ForwardedHeadersOptions.KnownIPNetworks"/>.
+    /// </summary>
+    public static bool IsTrustedProxy(IPAddress? remoteIpAddress, ForwardedHeadersOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (remoteIpAddress is null)
+        {
+            return false;
+        }
+
+        IPAddress normalized = remoteIpAddress.IsIPv4MappedToIPv6
+            ? remoteIpAddress.MapToIPv4()
+            : remoteIpAddress;
+
+        if (IPAddress.IsLoopback(remoteIpAddress) || IPAddress.IsLoopback(normalized))
+        {
+            return true;
+        }
+
+        foreach (IPAddress knownProxy in options.KnownProxies)
+        {
+            IPAddress normalizedKnown = knownProxy.IsIPv4MappedToIPv6
+                ? knownProxy.MapToIPv4()
+                : knownProxy;
+            if (knownProxy.Equals(remoteIpAddress) || normalizedKnown.Equals(normalized))
+            {
+                return true;
+            }
+        }
+
+        foreach (System.Net.IPNetwork network in options.KnownIPNetworks)
+        {
+            if (network.Contains(remoteIpAddress) || network.Contains(normalized))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -236,7 +375,7 @@ public static class CadenceHttpHardening
 
     /// <summary>
     /// Returns <see langword="true"/> for container liveness and readiness probe paths (<c>/healthz</c>,
-    /// <c>/healthz/live</c>, and <c>/healthz/ready</c>) that must remain reachable over plain HTTP.
+    /// <c>/healthz/live</c>, and <c>/healthz/ready</c>) that must remain reachable over plain HTTP and internal hostnames.
     /// </summary>
     public static bool IsHealthProbePath(PathString path) =>
         path.Equals("/healthz", StringComparison.OrdinalIgnoreCase)
