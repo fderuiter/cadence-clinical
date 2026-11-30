@@ -90,6 +90,7 @@
       <template v-else>
         <div
           id="soa-matrix-wrapper"
+          ref="matrixContainerRef"
           class="soa-matrix-wrapper scrollable-table-wrapper"
         >
           <table id="soa-matrix-table" class="soa-table">
@@ -171,7 +172,7 @@
             </thead>
             <tbody>
               <tr
-                v-for="row in soa.rows"
+                v-for="(row, rowIdx) in soa.rows"
                 :id="`soa-row-${row.collection_spec_id}`"
                 :key="row.collection_spec_id"
                 class="soa-row"
@@ -253,9 +254,14 @@
                     type="button"
                     class="soa-cell-btn"
                     :class="{ 'is-scheduled': isScheduled(row, colIdx) }"
+                    :data-row="rowIdx"
+                    :data-col="colIdx"
+                    :tabindex="getCellTabindex(rowIdx, colIdx)"
                     :aria-label="
                       cellAriaLabel(row, col, isScheduled(row, colIdx))
                     "
+                    @focus="selectCell(rowIdx, colIdx, false)"
+                    @keydown="handleCellKeyDown($event, rowIdx, colIdx)"
                     @click="onCellClick(row, col)"
                   >
                     <Check
@@ -310,7 +316,9 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from "vue";
 import { CalendarClock, Check, MapPin, Minus, Repeat } from "lucide-vue-next";
+import { use2DGrid } from "ui";
 import { parseNodeRef } from "../../canvas/nodeRef";
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
 import NodeRefChip from "./NodeRefChip.vue";
@@ -353,6 +361,13 @@ const {
   onRowClick,
   onCellClick,
 } = helpers;
+
+const matrixContainerRef = ref<HTMLElement | null>(null);
+const { getCellTabindex, selectCell, handleCellKeyDown } = use2DGrid(
+  () => soa.value?.rows.length ?? 0,
+  () => soa.value?.columns.length ?? 0,
+  { containerRef: matrixContainerRef }
+);
 </script>
 
 <style scoped src="./scheduleOfActivitiesSection.css"></style>

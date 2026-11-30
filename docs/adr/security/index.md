@@ -10,3 +10,4 @@ Active Architectural Decision Records for **2. API Gateway, Security & Identity*
 
 - [ADR-SECURITY-20261128-bind-scope-claims-and-image-verification-in-biometric-liveness-tokens: Bind Scope Claims and Image Verification in Biometric Liveness Tokens](2026-11-28-bind-scope-claims-and-image-verification-in-biometric-liveness-tokens.md) (2026-11-28)
 - [ADR-SECURITY-20261128-validate-service-gateway-storage-database-and-cors-options-on-startup: Validate Service, Gateway, Storage, Database, and CORS Options on Startup](2026-11-28-validate-service-gateway-storage-database-and-cors-options-on-startup.md) (2026-11-28)
+- [ADR-SECURITY-20261128-validate-signing-options-at-host-startup: Validate signing options at host startup](2026-11-28-validate-signing-options-at-host-startup.md) (2026-11-28)
