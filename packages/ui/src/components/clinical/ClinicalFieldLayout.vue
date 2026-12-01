@@ -79,15 +79,19 @@
       {{ hint }}
     </p>
 
-    <!-- Validation Error -->
+    <!-- Validation Error inside persistent role="alert" container (W3C ARIA19) -->
     <div
-      v-if="showError"
-      :id="`validation-error-${id}`"
-      class="validation-error-msg"
-      role="status"
-      aria-live="polite"
+      :class="['clinical-field-alert-host', { 'sr-only': !showError }]"
+      role="alert"
+      aria-atomic="true"
     >
-      {{ error }}
+      <div
+        v-if="showError"
+        :id="`validation-error-${id}`"
+        class="validation-error-msg"
+      >
+        {{ error }}
+      </div>
     </div>
 
     <!-- Query Panel -->

@@ -1,143 +1,147 @@
 <template>
-  <section
-    v-if="hasContent"
-    class="clinical-explanation"
-    :class="{ 'clinical-explanation--compact': compact }"
+  <div
+    :class="['clinical-explanation-live-host', { 'sr-only': !hasContent }]"
     aria-live="polite"
   >
-    <div class="clinical-explanation__header">
-      <ShieldAlert
-        :size="16"
-        :stroke-width="1.75"
-        aria-hidden="true"
-        focusable="false"
-        class="clinical-explanation__lead-icon"
-      />
-      <p class="clinical-explanation__claim">{{ displayClaim }}</p>
-      <span v-if="metaBadge" class="clinical-explanation__badge">{{
-        metaBadge
-      }}</span>
-    </div>
-
-    <div v-if="subjectRef" class="clinical-explanation__subject">
-      <span class="clinical-explanation__caption">Governing record:</span>
-      <EntityLink
-        :node-ref="subjectRef"
-        compact
-        @peek="$emit('peek', $event)"
-      />
-    </div>
-
-    <ul
-      v-if="conditionsList.length > 0"
-      class="clinical-explanation__conditions"
-      aria-label="Evaluated conditions"
+    <section
+      v-if="hasContent"
+      class="clinical-explanation"
+      :class="{ 'clinical-explanation--compact': compact }"
     >
-      <li
-        v-for="(cond, idx) in conditionsList"
-        :key="`${cond.code || 'cond'}-${idx}`"
-        class="clinical-explanation__condition"
-        :data-condition-met="String(Boolean(cond.met))"
+      <div class="clinical-explanation__header">
+        <ShieldAlert
+          :size="16"
+          :stroke-width="1.75"
+          aria-hidden="true"
+          focusable="false"
+          class="clinical-explanation__lead-icon"
+        />
+        <p class="clinical-explanation__claim">{{ displayClaim }}</p>
+        <span v-if="metaBadge" class="clinical-explanation__badge">{{
+          metaBadge
+        }}</span>
+      </div>
+
+      <div v-if="subjectRef" class="clinical-explanation__subject">
+        <span class="clinical-explanation__caption">Governing record:</span>
+        <EntityLink
+          :node-ref="subjectRef"
+          compact
+          @peek="$emit('peek', $event)"
+        />
+      </div>
+
+      <ul
+        v-if="conditionsList.length > 0"
+        class="clinical-explanation__conditions"
+        aria-label="Evaluated conditions"
       >
-        <CheckCircle2
-          v-if="cond.met"
-          :size="16"
-          :stroke-width="1.75"
-          aria-hidden="true"
-          focusable="false"
-          class="clinical-explanation__status-icon clinical-explanation__status-icon--met"
-        />
-        <XCircle
-          v-else
-          :size="16"
-          :stroke-width="1.75"
-          aria-hidden="true"
-          focusable="false"
-          class="clinical-explanation__status-icon clinical-explanation__status-icon--unmet"
-        />
-        <div class="clinical-explanation__condition-body">
-          <span class="clinical-explanation__condition-status">
-            {{ cond.met ? "Met:" : "Required:" }}
-          </span>
-          <span class="clinical-explanation__condition-text">{{
-            cleanText(cond.description)
-          }}</span>
-          <div
-            v-if="cond.evidence && cond.evidence.length > 0"
-            class="clinical-explanation__evidence"
-          >
-            <EntityLink
-              v-for="(ev, evIdx) in cond.evidence"
-              :key="`${ev}-${evIdx}`"
-              :node-ref="String(ev)"
-              compact
-              @peek="$emit('peek', $event)"
-            />
-          </div>
-        </div>
-      </li>
-    </ul>
-
-    <div
-      v-if="nextActionsList.length > 0"
-      class="clinical-explanation__next-actions"
-    >
-      <span class="clinical-explanation__caption">How to resolve:</span>
-      <ul class="clinical-explanation__actions-list">
         <li
-          v-for="(act, idx) in nextActionsList"
-          :key="`next-${idx}`"
-          class="clinical-explanation__action-item"
+          v-for="(cond, idx) in conditionsList"
+          :key="`${cond.code || 'cond'}-${idx}`"
+          class="clinical-explanation__condition"
+          :data-condition-met="String(Boolean(cond.met))"
         >
-          <span class="clinical-explanation__action-text">{{
-            cleanText(act.description)
-          }}</span>
-          <EntityLink
-            v-if="act.target"
-            :node-ref="String(act.target)"
-            compact
-            @peek="$emit('peek', $event)"
+          <CheckCircle2
+            v-if="cond.met"
+            :size="16"
+            :stroke-width="1.75"
+            aria-hidden="true"
+            focusable="false"
+            class="clinical-explanation__status-icon clinical-explanation__status-icon--met"
           />
+          <XCircle
+            v-else
+            :size="16"
+            :stroke-width="1.75"
+            aria-hidden="true"
+            focusable="false"
+            class="clinical-explanation__status-icon clinical-explanation__status-icon--unmet"
+          />
+          <div class="clinical-explanation__condition-body">
+            <span class="clinical-explanation__condition-status">
+              {{ cond.met ? "Met:" : "Required:" }}
+            </span>
+            <span class="clinical-explanation__condition-text">{{
+              cleanText(cond.description)
+            }}</span>
+            <div
+              v-if="cond.evidence && cond.evidence.length > 0"
+              class="clinical-explanation__evidence"
+            >
+              <EntityLink
+                v-for="(ev, evIdx) in cond.evidence"
+                :key="`${ev}-${evIdx}`"
+                :node-ref="String(ev)"
+                compact
+                @peek="$emit('peek', $event)"
+              />
+            </div>
+          </div>
         </li>
       </ul>
-    </div>
 
-    <details
-      v-if="!compact && stepsList.length > 0"
-      class="clinical-explanation__steps"
-    >
-      <summary class="clinical-explanation__steps-summary">
-        <Info
-          :size="16"
-          :stroke-width="1.75"
-          aria-hidden="true"
-          focusable="false"
-        />
-        <span>Rule evaluation steps ({{ stepsList.length }})</span>
-      </summary>
-      <ol class="clinical-explanation__steps-list">
-        <li
-          v-for="(step, idx) in stepsList"
-          :key="`step-${idx}`"
-          class="clinical-explanation__step-item"
-        >
-          <span>{{ cleanText(step.statement) }}</span>
-          <div
-            v-if="step.evidence && step.evidence.length > 0"
-            class="clinical-explanation__evidence"
+      <div
+        v-if="nextActionsList.length > 0"
+        class="clinical-explanation__next-actions"
+      >
+        <span class="clinical-explanation__caption">How to resolve:</span>
+        <ul class="clinical-explanation__actions-list">
+          <li
+            v-for="(act, idx) in nextActionsList"
+            :key="`next-${idx}`"
+            class="clinical-explanation__action-item"
           >
+            <span class="clinical-explanation__action-text">{{
+              cleanText(act.description)
+            }}</span>
             <EntityLink
-              v-for="(ev, evIdx) in step.evidence"
-              :key="`step-ev-${ev}-${evIdx}`"
-              :node-ref="String(ev)"
+              v-if="act.target"
+              :node-ref="String(act.target)"
               compact
               @peek="$emit('peek', $event)"
             />
-          </div>
-        </li>
-      </ol>
-    </details>
-  </section>
+          </li>
+        </ul>
+      </div>
+
+      <details
+        v-if="!compact && stepsList.length > 0"
+        class="clinical-explanation__steps"
+      >
+        <summary class="clinical-explanation__steps-summary">
+          <Info
+            :size="16"
+            :stroke-width="1.75"
+            aria-hidden="true"
+            focusable="false"
+          />
+          <span>Rule evaluation steps ({{ stepsList.length }})</span>
+        </summary>
+        <ol class="clinical-explanation__steps-list">
+          <li
+            v-for="(step, idx) in stepsList"
+            :key="`step-${idx}`"
+            class="clinical-explanation__step-item"
+          >
+            <span>{{ cleanText(step.statement) }}</span>
+            <div
+              v-if="step.evidence && step.evidence.length > 0"
+              class="clinical-explanation__evidence"
+            >
+              <EntityLink
+                v-for="(ev, evIdx) in step.evidence"
+                :key="`step-ev-${ev}-${evIdx}`"
+                :node-ref="String(ev)"
+                compact
+                @peek="$emit('peek', $event)"
+              />
+            </div>
+          </li>
+        </ol>
+      </details>
+    </section>
+  </div>
 </template>
 
 <script setup>

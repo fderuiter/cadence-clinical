@@ -36,8 +36,9 @@
           font-size: 13px;
           font-weight: 600;
         "
-        role="status"
-        aria-live="polite"
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
       />
 
       <div class="form-group mb-12">

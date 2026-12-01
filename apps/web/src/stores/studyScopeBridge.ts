@@ -39,9 +39,46 @@ export interface PersonaScopeGrantContext {
 
 const scopeByPinia = new WeakMap<Pinia, Ref<string>>();
 const explicitScopeByPinia = new WeakMap<Pinia, ExplicitWorkspaceScopeFlags>();
+const canvasEscalationByPinia = new WeakMap<
+  Pinia,
+  Record<string, unknown> | null
+>();
 const installedPinias = new WeakSet<Pinia>();
 const watchedStores = new WeakSet<object>();
 let syncing = false;
+
+export function setBridgedCanvasEscalationContext(
+  context: Record<string, unknown> | null,
+  explicitPinia?: Pinia
+): void {
+  const pinia = explicitPinia ?? getActivePinia();
+  if (!pinia) return;
+  const snapshot =
+    context && typeof context === "object" ? { ...context } : null;
+  canvasEscalationByPinia.set(pinia, snapshot);
+  const mountedKnowledge = getRegistry(pinia)?.get("knowledge") as
+    | {
+        setCanvasEscalationContext?: (
+          next: Record<string, unknown> | null
+        ) => void;
+        clearCanvasEscalationContext?: () => void;
+      }
+    | undefined;
+  if (snapshot) {
+    mountedKnowledge?.setCanvasEscalationContext?.(snapshot);
+  } else {
+    mountedKnowledge?.clearCanvasEscalationContext?.();
+  }
+}
+
+export function getBridgedCanvasEscalationContext(
+  explicitPinia?: Pinia
+): Record<string, unknown> | null {
+  const pinia = explicitPinia ?? getActivePinia();
+  if (!pinia) return null;
+  const stored = canvasEscalationByPinia.get(pinia);
+  return stored ? { ...stored } : null;
+}
 
 export function getExplicitWorkspaceScopeFlags(
   pinia?: Pinia

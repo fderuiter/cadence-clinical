@@ -33,39 +33,33 @@
     </template>
 
     <template #after-input>
-      <!-- Lookup Status Indicator -->
+      <!-- Persistent Lookup Status Indicator (W3C ARIA22) -->
       <div
-        v-if="status !== 'none'"
         :id="`lookup-status-${id}`"
         class="lookup-status-indicator"
-        :class="stateClass"
+        :class="[status !== 'none' ? stateClass : 'sr-only']"
         role="status"
         aria-live="polite"
+        aria-atomic="true"
       >
-        <span
-          v-if="statusIconComponent"
-          class="lookup-status-icon"
-          aria-hidden="true"
-        >
-          <component
-            :is="statusIconComponent"
-            :size="16"
-            :stroke-width="1.75"
+        <template v-if="status !== 'none'">
+          <span
+            v-if="statusIconComponent"
+            class="lookup-status-icon"
             aria-hidden="true"
-            focusable="false"
-            class="clinical-icon"
-          />
-        </span>
-        <span class="lookup-status-text">{{ ariaLiveMessage }}</span>
+          >
+            <component
+              :is="statusIconComponent"
+              :size="16"
+              :stroke-width="1.75"
+              aria-hidden="true"
+              focusable="false"
+              class="clinical-icon"
+            />
+          </span>
+          <span class="lookup-status-text">{{ ariaLiveMessage }}</span>
+        </template>
       </div>
-      <div
-        v-else
-        :id="`lookup-status-${id}`"
-        class="lookup-status-indicator"
-        role="status"
-        aria-live="polite"
-        style="display: none"
-      ></div>
     </template>
   </ClinicalFieldLayout>
 </template>

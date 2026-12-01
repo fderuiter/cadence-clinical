@@ -1,7 +1,18 @@
 <template>
   <div id="section-unavailable" class="dashboard-section active unavailable">
+    <ClinicalLiveRegion
+      region-id="web-unavailable-live-status"
+      variant="sr-only"
+      politeness="polite"
+      :message="unavailableStatusMessage"
+    />
     <div class="card unavailable-card">
-      <div class="unavailable-prerelease-tag" role="status">
+      <div
+        class="unavailable-prerelease-tag"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
         {{ PRE_RELEASE_ENVIRONMENT_NOTICE }}
       </div>
 
@@ -78,7 +89,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from "vue";
+import { computed, onMounted, watch } from "vue";
+import { ClinicalLiveRegion, useStatusAnnouncer } from "ui";
 import { useRoute, useRouter } from "vue-router";
 import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../catalog/environmentNotice.js";
 import { useScopedNavigation } from "../composables/useScopedNavigation";
@@ -112,6 +124,21 @@ const heading = computed(() =>
   screenKey.value
     ? `${screenTitle(screenKey.value)} isn't available yet`
     : "This screen isn't available yet"
+);
+
+const {
+  politeMessage: unavailableStatusMessage,
+  announcePolite: announceUnavailableStatus,
+} = useStatusAnnouncer({ debounceMs: 0 });
+
+watch(
+  [heading, () => metadata.value.roadmapStage],
+  ([title, stage]) => {
+    announceUnavailableStatus(`${title}. Roadmap status: ${stage}.`, {
+      immediate: true,
+    });
+  },
+  { immediate: true }
 );
 </script>
 

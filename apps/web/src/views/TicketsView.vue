@@ -275,6 +275,47 @@
       />
     </div>
 
+    <!-- Persistent Live Status Strip -->
+    <ClinicalLiveRegion
+      region-id="tickets-live-status"
+      variant="strip"
+      politeness="auto"
+      :tone="ticketsError ? 'error' : ticketsLoading ? 'info' : 'neutral'"
+      :icon="
+        ticketsError ? 'alert-circle' : ticketsLoading ? 'info' : 'check-circle'
+      "
+      :active="true"
+      class="tickets-status-strip"
+    >
+      <span class="tabular-nums">
+        {{
+          ticketsError
+            ? `Loading clinical issues failed: ${ticketsError}`
+            : ticketsPoliteMessage || ticketsStatusSummary
+        }}
+      </span>
+      <template #actions>
+        <button
+          v-if="ticketsError"
+          id="btn-retry-tickets"
+          type="button"
+          class="btn btn-sm btn-secondary"
+          @click="fetchTicketsFromApi"
+        >
+          Retry
+        </button>
+        <button
+          v-if="hasActiveTicketFilters"
+          id="btn-reset-ticket-filters"
+          type="button"
+          class="btn btn-sm btn-secondary"
+          @click="resetTicketFilters"
+        >
+          Reset All Filters
+        </button>
+      </template>
+    </ClinicalLiveRegion>
+
     <!-- Bulk Action Toolbar (Demo mode only) -->
     <div
       v-if="demoBuild && canMutateTicket && selectedTicketCount > 0"
@@ -462,6 +503,7 @@
         title="Clinical Issue & Operations Table"
         hide-header
         plain
+        :loading="ticketsLoading"
         :columns="ticketTableColumns"
         :data="filteredTickets"
         row-key="id"
@@ -617,7 +659,9 @@ import {
   ClinicalDataTable,
   ClinicalIcon,
   ClinicalInput,
+  ClinicalLiveRegion,
   ClinicalTabs,
+  useStatusAnnouncer,
 } from "ui";
 import TicketDetailDrawer from "../components/tickets/TicketDetailDrawer.vue";
 import TicketCreateModal from "../components/tickets/TicketCreateModal.vue";
@@ -663,6 +707,8 @@ const hydratedSubjectId = resolveHydratedSubjectScope(
   hydratedScope
 );
 const tickets = ref([]);
+const ticketsLoading = ref(false);
+const ticketsError = ref(null);
 const kpis = reactive({
   active_tickets: 0,
   sla_compliance_rate: demoBuild ? 96.4 : null,
@@ -1185,6 +1231,8 @@ const applyTicketScope = async () => {
 };
 
 const fetchTicketsFromApi = async () => {
+  ticketsLoading.value = true;
+  ticketsError.value = null;
   try {
     const query = {};
     const scopedStudy = filterStudyId.value.trim();
@@ -1202,8 +1250,14 @@ const fetchTicketsFromApi = async () => {
     }
   } catch (err) {
     if (!demoBuild) {
+      ticketsError.value =
+        err instanceof Error && err.message
+          ? err.message
+          : "Unable to load clinical issues.";
       toastStore.apiError("Loading tickets failed", err);
     }
+  } finally {
+    ticketsLoading.value = false;
   }
 };
 
@@ -1277,6 +1331,23 @@ const slaComplianceClass = computed(() => {
 });
 
 // Filtering
+const hasActiveTicketFilters = computed(() =>
+  Boolean(
+    searchQuery.value.trim() ||
+    filterCategory.value !== "ALL" ||
+    filterSeverity.value !== "ALL" ||
+    filterStatus.value !== "ALL"
+  )
+);
+
+const resetTicketFilters = () => {
+  searchQuery.value = "";
+  filterCategory.value = "ALL";
+  filterSeverity.value = "ALL";
+  filterStatus.value = "ALL";
+  announceTicketsStatus(ticketsStatusSummary.value, { immediate: true });
+};
+
 const filteredTickets = computed(() => {
   return tickets.value.filter((t) => {
     // Search query match
@@ -1331,6 +1402,44 @@ const filteredTickets = computed(() => {
     return true;
   });
 });
+
+const ticketsStatusSummary = computed(() => {
+  if (ticketsLoading.value) {
+    return "Loading clinical issues...";
+  }
+  const shown = filteredTickets.value.length;
+  const total = tickets.value.length;
+  const q = searchQuery.value.trim();
+  const noun = total === 1 ? "clinical issue" : "clinical issues";
+  if (q) {
+    return `Showing ${shown} of ${total} ${noun} matching '${q}'`;
+  }
+  return `Showing ${shown} of ${total} ${noun}`;
+});
+
+const {
+  politeMessage: ticketsPoliteMessage,
+  announcePolite: announceTicketsStatus,
+} = useStatusAnnouncer({
+  debounceMs: 140,
+  initialPolite: ticketsStatusSummary.value,
+});
+
+watch(
+  () => [
+    ticketsLoading.value,
+    filteredTickets.value.length,
+    tickets.value.length,
+    searchQuery.value,
+    filterCategory.value,
+    filterSeverity.value,
+    filterStatus.value,
+    viewMode.value,
+  ],
+  () => {
+    announceTicketsStatus(ticketsStatusSummary.value);
+  }
+);
 
 const getColumnTickets = (statuses) => {
   const statusArray = Array.isArray(statuses) ? statuses : [statuses];

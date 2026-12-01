@@ -293,6 +293,49 @@
           </div>
         </div>
 
+        <!-- Persistent Live Status Strip -->
+        <ClinicalLiveRegion
+          region-id="knowledge-live-status"
+          variant="strip"
+          politeness="auto"
+          :tone="loadError ? 'error' : loading ? 'info' : 'neutral'"
+          :icon="loadError ? 'alert-circle' : loading ? 'info' : 'check-circle'"
+          :active="true"
+          class="knowledge-status-strip"
+        >
+          <span class="tabular-nums">
+            {{
+              loadError
+                ? `Could not load the knowledge base: ${loadError}`
+                : knowledgePoliteMessage || knowledgeStatusSummary
+            }}
+          </span>
+          <template #actions>
+            <button
+              v-if="loadError"
+              id="btn-retry-knowledge"
+              type="button"
+              class="btn btn-secondary btn-sm"
+              @click="loadInitialData"
+            >
+              Retry
+            </button>
+            <button
+              v-if="
+                searchQuery ||
+                selectedTag ||
+                activeStatusFilter !== 'ALL' ||
+                selectedCategoryId !== null
+              "
+              type="button"
+              class="btn btn-secondary btn-sm"
+              @click="resetFilters"
+            >
+              Reset Filters
+            </button>
+          </template>
+        </ClinicalLiveRegion>
+
         <!-- Articles Stream -->
         <div v-if="loading" class="articles-loading-state">
           <div class="spinner" />
@@ -1130,8 +1173,10 @@ import { computed, onMounted, ref, watch } from "vue";
 import {
   ClinicalIcon,
   ClinicalIconButton,
+  ClinicalLiveRegion,
   ClinicalModal,
   ClinicalTabs,
+  useStatusAnnouncer,
 } from "ui";
 import {
   knowledgeService,
@@ -1158,6 +1203,7 @@ export default {
   components: {
     ClinicalIcon,
     ClinicalIconButton,
+    ClinicalLiveRegion,
     ClinicalModal,
     ClinicalTabs,
   },
@@ -1182,6 +1228,7 @@ export default {
     const activeStatusFilter = ref("ALL");
     const activeReaderTab = ref("content");
     const loading = ref(false);
+    const loadError = ref(null);
     const scopeStudyId = ref(
       initialRouteScope.studyId || hydratedScope.studyId
     );
@@ -1637,6 +1684,27 @@ export default {
       }
     }
 
+    const knowledgeStatusSummary = computed(() => {
+      if (loading.value) {
+        return "Loading clinical SOP repository...";
+      }
+      const shown = displayArticles.value.length;
+      const total = filteredByPersonaArticles.value.length;
+      const q = searchQuery.value.trim();
+      const noun = total === 1 ? "SOP" : "SOPs";
+      if (q) {
+        return `Showing ${shown} of ${total} ${noun} matching '${q}'`;
+      }
+      return `Showing ${shown} of ${total} ${noun}`;
+    });
+    const {
+      politeMessage: knowledgePoliteMessage,
+      announcePolite: announceKnowledgeStatus,
+    } = useStatusAnnouncer({
+      debounceMs: 140,
+      initialPolite: knowledgeStatusSummary.value,
+    });
+
     // Actions & Selection
     function selectCategory(catId) {
       selectedCategoryId.value = catId;
@@ -1648,6 +1716,9 @@ export default {
         const firstMatch = displayArticles.value[0] || null;
         applySelectedArticle(firstMatch);
       }
+      announceKnowledgeStatus(knowledgeStatusSummary.value, {
+        immediate: true,
+      });
     }
 
     function selectArticle(article) {
@@ -1659,6 +1730,9 @@ export default {
 
     function setStatusFilter(status) {
       activeStatusFilter.value = status;
+      announceKnowledgeStatus(knowledgeStatusSummary.value, {
+        immediate: true,
+      });
     }
 
     function toggleTag(tag) {
@@ -1667,10 +1741,14 @@ export default {
       } else {
         selectedTag.value = tag;
       }
+      announceKnowledgeStatus(knowledgeStatusSummary.value, {
+        immediate: true,
+      });
     }
 
     function onSearchInput() {
       void runServerSearch(searchQuery.value);
+      announceKnowledgeStatus(knowledgeStatusSummary.value);
     }
 
     function clearSearch() {
@@ -1678,6 +1756,9 @@ export default {
       searchRequestSeq++;
       inFlightSearchKey = "";
       serverSearchState.value = { query: "", items: null };
+      announceKnowledgeStatus(knowledgeStatusSummary.value, {
+        immediate: true,
+      });
     }
 
     function resetFilters() {
@@ -1688,6 +1769,9 @@ export default {
       selectedTag.value = null;
       activeStatusFilter.value = "ALL";
       selectedCategoryId.value = null;
+      announceKnowledgeStatus(knowledgeStatusSummary.value, {
+        immediate: true,
+      });
     }
 
     // Tab Loaders
@@ -2018,6 +2102,10 @@ export default {
     // Initial Data Fetch
     async function loadInitialData() {
       loading.value = true;
+      loadError.value = null;
+      announceKnowledgeStatus("Loading clinical SOP repository...", {
+        immediate: true,
+      });
       try {
         const persona = activePersonaKey.value;
         const [cats, arts] = await Promise.all([
@@ -2038,9 +2126,16 @@ export default {
           applySelectedArticle(displayArticles.value[0]);
         }
       } catch (err) {
+        loadError.value =
+          err instanceof Error && err.message
+            ? err.message
+            : "Unable to load SOP repository.";
         toastStore.apiError("Could not load the knowledge base", err);
       } finally {
         loading.value = false;
+        announceKnowledgeStatus(knowledgeStatusSummary.value, {
+          immediate: true,
+        });
       }
     }
 
@@ -2149,6 +2244,19 @@ export default {
       }
     );
 
+    watch(
+      () => [
+        displayArticles.value.length,
+        activeStatusFilter.value,
+        scopeStudyId.value,
+        scopeSiteId.value,
+        scopeSubjectId.value,
+      ],
+      () => {
+        announceKnowledgeStatus(knowledgeStatusSummary.value);
+      }
+    );
+
     onMounted(() => {
       loadInitialData();
     });
@@ -2165,6 +2273,9 @@ export default {
       activeStatusFilter,
       activeReaderTab,
       loading,
+      loadError,
+      knowledgeStatusSummary,
+      knowledgePoliteMessage,
       versionsList,
       versionsLoading,
       auditLogList,

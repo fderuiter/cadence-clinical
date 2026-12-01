@@ -141,6 +141,27 @@
       </div>
     </div>
 
+    <!-- Filter Status Strip -->
+    <ClinicalLiveRegion
+      region-id="audit-trail-filter-status"
+      variant="strip"
+      :tone="events.length === 0 && hasActiveFilters ? 'warning' : 'info'"
+      politeness="polite"
+      :active="Boolean(filterStatusMessage)"
+      :message="filterStatusMessage"
+      style="margin-bottom: 12px"
+    >
+      <template v-if="hasActiveFilters" #actions>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          @click="resetViewerFilters"
+        >
+          Clear Filters
+        </button>
+      </template>
+    </ClinicalLiveRegion>
+
     <!-- Events Table -->
     <div class="card" style="position: relative; padding: 0; overflow-x: auto">
       <table
@@ -253,10 +274,11 @@
 </template>
 
 <script setup>
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
+import { ClinicalLiveRegion, useStatusAnnouncer } from "ui";
 import { useAuditorStore } from "../../stores/auditor";
 
-defineProps({
+const props = defineProps({
   events: {
     type: Array,
     required: true,
@@ -281,6 +303,53 @@ watch(
   },
   { deep: true }
 );
+
+const hasActiveFilters = computed(() =>
+  Boolean(
+    userIdInput.value?.trim() ||
+    actionInput.value ||
+    startDateInput.value ||
+    endDateInput.value
+  )
+);
+
+const {
+  politeMessage: filterStatusMessage,
+  announcePolite: announceFilterStatus,
+} = useStatusAnnouncer({ debounceMs: 180 });
+
+watch(
+  [
+    () => props.events.length,
+    userIdInput,
+    actionInput,
+    startDateInput,
+    endDateInput,
+  ],
+  ([count]) => {
+    if (count === 0) {
+      announceFilterStatus("No audit trail logs match the specified criteria.");
+      return;
+    }
+    announceFilterStatus(
+      `Showing ${count} audit trail ${count === 1 ? "entry" : "entries"}${hasActiveFilters.value ? " matching active filters" : ""}.`
+    );
+  },
+  { immediate: true }
+);
+
+function resetViewerFilters() {
+  userIdInput.value = "";
+  actionInput.value = "";
+  startDateInput.value = "";
+  endDateInput.value = "";
+  auditorStore.setFilters({
+    user: "",
+    eventType: "",
+    dateRange: { start: "", end: "" },
+  });
+  auditorStore.fetchAuditLogs();
+}
 
 function onFilterChange() {
   auditorStore.setFilters({

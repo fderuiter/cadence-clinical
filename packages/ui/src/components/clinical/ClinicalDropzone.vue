@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 import { handoffFocus } from "../../composables/useInlineFocusHandoff.js";
 import { isClinicalIconName } from "../../icons/iconNames.js";
 import ClinicalIcon from "./ClinicalIcon.vue";
@@ -87,9 +87,45 @@ const dropzoneRef = ref(null);
 const fileInputRef = ref(null);
 const browseButtonRef = ref(null);
 const isDragging = ref(false);
+const lastSelectionSummary = ref("");
+const removedAnnouncement = ref("");
 
 const resolvedInputId = computed(
   () => props.inputId || `clinical-dropzone-input-${fallbackUid}`
+);
+
+function recordSelectedFilesSummary(files) {
+  removedAnnouncement.value = "";
+  if (!Array.isArray(files) || files.length === 0) return;
+  const nextSummary =
+    files.length === 1
+      ? files[0]?.name
+        ? `Selected file: ${files[0].name}`
+        : "File selected."
+      : `Selected ${files.length} files.`;
+  if (lastSelectionSummary.value === nextSummary) {
+    lastSelectionSummary.value = "";
+    void nextTick(() => {
+      lastSelectionSummary.value = nextSummary;
+    });
+    return;
+  }
+  lastSelectionSummary.value = nextSummary;
+}
+
+watch(
+  () => props.hasSelection,
+  (selected, prevSelected) => {
+    if (selected) {
+      removedAnnouncement.value = "";
+      if (!lastSelectionSummary.value) {
+        lastSelectionSummary.value = "File selected.";
+      }
+    } else if (prevSelected) {
+      lastSelectionSummary.value = "";
+      removedAnnouncement.value = "Selected file removed.";
+    }
+  }
 );
 
 const openFilePicker = () => {
@@ -106,6 +142,7 @@ const resetInput = () => {
 const emitFiles = (fileList) => {
   const files = fileList ? Array.from(fileList) : [];
   if (files.length === 0) return;
+  recordSelectedFilesSummary(files);
   emit("files-selected", files);
   emit("file-selected", files[0]);
 };
@@ -121,6 +158,7 @@ const onInputChange = (event) => {
   }
   emit("change", event);
   if (files.length > 0) {
+    recordSelectedFilesSummary(files);
     emit("files-selected", files);
     emit("file-selected", files[0]);
   }
@@ -178,6 +216,8 @@ onBeforeUnmount(() => {
 const onRemove = () => {
   if (props.disabled) return;
   resetInput();
+  lastSelectionSummary.value = "";
+  removedAnnouncement.value = "Selected file removed.";
   emit("remove");
   void handoffFocus(
     [
@@ -250,12 +290,17 @@ defineExpose({
       </p>
 
       <div
-        v-if="hasSelection && $slots.selected"
         class="clinical-dropzone-selected"
+        :class="{ 'sr-only': !(hasSelection && $slots.selected) }"
         role="status"
         aria-live="polite"
+        aria-atomic="true"
       >
-        <slot name="selected" />
+        <slot v-if="hasSelection && $slots.selected" name="selected" />
+        <span v-else-if="hasSelection || lastSelectionSummary">{{
+          lastSelectionSummary || "File selected."
+        }}</span>
+        <span v-else-if="removedAnnouncement">{{ removedAnnouncement }}</span>
       </div>
 
       <div class="clinical-dropzone-actions">

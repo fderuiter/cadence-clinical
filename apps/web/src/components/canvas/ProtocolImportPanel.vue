@@ -18,39 +18,30 @@
         </p>
       </div>
 
-      <div
-        v-if="importing"
-        :id="`${idPrefix}-progress`"
-        class="banner banner-progress"
-        role="status"
-      >
-        Importing protocol definition and validating forms and items…
+      <div :id="`${idPrefix}-progress`" role="status" aria-live="polite">
+        <div v-if="importing" class="banner banner-progress">
+          Importing protocol definition and validating forms and items…
+        </div>
       </div>
 
-      <div
-        v-if="successMessage"
-        :id="`${idPrefix}-success`"
-        class="banner banner-success"
-        role="status"
-      >
-        <span>{{ successMessage }}</span>
-        <router-link
-          v-if="studyCode && activeDraftVersionRef"
-          :id="`${idPrefix}-success-open-soa`"
-          class="btn btn-secondary"
-          :to="soaLocation"
-        >
-          Open Schedule of activities
-        </router-link>
+      <div :id="`${idPrefix}-success`" role="status" aria-live="polite">
+        <div v-if="successMessage" class="banner banner-success">
+          <span>{{ successMessage }}</span>
+          <router-link
+            v-if="studyCode && activeDraftVersionRef"
+            :id="`${idPrefix}-success-open-soa`"
+            class="btn btn-secondary"
+            :to="soaLocation"
+          >
+            Open Schedule of activities
+          </router-link>
+        </div>
       </div>
 
-      <div
-        v-if="errorMessage"
-        :id="`${idPrefix}-error`"
-        class="banner banner-error"
-        role="alert"
-      >
-        {{ errorMessage }}
+      <div :id="`${idPrefix}-error`" role="alert" aria-live="assertive">
+        <div v-if="errorMessage" class="banner banner-error">
+          {{ errorMessage }}
+        </div>
       </div>
 
       <div class="file-chooser-box">
@@ -117,7 +108,33 @@
             placeholder="Filter by form name or domain, e.g. Vital Signs or DM"
           />
         </div>
+        <ClinicalLiveRegion
+          :region-id="`${idPrefix}-template-filter-status`"
+          :variant="
+            templateFilter.trim() && filteredTemplates.length === 0
+              ? 'strip'
+              : 'sr-only'
+          "
+          tone="info"
+          politeness="polite"
+          :active="Boolean(templateStatusMessage)"
+          :message="templateStatusMessage"
+        >
+          <template
+            v-if="templateFilter.trim() && filteredTemplates.length === 0"
+            #actions
+          >
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              @click="templateFilter = ''"
+            >
+              Clear filter
+            </button>
+          </template>
+        </ClinicalLiveRegion>
         <div
+          v-if="filteredTemplates.length > 0"
           :id="`${idPrefix}-template-list`"
           class="template-grid"
           role="group"
@@ -322,17 +339,18 @@
       </div>
     </form>
 
-    <section
-      v-if="summaryLoading"
-      :id="`${idPrefix}-summary-loading`"
-      class="draft-summary-card"
-      aria-live="polite"
-    >
-      Loading protocol draft forms and items…
-    </section>
+    <div role="status" aria-live="polite">
+      <section
+        v-if="summaryLoading"
+        :id="`${idPrefix}-summary-loading`"
+        class="draft-summary-card"
+      >
+        Loading protocol draft forms and items…
+      </section>
+    </div>
 
     <section
-      v-else-if="draftSummary"
+      v-if="!summaryLoading && draftSummary"
       :id="`${idPrefix}-summary`"
       class="draft-summary-card"
       :aria-labelledby="`${idPrefix}-summary-title`"
@@ -564,7 +582,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { handoffFocus } from "ui";
+import { ClinicalLiveRegion, handoffFocus, useStatusAnnouncer } from "ui";
 import {
   describeKernelError,
   kernelApi,
@@ -676,6 +694,40 @@ const filteredTemplates = computed(() => {
       .includes(needle)
   );
 });
+
+const {
+  politeMessage: templateStatusMessage,
+  announcePolite: announceTemplateStatus,
+} = useStatusAnnouncer({ debounceMs: 120 });
+
+watch(
+  [
+    templateFilter,
+    () => filteredTemplates.value.length,
+    () => templates.value.length,
+  ],
+  ([query, matchCount, totalCount]) => {
+    if (!totalCount) return;
+    const trimmed = query.trim();
+    if (!trimmed) {
+      announceTemplateStatus(
+        `Showing all ${totalCount} CDISC Library eCRF templates.`,
+        { immediate: true }
+      );
+      return;
+    }
+    if (matchCount === 0) {
+      announceTemplateStatus(
+        `No CDISC Library eCRF templates match '${trimmed}'.`
+      );
+      return;
+    }
+    announceTemplateStatus(
+      `Showing ${matchCount} of ${totalCount} CDISC Library eCRF templates matching '${trimmed}'.`
+    );
+  },
+  { immediate: true }
+);
 
 const selectedTemplates = computed(() => {
   const byId = new Map(templates.value.map((t) => [t.id, t]));

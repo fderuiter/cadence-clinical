@@ -25,8 +25,23 @@
       region-label="Inbox study site coordinator contacts"
     />
 
+    <!-- Persistent Live Status Announcer -->
+    <ClinicalLiveRegion
+      region-id="inbox-live-announcer"
+      variant="sr-only"
+      politeness="polite"
+      :message="inboxPoliteMessage"
+    />
+
     <!-- Inbox Loading Placeholder -->
-    <div id="inbox-loading" class="loading-state" style="display: none">
+    <div
+      id="inbox-loading"
+      class="loading-state"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      style="display: none"
+    >
       Loading notifications...
     </div>
 
@@ -36,11 +51,28 @@
       class="card error-state inbox-failure-card"
       style="display: none"
     >
-      <p class="inbox-failure-title">Failed to load notifications.</p>
-      <p id="inbox-error-msg" class="inbox-failure-msg">Unknown error</p>
-      <button id="btn-retry-inbox" type="button" class="btn btn-primary">
-        Retry
-      </button>
+      <ClinicalLiveRegion
+        region-id="inbox-failure-alert"
+        variant="inline"
+        politeness="assertive"
+        tone="error"
+        :active="true"
+      >
+        <div class="inbox-failure-copy">
+          <p class="inbox-failure-title">Failed to load notifications.</p>
+          <p id="inbox-error-msg" class="inbox-failure-msg">Unknown error</p>
+        </div>
+        <template #actions>
+          <button
+            id="btn-retry-inbox"
+            type="button"
+            class="btn btn-primary"
+            style="min-height: 48px"
+          >
+            Retry
+          </button>
+        </template>
+      </ClinicalLiveRegion>
     </div>
 
     <div id="inbox-container" class="inbox-list">
@@ -50,15 +82,59 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, watch } from "vue";
+import { ClinicalLiveRegion, useStatusAnnouncer } from "ui";
 import SiteContactLinks from "../components/SiteContactLinks.vue";
 import { isScreenAvailable } from "../router/availability.js";
 import { useSessionStore } from "../stores/session.js";
+import { state } from "../stores/state.js";
 import { useUiStore } from "../stores/ui.js";
 import { isDemoModeActive } from "../utils/demoMode.js";
 
 const ui = useUiStore();
 const session = useSessionStore();
+
+const inboxSummary = computed(() => {
+  if (state.notificationsLoading) {
+    return "Loading notifications...";
+  }
+  if (state.notificationsError) {
+    return "";
+  }
+  const total = Array.isArray(state.notifications)
+    ? state.notifications.length
+    : 0;
+  const unread = Array.isArray(state.notifications)
+    ? state.notifications.filter((n) => !n.is_read).length
+    : 0;
+  if (total === 0) {
+    return "No notifications found.";
+  }
+  return `${total} ${total === 1 ? "notification" : "notifications"}, ${unread} unread.`;
+});
+
+const {
+  politeMessage: inboxPoliteMessage,
+  announcePolite: announceInboxStatus,
+} = useStatusAnnouncer({
+  debounceMs: 100,
+  initialPolite: inboxSummary.value,
+});
+
+watch(
+  () => [
+    ui.currentView,
+    state.notificationsLoading,
+    state.notificationsError,
+    state.notifications?.length,
+    state.unreadCount,
+  ],
+  () => {
+    if (ui.currentView === "view-inbox" && inboxSummary.value) {
+      announceInboxStatus(inboxSummary.value, { immediate: true });
+    }
+  }
+);
 
 const hasInboxTab = computed(() => {
   void session.session?.isDemoMode;

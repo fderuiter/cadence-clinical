@@ -1,5 +1,11 @@
 <template>
   <div id="ctms-live-workspace" class="live-workspace">
+    <ClinicalLiveRegion
+      region-id="ctms-live-workspace-status"
+      variant="sr-only"
+      politeness="polite"
+      :message="workspaceStatusMessage"
+    />
     <ClinicalTabs
       v-if="!sectionMode"
       id="ctms-live-tabs"
@@ -93,7 +99,7 @@ const RtsmSupplySection = defineLazyOverlay(
 
 <script setup>
 import { computed, ref, watch } from "vue";
-import { ClinicalTabs } from "ui";
+import { ClinicalLiveRegion, ClinicalTabs, useStatusAnnouncer } from "ui";
 import PlansRoadmapLink from "../components/clinical/PlansRoadmapLink.vue";
 import {
   replaceRouteQueryParams,
@@ -180,6 +186,31 @@ watch(liveTab, (nextTab) => {
 });
 
 const activeSection = computed(() => props.sectionMode || liveTab.value);
+
+const {
+  politeMessage: workspaceStatusMessage,
+  announcePolite: announceWorkspaceStatus,
+} = useStatusAnnouncer({ debounceMs: 120 });
+
+watch(
+  [activeSection, scopedStudyProp, siteId],
+  ([section, study, site]) => {
+    const tabLabel =
+      liveTabs.find((t) => t.id === section)?.label ||
+      section ||
+      "Site readiness";
+    const scopeParts = [
+      study ? `Study ${study}` : "",
+      site ? `Site ${site}` : "",
+    ].filter(Boolean);
+    announceWorkspaceStatus(
+      scopeParts.length > 0
+        ? `Showing ${tabLabel} workspace (${scopeParts.join(", ")}).`
+        : `Showing ${tabLabel} workspace.`
+    );
+  },
+  { immediate: true }
+);
 
 defineExpose({ liveTab });
 </script>

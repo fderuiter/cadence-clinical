@@ -18,8 +18,23 @@
       </p>
     </div>
 
+    <!-- Persistent Live Status Announcer -->
+    <ClinicalLiveRegion
+      region-id="compliance-live-announcer"
+      variant="sr-only"
+      politeness="polite"
+      :message="compliancePoliteMessage"
+    />
+
     <!-- Compliance Loading Placeholder -->
-    <div id="compliance-loading" class="loading-state" style="display: none">
+    <div
+      id="compliance-loading"
+      class="loading-state"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      style="display: none"
+    >
       Loading compliance data...
     </div>
 
@@ -35,15 +50,35 @@
         margin-bottom: 16px;
       "
     >
-      <p style="color: var(--danger); font-weight: bold; font-size: 16px">
-        Failed to load compliance data.
-      </p>
-      <p id="compliance-error-msg" style="font-size: 14px; margin-bottom: 12px">
-        Unknown error
-      </p>
-      <button id="btn-retry-compliance" type="button" class="btn btn-primary">
-        Retry
-      </button>
+      <ClinicalLiveRegion
+        region-id="compliance-failure-alert"
+        variant="inline"
+        politeness="assertive"
+        tone="error"
+        :active="true"
+      >
+        <div class="compliance-failure-copy">
+          <p style="color: var(--danger); font-weight: bold; font-size: 16px">
+            Failed to load compliance data.
+          </p>
+          <p
+            id="compliance-error-msg"
+            style="font-size: 14px; margin-bottom: 12px"
+          >
+            Unknown error
+          </p>
+        </div>
+        <template #actions>
+          <button
+            id="btn-retry-compliance"
+            type="button"
+            class="btn btn-primary"
+            style="min-height: 48px"
+          >
+            Retry
+          </button>
+        </template>
+      </ClinicalLiveRegion>
     </div>
 
     <div class="grid-layout">
@@ -94,6 +129,7 @@
           hide-header
           plain
           density="touch"
+          :loading="Boolean(state.complianceLoading)"
           wrapper-class="table-responsive"
           table-class="compliance-history-table"
           tbody-id="compliance-history-tbody"
@@ -149,18 +185,55 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
-import { ClinicalDataTable } from "ui";
+import { computed, watch } from "vue";
+import { ClinicalDataTable, ClinicalLiveRegion, useStatusAnnouncer } from "ui";
 import { openCompliancePeek } from "../features/peek.js";
 import { isScreenAvailable } from "../router/availability.js";
 import { useComplianceStore } from "../stores/compliance.js";
 import { useSessionStore } from "../stores/session.js";
+import { state } from "../stores/state.js";
 import { useUiStore } from "../stores/ui.js";
 import { isDemoModeActive } from "../utils/demoMode.js";
 
 const ui = useUiStore();
 const session = useSessionStore();
 const complianceStore = useComplianceStore();
+
+const complianceSummary = computed(() => {
+  if (state.complianceLoading) {
+    return "Loading compliance data...";
+  }
+  if (state.complianceError) {
+    return "";
+  }
+  const count = complianceStore.complianceHistory?.length ?? 0;
+  if (count === 0) {
+    return "No survey history found.";
+  }
+  return `Showing ${count} ${count === 1 ? "survey record" : "survey records"} in your history.`;
+});
+
+const {
+  politeMessage: compliancePoliteMessage,
+  announcePolite: announceComplianceStatus,
+} = useStatusAnnouncer({
+  debounceMs: 100,
+  initialPolite: complianceSummary.value,
+});
+
+watch(
+  () => [
+    ui.currentView,
+    state.complianceLoading,
+    state.complianceError,
+    complianceStore.complianceHistory?.length,
+  ],
+  () => {
+    if (ui.currentView === "view-compliance" && complianceSummary.value) {
+      announceComplianceStatus(complianceSummary.value, { immediate: true });
+    }
+  }
+);
 
 const historyColumns = [
   {

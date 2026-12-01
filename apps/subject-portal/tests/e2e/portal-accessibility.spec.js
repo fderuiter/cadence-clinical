@@ -3077,4 +3077,115 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
     await expect(bpInput).toHaveValue("122");
     await expect(page.locator("#main-content")).toBeFocused();
   });
+
+  test("WCAG 2.2 SC 4.1.3 Inbox and Compliance views announce loading politely and failures assertively with sibling 48px retry buttons", async ({
+    page,
+  }) => {
+    await page.goto(DEMO_PORTAL_URL);
+    await completeInitialPinSetupIfOpen(page);
+
+    // 1. Navigate to Inbox and verify pre-mounted polite loading + live announcer and assertive failure banner with sibling retry button
+    await page.locator("#btn-tab-btn-inbox").click();
+    await expect(page.locator("#view-inbox")).toBeVisible();
+    await expect(page.locator("#inbox-loading")).toHaveAttribute(
+      "role",
+      "status"
+    );
+    await expect(page.locator("#inbox-loading")).toHaveAttribute(
+      "aria-live",
+      "polite"
+    );
+    await expect(page.locator("#inbox-live-announcer")).toHaveAttribute(
+      "role",
+      "status"
+    );
+
+    // Reveal #inbox-failure as renderInbox() does on API failure and verify browser AX tree computes live="assertive" and sibling retry button
+    await page.evaluate(() => {
+      const failureEl = document.getElementById("inbox-failure");
+      const errorMsgEl = document.getElementById("inbox-error-msg");
+      const containerEl = document.getElementById("inbox-container");
+      if (containerEl) containerEl.style.display = "none";
+      if (errorMsgEl) {
+        errorMsgEl.textContent =
+          "Could not reach the study notification service.";
+      }
+      if (failureEl) failureEl.style.display = "block";
+    });
+
+    const inboxAlert = page.locator("#inbox-failure-alert");
+    const inboxRetry = page.locator("#btn-retry-inbox");
+    await expect(inboxAlert).toHaveAttribute("role", "alert");
+    await expect(inboxAlert).toHaveAttribute("aria-live", "assertive");
+    await expect(inboxRetry).toBeVisible();
+    const inboxSiblingCheck = await page.evaluate(() => {
+      const alertEl = document.getElementById("inbox-failure-alert");
+      const retryEl = document.getElementById("btn-retry-inbox");
+      return Boolean(alertEl && retryEl && !alertEl.contains(retryEl));
+    });
+    expect(inboxSiblingCheck).toBe(true);
+    const inboxRetryBox = await inboxRetry.boundingBox();
+    expect(inboxRetryBox.height).toBeGreaterThanOrEqual(48);
+
+    // 2. Navigate to Compliance and verify #compliance-loading (polite) and #compliance-failure (assertive with sibling retry)
+    await page.locator("#btn-tab-btn-compliance").click();
+    await expect(page.locator("#view-compliance")).toBeVisible();
+    await expect(page.locator("#compliance-loading")).toHaveAttribute(
+      "role",
+      "status"
+    );
+    await expect(page.locator("#compliance-loading")).toHaveAttribute(
+      "aria-live",
+      "polite"
+    );
+    await expect(page.locator("#compliance-live-announcer")).toHaveAttribute(
+      "role",
+      "status"
+    );
+
+    await page.evaluate(() => {
+      const failureEl = document.getElementById("compliance-failure");
+      const errorMsgEl = document.getElementById("compliance-error-msg");
+      const gridEl = document.querySelector("#view-compliance .grid-layout");
+      if (gridEl instanceof HTMLElement) gridEl.style.display = "none";
+      if (errorMsgEl) {
+        errorMsgEl.textContent = "Could not load your survey history.";
+      }
+      if (failureEl) failureEl.style.display = "block";
+    });
+
+    const complianceAlert = page.locator("#compliance-failure-alert");
+    const complianceRetry = page.locator("#btn-retry-compliance");
+    await expect(complianceAlert).toHaveAttribute("role", "alert");
+    await expect(complianceAlert).toHaveAttribute("aria-live", "assertive");
+    await expect(complianceRetry).toBeVisible();
+    const complianceSiblingCheck = await page.evaluate(() => {
+      const alertEl = document.getElementById("compliance-failure-alert");
+      const retryEl = document.getElementById("btn-retry-compliance");
+      return Boolean(alertEl && retryEl && !alertEl.contains(retryEl));
+    });
+    expect(complianceSiblingCheck).toBe(true);
+    const complianceRetryBox = await complianceRetry.boundingBox();
+    expect(complianceRetryBox.height).toBeGreaterThanOrEqual(48);
+
+    // 3. Verify browser Accessibility Tree computes live="assertive" for visible alert banners via CDP
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Accessibility.enable");
+    const { nodes: axNodes } = await cdp.send("Accessibility.getFullAXTree");
+    const alertAxNodes = axNodes.filter(
+      (n) => !n.ignored && n.role?.value === "alert"
+    );
+    expect(alertAxNodes.length).toBeGreaterThan(0);
+    for (const alertNode of alertAxNodes) {
+      const liveProp = (alertNode.properties || []).find(
+        (p) => p.name === "live"
+      );
+      expect(liveProp?.value?.value).toBe("assertive");
+    }
+
+    const complianceFailureAxe = await new AxeBuilder({ page })
+      .withTags(WCAG_AA_TAGS)
+      .analyze();
+    expect(complianceFailureAxe.violations).toEqual([]);
+  });
 });

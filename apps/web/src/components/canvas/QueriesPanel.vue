@@ -6,11 +6,16 @@
     :aria-busy="queries.loading"
   >
     <h3 id="record-queries-title" tabindex="-1">Queries</h3>
-    <p
-      v-if="queries.loading || enrollmentLoading"
-      class="status-line"
-      role="status"
-    >
+    <ClinicalLiveRegion
+      variant="sr-only"
+      politeness="polite"
+      :message="
+        queries.loading || enrollmentLoading
+          ? `Loading ${subjectCode}'s queries…`
+          : ''
+      "
+    />
+    <p v-if="queries.loading || enrollmentLoading" class="status-line">
       Loading {{ subjectCode }}'s queries…
     </p>
     <p
@@ -50,14 +55,21 @@
       :observation-to="observationTo"
       show-form
     />
-    <p
+    <ClinicalLiveRegion
       id="record-queries-outcome"
+      variant="inline"
+      :active="Boolean(queries.outcome?.message)"
+      :politeness="
+        queries.outcome && queries.outcome.kind !== 'done'
+          ? 'assertive'
+          : 'polite'
+      "
+      :tone="
+        queries.outcome && queries.outcome.kind !== 'done' ? 'error' : 'neutral'
+      "
+      :message="queries.outcome?.message ?? ''"
       class="status-line"
-      aria-live="polite"
-      role="status"
-    >
-      {{ queries.outcome?.message ?? "" }}
-    </p>
+    />
     <p v-if="!canManage" id="record-queries-note" class="status-line">
       A CRA or data manager closes, reopens and cancels queries.
     </p>
@@ -67,6 +79,7 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
+import { ClinicalLiveRegion } from "ui";
 import type { FormQueryResponse } from "../../api/ecrfQueriesApi";
 import { useFormQueries } from "../../composables/useFormQueries";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";

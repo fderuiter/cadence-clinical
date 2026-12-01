@@ -214,15 +214,21 @@
             {{ option.text }}
           </option>
         </select>
-        <p
-          v-if="!formState.locked && formState.isIncompleteEdit(item)"
-          :id="`ecrf-item-${item.item_id}-guidance`"
-          :data-testid="`ecrf-incomplete-guidance-${item.item_id}`"
-          class="ecrf-incomplete-guidance"
-        >
-          <AlertCircle class="ecrf-inline-icon" :size="14" aria-hidden="true" />
-          <span>{{ INCOMPLETE_CLEAR_GUIDANCE }}</span>
-        </p>
+        <div role="status" aria-live="polite" aria-atomic="true">
+          <p
+            v-if="!formState.locked && formState.isIncompleteEdit(item)"
+            :id="`ecrf-item-${item.item_id}-guidance`"
+            :data-testid="`ecrf-incomplete-guidance-${item.item_id}`"
+            class="ecrf-incomplete-guidance"
+          >
+            <AlertCircle
+              class="ecrf-inline-icon"
+              :size="14"
+              aria-hidden="true"
+            />
+            <span>{{ INCOMPLETE_CLEAR_GUIDANCE }}</span>
+          </p>
+        </div>
         <div
           v-if="formState.entries[item.item_id]?.missing"
           class="ecrf-missing-detail-field"
@@ -642,56 +648,56 @@
       </template>
     </ClinicalDataTable>
 
-    <div
-      v-if="allPreviewWarnings.length > 0"
-      id="ecrf-preview-banner"
-      data-testid="ecrf-preview-banner"
-      class="ecrf-preview-banner"
-      role="status"
-      aria-live="polite"
-    >
-      <strong>
-        Pre-commit edit check preview ({{ allPreviewWarnings.length }}
-        {{ allPreviewWarnings.length === 1 ? "warning" : "warnings" }}):
-      </strong>
-      <span>
-        Saving commits these clinical values immediately; any unresolved
-        discrepancy will raise an automated query for review.
-      </span>
-      <ul
-        v-if="formState.previewWarnings.__form__?.length"
-        class="ecrf-preview-warnings"
+    <div role="status" aria-live="polite" aria-atomic="true">
+      <div
+        v-if="allPreviewWarnings.length > 0"
+        id="ecrf-preview-banner"
+        data-testid="ecrf-preview-banner"
+        class="ecrf-preview-banner"
       >
-        <li
-          v-for="warn in formState.previewWarnings.__form__"
-          :key="warn.rule_id"
+        <strong>
+          Pre-commit edit check preview ({{ allPreviewWarnings.length }}
+          {{ allPreviewWarnings.length === 1 ? "warning" : "warnings" }}):
+        </strong>
+        <span>
+          Saving commits these clinical values immediately; any unresolved
+          discrepancy will raise an automated query for review.
+        </span>
+        <ul
+          v-if="formState.previewWarnings.__form__?.length"
+          class="ecrf-preview-warnings"
         >
-          <strong>[{{ warn.severity }}] {{ warn.rule_id }}:</strong>
-          {{ warn.message }}
-        </li>
-      </ul>
+          <li
+            v-for="warn in formState.previewWarnings.__form__"
+            :key="warn.rule_id"
+          >
+            <strong>[{{ warn.severity }}] {{ warn.rule_id }}:</strong>
+            {{ warn.message }}
+          </li>
+        </ul>
+      </div>
     </div>
 
-    <div
-      v-if="
-        !formState.locked && currentSignatures.length > 0 && formState.dirty
-      "
-      id="ecrf-signed-form-notice"
-      data-testid="ecrf-signed-form-notice"
-      class="ecrf-signed-notice tabular-nums"
-      role="status"
-      aria-live="polite"
-    >
-      <AlertTriangle class="ecrf-inline-icon" :size="16" aria-hidden="true" />
-      <div>
-        <strong>Signed form notice:</strong>
-        This form has a Current signature (<ClinicalAnchorLink
-          href="#ecrf-form-signatures-section"
-          class="ecrf-signed-notice-link"
-          >{{ currentSignatureSummary }}</ClinicalAnchorLink
-        >). Saving {{ formState.editedItems.length }}
-        {{ formState.editedItems.length === 1 ? "change" : "changes" }} will
-        supersede the Current attestation and require re-signing.
+    <div role="status" aria-live="polite" aria-atomic="true">
+      <div
+        v-if="
+          !formState.locked && currentSignatures.length > 0 && formState.dirty
+        "
+        id="ecrf-signed-form-notice"
+        data-testid="ecrf-signed-form-notice"
+        class="ecrf-signed-notice tabular-nums"
+      >
+        <AlertTriangle class="ecrf-inline-icon" :size="16" aria-hidden="true" />
+        <div>
+          <strong>Signed form notice:</strong>
+          This form has a Current signature (<ClinicalAnchorLink
+            href="#ecrf-form-signatures-section"
+            class="ecrf-signed-notice-link"
+            >{{ currentSignatureSummary }}</ClinicalAnchorLink
+          >). Saving {{ formState.editedItems.length }}
+          {{ formState.editedItems.length === 1 ? "change" : "changes" }} will
+          supersede the Current attestation and require re-signing.
+        </div>
       </div>
     </div>
 
@@ -754,49 +760,55 @@
     </div>
   </form>
 
-  <div
-    v-if="formState.outcome"
-    data-testid="ecrf-form-outcome"
+  <ClinicalLiveRegion
+    test-id="ecrf-form-outcome"
+    variant="banner"
+    :tone="formState.outcome?.kind === 'saved' ? 'success' : 'error'"
+    politeness="auto"
+    :active="Boolean(formState.outcome)"
+    :persist-attributes="false"
     :class="[
       'ecrf-form-outcome',
-      `ecrf-form-outcome--${formState.outcome.kind}`,
+      formState.outcome ? `ecrf-form-outcome--${formState.outcome.kind}` : '',
     ]"
-    :role="formState.outcome.kind === 'saved' ? 'status' : 'alert'"
   >
-    <template v-if="formState.outcome.kind === 'saved'">
-      Page saved: {{ formState.outcome.changed }}
-      {{ formState.outcome.changed === 1 ? "value" : "values" }} recorded, form
-      version {{ formState.outcome.version }}.
+    <template v-if="formState.outcome">
+      <template v-if="formState.outcome.kind === 'saved'">
+        Page saved: {{ formState.outcome.changed }}
+        {{ formState.outcome.changed === 1 ? "value" : "values" }} recorded,
+        form version {{ formState.outcome.version }}.
+      </template>
+      <template v-else>
+        {{ formState.outcome.message }}
+      </template>
+      <div
+        v-if="
+          formState.outcome.kind === 'locked' &&
+          formState.outcome.unsaved.length > 0
+        "
+        class="ecrf-locked-unsaved"
+        data-testid="ecrf-locked-unsaved"
+      >
+        <span>Unsaved values not recorded:</span>
+        <ul>
+          <li v-for="entry in formState.outcome.unsaved" :key="entry.item_id">
+            <strong>{{ entry.item_id }}:</strong>
+            {{ formatUnsavedEntry(entry) }}
+          </li>
+        </ul>
+      </div>
     </template>
-    <template v-else>
-      {{ formState.outcome.message }}
+    <template v-if="formState.outcome?.kind === 'stale'" #actions>
+      <button
+        id="ecrf-form-reload"
+        class="btn btn-secondary"
+        type="button"
+        @click="formState.reload()"
+      >
+        Reload form
+      </button>
     </template>
-    <div
-      v-if="
-        formState.outcome.kind === 'locked' &&
-        formState.outcome.unsaved.length > 0
-      "
-      class="ecrf-locked-unsaved"
-      data-testid="ecrf-locked-unsaved"
-    >
-      <span>Unsaved values not recorded:</span>
-      <ul>
-        <li v-for="entry in formState.outcome.unsaved" :key="entry.item_id">
-          <strong>{{ entry.item_id }}:</strong>
-          {{ formatUnsavedEntry(entry) }}
-        </li>
-      </ul>
-    </div>
-    <button
-      v-if="formState.outcome.kind === 'stale'"
-      id="ecrf-form-reload"
-      class="btn btn-secondary"
-      type="button"
-      @click="formState.reload()"
-    >
-      Reload form
-    </button>
-  </div>
+  </ClinicalLiveRegion>
 </template>
 
 <script setup lang="ts">
@@ -808,7 +820,12 @@ import {
   type UnwrapNestedRefs,
 } from "vue";
 import { AlertCircle, AlertTriangle } from "lucide-vue-next";
-import { ClinicalAnchorLink, ClinicalDataTable, handoffFocus } from "ui";
+import {
+  ClinicalAnchorLink,
+  ClinicalDataTable,
+  ClinicalLiveRegion,
+  handoffFocus,
+} from "ui";
 import type { RouteLocationRaw } from "vue-router";
 import { isUnrecordedValue, MISSING_REASONS } from "../../api/observationValue";
 import type { EcrfFormItem } from "../../api/ecrfFormsApi";

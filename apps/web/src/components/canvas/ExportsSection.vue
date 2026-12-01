@@ -14,36 +14,41 @@
       </p>
     </header>
 
-    <p v-if="studyLoading" class="status-line" role="status">
-      Looking up {{ studyCode }}…
-    </p>
-    <div
-      v-else-if="studyError"
-      id="study-exports-error"
-      class="status-line error-banner"
-      role="alert"
-    >
-      <p class="status-line">
-        {{ studyCode }}'s exports couldn't be prepared.
-        <button
-          id="btn-retry-study-exports"
-          type="button"
-          class="btn btn-secondary"
-          :disabled="studyLoading"
-          @click="reloadStudy()"
-        >
-          Try again
-        </button>
-      </p>
-      <SupportDetails :detail="studyError" />
+    <div role="status" aria-live="polite" aria-atomic="true">
+      <p v-if="studyLoading" class="status-line">Looking up {{ studyCode }}…</p>
     </div>
-    <p v-else-if="!studyRef" id="study-exports-no-study" class="status-line">
+    <div role="alert" aria-live="assertive" aria-atomic="true">
+      <div
+        v-if="!studyLoading && studyError"
+        id="study-exports-error"
+        class="status-line error-banner"
+      >
+        <p class="status-line">
+          {{ studyCode }}'s exports couldn't be prepared.
+          <button
+            id="btn-retry-study-exports"
+            type="button"
+            class="btn btn-secondary"
+            :disabled="studyLoading"
+            @click="reloadStudy()"
+          >
+            Try again
+          </button>
+        </p>
+        <SupportDetails :detail="studyError" />
+      </div>
+    </div>
+    <p
+      v-if="!studyLoading && !studyError && !studyRef"
+      id="study-exports-no-study"
+      class="status-line"
+    >
       Study {{ studyCode }} wasn't found or isn't visible to your account, so
       snapshot exports cannot be streamed here.
     </p>
 
     <form
-      v-else
+      v-else-if="!studyLoading && !studyError && studyRef"
       id="study-exports-form"
       class="exports-card"
       data-testid="study-exports-form"
@@ -159,54 +164,64 @@
         </button>
       </div>
 
-      <p
-        v-if="outcome"
+      <ClinicalLiveRegion
         id="study-exports-outcome"
+        variant="banner"
+        :active="Boolean(outcome)"
+        :persist-attributes="false"
+        :tone="outcome?.kind === 'ok' ? 'success' : 'error'"
+        :politeness="outcome?.kind === 'ok' ? 'polite' : 'assertive'"
         :class="[
           'status-line',
-          outcome.kind === 'ok' ? 'ok-banner' : 'error-banner',
+          outcome ? (outcome.kind === 'ok' ? 'ok-banner' : 'error-banner') : '',
         ]"
-        :role="outcome.kind === 'ok' ? 'status' : 'alert'"
-        aria-live="polite"
       >
-        {{ outcome.message }}
-        <code
-          v-if="outcome.sha256"
-          class="digest-code"
-          data-testid="study-exports-sha256"
-        >
-          SHA-256: {{ outcome.sha256 }}
-        </code>
-        <span
-          v-if="outcome.generatedAt"
-          class="generated-at-meta"
-          data-testid="study-exports-generated-at"
-        >
-          Generated at {{ outcome.generatedAt }}
-        </span>
-      </p>
-      <p
-        v-if="outcome?.hidden?.moreExist"
-        data-testid="study-exports-hidden-notice"
+        <template v-if="outcome">
+          <span>{{ outcome.message }}</span>
+          <code
+            v-if="outcome.sha256"
+            class="digest-code"
+            data-testid="study-exports-sha256"
+          >
+            SHA-256: {{ outcome.sha256 }}
+          </code>
+          <span
+            v-if="outcome.generatedAt"
+            class="generated-at-meta"
+            data-testid="study-exports-generated-at"
+          >
+            Generated at {{ outcome.generatedAt }}
+          </span>
+        </template>
+      </ClinicalLiveRegion>
+      <ClinicalLiveRegion
+        test-id="study-exports-hidden-notice"
+        variant="inline"
+        politeness="polite"
+        tone="info"
+        :active="Boolean(outcome?.hidden?.moreExist)"
+        :persist-attributes="false"
         class="status-line hidden-scope-notice"
-        role="status"
       >
-        Additional records exist outside your visible scope{{
-          outcome.hidden.reasons.length > 0
-            ? ` (${outcome.hidden.reasons.join(", ")})`
-            : ""
-        }}.
-        <span data-testid="study-exports-hidden-scopes">
-          Additional clinical scopes outside your access were excluded without
-          count disclosure.
-        </span>
-      </p>
+        <template v-if="outcome?.hidden?.moreExist">
+          Additional records exist outside your visible scope{{
+            outcome.hidden.reasons.length > 0
+              ? ` (${outcome.hidden.reasons.join(", ")})`
+              : ""
+          }}.
+          <span data-testid="study-exports-hidden-scopes">
+            Additional clinical scopes outside your access were excluded without
+            count disclosure.
+          </span>
+        </template>
+      </ClinicalLiveRegion>
     </form>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { ClinicalLiveRegion } from "ui";
 import {
   kernelApi,
   triggerBrowserDownload,

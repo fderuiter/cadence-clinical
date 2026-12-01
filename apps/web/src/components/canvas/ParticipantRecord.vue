@@ -15,22 +15,43 @@
       </span>
     </header>
 
-    <p v-if="record.error" id="record-error" class="status-line" role="status">
-      {{ participant.subject_id }}'s data couldn't be loaded.
-      <button
-        id="btn-retry-record"
-        type="button"
-        class="btn btn-secondary"
-        @click="emit('retry')"
-      >
-        Try again
-      </button>
-    </p>
+    <ClinicalLiveRegion
+      id="record-error"
+      variant="banner"
+      tone="error"
+      politeness="assertive"
+      :active="Boolean(record.error)"
+      :persist-attributes="false"
+      :message="
+        record.error
+          ? `${participant.subject_id}'s data couldn't be loaded.`
+          : ''
+      "
+      class="status-line"
+    >
+      <template #actions>
+        <button
+          id="btn-retry-record"
+          type="button"
+          class="btn btn-secondary"
+          @click="emit('retry')"
+        >
+          Try again
+        </button>
+      </template>
+    </ClinicalLiveRegion>
 
-    <template v-else>
-      <p v-if="record.loading" class="status-line" role="status">
-        Loading {{ participant.subject_id }}'s data...
-      </p>
+    <template v-if="!record.error">
+      <ClinicalLiveRegion
+        variant="inline"
+        politeness="polite"
+        :active="Boolean(record.loading)"
+        :persist-attributes="false"
+        :message="
+          record.loading ? `Loading ${participant.subject_id}'s data...` : ''
+        "
+        class="status-line"
+      />
 
       <ParticipantSiteAssignment
         v-if="
@@ -159,39 +180,47 @@
               >
                 {{ casebookBusy ? "Exporting casebook…" : "Export casebook" }}
               </button>
-              <div
-                v-if="casebookOutcome"
-                data-testid="participant-casebook-outcome"
+              <ClinicalLiveRegion
+                test-id="participant-casebook-outcome"
+                variant="banner"
+                :active="Boolean(casebookOutcome)"
+                :persist-attributes="false"
+                :tone="casebookOutcome?.kind === 'ok' ? 'success' : 'error'"
+                :politeness="
+                  casebookOutcome?.kind === 'ok' ? 'polite' : 'assertive'
+                "
                 :class="[
                   'casebook-outcome',
-                  casebookOutcome.kind === 'ok'
-                    ? 'casebook-outcome--ok'
-                    : 'casebook-outcome--error',
+                  casebookOutcome
+                    ? casebookOutcome.kind === 'ok'
+                      ? 'casebook-outcome--ok'
+                      : 'casebook-outcome--error'
+                    : '',
                 ]"
-                :role="casebookOutcome.kind === 'ok' ? 'status' : 'alert'"
-                aria-live="polite"
               >
-                <span>{{ casebookOutcome.message }}</span>
-                <span
-                  v-if="casebookOutcome.generatedAt"
-                  class="casebook-generated-at"
-                  data-testid="participant-casebook-generated-at"
-                >
-                  Generated at {{ casebookOutcome.generatedAt }}
-                </span>
-                <details
-                  v-if="casebookOutcome.sha256"
-                  class="casebook-digest-disclosure"
-                >
-                  <summary>Verification digest</summary>
-                  <code
-                    class="casebook-digest-code"
-                    data-testid="participant-casebook-sha256"
+                <template v-if="casebookOutcome">
+                  <span>{{ casebookOutcome.message }}</span>
+                  <span
+                    v-if="casebookOutcome.generatedAt"
+                    class="casebook-generated-at"
+                    data-testid="participant-casebook-generated-at"
                   >
-                    SHA-256: {{ casebookOutcome.sha256 }}
-                  </code>
-                </details>
-              </div>
+                    Generated at {{ casebookOutcome.generatedAt }}
+                  </span>
+                  <details
+                    v-if="casebookOutcome.sha256"
+                    class="casebook-digest-disclosure"
+                  >
+                    <summary>Verification digest</summary>
+                    <code
+                      class="casebook-digest-code"
+                      data-testid="participant-casebook-sha256"
+                    >
+                      SHA-256: {{ casebookOutcome.sha256 }}
+                    </code>
+                  </details>
+                </template>
+              </ClinicalLiveRegion>
             </div>
           </template>
         </ScopeLockControls>
@@ -226,6 +255,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { ClinicalLiveRegion } from "ui";
 import type { RouteLocationRaw } from "vue-router";
 import type { EcrfFormSummary } from "../../api/ecrfFormsApi";
 import type { SubjectSummary } from "../../api/executionApi";

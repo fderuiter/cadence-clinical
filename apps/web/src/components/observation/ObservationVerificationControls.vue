@@ -147,36 +147,41 @@
       </button>
     </form>
 
-    <div
-      v-if="assertionOutcome"
-      data-testid="observation-assertion-outcome"
+    <ClinicalLiveRegion
+      test-id="observation-assertion-outcome"
+      variant="banner"
+      :active="Boolean(assertionOutcome)"
+      :persist-attributes="false"
+      :tone="assertionOutcome?.kind === 'done' ? 'success' : 'error'"
+      :politeness="assertionOutcome?.kind === 'done' ? 'polite' : 'assertive'"
+      :message="assertionOutcome?.message ?? ''"
       :class="[
         'observation-assertion-outcome',
         'tabular-nums',
-        assertionOutcome.kind === 'done'
-          ? 'observation-assertion-outcome--ok'
-          : 'observation-assertion-outcome--failed',
+        assertionOutcome
+          ? assertionOutcome.kind === 'done'
+            ? 'observation-assertion-outcome--ok'
+            : 'observation-assertion-outcome--failed'
+          : '',
       ]"
-      :role="assertionOutcome.kind === 'done' ? 'status' : 'alert'"
-      aria-live="polite"
     >
-      <span>{{ assertionOutcome.message }}</span>
-      <button
-        v-if="assertionOutcome.kind === 'stale'"
-        id="observation-assertion-reload"
-        type="button"
-        class="btn btn-secondary"
-        @click="reloadAfterStale"
-      >
-        Reload observation
-      </button>
-    </div>
+      <template v-if="assertionOutcome?.kind === 'stale'" #actions>
+        <button
+          id="observation-assertion-reload"
+          type="button"
+          class="btn btn-secondary"
+          @click="reloadAfterStale"
+        >
+          Reload observation
+        </button>
+      </template>
+    </ClinicalLiveRegion>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { handoffFocus } from "ui";
+import { ClinicalLiveRegion, handoffFocus } from "ui";
 import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import {
   ASSERTION_ALREADY_RETRACTED,

@@ -99,6 +99,7 @@
       class="table-empty-state"
     >
       <EmptyState
+        live
         icon="stethoscope"
         title="No Coding Assignments Found"
         message="No adverse events or concomitant medications match the active filters or confidence score threshold."

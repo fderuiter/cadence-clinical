@@ -11,19 +11,22 @@
     </div>
 
     <!-- Alert Banner for errors -->
-    <div
-      v-if="globalError"
-      class="card"
-      style="
-        border-left: 4px solid var(--error);
-        background: var(--semantic-color-error-bg-soft);
-        padding: 12px 16px;
-        margin-bottom: 20px;
-      "
-    >
-      <span style="color: var(--error); font-weight: 600"> Error:</span>
-      {{ globalError }}
-    </div>
+    <ClinicalLiveRegion
+      region-id="audit-global-error"
+      variant="banner"
+      tone="error"
+      politeness="assertive"
+      :active="Boolean(globalError)"
+      :message="globalError ? `Error: ${globalError}` : ''"
+      style="margin-bottom: 20px"
+    />
+
+    <ClinicalLiveRegion
+      region-id="audit-integrity-live-status"
+      variant="sr-only"
+      :politeness="integrity.verified === false ? 'assertive' : 'polite'"
+      :message="integrityStatusAnnouncement"
+    />
 
     <div class="grid-2-responsive">
       <!-- Card 1: GxP Cryptographic Integrity Seal Verification -->
@@ -806,6 +809,16 @@
         </div>
       </div>
 
+      <ClinicalLiveRegion
+        region-id="audit-ledger-filter-status"
+        variant="strip"
+        :tone="auditLogs.length === 0 && !auditLoading ? 'warning' : 'info'"
+        politeness="polite"
+        :active="Boolean(auditFilterAnnouncement)"
+        :message="auditFilterAnnouncement"
+        style="margin-bottom: 12px"
+      />
+
       <!-- Logs Table with Expandable Inspection Details -->
       <ClinicalDataTable
         :columns="auditLogColumns"
@@ -1115,21 +1128,18 @@
         >
       </div>
 
-      <div
-        v-else-if="completenessError"
-        style="
-          padding: 16px;
-          background: var(--semantic-color-error-bg-soft);
-          border: 1px solid var(--semantic-color-error-border);
-          border-radius: 6px;
-        "
-      >
-        <span style="color: var(--error); font-weight: 600"> Error:</span>
-        {{ completenessError }}
-      </div>
+      <ClinicalLiveRegion
+        region-id="audit-completeness-error"
+        variant="banner"
+        tone="error"
+        politeness="assertive"
+        :active="Boolean(completenessError)"
+        :message="completenessError ? `Error: ${completenessError}` : ''"
+        style="margin-bottom: 12px"
+      />
 
       <div
-        v-else-if="completenessResult"
+        v-if="!completenessLoading && !completenessError && completenessResult"
         style="display: flex; flex-direction: column; gap: 16px"
       >
         <!-- Status Banner -->
@@ -1213,6 +1223,7 @@
         <ClinicalDataTable
           :columns="completenessColumns"
           :data="completenessResult.per_artifact_detail || []"
+          :loading="completenessLoading"
           row-key="artifact_type"
           title="Expected Document List Completeness Artifacts"
           hide-header
@@ -1290,8 +1301,13 @@
 </template>
 
 <script setup>
-import { ClinicalDataTable, ClinicalIcon } from "ui";
-import { ref, reactive, computed, onMounted } from "vue";
+import {
+  ClinicalDataTable,
+  ClinicalIcon,
+  ClinicalLiveRegion,
+  useStatusAnnouncer,
+} from "ui";
+import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useAuthStore } from "../stores/auth";
 import { auditorService } from "../api/auditor";
 import { requestGatewayResponse, requestGatewayStream } from "../api/client";
@@ -1387,6 +1403,19 @@ const integrity = reactive({
   loading: false,
   verified: null, // null, true, false
   message: "",
+});
+
+const integrityStatusAnnouncement = computed(() => {
+  if (integrity.loading) {
+    return "Executing cryptographic seal validations across audit ledger logs...";
+  }
+  if (integrity.verified === true) {
+    return `Integrity verified. ${integrity.message || "All sequential block hashes and Merkle roots are intact."}`;
+  }
+  if (integrity.verified === false) {
+    return `Integrity breach detected. ${integrity.message || "A discrepancy was detected in the cryptographic ledger chain."}`;
+  }
+  return "";
 });
 
 async function verifyExecutionIntegrity() {
@@ -1900,6 +1929,33 @@ function getSha256Hash(log) {
   const hex = Math.abs(hash).toString(16).padStart(8, "0");
   return `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b78${hex}`;
 }
+
+const {
+  politeMessage: auditFilterAnnouncement,
+  announcePolite: announceAuditFilterStatus,
+} = useStatusAnnouncer({ debounceMs: 150 });
+
+watch(
+  [auditLoading, () => auditLogs.value.length, totalLogs],
+  ([loading, count, total]) => {
+    if (loading) {
+      announceAuditFilterStatus("Loading eTMF audit trail logs...", {
+        immediate: true,
+      });
+      return;
+    }
+    if (count === 0) {
+      announceAuditFilterStatus(
+        "No audit trail logs match the specified criteria."
+      );
+      return;
+    }
+    announceAuditFilterStatus(
+      `Showing ${count} of ${total || count} audit trail ${total === 1 ? "record" : "records"}.`
+    );
+  },
+  { immediate: true }
+);
 
 async function fetchAuditLogs() {
   auditLoading.value = true;

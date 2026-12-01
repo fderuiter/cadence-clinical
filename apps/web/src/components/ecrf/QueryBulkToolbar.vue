@@ -96,30 +96,31 @@
       </div>
     </form>
 
-    <ul
-      v-if="bulkResults.length > 0"
-      class="form-query-bulk-results"
-      data-testid="query-bulk-results"
-      aria-live="polite"
-    >
-      <li
-        v-for="res in bulkResults"
-        :key="res.queryId"
-        :data-query-result="res.queryId"
-        :data-ok="String(res.ok)"
-        :class="
-          res.ok
-            ? 'form-query-bulk-result--ok'
-            : 'form-query-bulk-result--failed'
-        "
+    <div role="status" aria-live="polite">
+      <ul
+        v-if="bulkResults.length > 0"
+        class="form-query-bulk-results"
+        data-testid="query-bulk-results"
       >
-        <strong>
-          <template v-if="res.subjectCode">{{ res.subjectCode }} · </template>
-          {{ res.itemId }}:
-        </strong>
-        {{ res.message }}
-      </li>
-    </ul>
+        <li
+          v-for="res in bulkResults"
+          :key="res.queryId"
+          :data-query-result="res.queryId"
+          :data-ok="String(res.ok)"
+          :class="
+            res.ok
+              ? 'form-query-bulk-result--ok'
+              : 'form-query-bulk-result--failed'
+          "
+        >
+          <strong>
+            <template v-if="res.subjectCode">{{ res.subjectCode }} · </template>
+            {{ res.itemId }}:
+          </strong>
+          {{ res.message }}
+        </li>
+      </ul>
+    </div>
   </div>
 </template>
 
@@ -153,7 +154,7 @@ export const QUERY_ACTION_TEXT: Record<
 </script>
 
 <script setup lang="ts">
-import { MINIMUM_CHANGE_REASON_LENGTH } from "../../composables/useEcrfForm";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import type { FormQueryBatchItemResult } from "../../composables/useFormQueries";
 
 defineProps<{

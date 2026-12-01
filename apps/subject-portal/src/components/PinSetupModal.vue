@@ -20,14 +20,17 @@
         Choose a numeric security PIN to keep your saved survey answers private
         on this device, even when you are offline.
       </p>
-      <div
-        v-if="sessionStore.pinSetup.error"
+      <ClinicalLiveRegion
+        id="pin-setup-error"
+        variant="banner"
+        politeness="assertive"
+        tone="error"
+        density="touch"
+        :active="Boolean(sessionStore.pinSetup.error)"
+        :persist-attributes="false"
+        :message="sessionStore.pinSetup.error"
         class="error-state pin-error-msg"
-        role="status"
-        aria-live="polite"
-      >
-        {{ sessionStore.pinSetup.error }}
-      </div>
+      />
       <div class="form-group mb-12">
         <label for="setup-pin">Choose Numeric PIN</label>
         <input
@@ -99,7 +102,7 @@
 </template>
 
 <script setup>
-import { ClinicalModal, SignOutConfirmModal } from "ui";
+import { ClinicalLiveRegion, ClinicalModal, SignOutConfirmModal } from "ui";
 
 import { handlePINSetupSubmit, usePinModalGuard } from "../features/pin.js";
 import { useSessionStore } from "../stores/session.js";

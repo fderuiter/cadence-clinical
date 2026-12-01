@@ -87,51 +87,56 @@ onMounted(() => {
 
 <template>
   <div
-    v-if="hasError"
-    :id="id"
+    :id="hasError ? id : undefined"
     ref="alertRef"
-    class="modal-error-alert error-alert error-banner alert-box error-box error-msg"
+    :class="[
+      hasError
+        ? 'modal-error-alert error-alert error-banner alert-box error-box error-msg'
+        : 'sr-only',
+    ]"
     role="alert"
     aria-live="assertive"
     tabindex="-1"
   >
-    <div class="alert-content">
-      <span class="error-icon" aria-hidden="true">
-        <AlertTriangle
-          :size="16"
-          :stroke-width="1.75"
-          aria-hidden="true"
-          focusable="false"
-          class="clinical-icon"
-        />
-      </span>
-      <div class="error-text-container">
-        <strong v-if="title" class="alert-title">{{ title }}</strong>
-        <span class="alert-message">
-          <slot>{{ displayMessage }}</slot>
+    <template v-if="hasError">
+      <div class="alert-content">
+        <span class="error-icon" aria-hidden="true">
+          <AlertTriangle
+            :size="16"
+            :stroke-width="1.75"
+            aria-hidden="true"
+            focusable="false"
+            class="clinical-icon"
+          />
         </span>
+        <div class="error-text-container">
+          <strong v-if="title" class="alert-title">{{ title }}</strong>
+          <span class="alert-message">
+            <slot>{{ displayMessage }}</slot>
+          </span>
+        </div>
       </div>
-    </div>
-    <div v-if="showRetry || showDismiss" class="alert-actions">
-      <button
-        v-if="showRetry"
-        type="button"
-        class="btn-alert-action btn-retry"
-        data-testid="modal-error-retry-btn"
-        @click="handleRetry"
-      >
-        {{ retryLabel }}
-      </button>
-      <button
-        v-if="showDismiss"
-        type="button"
-        class="btn-alert-action btn-dismiss"
-        data-testid="modal-error-dismiss-btn"
-        @click="handleDismiss"
-      >
-        {{ dismissLabel }}
-      </button>
-    </div>
+      <div v-if="showRetry || showDismiss" class="alert-actions">
+        <button
+          v-if="showRetry"
+          type="button"
+          class="btn-alert-action btn-retry"
+          data-testid="modal-error-retry-btn"
+          @click="handleRetry"
+        >
+          {{ retryLabel }}
+        </button>
+        <button
+          v-if="showDismiss"
+          type="button"
+          class="btn-alert-action btn-dismiss"
+          data-testid="modal-error-dismiss-btn"
+          @click="handleDismiss"
+        >
+          {{ dismissLabel }}
+        </button>
+      </div>
+    </template>
   </div>
 </template>
 

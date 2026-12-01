@@ -1,5 +1,11 @@
 <template>
   <div id="section-lay-summaries" class="dashboard-section active">
+    <ClinicalLiveRegion
+      region-id="lay-summaries-live-status"
+      variant="sr-only"
+      politeness="polite"
+      :message="laySummaryStatusMessage"
+    />
     <!-- Header -->
     <div class="section-header">
       <div class="header-content-group">
@@ -658,8 +664,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
-import { ClinicalIconButton, ClinicalIcon } from "ui";
+import { ref, computed, onMounted, watch } from "vue";
+import {
+  ClinicalIconButton,
+  ClinicalIcon,
+  ClinicalLiveRegion,
+  useStatusAnnouncer,
+} from "ui";
 import { paymentsApi } from "../api/paymentsApi";
 import { useToastStore } from "../stores/toasts.js";
 import { isDemoBuild } from "../utils/demoMode.js";
@@ -668,6 +679,11 @@ const activeTab = ref("reader");
 const isLoading = ref(false);
 const isSubmitting = ref(false);
 const publishSuccess = ref("");
+
+const {
+  politeMessage: laySummaryStatusMessage,
+  announcePolite: announceLaySummaryStatus,
+} = useStatusAnnouncer({ debounceMs: 150 });
 
 const summaries = ref<any[]>([]);
 const selectedSummary = ref<any>(null);
@@ -717,6 +733,26 @@ const studioForm = ref({
 
 const publishedSummariesCount = computed(
   () => summaries.value.filter((s) => s.status === "PUBLISHED").length
+);
+
+watch(
+  [isLoading, activeTab, () => summaries.value.length, publishSuccess],
+  ([loading, tab, count, pubMsg]) => {
+    if (loading) {
+      announceLaySummaryStatus("Loading plain-language trial summaries...", {
+        immediate: true,
+      });
+      return;
+    }
+    if (pubMsg) {
+      announceLaySummaryStatus(pubMsg, { immediate: true });
+      return;
+    }
+    announceLaySummaryStatus(
+      `Lay summary portal (${tab}) showing ${count} available ${count === 1 ? "summary" : "summaries"}.`
+    );
+  },
+  { immediate: true }
 );
 const totalReceiptsCount = computed(() => auditReceipts.value.length);
 const avgComprehensionScore = computed(() => {

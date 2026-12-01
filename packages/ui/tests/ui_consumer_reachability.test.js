@@ -428,6 +428,13 @@ describe("Shared UI Consumer Reachability Guard (ADR-2677)", () => {
       liveReport.staleStagedPrimitives,
       "Adopted primitives must be removed from STAGED_UI_PRIMITIVES"
     ).toEqual([]);
+
+    expect(STAGED_UI_PRIMITIVES.has("ClinicalLiveRegion")).toBe(false);
+    expect(STAGED_UI_PRIMITIVES.has("useStatusAnnouncer")).toBe(false);
+    expect(
+      hasComponentReference(strippedConsumerCorpus, "ClinicalLiveRegion")
+    ).toBe(true);
+    expect(/\buseStatusAnnouncer\b/.test(strippedConsumerCorpus)).toBe(true);
   });
 
   it("keeps retired ADR-2677 UI components, composables, builders, and signing helpers absent from root exports", () => {

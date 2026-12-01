@@ -208,53 +208,63 @@
         }}
       </button>
     </div>
-    <ul
-      v-if="sdv.bulkSdvResults.length > 0"
-      class="ecrf-bulk-sdv-results"
-      data-testid="ecrf-bulk-sdv-results"
+    <div
+      :class="{ 'sr-only': sdv.bulkSdvResults.length === 0 }"
       aria-live="polite"
     >
-      <li
-        v-for="res in sdv.bulkSdvResults"
-        :key="res.itemId"
-        :data-sdv-result="res.itemId"
-        :data-ok="String(res.ok)"
-        :class="
-          res.ok ? 'ecrf-bulk-sdv-result--ok' : 'ecrf-bulk-sdv-result--failed'
-        "
+      <ul
+        v-if="sdv.bulkSdvResults.length > 0"
+        class="ecrf-bulk-sdv-results"
+        data-testid="ecrf-bulk-sdv-results"
       >
-        <strong>{{ res.itemId }}:</strong> {{ res.message }}
-      </li>
-    </ul>
+        <li
+          v-for="res in sdv.bulkSdvResults"
+          :key="res.itemId"
+          :data-sdv-result="res.itemId"
+          :data-ok="String(res.ok)"
+          :class="
+            res.ok ? 'ecrf-bulk-sdv-result--ok' : 'ecrf-bulk-sdv-result--failed'
+          "
+        >
+          <strong>{{ res.itemId }}:</strong> {{ res.message }}
+        </li>
+      </ul>
+    </div>
   </div>
 
-  <div
-    v-if="sdv.sdvOutcome"
-    data-testid="ecrf-sdv-outcome"
+  <ClinicalLiveRegion
+    test-id="ecrf-sdv-outcome"
+    variant="banner"
+    :active="Boolean(sdv.sdvOutcome)"
+    :persist-attributes="false"
+    :tone="sdv.sdvOutcome?.kind === 'done' ? 'success' : 'error'"
+    :politeness="sdv.sdvOutcome?.kind === 'done' ? 'polite' : 'assertive'"
+    :message="sdv.sdvOutcome?.message ?? ''"
     :class="[
       'ecrf-form-outcome',
-      sdv.sdvOutcome.kind === 'done'
-        ? 'ecrf-form-outcome--saved'
-        : 'ecrf-form-outcome--failed',
+      sdv.sdvOutcome
+        ? sdv.sdvOutcome.kind === 'done'
+          ? 'ecrf-form-outcome--saved'
+          : 'ecrf-form-outcome--failed'
+        : '',
     ]"
-    aria-live="polite"
-    :role="sdv.sdvOutcome.kind === 'done' ? 'status' : 'alert'"
   >
-    {{ sdv.sdvOutcome.message }}
-    <button
-      v-if="sdv.sdvOutcome.kind === 'stale'"
-      id="ecrf-sdv-reload"
-      class="btn btn-secondary"
-      type="button"
-      @click="emit('reload-stale')"
-    >
-      Reload form
-    </button>
-  </div>
+    <template v-if="sdv.sdvOutcome?.kind === 'stale'" #actions>
+      <button
+        id="ecrf-sdv-reload"
+        class="btn btn-secondary"
+        type="button"
+        @click="emit('reload-stale')"
+      >
+        Reload form
+      </button>
+    </template>
+  </ClinicalLiveRegion>
 </template>
 
 <script setup lang="ts">
 import { computed, type UnwrapNestedRefs } from "vue";
+import { ClinicalLiveRegion } from "ui";
 import { toSignedFormDayOffset, type EcrfForm } from "../../api/ecrfFormsApi";
 import {
   toCoveringScopeLocks,

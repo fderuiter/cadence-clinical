@@ -94,6 +94,37 @@
       </div>
     </div>
 
+    <!-- Persistent Status Strip / Announcer -->
+    <ClinicalLiveRegion
+      region-id="notifications-live-status"
+      variant="strip"
+      :tone="
+        store.errorStatus === 403 || store.error
+          ? 'error'
+          : store.loading
+            ? 'info'
+            : store.notifications.length === 0
+              ? 'warning'
+              : 'success'
+      "
+      :politeness="
+        store.errorStatus === 403 || store.error ? 'assertive' : 'polite'
+      "
+      :active="Boolean(notificationsLiveMessage)"
+      :message="notificationsLiveMessage"
+      style="margin-bottom: 16px"
+    >
+      <template v-if="store.error && store.errorStatus !== 403" #actions>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          @click="store.fetchNotifications()"
+        >
+          Retry
+        </button>
+      </template>
+    </ClinicalLiveRegion>
+
     <!-- Status Banners -->
     <!-- Loading State -->
     <div
@@ -371,21 +402,15 @@
       </p>
 
       <!-- Inline Modal Error Banner -->
-      <div
-        v-if="modalError"
-        id="modal-error"
-        style="
-          background-color: var(--error-bg);
-          border: 1px solid var(--error);
-          color: var(--error);
-          padding: 8px;
-          border-radius: 4px;
-          margin-bottom: 12px;
-          font-size: 0.85rem;
-        "
-      >
-        {{ modalError }}
-      </div>
+      <ClinicalLiveRegion
+        region-id="modal-error"
+        variant="banner"
+        tone="error"
+        politeness="assertive"
+        :active="Boolean(modalError)"
+        :message="modalError || ''"
+        style="margin-bottom: 12px"
+      />
 
       <div class="form-group" style="margin-bottom: 12px">
         <label
@@ -464,8 +489,13 @@
 </template>
 
 <script setup>
-import { onMounted, ref, computed } from "vue";
-import { ClinicalModal, ClinicalIcon } from "ui";
+import { onMounted, ref, computed, watch } from "vue";
+import {
+  ClinicalLiveRegion,
+  ClinicalModal,
+  ClinicalIcon,
+  useStatusAnnouncer,
+} from "ui";
 import { useRouter } from "vue-router";
 import { useNotificationsStore } from "../stores/notifications";
 
@@ -622,6 +652,57 @@ const submitAction = async () => {
       "Action failed due to server transition validation constraints.";
   }
 };
+
+const {
+  message: notificationsLiveMessage,
+  announcePolite: announceNotificationsPolite,
+  announceAssertive: announceNotificationsAssertive,
+} = useStatusAnnouncer({ debounceMs: 150 });
+
+watch(
+  [
+    () => store.loading,
+    () => store.errorStatus,
+    () => store.error,
+    () => store.notifications.length,
+    () => store.filters.category,
+    () => store.filters.priority,
+    () => store.filters.status,
+  ],
+  ([loading, errorStatus, error, count, cat, pri, st]) => {
+    if (loading) {
+      announceNotificationsPolite("Loading notifications...", {
+        immediate: true,
+      });
+      return;
+    }
+    if (errorStatus === 403) {
+      announceNotificationsAssertive(
+        "Access Denied (403 Forbidden). You do not have permission to access these notification resources."
+      );
+      return;
+    }
+    if (error) {
+      announceNotificationsAssertive(`Failed to load notifications: ${error}`);
+      return;
+    }
+    const activeParts = [
+      cat ? `Category ${cat}` : "",
+      pri ? `Priority ${pri}` : "",
+      st ? `Status ${st}` : "",
+    ].filter(Boolean);
+    if (count === 0) {
+      announceNotificationsPolite(
+        "No notifications found matching the active filters."
+      );
+      return;
+    }
+    announceNotificationsPolite(
+      `Showing ${count} ${count === 1 ? "notification" : "notifications"}${activeParts.length ? ` (${activeParts.join(", ")})` : ""}.`
+    );
+  },
+  { immediate: true }
+);
 
 onMounted(async () => {
   await store.fetchNotifications();

@@ -106,7 +106,7 @@ import { useRoute, useRouter } from "vue-router";
 import { ArrowLeft, ExternalLink, PanelRight } from "lucide-vue-next";
 import { ClinicalDrawer } from "ui";
 import { resolveEntityPeek } from "../../canvas/entityPeekResolver";
-import { resolveWorkspaceNavigationScope } from "../../canvas/palette";
+import { resolveWorkspaceNavigationScope } from "../../canvas/paletteScope";
 import { useActiveStudyScope } from "../../composables/useActiveStudyScope";
 import { useEntityPeekDrawer } from "../../composables/useEntityPeekDrawer";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";

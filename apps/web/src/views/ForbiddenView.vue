@@ -10,6 +10,13 @@
       text-align: center;
     "
   >
+    <ClinicalLiveRegion
+      region-id="forbidden-live-alert"
+      variant="sr-only"
+      tone="error"
+      politeness="assertive"
+      message="403 Access Denied. Your security credentials do not authorize access to this GxP module."
+    />
     <div
       class="card"
       style="
@@ -97,7 +104,7 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon, ClinicalLiveRegion } from "ui";
 import { useAuthStore } from "../stores/auth";
 import { useRouter } from "vue-router";
 

@@ -203,6 +203,7 @@
         class="state-container empty-state"
       >
         <EmptyState
+          live
           title="No Candidate Records Found"
           message="No EHR source data items match the current filters or need reconciliation."
         >

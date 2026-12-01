@@ -2,6 +2,11 @@ import {
   consistentHeadingHierarchy,
   noUnguardedFragmentLinks,
 } from "./heading-and-anchor-gates.mjs";
+import {
+  noConditionalLiveRegionMountRule,
+  noConflictingLiveRegionRule,
+  noStatusRoleOnErrorBannerRule,
+} from "./live-region-gates.mjs";
 import { noAriaLabelMismatchRule } from "./no-aria-label-mismatch.mjs";
 import { noCustomFontStackRule } from "./no-custom-font-stack.mjs";
 import { noEmojiGlyphsRule } from "./no-emoji-glyphs.mjs";
@@ -49,5 +54,8 @@ export const customVuePlugin = {
     "require-inline-focus-handoff": requireInlineFocusHandoffRule,
     "no-unscoped-navigation": noUnscopedNavigationRule,
     "no-raw-gateway-fetch": noRawGatewayFetchRule,
+    "no-conflicting-live-region": noConflictingLiveRegionRule,
+    "no-status-role-on-error-banner": noStatusRoleOnErrorBannerRule,
+    "no-conditional-live-region-mount": noConditionalLiveRegionMountRule,
   },
 };

@@ -1,5 +1,11 @@
 <template>
   <div id="section-imaging-viewer" class="dashboard-section active">
+    <ClinicalLiveRegion
+      region-id="imaging-live-status"
+      variant="sr-only"
+      politeness="polite"
+      :message="imagingStatusMessage"
+    />
     <!-- Header -->
     <div class="section-header">
       <div class="header-content-group">
@@ -358,7 +364,7 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon, ClinicalLiveRegion, useStatusAnnouncer } from "ui";
 import { ref, computed, watch } from "vue";
 import DicomMprViewer from "../components/imaging/DicomMprViewer.vue";
 import OncologyCalipers from "../components/imaging/OncologyCalipers.vue";
@@ -375,6 +381,27 @@ const activeCaliperTool = ref("CALIPER_1D");
 const viewMode = ref("single"); // 'single' | 'dual'
 const timepointA = ref("BASELINE");
 const timepointB = ref("CYCLE_2_DAY_1");
+
+const {
+  politeMessage: imagingStatusMessage,
+  announcePolite: announceImagingStatus,
+} = useStatusAnnouncer({ debounceMs: 150 });
+
+watch(
+  [
+    selectedSubjectId,
+    viewMode,
+    selectedTimepoint,
+    selectedCriteria,
+    activeSeriesUid,
+  ],
+  ([subjectId, mode, tp, criteria]) => {
+    announceImagingStatus(
+      `Imaging viewer showing ${subjectId} (${mode === "dual" ? "dual timepoint comparison" : tp}) under ${criteria}.`
+    );
+  },
+  { immediate: true }
+);
 
 const isViewportSynced = ref(true);
 const sharedSyncState = ref({

@@ -5337,4 +5337,223 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
     ).toBeVisible();
     await expectNoWcagViolations(page, "/quality Inspection Dossier modal");
   });
+
+  test("WCAG 2.2 SC 4.1.3 live-region announcements preserve input focus, keep table and dropzone status hosts pre-mounted, and expose live: assertive on alert hosts", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    const installPoliteObserver = async () => {
+      await page.evaluate(() => {
+        const win = window as unknown as {
+          __liveMutations?: Array<{
+            id: string;
+            role: string | null;
+            ariaLive: string | null;
+            text: string;
+            wasPreMounted: boolean;
+          }>;
+          __liveObserver?: MutationObserver;
+          __preMountedLiveSet?: WeakSet<Element>;
+        };
+        win.__liveObserver?.disconnect();
+        const preMounted = new WeakSet<Element>();
+        document
+          .querySelectorAll(
+            '[role="status"], [aria-live="polite"], [role="alert"], [aria-live="assertive"]'
+          )
+          .forEach((el) => preMounted.add(el));
+        win.__preMountedLiveSet = preMounted;
+        win.__liveMutations = [];
+        const observer = new MutationObserver((records) => {
+          for (const rec of records) {
+            let cur: Node | null = rec.target;
+            while (cur && cur !== document.body) {
+              if (cur instanceof Element) {
+                const role = cur.getAttribute("role");
+                const ariaLive = cur.getAttribute("aria-live");
+                if (
+                  role === "status" ||
+                  role === "alert" ||
+                  ariaLive === "polite" ||
+                  ariaLive === "assertive"
+                ) {
+                  win.__liveMutations!.push({
+                    id: cur.id || cur.getAttribute("data-testid") || "",
+                    role,
+                    ariaLive,
+                    text: (cur.textContent || "").replace(/\s+/g, " ").trim(),
+                    wasPreMounted: preMounted.has(cur),
+                  });
+                  break;
+                }
+              }
+              cur = cur.parentNode;
+            }
+          }
+        });
+        observer.observe(document.body, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
+        win.__liveObserver = observer;
+      });
+    };
+
+    const readPoliteMutations = async () =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __liveMutations?: Array<{
+                id: string;
+                role: string | null;
+                ariaLive: string | null;
+                text: string;
+                wasPreMounted: boolean;
+              }>;
+            }
+          ).__liveMutations ?? []
+      );
+
+    // 1. Documents Hub (/documents): filter by "Protocol", verify pre-mounted role="status", focus retention, and table polite summary
+    await gotoHashRoute(page, "/documents");
+    await expect(page.locator("main h1.hub-page-title")).toBeVisible();
+    await expect(page.locator("#documents-hub-status")).toHaveAttribute(
+      "role",
+      "status"
+    );
+    await expect(
+      page.locator('.clinical-data-table-container [role="status"]').first()
+    ).toBeAttached();
+
+    await installPoliteObserver();
+    const docSearch = page.locator("input.hub-search-input");
+    await docSearch.focus();
+    await page.keyboard.type("Protocol");
+    await expect(docSearch).toBeFocused();
+    await expect(page.locator("#documents-hub-status")).toContainText(
+      /documents/i
+    );
+    await page.waitForTimeout(350);
+    const docMutations = await readPoliteMutations();
+    expect(
+      docMutations.some(
+        (m) =>
+          m.role === "status" &&
+          m.wasPreMounted &&
+          /Protocol|documents/i.test(m.text)
+      )
+    ).toBe(true);
+    await expectNoWcagViolations(page, "/documents filtered by Protocol");
+
+    // Verify ClinicalDropzone inside Batch Ingestion modal keeps .clinical-dropzone-selected[role="status"] mounted across select + remove
+    const batchBtn = page
+      .getByRole("button", { name: /Batch Ingestion/i })
+      .first();
+    if (await batchBtn.isVisible().catch(() => false)) {
+      await batchBtn.click();
+      const dropzoneStatus = page
+        .locator('.clinical-dropzone-selected[role="status"]')
+        .first();
+      if ((await dropzoneStatus.count()) > 0) {
+        await expect(dropzoneStatus).toHaveAttribute("aria-live", "polite");
+        await installPoliteObserver();
+        const fileInput = page
+          .locator('.clinical-dropzone input[type="file"]')
+          .first();
+        await fileInput.setInputFiles({
+          name: "CADENCE-101-Protocol-v2.pdf",
+          mimeType: "application/pdf",
+          buffer: Buffer.from("%PDF-1.4 synthetic test"),
+        });
+        await page.waitForTimeout(150);
+        const afterSelect = await readPoliteMutations();
+        expect(
+          afterSelect.some((m) => m.role === "status" && m.wasPreMounted)
+        ).toBe(true);
+        await expect(dropzoneStatus).toBeAttached();
+      }
+      await page.keyboard.press("Escape");
+    }
+
+    // 2. Knowledge Hub (/knowledge): filter by keyword without losing input focus
+    await gotoHashRoute(page, "/knowledge");
+    await expect(page.locator("#knowledge-search-input")).toBeVisible();
+    await expect(page.locator("#knowledge-live-status")).toHaveAttribute(
+      "role",
+      "status"
+    );
+    await installPoliteObserver();
+    const knowledgeSearch = page.locator("#knowledge-search-input");
+    await knowledgeSearch.focus();
+    await page.keyboard.type("SOP");
+    await expect(knowledgeSearch).toBeFocused();
+    await page.waitForTimeout(350);
+    const knowledgeMutations = await readPoliteMutations();
+    expect(
+      knowledgeMutations.some((m) => m.role === "status" && m.wasPreMounted)
+    ).toBe(true);
+
+    // 3. Tickets (/tickets): filter issues without losing input focus and keep table status mounted
+    await gotoHashRoute(page, "/tickets");
+    const ticketSearch = page.locator("#tickets-search-input");
+    await expect(ticketSearch).toBeVisible();
+    await expect(page.locator("#tickets-live-status")).toHaveAttribute(
+      "role",
+      "status"
+    );
+    await page.getByRole("tab", { name: /^Table$/i }).click();
+    await expect(
+      page.locator('.clinical-data-table-container [role="status"]').first()
+    ).toBeAttached();
+    await installPoliteObserver();
+    await ticketSearch.focus();
+    await page.keyboard.type("NONEXISTENT-9999");
+    await expect(ticketSearch).toBeFocused();
+    await page.waitForTimeout(350);
+    const ticketMutations = await readPoliteMutations();
+    expect(
+      ticketMutations.some((m) => m.role === "status" && m.wasPreMounted)
+    ).toBe(true);
+
+    // 4. Study Queries (/studies/CADENCE-101?stage=data&section=queries): filter queries & verify CDP AX tree assertive live hosts
+    await gotoHashRoute(
+      page,
+      "/studies/CADENCE-101?stage=data&section=queries"
+    );
+    const queryStatusSelect = page.locator("#study-queries-status");
+    if (await queryStatusSelect.isVisible().catch(() => false)) {
+      await expect(
+        page.locator("#study-queries-filter-status")
+      ).toHaveAttribute("role", "status");
+      await installPoliteObserver();
+      await queryStatusSelect.focus();
+      await queryStatusSelect.selectOption("closed");
+      await expect(queryStatusSelect).toBeFocused();
+      await page.waitForTimeout(350);
+      const queryMutations = await readPoliteMutations();
+      expect(
+        queryMutations.some((m) => m.role === "status" && m.wasPreMounted)
+      ).toBe(true);
+    }
+
+    // 5. Browser Accessibility Tree check via CDP: confirm every mounted [role="alert"] computes live="assertive" with zero polite overrides
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Accessibility.enable");
+    const { nodes: axNodes } = await cdp.send("Accessibility.getFullAXTree");
+    const alertAxNodes = axNodes.filter(
+      (n: { ignored?: boolean; role?: { value?: string } }) =>
+        !n.ignored && n.role?.value === "alert"
+    );
+    expect(alertAxNodes.length).toBeGreaterThan(0);
+    for (const alertNode of alertAxNodes) {
+      const liveProp = (
+        alertNode.properties as
+          Array<{ name: string; value?: { value?: unknown } }> | undefined
+      )?.find((p) => p.name === "live");
+      expect(liveProp?.value?.value).toBe("assertive");
+    }
+  });
 });

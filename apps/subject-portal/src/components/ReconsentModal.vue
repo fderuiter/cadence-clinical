@@ -25,23 +25,17 @@
         below and sign to continue with your study surveys.
       </p>
 
-      <div
-        v-if="consent.reconsentModalError"
+      <ClinicalLiveRegion
         id="reconsent-modal-error-banner"
-        style="
-          padding: 8px 12px;
-          border-radius: 4px;
-          background-color: var(--semantic-color-error-bg);
-          color: var(--semantic-color-error);
-          margin-bottom: 12px;
-          font-size: 13px;
-          font-weight: 600;
-        "
-        role="status"
-        aria-live="polite"
-      >
-        {{ consent.reconsentModalError }}
-      </div>
+        variant="banner"
+        politeness="assertive"
+        tone="error"
+        density="touch"
+        :active="Boolean(consent.reconsentModalError)"
+        :persist-attributes="false"
+        :message="consent.reconsentModalError"
+        style="margin-bottom: 12px; font-size: 13px; font-weight: 600"
+      />
 
       <div
         id="reconsent-change-summary"
@@ -316,6 +310,7 @@
 <script setup>
 import { computed } from "vue";
 import {
+  ClinicalLiveRegion,
   ClinicalModal,
   SIGNATURE_PASSWORD_INPUT_ATTRS,
   requiresCustomSignatureReason,

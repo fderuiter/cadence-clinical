@@ -230,8 +230,10 @@ describe("ClinicalInput.vue", () => {
 
     const errorMsg = wrapper.find(".validation-error-msg");
     expect(errorMsg.attributes("id")).toBe(`validation-error-${id}`);
-    expect(errorMsg.attributes("role")).toBe("status");
-    expect(errorMsg.attributes("aria-live")).toBe("polite");
+    const alertHost = wrapper.find("[role='alert']");
+    expect(alertHost.exists()).toBe(true);
+    expect(alertHost.attributes("aria-live")).toBeUndefined();
+    expect(errorMsg.attributes("aria-live")).toBeUndefined();
 
     // Verify it passes accessibility audit
     await expect(wrapper).toBeAccessible();
@@ -303,8 +305,9 @@ describe("ClinicalRadioGroup.vue", () => {
     expect(errorMsg.exists()).toBe(true);
     expect(errorMsg.text()).toContain("Gender selection is required");
     expect(errorMsg.attributes("id")).toBe(`validation-error-${id}`);
-    expect(errorMsg.attributes("role")).toBe("status");
-    expect(errorMsg.attributes("aria-live")).toBe("polite");
+    const alertHost = wrapper.find("[role='alert']");
+    expect(alertHost.exists()).toBe(true);
+    expect(alertHost.attributes("aria-live")).toBeUndefined();
 
     await expect(wrapper).toBeAccessible();
   });
@@ -355,8 +358,9 @@ describe("ClinicalLookupInput.vue", () => {
 
     const errorMsg = wrapper.find(".validation-error-msg");
     expect(errorMsg.exists()).toBe(true);
-    expect(errorMsg.attributes("role")).toBe("status");
-    expect(errorMsg.attributes("aria-live")).toBe("polite");
+    const alertHost = wrapper.find("[role='alert']");
+    expect(alertHost.exists()).toBe(true);
+    expect(alertHost.attributes("aria-live")).toBeUndefined();
 
     await expect(wrapper).toBeAccessible();
   });

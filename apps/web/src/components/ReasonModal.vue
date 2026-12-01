@@ -51,20 +51,17 @@
     </div>
 
     <!-- Accessible Validation Feedback -->
-    <div
-      v-if="validationError"
+    <ClinicalLiveRegion
       :id="idPrefix + 'reason-error'"
+      variant="banner"
+      politeness="assertive"
+      tone="error"
+      :active="Boolean(validationError)"
+      :persist-attributes="false"
+      :message="validationError"
       class="validation-error-msg"
-      style="
-        color: var(--semantic-color-error);
-        margin-top: 8px;
-        font-weight: 600;
-      "
-      role="status"
-      aria-live="polite"
-    >
-      {{ validationError }}
-    </div>
+      style="margin-top: 8px; font-weight: 600"
+    />
 
     <template #footer>
       <button
@@ -89,7 +86,7 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
-import { ClinicalModal } from "ui";
+import { ClinicalLiveRegion, ClinicalModal } from "ui";
 
 const MINIMUM_REASON_LENGTH = 10;
 

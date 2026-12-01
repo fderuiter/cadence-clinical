@@ -46,21 +46,22 @@
           </div>
         </dl>
 
-        <p
-          v-if="
-            simulationResult.operational_impact.hidden?.more_exist ||
-            simulationResult.operational_impact.hidden?.reasons?.length
-          "
-          id="kernel-simulate-operational-hidden"
-          class="simulation-note"
-          role="status"
-        >
-          Additional participant records exist outside your visible scope ({{
-            formatHiddenReasons(
-              simulationResult.operational_impact.hidden.reasons
-            )
-          }}).
-        </p>
+        <div role="status" aria-live="polite" aria-atomic="true">
+          <p
+            v-if="
+              simulationResult.operational_impact.hidden?.more_exist ||
+              simulationResult.operational_impact.hidden?.reasons?.length
+            "
+            id="kernel-simulate-operational-hidden"
+            class="simulation-note"
+          >
+            Additional participant records exist outside your visible scope ({{
+              formatHiddenReasons(
+                simulationResult.operational_impact.hidden.reasons
+              )
+            }}).
+          </p>
+        </div>
 
         <ul
           v-if="

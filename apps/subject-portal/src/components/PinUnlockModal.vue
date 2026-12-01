@@ -44,15 +44,17 @@
         Do you want to verify your session, flag locked local entries, and
         choose a new security PIN?
       </p>
-      <div
-        v-if="sessionStore.pinUnlock.error"
+      <ClinicalLiveRegion
         id="pin-reset-error"
+        variant="banner"
+        politeness="assertive"
+        tone="error"
+        density="touch"
+        :active="Boolean(sessionStore.pinUnlock.error)"
+        :persist-attributes="false"
+        :message="sessionStore.pinUnlock.error"
         class="error-state pin-error-msg"
-        role="status"
-        aria-live="polite"
-      >
-        {{ sessionStore.pinUnlock.error }}
-      </div>
+      />
       <SiteContactLinks
         id="pin-reset-site-contacts"
         compact
@@ -66,34 +68,43 @@
         Please enter your numeric security PIN to access the clinical portal and
         decrypt your offline data.
       </p>
-      <div
-        v-if="isLockedOut"
+      <ClinicalLiveRegion
         id="pin-lockout-banner"
+        variant="banner"
+        politeness="assertive"
+        tone="warning"
+        density="touch"
+        :active="isLockedOut"
+        :persist-attributes="false"
         class="pin-warning-alert"
-        role="alert"
       >
         <strong>PIN Unlock Paused:</strong> Maximum failed PIN attempts (5 of 5)
         reached. Sign in again to reset your PIN, sign out, or contact your
         study coordinator below.
-      </div>
-      <div
-        v-if="sessionStore.pinUnlock.error"
+      </ClinicalLiveRegion>
+      <ClinicalLiveRegion
         id="pin-unlock-error"
+        variant="banner"
+        politeness="assertive"
+        tone="error"
+        density="touch"
+        :active="Boolean(sessionStore.pinUnlock.error)"
+        :persist-attributes="false"
+        :message="sessionStore.pinUnlock.error"
         class="error-state pin-error-msg"
-        role="status"
-        aria-live="polite"
-      >
-        {{ sessionStore.pinUnlock.error }}
-      </div>
-      <p
-        v-if="failedAttempts > 0 && !isLockedOut"
+      />
+      <ClinicalLiveRegion
         id="pin-attempts-remaining"
+        variant="inline"
+        politeness="polite"
+        density="touch"
+        :active="failedAttempts > 0 && !isLockedOut"
+        :persist-attributes="false"
         class="pin-attempts-note"
-        aria-live="polite"
       >
         Attempts remaining before unlock pause:
         <strong>{{ remainingAttempts }}</strong> of {{ maxAttempts }}
-      </p>
+      </ClinicalLiveRegion>
       <div class="form-group mb-12">
         <label for="unlock-pin">Security PIN</label>
         <input
@@ -205,7 +216,7 @@
 
 <script setup>
 import { computed } from "vue";
-import { ClinicalModal, SignOutConfirmModal } from "ui";
+import { ClinicalLiveRegion, ClinicalModal, SignOutConfirmModal } from "ui";
 
 import {
   MAX_PIN_UNLOCK_ATTEMPTS,

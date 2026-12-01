@@ -5,7 +5,10 @@ import { collectionInstanceId, parseNodeRef } from "../canvas/nodeRef";
 import { describeApiError } from "../utils/apiErrors.js";
 import { demoNowIso, isDemoBuild } from "../utils/demoMode.js";
 import { useAuthStore } from "./auth.js";
-import { getSyncedStudyScope } from "./studyScopeBridge";
+import {
+  getBridgedCanvasEscalationContext,
+  getSyncedStudyScope,
+} from "./studyScopeBridge";
 
 function getLoadedStudyCanvasStore() {
   return getActivePinia()?._s?.get("studyCanvas") || null;
@@ -685,7 +688,7 @@ export const useKnowledgeStore = defineStore("knowledge", {
     wasOpenBeforeEscalation: false,
     drawerTriggerElement: null,
     escalationPayload: null,
-    canvasEscalationContext: null,
+    canvasEscalationContext: getBridgedCanvasEscalationContext(),
     escalatedTickets: isDemoBuild() ? loadSessionEscalatedTickets() : [],
     lastEscalatedTicket: null,
     drawerTickets: [],

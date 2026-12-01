@@ -10,20 +10,19 @@
         <h2 id="schedule-of-activities-title" tabindex="-1">
           Schedule of activities
         </h2>
-        <div
-          v-if="error || soaError"
-          id="soa-status"
-          class="soa-status"
-          role="alert"
-        >
-          <p class="soa-status-text">
-            Schedule of activities couldn't be loaded right now.
-          </p>
-          <SupportDetails :detail="error || soaError" />
+        <div role="alert" aria-live="assertive" aria-atomic="true">
+          <div v-if="error || soaError" id="soa-status" class="soa-status">
+            <p class="soa-status-text">
+              Schedule of activities couldn't be loaded right now.
+            </p>
+            <SupportDetails :detail="error || soaError" />
+          </div>
         </div>
-        <p v-else id="soa-status" class="soa-status" role="status">
-          {{ statusLine }}
-        </p>
+        <div role="status" aria-live="polite" aria-atomic="true">
+          <p v-if="!(error || soaError)" id="soa-status" class="soa-status">
+            {{ statusLine }}
+          </p>
+        </div>
       </div>
 
       <div v-if="visibleVersions.length" class="soa-toolbar">
@@ -82,18 +81,21 @@
       </span>
     </div>
 
-    <template v-if="soa && !soaError">
+    <div role="status" aria-live="polite" aria-atomic="true">
       <p
-        v-if="!soa.columns.length && !soa.rows.length"
+        v-if="soa && !soaError && !soa.columns.length && !soa.rows.length"
         id="soa-empty"
         class="soa-empty"
-        role="status"
       >
         No planned visits or collection specifications are recorded for this
         protocol version yet.
       </p>
+    </div>
 
-      <template v-else>
+    <template
+      v-if="soa && !soaError && (soa.columns.length || soa.rows.length)"
+    >
+      <template v-if="true">
         <div
           id="soa-matrix-wrapper"
           ref="matrixContainerRef"

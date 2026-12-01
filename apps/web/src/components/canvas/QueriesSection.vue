@@ -75,17 +75,18 @@
         </div>
       </form>
 
-      <p
-        v-if="slaOutcome"
+      <ClinicalLiveRegion
         id="study-queries-sla-outcome"
-        data-testid="study-queries-sla-outcome"
+        test-id="study-queries-sla-outcome"
+        variant="banner"
+        :active="Boolean(slaOutcome)"
+        :persist-attributes="false"
+        :tone="slaOutcome?.error ? 'error' : 'success'"
+        :politeness="slaOutcome?.error ? 'assertive' : 'polite'"
+        :message="slaOutcome?.message ?? ''"
         class="study-queries-sla-outcome"
-        :class="{ 'study-queries-sla-outcome--error': slaOutcome.error }"
-        :role="slaOutcome.error ? 'alert' : 'status'"
-        aria-live="polite"
-      >
-        {{ slaOutcome.message }}
-      </p>
+        :class="{ 'study-queries-sla-outcome--error': slaOutcome?.error }"
+      />
 
       <div class="study-queries-filters" data-testid="study-queries-filters">
         <label for="study-queries-status">Status</label>
@@ -219,6 +220,27 @@
           Clear filters
         </button>
       </div>
+
+      <ClinicalLiveRegion
+        id="study-queries-filter-status"
+        test-id="study-queries-filter-status"
+        variant="strip"
+        politeness="polite"
+        :tone="hasActiveFilter ? 'info' : 'neutral'"
+        :active="Boolean(queriesStatusText)"
+        :message="queriesStatusAnnounced || queriesStatusText"
+      >
+        <template v-if="hasActiveFilter" #actions>
+          <button
+            type="button"
+            class="btn btn-secondary"
+            data-testid="study-queries-status-reset"
+            @click="clearFilters"
+          >
+            Reset Filters
+          </button>
+        </template>
+      </ClinicalLiveRegion>
     </header>
 
     <section
@@ -233,20 +255,33 @@
         <h3 id="study-digests-title">Aging digests (14-day SLA)</h3>
         <span class="study-digests-count">{{ digests.length }}</span>
       </div>
-      <p v-if="digestsLoading" class="status-line" role="status">
-        Loading aging digests…
-      </p>
-      <p v-else-if="digestsError" class="study-digests-error" role="alert">
-        Aging digests couldn't be loaded: {{ digestsError }}
-      </p>
+      <ClinicalLiveRegion
+        id="study-digests-live"
+        variant="inline"
+        :active="Boolean(digestsLoading || digestsError)"
+        :persist-attributes="false"
+        :politeness="digestsError ? 'assertive' : 'polite'"
+        :tone="digestsError ? 'error' : 'neutral'"
+        :message="
+          digestsLoading
+            ? 'Loading aging digests…'
+            : digestsError
+              ? `Aging digests couldn't be loaded: ${digestsError}`
+              : ''
+        "
+        :class="digestsError ? 'study-digests-error' : 'status-line'"
+      />
       <p
-        v-else-if="digests.length === 0"
+        v-if="!digestsLoading && !digestsError && digests.length === 0"
         id="study-digests-empty"
         class="status-line"
       >
         No daily aging digests recorded for your visible scope yet.
       </p>
-      <div v-else class="study-digests-grid">
+      <div
+        v-else-if="!digestsLoading && !digestsError"
+        class="study-digests-grid"
+      >
         <article
           v-for="digest in digests"
           :key="digest.digest_id"
@@ -277,6 +312,7 @@
           </p>
           <ClinicalDataTable
             v-else
+            :loading="digestsLoading"
             :title="
               digest.study_site_id
                 ? `Aging digest entries for site ${digest.site_code || digest.scope_key}`
@@ -385,9 +421,7 @@
       </div>
     </section>
 
-    <p v-if="studyLoading" class="status-line" role="status">
-      Looking up {{ studyCode }}…
-    </p>
+    <p v-if="studyLoading" class="status-line">Looking up {{ studyCode }}…</p>
     <CanvasErrorAlert
       v-else-if="studyError"
       id="study-queries-error"
@@ -400,7 +434,7 @@
       Study {{ studyCode }} wasn't found or isn't visible to your account, so
       its queries cannot be listed here.
     </p>
-    <p v-else-if="queries.loading" class="status-line" role="status">
+    <p v-else-if="queries.loading" class="status-line">
       Loading queries for {{ studyCode }}…
     </p>
     <template v-else>
@@ -408,8 +442,6 @@
         v-if="queries.refreshing"
         id="study-queries-refreshing"
         class="status-line"
-        role="status"
-        aria-live="polite"
       >
         Refreshing queries for {{ studyCode }}…
       </p>
@@ -449,14 +481,21 @@
       />
     </template>
 
-    <p
+    <ClinicalLiveRegion
       id="study-queries-outcome"
+      variant="inline"
+      :active="Boolean(queries.outcome?.message)"
+      :politeness="
+        queries.outcome && queries.outcome.kind !== 'done'
+          ? 'assertive'
+          : 'polite'
+      "
+      :tone="
+        queries.outcome && queries.outcome.kind !== 'done' ? 'error' : 'neutral'
+      "
+      :message="queries.outcome?.message ?? ''"
       class="status-line"
-      aria-live="polite"
-      role="status"
-    >
-      {{ queries.outcome?.message ?? "" }}
-    </p>
+    />
     <p v-if="!canManage" id="study-queries-note" class="status-line">
       A CRA or data manager closes, reopens, reassigns, and cancels queries.
     </p>
@@ -466,7 +505,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
-import { ClinicalDataTable, handoffFocus } from "ui";
+import {
+  ClinicalDataTable,
+  ClinicalLiveRegion,
+  handoffFocus,
+  useStatusAnnouncer,
+} from "ui";
 import { ApiError } from "../../api/client";
 import {
   describeQueryError,
@@ -749,6 +793,50 @@ const hasActiveFilter = computed(() =>
     participantInput.value.trim() ||
     changedFilter.value
   )
+);
+
+const {
+  message: queriesStatusAnnounced,
+  announcePolite: announceQueriesStatus,
+} = useStatusAnnouncer({ debounceMs: 220 });
+
+const queriesStatusText = computed(() => {
+  if (studyLoading.value) {
+    return `Looking up ${props.studyCode}…`;
+  }
+  if (studyError.value || !studyId.value) {
+    return "";
+  }
+  if (queries.loading) {
+    return `Loading queries for ${props.studyCode}…`;
+  }
+  if (queries.refreshing) {
+    return `Refreshing queries for ${props.studyCode}…`;
+  }
+  if (queries.loadError) {
+    return "";
+  }
+  const count = queries.queries.length;
+  if (count === 0) {
+    return hasActiveFilter.value
+      ? `Showing 0 queries matching active filters in ${props.studyCode}.`
+      : `Showing 0 queries on visible enrollments in ${props.studyCode}.`;
+  }
+  return hasActiveFilter.value
+    ? `Showing ${count} ${count === 1 ? "query" : "queries"} matching active filters in ${props.studyCode}.`
+    : `Showing ${count} ${count === 1 ? "query" : "queries"} in ${props.studyCode}.`;
+});
+
+watch(
+  queriesStatusText,
+  (nextText) => {
+    if (nextText) {
+      announceQueriesStatus(nextText, {
+        immediate: studyLoading.value || queries.loading || queries.refreshing,
+      });
+    }
+  },
+  { immediate: true }
 );
 
 function formatOwnerLabel(role: string): string {

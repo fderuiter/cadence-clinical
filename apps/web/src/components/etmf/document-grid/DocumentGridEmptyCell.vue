@@ -1,30 +1,31 @@
 <template>
-  <div
-    v-if="scopeForbiddenGuidance"
-    id="grid-scope-forbidden-guidance"
-    class="scope-forbidden-guidance"
-    role="alert"
-  >
-    <span class="scope-forbidden-icon" aria-hidden="true"
-      ><ClinicalIcon name="lock" :size="16"
-    /></span>
-    <h3>Study or Site Scope Assignment Required</h3>
-    <p>{{ scopeForbiddenGuidance }}</p>
-  </div>
-  <div
-    v-else-if="documentsError"
-    id="grid-documents-error"
-    class="scope-forbidden-guidance"
-    role="alert"
-  >
-    <span class="scope-forbidden-icon" aria-hidden="true"
-      ><ClinicalIcon name="alert-triangle" :size="16"
-    /></span>
-    <h3>Unable to Load Regulated Documents</h3>
-    <p>{{ documentsError }}</p>
+  <div role="alert" aria-live="assertive" aria-atomic="true">
+    <div
+      v-if="scopeForbiddenGuidance"
+      id="grid-scope-forbidden-guidance"
+      class="scope-forbidden-guidance"
+    >
+      <span class="scope-forbidden-icon" aria-hidden="true"
+        ><ClinicalIcon name="lock" :size="16"
+      /></span>
+      <h3>Study or Site Scope Assignment Required</h3>
+      <p>{{ scopeForbiddenGuidance }}</p>
+    </div>
+    <div
+      v-else-if="documentsError"
+      id="grid-documents-error"
+      class="scope-forbidden-guidance"
+    >
+      <span class="scope-forbidden-icon" aria-hidden="true"
+        ><ClinicalIcon name="alert-triangle" :size="16"
+      /></span>
+      <h3>Unable to Load Regulated Documents</h3>
+      <p>{{ documentsError }}</p>
+    </div>
   </div>
   <EmptyState
-    v-else
+    v-if="!scopeForbiddenGuidance && !documentsError"
+    live
     icon="file-text"
     title="No Regulated Documents Found"
     message="No documents have been uploaded for this artifact yet. Upload a single document or run batch ingestion to populate the eTMF."

@@ -7,6 +7,16 @@
     :inert="ui.currentView !== 'view-unavailable' || undefined"
     aria-labelledby="unavailable-view-heading"
   >
+    <ClinicalLiveRegion
+      region-id="unavailable-live-status"
+      variant="sr-only"
+      politeness="polite"
+      :message="
+        ui.currentView === 'view-unavailable'
+          ? `${heading}. ${descriptionText}`
+          : ''
+      "
+    />
     <div
       class="card unavailable-card"
       style="
@@ -57,6 +67,7 @@
 
 <script setup>
 import { computed } from "vue";
+import { ClinicalLiveRegion } from "ui";
 
 import { login } from "../features/auth.js";
 import { showView } from "../features/navigation.js";

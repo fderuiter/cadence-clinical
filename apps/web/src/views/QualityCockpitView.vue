@@ -1,5 +1,11 @@
 <template>
   <div id="section-quality-cockpit" class="dashboard-section active">
+    <ClinicalLiveRegion
+      region-id="quality-cockpit-live-status"
+      variant="sr-only"
+      politeness="polite"
+      :message="qualityStatusMessage"
+    />
     <!-- Header -->
     <div class="section-header">
       <div class="header-content-group">
@@ -1223,8 +1229,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from "vue";
-import { ClinicalModal, ClinicalIcon } from "ui";
+import { ref, computed, onMounted, watch } from "vue";
+import {
+  ClinicalLiveRegion,
+  ClinicalModal,
+  ClinicalIcon,
+  useStatusAnnouncer,
+} from "ui";
 import { isDemoBuild } from "../utils/demoMode.js";
 import { allowUnbackedAction } from "../utils/unbackedActions.js";
 import { useToastStore } from "../stores/toasts";
@@ -1242,6 +1253,35 @@ const availableStudies = ref([
 ]);
 const selectedStudyId = ref("STUDY-CARDIO-002");
 const deviationSeverityFilter = ref("ALL");
+
+const {
+  politeMessage: qualityStatusMessage,
+  announcePolite: announceQualityStatus,
+} = useStatusAnnouncer({ debounceMs: 150 });
+
+watch(
+  [
+    activeTab,
+    selectedStudyId,
+    deviationSeverityFilter,
+    () => deviations.value.length,
+  ],
+  ([tab, studyId, severity, devCount]) => {
+    if (tab === "deviations" && severity !== "ALL") {
+      const matched = deviations.value.filter(
+        (d) => d.severity === severity
+      ).length;
+      announceQualityStatus(
+        `Showing ${matched} of ${devCount} ${severity.toLowerCase()} protocol deviations for ${studyId}.`
+      );
+      return;
+    }
+    announceQualityStatus(
+      `Quality cockpit showing ${tab} view for ${studyId}.`
+    );
+  },
+  { immediate: true }
+);
 
 // Data state
 const deviations = ref([]);

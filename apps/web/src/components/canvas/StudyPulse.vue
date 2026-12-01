@@ -9,29 +9,55 @@
       Participants
     </h2>
 
-    <p v-if="canvas.pulseError" class="pulse-status" role="status">
-      The participant counts couldn't be loaded.
-      <button
-        id="btn-retry-pulse"
-        type="button"
-        class="btn btn-secondary"
-        @click="canvas.loadPulse()"
-      >
-        Try again
-      </button>
-    </p>
-    <p v-else-if="!canvas.pulse" class="pulse-status" role="status">
-      Counting participants...
-    </p>
-    <p
-      v-else-if="canvas.pulse.total === 0"
-      id="pulse-empty"
+    <ClinicalLiveRegion
+      id="study-pulse-error"
+      variant="banner"
+      tone="error"
+      politeness="assertive"
+      :active="Boolean(canvas.pulseError)"
+      :persist-attributes="false"
+      message="The participant counts couldn't be loaded."
       class="pulse-status"
-      role="status"
     >
-      No participants in {{ canvas.studyCode }} yet.
-    </p>
-    <template v-else>
+      <template #actions>
+        <button
+          id="btn-retry-pulse"
+          type="button"
+          class="btn btn-secondary"
+          @click="retryPulse"
+        >
+          Try again
+        </button>
+      </template>
+    </ClinicalLiveRegion>
+
+    <ClinicalLiveRegion
+      :id="
+        !canvas.pulseError && canvas.pulse && canvas.pulse.total === 0
+          ? 'pulse-empty'
+          : undefined
+      "
+      variant="inline"
+      politeness="polite"
+      :active="
+        Boolean(
+          !canvas.pulseError && (!canvas.pulse || canvas.pulse.total === 0)
+        )
+      "
+      :persist-attributes="false"
+      :message="
+        !canvas.pulse
+          ? 'Counting participants...'
+          : canvas.pulse.total === 0
+            ? `No participants in ${canvas.studyCode} yet.`
+            : ''
+      "
+      class="pulse-status"
+    />
+
+    <template
+      v-if="!canvas.pulseError && canvas.pulse && canvas.pulse.total > 0"
+    >
       <button
         id="pulse-total"
         type="button"
@@ -65,6 +91,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { ClinicalLiveRegion, handoffFocus } from "ui";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
 
 /**
@@ -78,6 +105,11 @@ const canvas = useStudyCanvasStore();
 const shownStates = computed(
   () => canvas.pulse?.byState.filter((state) => state.count > 0) ?? []
 );
+
+async function retryPulse() {
+  await canvas.loadPulse();
+  void handoffFocus(["#pulse-total", "#pulse-empty", "#study-pulse-title"]);
+}
 </script>
 
 <style scoped>

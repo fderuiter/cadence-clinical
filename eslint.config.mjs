@@ -405,6 +405,9 @@ export default [
     rules: {
       "custom-vue/no-unguarded-fragment-links": "error",
       "custom-vue/consistent-heading-hierarchy": "error",
+      "custom-vue/no-conflicting-live-region": "error",
+      "custom-vue/no-status-role-on-error-banner": "error",
+      "custom-vue/no-conditional-live-region-mount": "error",
     },
   },
   {

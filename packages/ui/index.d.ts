@@ -344,6 +344,9 @@ export const EmptyState: DefineSlotsComponent<
     title?: string;
     message?: string;
     actionText?: string;
+    ariaLabel?: string;
+    live?: boolean;
+    politeness?: "off" | "polite" | string;
   },
   {
     default?: (props: Record<string, never>) => any;
@@ -572,6 +575,7 @@ export const ClinicalDataTable: DefineSlotsComponent<
     page?: number | null;
     totalRecords?: number | null;
     hasMore?: boolean;
+    loading?: boolean;
     loadingMore?: boolean;
     loadMoreLabel?: string;
     loadMoreId?: string;
@@ -1726,6 +1730,59 @@ export function extractProblemDetail(
   payload: unknown,
   fallback?: string
 ): string;
+export interface StatusAnnouncerOptions {
+  debounceMs?: number;
+  initialPolite?: string;
+  initialAssertive?: string;
+}
+
+export interface StatusAnnounceCallOptions {
+  politeness?: "polite" | "assertive";
+  debounceMs?: number;
+  immediate?: boolean;
+}
+
+export function useStatusAnnouncer(options?: StatusAnnouncerOptions): {
+  politeMessage: import("vue").Ref<string>;
+  assertiveMessage: import("vue").Ref<string>;
+  message: import("vue").ComputedRef<string>;
+  politeness: import("vue").ComputedRef<"polite" | "assertive">;
+  announce: (
+    nextMessage: string,
+    announceOptions?: StatusAnnounceCallOptions
+  ) => void;
+  announcePolite: (
+    nextMessage: string,
+    announceOptions?: Omit<StatusAnnounceCallOptions, "politeness">
+  ) => void;
+  announceAssertive: (
+    nextMessage: string,
+    announceOptions?: Omit<StatusAnnounceCallOptions, "politeness">
+  ) => void;
+  clear: (channel?: "all" | "polite" | "assertive") => void;
+  flush: () => void;
+};
+
+export const ClinicalLiveRegion: DefineSlotsComponent<
+  {
+    id?: string;
+    regionId?: string;
+    testId?: string;
+    message?: string;
+    politeness?: "auto" | "polite" | "assertive" | string;
+    tone?: "neutral" | "info" | "success" | "warning" | "error" | string;
+    variant?: "strip" | "banner" | "inline" | "sr-only" | string;
+    active?: boolean;
+    icon?: ClinicalIconName | boolean | (string & {});
+    persistAttributes?: boolean;
+    density?: "compact" | "touch" | string;
+  },
+  {
+    default?: (props: Record<string, never>) => any;
+    actions?: (props: Record<string, never>) => any;
+  }
+>;
+
 export function parseContentDispositionFilename(
   dispositionHeader: string | null | undefined,
   fallbackFilename: string

@@ -256,6 +256,13 @@
       />
     </div>
 
+    <ClinicalLiveRegion
+      region-id="study-locks-milestone-live-status"
+      variant="sr-only"
+      politeness="polite"
+      :message="milestoneReadinessAnnouncement"
+    />
+
     <ClinicalGovernanceBanner
       v-if="readinessLoading || readiness"
       v-model="activeGovernanceSheet"
@@ -343,7 +350,12 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { ClinicalGovernanceBanner, ClinicalInput } from "ui";
+import {
+  ClinicalGovernanceBanner,
+  ClinicalInput,
+  ClinicalLiveRegion,
+  useStatusAnnouncer,
+} from "ui";
 import type {
   KernelLockKind,
   KernelLockMilestone,
@@ -467,6 +479,37 @@ const mappedReadinessGates = computed(() => {
     count: gate.count,
     testId: `readiness-gate-${gate.key}`,
   }));
+});
+
+const {
+  politeMessage: milestoneReadinessAnnouncement,
+  announcePolite: announceMilestoneReadiness,
+} = useStatusAnnouncer({ debounceMs: 120 });
+
+const milestoneReadinessSummary = computed(() => {
+  const milestoneLabel =
+    props.selectedMilestone === "FinalDatabaseLock"
+      ? "Final Database Lock"
+      : "Interim Cut";
+  if (props.readinessLoading) {
+    return `${milestoneLabel}: Checking lock readiness…`;
+  }
+  if (!props.readiness) {
+    return "";
+  }
+  const gateText = mappedReadinessGates.value
+    .map((g) => g.label)
+    .filter(Boolean)
+    .join(", ");
+  return gateText
+    ? `${milestoneLabel}: ${readinessBannerStatusLabel.value}. ${gateText}.`
+    : `${milestoneLabel}: ${readinessBannerStatusLabel.value}.`;
+});
+
+watch(milestoneReadinessSummary, (nextSummary, prevSummary) => {
+  if (nextSummary && nextSummary !== prevSummary) {
+    announceMilestoneReadiness(nextSummary);
+  }
 });
 </script>
 

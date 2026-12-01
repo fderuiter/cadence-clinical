@@ -139,7 +139,12 @@
           <ClinicalIcon :name="copyFeedback ? 'check' : 'copy'" :size="14" />
           <span>{{ copyFeedback || "Copy SCE Certificate" }}</span>
         </button>
-        <span v-if="copyFeedback" class="sr-only" role="status">
+        <span
+          class="sr-only"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
           {{ copyFeedback }}
         </span>
       </template>

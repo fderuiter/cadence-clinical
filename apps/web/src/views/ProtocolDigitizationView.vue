@@ -1,5 +1,13 @@
 <template>
   <div id="section-protocol-digitization" class="dashboard-section active">
+    <ClinicalLiveRegion
+      region-id="protocol-digitization-live-status"
+      variant="sr-only"
+      :politeness="
+        isPendingReview || Boolean(correctionError) ? 'assertive' : 'polite'
+      "
+      :message="digitizationStatusMessage"
+    />
     <!-- Header -->
     <div class="section-header">
       <div class="header-content">
@@ -680,8 +688,8 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
-import { computed, ref } from "vue";
+import { ClinicalIcon, ClinicalLiveRegion, useStatusAnnouncer } from "ui";
+import { computed, ref, watch } from "vue";
 import { ingestionClient } from "../api/ingestionClient";
 import { allowUnbackedAction } from "../utils/unbackedActions.js";
 import { useErrorPresenter } from "../composables/useErrorPresenter";
@@ -744,6 +752,56 @@ const signatureReason = ref(
 const _signaturePassword = ref("");
 const isSubmittingCorrection = ref(false);
 const correctionError = ref("");
+
+const {
+  message: digitizationStatusMessage,
+  announcePolite: announceDigitizationPolite,
+  announceAssertive: announceDigitizationAssertive,
+} = useStatusAnnouncer({ debounceMs: 150 });
+
+watch(
+  [
+    currentStep,
+    () => selectedFile.value?.name || "",
+    extractionProgress,
+    isPendingReview,
+    correctionError,
+    () => Boolean(commitResult.value),
+  ],
+  ([step, fileName, progress, pendingReview, corrErr, isCommitted]) => {
+    if (corrErr) {
+      announceDigitizationAssertive(corrErr);
+      return;
+    }
+    if (pendingReview) {
+      announceDigitizationAssertive(
+        `Escalation required at stage ${failedStageName.value}. Human review and signature required.`
+      );
+      return;
+    }
+    if (isCommitted) {
+      announceDigitizationPolite(
+        "Study protocol digitization and eCRF synthesis complete.",
+        { immediate: true }
+      );
+      return;
+    }
+    if (step === 1 && fileName) {
+      announceDigitizationPolite(`Selected protocol document: ${fileName}.`, {
+        immediate: true,
+      });
+      return;
+    }
+    if (step === 2) {
+      announceDigitizationPolite(
+        `Protocol USDM extraction ${progress}% completed.`
+      );
+      return;
+    }
+    announceDigitizationPolite(`Protocol digitization step ${step} of 4.`);
+  },
+  { immediate: true }
+);
 
 const extractionStages = [
   {

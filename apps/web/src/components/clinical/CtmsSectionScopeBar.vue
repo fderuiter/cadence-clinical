@@ -59,24 +59,32 @@
     </button>
   </form>
 
-  <div
-    v-if="scopeGuidance"
-    :id="`${prefix}-scope-guidance`"
-    class="scope-guidance"
-    role="status"
-  >
-    {{ scopeGuidance }}
-  </div>
-  <p v-else-if="loadError" class="error-banner" role="status">
-    {{ loadError }}
-  </p>
-  <p v-else-if="idleMessage" class="muted-status" role="status">
-    {{ idleMessage }}
-  </p>
+  <ClinicalLiveRegion
+    :id="
+      scopeGuidance
+        ? `${prefix}-scope-guidance`
+        : loadError
+          ? `${prefix}-scope-error`
+          : undefined
+    "
+    variant="banner"
+    :politeness="!scopeGuidance && loadError ? 'assertive' : 'polite'"
+    :tone="scopeGuidance ? 'info' : loadError ? 'error' : 'neutral'"
+    :active="Boolean(scopeGuidance || loadError || idleMessage)"
+    :persist-attributes="false"
+    :message="scopeGuidance || loadError || idleMessage"
+    :class="
+      scopeGuidance
+        ? 'scope-guidance'
+        : loadError
+          ? 'error-banner'
+          : 'muted-status'
+    "
+  />
 </template>
 
 <script setup lang="ts">
-import { ClinicalInput } from "ui";
+import { ClinicalInput, ClinicalLiveRegion } from "ui";
 withDefaults(
   defineProps<{
     prefix: string;

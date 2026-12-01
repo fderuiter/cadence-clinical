@@ -9,6 +9,13 @@
       </p>
     </div>
 
+    <ClinicalLiveRegion
+      region-id="rules-live-status"
+      variant="sr-only"
+      politeness="polite"
+      :message="rulesStatusMessage"
+    />
+
     <!-- Authorization Gating check -->
     <div
       v-if="!hasEditAccess"
@@ -107,21 +114,17 @@
           </div>
 
           <!-- Connection Error Banner if any -->
-          <div
-            v-if="connectionError"
-            style="
-              background-color: var(--warning-bg);
-              border: 1px solid var(--warning);
-              color: var(--warning);
-              padding: 10px;
-              border-radius: 6px;
-              margin-bottom: 12px;
-              font-size: 0.85rem;
-            "
+          <ClinicalLiveRegion
+            region-id="rules-connection-warning"
+            variant="banner"
+            tone="warning"
+            politeness="polite"
+            :active="Boolean(connectionError)"
+            style="margin-bottom: 12px"
           >
             <strong>API Mode Degraded:</strong> Running in Local Sandbox VM.
             Sync with GxP Server offline.
-          </div>
+          </ClinicalLiveRegion>
 
           <div
             style="
@@ -806,6 +809,8 @@ import {
   canonicalSerialize,
   sha256,
   ClinicalIcon,
+  ClinicalLiveRegion,
+  useStatusAnnouncer,
 } from "ui";
 
 const rulesReasonOptions = [
@@ -902,6 +907,27 @@ const filteredQueries = computed(() => {
     (q) => q.status === queryFilterStatus.value
   );
 });
+
+const {
+  politeMessage: rulesStatusMessage,
+  announcePolite: announceRulesStatus,
+} = useStatusAnnouncer({ debounceMs: 150 });
+
+watch(
+  [activeTab, queryFilterStatus, () => filteredQueries.value.length],
+  ([tab, statusFilter, queryCount]) => {
+    if (tab === "queries") {
+      announceRulesStatus(
+        statusFilter === "ALL"
+          ? `Showing all ${queryCount} data management queries.`
+          : `Showing ${queryCount} ${statusFilter.toLowerCase()} queries.`
+      );
+      return;
+    }
+    announceRulesStatus("Rules designer workspace active.");
+  },
+  { immediate: true }
+);
 
 function getBadgeClass(status) {
   if (status === "CANDIDATE") return "lookup-candidate";

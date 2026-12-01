@@ -116,6 +116,13 @@
       </router-link>
     </section>
 
+    <ClinicalLiveRegion
+      region-id="overview-live-status"
+      variant="sr-only"
+      politeness="polite"
+      :message="overviewPoliteMessage || overviewStatusSummary"
+    />
+
     <div class="overview-grid">
       <!-- Left Column: Quick-Start Checklist & Guided Tour -->
       <section
@@ -301,17 +308,18 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
-import { computed, onMounted } from "vue";
+import { ClinicalIcon, ClinicalLiveRegion, useStatusAnnouncer } from "ui";
+import { computed, onMounted, watch } from "vue";
 import { getActivePinia } from "pinia";
 import { useRoute, useRouter } from "vue-router";
 import {
   buildDataCollectionPath,
   buildScopedWorkflowPath,
   buildStudiesWorkspacePath,
+  hasRequiredRole,
   resolveSiteReadinessPath,
   resolveWorkspaceNavigationScope,
-} from "../canvas/palette";
+} from "../canvas/paletteScope";
 import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../catalog/productCatalog.js";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
 import { PERSONA_PRESETS, useAuthStore } from "../stores/auth";
@@ -324,7 +332,6 @@ import {
   isScreenAvailable,
   listDemoCatalogModules,
 } from "../router/availability";
-import { hasRequiredRole } from "../router";
 import { isDemoBuild } from "../utils/demoMode";
 
 const router = useRouter();
@@ -838,6 +845,33 @@ function isTaskCompleted(taskId) {
 const completedCount = computed(() => {
   return currentChecklist.value.filter((t) => isTaskCompleted(t.id)).length;
 });
+
+const overviewStatusSummary = computed(() => {
+  const bypassNote = onboardingStore.bypassOverview
+    ? "Direct workspace navigation active"
+    : "Orientation Hub set as default landing";
+  return `${personaConfig.value.title}: ${completedCount.value} of ${currentChecklist.value.length} onboarding tasks complete. ${bypassNote}.`;
+});
+
+const {
+  politeMessage: overviewPoliteMessage,
+  announcePolite: announceOverviewStatus,
+} = useStatusAnnouncer({
+  debounceMs: 120,
+  initialPolite: overviewStatusSummary.value,
+});
+
+watch(
+  () => [
+    currentPersonaKey.value,
+    completedCount.value,
+    onboardingStore.bypassOverview,
+    authStore.activePlanBadge,
+  ],
+  () => {
+    announceOverviewStatus(overviewStatusSummary.value, { immediate: true });
+  }
+);
 
 const progressPercent = computed(() => {
   if (currentChecklist.value.length === 0) return 0;

@@ -17,13 +17,25 @@
       </template>
       <h2 v-else id="observation-view-title" tabindex="-1">Observation</h2>
 
-      <p v-if="loading && !observation" role="status">Loading observation…</p>
-      <div v-else-if="loadError" class="observation-error" role="alert">
+      <ClinicalLiveRegion
+        variant="inline"
+        politeness="polite"
+        :active="Boolean(loading && !observation)"
+        :message="loading && !observation ? 'Loading observation…' : ''"
+      />
+      <ClinicalLiveRegion
+        variant="banner"
+        politeness="assertive"
+        tone="error"
+        :active="Boolean(!(loading && !observation) && loadError)"
+        :persist-attributes="false"
+        class="observation-error"
+      >
         <p class="observation-error-summary">
           The observation could not be loaded.
         </p>
-        <SupportDetails :detail="loadError" />
-      </div>
+        <SupportDetails v-if="loadError" :detail="loadError" />
+      </ClinicalLiveRegion>
 
       <template v-if="observation">
         <dl class="observation-summary">
@@ -143,17 +155,20 @@
           @changed="load"
         />
 
-        <div
-          v-if="activeVerification && !locked && canCorrect"
-          id="observation-sdv-edit-warning"
-          data-testid="observation-sdv-edit-warning"
+        <ClinicalLiveRegion
+          region-id="observation-sdv-edit-warning"
+          test-id="observation-sdv-edit-warning"
+          variant="banner"
+          politeness="polite"
+          tone="warning"
+          :active="Boolean(activeVerification && !locked && canCorrect)"
+          :persist-attributes="false"
           class="observation-sdv-warning tabular-nums"
-          role="status"
         >
           This value is source data verified (revision
           {{ currentRevisionNumber }}). Saving a correction drops SDV
           verification to Needs re-verification and alerts the CRA.
-        </div>
+        </ClinicalLiveRegion>
 
         <ObservationCorrectionForm
           v-if="!locked && canCorrect"
@@ -173,25 +188,34 @@
           @submit="askReason"
         />
 
-        <div
-          v-if="outcome"
-          data-testid="observation-outcome"
+        <ClinicalLiveRegion
+          test-id="observation-outcome"
+          variant="banner"
+          politeness="auto"
+          :tone="
+            outcome
+              ? outcome.kind === 'saved'
+                ? 'success'
+                : 'error'
+              : 'neutral'
+          "
+          :active="Boolean(outcome)"
+          :persist-attributes="false"
           :class="[
             'observation-outcome',
             'tabular-nums',
-            `observation-outcome--${outcome.kind}`,
+            outcome ? `observation-outcome--${outcome.kind}` : '',
           ]"
-          :role="outcome.kind === 'saved' ? 'status' : 'alert'"
         >
-          <template v-if="outcome.kind === 'saved'">
+          <template v-if="outcome?.kind === 'saved'">
             Correction saved. The value is now
             {{ formatObservationValue(outcome.state.value) }} at version
             {{ outcome.state.version }}, with your reason in the audit trail.
           </template>
-          <template v-else>
+          <template v-else-if="outcome">
             {{ outcome.message }}
           </template>
-        </div>
+        </ClinicalLiveRegion>
 
         <ObservationQueriesAndAssertions
           :open-query-threads="openQueryThreads"
@@ -271,7 +295,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, watch } from "vue";
-import { ClinicalDataTable } from "ui";
+import { ClinicalDataTable, ClinicalLiveRegion } from "ui";
 import type { RouteLocationRaw } from "vue-router";
 import ScopeLockControls from "../components/canvas/ScopeLockControls.vue";
 import NodeRefChip from "../components/canvas/NodeRefChip.vue";

@@ -191,41 +191,68 @@
 
       <!-- Assessment Status / Score Banner -->
       <div
-        v-if="assessmentSubmitted"
-        id="assessment-result-banner"
-        :class="[
-          'assessment-result-card',
-          evaluationResult.passed ? 'passed' : 'failed',
-        ]"
+        :id="
+          assessmentSubmitted && evaluationResult.passed
+            ? 'assessment-result-banner'
+            : undefined
+        "
+        :class="
+          assessmentSubmitted && evaluationResult.passed
+            ? ['assessment-result-card', 'passed']
+            : 'sr-only'
+        "
         role="status"
         aria-live="polite"
+        aria-atomic="true"
       >
-        <div class="result-icon">
-          {{ evaluationResult.passed ? "Item" : "Warning" }}
-        </div>
-        <div class="result-details">
-          <h3 class="result-title">
-            {{
-              evaluationResult.passed
-                ? "Passing Threshold Met!"
-                : "Passing Threshold Not Met"
-            }}
-          </h3>
-          <p class="result-score">
-            Score: <strong>{{ evaluationResult.score }}%</strong> ({{
-              evaluationResult.correctCount
-            }}/{{ evaluationResult.total }} correct). Required passing
-            threshold: <strong>{{ econsentStore.passingThreshold }}%</strong>.
-          </p>
-          <p v-if="evaluationResult.passed" class="result-message">
-            Congratulations! You have satisfied the comprehension requirements
-            and may proceed to dual-credential signature capture.
-          </p>
-          <p v-else class="result-message">
-            Please review the highlighted hints below and retry the
-            comprehension assessment.
-          </p>
-        </div>
+        <template v-if="assessmentSubmitted && evaluationResult.passed">
+          <div class="result-icon">Item</div>
+          <div class="result-details">
+            <h3 class="result-title">Passing Threshold Met!</h3>
+            <p class="result-score">
+              Score: <strong>{{ evaluationResult.score }}%</strong> ({{
+                evaluationResult.correctCount
+              }}/{{ evaluationResult.total }} correct). Required passing
+              threshold: <strong>{{ econsentStore.passingThreshold }}%</strong>.
+            </p>
+            <p class="result-message">
+              Congratulations! You have satisfied the comprehension requirements
+              and may proceed to dual-credential signature capture.
+            </p>
+          </div>
+        </template>
+      </div>
+      <div
+        :id="
+          assessmentSubmitted && !evaluationResult.passed
+            ? 'assessment-result-banner'
+            : undefined
+        "
+        :class="
+          assessmentSubmitted && !evaluationResult.passed
+            ? ['assessment-result-card', 'failed']
+            : 'sr-only'
+        "
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+      >
+        <template v-if="assessmentSubmitted && !evaluationResult.passed">
+          <div class="result-icon">Warning</div>
+          <div class="result-details">
+            <h3 class="result-title">Passing Threshold Not Met</h3>
+            <p class="result-score">
+              Score: <strong>{{ evaluationResult.score }}%</strong> ({{
+                evaluationResult.correctCount
+              }}/{{ evaluationResult.total }} correct). Required passing
+              threshold: <strong>{{ econsentStore.passingThreshold }}%</strong>.
+            </p>
+            <p class="result-message">
+              Please review the highlighted hints below and retry the
+              comprehension assessment.
+            </p>
+          </div>
+        </template>
       </div>
 
       <!-- Interactive Questions List -->

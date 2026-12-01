@@ -76,97 +76,155 @@
         <!-- CRA Quality Control Review Queue Panel -->
         <CraQcQueue v-if="showQcQueue" style="margin-bottom: 20px" />
 
-        <!-- Active Filters & Bulk Actions Ribbon -->
-        <div class="hub-filter-ribbon">
-          <div class="active-filter-pills">
-            <span
-              v-if="fileshareStore.activeFilters.studyId"
-              class="filter-pill study-pill"
-            >
-              Study: <strong>{{ fileshareStore.activeFilters.studyId }}</strong>
-              <ClinicalIconButton
-                class="remove-pill-btn"
-                :label="`Remove study filter ${fileshareStore.activeFilters.studyId}`"
-                @click="clearFilter('studyId')"
-              >
-                ×
-              </ClinicalIconButton>
-            </span>
+        <!-- Active Filter & Live Status Strip -->
+        <ClinicalLiveRegion
+          region-id="documents-hub-status"
+          variant="strip"
+          politeness="auto"
+          :tone="
+            fileshareStore.error
+              ? 'error'
+              : fileshareStore.isLoading
+                ? 'info'
+                : 'neutral'
+          "
+          :icon="
+            fileshareStore.error
+              ? 'alert-circle'
+              : fileshareStore.isLoading
+                ? 'info'
+                : 'check-circle'
+          "
+          :active="true"
+          :class="[
+            'hub-status-strip',
+            {
+              'hub-status-strip--ready':
+                !fileshareStore.error && !fileshareStore.isLoading,
+            },
+          ]"
+        >
+          <span class="hub-status-summary tabular-nums">
+            {{
+              fileshareStore.error
+                ? `Failed to load documents: ${fileshareStore.error}`
+                : politeMessage || hubStatusSummary
+            }}
+          </span>
 
-            <span
-              v-if="fileshareStore.activeFilters.siteId"
-              class="filter-pill site-pill"
-            >
-              Site: <strong>{{ fileshareStore.activeFilters.siteId }}</strong>
-              <ClinicalIconButton
-                class="remove-pill-btn"
-                :label="`Remove site filter ${fileshareStore.activeFilters.siteId}`"
-                @click="clearFilter('siteId')"
-              >
-                ×
-              </ClinicalIconButton>
-            </span>
+          <template #actions>
+            <div class="hub-status-actions">
+              <div class="active-filter-pills">
+                <span
+                  v-if="fileshareStore.activeFilters.studyId"
+                  class="filter-pill study-pill"
+                >
+                  Study:
+                  <strong>{{ fileshareStore.activeFilters.studyId }}</strong>
+                  <ClinicalIconButton
+                    class="remove-pill-btn"
+                    :label="`Remove study filter ${fileshareStore.activeFilters.studyId}`"
+                    @click="clearFilter('studyId')"
+                  >
+                    ×
+                  </ClinicalIconButton>
+                </span>
 
-            <span
-              v-if="fileshareStore.activeFilters.zoneCode"
-              class="filter-pill zone-pill"
-            >
-              Zone: <strong>{{ fileshareStore.activeFilters.zoneCode }}</strong>
-              <ClinicalIconButton
-                class="remove-pill-btn"
-                :label="`Remove zone filter ${fileshareStore.activeFilters.zoneCode}`"
-                @click="clearFilter('zoneCode')"
-              >
-                ×
-              </ClinicalIconButton>
-            </span>
+                <span
+                  v-if="fileshareStore.activeFilters.siteId"
+                  class="filter-pill site-pill"
+                >
+                  Site:
+                  <strong>{{ fileshareStore.activeFilters.siteId }}</strong>
+                  <ClinicalIconButton
+                    class="remove-pill-btn"
+                    :label="`Remove site filter ${fileshareStore.activeFilters.siteId}`"
+                    @click="clearFilter('siteId')"
+                  >
+                    ×
+                  </ClinicalIconButton>
+                </span>
 
-            <span
-              v-if="fileshareStore.activeFilters.sectionCode"
-              class="filter-pill section-pill"
-            >
-              Section:
-              <strong>{{ fileshareStore.activeFilters.sectionCode }}</strong>
-              <ClinicalIconButton
-                class="remove-pill-btn"
-                :label="`Remove section filter ${fileshareStore.activeFilters.sectionCode}`"
-                @click="clearFilter('sectionCode')"
-              >
-                ×
-              </ClinicalIconButton>
-            </span>
+                <span
+                  v-if="fileshareStore.activeFilters.zoneCode"
+                  class="filter-pill zone-pill"
+                >
+                  Zone:
+                  <strong>{{ fileshareStore.activeFilters.zoneCode }}</strong>
+                  <ClinicalIconButton
+                    class="remove-pill-btn"
+                    :label="`Remove zone filter ${fileshareStore.activeFilters.zoneCode}`"
+                    @click="clearFilter('zoneCode')"
+                  >
+                    ×
+                  </ClinicalIconButton>
+                </span>
 
-            <button
-              v-if="hasActiveFilter"
-              type="button"
-              class="btn btn-sm btn-outline-secondary btn-reset-all"
-              @click="resetAllFilters"
-            >
-              Reset All Filters
-            </button>
-          </div>
+                <span
+                  v-if="fileshareStore.activeFilters.sectionCode"
+                  class="filter-pill section-pill"
+                >
+                  Section:
+                  <strong>{{
+                    fileshareStore.activeFilters.sectionCode
+                  }}</strong>
+                  <ClinicalIconButton
+                    class="remove-pill-btn"
+                    :label="`Remove section filter ${fileshareStore.activeFilters.sectionCode}`"
+                    @click="clearFilter('sectionCode')"
+                  >
+                    ×
+                  </ClinicalIconButton>
+                </span>
+              </div>
 
-          <!-- Bulk Selection Action Ribbon -->
-          <div v-if="selectedFiles.length > 0" class="bulk-actions-toolbar">
-            <span class="selection-count-badge tabular-nums">
-              {{ selectedFiles.length }} Selected
-            </span>
-            <button
-              type="button"
-              class="btn btn-sm btn-primary btn-bulk-share"
-              @click="openBulkShareDrawer"
-            >
-              Bulk Share ({{ selectedFiles.length }})
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm btn-outline-secondary btn-deselect-all"
-              @click="fileshareStore.clearSelection()"
-            >
-              Deselect All
-            </button>
-          </div>
-        </div>
+              <div class="hub-status-right-actions">
+                <button
+                  v-if="fileshareStore.error"
+                  id="btn-retry-documents-hub"
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary"
+                  @click="fileshareStore.fetchFiles()"
+                >
+                  Retry
+                </button>
+
+                <button
+                  v-if="hasActiveFilter"
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary btn-reset-all"
+                  @click="resetAllFilters"
+                >
+                  Reset All Filters
+                </button>
+
+                <!-- Bulk Selection Action Ribbon -->
+                <div
+                  v-if="selectedFiles.length > 0"
+                  class="bulk-actions-toolbar"
+                >
+                  <span class="selection-count-badge tabular-nums">
+                    {{ selectedFiles.length }} Selected
+                  </span>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-primary btn-bulk-share"
+                    @click="openBulkShareDrawer"
+                  >
+                    Bulk Share ({{ selectedFiles.length }})
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary btn-deselect-all"
+                    @click="fileshareStore.clearSelection()"
+                  >
+                    Deselect All
+                  </button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </ClinicalLiveRegion>
 
         <!-- Main Data Table -->
         <ClinicalDataTable
@@ -176,6 +234,7 @@
           sticky-header
           external-pagination
           external-sort
+          :loading="fileshareStore.isLoading"
           :initial-sort-key="sortField"
           :initial-sort-order="sortDirection"
           :columns="documentColumns"
@@ -440,6 +499,8 @@ import {
   ClinicalIcon,
   ClinicalIconButton,
   ClinicalInput,
+  ClinicalLiveRegion,
+  useStatusAnnouncer,
 } from "ui";
 import { useFileshareStore } from "../stores/fileshare";
 import DocumentsFolderTree from "../components/fileshare/DocumentsFolderTree.vue";
@@ -507,12 +568,14 @@ watch(
 function onSearchInput() {
   fileshareStore.setSearchQuery(searchInput.value);
   currentPage.value = 1;
+  announcePolite(hubStatusSummary.value);
 }
 
 function clearSearch() {
   searchInput.value = "";
   fileshareStore.setSearchQuery("");
   currentPage.value = 1;
+  announcePolite(hubStatusSummary.value, { immediate: true });
 }
 
 function handleTreeNodeSelect(node) {
@@ -522,17 +585,20 @@ function handleTreeNodeSelect(node) {
   fileshareStore.setFilter("sectionCode", node.sectionCode || null);
   fileshareStore.setFilter("folderCode", node.folderCode || null);
   currentPage.value = 1;
+  announcePolite(hubStatusSummary.value, { immediate: true });
 }
 
 function clearFilter(key) {
   fileshareStore.setFilter(key, null);
   currentPage.value = 1;
+  announcePolite(hubStatusSummary.value, { immediate: true });
 }
 
 function resetAllFilters() {
   fileshareStore.resetFilters();
   searchInput.value = "";
   currentPage.value = 1;
+  announcePolite(hubStatusSummary.value, { immediate: true });
 }
 
 const hasActiveFilter = computed(() => {
@@ -644,6 +710,47 @@ const sortedDocuments = computed(() => {
 });
 
 const totalItems = computed(() => sortedDocuments.value.length);
+const scopedPoolCount = computed(() => {
+  const f = fileshareStore.activeFilters;
+  return fileshareStore.files.filter((file) => {
+    if (f.studyId && file.study_id !== f.studyId) return false;
+    if (f.siteId && file.site_id && file.site_id !== f.siteId) return false;
+    if (f.zoneCode && file.zone_code && file.zone_code !== f.zoneCode)
+      return false;
+    if (
+      f.sectionCode &&
+      file.section_code &&
+      file.section_code !== f.sectionCode
+    )
+      return false;
+    if (f.folderCode && file.folder_code && file.folder_code !== f.folderCode)
+      return false;
+    return true;
+  }).length;
+});
+const hubStatusSummary = computed(() => {
+  if (fileshareStore.isLoading) {
+    return "Loading controlled documents...";
+  }
+  const q = (fileshareStore.activeFilters.searchQuery || "").trim();
+  const shown = totalItems.value;
+  const pool = scopedPoolCount.value;
+  const noun = pool === 1 ? "document" : "documents";
+  if (q) {
+    return `Showing ${shown} of ${pool} ${noun} matching '${q}'`;
+  }
+  return `Showing ${shown} of ${pool} ${noun}`;
+});
+const { politeMessage, announcePolite } = useStatusAnnouncer({
+  debounceMs: 140,
+  initialPolite: hubStatusSummary.value,
+});
+watch(
+  () => [fileshareStore.isLoading, fileshareStore.files.length],
+  () => {
+    announcePolite(hubStatusSummary.value, { immediate: true });
+  }
+);
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(totalItems.value / itemsPerPage))
 );
@@ -904,16 +1011,47 @@ async function handleDeleteFile(file) {
   cursor: pointer;
 }
 
-/* Filter & Ribbon Bar */
-.hub-filter-ribbon {
+/* Filter & Status Strip */
+.hub-status-strip {
+  margin: 12px 16px 8px;
+  border-radius: var(--radius-md, 6px);
+}
+
+.hub-status-strip :deep(.clinical-live-region__host) {
+  flex: 0 1 auto;
+}
+
+.hub-status-strip :deep(.clinical-live-region__actions) {
+  flex: 1 1 auto;
+  margin-left: 0;
+}
+
+.hub-status-strip--ready :deep(.clinical-live-region__icon) {
+  color: var(--semantic-color-success);
+}
+
+.hub-status-summary {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--semantic-color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-status-actions {
   display: flex;
-  justify-content: space-between;
+  flex: 1 1 auto;
   align-items: center;
-  padding: 10px 24px;
-  background-color: var(--semantic-color-surface-muted);
-  border-bottom: 1px solid var(--border);
-  min-height: 44px;
-  gap: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hub-status-right-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .active-filter-pills {
@@ -927,17 +1065,19 @@ async function handleDeleteFile(file) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 8px;
-  background-color: var(--semantic-color-primary-light);
-  color: var(--semantic-color-primary);
+  padding: 2px 8px;
+  background-color: var(--semantic-color-surface);
+  color: var(--semantic-color-text);
+  border: 1px solid var(--semantic-color-border);
   border-radius: 6px;
   font-size: 0.75rem;
+  font-weight: 500;
 }
 
 .remove-pill-btn {
   background: none;
   border: none;
-  color: var(--semantic-color-primary);
+  color: var(--semantic-color-text-secondary);
   font-weight: bold;
   cursor: pointer;
   padding: 0 2px;

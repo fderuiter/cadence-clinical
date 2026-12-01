@@ -1,17 +1,32 @@
 <template>
-  <div class="empty-state-container" role="region" aria-label="Empty State">
-    <div class="empty-state-icon" aria-hidden="true">
-      <slot name="icon">
-        <ClinicalIcon v-if="isClinicalIconName(icon)" :name="icon" :size="20" />
-        <span v-else-if="icon">{{ icon }}</span>
-      </slot>
+  <div
+    class="empty-state-container"
+    :role="isPoliteLive ? undefined : 'region'"
+    :aria-label="isPoliteLive ? undefined : ariaLabel"
+  >
+    <div
+      class="empty-state-live-body"
+      :role="isPoliteLive ? 'status' : undefined"
+      :aria-live="isPoliteLive ? 'polite' : undefined"
+      :aria-atomic="isPoliteLive ? 'true' : undefined"
+    >
+      <div class="empty-state-icon" aria-hidden="true">
+        <slot name="icon">
+          <ClinicalIcon
+            v-if="isClinicalIconName(icon)"
+            :name="icon"
+            :size="20"
+          />
+          <span v-else-if="icon">{{ icon }}</span>
+        </slot>
+      </div>
+      <h3 class="empty-state-title">
+        {{ title }}
+      </h3>
+      <p v-if="message" class="empty-state-message">
+        {{ message }}
+      </p>
     </div>
-    <h3 class="empty-state-title">
-      {{ title }}
-    </h3>
-    <p v-if="message" class="empty-state-message">
-      {{ message }}
-    </p>
 
     <div
       v-if="$slots.action || $slots.default || actionText"
@@ -34,10 +49,11 @@
 </template>
 
 <script setup>
+import { computed } from "vue";
 import ClinicalIcon from "../clinical/ClinicalIcon.vue";
 import { isClinicalIconName } from "../../icons/iconNames.js";
 
-defineProps({
+const props = defineProps({
   icon: {
     type: String,
     default: "clipboard-list",
@@ -54,9 +70,26 @@ defineProps({
     type: String,
     default: "",
   },
+  ariaLabel: {
+    type: String,
+    default: "Empty State",
+  },
+  live: {
+    type: Boolean,
+    default: false,
+  },
+  politeness: {
+    type: String,
+    default: "off",
+    validator: (val) => ["off", "polite"].includes(val),
+  },
 });
 
 defineEmits(["action"]);
+
+const isPoliteLive = computed(
+  () => Boolean(props.live) || props.politeness === "polite"
+);
 </script>
 
 <style scoped>
@@ -72,6 +105,13 @@ defineEmits(["action"]);
   border-radius: var(--semantic-radius-md);
   margin: 16px 0;
   width: 100%;
+}
+
+.empty-state-live-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
 .empty-state-icon {

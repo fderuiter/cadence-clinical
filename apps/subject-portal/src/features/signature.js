@@ -201,9 +201,10 @@ export function openSignatureModal(actionType = "epro") {
   const modalHeader = document.getElementById("portal-modal-title");
   const errorBanner = document.getElementById("modal-error-banner");
   if (errorBanner) {
+    errorBanner.textContent = "";
     errorBanner.style.display = "none";
-    errorBanner.setAttribute("role", "status");
-    errorBanner.setAttribute("aria-live", "polite");
+    errorBanner.setAttribute("role", "alert");
+    errorBanner.setAttribute("aria-live", "assertive");
   }
 
   if (normalizedAction === "consent") {

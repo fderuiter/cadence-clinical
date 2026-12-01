@@ -1,5 +1,11 @@
 <template>
   <div id="section-mdr" class="dashboard-section active">
+    <ClinicalLiveRegion
+      region-id="mdr-live-status"
+      variant="sr-only"
+      politeness="polite"
+      :message="mdrStatusMessage"
+    />
     <div class="section-header">
       <h1>MDR / Protocol Visualizer &amp; Interactive SoA Builder</h1>
       <p>
@@ -1803,7 +1809,13 @@ import { useErrorPresenter } from "../composables/useErrorPresenter";
 import ClinicalSoAMatrix from "../components/clinical/ClinicalSoAMatrix.vue";
 import ClinicalGanttVisualizer from "../components/clinical/ClinicalGanttVisualizer.vue";
 import { terminologyClient } from "../api/terminologyClient.js";
-import { ClinicalModal, debounce, ClinicalIcon } from "ui";
+import {
+  ClinicalLiveRegion,
+  ClinicalModal,
+  debounce,
+  ClinicalIcon,
+  useStatusAnnouncer,
+} from "ui";
 import ReasonModal from "../components/ReasonModal.vue";
 import CrfAuthoringCanvas from "../components/crf/CrfAuthoringCanvas.vue";
 import { useDesignerStore } from "../stores/designer.js";
@@ -1882,6 +1894,44 @@ watch(
 const conceptSearchQuery = ref("");
 const searchingConcepts = ref(false);
 const conceptResults = ref([]);
+
+const { politeMessage: mdrStatusMessage, announcePolite: announceMdrStatus } =
+  useStatusAnnouncer({ debounceMs: 180 });
+
+watch(
+  [
+    activeTab,
+    searchingConcepts,
+    () => conceptResults.value.length,
+    conceptSearchQuery,
+  ],
+  ([tab, searching, count, query]) => {
+    if (tab === "mdr") {
+      if (searching) {
+        announceMdrStatus("Searching NCI biomedical concept registry...", {
+          immediate: true,
+        });
+        return;
+      }
+      if (query.trim()) {
+        announceMdrStatus(
+          count === 0
+            ? `No NCI concepts match '${query.trim()}'.`
+            : `Showing ${count} NCI ${count === 1 ? "concept" : "concepts"} matching '${query.trim()}'.`
+        );
+        return;
+      }
+    }
+    const labels = {
+      soa: "Schedule of Activities workspace",
+      canvas: "eCRF Visual Form Designer",
+      mdr: "NCI Concept Registry",
+      diff: "Protocol Revision Alignment",
+    };
+    announceMdrStatus(`Showing ${labels[tab] || tab}.`);
+  },
+  { immediate: true }
+);
 const editingConceptCode = ref(null);
 const conceptForm = reactive({
   concept_code: "",

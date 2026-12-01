@@ -182,17 +182,18 @@
                 {{ readinessGates.map((gate) => gate.label).join(", ") }}.
               </template>
             </p>
-            <p
-              v-if="
-                !readiness.ready_for_lock &&
-                blockersLoading &&
-                pagedBlockers.length === 0
-              "
-              class="scope-lock-drawer-readiness-text"
-              role="status"
-            >
-              Loading readiness blockers…
-            </p>
+            <div role="status" aria-live="polite" aria-atomic="true">
+              <p
+                v-if="
+                  !readiness.ready_for_lock &&
+                  blockersLoading &&
+                  pagedBlockers.length === 0
+                "
+                class="scope-lock-drawer-readiness-text"
+              >
+                Loading readiness blockers…
+              </p>
+            </div>
             <LockBlockerList
               v-if="
                 !readiness.ready_for_lock &&
@@ -214,20 +215,24 @@
         </div>
       </template>
 
-      <template v-if="outcome" #outcome>
-        <p
-          :data-testid="`${prefix}-outcome`"
+      <template #outcome>
+        <ClinicalLiveRegion
+          :test-id="`${prefix}-outcome`"
+          variant="banner"
+          :active="Boolean(outcome)"
+          :persist-attributes="false"
+          :tone="outcome?.kind === 'ok' ? 'success' : 'error'"
+          :politeness="outcome?.kind === 'ok' ? 'polite' : 'assertive'"
+          :message="outcome?.message ?? ''"
           :class="[
             'scope-lock-outcome',
-            outcome.kind === 'ok'
-              ? 'scope-lock-outcome--ok'
-              : 'scope-lock-outcome--error',
+            outcome
+              ? outcome.kind === 'ok'
+                ? 'scope-lock-outcome--ok'
+                : 'scope-lock-outcome--error'
+              : '',
           ]"
-          :role="outcome.kind === 'ok' ? 'status' : 'alert'"
-          aria-live="polite"
-        >
-          {{ outcome.message }}
-        </p>
+        />
       </template>
     </ClinicalGovernanceBanner>
 
@@ -240,9 +245,17 @@
   </div>
 </template>
 
+<script lang="ts">
+import { defineLazyOverlay } from "../../utils/lazyOverlay";
+
+const SignatureCaptureModal = defineLazyOverlay(
+  () => import("../SignatureCaptureModal.vue")
+);
+</script>
+
 <script setup lang="ts">
 import { computed, getCurrentInstance, ref, useSlots, watch } from "vue";
-import { ClinicalGovernanceBanner } from "ui";
+import { ClinicalGovernanceBanner, ClinicalLiveRegion } from "ui";
 import { type KernelLock, type KernelLockKind } from "../../api/kernelApi";
 import type {
   CoveringScopeLockItem,
@@ -251,7 +264,6 @@ import type {
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
 import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import { useSignedKernelLock } from "../../composables/useSignedKernelLock";
-import SignatureCaptureModal from "../SignatureCaptureModal.vue";
 import LockBlockerList from "./LockBlockerList.vue";
 import NodeRefChip from "./NodeRefChip.vue";
 

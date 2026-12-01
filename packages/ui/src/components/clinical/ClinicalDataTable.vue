@@ -7,6 +7,7 @@ import {
   onMounted,
   ref,
   useId,
+  useSlots,
   watch,
 } from "vue";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-vue-next";
@@ -157,6 +158,10 @@ const props = defineProps({
     default: null,
   },
   hasMore: {
+    type: Boolean,
+    default: false,
+  },
+  loading: {
     type: Boolean,
     default: false,
   },
@@ -554,6 +559,46 @@ const totalColumnSpan = computed(
   () => props.columns.length + (props.selectable ? 1 : 0)
 );
 
+const slots = useSlots();
+
+const isTableBusy = computed(() => Boolean(props.loading || props.loadingMore));
+
+const hasPaginationSlot = computed(() => Boolean(slots.pagination));
+
+const showBuiltInPaginationBar = computed(() => {
+  if (hasPaginationSlot.value) return false;
+  if (props.externalPagination) {
+    return Boolean(props.hasMore || props.totalRecords !== null);
+  }
+  return totalPages.value > 1;
+});
+
+const tableStatusSummary = computed(() => {
+  if (props.loading) {
+    return `Loading ${effectiveTitle.value}…`;
+  }
+  if (paginatedData.value.length === 0) {
+    return props.emptyMessage || "No clinical records found.";
+  }
+  if (props.externalPagination) {
+    if (
+      props.hasMore ||
+      (props.totalRecords !== null &&
+        paginatedData.value.length < displayTotalCount.value)
+    ) {
+      return `Showing ${paginatedData.value.length} of ${displayTotalCount.value}`;
+    }
+    if (totalPages.value > 1) {
+      return `Page ${currentPage.value} of ${totalPages.value}`;
+    }
+    return `${displayTotalCount.value} record(s)`;
+  }
+  if (totalPages.value > 1) {
+    return `Page ${currentPage.value} of ${totalPages.value}`;
+  }
+  return `${displayTotalCount.value} record(s)`;
+});
+
 const STATUS_KEY_RE =
   /^(status|statusLabel|state|completeness_status|tier|lifecycle)$/i;
 const ACTION_KEY_RE = /^(actions?|inspection|controls|action_buttons)$/i;
@@ -822,6 +867,7 @@ const handleRowKeydown = (event, row, idx) => {
         role="region"
         :aria-label="ariaLabel || undefined"
         :aria-labelledby="effectiveRegionLabelledBy"
+        :aria-busy="isTableBusy ? 'true' : undefined"
       >
         <p v-if="captionVisible" class="table-caption-visible">
           {{ effectiveTitle }}
@@ -1005,6 +1051,7 @@ const handleRowKeydown = (event, row, idx) => {
       role="region"
       :aria-label="ariaLabel || undefined"
       :aria-labelledby="effectiveRegionLabelledBy"
+      :aria-busy="isTableBusy ? 'true' : undefined"
       tabindex="0"
     >
       <table
@@ -1017,6 +1064,7 @@ const handleRowKeydown = (event, row, idx) => {
         :data-testid="tableTestId || undefined"
         :aria-label="!labelledBy && ariaLabel ? ariaLabel : undefined"
         :aria-labelledby="effectiveTableLabelledBy"
+        :aria-busy="isTableBusy ? 'true' : undefined"
       >
         <caption :class="captionVisible ? 'table-caption-visible' : 'sr-only'">
           {{
@@ -1198,94 +1246,83 @@ const handleRowKeydown = (event, row, idx) => {
     </div>
 
     <slot
+      v-if="hasPaginationSlot"
       name="pagination"
       :current-page="currentPage"
       :total-pages="totalPages"
       :total-records="displayTotalCount"
       :go-to-page="goToPage"
+    />
+
+    <div
+      :class="['table-pagination', { 'sr-only': !showBuiltInPaginationBar }]"
     >
-      <div
-        v-if="externalPagination && (hasMore || totalRecords !== null)"
-        class="table-pagination"
+      <button
+        v-if="!hasPaginationSlot && !externalPagination && totalPages > 1"
+        type="button"
+        class="pagination-btn"
+        :disabled="currentPage === 1"
+        aria-label="Previous page"
+        @click="goToPage(currentPage - 1)"
       >
-        <span
-          class="pagination-info"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
+        Previous
+      </button>
+
+      <span
+        :class="
+          hasPaginationSlot ? 'clinical-table-live-summary' : 'pagination-info'
+        "
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {{ tableStatusSummary }}
+      </span>
+
+      <template v-if="!hasPaginationSlot && externalPagination && hasMore">
+        <button
+          :id="loadMoreId || undefined"
+          type="button"
+          class="pagination-btn"
+          :disabled="loadingMore"
+          @click="emit('load-more')"
         >
-          <template v-if="hasMore || paginatedData.length < displayTotalCount">
-            Showing {{ paginatedData.length }} of {{ displayTotalCount }}
-          </template>
-          <template v-else-if="totalPages > 1">
-            Page {{ currentPage }} of {{ totalPages }}
-          </template>
-          <template v-else> {{ displayTotalCount }} record(s) </template>
-        </span>
-        <template v-if="hasMore">
-          <button
-            :id="loadMoreId || undefined"
-            type="button"
-            class="pagination-btn"
-            :disabled="loadingMore"
-            @click="emit('load-more')"
-          >
-            {{ loadingMore ? "Loading..." : loadMoreLabel }}
-          </button>
-        </template>
-        <template v-else-if="totalPages > 1">
-          <button
-            type="button"
-            class="pagination-btn"
-            :disabled="currentPage <= 1"
-            aria-label="Previous page"
-            @click="goToPage(currentPage - 1)"
-          >
-            Previous
-          </button>
-          <button
-            type="button"
-            class="pagination-btn"
-            :disabled="currentPage >= totalPages"
-            aria-label="Next page"
-            @click="goToPage(currentPage + 1)"
-          >
-            Next
-          </button>
-        </template>
-      </div>
-      <div
-        v-else-if="!externalPagination && totalPages > 1"
-        class="table-pagination"
+          {{ loadingMore ? "Loading..." : loadMoreLabel }}
+        </button>
+      </template>
+      <template
+        v-else-if="!hasPaginationSlot && externalPagination && totalPages > 1"
       >
         <button
           type="button"
           class="pagination-btn"
-          :disabled="currentPage === 1"
+          :disabled="currentPage <= 1"
           aria-label="Previous page"
           @click="goToPage(currentPage - 1)"
         >
           Previous
         </button>
-        <span
-          class="pagination-info"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          Page {{ currentPage }} of {{ totalPages }}
-        </span>
         <button
           type="button"
           class="pagination-btn"
-          :disabled="currentPage === totalPages"
+          :disabled="currentPage >= totalPages"
           aria-label="Next page"
           @click="goToPage(currentPage + 1)"
         >
           Next
         </button>
-      </div>
-    </slot>
+      </template>
+      <button
+        v-else-if="!hasPaginationSlot && !externalPagination && totalPages > 1"
+        type="button"
+        class="pagination-btn"
+        :disabled="currentPage === totalPages"
+        aria-label="Next page"
+        @click="goToPage(currentPage + 1)"
+      >
+        Next
+      </button>
+    </div>
   </div>
 </template>
 

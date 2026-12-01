@@ -385,6 +385,30 @@ const hasSummaryContent = computed(
     Boolean(slots.gates)
 );
 
+const liveAnnouncement = ref("");
+const computedLiveSummary = computed(() => {
+  const parts = [resolvedStatusLabel.value];
+  if (props.summary) {
+    parts.push(props.summary);
+  }
+  if (Array.isArray(props.gates) && props.gates.length > 0) {
+    const gateLabels = props.gates
+      .map((g) => g?.label)
+      .filter(Boolean)
+      .join(", ");
+    if (gateLabels) {
+      parts.push(gateLabels);
+    }
+  }
+  return parts.filter(Boolean).join(". ");
+});
+
+watch(computedLiveSummary, (nextVal, prevVal) => {
+  if (nextVal && nextVal !== prevVal) {
+    liveAnnouncement.value = nextVal;
+  }
+});
+
 defineExpose({
   openSheet: setSheet,
   openBlockers,
@@ -546,6 +570,15 @@ defineExpose({
       </div>
     </div>
 
+    <span
+      class="clinical-governance-banner__sr-only"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      {{ liveAnnouncement }}
+    </span>
+
     <slot name="outcome" />
 
     <ClinicalDrawer
@@ -597,6 +630,19 @@ defineExpose({
   max-width: 100%;
   box-sizing: border-box;
   font-variant-numeric: tabular-nums;
+}
+
+.clinical-governance-banner__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .clinical-governance-banner {

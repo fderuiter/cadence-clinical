@@ -5,24 +5,31 @@
     :aria-busy="queriesLoading"
   >
     <h3 id="ecrf-form-queries-title" tabindex="-1">Queries</h3>
-    <p v-if="queriesLoading" role="status">Loading queries…</p>
-    <p v-else-if="queriesLoadError" class="ecrf-form-error" role="alert">
-      The queries could not be loaded: {{ queriesLoadError }}
-      <button
-        id="ecrf-queries-retry"
-        class="btn btn-secondary"
-        type="button"
-        :disabled="queriesLoading"
-        @click="emit('retry-queries')"
-      >
-        Try again
-      </button>
-    </p>
-    <p v-else-if="queries.length === 0" data-testid="ecrf-no-queries">
+    <div role="status" aria-live="polite">
+      <p v-if="queriesLoading">Loading queries…</p>
+    </div>
+    <div role="alert">
+      <div v-if="!queriesLoading && queriesLoadError" class="ecrf-form-error">
+        <span>The queries could not be loaded: {{ queriesLoadError }}</span>
+        <button
+          id="ecrf-queries-retry"
+          class="btn btn-secondary"
+          type="button"
+          :disabled="queriesLoading"
+          @click="retryQueriesWithFocus"
+        >
+          Try again
+        </button>
+      </div>
+    </div>
+    <p
+      v-if="!queriesLoading && !queriesLoadError && queries.length === 0"
+      data-testid="ecrf-no-queries"
+    >
       No queries on this form.
     </p>
     <FormQueryList
-      v-else
+      v-else-if="!queriesLoadError"
       :queries="queries"
       :can-manage="!!canManageQueries"
       :can-answer="canAnswerQueries"
@@ -38,15 +45,17 @@
       @click="emit('query-list-click', $event)"
     />
     <div
-      data-testid="ecrf-query-outcome"
-      :class="[
-        'ecrf-form-outcome',
-        queryOutcome
-          ? `ecrf-form-outcome--${queryOutcome.kind === 'done' ? 'saved' : 'failed'}`
-          : '',
-      ]"
-      aria-live="polite"
+      :data-testid="queryOutcome ? 'ecrf-query-outcome' : undefined"
       role="status"
+      aria-live="polite"
+      :class="
+        queryOutcome
+          ? [
+              'ecrf-form-outcome',
+              `ecrf-form-outcome--${queryOutcome.kind === 'done' ? 'saved' : 'failed'}`,
+            ]
+          : undefined
+      "
     >
       <template v-if="queryOutcome">
         {{ queryOutcome.message }}
@@ -99,6 +108,7 @@
 <script setup lang="ts">
 import { getCurrentInstance } from "vue";
 import type { RouteLocationRaw } from "vue-router";
+import { handoffFocus } from "ui";
 import type { EcrfFormAssertion, EcrfFormItem } from "../../api/ecrfFormsApi";
 import type {
   FormQueryAction,
@@ -157,6 +167,11 @@ const emit = defineEmits<{
   (e: "reload-stale"): void;
   (e: "query-list-click", event: MouseEvent): void;
 }>();
+
+function retryQueriesWithFocus() {
+  emit("retry-queries");
+  void handoffFocus("#ecrf-form-queries-title");
+}
 
 const instance = getCurrentInstance();
 const routerLinkTag = instance?.appContext.components.RouterLink ?? "a";

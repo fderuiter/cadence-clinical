@@ -47,35 +47,40 @@
       </div>
     </header>
 
-    <p v-if="studyLoading" class="status-line" role="status">
-      Looking up {{ studyCode }}…
-    </p>
-    <div
-      v-else-if="studyError"
-      id="study-locks-error"
-      class="status-line error-banner"
-      role="alert"
-    >
-      <p class="status-line">
-        {{ studyCode }}'s locks couldn't be loaded.
-        <button
-          id="btn-retry-study-locks"
-          type="button"
-          class="btn btn-secondary"
-          :disabled="studyLoading"
-          @click="handleRetryStudyLocks"
-        >
-          Try again
-        </button>
-      </p>
-      <SupportDetails :detail="studyError" />
+    <div role="status" aria-live="polite" aria-atomic="true">
+      <p v-if="studyLoading" class="status-line">Looking up {{ studyCode }}…</p>
     </div>
-    <p v-else-if="!studyRef" id="study-locks-no-study" class="status-line">
+    <div role="alert" aria-live="assertive" aria-atomic="true">
+      <div
+        v-if="!studyLoading && studyError"
+        id="study-locks-error"
+        class="status-line error-banner"
+      >
+        <p class="status-line">
+          {{ studyCode }}'s locks couldn't be loaded.
+          <button
+            id="btn-retry-study-locks"
+            type="button"
+            class="btn btn-secondary"
+            :disabled="studyLoading"
+            @click="handleRetryStudyLocks"
+          >
+            Try again
+          </button>
+        </p>
+        <SupportDetails :detail="studyError" />
+      </div>
+    </div>
+    <p
+      v-if="!studyLoading && !studyError && !studyRef"
+      id="study-locks-no-study"
+      class="status-line"
+    >
       Study {{ studyCode }} wasn't found or isn't visible to your account, so
       its locks cannot be listed here.
     </p>
 
-    <template v-else>
+    <template v-else-if="!studyLoading && !studyError && studyRef">
       <div class="locks-workspace-grid">
         <div class="locks-main-column">
           <LocksApplyForm
@@ -141,43 +146,63 @@
         />
       </div>
 
-      <p
-        v-if="outcome"
+      <ClinicalLiveRegion
         id="study-locks-outcome"
+        variant="banner"
+        :active="Boolean(outcome)"
+        :persist-attributes="false"
+        :tone="outcome?.kind === 'ok' ? 'success' : 'error'"
+        :politeness="outcome?.kind === 'ok' ? 'polite' : 'assertive'"
+        :message="outcome?.message ?? ''"
         :class="[
           'status-line',
-          outcome.kind === 'ok' ? 'ok-banner' : 'error-banner',
+          outcome ? (outcome.kind === 'ok' ? 'ok-banner' : 'error-banner') : '',
         ]"
-        :role="outcome.kind === 'ok' ? 'status' : 'alert'"
-        aria-live="polite"
-      >
-        {{ outcome.message }}
-      </p>
+      />
 
-      <p v-if="locksLoading" class="status-line" role="status">
-        Loading locks for {{ studyCode }}…
-      </p>
+      <ClinicalLiveRegion
+        variant="inline"
+        politeness="polite"
+        :active="Boolean(locksLoading)"
+        :persist-attributes="false"
+        :message="locksLoading ? `Loading locks for ${studyCode}…` : ''"
+        class="status-line"
+      />
       <div
-        v-else-if="locksError"
-        id="study-locks-load-error"
-        class="status-line error-banner"
-        role="alert"
+        :id="!locksLoading && locksError ? 'study-locks-load-error' : undefined"
+        :class="{ 'locks-load-error-wrap': !locksLoading && locksError }"
       >
-        <p class="status-line">
-          {{ studyCode }}'s locks couldn't be loaded.
-          <button
-            id="btn-retry-locks-list"
-            type="button"
-            class="btn btn-secondary"
-            :disabled="locksLoading"
-            @click="handleRetryLocksList"
-          >
-            Try again
-          </button>
-        </p>
-        <SupportDetails :detail="locksError" />
+        <ClinicalLiveRegion
+          variant="banner"
+          tone="error"
+          politeness="assertive"
+          :active="Boolean(!locksLoading && locksError)"
+          :persist-attributes="false"
+          :message="
+            !locksLoading && locksError
+              ? `${studyCode}'s locks couldn't be loaded.`
+              : ''
+          "
+          class="status-line error-banner"
+        >
+          <template #actions>
+            <button
+              id="btn-retry-locks-list"
+              type="button"
+              class="btn btn-secondary"
+              :disabled="locksLoading"
+              @click="handleRetryLocksList"
+            >
+              Try again
+            </button>
+          </template>
+        </ClinicalLiveRegion>
+        <SupportDetails
+          v-if="!locksLoading && locksError"
+          :detail="locksError"
+        />
       </div>
-      <template v-else>
+      <template v-if="!locksLoading && !locksError">
         <p v-if="locks.length === 0" id="study-locks-empty" class="status-line">
           No locks recorded on {{ studyCode }} within your visible scope at this
           point in time.
@@ -204,6 +229,7 @@
             table-test-id="study-locks-table"
             :columns="lockColumns"
             :data="locks"
+            :loading="locksLoading"
             :row-key="(entry, idx) => entry.ref ?? `masked-${idx}`"
             :row-attrs="
               (entry) => (entry.masked ? { 'data-masked': 'true' } : undefined)
@@ -342,18 +368,23 @@
             </template>
           </ClinicalDataTable>
         </div>
-        <p
-          v-if="hiddenLocks.more_exist"
-          data-testid="study-locks-hidden-notice"
+        <ClinicalLiveRegion
+          test-id="study-locks-hidden-notice"
+          variant="inline"
+          politeness="polite"
+          tone="info"
+          :active="Boolean(hiddenLocks.more_exist)"
+          :persist-attributes="false"
           class="status-line hidden-scope-notice"
-          role="status"
         >
-          Additional locks exist outside your visible scope{{
-            hiddenLocks.reasons.length > 0
-              ? ` (${hiddenLocks.reasons.join(", ")})`
-              : ""
-          }}.
-        </p>
+          <template v-if="hiddenLocks.more_exist">
+            Additional locks exist outside your visible scope{{
+              hiddenLocks.reasons.length > 0
+                ? ` (${hiddenLocks.reasons.join(", ")})`
+                : ""
+            }}.
+          </template>
+        </ClinicalLiveRegion>
       </template>
 
       <p
@@ -387,7 +418,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClinicalDataTable, ClinicalInput } from "ui";
+import { ClinicalDataTable, ClinicalInput, ClinicalLiveRegion } from "ui";
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
 import SignatureCaptureModal from "../SignatureCaptureModal.vue";
 import LocksApplyForm from "./LocksApplyForm.vue";

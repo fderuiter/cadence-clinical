@@ -255,7 +255,8 @@ export default defineConfig({
                 pkgPath.startsWith("vue/") ||
                 pkgPath.startsWith("@vue/") ||
                 pkgPath.startsWith("vue-router/") ||
-                pkgPath.startsWith("pinia/")
+                pkgPath.startsWith("pinia/") ||
+                pkgPath.startsWith("openapi-fetch/")
               ) {
                 return "vendor-vue";
               }
