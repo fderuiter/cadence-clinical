@@ -16,7 +16,9 @@ public record EhrEndpointCreateRequest(
     int PollingIntervalSec,
     string? ReasonForChange,
     string? SigningKeyRef = null,
-    string? SigningKeyId = null);
+    string? SigningKeyId = null,
+    string StudyId = "",
+    string? SiteId = null);
 
 public record EhrEndpointListResponse(
     List<EhrEndpointRecord> Endpoints);

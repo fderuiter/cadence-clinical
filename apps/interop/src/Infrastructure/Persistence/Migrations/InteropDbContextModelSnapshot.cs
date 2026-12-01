@@ -442,6 +442,15 @@ namespace Cadence.Apps.Interop.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("SiteId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("StudyId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
                     b.Property<string>("SystemType")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -465,6 +474,10 @@ namespace Cadence.Apps.Interop.Infrastructure.Persistence.Migrations
                     b.HasIndex("ClientId");
 
                     b.HasIndex("IsActive");
+
+                    b.HasIndex("SiteId");
+
+                    b.HasIndex("StudyId");
 
                     b.HasIndex("SystemType");
 

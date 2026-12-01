@@ -12,9 +12,9 @@
           <span class="badge badge-milestone">SHA-256 Version Pinned</span>
           <span class="badge badge-streams">7-Stream Lakehouse</span>
         </div>
-        <h2 class="console-title">
+        <h1 class="console-title">
           Multi-Source Clinical Lakehouse &amp; Version-Pinned Data Pooling
-        </h2>
+        </h1>
         <p class="console-subtitle">
           Continuous multi-stream ingestion (EDC, ePRO, Central Labs, Local
           Labs, IoT Wearables, EHR FHIR, Blinded Imaging) with canonical
@@ -137,7 +137,7 @@
     <div v-if="activeTab === 'snapshots'" class="tab-panel" role="tabpanel">
       <div class="card table-card">
         <div class="card-header">
-          <h3 class="card-title">Immutable Clinical Snapshot Pools</h3>
+          <h2 class="card-title">Immutable Clinical Snapshot Pools</h2>
           <div class="card-meta">
             <span class="total-badge tabular-nums"
               >Total Sealed Snapshots: {{ snapshots.length }}</span
@@ -270,10 +270,10 @@
           }}</span>
         </div>
         <div class="verify-content">
-          <h4>
+          <h3>
             Cryptographic SHA-256 Verification:
             {{ lastVerificationResult.version_tag }}
-          </h4>
+          </h3>
           <p>{{ lastVerificationResult.verification_message }}</p>
           <div class="digest-compare-row">
             <span class="compare-label">Stored Digest:</span>
@@ -299,12 +299,12 @@
       <div class="card explorer-card">
         <div class="card-header">
           <div class="header-left">
-            <h3 class="card-title">
+            <h2 class="card-title">
               Pooled Observations
               <span v-if="selectedSnapshot" class="snap-badge"
                 >Snapshot: {{ selectedSnapshot.version_tag }}</span
               >
-            </h3>
+            </h2>
             <p class="card-sub">
               Showing harmonized observations from all ingested data streams.
               <span v-if="!isUnblindedRole" class="blind-notice">
@@ -461,9 +461,9 @@
     <div v-if="activeTab === 'audit_log'" class="tab-panel" role="tabpanel">
       <div class="card audit-card">
         <div class="card-header">
-          <h3 class="card-title">
+          <h2 class="card-title">
             Immutable 21 CFR Part 11 Lakehouse Audit Trail
-          </h3>
+          </h2>
           <span class="audit-badge">Cryptographically Sealed Audit Ledger</span>
         </div>
 
@@ -1494,6 +1494,7 @@ onMounted(() => {
   font-size: 1.5rem;
 }
 
+.verify-content h3,
 .verify-content h4 {
   margin: 0 0 4px 0;
   font-size: 0.95rem;
@@ -1603,6 +1604,7 @@ onMounted(() => {
   border-bottom: 1px solid var(--border);
 }
 
+.modal-header h2,
 .modal-header h3 {
   margin: 0;
   font-size: 1.1rem;

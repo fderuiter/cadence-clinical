@@ -113,10 +113,10 @@ public sealed record VerifyObservation(
     string ReasonForChange) : ICommand<AssertionState>;
 
 /// <summary>
-/// Records source data review completion (<see cref="AssertionKind.Reviewed"/>) for one revision of an observation's
-/// value before closeout (SDR, spec §8.2). Targets <c>(ObservationId, Revision)</c>, so a later correction supersedes
-/// the review. Refused when the revision is not the current one, when an open query holds on the observation, when the
-/// revision is already reviewed, or when a <see cref="LockKind.Locked"/> lock covers the observation.
+/// Records medical or source data review (<see cref="AssertionKind.Reviewed"/>, SDR, spec §8.2) for one revision of an
+/// observation's value. Targets <c>(ObservationId, Revision)</c>, so a later correction supersedes the review (ADR-2621).
+/// Refused when the revision is not the current one, when an open query holds on the observation, when the revision is
+/// already reviewed, or when a <see cref="LockKind.Locked"/> lock covers the observation.
 /// </summary>
 [KernelCapability("observation.review", VerbClass.Execute, Resource = nameof(ReviewObservation.EnrollmentId))]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists), nameof(KernelErrors.NotFound))]
@@ -187,7 +187,7 @@ public sealed record AnswerQuery(
     string? AssertedBy = null) : ICommand<AssertionState>;
 
 /// <summary>
-/// Retracts an assertion about an observation (spec §8.2): withdraws a verification or an answer, or closes a query.
+/// Retracts an assertion about an observation (spec §8.2): withdraws a verification, review or answer, or closes a query.
 /// Service-account forwarders may supply <c>AssertedBy</c> to preserve the originating actor.
 /// The retracted assertion stays readable. Locks are released with <see cref="ReleaseLock"/> instead.
 /// </summary>
@@ -273,7 +273,7 @@ public static class AssertionErrors
         new("K.Assertion.AlreadyVerified", 409, "This observation revision is already verified against source.");
 
     public static readonly KernelError AlreadyReviewed =
-        new("K.Assertion.AlreadyReviewed", 409, "This observation revision has already completed source data review.");
+        new("K.Assertion.AlreadyReviewed", 409, "This observation revision has already completed medical or source data review.");
 
     public static readonly KernelError SelfReleaseDenied =
         new("K.Assertion.SelfReleaseDenied", 409, "A lock cannot be released by the same actor who applied it; an independent authorized signer must release the lock.");

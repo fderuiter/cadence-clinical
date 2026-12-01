@@ -12,10 +12,11 @@ The Cadence Clinical platform provides a shared, vanilla CSS-based enterprise de
 
 ## Component & Composable Catalog
 
-All 28 Vue components and interaction helpers are exported directly from the root `ui` package:
+All 29 Vue components and interaction helpers are exported directly from the root `ui` package:
 
 | Export                                  | Description                                                                                                                                                                                                          | ARIA Landmark / Role                        |
 | :-------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------ |
+| `ClinicalAnchorLink`                    | Hash-safe skip and in-page fragment anchor (`<a href="#...">`) intercepting unmodified clicks under `createWebHashHistory` and delegating sticky-chrome-offset and motion-safe focus handoff to `handoffFocus`       | `link`                                      |
 | `ClinicalContextBar`                    | Accessible clinical scope breadcrumb landmark linking Studies, study, site, participant, and current workflow                                                                                                        | `navigation`, `list`, `link`                |
 | `ClinicalBreadcrumbs`                   | Accessible `<nav aria-label="Breadcrumb">` trail marking the active item with `aria-current="page"` and `48px` mobile touch targets                                                                                  | `navigation`, `list`, `link`                |
 | `ClinicalExplanation`                   | Structured ADR-2482 rule explanation card rendering claims, met/unmet conditions, steps, and `NextAction` `NodeRef` links                                                                                            | `region`, `aria-live="polite"`              |

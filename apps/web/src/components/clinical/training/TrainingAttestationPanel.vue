@@ -9,9 +9,9 @@
         <span class="attestation-icon" aria-hidden="true">
           <ClinicalIcon name="shield-check" :size="18" />
         </span>
-        <h4 id="training-attestation-heading" class="attestation-title">
+        <h3 id="training-attestation-heading" class="attestation-title">
           21 CFR Part 11 Qualification Attestation
-        </h4>
+        </h3>
       </div>
       <p class="attestation-subtitle">
         Files signed certificate to eTMF
