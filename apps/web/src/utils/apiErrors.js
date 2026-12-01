@@ -1,3 +1,6 @@
+import { extractProblemDetail } from "ui";
+import { notifySubscriptionExpiredIfNeeded } from "../api/authorization.js";
+
 /**
  * Canonical error class representing gateway HTTP, status, or business failures across web clients.
  */
@@ -30,11 +33,12 @@ export function describeApiError(err) {
   }
   const status = err?.status ?? err?.response?.status;
   const problem = err?.data ?? err?.body ?? err?.problem;
-  const title = problem?.title;
-  const detail =
-    typeof problem?.detail === "string" ? problem.detail : undefined;
-  const message =
-    detail || title || err?.message || String(err ?? "Unknown error");
+  const expiredGuidance = notifySubscriptionExpiredIfNeeded(status, problem);
+  if (expiredGuidance) {
+    return expiredGuidance;
+  }
+  const extracted = problem ? extractProblemDetail(problem) : "";
+  const message = extracted || err?.message || String(err ?? "Unknown error");
   return status ? `${message} (HTTP ${status})` : message;
 }
 
@@ -47,9 +51,14 @@ export async function ensureOk(response) {
   } catch {
     body = undefined;
   }
+  const expiredGuidance = notifySubscriptionExpiredIfNeeded(
+    response.status,
+    body
+  );
+  const extracted = body ? extractProblemDetail(body) : "";
   throw new ApiError(
-    body?.detail ||
-      body?.title ||
+    expiredGuidance ||
+      extracted ||
       `Request failed with status ${response.status}`,
     response.status,
     response.statusText ?? null,

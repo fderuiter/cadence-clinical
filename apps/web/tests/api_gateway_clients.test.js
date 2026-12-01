@@ -8,7 +8,8 @@ const { mockFetch } = vi.hoisted(() => {
 
 import { createPinia, setActivePinia } from "pinia";
 import { useAuthStore } from "../src/stores/auth";
-import { apiClient } from "../src/api/apiClient";
+import { SUBSCRIPTION_EXPIRED_GUIDANCE } from "../src/api/authorization.js";
+import { requestGatewayJson } from "../src/api/client";
 import { etmfService } from "../src/api/etmf";
 import { jsonResponse, recordedRequest } from "./fetch_mock.js";
 
@@ -44,7 +45,7 @@ describe("Gateway API Clients and Service Modules Unit Tests", () => {
     }
   });
 
-  describe("Generic apiClient HTTP Wrapper", () => {
+  describe("Unified requestGatewayJson HTTP Wrapper", () => {
     it("should default base URL to http://localhost:8000 when VITE_API_BASE_URL is not set", async () => {
       if (import.meta.env) {
         delete import.meta.env.VITE_API_BASE_URL;
@@ -52,7 +53,7 @@ describe("Gateway API Clients and Service Modules Unit Tests", () => {
 
       mockFetch.mockResolvedValueOnce(jsonResponse({ status: "ok" }));
 
-      const response = await apiClient.get("/health");
+      const response = await requestGatewayJson("/health");
       expect(response).toEqual({ status: "ok" });
       expect(mockFetch).toHaveBeenCalledTimes(1);
 
@@ -68,7 +69,7 @@ describe("Gateway API Clients and Service Modules Unit Tests", () => {
 
       mockFetch.mockResolvedValueOnce(jsonResponse({ status: "custom" }));
 
-      const response = await apiClient.get("/health");
+      const response = await requestGatewayJson("/health");
       expect(response).toEqual({ status: "custom" });
       expect(mockFetch).toHaveBeenCalledTimes(1);
 
@@ -82,7 +83,7 @@ describe("Gateway API Clients and Service Modules Unit Tests", () => {
 
       mockFetch.mockResolvedValueOnce(jsonResponse({ user: "fderuiter" }));
 
-      await apiClient.get("/me");
+      await requestGatewayJson("/me");
 
       const { headers } = await recordedRequest(mockFetch, 0);
       expect(headers.get("Authorization")).toBe(
@@ -95,11 +96,11 @@ describe("Gateway API Clients and Service Modules Unit Tests", () => {
         jsonResponse({ id: "123" }, { status: 201 })
       );
 
-      await apiClient.post(
-        "/api/v1/mutations",
-        { name: "test" },
-        { changeReason: "Updating record" }
-      );
+      await requestGatewayJson("/api/v1/mutations", {
+        method: "POST",
+        body: { name: "test" },
+        changeReason: "Updating record",
+      });
 
       const { headers } = await recordedRequest(mockFetch, 0);
       expect(headers.get("X-Change-Reason")).toBe("Updating record");
@@ -108,7 +109,7 @@ describe("Gateway API Clients and Service Modules Unit Tests", () => {
     it("should not append X-Change-Reason for GET/read operations even if changeReason option is specified", async () => {
       mockFetch.mockResolvedValueOnce(jsonResponse([]));
 
-      await apiClient.get("/api/v1/data", { changeReason: "Get data" });
+      await requestGatewayJson("/api/v1/data", { changeReason: "Get data" });
 
       const { headers } = await recordedRequest(mockFetch, 0);
       expect(headers.has("X-Change-Reason")).toBe(false);
@@ -122,9 +123,9 @@ describe("Gateway API Clients and Service Modules Unit Tests", () => {
         )
       );
 
-      await expect(apiClient.post("/api/v1/mutate", {})).rejects.toThrow(
-        "IMMUTABILITY_VIOLATION"
-      );
+      await expect(
+        requestGatewayJson("/api/v1/mutate", { method: "POST", body: {} })
+      ).rejects.toThrow("IMMUTABILITY_VIOLATION");
     });
   });
 
@@ -239,6 +240,37 @@ describe("Gateway API Clients and Service Modules Unit Tests", () => {
         "Bearer etmf-bearer-token"
       );
       expect(exportArchive.blob.size).toBe(4);
+    });
+
+    it("synchronizes subscriptionExpired and surfaces SUBSCRIPTION_EXPIRED_GUIDANCE on 403 K.Subscription.Expired stream failures", async () => {
+      for (const streamCall of [
+        () =>
+          etmfService.exportDocuments(
+            { document_ids: ["DOC-01"] },
+            { changeReason: "Inspection export" }
+          ),
+        () => etmfService.downloadExportJob("EXP-01"),
+        () => etmfService.downloadDocumentContent("DOC-01"),
+      ]) {
+        authStore.subscriptionExpiredNotice = null;
+        authStore.entitlements = null;
+        mockFetch.mockResolvedValueOnce(
+          jsonResponse(
+            {
+              code: "K.Subscription.Expired",
+              detail: "Tenant subscription has expired.",
+            },
+            { status: 403, statusText: "Forbidden" }
+          )
+        );
+        await expect(streamCall()).rejects.toThrow(
+          SUBSCRIPTION_EXPIRED_GUIDANCE
+        );
+        expect(authStore.subscriptionExpiredNotice).toBe(
+          "Tenant subscription has expired."
+        );
+        expect(authStore.entitlements?.status).toBe("Expired");
+      }
     });
   });
 

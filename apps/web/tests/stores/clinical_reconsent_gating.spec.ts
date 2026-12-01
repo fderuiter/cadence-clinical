@@ -6,15 +6,6 @@ import { useAuthStore } from "@/stores/auth";
 import AmendmentDiffView from "@/views/AmendmentDiffView.vue";
 import EcrfView from "@/views/EcrfView.vue";
 
-vi.mock("@/api/apiClient", () => ({
-  apiClient: {
-    get: vi.fn().mockResolvedValue([]),
-    post: vi.fn().mockResolvedValue({ status: "SUCCESS" }),
-    put: vi.fn().mockResolvedValue({ status: "SUCCESS" }),
-    delete: vi.fn().mockResolvedValue({ status: "SUCCESS" }),
-  },
-}));
-
 describe("Shared Clinical Store State & Reactive Subject Re-Consent Gating Specification", () => {
   let pinia: any;
   let clinicalStore: any;

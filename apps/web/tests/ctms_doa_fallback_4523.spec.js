@@ -2,8 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import CtmsView from "../src/views/CtmsView.vue";
-import { apiClient, ApiError } from "../src/api/apiClient";
+import { ApiError } from "../src/api/client";
 import { ctmsApi } from "../src/api/ctmsApi";
+import { ctmsFinancialsApi } from "../src/api/ctmsFinancialsApi";
 import { executionApi } from "../src/api/executionApi";
 import { useToastStore } from "../src/stores/toasts";
 
@@ -30,8 +31,12 @@ describe("CtmsView DoA log without fabricated delegation records (#4523)", () =>
     vi.spyOn(ctmsApi, "listSiteMilestones").mockResolvedValue([]);
     vi.spyOn(ctmsApi, "listMonitoringVisits").mockResolvedValue([]);
     vi.spyOn(ctmsApi, "getSiteDoaLog").mockImplementation(() => doaResponse());
-    vi.spyOn(apiClient, "get").mockResolvedValue([]);
-    vi.spyOn(apiClient, "post").mockResolvedValue({});
+    vi.spyOn(ctmsFinancialsApi, "listWorkload").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listRecruitment").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listGrants").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listFinancialTemplates").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listBudgetAdjustments").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listExchangeRates").mockResolvedValue([]);
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });

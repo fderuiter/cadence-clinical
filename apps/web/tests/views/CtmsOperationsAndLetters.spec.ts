@@ -2,7 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ctmsApi } from "../../src/api/ctmsApi";
-import { apiClient } from "../../src/api/apiClient";
+import { ctmsFinancialsApi } from "../../src/api/ctmsFinancialsApi";
 import * as signatureVerification from "../../src/api/signatureVerification";
 import { useAuthStore } from "../../src/stores/auth";
 import CtmsView from "../../src/views/CtmsView.vue";
@@ -60,7 +60,7 @@ describe("CtmsMonitoringSection in live CTMS workspace: structured findings, com
   beforeEach(() => {
     pinia = createPinia();
     setActivePinia(pinia);
-    vi.spyOn(apiClient, "get");
+    vi.spyOn(ctmsFinancialsApi, "listWorkload");
     vi.spyOn(ctmsApi, "listMonitoringVisits").mockResolvedValue([
       completedVisit,
       scheduledVisit,
@@ -108,7 +108,7 @@ describe("CtmsMonitoringSection in live CTMS workspace: structured findings, com
     await flushPromises();
 
     expect(wrapper.find("#ctms-monitoring-section").exists()).toBe(true);
-    expect(apiClient.get).not.toHaveBeenCalled();
+    expect(ctmsFinancialsApi.listWorkload).not.toHaveBeenCalled();
 
     // CRA can complete scheduled visits and compile letters, while supervisory Sign-off is gated
     expect(

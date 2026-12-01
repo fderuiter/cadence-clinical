@@ -1,14 +1,15 @@
 import {
-  applyDemoIdentityHeaders,
-  fetchWithSingleFlightRetry,
-  getBearerToken,
+  buildMutationHeaders,
+  buildSignedMutationHeaders,
+  extractProblemErrorCode,
+  extractProblemFieldErrors,
+} from "ui";
+import {
   notifySubscriptionExpiredIfNeeded,
   SUBSCRIPTION_EXPIRED_GUIDANCE,
 } from "../authorization.js";
-import { encodeChangeReason } from "../changeReason";
-import { ApiError, createOpenApiClient, getBaseUrl } from "../client";
+import { createOpenApiClient, requestGatewayStream } from "../client";
 import type { components, paths } from "../generated/kernel";
-import { isDemoBuild } from "../../utils/demoMode";
 
 /**
  * Shared OpenAPI client, error helpers, bitemporal query normalizers, and streaming download utilities
@@ -94,10 +95,7 @@ export interface KernelStreamedArtifact {
 
 /** Extracts the kernel error code (`K.Assertion.Locked`, …) from a failed call, or null. */
 export function assertionErrorCode(error: unknown): string | null {
-  const data = (error as { data?: unknown } | null)?.data;
-  if (!data || typeof data !== "object") return null;
-  const code = (data as { code?: unknown }).code;
-  return typeof code === "string" ? code : null;
+  return extractProblemErrorCode(error);
 }
 
 /** True when a thrown error carries `code === "K.Subscription.Expired"`. */
@@ -123,29 +121,7 @@ export function extractKernelExplanation(
 export function extractKernelFieldErrors(
   error: unknown
 ): Record<string, string[]> {
-  if (!error || typeof error !== "object") return {};
-  const data = (error as { data?: unknown }).data;
-  if (!data || typeof data !== "object") return {};
-  const rawErrors = (data as Record<string, unknown>).errors;
-  if (!rawErrors || typeof rawErrors !== "object" || Array.isArray(rawErrors)) {
-    return {};
-  }
-  const normalized: Record<string, string[]> = {};
-  for (const [field, messages] of Object.entries(
-    rawErrors as Record<string, unknown>
-  )) {
-    if (Array.isArray(messages)) {
-      const clean = messages.filter(
-        (msg): msg is string => typeof msg === "string" && msg.trim().length > 0
-      );
-      if (clean.length > 0) {
-        normalized[field] = clean;
-      }
-    } else if (typeof messages === "string" && messages.trim().length > 0) {
-      normalized[field] = [messages.trim()];
-    }
-  }
-  return normalized;
+  return extractProblemFieldErrors(error);
 }
 
 /** Extracts an actionable error string from RFC 9457 ProblemDetails (including validation/import `errors[]` or field `errors` maps). */
@@ -196,22 +172,14 @@ export function unversioned(nodeRef: string): string {
   return at < 0 ? nodeRef : nodeRef.slice(0, at);
 }
 
-export function mutationHeaders(reason: string, idempotencyKey: string) {
-  return {
-    "X-Change-Reason": encodeChangeReason(reason),
-    "Idempotency-Key": idempotencyKey,
-  };
-}
+export const mutationHeaders = buildMutationHeaders;
 
 export function signedMutationHeaders(
   reason: string,
   idempotencyKey: string,
   sigToken: string
 ) {
-  return {
-    ...mutationHeaders(reason, idempotencyKey),
-    "X-Sig-Token": sigToken,
-  };
+  return buildSignedMutationHeaders(reason, idempotencyKey, sigToken);
 }
 
 export function windowQuery({
@@ -226,15 +194,6 @@ export function windowQuery({
     valid_at: validAt,
     known_at: knownAt,
   };
-}
-
-function parseDispositionFilename(
-  disposition: string | null,
-  fallback: string
-): string {
-  if (!disposition) return fallback;
-  const match = disposition.match(/filename="?([^";]+)"?/i);
-  return match?.[1]?.trim() || fallback;
 }
 
 function parseHiddenScopesHeader(
@@ -261,61 +220,21 @@ export async function streamKernelDownload(
   pathAndQuery: string,
   fallbackFilename: string
 ): Promise<KernelStreamedArtifact> {
-  const base = getBaseUrl().replace(/\/+$/, "");
-  const headers = new Headers();
-  const token = await getBearerToken();
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-  if (isDemoBuild()) {
-    applyDemoIdentityHeaders(headers);
-  }
-  const response = await fetchWithSingleFlightRetry(`${base}${pathAndQuery}`, {
-    method: "GET",
-    headers,
-  });
-  if (!response.ok) {
-    let errData: unknown;
-    try {
-      errData = await response.json();
-    } catch {
-      errData = null;
-    }
-    const expiredGuidance = notifySubscriptionExpiredIfNeeded(
-      response.status,
-      errData
-    );
-    const detail =
-      expiredGuidance ||
-      (errData as Record<string, unknown> | null)?.detail ||
-      (errData as Record<string, unknown> | null)?.message ||
-      `Request failed with status ${response.status}`;
-    throw new ApiError(
-      typeof detail === "string" ? detail : JSON.stringify(detail),
-      response.status,
-      response.statusText,
-      errData
-    );
-  }
-  const blob = await response.blob();
-  const contentType =
-    response.headers.get("content-type") ||
-    blob.type ||
-    "application/octet-stream";
-  const filename = parseDispositionFilename(
-    response.headers.get("content-disposition"),
-    fallbackFilename
+  const { blob, filename, contentType, headers } = await requestGatewayStream(
+    pathAndQuery,
+    fallbackFilename,
+    { method: "GET" }
   );
-  const contentSha256 = response.headers.get("x-content-sha256");
-  const generatedAt = response.headers.get("x-generated-at");
+  const contentSha256 = headers.get("x-content-sha256");
+  const generatedAt = headers.get("x-generated-at");
   const parsedHiddenScopes = parseHiddenScopesHeader(
-    response.headers.get("x-cadence-hidden-scopes")
+    headers.get("x-cadence-hidden-scopes")
   );
-  const rawHiddenMoreExist = response.headers.get("x-hidden-more-exist");
+  const rawHiddenMoreExist = headers.get("x-hidden-more-exist");
   let hidden: KernelHiddenContent;
   if (rawHiddenMoreExist !== null) {
     const moreExist = rawHiddenMoreExist.toLowerCase() === "true";
-    const rawReasons = response.headers.get("x-hidden-reasons") ?? "";
+    const rawReasons = headers.get("x-hidden-reasons") ?? "";
     const reasons = rawReasons
       .split(",")
       .map((item) => item.trim())

@@ -40,7 +40,6 @@ describe("vite.config.js manualChunks split", () => {
     "/repo/apps/web/src/api/soaClient.ts",
     "/repo/apps/web/src/api/statisticalComputing.ts",
     "/repo/apps/web/src/api/terminologyClient.ts",
-    "/repo/apps/web/src/api/apiClient.js",
   ];
 
   const liveClients = [
@@ -60,7 +59,7 @@ describe("vite.config.js manualChunks split", () => {
     "/repo/apps/web/src/api/training.ts",
   ];
 
-  it("leaves all 11 unbacked stubs ungrouped so Rollup code-splits them into async route chunks", () => {
+  it("leaves all 10 unbacked stubs ungrouped so Rollup code-splits them into async route chunks", () => {
     for (const moduleId of legacyStubs) {
       expect(resolveManualChunk(moduleId), moduleId).toBeUndefined();
     }

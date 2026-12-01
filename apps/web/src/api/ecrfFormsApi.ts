@@ -1,6 +1,23 @@
-import { encodeChangeReason } from "./changeReason";
+import {
+  buildMutationHeaders,
+  buildSignedMutationHeaders,
+  extractProblemFieldErrors,
+} from "ui";
 import { ApiError, createOpenApiClient, unwrapResponse } from "./client";
+import {
+  formErrorCode,
+  toFormSummaryCount,
+  toSignedFormDayOffset,
+  type EcrfFormSummary,
+} from "./ecrfFormSummary";
 import type { components, paths } from "./generated/execution_forms";
+
+export {
+  formErrorCode,
+  toFormSummaryCount,
+  toSignedFormDayOffset,
+  type EcrfFormSummary,
+};
 
 /**
  * Typed client for the Execution module's eCRF form endpoints (ADR-2622), served by the kernel host and generated
@@ -14,7 +31,6 @@ import type { components, paths } from "./generated/execution_forms";
 type Schemas = components["schemas"];
 
 export type EcrfFormState = Schemas["ExecutionForms_FormStateResponse"];
-export type EcrfFormSummary = Schemas["ExecutionForms_FormSummaryResponse"];
 export type EcrfFormItem = Omit<
   Schemas["ExecutionForms_FormItemResponse"],
   "sdv_required" | "medical_review_required"
@@ -40,23 +56,6 @@ export type EcrfFormValue = Schemas["ExecutionForms_FormValueRequest"];
 export type EcrfFormPreview = Schemas["ExecutionForms_FormPreviewResponse"];
 export type EcrfFormPreviewWarning =
   Schemas["ExecutionForms_FormPreviewWarningResponse"];
-
-/** Normalizes an OpenAPI integer|string|undefined summary count to a non-negative integer. */
-export function toFormSummaryCount(
-  value: number | string | null | undefined
-): number {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
-}
-
-/** Normalizes a nullable OpenAPI signed integer (e.g. days_from_target, days_outside_window) to a finite integer or null. */
-export function toSignedFormDayOffset(
-  value: number | string | null | undefined
-): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.trunc(n) : null;
-}
 
 /** Server-assessed timing of an opened scheduled form against its planned visit window (ADR-2487, ADR-2507). */
 export type EcrfVisitTiming = "Early" | "InWindow" | "Late";
@@ -119,35 +118,13 @@ export interface SignEcrfForm {
   signatureId?: string | null;
 }
 
-/** The kernel error code of a failed form call (`K.Collection.RevisionStale`, …), or null. */
-export function formErrorCode(error: unknown): string | null {
-  if (!(error instanceof ApiError)) return null;
-  const code = (error.data as { code?: unknown } | null)?.code;
-  return typeof code === "string" ? code : null;
-}
-
 /** The per-item messages of a 422 save, keyed by item id (or by the field the kernel named). */
 export function formFieldErrors(error: unknown): Record<string, string[]> {
   if (!(error instanceof ApiError)) return {};
-  const errors = (error.data as { errors?: unknown } | null)?.errors;
-  if (!errors || typeof errors !== "object") return {};
-  const out: Record<string, string[]> = {};
-  for (const [field, messages] of Object.entries(errors)) {
-    out[field] = Array.isArray(messages)
-      ? messages.map((m) => String(m))
-      : [String(messages)];
-  }
-  return out;
+  return extractProblemFieldErrors(error);
 }
 
 const client = createOpenApiClient<paths>();
-
-function writeHeaders(reason: string, idempotencyKey: string) {
-  return {
-    "X-Change-Reason": encodeChangeReason(reason),
-    "Idempotency-Key": idempotencyKey,
-  };
-}
 
 export const ecrfFormsApi = {
   /** Opens a form for a participant's visit under the protocol version in force (POST /api/v1/execution/forms). */
@@ -169,7 +146,7 @@ export const ecrfFormsApi = {
           planned_activity_id: plannedActivityId ?? null,
           collected_at: collectedAt,
         },
-        headers: writeHeaders(reason, idempotencyKey),
+        headers: buildMutationHeaders(reason, idempotencyKey),
       })
     );
   },
@@ -207,7 +184,7 @@ export const ecrfFormsApi = {
       client.PUT("/api/v1/execution/forms/{formId}/values", {
         params: { path: { formId } },
         body: { values },
-        headers: writeHeaders(reason, idempotencyKey),
+        headers: buildMutationHeaders(reason, idempotencyKey),
       })
     );
   },
@@ -252,10 +229,7 @@ export const ecrfFormsApi = {
           content_hash: contentHash,
           signature_id: signatureId ?? null,
         },
-        headers: {
-          ...writeHeaders(reason, idempotencyKey),
-          "X-Sig-Token": sigToken,
-        },
+        headers: buildSignedMutationHeaders(reason, idempotencyKey, sigToken),
       })
     );
   },

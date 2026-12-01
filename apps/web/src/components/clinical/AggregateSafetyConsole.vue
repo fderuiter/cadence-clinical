@@ -1352,8 +1352,8 @@
 import { computed, onMounted, ref } from "vue";
 import { ClinicalModal, ClinicalIcon } from "ui";
 
+import { safetyApi } from "../../api/safetyApi";
 import { useToastStore } from "../../stores/toasts.js";
-import { ensureOk } from "../../utils/apiErrors.js";
 import {
   demoNowIso,
   demoRandomToken,
@@ -1677,34 +1677,26 @@ const filteredSummaryRows = computed(() => {
 async function calculateExposure() {
   isCalculatingExposure.value = true;
   try {
-    const res = await fetch("/api/v1/safety/exposure/calculate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        study_id: studyId.value,
-        reporting_period_start: periodStart.value,
-        reporting_period_end: periodEnd.value,
-      }),
+    const data = await safetyApi.calculateExposure({
+      study_id: studyId.value,
+      reporting_period_start: periodStart.value,
+      reporting_period_end: periodEnd.value,
     });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.metrics) {
-        totalCumulativeSubjects.value =
-          data.metrics.total_cumulative_subjects ||
-          totalCumulativeSubjects.value;
-        totalIntervalSubjects.value =
-          data.metrics.total_interval_subjects || totalIntervalSubjects.value;
-        totalExposurePYE.value =
-          data.metrics.total_cumulative_patient_years || totalExposurePYE.value;
-        totalIntervalPYE.value =
-          data.metrics.total_interval_patient_years || totalIntervalPYE.value;
-        if (data.metrics.by_treatment_arm?.length)
-          exposureByArm.value = data.metrics.by_treatment_arm;
-        if (data.metrics.by_age_group?.length)
-          exposureByAge.value = data.metrics.by_age_group;
-        if (data.metrics.by_sex?.length)
-          exposureBySex.value = data.metrics.by_sex;
-      }
+    if (data?.metrics) {
+      totalCumulativeSubjects.value =
+        data.metrics.total_cumulative_subjects || totalCumulativeSubjects.value;
+      totalIntervalSubjects.value =
+        data.metrics.total_interval_subjects || totalIntervalSubjects.value;
+      totalExposurePYE.value =
+        data.metrics.total_cumulative_patient_years || totalExposurePYE.value;
+      totalIntervalPYE.value =
+        data.metrics.total_interval_patient_years || totalIntervalPYE.value;
+      if (data.metrics.by_treatment_arm?.length)
+        exposureByArm.value = data.metrics.by_treatment_arm;
+      if (data.metrics.by_age_group?.length)
+        exposureByAge.value = data.metrics.by_age_group;
+      if (data.metrics.by_sex?.length)
+        exposureBySex.value = data.metrics.by_sex;
     }
   } catch (err) {
     console.warn("API fetch fallback for exposure calculator:", err);
@@ -1716,23 +1708,17 @@ async function calculateExposure() {
 async function compileReport() {
   isCompiling.value = true;
   try {
-    const res = await fetch("/api/v1/safety/periodic-reports/compile", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        report_type: reportType.value,
-        study_id: studyId.value,
-        compound_name: compoundName.value,
-        reporting_period_start: periodStart.value,
-        reporting_period_end: periodEnd.value,
-        dibd_anniversary: dibdAnniversary.value,
-        benefit_risk_narrative: benefitRiskNarrative.value,
-      }),
+    const data = await safetyApi.compilePeriodicReport({
+      reportType: reportType.value,
+      studyId: studyId.value,
+      compoundName: compoundName.value,
+      periodStart: periodStart.value,
+      periodEnd: periodEnd.value,
+      dibdAnniversary: dibdAnniversary.value,
+      benefitRiskNarrative: benefitRiskNarrative.value,
     });
-    await ensureOk(res);
-    const data = await res.json();
-    activeReportId.value = data.id;
-    reportStatus.value = data.status;
+    activeReportId.value = data.id || "";
+    reportStatus.value = data.status || reportStatus.value;
     // Only the server's hash identifies the frozen snapshot; never substitute one (#4523).
     snapshotHash.value = data.snapshot_hash || "";
     frozenCasesCount.value =
@@ -1769,23 +1755,13 @@ async function executeQppvSignoff() {
   isSigning.value = true;
   try {
     const reportId = activeReportId.value || "rpt_active_current";
-    const res = await fetch(
-      `/api/v1/safety/periodic-reports/${reportId}/qppv-sign`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          user_id: qppvUserId.value,
-          role: qppvRole.value,
-          meaning_of_signature: qppvMeaning.value,
-          signature_secret: qppvSecret.value,
-          comments: qppvComments.value,
-        }),
-      }
-    );
-
-    await ensureOk(res);
-    const data = await res.json();
+    const data = await safetyApi.signPeriodicReportQppv(reportId, {
+      user_id: qppvUserId.value,
+      role: qppvRole.value,
+      meaning_of_signature: qppvMeaning.value,
+      signature_secret: qppvSecret.value,
+      comments: qppvComments.value,
+    });
     qppvManifest.value = data.qppv_manifest || {
       qppv_user_id: qppvUserId.value,
       qppv_name: qppvUserId.value,
@@ -1812,13 +1788,7 @@ async function exportReport(format: "xml" | "html" | "json") {
   if (!reportId) return;
 
   try {
-    const endpoint =
-      format === "xml"
-        ? `/api/v1/safety/periodic-reports/${encodeURIComponent(reportId)}/xml`
-        : `/api/v1/safety/periodic-reports/${encodeURIComponent(reportId)}/export?format=${encodeURIComponent(format)}`;
-    const res = await fetch(endpoint, { method: "GET" });
-    await ensureOk(res);
-    const blob = await res.blob();
+    const blob = await safetyApi.exportPeriodicReport(reportId, format);
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -2001,28 +1971,21 @@ const isSigningPhysician = ref(false);
 async function runTriageSimulation() {
   isSimulating.value = true;
   try {
-    const res = await fetch("/api/v1/safety/rules/evaluate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        case_id: simCaseId.value,
-        study_id: studyId.value,
-        subject_id: simSubjectId.value,
-        receipt_date: simReceiptDate.value,
-        seriousness_death: simSeriousnessDeath.value,
-        seriousness_life_threatening: simSeriousnessLifeThreatening.value,
-        seriousness_hospitalization: simSeriousnessHospitalization.value,
-        seriousness_disability: simSeriousnessDisability.value,
-        seriousness_congenital_anomaly: simSeriousnessCongenital.value,
-        seriousness_other: simSeriousnessOther.value,
-        causality: simCausality.value,
-        expectedness: simExpectedness.value,
-        reason_for_change: "Interactive UI Triage Evaluation",
-      }),
+    simulationResult.value = await safetyApi.evaluateSafetyRules({
+      case_id: simCaseId.value,
+      study_id: studyId.value,
+      subject_id: simSubjectId.value,
+      receipt_date: simReceiptDate.value,
+      seriousness_death: simSeriousnessDeath.value,
+      seriousness_life_threatening: simSeriousnessLifeThreatening.value,
+      seriousness_hospitalization: simSeriousnessHospitalization.value,
+      seriousness_disability: simSeriousnessDisability.value,
+      seriousness_congenital_anomaly: simSeriousnessCongenital.value,
+      seriousness_other: simSeriousnessOther.value,
+      causality: simCausality.value,
+      expectedness: simExpectedness.value,
+      reason_for_change: "Interactive UI Triage Evaluation",
     });
-
-    await ensureOk(res);
-    simulationResult.value = await res.json();
   } catch (err) {
     // #4523: SUSAR / expedited-clock determinations come only from the safety rules engine; a locally
     // derived result must never be shown in place of the server evaluation.

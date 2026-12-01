@@ -5,18 +5,6 @@ import { useAuthStore } from "../src/stores/auth.js";
 import { mount } from "@vue/test-utils";
 import ClinicalGanttVisualizer from "../src/components/clinical/ClinicalGanttVisualizer.vue";
 
-// Mock apiClient
-vi.mock("../src/api/apiClient.js", () => {
-  return {
-    apiClient: {
-      get: vi.fn(),
-      post: vi.fn(),
-      put: vi.fn(),
-      delete: vi.fn(),
-    },
-  };
-});
-
 beforeEach(() => {
   const pinia = createPinia();
   setActivePinia(pinia);

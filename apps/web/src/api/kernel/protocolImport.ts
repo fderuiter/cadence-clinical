@@ -1,11 +1,4 @@
-import { isDemoBuild } from "../../utils/demoMode.js";
-import {
-  applyDemoIdentityHeaders,
-  fetchWithSingleFlightRetry,
-  getBearerToken,
-  notifySubscriptionExpiredIfNeeded,
-} from "../authorization.js";
-import { ApiError, getBaseUrl, unwrapResponse } from "../client";
+import { ApiError, requestGatewayJson, unwrapResponse } from "../client";
 import { describeKernelError, kernelClient, mutationHeaders } from "./shared";
 import type {
   KernelProtocolDraftSummary,
@@ -43,8 +36,6 @@ export async function executeProtocolDraftImport({
       : null;
 
   if (file) {
-    const baseUrl = getBaseUrl().replace(/\/+$/, "");
-    const url = `${baseUrl}/api/v1/kernel/studies/${encodeURIComponent(studyRef)}/protocol-imports`;
     const formData = new FormData();
     formData.append("file", file);
     if (templateIds && templateIds.length > 0) {
@@ -68,43 +59,26 @@ export async function executeProtocolDraftImport({
       formData.append("transition_policy", transitionPolicy);
     }
 
-    const headers: Record<string, string> = mutationHeaders(
-      reason,
-      idempotencyKey
-    );
-    const token = await getBearerToken();
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-    if (isDemoBuild()) {
-      applyDemoIdentityHeaders(headers);
-    }
-
-    const response = await fetchWithSingleFlightRetry(url, {
-      method: "POST",
-      headers,
-      body: formData,
-    });
-    if (!response.ok) {
-      const errData = await response.json().catch(() => null);
-      const expiredGuidance = notifySubscriptionExpiredIfNeeded(
-        response.status,
-        errData
+    try {
+      return await requestGatewayJson<KernelProtocolDraftSummary>(
+        `/api/v1/kernel/studies/${encodeURIComponent(studyRef)}/protocol-imports`,
+        {
+          method: "POST",
+          headers: mutationHeaders(reason, idempotencyKey),
+          body: formData,
+        }
       );
-      const tempError = new ApiError(
-        `Import failed with status ${response.status}`,
-        response.status,
-        response.statusText,
-        errData
-      );
-      throw new ApiError(
-        expiredGuidance || describeKernelError(tempError),
-        response.status,
-        response.statusText,
-        errData
-      );
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw new ApiError(
+          describeKernelError(error),
+          error.status,
+          error.statusText,
+          error.data
+        );
+      }
+      throw error;
     }
-    return (await response.json()) as KernelProtocolDraftSummary;
   }
 
   return unwrapResponse(

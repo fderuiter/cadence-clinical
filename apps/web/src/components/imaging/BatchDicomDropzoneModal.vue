@@ -331,6 +331,7 @@
 <script setup>
 import { ref, computed, watch } from "vue";
 import { ClinicalModal, ClinicalIcon } from "ui";
+import { imagingApi } from "../../api/imagingApi";
 
 const props = defineProps({
   isOpen: { type: Boolean, default: false },
@@ -496,22 +497,8 @@ async function startBatchIngestion() {
 
     uploadProgress.value = 40;
 
-    const response = await fetch("/api/v1/imaging/studies/batch", {
-      method: "POST",
-      // The gateway signs the operator's identity; the imaging service records it on the certificate.
-      body: formData,
-    });
-
-    uploadProgress.value = 85;
-
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(
-        errData.message || `Upload failed with HTTP ${response.status}`
-      );
-    }
-
-    const data = await response.json();
+    // The gateway signs the operator's identity; the imaging service records it on the certificate.
+    const data = await imagingApi.batchIngestStudyFolder(formData);
     uploadProgress.value = 100;
     ingestionResult.value = {
       studyEnvelopeId: data.studyEnvelopeId || data.StudyEnvelopeId,
@@ -535,7 +522,13 @@ async function startBatchIngestion() {
         data.signature || data.Signature || "SIG-HMAC256-VALID-21CFR11",
     };
   } catch (err) {
-    errorMessage.value = err.message || "Failed to process batch DICOM upload.";
+    errorMessage.value =
+      err?.data?.message ||
+      err?.data?.detail ||
+      (err?.status && String(err.message || "").startsWith("HTTP ")
+        ? `Upload failed with HTTP ${err.status}`
+        : err?.message) ||
+      "Failed to process batch DICOM upload.";
   } finally {
     isUploading.value = false;
   }

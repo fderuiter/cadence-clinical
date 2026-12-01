@@ -1,7 +1,9 @@
-import { unwrapResponse } from "../client";
-import { kernelClient, lazyKernelAction, type KernelSchemas } from "./shared";
+import { requestGatewayJson } from "../gatewayTransport";
+import type { components } from "../generated/kernel";
 
 const loadRouteTransport = () => import("./entitlements.transport");
+
+type KernelSchemas = components["schemas"];
 
 export type KernelEntitlements =
   KernelSchemas["Kernel_KernelEntitlementsResponse"];
@@ -17,7 +19,7 @@ export type KernelActivateSubscriptionRequest =
   KernelSchemas["Kernel_KernelActivateSubscriptionRequest"];
 
 function requestKernelEntitlements(): Promise<KernelEntitlements> {
-  return unwrapResponse(kernelClient.GET("/api/v1/kernel/entitlements"));
+  return requestGatewayJson<KernelEntitlements>("/api/v1/kernel/entitlements");
 }
 
 type EntitlementsFacade = {
@@ -51,17 +53,41 @@ export const kernelEntitlementsApi = {
   },
 
   /** Provisions or idempotently replays the authenticated OIDC caller's self-service trial workspace. */
-  bootstrapTrial: lazyKernelAction(loadRouteTransport, "executeBootstrapTrial"),
+  bootstrapTrial(
+    ...args: Parameters<
+      typeof import("./entitlements.transport").executeBootstrapTrial
+    >
+  ): ReturnType<
+    typeof import("./entitlements.transport").executeBootstrapTrial
+  > {
+    return loadRouteTransport().then((mod) =>
+      mod.executeBootstrapTrial(...args)
+    );
+  },
 
   /** Switches the caller's tenant commercial subscription tier in place while preserving an active trial window (POST /api/v1/kernel/entitlements/tier). */
-  upgradeSubscriptionTier: lazyKernelAction(
-    loadRouteTransport,
-    "executeUpgradeSubscriptionTier"
-  ),
+  upgradeSubscriptionTier(
+    ...args: Parameters<
+      typeof import("./entitlements.transport").executeUpgradeSubscriptionTier
+    >
+  ): ReturnType<
+    typeof import("./entitlements.transport").executeUpgradeSubscriptionTier
+  > {
+    return loadRouteTransport().then((mod) =>
+      mod.executeUpgradeSubscriptionTier(...args)
+    );
+  },
 
   /** Activates or upgrades the caller's tenant commercial subscription with validated study scoping and billing confirmation (POST /api/v1/kernel/entitlements/activate). */
-  activateSubscription: lazyKernelAction(
-    loadRouteTransport,
-    "executeActivateSubscription"
-  ),
+  activateSubscription(
+    ...args: Parameters<
+      typeof import("./entitlements.transport").executeActivateSubscription
+    >
+  ): ReturnType<
+    typeof import("./entitlements.transport").executeActivateSubscription
+  > {
+    return loadRouteTransport().then((mod) =>
+      mod.executeActivateSubscription(...args)
+    );
+  },
 };

@@ -4,7 +4,6 @@ import { setKeycloakClient } from "../src/auth/keycloak.js";
 import { useAuthStore, PERSONA_PRESETS } from "../src/stores/auth";
 import { useNotificationsStore } from "../src/stores/notifications";
 import { useEtmfStore } from "../src/stores/etmf";
-import { apiClient } from "../src/api/apiClient";
 import { notificationsService } from "../src/api/notifications";
 import { etmfService } from "../src/api/etmf";
 

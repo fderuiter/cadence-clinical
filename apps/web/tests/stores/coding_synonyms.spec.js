@@ -1,13 +1,15 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { useCodingStore } from "../../src/stores/coding.js";
-import { apiClient } from "../../src/api/apiClient.js";
+import { codingApi } from "../../src/api/codingApi";
 
-vi.mock("../../src/api/apiClient.js", () => ({
-  apiClient: {
-    get: vi.fn(),
-    post: vi.fn(),
-    delete: vi.fn(),
+vi.mock("../../src/api/codingApi", () => ({
+  codingApi: {
+    validateSynonymFile: vi.fn(),
+    importSynonymFile: vi.fn(),
+    listActiveSynonymRules: vi.fn().mockResolvedValue([]),
+    listSynonymImportJobs: vi.fn().mockResolvedValue([]),
+    deactivateSynonymRule: vi.fn().mockResolvedValue({}),
   },
 }));
 
@@ -39,7 +41,7 @@ describe("Coding Store - Bulk Synonym Import & Propagation Engine", () => {
         ],
       };
 
-      apiClient.post.mockResolvedValueOnce(mockReport);
+      codingApi.validateSynonymFile.mockResolvedValueOnce(mockReport);
 
       const file = new File(
         ["VerbatimText,TargetCode,TargetTerm\nHeadache,10019211,Headache"],
@@ -55,12 +57,9 @@ describe("Coding Store - Bulk Synonym Import & Propagation Engine", () => {
         studyId: "STUDY-101",
       });
 
-      expect(apiClient.post).toHaveBeenCalledWith(
-        "/api/v1/execution/coding/synonyms/validate",
+      expect(codingApi.validateSynonymFile).toHaveBeenCalledWith(
         expect.any(FormData),
-        expect.objectContaining({
-          changeReason: expect.stringContaining("synonyms.csv"),
-        })
+        expect.stringContaining("synonyms.csv")
       );
       expect(report).toEqual(mockReport);
       expect(store.synonymPreflightReport).toEqual(mockReport);
@@ -68,7 +67,9 @@ describe("Coding Store - Bulk Synonym Import & Propagation Engine", () => {
     });
 
     it("handles validation error gracefully", async () => {
-      apiClient.post.mockRejectedValueOnce(new Error("Network error"));
+      codingApi.validateSynonymFile.mockRejectedValueOnce(
+        new Error("Network error")
+      );
 
       const file = new File(["test"], "synonyms.csv", { type: "text/csv" });
 
@@ -89,8 +90,8 @@ describe("Coding Store - Bulk Synonym Import & Propagation Engine", () => {
         total_rows_processed: 5,
       };
 
-      apiClient.post.mockResolvedValueOnce(mockImportResponse);
-      apiClient.get.mockResolvedValueOnce([
+      codingApi.importSynonymFile.mockResolvedValueOnce(mockImportResponse);
+      codingApi.listActiveSynonymRules.mockResolvedValueOnce([
         {
           id: "rule-1",
           verbatim_text: "HEADACHE",
@@ -101,7 +102,7 @@ describe("Coding Store - Bulk Synonym Import & Propagation Engine", () => {
           status: "ACTIVE",
         },
       ]); // fetchActiveSynonymRules
-      apiClient.get.mockResolvedValueOnce([
+      codingApi.listSynonymImportJobs.mockResolvedValueOnce([
         {
           id: "job-123",
           file_name: "synonyms.csv",
@@ -124,12 +125,9 @@ describe("Coding Store - Bulk Synonym Import & Propagation Engine", () => {
         reasonForChange: "Initial synonym import for Study 101",
       });
 
-      expect(apiClient.post).toHaveBeenCalledWith(
-        "/api/v1/execution/coding/synonyms/import",
+      expect(codingApi.importSynonymFile).toHaveBeenCalledWith(
         expect.any(FormData),
-        expect.objectContaining({
-          changeReason: "Initial synonym import for Study 101",
-        })
+        "Initial synonym import for Study 101"
       );
 
       expect(result).toEqual(mockImportResponse);
@@ -153,13 +151,13 @@ describe("Coding Store - Bulk Synonym Import & Propagation Engine", () => {
         },
       ];
 
-      apiClient.get.mockResolvedValueOnce(mockRules);
+      codingApi.listActiveSynonymRules.mockResolvedValueOnce(mockRules);
 
       const rules = await store.fetchActiveSynonymRules("STUDY-101");
 
-      expect(apiClient.get).toHaveBeenCalledWith(
-        "/api/v1/execution/coding/synonyms?studyId=STUDY-101",
-        expect.any(Object)
+      expect(codingApi.listActiveSynonymRules).toHaveBeenCalledWith(
+        "STUDY-101",
+        "Fetch active synonym rules"
       );
       expect(rules).toEqual(mockRules);
       expect(store.synonymRules).toEqual(mockRules);
@@ -176,13 +174,13 @@ describe("Coding Store - Bulk Synonym Import & Propagation Engine", () => {
         },
       ];
 
-      apiClient.get.mockResolvedValueOnce(mockJobs);
+      codingApi.listSynonymImportJobs.mockResolvedValueOnce(mockJobs);
 
       const jobs = await store.fetchSynonymImportJobs("STUDY-101");
 
-      expect(apiClient.get).toHaveBeenCalledWith(
-        "/api/v1/execution/coding/synonyms/jobs?studyId=STUDY-101",
-        expect.any(Object)
+      expect(codingApi.listSynonymImportJobs).toHaveBeenCalledWith(
+        "STUDY-101",
+        "Fetch bulk synonym import job audit history"
       );
       expect(jobs).toEqual(mockJobs);
       expect(store.synonymImportJobs).toEqual(mockJobs);
@@ -191,19 +189,17 @@ describe("Coding Store - Bulk Synonym Import & Propagation Engine", () => {
 
   describe("Deactivating Synonym Rules", () => {
     it("deactivates rule and refreshes active rules", async () => {
-      apiClient.delete.mockResolvedValueOnce({
+      codingApi.deactivateSynonymRule.mockResolvedValueOnce({
         success: true,
         message: "Deactivated",
       });
-      apiClient.get.mockResolvedValueOnce([]); // fetchActiveSynonymRules
+      codingApi.listActiveSynonymRules.mockResolvedValueOnce([]); // fetchActiveSynonymRules
 
       await store.deactivateSynonymRule("rule-1", "Outdated rule", "STUDY-101");
 
-      expect(apiClient.delete).toHaveBeenCalledWith(
-        "/api/v1/execution/coding/synonyms/rule-1?reason_for_change=Outdated+rule",
-        expect.objectContaining({
-          changeReason: "Outdated rule",
-        })
+      expect(codingApi.deactivateSynonymRule).toHaveBeenCalledWith(
+        "rule-1",
+        "Outdated rule"
       );
       expect(store.synonymRules).toEqual([]);
     });

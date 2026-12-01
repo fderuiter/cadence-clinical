@@ -1,5 +1,12 @@
 // Gateway API dispatch and the typed fetch helpers built on it.
-import { isStepUpAuthFailure } from "ui";
+import {
+  CHANGE_REASON_HEADER,
+  encodeChangeReason,
+  ensureEncodedChangeReasonHeader,
+  extractProblemDetail,
+  extractProblemErrorCode,
+  isStepUpAuthFailure,
+} from "ui";
 import {
   ensurePortalSessionToken,
   expirePortalSession,
@@ -74,21 +81,29 @@ export async function dispatchApi(endpoint, options = {}) {
     url = `${apiBaseUrl}/api/v1/interop/${cleanEndpoint}`;
   }
 
+  const callerHeaders = { ...(options.headers || {}) };
+  const explicitChangeReason =
+    callerHeaders[CHANGE_REASON_HEADER] ?? callerHeaders["x-change-reason"];
+  delete callerHeaders["x-change-reason"];
+
   const defaultHeaders = {
     "Content-Type": "application/json",
   };
 
-  if (options.change_reason) {
-    defaultHeaders["X-Change-Reason"] = options.change_reason;
-  } else if (
-    options.headers &&
-    (options.headers["X-Change-Reason"] || options.headers["x-change-reason"])
-  ) {
-    defaultHeaders["X-Change-Reason"] =
-      options.headers["X-Change-Reason"] || options.headers["x-change-reason"];
+  if (explicitChangeReason) {
+    callerHeaders[CHANGE_REASON_HEADER] =
+      ensureEncodedChangeReasonHeader(explicitChangeReason);
+  } else if (options.change_reason) {
+    defaultHeaders[CHANGE_REASON_HEADER] = encodeChangeReason(
+      options.change_reason
+    );
   }
 
-  const { _retriedAfterRefresh = false, ...fetchOptions } = options;
+  const {
+    _retriedAfterRefresh = false,
+    change_reason: _omittedChangeReason,
+    ...fetchOptions
+  } = options;
 
   if (
     !_retriedAfterRefresh &&
@@ -104,10 +119,16 @@ export async function dispatchApi(endpoint, options = {}) {
     defaultHeaders["Authorization"] = `Bearer ${state.session.token}`;
   }
 
+  const mergedHeaders = { ...defaultHeaders, ...callerHeaders };
+  if (fetchOptions.body instanceof FormData) {
+    delete mergedHeaders["Content-Type"];
+    delete mergedHeaders["content-type"];
+  }
+
   try {
     const res = await fetch(url, {
       ...fetchOptions,
-      headers: { ...defaultHeaders, ...options.headers },
+      headers: mergedHeaders,
     });
 
     if (!res.ok) {
@@ -115,24 +136,19 @@ export async function dispatchApi(endpoint, options = {}) {
       let parsed = null;
       try {
         parsed = await res.json();
-        if (Array.isArray(parsed.detail)) {
-          errBody = parsed.detail
-            .map((entry) => {
-              if (!entry || typeof entry !== "object") return String(entry);
-              const loc = Array.isArray(entry.loc)
-                ? entry.loc.filter((p) => p !== "body").join(".")
-                : "";
-              const msg = entry.msg || "Invalid value";
-              return loc ? `${loc}: ${msg}` : msg;
-            })
-            .join("; ");
-        } else if (parsed.detail && typeof parsed.detail === "object") {
+        if (
+          parsed &&
+          typeof parsed === "object" &&
+          parsed.detail &&
+          typeof parsed.detail === "object" &&
+          !Array.isArray(parsed.detail)
+        ) {
           errBody =
             parsed.detail.message ||
             parsed.detail.reason ||
             `Validation error (${res.status})`;
         } else {
-          errBody = parsed.detail || parsed.message || "";
+          errBody = extractProblemDetail(parsed);
         }
       } catch {
         // ignored
@@ -159,11 +175,9 @@ export async function dispatchApi(endpoint, options = {}) {
       const apiErr = new Error(errBody || `HTTP Error ${res.status}`);
       apiErr.status = res.status;
       apiErr.code =
-        typeof parsed?.code === "string"
-          ? parsed.code
-          : typeof parsed?.title === "string"
-            ? parsed.title
-            : null;
+        extractProblemErrorCode(parsed) ??
+        (typeof parsed?.title === "string" ? parsed.title : null);
+      apiErr.data = parsed;
       apiErr.isValidationError = res.status === 400 || res.status === 422;
       throw apiErr;
     }

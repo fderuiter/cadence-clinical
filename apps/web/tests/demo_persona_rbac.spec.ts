@@ -3,12 +3,11 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { setupServer } from "msw/node";
 import { createPinia, setActivePinia } from "pinia";
 import { DEMO_PARTICIPANTS, DEMO_SITES } from "demo-fixtures";
-import { apiClient } from "../src/api/apiClient.js";
 import {
   getDemoIdentityHeaders,
   installAuthorizedFetch,
 } from "../src/api/authorization.js";
-import { createOpenApiClient } from "../src/api/client";
+import { createOpenApiClient, requestGatewayJson } from "../src/api/client";
 import {
   canAccessDataCollection,
   resolveSiteReadinessPath,
@@ -152,7 +151,7 @@ describe("Demo persona RBAC scoping, blinding, sign-out & sandbox reset", () => 
       expect(resolveSiteReadinessPath(authStore.normalizedRoles)).toBeNull();
     });
 
-    it("attaches X-Demo-Persona, X-User-Roles, X-User-Id, and X-Site-Id across fetch, apiClient, and openapi-fetch only while signed in", async () => {
+    it("attaches X-Demo-Persona, X-User-Roles, X-User-Id, and X-Site-Id across fetch, requestGatewayJson, and openapi-fetch only while signed in", async () => {
       vi.stubEnv("VITE_DEMO_MODE", "true");
       const authStore = useAuthStore();
       authStore.startDemoSession("site_crc");
@@ -186,7 +185,7 @@ describe("Demo persona RBAC scoping, blinding, sign-out & sandbox reset", () => 
         await globalThis.fetch(
           `${window.location.origin}/api/v1/kernel/studies`
         );
-        await apiClient.get("/api/v1/kernel/studies");
+        await requestGatewayJson("/api/v1/kernel/studies");
         const typedClient = createOpenApiClient(window.location.origin);
         await typedClient.GET("/api/v1/kernel/studies" as never);
 

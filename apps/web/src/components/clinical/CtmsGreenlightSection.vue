@@ -153,55 +153,11 @@
         }}).
       </p>
       <template v-else>
-        <ClinicalDataTable
-          hide-header
-          plain
-          labelled-by="greenlight-matrix-heading"
-          wrapper-class="table-wrap"
-          table-class="data-table"
+        <CtmsGreenlightMatrixTable
+          v-model:selected-sites="selectedMatrixSites"
           :columns="matrixColumns"
-          :data="countryMatrix"
-          row-key="site_id"
-        >
-          <template #cell-select="{ row }">
-            <input
-              v-model="selectedMatrixSites"
-              type="checkbox"
-              :value="row.site_id"
-              :disabled="
-                !row.is_compliant || row.overall_status === 'CERTIFIED'
-              "
-              :aria-label="`Select ${row.site_id} for batch certification`"
-            />
-          </template>
-          <template #cell-site_id="{ row }">
-            <strong>{{ row.site_id }}</strong>
-          </template>
-          <template #cell-overall_status="{ row }">
-            <span
-              class="gate-badge"
-              :class="`gate-${row.overall_status.toLowerCase()}`"
-            >
-              {{ formatClinicalStatus(row.overall_status) }}
-            </span>
-          </template>
-          <template #cell-facets="{ row }">
-            {{ getGateFacets(row).filter((f) => f.is_satisfied).length }} /
-            {{ getGateFacets(row).length }}
-          </template>
-          <template #cell-reasons="{ row }">
-            <span v-if="(row.unfulfilled_reasons ?? []).length">
-              {{ (row.unfulfilled_reasons ?? []).join("; ") }}
-            </span>
-            <span v-else class="text-ok">None</span>
-          </template>
-          <template #cell-certified="{ row }">
-            <span v-if="row.greenlight_certified_by">
-              {{ row.greenlight_certified_by }}
-            </span>
-            <span v-else class="muted-inline">—</span>
-          </template>
-        </ClinicalDataTable>
+          :rows="countryMatrix"
+        />
 
         <div
           v-if="canCertify && selectedMatrixSites.length"
@@ -238,7 +194,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { ClinicalDataTable, ClinicalInput, handoffFocus } from "ui";
+import { ClinicalInput, handoffFocus } from "ui";
 import { ctmsApi, type SiteGreenlightGate } from "../../api/ctmsApi";
 import { canCertifyGreenlight } from "../../canvas/authority";
 import {
@@ -246,8 +202,13 @@ import {
   useScopedWorkspaceSection,
 } from "../../composables/useScopedWorkspaceSection";
 import { formatClinicalStatus } from "../../utils/clinicalLabels";
+import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
+
+const CtmsGreenlightMatrixTable = defineLazyOverlay(
+  () => import("./CtmsGreenlightMatrixTable.vue")
+);
 
 const props = defineProps(scopedWorkspaceSectionProps);
 const workspace = useScopedWorkspaceSection(props, {

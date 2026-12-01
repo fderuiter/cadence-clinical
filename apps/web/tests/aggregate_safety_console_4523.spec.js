@@ -18,8 +18,9 @@ describe("AggregateSafetyConsole failure handling (#4523)", () => {
     routes = {};
     vi.stubGlobal(
       "fetch",
-      vi.fn((url) => {
-        const key = Object.keys(routes).find((r) => String(url).includes(r));
+      vi.fn((input) => {
+        const url = input instanceof Request ? input.url : String(input);
+        const key = Object.keys(routes).find((r) => url.includes(r));
         if (key) return Promise.resolve(routes[key]());
         return Promise.resolve(new Response("{}", { status: 200 }));
       })

@@ -3,7 +3,7 @@ import {
   toFormSummaryCount,
   toSignedFormDayOffset,
   type EcrfFormSummary,
-} from "../../api/ecrfFormsApi";
+} from "../../api/ecrfFormSummary";
 import type {
   StudyScheduleColumn,
   StudyScheduleRow,

@@ -682,7 +682,7 @@
 <script setup>
 import { ClinicalIcon } from "ui";
 import { computed, ref } from "vue";
-import { apiClient } from "../api/apiClient";
+import { ingestionClient } from "../api/ingestionClient";
 import { allowUnbackedAction } from "../utils/unbackedActions.js";
 import { useErrorPresenter } from "../composables/useErrorPresenter";
 import { useScopedNavigation } from "../composables/useScopedNavigation";
@@ -1099,8 +1099,9 @@ const submitCorrectionAndResume = async () => {
     };
 
     if (dagJobId.value) {
-      await apiClient.post(
-        `/api/v1/designer/digitization/dag/jobs/${dagJobId.value}/stages/${failedStageName.value}/correct`,
+      await ingestionClient.correctDigitizationStage(
+        dagJobId.value,
+        failedStageName.value,
         {
           stage: failedStageName.value,
           corrected_data: correctedPayload,

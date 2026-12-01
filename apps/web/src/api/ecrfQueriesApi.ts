@@ -1,7 +1,7 @@
-import { encodeChangeReason } from "./changeReason";
-import { createOpenApiClient, unwrapResponse } from "./client";
-import { formErrorCode } from "./ecrfFormsApi";
-import type { components, paths } from "./generated/execution_forms";
+import { formErrorCode } from "./ecrfFormSummary";
+import type { components } from "./generated/execution_forms";
+
+const loadQueriesTransport = () => import("./ecrfQueries.transport");
 
 /**
  * Typed client for the Execution module's bitemporal eCRF query endpoints (#5461, ADR-2625), served by the kernel host
@@ -169,32 +169,6 @@ export interface EscalateStudyQueries {
   idempotencyKey: string;
 }
 
-interface TemporalQueryParams {
-  as_of?: string;
-  valid_at?: string;
-  known_at?: string;
-}
-
-const client = createOpenApiClient<paths>();
-
-function writeHeaders(reason: string, idempotencyKey: string) {
-  return {
-    "X-Change-Reason": encodeChangeReason(reason),
-    "Idempotency-Key": idempotencyKey,
-  };
-}
-
-function toTemporalQuery(
-  temporal?: FormQueryTemporalFilters
-): TemporalQueryParams {
-  if (!temporal) return {};
-  return {
-    ...(temporal.asOf?.trim() ? { as_of: temporal.asOf.trim() } : {}),
-    ...(temporal.validAt?.trim() ? { valid_at: temporal.validAt.trim() } : {}),
-    ...(temporal.knownAt?.trim() ? { known_at: temporal.knownAt.trim() } : {}),
-  };
-}
-
 /** The error code of a failed query call (`M.Execution.Query.RevisionStale`, …), or null. */
 export const queryErrorCode = formErrorCode;
 
@@ -236,35 +210,8 @@ export function actionTakesText(action: FormQueryAction): boolean {
 
 export const ecrfQueriesApi = {
   /** Raises a query on one value or unasked blank item of a form (POST /api/v1/execution/forms/{formId}/queries). */
-  raise({
-    formId,
-    observationId,
-    revision,
-    itemId,
-    text,
-    queryId,
-    ownerRole,
-    priority,
-    assignee,
-    reason,
-    idempotencyKey,
-  }: RaiseFormQuery): Promise<FormQueryResponse> {
-    return unwrapResponse(
-      client.POST("/api/v1/execution/forms/{formId}/queries", {
-        params: { path: { formId } },
-        body: {
-          observation_id: observationId ?? null,
-          revision: revision ?? null,
-          ...(itemId ? { item_id: itemId } : {}),
-          text,
-          query_id: queryId ?? null,
-          ...(ownerRole ? { owner_role: ownerRole } : {}),
-          ...(priority ? { priority } : {}),
-          ...(assignee ? { assignee } : {}),
-        },
-        headers: writeHeaders(reason, idempotencyKey),
-      })
-    );
+  raise(params: RaiseFormQuery): Promise<FormQueryResponse> {
+    return loadQueriesTransport().then((m) => m.executeRaiseFormQuery(params));
   },
 
   /** A form's queries, oldest first (GET /api/v1/execution/forms/{formId}/queries). */
@@ -272,15 +219,8 @@ export const ecrfQueriesApi = {
     formId: string,
     options?: FormQueryReadOptions
   ): Promise<FormQueryResponse[]> {
-    const query = toTemporalQuery(options);
-    return unwrapResponse(
-      client.GET("/api/v1/execution/forms/{formId}/queries", {
-        params: {
-          path: { formId },
-          ...(Object.keys(query).length > 0 ? { query } : {}),
-        },
-        ...(options?.signal ? { signal: options.signal } : {}),
-      })
+    return loadQueriesTransport().then((m) =>
+      m.executeListQueriesForForm(formId, options)
     );
   },
 
@@ -289,16 +229,8 @@ export const ecrfQueriesApi = {
     enrollmentId: string,
     options?: FormQueryReadOptions
   ): Promise<FormQueryResponse[]> {
-    return unwrapResponse(
-      client.GET("/api/v1/execution/forms/queries", {
-        params: {
-          query: {
-            enrollment_id: enrollmentId,
-            ...toTemporalQuery(options),
-          },
-        },
-        ...(options?.signal ? { signal: options.signal } : {}),
-      })
+    return loadQueriesTransport().then((m) =>
+      m.executeListQueriesForEnrollment(enrollmentId, options)
     );
   },
 
@@ -308,33 +240,8 @@ export const ecrfQueriesApi = {
     filters: StudyQueryFilters = {},
     options?: QueryReadOptions
   ): Promise<FormQueryResponse[]> {
-    return unwrapResponse(
-      client.GET("/api/v1/execution/forms/queries", {
-        params: {
-          query: {
-            study_id: studyId,
-            status: filters.status || undefined,
-            owner: filters.owner || undefined,
-            origin: filters.origin || undefined,
-            priority: filters.priority || undefined,
-            escalated:
-              typeof filters.escalated === "boolean"
-                ? filters.escalated
-                : undefined,
-            assignee: filters.assignee?.trim() || undefined,
-            site: filters.site?.trim() || undefined,
-            participant: filters.participant?.trim() || undefined,
-            value_changed:
-              typeof filters.valueChanged === "boolean"
-                ? filters.valueChanged
-                : undefined,
-            ...toTemporalQuery(filters),
-            limit: filters.limit,
-            offset: filters.offset,
-          },
-        },
-        ...(options?.signal ? { signal: options.signal } : {}),
-      })
+    return loadQueriesTransport().then((m) =>
+      m.executeListQueriesForStudy(studyId, filters, options)
     );
   },
 
@@ -343,20 +250,8 @@ export const ecrfQueriesApi = {
     filters: SdvAlertFilters,
     options?: QueryReadOptions
   ): Promise<FormSdvAlertResponse[]> {
-    const trimmedStudyCode = filters.studyCode?.trim() || undefined;
-    return unwrapResponse(
-      client.GET("/api/v1/execution/forms/sdv-alerts", {
-        params: {
-          query: {
-            ...(filters.studyId ? { study_id: filters.studyId } : {}),
-            ...(trimmedStudyCode ? { study_code: trimmedStudyCode } : {}),
-            ...(filters.enrollmentId
-              ? { enrollment_id: filters.enrollmentId }
-              : {}),
-          },
-        },
-        ...(options?.signal ? { signal: options.signal } : {}),
-      })
+    return loadQueriesTransport().then((m) =>
+      m.executeListSdvAlerts(filters, options)
     );
   },
 
@@ -366,78 +261,17 @@ export const ecrfQueriesApi = {
    */
   transition(
     action: FormQueryAction,
-    {
-      formId,
-      queryId,
-      text,
-      assignee,
-      reason,
-      idempotencyKey,
-    }: FormQueryTransition
+    params: FormQueryTransition
   ): Promise<FormQueryResponse> {
-    const headers = writeHeaders(reason, idempotencyKey);
-    if (action === "answer" || action === "reopen") {
-      const path =
-        action === "answer"
-          ? "/api/v1/execution/forms/{formId}/queries/{queryId}/answer"
-          : "/api/v1/execution/forms/{formId}/queries/{queryId}/reopen";
-      const trimmedAssignee = assignee?.trim() || undefined;
-      return unwrapResponse(
-        client.POST(path, {
-          params: { path: { formId, queryId } },
-          body: {
-            text: text ?? "",
-            ...(trimmedAssignee ? { assignee: trimmedAssignee } : {}),
-          },
-          headers,
-        })
-      );
-    }
-
-    const path =
-      action === "close"
-        ? "/api/v1/execution/forms/{formId}/queries/{queryId}/close"
-        : "/api/v1/execution/forms/{formId}/queries/{queryId}/cancel";
-    const trimmedNote = text?.trim() ?? "";
-    const body =
-      trimmedNote && trimmedNote !== reason.trim()
-        ? { text: trimmedNote }
-        : undefined;
-    return unwrapResponse(
-      client.POST(path, {
-        params: { path: { formId, queryId } },
-        ...(body ? { body } : {}),
-        headers,
-      })
+    return loadQueriesTransport().then((m) =>
+      m.executeTransitionFormQuery(action, params)
     );
   },
 
   /** Reassigns or unassigns an open or answered query with audited bitemporal history (POST …/queries/{queryId}/reassign). */
-  reassign({
-    formId,
-    queryId,
-    assignee,
-    ownerRole,
-    text,
-    note,
-    reason,
-    idempotencyKey,
-  }: ReassignFormQuery): Promise<FormQueryResponse> {
-    const trimmedAssignee = assignee?.trim() ?? "";
-    const trimmedNote = (text ?? note)?.trim() ?? "";
-    return unwrapResponse(
-      client.POST(
-        "/api/v1/execution/forms/{formId}/queries/{queryId}/reassign",
-        {
-          params: { path: { formId, queryId } },
-          body: {
-            assignee: trimmedAssignee || null,
-            ...(ownerRole ? { owner_role: ownerRole } : {}),
-            ...(trimmedNote ? { text: trimmedNote } : {}),
-          },
-          headers: writeHeaders(reason, idempotencyKey),
-        }
-      )
+  reassign(params: ReassignFormQuery): Promise<FormQueryResponse> {
+    return loadQueriesTransport().then((m) =>
+      m.executeReassignFormQuery(params)
     );
   },
 
@@ -447,35 +281,17 @@ export const ecrfQueriesApi = {
     filters: StudyQueryDigestFilters = {},
     options?: QueryReadOptions
   ): Promise<FormQueryAgingDigestResponse[]> {
-    return unwrapResponse(
-      client.GET("/api/v1/execution/forms/queries/digests", {
-        params: {
-          query: {
-            study_id: studyId,
-            site: filters.site?.trim() || undefined,
-            recipient_role: filters.recipientRole?.trim() || undefined,
-          },
-        },
-        ...(options?.signal ? { signal: options.signal } : {}),
-      })
+    return loadQueriesTransport().then((m) =>
+      m.executeListQueryDigests(studyId, filters, options)
     );
   },
 
   /** Evaluates overdue open queries against the 14-day SLA and records daily aging digests (POST /api/v1/execution/forms/queries/escalate). */
-  escalate({
-    studyId,
-    reason,
-    idempotencyKey,
-  }: EscalateStudyQueries): Promise<FormQueryEscalationPassResponse> {
-    return unwrapResponse(
-      client.POST("/api/v1/execution/forms/queries/escalate", {
-        params: {
-          query: {
-            study_id: studyId,
-          },
-        },
-        headers: writeHeaders(reason, idempotencyKey),
-      })
+  escalate(
+    params: EscalateStudyQueries
+  ): Promise<FormQueryEscalationPassResponse> {
+    return loadQueriesTransport().then((m) =>
+      m.executeEscalateStudyQueries(params)
     );
   },
 };

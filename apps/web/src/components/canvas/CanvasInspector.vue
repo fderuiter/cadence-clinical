@@ -323,7 +323,6 @@ import { getCurrentInstance } from "vue";
 import { formatCommandTitle } from "../../canvas/nodeResolver";
 import { isDemoBuild } from "../../utils/demoMode";
 import { defineLazyOverlay } from "../../utils/lazyOverlay";
-import AssistPanel from "../ai/AssistPanel.vue";
 import CanvasErrorAlert from "./CanvasErrorAlert.vue";
 import InspectorParticipantDetails from "./InspectorParticipantDetails.vue";
 import InspectorRecordDetails from "./InspectorRecordDetails.vue";
@@ -334,6 +333,7 @@ import {
   type CanvasInspectorProps,
 } from "./useCanvasInspectorController";
 
+const AssistPanel = defineLazyOverlay(() => import("../ai/AssistPanel.vue"));
 const InspectorSimulatePanel = defineLazyOverlay(
   () => import("./InspectorSimulatePanel.vue")
 );
