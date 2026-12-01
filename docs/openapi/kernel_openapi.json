@@ -7171,7 +7171,7 @@
         "tags": [
           "Kernel observations"
         ],
-        "summary": "Records source data review completion for the current revision of an observation with the signed reason for change (observation.review).",
+        "summary": "Records medical or source data review of the current revision of an observation with the signed reason for change (observation.review).",
         "operationId": "KernelReviewObservation",
         "parameters": [
           {
@@ -7344,7 +7344,7 @@
         "tags": [
           "Kernel observations"
         ],
-        "summary": "Retracts a verification, answer or query assertion with the signed reason for change (assertion.retract).",
+        "summary": "Retracts a verification, review, answer or query assertion with the signed reason for change (assertion.retract).",
         "operationId": "KernelRetractAssertion",
         "parameters": [
           {
@@ -14306,6 +14306,18 @@
               "string"
             ],
             "format": "date"
+          },
+          "form_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "enrollment_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14838,6 +14850,14 @@
             "items": {
               "$ref": "#/components/schemas/Kernel_CodelistOptionView"
             }
+          },
+          "sdv_required": {
+            "type": "boolean",
+            "default": true
+          },
+          "medical_review_required": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -15782,6 +15802,14 @@
               "null",
               "string"
             ]
+          },
+          "sdv_required": {
+            "type": "boolean",
+            "default": true
+          },
+          "medical_review_required": {
+            "type": "boolean",
+            "default": false
           },
           "protocol_element": {
             "type": [
@@ -18652,6 +18680,36 @@
             ]
           },
           "proposal_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "site_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subject_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "form_title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "collection_spec_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "item_id": {
             "type": [
               "null",
               "string"

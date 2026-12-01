@@ -61,14 +61,14 @@ public static class KernelObservationEndpoints
 
         group.MapPost("/{observationRef}/reviews", ReviewAsync)
             .WithName("KernelReviewObservation")
-            .WithSummary("Records source data review completion for the current revision of an observation with the signed reason for change (observation.review).")
+            .WithSummary("Records medical or source data review of the current revision of an observation with the signed reason for change (observation.review).")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesKernelCommand<ReviewObservation>();
 
         var assertions = kernel.MapGroup("/assertions").AddEndpointFilter<KernelTenantFilter>().WithTags("Kernel observations");
         assertions.MapPost("/{assertionRef}/retraction", RetractAssertionAsync)
             .WithName("KernelRetractAssertion")
-            .WithSummary("Retracts a verification, answer or query assertion with the signed reason for change (assertion.retract).")
+            .WithSummary("Retracts a verification, review, answer or query assertion with the signed reason for change (assertion.retract).")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesKernelCommand<RetractAssertion>();
 
@@ -338,8 +338,8 @@ public sealed record KernelCorrectObservationRequest(string EnrollmentRef, Obser
 public sealed record KernelVerifyObservationRequest(string EnrollmentRef, int Revision, Guid? AssertionId = null);
 
 /// <summary>Body of <c>POST /observations/{ref}/reviews</c>.</summary>
-/// <param name="EnrollmentRef">The observation's enrollment, as a NodeRef; the source data review is authorized against it.</param>
-/// <param name="Revision">The current revision of the observation being reviewed.</param>
+/// <param name="EnrollmentRef">The observation's enrollment, as a NodeRef; the review is authorized against it.</param>
+/// <param name="Revision">The current revision of the observation receiving medical or source data review.</param>
 /// <param name="AssertionId">The new assertion's id; the kernel assigns one when absent.</param>
 public sealed record KernelReviewObservationRequest(string EnrollmentRef, int Revision, Guid? AssertionId = null);
 
@@ -406,6 +406,8 @@ public sealed record KernelObservationStateResponse(string Ref, string Enrollmen
 /// <param name="ExpectedCodeSystemVersionId">Expected code-system version declared by the owning collection item.</param>
 /// <param name="ExpectedCodelist">Expected codelist group code declared by the owning collection item.</param>
 /// <param name="ExpectedCodelistOptions">Hydrated codelist options declared by the owning collection item.</param>
+/// <param name="SdvRequired">Whether source data verification is required before hard lock.</param>
+/// <param name="MedicalReviewRequired">Whether medical review is required before hard lock.</param>
 public sealed record KernelObservationResponse(
     string Ref,
     string EnrollmentRef,
@@ -423,7 +425,9 @@ public sealed record KernelObservationResponse(
     string? ExpectedUnit = null,
     Guid? ExpectedCodeSystemVersionId = null,
     string? ExpectedCodelist = null,
-    IReadOnlyList<CodelistOptionView>? ExpectedCodelistOptions = null)
+    IReadOnlyList<CodelistOptionView>? ExpectedCodelistOptions = null,
+    bool SdvRequired = true,
+    bool MedicalReviewRequired = false)
 {
     internal static KernelObservationResponse From(ObservationRecord record) =>
         new(
@@ -443,5 +447,7 @@ public sealed record KernelObservationResponse(
             record.ExpectedUnit,
             record.ExpectedCodeSystemVersionId?.Value,
             record.ExpectedCodelist,
-            record.ExpectedCodelistOptions?.ToList());
+            record.ExpectedCodelistOptions?.ToList(),
+            record.SdvRequired,
+            record.MedicalReviewRequired);
 }

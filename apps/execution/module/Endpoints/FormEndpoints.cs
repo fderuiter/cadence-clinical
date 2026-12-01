@@ -384,27 +384,12 @@ internal static class FormEndpoints
 
         var tenant = KernelRequestTenant.Get(context);
         var id = CollectionInstanceId.FromGuid(formId);
-        var canUnblind = false;
-        var evaluatedUnblind = false;
-        if (await forms.FindForReaderAsync(
-            tenant,
-            id,
-            async (enrollmentId, ct) =>
-            {
-                canUnblind = await access.CanUnblindAsync(tenant, enrollmentId, ct).ConfigureAwait(false);
-                evaluatedUnblind = true;
-                return canUnblind;
-            },
-            cancellationToken).ConfigureAwait(false) is not { } record)
+        if (await forms.FindHeaderAsync(tenant, id, cancellationToken).ConfigureAwait(false) is not { } header)
         {
             return NotFound(formId);
         }
 
-        var enrollmentNode = NodeRef.For(record.EnrollmentId);
-        var previewNodes = new List<NodeRef>(1 + record.Values.Count) { enrollmentNode };
-        previewNodes.AddRange(record.Values.Where(v => !v.ObservationId.IsEmpty).Select(v => NodeRef.For(v.ObservationId)));
-        var masks = await access.MaskAsync(tenant, previewNodes, cancellationToken).ConfigureAwait(false);
-        if (masks.ContainsKey(enrollmentNode))
+        if (!await access.CanSeeAsync(tenant, NodeRef.For(header.EnrollmentId), cancellationToken).ConfigureAwait(false))
         {
             return TypedResults.Problem(
                 title: "Not visible", detail: $"You may not see form {formId:D}.", statusCode: StatusCodes.Status403Forbidden);
@@ -416,12 +401,7 @@ internal static class FormEndpoints
             return TypedResults.Ok(new FormPreviewResponse(formId, []));
         }
 
-        if (!evaluatedUnblind)
-        {
-            canUnblind = await access.CanUnblindAsync(tenant, record.EnrollmentId, cancellationToken).ConfigureAwait(false);
-        }
-
-        var unblinded = canUnblind && !masks.Values.Any(reason => reason == MaskReason.Blinded);
+        var unblinded = await access.CanUnblindAsync(tenant, header.EnrollmentId, cancellationToken).ConfigureAwait(false);
 
         var overlay = new Dictionary<string, ObservationValue?>(StringComparer.Ordinal);
         foreach (var entry in request.Values)
@@ -430,7 +410,7 @@ internal static class FormEndpoints
         }
 
         var asOf = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
-        var warnings = await validation.PreviewFormAsync(tenant, record, overlay, asOf, unblinded, cancellationToken).ConfigureAwait(false);
+        var warnings = await validation.PreviewFormAsync(tenant, header, overlay, asOf, unblinded, cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(new FormPreviewResponse(
             formId,
             [.. warnings.Select(FormPreviewWarningResponse.From)]));

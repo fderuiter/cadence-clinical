@@ -1272,12 +1272,13 @@ public sealed class ExecutionFormProjectionPerfPostgresTests(
     /// <summary>
     /// Counts EF Core relational SQL commands executed during the active measurement window via <see cref="DiagnosticListener"/>.
     /// </summary>
-    private sealed class EfSqlCounter : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
+    internal sealed class EfSqlCounter : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
     {
         private static readonly AsyncLocal<EfSqlCounter?> Current = new();
         private readonly ConcurrentQueue<string> _commands = new();
         private readonly IDisposable _subscription;
         private readonly List<IDisposable> _innerSubscriptions = [];
+        private int _connectionsOpened;
         private volatile bool _disposed;
 
         private EfSqlCounter()
@@ -1288,13 +1289,21 @@ public sealed class ExecutionFormProjectionPerfPostgresTests(
 
         public int Count => _commands.Count;
 
+        public int ConnectionsOpened => Volatile.Read(ref _connectionsOpened);
+
+        public IReadOnlyCollection<string> Commands => _commands;
+
         public int SelectCount => _commands.Count(c =>
             c.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)
             && !c.Contains("set_config(", StringComparison.OrdinalIgnoreCase));
 
         public static EfSqlCounter Start() => new();
 
-        public void Reset() => _commands.Clear();
+        public void Reset()
+        {
+            _commands.Clear();
+            Interlocked.Exchange(ref _connectionsOpened, 0);
+        }
 
         public void OnNext(DiagnosticListener value)
         {
@@ -1309,12 +1318,19 @@ public sealed class ExecutionFormProjectionPerfPostgresTests(
 
         public void OnNext(KeyValuePair<string, object?> value)
         {
-            if (!_disposed
-                && ReferenceEquals(Current.Value, this)
-                && value.Key == RelationalEventId.CommandExecuted.Name
+            if (_disposed || !ReferenceEquals(Current.Value, this))
+            {
+                return;
+            }
+
+            if (value.Key == RelationalEventId.CommandExecuted.Name
                 && value.Value is CommandExecutedEventData data)
             {
                 _commands.Enqueue(data.Command.CommandText);
+            }
+            else if (value.Key == RelationalEventId.ConnectionOpened.Name)
+            {
+                Interlocked.Increment(ref _connectionsOpened);
             }
         }
 
@@ -1347,7 +1363,7 @@ public sealed class ExecutionFormProjectionPerfPostgresTests(
         }
     }
 
-    private sealed class DelegatingRecordsSpy(ICollectionInstanceRecords inner) : ICollectionInstanceRecords
+    internal sealed class DelegatingRecordsSpy(ICollectionInstanceRecords inner) : ICollectionInstanceRecords
     {
         private int _findCalls;
         private int _findHeaderCalls;
