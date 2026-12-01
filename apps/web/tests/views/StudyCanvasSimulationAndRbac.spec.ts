@@ -10,6 +10,7 @@ import { requestStepUpSignature } from "../../src/api/signatureVerification";
 import { createWebDemoStore } from "../../src/mocks/demoStore.js";
 import { buildWebGatewayHandlers } from "../../src/mocks/handlers.js";
 import { useAuthStore } from "../../src/stores/auth";
+import { closeEntityPeekDrawer } from "../../src/composables/useEntityPeekDrawer";
 import StudyCanvasView from "../../src/views/StudyCanvasView.vue";
 
 vi.mock("../../src/api/signatureVerification", () => ({
@@ -333,6 +334,7 @@ describe("Design RBAC gating, NodeRef deep-links, 7-section Simulate, 6-metric I
   });
 
   afterEach(() => {
+    closeEntityPeekDrawer();
     wrapper?.unmount();
     wrapper = undefined;
     vi.restoreAllMocks();
@@ -992,5 +994,123 @@ describe("Design RBAC gating, NodeRef deep-links, 7-section Simulate, 6-metric I
         expectedContentHash: "sha256:v2-frozen",
       })
     );
+  });
+
+  it("opens participant and validation finding chips in EntityPeekDrawerHost with a stage=conduct link while keeping #kernel-simulate-operational open", async () => {
+    vi.mocked(kernelApi.simulate).mockResolvedValue({
+      scope: STUDY_REF,
+      as_of: {
+        valid_at: "2027-03-14T10:00:00Z",
+        known_at: "2027-03-14T10:00:00Z",
+      },
+      candidate: {
+        kind: "ProtocolVersion",
+        version: V2_REF,
+        base_version: V1_REF,
+        content_hash: "sha256:v2-frozen",
+        base_content_hash: "sha256:v1-frozen",
+      },
+      engine_versions: [{ name: "protocol.simulate", version: "2" }],
+      input_hash: "sha256:sim-peek-input",
+      result_hash: "sha256:sim-peek-result",
+      structural_diff: [],
+      schedule_changes: [],
+      dependents: {
+        start: V1_REF,
+        depth: 4,
+        valid_at: "2027-03-14T10:00:00Z",
+        known_at: "2027-03-14T10:00:00Z",
+        groups: [],
+        total: 0,
+        truncated: false,
+      },
+      matrix_gaps: [],
+      operational_impact: {
+        active_site_count: 2,
+        pending_site_count: 0,
+        total_participant_count: 4,
+        affected_participant_count: 1,
+        reconsent_participant_count: 1,
+        participant_impacts: [
+          {
+            enrollment: ENROLLMENT_REF,
+            subject_code: "SUBJ-1001",
+            status: "OnStudy",
+            cohort: "MidStudy",
+            requires_reconsent: true,
+            schedule_shifts: [],
+          },
+        ],
+        hidden: { more_exist: false, reasons: [] },
+      },
+      projection_changes: [],
+      validation_delta: {
+        opening: [
+          {
+            rule_id: "SD1042",
+            rule_version: 1,
+            severity: "Warning",
+            stage: "SDTM",
+            dataset: "LB",
+            subject: ENROLLMENT_REF,
+            explanation: "Troponin reference range missing.",
+          },
+        ],
+        resolving: [],
+        unchanged_open_count: 0,
+      },
+    } as never);
+
+    await open(
+      `/studies/CAD-101?stage=design&section=protocol-versions&version=${encodeURIComponent(
+        V2_REF
+      )}&node=${encodeURIComponent(V2_REF)}`
+    );
+
+    await wrapper!.find("#verb-simulate").trigger("click");
+    await flushPromises();
+
+    await vi.waitFor(() => {
+      expect(wrapper!.find("#kernel-simulate-operational").exists()).toBe(true);
+    });
+
+    // Click SUBJ-1001 in #kernel-simulate-participant-impacts
+    const impactChip = wrapper!.find(
+      "#kernel-simulate-participant-impacts .noderef-chip-button"
+    );
+    expect(impactChip.exists()).toBe(true);
+    expect(impactChip.text()).toContain("SUBJ-1001");
+    await impactChip.trigger("click");
+    await flushPromises();
+
+    // Simulation operational section remains open and EntityPeekDrawerHost exposes stage=conduct link
+    expect(wrapper!.find("#kernel-simulate-operational").exists()).toBe(true);
+    expect(router.currentRoute.value.query.node).toBe(V2_REF);
+
+    await vi.waitFor(() => {
+      expect(
+        document.body.querySelector('[data-testid="entity-peek-conduct-link"]')
+      ).not.toBeNull();
+    });
+    const conductLink = document.body.querySelector(
+      '[data-testid="entity-peek-conduct-link"]'
+    ) as HTMLAnchorElement;
+    expect(conductLink.getAttribute("href")).toContain("stage=conduct");
+    expect(conductLink.getAttribute("href")).toContain(
+      `participant=${ENROLLMENT_REF}`
+    );
+
+    // Clicking finding chip in #kernel-simulate-validation also keeps simulation open
+    const validationChip = wrapper!.find(
+      "#kernel-simulate-validation .noderef-chip-button"
+    );
+    expect(validationChip.exists()).toBe(true);
+    await validationChip.trigger("click");
+    await flushPromises();
+
+    expect(wrapper!.find("#kernel-simulate-operational").exists()).toBe(true);
+    expect(
+      document.body.querySelector('[data-testid="entity-peek-conduct-link"]')
+    ).not.toBeNull();
   });
 });

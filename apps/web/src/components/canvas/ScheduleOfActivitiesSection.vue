@@ -50,16 +50,22 @@
           {{ activeVersion.status }}
         </span>
 
-        <span
+        <button
           v-if="parentVersionNodeRef && parentVersionLabel"
+          type="button"
           class="soa-parent-chip"
+          :aria-label="`Amends ${parentDisplayText}. Peek parent protocol version`"
+          @click="openParentVersionPeek"
         >
           <span class="soa-meta-label">Amends:</span>
-          <NodeRefChip
-            :node-ref="parentVersionNodeRef"
-            :fallback-title="parentVersionLabel"
-          />
-        </span>
+          <span class="noderef-chip node-ref-chip">{{
+            parentDisplayText
+          }}</span>
+          <span class="soa-parent-peek-btn" data-testid="soa-parent-peek-btn">
+            <Eye :size="13" aria-hidden="true" />
+            <span>{{ parentPeekLabel }}</span>
+          </span>
+        </button>
       </div>
     </div>
 
@@ -125,6 +131,7 @@
                       v-if="epoch.protocolElement"
                       :node-ref="epoch.protocolElement"
                       :fallback-title="epoch.name"
+                      :to="chipLocationFor(epoch.protocolElement)"
                     />
                   </div>
                 </th>
@@ -135,11 +142,18 @@
                   :key="col.activity_id"
                   scope="col"
                   class="soa-visit-th"
+                  :class="{
+                    'soa-visit-th--selected':
+                      selectedVisitId === col.activity_id,
+                  }"
                 >
                   <button
                     :id="`soa-col-${col.activity_id}`"
                     type="button"
                     class="soa-visit-btn"
+                    :aria-pressed="
+                      selectedVisitId === col.activity_id && !selectedSpecId
+                    "
                     @click="onColumnClick(col)"
                   >
                     <span class="soa-visit-name">
@@ -176,6 +190,10 @@
                 :id="`soa-row-${row.collection_spec_id}`"
                 :key="row.collection_spec_id"
                 class="soa-row"
+                :class="{
+                  'soa-row--selected':
+                    selectedSpecId === row.collection_spec_id,
+                }"
               >
                 <th scope="row" class="soa-sticky-col soa-row-th">
                   <div class="soa-row-header">
@@ -183,6 +201,10 @@
                       :id="`soa-row-btn-${row.collection_spec_id}`"
                       type="button"
                       class="soa-row-btn"
+                      :aria-pressed="
+                        selectedSpecId === row.collection_spec_id &&
+                        !selectedVisitId
+                      "
                       @click="onRowClick(row)"
                     >
                       <span class="soa-row-title">
@@ -210,20 +232,26 @@
 
                     <div class="soa-row-chips">
                       <NodeRefChip
-                        v-if="
-                          row.protocol_element &&
-                          parseNodeRef(row.protocol_element)
-                        "
-                        :node-ref="row.protocol_element"
+                        v-if="rowElementRef(row.protocol_element)"
+                        :node-ref="rowElementRef(row.protocol_element)!"
                         :fallback-title="row.name"
+                        :to="
+                          chipLocationFor(
+                            rowElementRef(row.protocol_element)!,
+                            row.collection_spec_id
+                          )
+                        "
                       />
                       <NodeRefChip
-                        v-if="
-                          row.form_version_snapshot &&
-                          parseNodeRef(row.form_version_snapshot)
-                        "
-                        :node-ref="row.form_version_snapshot"
+                        v-if="rowElementRef(row.form_version_snapshot)"
+                        :node-ref="rowElementRef(row.form_version_snapshot)!"
                         :fallback-title="`${row.name} form`"
+                        :to="
+                          chipLocationFor(
+                            rowElementRef(row.form_version_snapshot)!,
+                            row.collection_spec_id
+                          )
+                        "
                       />
                       <template
                         v-for="concept in row.concepts"
@@ -232,6 +260,12 @@
                         <NodeRefChip
                           v-if="normalizeLookupNodeRef(concept)"
                           :node-ref="normalizeLookupNodeRef(concept)!"
+                          :to="
+                            chipLocationFor(
+                              normalizeLookupNodeRef(concept)!,
+                              row.collection_spec_id
+                            )
+                          "
                         />
                         <code v-else class="soa-concept-code">{{
                           concept
@@ -241,42 +275,37 @@
                   </div>
                 </th>
 
-                <td
+                <SoaMatrixCell
                   v-for="(col, colIdx) in soa.columns"
                   :key="`${row.collection_spec_id}-${col.activity_id}`"
-                  class="soa-cell"
-                  :class="{
-                    'soa-cell--scheduled': isScheduled(row, colIdx),
-                  }"
-                >
-                  <button
-                    :id="`soa-cell-${row.collection_spec_id}-${col.activity_id}`"
-                    type="button"
-                    class="soa-cell-btn"
-                    :class="{ 'is-scheduled': isScheduled(row, colIdx) }"
-                    :data-row="rowIdx"
-                    :data-col="colIdx"
-                    :tabindex="getCellTabindex(rowIdx, colIdx)"
-                    :aria-label="
-                      cellAriaLabel(row, col, isScheduled(row, colIdx))
-                    "
-                    @focus="selectCell(rowIdx, colIdx, false)"
-                    @keydown="handleCellKeyDown($event, rowIdx, colIdx)"
-                    @click="onCellClick(row, col)"
-                  >
-                    <Check
-                      v-if="isScheduled(row, colIdx)"
-                      :size="16"
-                      aria-hidden="true"
-                    />
-                    <Minus
-                      v-else
-                      :size="14"
-                      class="soa-cell-dash"
-                      aria-hidden="true"
-                    />
-                  </button>
-                </td>
+                  :row="row"
+                  :col="col"
+                  :row-idx="rowIdx"
+                  :col-idx="colIdx"
+                  :scheduled="isScheduled(row, colIdx)"
+                  :selected="
+                    selectedVisitId === col.activity_id &&
+                    selectedSpecId === row.collection_spec_id
+                  "
+                  :tabindex="getCellTabindex(rowIdx, colIdx)"
+                  :cell-label="
+                    cellAriaLabel(row, col, isScheduled(row, colIdx))
+                  "
+                  :active-version="activeVersion"
+                  :footnotes="footnotesForCell(row, col)"
+                  :participant-label="participantLabel"
+                  :new-form-location="
+                    isScheduled(row, colIdx) && newFormCellLocationFor
+                      ? newFormCellLocationFor(
+                          row.collection_spec_id,
+                          col.activity_id
+                        )
+                      : null
+                  "
+                  @cell-focus="onMatrixCellFocus"
+                  @cell-keydown="handleCellKeyDown"
+                  @cell-click="onCellClick"
+                />
               </tr>
             </tbody>
           </table>
@@ -284,9 +313,24 @@
 
         <ScheduleOfActivitiesMobileCards
           :soa="soa"
+          :selected-visit-id="selectedVisitId"
+          :selected-spec-id="selectedSpecId"
+          :participant-label="participantLabel"
+          :new-form-cell-location-for="newFormCellLocationFor"
           @column-click="onColumnClick"
           @row-click="onRowClick"
+          @row-focus="
+            (r) =>
+              emit('focusCell', { visitId: null, specId: r.collection_spec_id })
+          "
           @cell-click="onCellClick"
+          @cell-focus="
+            (r, c) =>
+              emit('focusCell', {
+                visitId: c.activity_id,
+                specId: r.collection_spec_id,
+              })
+          "
         />
       </template>
 
@@ -316,24 +360,55 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
-import { CalendarClock, Check, MapPin, Minus, Repeat } from "lucide-vue-next";
+import { getCurrentInstance, ref } from "vue";
+import type { RouteLocationRaw } from "vue-router";
+import { CalendarClock, Eye, MapPin, Repeat } from "lucide-vue-next";
 import { use2DGrid } from "ui";
-import { parseNodeRef } from "../../canvas/nodeRef";
+import type { KernelSoaColumn, KernelSoaRow } from "../../api/kernelApi";
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
+import { useScopedNavigation } from "../../composables/useScopedNavigation";
 import NodeRefChip from "./NodeRefChip.vue";
 import ScheduleOfActivitiesMobileCards from "./ScheduleOfActivitiesMobileCards.vue";
+import SoaMatrixCell from "./SoaMatrixCell.vue";
 import SupportDetails from "./SupportDetails.vue";
+import type {
+  SoaContextSnapshot,
+  SoaSelectionPayload,
+} from "./soaInspectorContext";
 import { useScheduleOfActivities } from "./useScheduleOfActivities";
 
-const props = defineProps<{
-  studyCode: string;
-  selectedRef: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    studyCode: string;
+    versionRef?: string;
+    selectedRef?: string;
+    selectedVisitId?: string;
+    selectedSpecId?: string;
+    participantLabel?: string | null;
+    newFormCellLocationFor?:
+      | ((specId: string, visitId?: string | null) => RouteLocationRaw | null)
+      | null;
+  }>(),
+  {
+    versionRef: "",
+    selectedRef: "",
+    selectedVisitId: "",
+    selectedSpecId: "",
+    participantLabel: null,
+    newFormCellLocationFor: null,
+  }
+);
 
 const emit = defineEmits<{
   selectNode: [nodeRef: string];
+  select: [payload: SoaSelectionPayload];
+  focusCell: [payload: { visitId: string | null; specId: string | null }];
+  contextChange: [snapshot: SoaContextSnapshot];
 }>();
+
+const instance = getCurrentInstance();
+const hasRouter = Boolean(instance?.appContext.config.globalProperties.$router);
+const { scopedStudyLocation } = useScopedNavigation(() => props.studyCode);
 
 const {
   loading,
@@ -346,20 +421,31 @@ const {
   activeVersion,
   parentVersionNodeRef,
   parentVersionLabel,
+  parentDisplayText,
+  parentPeekLabel,
   epochSpans,
   statusLine,
   helpers,
-} = useScheduleOfActivities(props, (nodeRef) => emit("selectNode", nodeRef));
+} = useScheduleOfActivities(props, {
+  onSelect: (payload) => {
+    emit("select", payload);
+    emit("selectNode", payload.nodeRef);
+  },
+  onContextChange: (snapshot) => emit("contextChange", snapshot),
+});
 
 const {
   isScheduled,
+  rowElementRef,
   formatVisitTiming,
   formatRowFrequency,
+  footnotesForCell,
   cellAriaLabel,
   onVersionChange,
   onColumnClick,
   onRowClick,
   onCellClick,
+  openParentVersionPeek,
 } = helpers;
 
 const matrixContainerRef = ref<HTMLElement | null>(null);
@@ -368,6 +454,33 @@ const { getCellTabindex, selectCell, handleCellKeyDown } = use2DGrid(
   () => soa.value?.columns.length ?? 0,
   { containerRef: matrixContainerRef }
 );
+
+function chipLocationFor(
+  nodeRef: string,
+  specId?: string
+): RouteLocationRaw | null {
+  if (!hasRouter || !nodeRef) return null;
+  return scopedStudyLocation({
+    stage: "design",
+    section: "schedule-of-activities",
+    version: activeVersionRef.value || undefined,
+    node: nodeRef,
+    spec: specId || undefined,
+  });
+}
+
+function onMatrixCellFocus(
+  rowIdx: number,
+  colIdx: number,
+  row: KernelSoaRow,
+  col: KernelSoaColumn
+) {
+  selectCell(rowIdx, colIdx, false);
+  emit("focusCell", {
+    visitId: col.activity_id,
+    specId: row.collection_spec_id,
+  });
+}
 </script>
 
 <style scoped src="./scheduleOfActivitiesSection.css"></style>
