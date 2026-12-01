@@ -344,7 +344,12 @@ export async function verifyAndSubmitSignature() {
     const captureActionPath = `/api/v1/econsent/templates/${encodeURIComponent(templateId)}/versions/${versionIndex}/capture-consent`;
 
     if (isAuthenticatedSession()) {
-      if (!state.consentLivenessToken) {
+      const isDisallowedSyntheticLivenessToken = () =>
+        !isDemoModeActive() &&
+        typeof state.consentLivenessToken === "string" &&
+        state.consentLivenessToken.trim().startsWith("mock_liveness_token_");
+
+      if (!state.consentLivenessToken || isDisallowedSyntheticLivenessToken()) {
         expireConsentLiveness();
         displayModalOrToastError(
           errorBanner,
@@ -364,7 +369,11 @@ export async function verifyAndSubmitSignature() {
         const sigToken = tokenResponse.sig_token;
 
         // Re-check liveness freshness immediately before posting to capture-consent
-        if (isConsentLivenessExpired() || !state.consentLivenessToken) {
+        if (
+          isConsentLivenessExpired() ||
+          !state.consentLivenessToken ||
+          isDisallowedSyntheticLivenessToken()
+        ) {
           expireConsentLiveness();
           displayModalOrToastError(
             errorBanner,

@@ -964,7 +964,59 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
       return { ok: true, status: 200, json: async () => ({}) };
     });
 
-    await verifyBiometricLiveness();
+    const originalMediaDevices = Object.getOwnPropertyDescriptor(
+      globalThis.navigator,
+      "mediaDevices"
+    );
+    const livePngFrames = [
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC",
+    ];
+    let frameIndex = 0;
+    const mockTrack = { stop: vi.fn() };
+    Object.defineProperty(globalThis.navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({
+          getVideoTracks: () => [mockTrack],
+          getTracks: () => [mockTrack],
+        }),
+      },
+    });
+    const playSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockResolvedValue(undefined);
+    const pauseSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "pause")
+      .mockImplementation(() => {});
+    const getContextSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockReturnValue({ drawImage: vi.fn() });
+    const toDataUrlSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, "toDataURL")
+      .mockImplementation(() => {
+        const frame = livePngFrames[frameIndex % livePngFrames.length];
+        frameIndex += 1;
+        return `data:image/png;base64,${frame}`;
+      });
+
+    try {
+      await verifyBiometricLiveness();
+    } finally {
+      playSpy.mockRestore();
+      pauseSpy.mockRestore();
+      getContextSpy.mockRestore();
+      toDataUrlSpy.mockRestore();
+      if (originalMediaDevices) {
+        Object.defineProperty(
+          globalThis.navigator,
+          "mediaDevices",
+          originalMediaDevices
+        );
+      } else {
+        delete globalThis.navigator.mediaDevices;
+      }
+    }
     const signBtn = document.getElementById("btn-trigger-consent-sign");
     const banner = document.getElementById("liveness-status-banner");
     const readinessHint = document.getElementById(
