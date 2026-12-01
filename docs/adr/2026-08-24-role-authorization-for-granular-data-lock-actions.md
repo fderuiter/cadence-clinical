@@ -4,7 +4,7 @@
 - **Date:** 2026-08-24
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-24-role-authorization-for-granular-data-lock-actions.md
+- **Category:** legacy
 - **Scope:** Core, Assure
 - **GxP-Impact:** 21 CFR Part 11, ICH E6(R3)
 - **Supersedes:** None

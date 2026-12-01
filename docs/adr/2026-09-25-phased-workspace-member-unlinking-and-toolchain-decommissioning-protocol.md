@@ -4,7 +4,7 @@
 - **Date:** 2026-09-25
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-09-25-phased-workspace-member-unlinking-and-toolchain-decommissioning-protocol.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-08-01
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-01-in-process-asgi-routing-with-live-databases.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

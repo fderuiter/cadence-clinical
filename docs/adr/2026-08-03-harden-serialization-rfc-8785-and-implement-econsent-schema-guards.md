@@ -4,7 +4,7 @@
 - **Date:** 2026-08-03
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-03-harden-serialization-rfc-8785-and-implement-econsent-schema-guards.md
+- **Category:** legacy
 - **Scope:** Core, Beacon
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-11-20
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-11-20-wire-web-ctms-training-and-etmf-workspaces-and-signed-completeness-webhooks.md
+- **Category:** legacy
 - **Scope:** Core, Atlas
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

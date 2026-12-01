@@ -4,7 +4,7 @@
 - **Date:** 2026-08-03
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-03-implement-class-based-touch-target-optimization-for-dense-layouts.md
+- **Category:** legacy
 - **Scope:** Workspace
 - **GxP-Impact:** None
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-08-24
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-24-dynamic-consent-engine-re-consent-gating-and-lifecycle.md
+- **Category:** legacy
 - **Scope:** Core, Beacon
 - **GxP-Impact:** 21 CFR Part 11, ICH E6(R3)
 - **Supersedes:** None

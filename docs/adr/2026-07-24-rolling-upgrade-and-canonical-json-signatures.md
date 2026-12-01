@@ -4,7 +4,7 @@
 - **Date:** 2026-07-24
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-07-24-rolling-upgrade-and-canonical-json-signatures.md
+- **Category:** legacy
 - **Scope:** Core, Workspace
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-10-01
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-10-01-automated-stipend-disbursement-threshold-rules.md
+- **Category:** legacy
 - **Scope:** Beacon
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

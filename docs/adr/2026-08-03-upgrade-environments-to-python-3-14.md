@@ -4,7 +4,7 @@
 - **Date:** 2026-08-03
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-03-upgrade-environments-to-python-3-14.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-08-04
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-04-decoupled-hexagonal-storage-architecture-for-study-designer.md
+- **Category:** legacy
 - **Scope:** Blueprint
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-08-09
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-09-safety-e2b-icsr-xml-export-pipeline.md
+- **Category:** legacy
 - **Scope:** Vigil
 - **GxP-Impact:** None
 - **Supersedes:** None

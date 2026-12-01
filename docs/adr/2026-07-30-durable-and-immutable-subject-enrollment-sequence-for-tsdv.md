@@ -4,7 +4,7 @@
 - **Date:** 2026-07-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-07-30-durable-and-immutable-subject-enrollment-sequence-for-tsdv.md
+- **Category:** legacy
 - **Scope:** Core, Folio
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

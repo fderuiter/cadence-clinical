@@ -4,7 +4,7 @@
 - **Date:** 2026-08-08
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-08-standardize-semantic-token-layer-across-platforms.md
+- **Category:** legacy
 - **Scope:** Workspace
 - **GxP-Impact:** None
 - **Supersedes:** None

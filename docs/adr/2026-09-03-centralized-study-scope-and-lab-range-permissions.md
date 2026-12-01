@@ -4,7 +4,7 @@
 - **Date:** 2026-09-03
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-09-03-centralized-study-scope-and-lab-range-permissions.md
+- **Category:** legacy
 - **Scope:** Lens
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-11-22
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-11-22-ctms-study-and-site-scope-isolation.md
+- **Category:** legacy
 - **Scope:** Core, Atlas
 - **GxP-Impact:** Blinding/RLS, 21 CFR Part 11
 - **Supersedes:** None

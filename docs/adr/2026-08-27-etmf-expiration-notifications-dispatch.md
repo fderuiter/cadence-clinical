@@ -4,7 +4,7 @@
 - **Date:** 2026-08-27
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-27-etmf-expiration-notifications-dispatch.md
+- **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-07-31
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-07-31-informed-consent-multi-language-translation-management.md
+- **Category:** legacy
 - **Scope:** Core, Beacon
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

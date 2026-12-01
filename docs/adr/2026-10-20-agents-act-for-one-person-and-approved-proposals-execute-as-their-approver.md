@@ -4,7 +4,7 @@
 - **Date:** 2026-10-20
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** 2026-10-20-agents-act-for-one-person-and-approved-proposals-execute-as-their-approver.md
+- **Category:** legacy
 - **Scope:** Core, Workspace
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

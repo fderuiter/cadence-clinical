@@ -4,7 +4,7 @@
 - **Date:** 2026-09-29
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** 2026-09-29-concept-registry-cdisc-biomedical-concepts-as-semantic-key.md
+- **Category:** legacy
 - **Scope:** Core, Blueprint
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** ADR-2164

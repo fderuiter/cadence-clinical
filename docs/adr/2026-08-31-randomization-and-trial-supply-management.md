@@ -4,7 +4,7 @@
 - **Date:** 2026-08-31
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-31-randomization-and-trial-supply-management.md
+- **Category:** legacy
 - **Scope:** Allocate
 - **GxP-Impact:** Blinding/RLS, 21 CFR Part 11
 - **Supersedes:** None

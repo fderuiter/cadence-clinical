@@ -4,7 +4,7 @@
 - **Date:** 2026-08-27
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-27-prd-sys-001-compliance-batch-e-signatures.md
+- **Category:** legacy
 - **Scope:** Folio
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

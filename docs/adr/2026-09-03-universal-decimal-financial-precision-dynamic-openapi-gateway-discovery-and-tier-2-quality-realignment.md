@@ -4,7 +4,7 @@
 - **Date:** 2026-09-03
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-09-03-universal-decimal-financial-precision-dynamic-openapi-gateway-discovery-and-tier-2-quality-realignment.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-08-23
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-08-23-decompose-payments-domain-modules.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

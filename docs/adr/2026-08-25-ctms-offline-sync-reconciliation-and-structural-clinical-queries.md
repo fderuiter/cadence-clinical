@@ -4,7 +4,7 @@
 - **Date:** 2026-08-25
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-25-ctms-offline-sync-reconciliation-and-structural-clinical-queries.md
+- **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

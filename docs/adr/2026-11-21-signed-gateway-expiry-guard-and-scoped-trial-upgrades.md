@@ -4,7 +4,7 @@
 - **Date:** 2026-11-21
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-11-21-signed-gateway-expiry-guard-and-scoped-trial-upgrades.md
+- **Category:** legacy
 - **Scope:** Core, Workspace
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

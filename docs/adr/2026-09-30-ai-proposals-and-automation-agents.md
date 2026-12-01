@@ -4,7 +4,7 @@
 - **Date:** 2026-09-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** 2026-09-30-ai-proposals-and-automation-agents.md
+- **Category:** legacy
 - **Scope:** Core, Workspace
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

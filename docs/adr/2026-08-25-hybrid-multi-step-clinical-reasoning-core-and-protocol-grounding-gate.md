@@ -4,7 +4,7 @@
 - **Date:** 2026-08-25
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-25-hybrid-multi-step-clinical-reasoning-core-and-protocol-grounding-gate.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

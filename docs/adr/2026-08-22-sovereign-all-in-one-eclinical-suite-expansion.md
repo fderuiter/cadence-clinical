@@ -4,7 +4,7 @@
 - **Date:** 2026-08-22
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-22-sovereign-all-in-one-eclinical-suite-expansion.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-08-08
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-08-08-expose-authenticated-sdtm-adam-dataset-json-export-endpoints.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

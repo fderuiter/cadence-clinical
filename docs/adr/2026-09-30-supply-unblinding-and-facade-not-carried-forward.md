@@ -4,7 +4,7 @@
 - **Date:** 2026-09-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-09-30-supply-unblinding-and-facade-not-carried-forward.md
+- **Category:** legacy
 - **Scope:** Allocate
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

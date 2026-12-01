@@ -4,7 +4,7 @@
 - **Date:** 2026-08-21
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-21-knowledge-hub-two-tier-immutable-data-model.md
+- **Category:** legacy
 - **Scope:** Workspace
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

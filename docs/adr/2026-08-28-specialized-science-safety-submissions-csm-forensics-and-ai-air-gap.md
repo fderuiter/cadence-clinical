@@ -4,7 +4,7 @@
 - **Date:** 2026-08-28
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-08-28-specialized-science-safety-submissions-csm-forensics-and-ai-air-gap.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

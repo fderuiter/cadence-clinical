@@ -4,7 +4,7 @@
 - **Date:** 2026-10-19
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** 2026-10-19-explicit-transactions-run-inside-the-execution-strategy.md
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-11-20
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-11-20-idempotent-self-service-participant-expense-claims-and-wallet-disbursements.md
+- **Category:** legacy
 - **Scope:** Beacon
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

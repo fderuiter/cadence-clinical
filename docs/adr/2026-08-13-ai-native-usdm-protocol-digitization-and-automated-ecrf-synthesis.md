@@ -4,7 +4,7 @@
 - **Date:** 2026-08-13
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-13-ai-native-usdm-protocol-digitization-and-automated-ecrf-synthesis.md
+- **Category:** legacy
 - **Scope:** Blueprint, Workspace
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

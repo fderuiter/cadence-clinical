@@ -4,7 +4,7 @@
 - **Date:** 2026-08-01
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-01-define-laboratory-master-and-align-orm-models.md
+- **Category:** legacy
 - **Scope:** Lens
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

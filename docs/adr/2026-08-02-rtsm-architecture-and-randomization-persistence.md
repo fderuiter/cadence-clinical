@@ -4,7 +4,7 @@
 - **Date:** 2026-08-02
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-02-rtsm-architecture-and-randomization-persistence.md
+- **Category:** legacy
 - **Scope:** Allocate
 - **GxP-Impact:** Blinding/RLS, 21 CFR Part 11
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-07-31
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-07-31-lab-master-catalog-and-unit-conversion-data-models.md
+- **Category:** legacy
 - **Scope:** Lens
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

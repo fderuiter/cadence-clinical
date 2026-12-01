@@ -4,7 +4,7 @@
 - **Date:** 2026-08-21
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-21-hybrid-semantic-medical-coding-pipeline-with-pgvector.md
+- **Category:** legacy
 - **Scope:** Folio
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-07-28
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-07-28-dynamic-local-branch-point-detection-and-offline-validation.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-11-24
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-11-24-atomic-dual-signer-step-up-verification-and-startup-validated-cgt-barcode-key.md
+- **Category:** legacy
 - **Scope:** Allocate
 - **GxP-Impact:** Blinding/RLS, 21 CFR Part 11
 - **Supersedes:** None

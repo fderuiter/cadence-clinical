@@ -4,7 +4,7 @@
 - **Date:** 2026-08-08
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-08-ecoa-portal-and-interop-deployment.md
+- **Category:** legacy
 - **Scope:** Beacon
 - **GxP-Impact:** None
 - **Supersedes:** None

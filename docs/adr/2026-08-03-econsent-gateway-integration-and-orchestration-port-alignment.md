@@ -4,7 +4,7 @@
 - **Date:** 2026-08-03
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-03-econsent-gateway-integration-and-orchestration-port-alignment.md
+- **Category:** legacy
 - **Scope:** Beacon
 - **GxP-Impact:** None
 - **Supersedes:** None

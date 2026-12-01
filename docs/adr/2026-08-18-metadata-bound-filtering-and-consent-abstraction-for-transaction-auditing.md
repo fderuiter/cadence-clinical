@@ -4,7 +4,7 @@
 - **Date:** 2026-08-18
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-18-metadata-bound-filtering-and-consent-abstraction-for-transaction-auditing.md
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

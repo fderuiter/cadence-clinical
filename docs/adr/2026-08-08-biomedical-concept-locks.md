@@ -4,7 +4,7 @@
 - **Date:** 2026-08-08
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-08-biomedical-concept-locks.md
+- **Category:** legacy
 - **Scope:** Blueprint
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

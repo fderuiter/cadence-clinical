@@ -4,7 +4,7 @@
 - **Date:** 2026-08-03
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-03-centralized-clinical-form-layout-wrapper.md
+- **Category:** legacy
 - **Scope:** Folio, Workspace
 - **GxP-Impact:** None
 - **Supersedes:** None

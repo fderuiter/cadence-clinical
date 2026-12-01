@@ -4,7 +4,7 @@
 - **Date:** 2026-11-19
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-11-19-caller-bound-participant-self-service-wallet-and-receipt-ocr-capabilities.md
+- **Category:** legacy
 - **Scope:** Beacon
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

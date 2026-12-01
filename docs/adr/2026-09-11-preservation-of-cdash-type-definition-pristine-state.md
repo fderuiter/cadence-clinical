@@ -4,7 +4,7 @@
 - **Date:** 2026-09-11
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** 2026-09-11-preservation-of-cdash-type-definition-pristine-state.md
+- **Category:** legacy
 - **Scope:** Blueprint
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

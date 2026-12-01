@@ -4,7 +4,7 @@
 - **Date:** 2026-08-14
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-14-isolated-concurrent-pytest-harness-and-worker-lifecycle.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-08-08
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-08-rtsm-supply-domain-persistence.md
+- **Category:** legacy
 - **Scope:** Allocate
 - **GxP-Impact:** Blinding/RLS, 21 CFR Part 11
 - **Supersedes:** None

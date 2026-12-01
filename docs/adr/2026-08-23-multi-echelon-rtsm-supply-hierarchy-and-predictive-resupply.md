@@ -4,7 +4,7 @@
 - **Date:** 2026-08-23
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-08-23-multi-echelon-rtsm-supply-hierarchy-and-predictive-resupply.md
+- **Category:** legacy
 - **Scope:** Allocate
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

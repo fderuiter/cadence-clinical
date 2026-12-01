@@ -4,7 +4,7 @@
 - **Date:** 2026-08-22
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-22-country-aware-greenlight-site-activation-and-execution-gating-engine.md
+- **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** Blinding/RLS, 21 CFR Part 11, ICH E6(R3)
 - **Supersedes:** None

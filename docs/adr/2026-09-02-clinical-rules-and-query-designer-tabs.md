@@ -4,7 +4,7 @@
 - **Date:** 2026-09-02
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-09-02-clinical-rules-and-query-designer-tabs.md
+- **Category:** legacy
 - **Scope:** Blueprint, Folio
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

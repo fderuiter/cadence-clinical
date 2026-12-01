@@ -4,7 +4,7 @@
 - **Date:** 2026-08-14
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-14-graph-native-zero-downtime-protocol-amendment-and-in-flight-subject-migration-engine.md
+- **Category:** legacy
 - **Scope:** Blueprint
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

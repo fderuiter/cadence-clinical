@@ -4,7 +4,7 @@
 - **Date:** 2026-10-20
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-10-20-ai-in-the-canvas-is-labelled-scoped-and-ends-in-a-proposal.md
+- **Category:** legacy
 - **Scope:** Core, Workspace
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

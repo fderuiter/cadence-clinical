@@ -4,7 +4,7 @@
 - **Date:** 2026-08-26
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-26-sdtm-adam-export-privacy.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

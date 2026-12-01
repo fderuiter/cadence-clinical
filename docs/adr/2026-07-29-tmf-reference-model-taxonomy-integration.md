@@ -4,7 +4,7 @@
 - **Date:** 2026-07-29
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-07-29-tmf-reference-model-taxonomy-integration.md
+- **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** ICH E6(R3), Data Integrity
 - **Supersedes:** None

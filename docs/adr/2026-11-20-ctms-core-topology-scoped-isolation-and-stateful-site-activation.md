@@ -4,7 +4,7 @@
 - **Date:** 2026-11-20
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-11-20-ctms-core-topology-scoped-isolation-and-stateful-site-activation.md
+- **Category:** legacy
 - **Scope:** Core, Atlas
 - **GxP-Impact:** Blinding/RLS, 21 CFR Part 11
 - **Supersedes:** None

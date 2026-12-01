@@ -4,7 +4,7 @@
 - **Date:** 2026-10-15
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-10-15-ecrf-correction-transaction-boundary.md
+- **Category:** legacy
 - **Scope:** Core, Folio
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** ADR-139, ADR-2420

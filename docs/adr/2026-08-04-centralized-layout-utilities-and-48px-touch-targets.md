@@ -4,7 +4,7 @@
 - **Date:** 2026-08-04
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-04-centralized-layout-utilities-and-48px-touch-targets.md
+- **Category:** legacy
 - **Scope:** Workspace
 - **GxP-Impact:** None
 - **Supersedes:** None

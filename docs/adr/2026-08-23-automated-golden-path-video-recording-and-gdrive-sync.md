@@ -4,7 +4,7 @@
 - **Date:** 2026-08-23
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-08-23-automated-golden-path-video-recording-and-gdrive-sync.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

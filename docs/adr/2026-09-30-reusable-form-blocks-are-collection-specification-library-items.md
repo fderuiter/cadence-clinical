@@ -4,7 +4,7 @@
 - **Date:** 2026-09-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** 2026-09-30-reusable-form-blocks-are-collection-specification-library-items.md
+- **Category:** legacy
 - **Scope:** Blueprint, Folio
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

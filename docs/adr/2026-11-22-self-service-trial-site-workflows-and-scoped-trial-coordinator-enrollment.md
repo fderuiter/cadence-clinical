@@ -4,7 +4,7 @@
 - **Date:** 2026-11-22
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-11-22-self-service-trial-site-workflows-and-scoped-trial-coordinator-enrollment.md
+- **Category:** legacy
 - **Scope:** Core, Atlas
 - **GxP-Impact:** Blinding/RLS, Data Integrity
 - **Supersedes:** None

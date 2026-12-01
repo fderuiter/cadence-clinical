@@ -4,7 +4,7 @@
 - **Date:** 2026-08-04
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-04-implement-native-interval-filtering-and-custom-name-matching-in-scrubber.md
+- **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

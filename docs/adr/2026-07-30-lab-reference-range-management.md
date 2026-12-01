@@ -4,7 +4,7 @@
 - **Date:** 2026-07-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-07-30-lab-reference-range-management.md
+- **Category:** legacy
 - **Scope:** Lens
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

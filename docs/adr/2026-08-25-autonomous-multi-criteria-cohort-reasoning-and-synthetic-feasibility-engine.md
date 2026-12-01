@@ -4,7 +4,7 @@
 - **Date:** 2026-08-25
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-08-25-autonomous-multi-criteria-cohort-reasoning-and-synthetic-feasibility-engine.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

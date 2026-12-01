@@ -4,7 +4,7 @@
 - **Date:** 2026-07-29
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-07-29-standardize-pr-quality-gate-comments-and-developer-verification-workflows.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

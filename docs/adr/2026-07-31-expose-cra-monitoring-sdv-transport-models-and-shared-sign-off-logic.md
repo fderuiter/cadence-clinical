@@ -4,7 +4,7 @@
 - **Date:** 2026-07-31
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-07-31-expose-cra-monitoring-sdv-transport-models-and-shared-sign-off-logic.md
+- **Category:** legacy
 - **Scope:** Folio
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

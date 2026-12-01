@@ -4,7 +4,7 @@
 - **Date:** 2026-08-28
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-28-rtsm-stochastic-randomization-and-predictive-supply-chain-engine-standard.md
+- **Category:** legacy
 - **Scope:** Allocate
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

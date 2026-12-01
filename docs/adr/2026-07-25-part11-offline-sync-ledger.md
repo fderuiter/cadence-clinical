@@ -4,7 +4,7 @@
 - **Date:** 2026-07-25
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-07-25-part11-offline-sync-ledger.md
+- **Category:** legacy
 - **Scope:** Core, Beacon
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

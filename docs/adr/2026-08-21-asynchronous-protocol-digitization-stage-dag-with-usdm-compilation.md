@@ -4,7 +4,7 @@
 - **Date:** 2026-08-21
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-21-asynchronous-protocol-digitization-stage-dag-with-usdm-compilation.md
+- **Category:** legacy
 - **Scope:** Blueprint, Workspace
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

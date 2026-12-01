@@ -4,7 +4,7 @@
 - **Date:** 2026-08-09
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-09-global-library-object-instantiation.md
+- **Category:** legacy
 - **Scope:** Blueprint
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

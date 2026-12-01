@@ -4,7 +4,7 @@
 - **Date:** 2026-07-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-07-30-signatures-and-workflow-automation-phase-1-and-2-primitives.md
+- **Category:** legacy
 - **Scope:** Core, Folio
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

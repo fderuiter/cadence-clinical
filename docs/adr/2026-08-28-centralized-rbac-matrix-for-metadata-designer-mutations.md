@@ -4,7 +4,7 @@
 - **Date:** 2026-08-28
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-28-centralized-rbac-matrix-for-metadata-designer-mutations.md
+- **Category:** legacy
 - **Scope:** Blueprint
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

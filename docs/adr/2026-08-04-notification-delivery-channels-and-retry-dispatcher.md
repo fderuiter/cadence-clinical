@@ -4,7 +4,7 @@
 - **Date:** 2026-08-04
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-04-notification-delivery-channels-and-retry-dispatcher.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

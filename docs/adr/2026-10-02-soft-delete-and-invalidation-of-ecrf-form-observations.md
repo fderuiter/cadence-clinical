@@ -4,7 +4,7 @@
 - **Date:** 2026-10-02
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-10-02-soft-delete-and-invalidation-of-ecrf-form-observations.md
+- **Category:** legacy
 - **Scope:** Core, Folio
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

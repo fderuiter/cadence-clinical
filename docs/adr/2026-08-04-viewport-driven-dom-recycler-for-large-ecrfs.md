@@ -4,7 +4,7 @@
 - **Date:** 2026-08-04
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-04-viewport-driven-dom-recycler-for-large-ecrfs.md
+- **Category:** legacy
 - **Scope:** Folio, Workspace
 - **GxP-Impact:** None
 - **Supersedes:** None

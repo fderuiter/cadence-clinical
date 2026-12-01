@@ -4,7 +4,7 @@
 - **Date:** 2026-08-21
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-21-grounded-protocol-knowledge-hub-and-support-ticket-rag-triage.md
+- **Category:** legacy
 - **Scope:** Blueprint, Workspace
 - **GxP-Impact:** None
 - **Supersedes:** None

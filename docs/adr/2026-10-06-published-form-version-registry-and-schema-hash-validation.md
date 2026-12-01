@@ -4,7 +4,7 @@
 - **Date:** 2026-10-06
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-10-06-published-form-version-registry-and-schema-hash-validation.md
+- **Category:** legacy
 - **Scope:** Folio
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

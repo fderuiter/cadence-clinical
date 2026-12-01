@@ -4,7 +4,7 @@
 - **Date:** 2026-08-11
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-11-relational-outbox-system-across-execution-and-etmf-services.md
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

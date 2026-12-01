@@ -4,7 +4,7 @@
 - **Date:** 2026-11-20
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-11-20-synchronous-odm-usdm-protocol-draft-import.md
+- **Category:** legacy
 - **Scope:** Core, Blueprint
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

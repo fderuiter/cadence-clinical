@@ -4,7 +4,7 @@
 - **Date:** 2026-07-31
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-07-31-upgrade-environments-to-python-312.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

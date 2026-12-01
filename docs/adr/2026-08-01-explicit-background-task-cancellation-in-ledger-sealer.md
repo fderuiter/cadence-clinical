@@ -4,7 +4,7 @@
 - **Date:** 2026-08-01
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-08-01-explicit-background-task-cancellation-in-ledger-sealer.md
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

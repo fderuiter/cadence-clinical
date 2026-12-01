@@ -4,7 +4,7 @@
 - **Date:** 2026-09-07
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-09-07-extend-ecoa-diary-alert-permissions.md
+- **Category:** legacy
 - **Scope:** Beacon
 - **GxP-Impact:** None
 - **Supersedes:** None

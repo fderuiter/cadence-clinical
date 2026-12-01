@@ -4,7 +4,7 @@
 - **Date:** 2026-08-26
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-26-eisf-gateway-compose-and-etmf-sync-topology.md
+- **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** None
 - **Supersedes:** None

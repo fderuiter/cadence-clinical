@@ -4,7 +4,7 @@
 - **Date:** 2026-10-20
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** 2026-10-20-quality-gates-live-in-one-registry-and-each-must-be-able-to-fail.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

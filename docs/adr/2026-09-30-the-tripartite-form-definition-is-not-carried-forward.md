@@ -4,7 +4,7 @@
 - **Date:** 2026-09-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** 2026-09-30-the-tripartite-form-definition-is-not-carried-forward.md
+- **Category:** legacy
 - **Scope:** Blueprint, Folio
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** ADR-2231, ADR-2273

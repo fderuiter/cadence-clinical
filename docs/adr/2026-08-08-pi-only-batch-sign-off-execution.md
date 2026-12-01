@@ -4,7 +4,7 @@
 - **Date:** 2026-08-08
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-08-pi-only-batch-sign-off-execution.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

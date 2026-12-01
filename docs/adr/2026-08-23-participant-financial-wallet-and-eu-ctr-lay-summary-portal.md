@@ -4,7 +4,7 @@
 - **Date:** 2026-08-23
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-08-23-participant-financial-wallet-and-eu-ctr-lay-summary-portal.md
+- **Category:** legacy
 - **Scope:** Beacon
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

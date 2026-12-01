@@ -4,7 +4,7 @@
 - **Date:** 2026-08-21
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-21-multimodal-etmf-and-eisf-document-intelligence-and-dia-reference-model-classifier.md
+- **Category:** legacy
 - **Scope:** Atlas, Workspace
 - **GxP-Impact:** None
 - **Supersedes:** None

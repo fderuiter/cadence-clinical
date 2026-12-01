@@ -4,7 +4,7 @@
 - **Date:** 2026-08-21
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-21-asynchronous-cross-domain-ecrf-anomaly-detection-worker.md
+- **Category:** legacy
 - **Scope:** Folio, Workspace
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

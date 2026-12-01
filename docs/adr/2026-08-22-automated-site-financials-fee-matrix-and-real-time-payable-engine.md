@@ -4,7 +4,7 @@
 - **Date:** 2026-08-22
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-08-22-automated-site-financials-fee-matrix-and-real-time-payable-engine.md
+- **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

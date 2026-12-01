@@ -4,7 +4,7 @@
 - **Date:** 2026-11-23
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-11-23-fail-closed-site-scope-for-pharmacist-and-subject-roles.md
+- **Category:** legacy
 - **Scope:** Core, Allocate, Beacon
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-08-07
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-07-epro-sync-durable-reconciliation.md
+- **Category:** legacy
 - **Scope:** Core, Beacon
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

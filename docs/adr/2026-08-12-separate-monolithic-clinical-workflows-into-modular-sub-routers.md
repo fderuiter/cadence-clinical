@@ -4,7 +4,7 @@
 - **Date:** 2026-08-12
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-12-separate-monolithic-clinical-workflows-into-modular-sub-routers.md
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** None
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-08-22
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-08-22-hermetic-containerized-statistical-computing-environment-and-role-gated-unblinded-data-vault.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

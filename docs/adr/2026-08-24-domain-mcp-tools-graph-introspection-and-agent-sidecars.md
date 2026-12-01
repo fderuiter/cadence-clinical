@@ -4,7 +4,7 @@
 - **Date:** 2026-08-24
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-24-domain-mcp-tools-graph-introspection-and-agent-sidecars.md
+- **Category:** legacy
 - **Scope:** Workspace
 - **GxP-Impact:** None
 - **Supersedes:** None

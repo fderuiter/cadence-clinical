@@ -4,7 +4,7 @@
 - **Date:** 2026-08-04
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-04-ctms-service-boundary-and-reporting.md
+- **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

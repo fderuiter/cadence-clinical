@@ -4,7 +4,7 @@
 - **Date:** 2026-11-23
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-11-23-stage-encrypted-randomization-slots-before-acquiring-the-study-lock.md
+- **Category:** legacy
 - **Scope:** Allocate
 - **GxP-Impact:** Blinding/RLS, 21 CFR Part 11
 - **Supersedes:** None

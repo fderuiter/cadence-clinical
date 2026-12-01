@@ -4,7 +4,7 @@
 - **Date:** 2026-08-26
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-26-durable-idempotent-etmf-expiration-scanner.md
+- **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

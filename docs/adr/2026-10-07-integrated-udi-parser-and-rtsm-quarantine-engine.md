@@ -4,7 +4,7 @@
 - **Date:** 2026-10-07
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-10-07-integrated-udi-parser-and-rtsm-quarantine-engine.md
+- **Category:** legacy
 - **Scope:** Allocate
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

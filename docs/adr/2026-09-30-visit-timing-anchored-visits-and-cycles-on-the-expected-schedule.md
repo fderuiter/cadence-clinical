@@ -4,7 +4,7 @@
 - **Date:** 2026-09-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** 2026-09-30-visit-timing-anchored-visits-and-cycles-on-the-expected-schedule.md
+- **Category:** legacy
 - **Scope:** Core, Blueprint
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

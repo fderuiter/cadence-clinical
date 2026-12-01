@@ -4,7 +4,7 @@
 - **Date:** 2026-08-11
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-11-pool-connection-state-eviction-and-checkout-resets.md
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** Blinding/RLS, Data Integrity
 - **Supersedes:** None

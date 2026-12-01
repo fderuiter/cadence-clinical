@@ -4,7 +4,7 @@
 - **Date:** 2026-07-27
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-07-27-gateway-startup-environment-assertions.md
+- **Category:** legacy
 - **Scope:** Core, Workspace
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

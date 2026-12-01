@@ -4,7 +4,7 @@
 - **Date:** 2026-08-10
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-10-dynamic-dependency-matching-and-clinical-deid-consolidation.md
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

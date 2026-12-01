@@ -4,7 +4,7 @@
 - **Date:** 2026-08-23
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-08-23-deep-adjudication-workflow-seam.md
+- **Category:** legacy
 - **Scope:** Vigil
 - **GxP-Impact:** None
 - **Supersedes:** None

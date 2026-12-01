@@ -4,7 +4,7 @@
 - **Date:** 2026-11-23
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-11-23-rtsm-supply-isolation-rbac-and-demo-seeding.md
+- **Category:** legacy
 - **Scope:** Allocate
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

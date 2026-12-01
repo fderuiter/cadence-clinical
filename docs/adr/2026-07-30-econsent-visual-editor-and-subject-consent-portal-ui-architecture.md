@@ -4,7 +4,7 @@
 - **Date:** 2026-07-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-07-30-econsent-visual-editor-and-subject-consent-portal-ui-architecture.md
+- **Category:** legacy
 - **Scope:** Beacon
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

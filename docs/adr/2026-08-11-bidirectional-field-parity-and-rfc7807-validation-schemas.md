@@ -4,7 +4,7 @@
 - **Date:** 2026-08-11
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-11-bidirectional-field-parity-and-rfc7807-validation-schemas.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

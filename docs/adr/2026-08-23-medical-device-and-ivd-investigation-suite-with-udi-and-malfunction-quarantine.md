@@ -4,7 +4,7 @@
 - **Date:** 2026-08-23
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** 2026-08-23-medical-device-and-ivd-investigation-suite-with-udi-and-malfunction-quarantine.md
+- **Category:** legacy
 - **Scope:** Lens
 - **GxP-Impact:** None
 - **Supersedes:** None

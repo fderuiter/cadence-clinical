@@ -4,7 +4,7 @@
 - **Date:** 2026-08-07
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-07-eradicate-core-models-and-implement-anti-corruption-layers.md
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** None
 - **Supersedes:** None

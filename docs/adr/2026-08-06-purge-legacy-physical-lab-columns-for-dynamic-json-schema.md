@@ -4,7 +4,7 @@
 - **Date:** 2026-08-06
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-06-purge-legacy-physical-lab-columns-for-dynamic-json-schema.md
+- **Category:** legacy
 - **Scope:** Lens
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-07-29
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-07-29-consolidated-eclinical-services-and-compliance-enhancements.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None

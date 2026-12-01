@@ -4,7 +4,7 @@
 - **Date:** 2026-07-23
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-07-23-core-service-oriented-clinical-engine.md
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** None
 - **Supersedes:** None

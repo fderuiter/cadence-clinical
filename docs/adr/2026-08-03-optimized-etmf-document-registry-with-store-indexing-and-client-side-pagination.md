@@ -4,7 +4,7 @@
 - **Date:** 2026-08-03
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-03-optimized-etmf-document-registry-with-store-indexing-and-client-side-pagination.md
+- **Category:** legacy
 - **Scope:** Atlas, Workspace
 - **GxP-Impact:** None
 - **Supersedes:** None

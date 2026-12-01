@@ -4,7 +4,7 @@
 - **Date:** 2026-11-23
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-11-23-restrict-ctms-doa-sign-off-to-pi-roles.md
+- **Category:** legacy
 - **Scope:** Core, Atlas
 - **GxP-Impact:** 21 CFR Part 11, ICH E6(R3)
 - **Supersedes:** None

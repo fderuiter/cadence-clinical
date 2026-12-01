@@ -4,7 +4,7 @@
 - **Date:** 2026-08-01
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-01-sdv-and-tsdv-data-model-foundations.md
+- **Category:** legacy
 - **Scope:** Folio
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

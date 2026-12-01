@@ -4,7 +4,7 @@
 - **Date:** 2026-08-28
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-28-extend-centralized-permission-matrix-for-execution.md
+- **Category:** legacy
 - **Scope:** Folio
 - **GxP-Impact:** None
 - **Supersedes:** None

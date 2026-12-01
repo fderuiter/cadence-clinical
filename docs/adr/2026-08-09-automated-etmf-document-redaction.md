@@ -4,7 +4,7 @@
 - **Date:** 2026-08-09
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-09-automated-etmf-document-redaction.md
+- **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

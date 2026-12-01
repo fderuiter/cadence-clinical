@@ -4,7 +4,7 @@
 - **Date:** 2026-08-02
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-02-sdtm-foundation-models.md
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

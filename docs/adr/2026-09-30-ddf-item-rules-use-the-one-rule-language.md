@@ -4,7 +4,7 @@
 - **Date:** 2026-09-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** 2026-09-30-ddf-item-rules-use-the-one-rule-language.md
+- **Category:** legacy
 - **Scope:** Blueprint, Folio
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** ADR-2293, ADR-2295

@@ -4,7 +4,7 @@
 - **Date:** 2026-08-04
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-04-metadata-driven-additional-properties-json-column-for-clinicalobservation.md
+- **Category:** legacy
 - **Scope:** Lens
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-08-13
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-13-write-time-soft-versioning-and-active-inactive-cloning-for-ecrf-form-submissions.md
+- **Category:** legacy
 - **Scope:** Folio
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

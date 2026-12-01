@@ -4,7 +4,7 @@
 - **Date:** 2026-09-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** 2026-09-30-protocol-version-lifecycle-content-hash-and-attested-approval.md
+- **Category:** legacy
 - **Scope:** Core, Blueprint
 - **GxP-Impact:** USDM/DDF, 21 CFR Part 11
 - **Supersedes:** ADR-2175

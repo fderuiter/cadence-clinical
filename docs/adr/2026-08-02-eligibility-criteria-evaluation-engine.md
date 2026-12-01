@@ -4,7 +4,7 @@
 - **Date:** 2026-08-02
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-02-eligibility-criteria-evaluation-engine.md
+- **Category:** legacy
 - **Scope:** Blueprint
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

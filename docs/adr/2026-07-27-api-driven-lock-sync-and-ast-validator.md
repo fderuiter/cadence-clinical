@@ -4,7 +4,7 @@
 - **Date:** 2026-07-27
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-07-27-api-driven-lock-sync-and-ast-validator.md
+- **Category:** legacy
 - **Scope:** Core, Atlas
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

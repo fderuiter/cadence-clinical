@@ -4,7 +4,7 @@
 - **Date:** 2026-08-12
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-12-nestjs-api-gateway-promise-coalescing.md
+- **Category:** legacy
 - **Scope:** Core, Workspace
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

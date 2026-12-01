@@ -4,7 +4,7 @@
 - **Date:** 2026-09-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** 2026-09-30-form-approval-hashes-the-rfc-8785-canonical-payload.md
+- **Category:** legacy
 - **Scope:** Blueprint, Folio
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

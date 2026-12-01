@@ -4,7 +4,7 @@
 - **Date:** 2026-08-26
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-08-26-gxp-compliance-change-request-workflow.md
+- **Category:** legacy
 - **Scope:** Assure, Core
 - **GxP-Impact:** 21 CFR Part 11, ICH E6(R3)
 - **Supersedes:** None

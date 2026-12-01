@@ -4,7 +4,7 @@
 - **Date:** 2026-10-01
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-10-01-ctms-visit-letter-pdf-compilation-and-automated-dispatch-pipeline.md
+- **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** None
 - **Supersedes:** None

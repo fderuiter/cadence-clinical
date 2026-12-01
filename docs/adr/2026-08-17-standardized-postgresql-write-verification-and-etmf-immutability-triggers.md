@@ -4,7 +4,7 @@
 - **Date:** 2026-08-17
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** 2026-08-17-standardized-postgresql-write-verification-and-etmf-immutability-triggers.md
+- **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

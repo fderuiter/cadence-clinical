@@ -4,7 +4,7 @@
 - **Date:** 2026-07-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** 2026-07-30-protocol-ingestion-and-crf-draft-generation-workflow.md
+- **Category:** legacy
 - **Scope:** Blueprint
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None
