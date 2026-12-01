@@ -1,5 +1,5 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { useSignOutGuard } from "ui";
+import { handoffFocus, useSignOutGuard } from "ui";
 import { rehydrateOnboardingPersona } from "../../auth/sessionCoordinator.js";
 import { isRouteAuthorizedForRoles } from "../../router";
 import { resolveStorePinia } from "../../stores/onboardingSummary.js";
@@ -36,10 +36,9 @@ export function useAppShellChromeAndSession({
   let headerResizeObserver = null;
 
   function focusSkipTarget(targetId) {
-    const target = document.getElementById(targetId);
-    if (!target) return;
-    target.focus();
-    target.scrollIntoView?.({ block: "nearest" });
+    void handoffFocus(() => document.getElementById(targetId), {
+      scrollIfOffscreen: true,
+    });
   }
 
   function syncHeaderHeight() {

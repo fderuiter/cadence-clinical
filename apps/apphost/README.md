@@ -53,7 +53,7 @@ routes answer as the service being down.
   (`ConnectionStrings:cadence`), waits for PostgreSQL, and applies its own migrations on start
   (`Database__MigrateOnStartup=true`), as in docker compose. Each project has a health check on
   `/healthz/ready` (the gateway on `/healthz/live`), shown in the dashboard.
-- The gateway receives every `*_SERVICE_URL` from the service endpoints above.
+- The gateway receives every `*_SERVICE_URL` from the service endpoints above, and both the gateway and every service receive `CADENCE_TRUSTED_PROXIES` (default `127.0.0.1,::1`) and `CADENCE_ALLOWED_HOSTS` (default `localhost,127.0.0.1,[::1]`) so `X-Forwarded-*` headers from the Vite `/api` proxies (`xfwd: true`) and gateway hops are trusted and host-validated consistently.
 - The kernel runs in the AppHost's environment (`ASPNETCORE_ENVIRONMENT`; project resources do not inherit it), and in
   Development it gets `Kernel__DevelopmentTenant__Code=cadence-local`, so it provisions the tenant the local realm's
   users sign in with (ADR-2514, ADR-2542) and the Canvas's kernel reads are served on a fresh database.

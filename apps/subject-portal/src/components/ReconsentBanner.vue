@@ -30,8 +30,10 @@
     >
       <ClinicalIcon name="alert-circle" :size="20" />
       <div style="min-width: 0">
-        <h3
+        <strong
+          class="reconsent-banner-heading"
           style="
+            display: block;
             margin: 0 0 4px 0;
             font-size: 16px;
             font-weight: 700;
@@ -39,7 +41,7 @@
           "
         >
           Action Needed: Updated Study Consent
-        </h3>
+        </strong>
         <p id="reconsent-banner-desc" style="margin: 0; font-size: 14px">
           Your study consent form has been updated. Please review the updated
           clauses and sign the changes before submitting your next survey.
@@ -79,7 +81,7 @@
 
 <script setup>
 import { nextTick } from "vue";
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon, handoffFocus } from "ui";
 
 import { loadConsentDetails } from "../features/consent.js";
 import { showView } from "../features/navigation.js";
@@ -92,8 +94,9 @@ async function handleReviewUpdatedClauses() {
   showView("view-consent");
   await loadConsentDetails();
   await nextTick();
-  const clausesEl = document.getElementById("consent-clauses-container");
-  clausesEl?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-  clausesEl?.focus?.();
+  await handoffFocus(
+    () => document.getElementById("consent-clauses-container"),
+    { scrollIfOffscreen: true }
+  );
 }
 </script>

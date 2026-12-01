@@ -259,6 +259,98 @@ public class RulePackTests
         loaded.Select(p => p.Key).Should().Equal("a.pack", "z.pack");
     }
 
+    [Fact(DisplayName = "RulePackLoader_CachesByTenantItemAndHash_HitsEvaluatorDelegateCache_AndEvictsLru")]
+    [Trait("Category", "Unit")]
+    [KernelRule("K-ID-2")]
+    public async Task RulePackLoaderCachesByTenantItemAndHashHitsEvaluatorDelegateCacheAndEvictsLru()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tenantA = TenantId.New();
+        var tenantB = TenantId.New();
+        var study = StudyId.New();
+        var packAId = LibraryItemId.New();
+        var packBId = LibraryItemId.New();
+        var packCId = LibraryItemId.New();
+        var packJson = RulePackJson.ToJson(SampleRulePacks.Sample());
+
+        var registry = new HeaderSeparatingStandardsRegistry(study);
+        registry.Upsert(packAId, "a.pack", 1, packJson, "hash-a", GovernanceStatus.Approved);
+        registry.Upsert(packBId, "b.pack", 1, packJson, "hash-b", GovernanceStatus.Approved);
+        registry.SetPins(packAId, packBId);
+
+        var loader = new RulePackLoader(registry, maxCachedPacks: 2);
+        var evaluator = new DotNetRuleEvaluator();
+        var records = new[] { Record("VITALS", "row-1", ("SYS", 90m), ("DIA", 100m)) };
+
+        IReadOnlyList<LoadedRulePack> cold;
+        using (var reads = RulePackJson.MeasureReads())
+        {
+            cold = await loader.LoadForStudyAsync(tenantA, study, ct);
+            reads.Count.Should().Be(2);
+        }
+
+        registry.FindHeadersCalls.Should().Be(1);
+        registry.FindItemsCalls.Should().Be(1);
+        foreach (var loadedPack in cold)
+        {
+            evaluator.Evaluate(loadedPack.Pack, Standardization, records).Should().HaveCount(2);
+        }
+
+        evaluator.CompiledPackCount.Should().Be(2);
+
+        // Consecutive warm load on same tenant + hashes skips content fetch, skips RulePackJson.Read, and hits ConditionalWeakTable.
+        IReadOnlyList<LoadedRulePack> warm;
+        using (var reads = RulePackJson.MeasureReads())
+        {
+            warm = await loader.LoadForStudyAsync(tenantA, study, ct);
+            reads.Count.Should().Be(0);
+        }
+
+        registry.FindHeadersCalls.Should().Be(2);
+        registry.FindItemsCalls.Should().Be(1, "warm LoadForStudyAsync must not fetch library item JSON content");
+        ReferenceEquals(warm[0].Pack, cold[0].Pack).Should().BeTrue();
+        ReferenceEquals(warm[1].Pack, cold[1].Pack).Should().BeTrue();
+        foreach (var loadedPack in warm)
+        {
+            evaluator.Evaluate(loadedPack.Pack, Standardization, records).Should().HaveCount(2);
+        }
+
+        evaluator.CompiledPackCount.Should().Be(2, "warm RulePack instances must hit DotNetRuleEvaluator's ConditionalWeakTable delegate cache");
+
+        // GovernanceStatus transition (Approved -> Deprecated) updates LoadedRulePack.Status while preserving cached RulePack identity.
+        registry.Upsert(packAId, "a.pack", 1, packJson, "hash-a", GovernanceStatus.Deprecated);
+        using (var reads = RulePackJson.MeasureReads())
+        {
+            var deprecated = await loader.LoadAsync(tenantA, packAId, ct);
+            reads.Count.Should().Be(0);
+            deprecated.IsSuccess.Should().BeTrue();
+            deprecated.Pack!.Status.Should().Be(GovernanceStatus.Deprecated);
+            ReferenceEquals(deprecated.Pack.Pack, cold[0].Pack).Should().BeTrue();
+        }
+
+        // Tenant isolation (K-ID-2): another tenant never hits tenantA's cache entry.
+        using (var reads = RulePackJson.MeasureReads())
+        {
+            var otherTenantLoad = await loader.LoadAsync(tenantB, packAId, ct);
+            reads.Count.Should().Be(1, "RulePackLoader cache keys must isolate tenants (K-ID-2)");
+            otherTenantLoad.IsSuccess.Should().BeTrue();
+        }
+
+        // At maxCachedPacks=2, cache currently holds (tenantB, packA) and MRU (tenantA, packA); (tenantA, packB) was evicted.
+        registry.Upsert(packCId, "c.pack", 1, packJson, "hash-c", GovernanceStatus.Approved);
+        using (var reads = RulePackJson.MeasureReads())
+        {
+            (await loader.LoadAsync(tenantA, packAId, ct)).IsSuccess.Should().BeTrue();
+            reads.Count.Should().Be(0, "recently accessed (tenantA, packA) remains cached");
+        }
+
+        using (var reads = RulePackJson.MeasureReads())
+        {
+            (await loader.LoadAsync(tenantA, packBId, ct)).IsSuccess.Should().BeTrue();
+            reads.Count.Should().Be(1, "LRU entry (tenantA, packB) was evicted when capacity 2 was exceeded");
+        }
+    }
+
     private static List<string> Describe(IEnumerable<RuleViolation> violations) =>
         [.. violations.Select(v => $"{v.Dataset}|{v.RecordKey}|{v.RuleId}@{v.RuleVersion}|{v.Severity}|{string.Join(",", v.Observed.Select(o => $"{o.Variable}={o.Value}"))}")];
 
@@ -307,6 +399,75 @@ public class RulePackTests
         public Task<StudyStandardsProfileView?> FindStudyStandardsAsync(
             TenantId tenant, StudyId study, CancellationToken cancellationToken) =>
             Task.FromResult(profile);
+    }
+
+    private sealed class HeaderSeparatingStandardsRegistry(StudyId targetStudy) : IStandardsRegistry
+    {
+        private readonly Dictionary<LibraryItemId, LibraryItemView> _items = [];
+        private LibraryItemId[] _pins = [];
+
+        public int FindHeadersCalls { get; private set; }
+        public int FindItemsCalls { get; private set; }
+
+        public void Upsert(LibraryItemId id, string key, int version, JsonElement content, string hash, GovernanceStatus status) =>
+            _items[id] = new LibraryItemView(id, LibraryItemKind.RulePack, key, version, key, content, hash, status, [], AttestationId.New(), null);
+
+        public void SetPins(params LibraryItemId[] pins) => _pins = pins;
+
+        public Task<LibraryItemHeader?> FindLibraryItemHeaderAsync(TenantId tenant, LibraryItemId id, CancellationToken cancellationToken)
+        {
+            FindHeadersCalls++;
+            return Task.FromResult(_items.TryGetValue(id, out var v)
+                ? new LibraryItemHeader(v.Id, v.Kind, v.Key, v.Version, v.Title, v.ContentHash, v.Status)
+                : null);
+        }
+
+        public Task<IReadOnlyDictionary<LibraryItemId, LibraryItemHeader>> FindLibraryItemHeadersAsync(
+            TenantId tenant, IReadOnlyCollection<LibraryItemId> ids, CancellationToken cancellationToken)
+        {
+            FindHeadersCalls++;
+            var map = ids.Distinct().Where(_items.ContainsKey)
+                .ToDictionary(id => id, id =>
+                {
+                    var v = _items[id];
+                    return new LibraryItemHeader(v.Id, v.Kind, v.Key, v.Version, v.Title, v.ContentHash, v.Status);
+                });
+            return Task.FromResult<IReadOnlyDictionary<LibraryItemId, LibraryItemHeader>>(map);
+        }
+
+        public Task<LibraryItemView?> FindLibraryItemAsync(TenantId tenant, LibraryItemId id, CancellationToken cancellationToken)
+        {
+            FindItemsCalls++;
+            return Task.FromResult(_items.GetValueOrDefault(id));
+        }
+
+        public Task<IReadOnlyDictionary<LibraryItemId, LibraryItemView>> FindLibraryItemsAsync(
+            TenantId tenant, IReadOnlyCollection<LibraryItemId> ids, CancellationToken cancellationToken)
+        {
+            FindItemsCalls++;
+            var map = ids.Distinct().Where(_items.ContainsKey).ToDictionary(id => id, id => _items[id]);
+            return Task.FromResult<IReadOnlyDictionary<LibraryItemId, LibraryItemView>>(map);
+        }
+
+        public Task<StudyStandardsProfileView?> FindStudyStandardsAsync(TenantId tenant, StudyId study, CancellationToken cancellationToken) =>
+            Task.FromResult<StudyStandardsProfileView?>(study == targetStudy
+                ? new StudyStandardsProfileView(StudyStandardsProfileId.New(), targetStudy, 1, [], [], _pins)
+                : null);
+
+        public Task<IReadOnlyList<StandardVersionSummary>> ListStandardVersionsAsync(TenantId tenant, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<StandardVersionSummary>>([]);
+
+        public Task<StandardVersionSummary?> FindStandardVersionAsync(TenantId tenant, StandardVersionId id, CancellationToken cancellationToken) =>
+            Task.FromResult<StandardVersionSummary?>(null);
+
+        public Task<StandardVersionSummary?> FindStandardVersionAsync(TenantId tenant, string standardCode, string version, CancellationToken cancellationToken) =>
+            Task.FromResult<StandardVersionSummary?>(null);
+
+        public Task<StandardPackage?> GetStandardPackageAsync(TenantId tenant, StandardVersionId id, CancellationToken cancellationToken) =>
+            Task.FromResult<StandardPackage?>(null);
+
+        public Task<IReadOnlyList<LibraryItemView>> ListLibraryItemVersionsAsync(TenantId tenant, LibraryItemKind kind, string key, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<LibraryItemView>>([]);
     }
 
     private static T UnderCulture<T>(string name, Func<T> action)

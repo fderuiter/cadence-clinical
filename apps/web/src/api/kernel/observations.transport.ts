@@ -4,6 +4,7 @@ import type {
   KernelAssertionState,
   KernelObservation,
   KernelObservationCorrection,
+  KernelObservationReview,
   KernelObservationState,
   KernelObservationVerification,
 } from "./observations";
@@ -74,7 +75,7 @@ export function executeReviewObservation({
   assertionId,
   reason,
   idempotencyKey,
-}: KernelObservationVerification): Promise<KernelAssertionState> {
+}: KernelObservationReview): Promise<KernelAssertionState> {
   return unwrapResponse(
     kernelClient.POST("/api/v1/kernel/observations/{observationRef}/reviews", {
       params: { path: { observationRef: unversioned(observationRef) } },

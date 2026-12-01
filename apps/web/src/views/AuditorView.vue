@@ -39,9 +39,9 @@
         margin-bottom: 20px;
       "
     >
-      <h2 style="margin: 0; font-size: 20px; font-weight: 600">
+      <h1 style="margin: 0; font-size: 20px; font-weight: 600">
         Regulatory Audit &amp; Inspection Trail
-      </h2>
+      </h1>
       <button class="btn btn-secondary" @click="showExportModal = true">
         Export Inspection Log
       </button>

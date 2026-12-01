@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 using Cadence.Kernel.Evidence;
@@ -65,8 +66,8 @@ public static class CadenceSecurityServiceCollectionExtensions
                 secOptions.GatewaySecret ??= callbackOptions.GatewaySecret
                     ?? configuration?[GatewaySecretConfigurationKey];
                 secOptions.AuditLogSecretKey ??= callbackOptions.AuditLogSecretKey
-                    ?? (configuration is not null
-                        ? configuration[AuditSecretKey.EnvironmentVariable]
+                    ?? (TryGetConfiguredValue(configuration, AuditSecretKey.EnvironmentVariable, out string? configuredAuditKey)
+                        ? configuredAuditKey
                         : AuditSecretKey.ReadEnvironmentVariable());
             })
             .Validate(
@@ -302,4 +303,42 @@ public static class CadenceSecurityServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(builder);
         return builder.WithMetadata(AllowExpiredTenantWriteMetadata.Instance);
     }
+
+    private static bool TryGetConfiguredValue(IConfiguration? configuration, string key, out string? value)
+    {
+        if (configuration is IConfigurationRoot root)
+        {
+            return TryGetFromRoot(root, key, out value);
+        }
+
+        if (configuration is not null)
+        {
+            value = configuration[key];
+            return value is not null;
+        }
+
+        value = null;
+        return false;
+    }
+
+    private static bool TryGetFromRoot(IConfigurationRoot root, string key, out string? value)
+    {
+        IList<IConfigurationProvider> providers = root.Providers as IList<IConfigurationProvider>
+            ?? [.. root.Providers];
+        for (int i = providers.Count - 1; i >= 0; i--)
+        {
+            if (TryGetFromProvider(providers[i], key, out value))
+            {
+                return true;
+            }
+        }
+
+        value = null;
+        return false;
+    }
+
+    private static bool TryGetFromProvider(IConfigurationProvider provider, string key, out string? value) =>
+        provider is ChainedConfigurationProvider chained
+            ? TryGetConfiguredValue(chained.Configuration, key, out value)
+            : provider.TryGet(key, out value);
 }

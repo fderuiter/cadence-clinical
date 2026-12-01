@@ -35,8 +35,10 @@ x-dotnet-env: &dotnet-env
   CADENCE_DATA_PROTECTION_KEY: bG9jYWwtZGV2LWRhdGEtcHJvdGVjdGlvbi1rZXktMDE= # pragma: allowlist secret
   CADENCE_DATA_PROTECTION_KEYS_PATH: /var/lib/cadence/dpkeys
   # The front proxy and gateway reach services over the compose network, so trust X-Forwarded-* from
-  # private addresses. In production, list only the front proxy and gateway addresses.
+  # private addresses and restrict Host / X-Forwarded-Host to local and internal compose endpoints.
+  # In production, list only the front proxy and gateway addresses and explicit public hostnames.
   CADENCE_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+  CADENCE_ALLOWED_HOSTS: localhost,127.0.0.1,[::1],front-proxy,gateway,kernel,execution
 
 x-db-env: &db-env
   <<: *dotnet-env
@@ -129,7 +131,7 @@ services:
       retries: 5
 
   front-proxy:
-    image: nginx:1.31-alpine@sha256:fb4658584bd9a916ffb6f6e365f97c25cfdb2923801f551ea08356e695f14ff7
+    image: nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
     container_name: cadence-front-proxy
     restart: unless-stopped
     ports:

@@ -62,6 +62,34 @@ describe("ui/vitest accessibility matcher isolation", () => {
       { strictLayoutMode: true }
     );
     expect(completeShell.pass).toBe(true);
+
+    const missingH1Shell = await toBeAccessible(
+      '<div><a class="skip-link" href="#main-content">Skip to main</a><main id="main-content"><h2>Workspace</h2></main></div>',
+      { strictLayoutMode: true }
+    );
+    expect(missingH1Shell.pass).toBe(false);
+    expect(missingH1Shell.message()).toContain("page-has-heading-one");
+
+    const skippedHeadingShell = await toBeAccessible(
+      '<div><a class="skip-link" href="#main-content">Skip to main</a><main id="main-content"><h1>Workspace</h1><h3>Skipped Level</h3></main></div>',
+      { strictLayoutMode: true }
+    );
+    expect(skippedHeadingShell.pass).toBe(false);
+    expect(skippedHeadingShell.message()).toContain("heading-order");
+  });
+
+  it("keeps page-has-heading-one disabled by default for isolated component fragments while supporting opt-in heading-order", async () => {
+    const isolatedFragment = await toBeAccessible(
+      '<section aria-label="Panel"><h3>Isolated Widget</h3></section>'
+    );
+    expect(isolatedFragment.pass).toBe(true);
+
+    const optInSkipped = await toBeAccessible(
+      "<div><h2>Section</h2><h4>Skipped Subsection</h4></div>",
+      { rules: { "heading-order": { enabled: true } } }
+    );
+    expect(optInSkipped.pass).toBe(false);
+    expect(optInSkipped.message()).toContain("heading-order");
   });
 
   it("reports axe-core WCAG violations on inaccessible markup", async () => {

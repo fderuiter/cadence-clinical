@@ -7,3 +7,5 @@ Active Architectural Decision Records for **7. DevOps, Tooling & CI/CD**.
 - Entries below use `# ADR-TOOLING-YYYYMMDD-<slug>: <title>` and are sorted alphabetically by filename.
 
 ## Decisions
+
+- [ADR-TOOLING-20261130-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2: Compile portal SVGs internally and upgrade VitePress to v2](2026-11-30-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2.md) (2026-11-30)

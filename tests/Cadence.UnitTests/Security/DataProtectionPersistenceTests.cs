@@ -172,24 +172,26 @@ public sealed class DataProtectionPersistenceTests
     public void SharedTelemetryAndSecurityWiring_SetApplicationNameAndIsolateStandaloneServiceRings()
     {
         var firstBuilder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = "Cadence.Service.Alpha" });
-        firstBuilder.AddCadenceWebDefaults();
-        firstBuilder.Services.AddCadenceSecurity();
         firstBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
             ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
+            [CadenceHttpHardening.AllowedHostsKey] = "localhost",
             [CadenceDataProtectionOptions.UseEphemeralKeysConfigurationKey] = "true",
         });
+        firstBuilder.AddCadenceWebDefaults();
+        firstBuilder.Services.AddCadenceSecurity();
 
         var secondBuilder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = "Cadence.Service.Beta" });
-        secondBuilder.AddCadenceWebDefaults();
-        secondBuilder.Services.AddCadenceSecurity();
         secondBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
             ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
+            [CadenceHttpHardening.AllowedHostsKey] = "localhost",
             [CadenceDataProtectionOptions.UseEphemeralKeysConfigurationKey] = "true",
         });
+        secondBuilder.AddCadenceWebDefaults();
+        secondBuilder.Services.AddCadenceSecurity();
 
         using var firstApp = firstBuilder.Build();
         using var secondApp = secondBuilder.Build();
@@ -306,6 +308,7 @@ public sealed class DataProtectionPersistenceTests
         {
             ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
             ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
+            [CadenceHttpHardening.AllowedHostsKey] = "localhost",
             [CadenceDataProtectionOptions.KeysPathConfigurationKey] = volume.Path,
         });
         builder.AddCadenceWebDefaults();

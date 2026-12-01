@@ -1,9 +1,9 @@
 <template>
   <div class="card">
-    <h3 class="wallet-card-heading--icon">
+    <h2 class="wallet-card-heading--icon">
       <ClinicalIcon name="camera" :size="20" />
       <span>Travel &amp; Meal Receipt Reimbursement</span>
-    </h3>
+    </h2>
     <p class="wallet-muted-copy">
       Upload a receipt photo or PDF and we will fill in the merchant, date,
       category, and amount for you to review. Routine claims under $100.00
@@ -56,13 +56,13 @@
       class="wallet-ocr-review"
     >
       <div class="wallet-ocr-review-header">
-        <h4 id="ocr-review-heading" tabindex="-1" class="wallet-ocr-title">
+        <h3 id="ocr-review-heading" tabindex="-1" class="wallet-ocr-title">
           {{
             wallet.expenseManualEntry && !wallet.expenseOcr?.data
               ? "Enter Receipt Details"
               : "Review Receipt Details"
           }}
-        </h4>
+        </h3>
         <span id="ocr-confidence-badge" class="badge badge-gxp tabular-nums">
           Read clarity:
           {{ Math.round((wallet.expenseForm.ocrConfidence || 0) * 100) }}%
@@ -170,14 +170,14 @@
         role="status"
         aria-live="polite"
       >
-        <h4
+        <h3
           id="expense-auto-approved-heading"
           tabindex="-1"
           class="wallet-expense-approved-heading"
         >
           <ClinicalIcon name="check" :size="16" />
           <span>Reimbursement Auto-Approved &amp; Dispatched</span>
-        </h4>
+        </h3>
         <p class="wallet-expense-approved-copy">
           Direct ACH reimbursement has been dispatched to your linked payout
           account.
@@ -198,14 +198,14 @@
         role="status"
         aria-live="polite"
       >
-        <h4
+        <h3
           id="expense-pending-review-heading"
           tabindex="-1"
           class="wallet-expense-pending-heading"
         >
           <ClinicalIcon name="alert-circle" :size="16" />
           <span>Expense Claim Held for Manual Review</span>
-        </h4>
+        </h3>
         <p id="pending-review-notes" class="wallet-expense-pending-copy">
           {{
             formatPlainReviewNotes(

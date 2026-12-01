@@ -1,7 +1,7 @@
 <template>
   <div class="icf-section-editor-container card">
     <div class="editor-header">
-      <h3>{{ $t("econsent.editor.editSection", { title: section.title }) }}</h3>
+      <h2>{{ $t("econsent.editor.editSection", { title: section.title }) }}</h2>
       <span class="section-id-badge">{{
         $t("econsent.editor.sectionId", { id: section.id })
       }}</span>
@@ -586,6 +586,7 @@ const hidePopover = () => {
   margin-bottom: 12px;
 }
 
+.editor-header h2,
 .editor-header h3 {
   margin: 0;
   font-size: 1.15rem;
