@@ -29,7 +29,7 @@
     </div>
 
     <div class="section-header" style="text-align: center; margin-bottom: 24px">
-      <h2>Sign in or start a trial workspace</h2>
+      <h1>Sign in or start a trial workspace</h1>
       <p style="color: var(--semantic-color-text-secondary)">
         Access is governed by 21 CFR Part 11. Sign in with your Cadence account
         or register a self-service evaluation workspace.

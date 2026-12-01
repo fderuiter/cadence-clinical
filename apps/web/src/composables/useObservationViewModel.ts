@@ -135,6 +135,18 @@ export function useObservationViewModel(options: {
     observation.value ? !isUnrecordedValue(observation.value.value) : false
   );
 
+  const sdvRequired = computed(() => observation.value?.sdv_required !== false);
+
+  const medicalReviewRequired = computed(() =>
+    Boolean(observation.value?.medical_review_required)
+  );
+
+  const assertionsLocked = computed(() =>
+    observationLocks.value.some(
+      (held) => String(held.kind).toLowerCase() === "locked"
+    )
+  );
+
   const currentRevisionNumber = computed(() => {
     const obs = observation.value;
     if (!obs) return 1;
@@ -184,6 +196,73 @@ export function useObservationViewModel(options: {
     }
   );
 
+  const sdvSummaryBadge = computed(() => {
+    if (activeVerification.value) {
+      return {
+        label: `Verified (rev ${currentRevisionNumber.value})`,
+        badgeClass: "clinical-badge clinical-badge--verified",
+        meta: `by ${activeVerification.value.asserted_by} at ${activeVerification.value.asserted_at}`,
+      };
+    }
+    if (supersededVerification.value) {
+      return {
+        label: "Needs re-verification",
+        badgeClass: "clinical-badge clinical-badge--warning",
+        meta: `(verified at rev ${supersededVerification.value.revision} by ${supersededVerification.value.asserted_by})`,
+      };
+    }
+    if (hasRecordedValue.value && !sdvRequired.value) {
+      return {
+        label: "SDV not required",
+        badgeClass: "clinical-badge clinical-badge--draft",
+        meta: null,
+      };
+    }
+    if (hasRecordedValue.value) {
+      return {
+        label: "Unverified",
+        badgeClass: "clinical-badge clinical-badge--draft",
+        meta: null,
+      };
+    }
+    return { label: "No value", badgeClass: undefined, meta: null };
+  });
+
+  const activeReview = computed<ObservationAssertionItem | null>(() => {
+    if (!observation.value || !hasRecordedValue.value) return null;
+    const assertions = observationAssertions.value;
+    for (let i = assertions.length - 1; i >= 0; i--) {
+      const item = assertions[i];
+      if (
+        String(item.kind).toLowerCase() === "reviewed" &&
+        !item.retracted_at &&
+        Number(item.revision) === currentRevisionNumber.value
+      ) {
+        return item;
+      }
+    }
+    return null;
+  });
+
+  const supersededReview = computed<ObservationAssertionItem | null>(() => {
+    if (!observation.value || !hasRecordedValue.value || activeReview.value) {
+      return null;
+    }
+    const assertions = observationAssertions.value;
+    for (let i = assertions.length - 1; i >= 0; i--) {
+      const item = assertions[i];
+      if (
+        String(item.kind).toLowerCase() === "reviewed" &&
+        !item.retracted_at &&
+        item.revision !== null &&
+        Number(item.revision) < currentRevisionNumber.value
+      ) {
+        return item;
+      }
+    }
+    return null;
+  });
+
   const openQueryThreads = computed<ObservationQueryThread[]>(() => {
     if (!observation.value) return [];
     const assertions = observationAssertions.value;
@@ -212,6 +291,8 @@ export function useObservationViewModel(options: {
         };
       });
   });
+
+  const hasOpenQuery = computed(() => openQueryThreads.value.length > 0);
 
   const correctionDescribedBy = computed(() =>
     activeVerification.value
@@ -363,10 +444,17 @@ export function useObservationViewModel(options: {
     observationRevisions,
     observationAudit,
     hasRecordedValue,
+    sdvRequired,
+    medicalReviewRequired,
+    assertionsLocked,
     currentRevisionNumber,
     activeVerification,
     supersededVerification,
+    sdvSummaryBadge,
+    activeReview,
+    supersededReview,
     openQueryThreads,
+    hasOpenQuery,
     correctionDescribedBy,
     reasonModalDescription,
     unit,

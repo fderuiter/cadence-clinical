@@ -41,7 +41,7 @@ describe("AppShell.vue - Unified Study-Centric Application Shell", () => {
       },
     });
 
-    expect(wrapper.find(".header-title-area h1").text()).toBe(
+    expect(wrapper.find(".header-title-area .brand-title").text()).toBe(
       "Cadence Clinical"
     );
     expect(wrapper.find(".test-slot").text()).toBe(

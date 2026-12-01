@@ -14,9 +14,9 @@
         id="reconsent-modal-form"
         @submit.prevent="submitReconsentSignature"
       >
-        <div id="portal-reconsent-modal-title" class="modal-header">
+        <h2 id="portal-reconsent-modal-title" class="modal-header">
           Updated Study Consent Review
-        </div>
+        </h2>
         <div class="modal-body">
           <p style="font-size: 14px; margin-bottom: 12px">
             Your study consent form has been updated. Please review what changed
@@ -52,7 +52,7 @@
               border-radius: 6px;
             "
           >
-            <h4
+            <h3
               style="
                 margin: 0 0 6px 0;
                 font-size: 0.875rem;
@@ -60,7 +60,7 @@
               "
             >
               What Changed in Your Study Consent:
-            </h4>
+            </h3>
             <p
               style="
                 margin: 0;
@@ -87,7 +87,7 @@
               background-color: var(--semantic-color-surface);
             "
           >
-            <h4
+            <h3
               style="
                 margin: 0 0 10px 0;
                 font-size: 14px;
@@ -95,7 +95,7 @@
               "
             >
               Highlighted Clause Redlines
-            </h4>
+            </h3>
             <div
               v-for="clause in clauseDiffs"
               :key="clause.id"
@@ -180,7 +180,7 @@
               background-color: var(--semantic-color-surface-muted);
             "
           >
-            <h4
+            <h3
               style="
                 margin: 0 0 8px 0;
                 font-size: 14px;
@@ -188,7 +188,7 @@
               "
             >
               Quick Understanding Check
-            </h4>
+            </h3>
             <fieldset
               v-for="question in comprehensionQuestions"
               :key="question.id"

@@ -148,7 +148,10 @@ export function createUnbackedActionGuard({
 `;
 
 const EMPTY_PROD_MOCKS_STUB_SOURCE = `
+const EMPTY_LIST = /* @__PURE__ */ Object.freeze([]);
 const EMPTY_RECORD = /* @__PURE__ */ Object.freeze({});
+
+export const DEMO_CAMERA_CHECK_PNG_FRAMES = EMPTY_LIST;
 
 export function buildDemoHealthPayload() {
   return EMPTY_RECORD;

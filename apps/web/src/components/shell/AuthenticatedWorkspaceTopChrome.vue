@@ -37,8 +37,9 @@
     </div>
     <router-link
       id="shell-expired-upgrade-link"
-      to="/plans#scoped-upgrade-intake"
+      :to="{ path: '/plans', hash: '#scoped-upgrade-intake' }"
       class="btn btn-sm btn-primary shell-expired-cta"
+      @click="handleExpiredUpgradeLinkClick"
     >
       Complete Study Scoping &amp; Activate
     </router-link>
@@ -64,9 +65,9 @@ const ClinicalContextBar = defineLazyOverlay(
 </script>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useSignOutGuard } from "ui";
+import { handoffFocus, useSignOutGuard } from "ui";
 import { rehydrateOnboardingPersona } from "../../auth/sessionCoordinator.js";
 import { isRouteAuthorizedForRoles } from "../../router";
 import { useAuthStore } from "../../stores/auth";
@@ -263,6 +264,16 @@ function handleToggleContextualHelp() {
       : useKnowledgeStore();
     store.toggleDrawer();
   });
+}
+
+function handleExpiredUpgradeLinkClick() {
+  if (route?.path === "/plans" && route?.hash === "#scoped-upgrade-intake") {
+    void nextTick(() =>
+      handoffFocus(() => document.getElementById("scoped-upgrade-intake"), {
+        scrollIfOffscreen: true,
+      })
+    );
+  }
 }
 
 function handleDemoReset(message) {

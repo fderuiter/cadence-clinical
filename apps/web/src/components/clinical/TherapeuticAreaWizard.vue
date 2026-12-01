@@ -2,7 +2,7 @@
   <div class="therapeutic-area-wizard card">
     <div class="wizard-header">
       <div class="header-title-box">
-        <h3>Guided Therapeutic Area Protocol Wizard</h3>
+        <h2>Guided Therapeutic Area Protocol Wizard</h2>
         <p>
           Select a pre-configured therapeutic area template to generate a
           complete CDISC USDM v4.0 study protocol in &lt; 2 seconds.
@@ -49,9 +49,9 @@
 
     <!-- Step 1: TA Template Selection Cards -->
     <div class="ta-selection-section">
-      <h4 class="section-subtitle">
+      <h3 class="section-subtitle">
         1. Select Therapeutic Area Starter Template
-      </h4>
+      </h3>
       <div class="ta-cards-grid">
         <div
           v-for="tpl in templateList"
@@ -71,9 +71,9 @@
             /></span>
             <span class="badge badge-category">{{ tpl.category }}</span>
           </div>
-          <h5 class="ta-title">
+          <h4 class="ta-title">
             {{ tpl.title }}
-          </h5>
+          </h4>
           <p class="ta-desc">
             {{ tpl.description }}
           </p>
@@ -90,7 +90,7 @@
 
     <!-- Step 2: Interactive Design & Customization Panel -->
     <div v-if="activeConfig" class="ta-customization-section">
-      <h4 class="section-subtitle">2. Customize Trial Design Parameters</h4>
+      <h3 class="section-subtitle">2. Customize Trial Design Parameters</h3>
 
       <!-- Overview Form Fields -->
       <div class="form-grid-three">
@@ -182,7 +182,7 @@
       <!-- Customization Tab 1: Arms & Sample Sizes -->
       <div v-if="configTab === 'arms'" class="tab-pane-content">
         <div class="pane-header">
-          <h5>Study Cohort Arms &amp; Sample Size Allocation</h5>
+          <h4>Study Cohort Arms &amp; Sample Size Allocation</h4>
           <button
             type="button"
             class="btn btn-secondary btn-sm btn-add-arm"
@@ -260,7 +260,7 @@
       <!-- Customization Tab 2: Study Epochs -->
       <div v-if="configTab === 'epochs'" class="tab-pane-content">
         <div class="pane-header">
-          <h5>Study Epoch Sequence &amp; Durations</h5>
+          <h4>Study Epoch Sequence &amp; Durations</h4>
           <button
             type="button"
             class="btn btn-secondary btn-sm btn-add-epoch"
@@ -335,7 +335,7 @@
       <!-- Customization Tab 3: Visit Schedule -->
       <div v-if="configTab === 'visits'" class="tab-pane-content">
         <div class="pane-header">
-          <h5>Planned Encounter Visits &amp; Target Day Windows</h5>
+          <h4>Planned Encounter Visits &amp; Target Day Windows</h4>
           <button
             type="button"
             class="btn btn-secondary btn-sm btn-add-visit"
@@ -822,6 +822,7 @@ function synthesizeProtocol() {
   color: var(--semantic-color-warning-text);
 }
 
+.header-title-box h2,
 .header-title-box h3 {
   margin: 0 0 4px 0;
   font-weight: 700;
@@ -1030,6 +1031,7 @@ function synthesizeProtocol() {
   margin-bottom: 12px;
 }
 
+.pane-header h4,
 .pane-header h5 {
   margin: 0;
   font-size: 0.9rem;

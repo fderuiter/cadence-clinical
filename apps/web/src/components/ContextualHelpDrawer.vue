@@ -24,9 +24,9 @@
                 focusable="false"
               />
             </span>
-            <h3 id="help-drawer-title" class="drawer-title">
+            <h2 id="help-drawer-title" class="drawer-title">
               Clinical Guidance &amp; SOPs
-            </h3>
+            </h2>
           </div>
 
           <div class="header-actions">

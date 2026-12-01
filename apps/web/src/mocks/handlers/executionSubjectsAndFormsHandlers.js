@@ -265,6 +265,9 @@ export function createExecutionSubjectsAndFormsHandlers(store) {
           body,
           reason
         );
+        if (result.forbidden) {
+          return HttpResponse.json(result.problem, { status: 403 });
+        }
         if (result.invalid) {
           return HttpResponse.json(result.problem, { status: 422 });
         }

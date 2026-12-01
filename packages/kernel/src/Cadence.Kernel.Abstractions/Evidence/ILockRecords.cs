@@ -419,7 +419,7 @@ public enum LockBlockerKind
     /// <summary>A required <c>CollectionItem</c> on an opened <c>CollectionInstance</c> in scope with no recorded value.</summary>
     MissingRequiredItem,
 
-    /// <summary>A recorded observation in scope whose current revision lacks an unretracted <see cref="AssertionKind.Verified"/> assertion.</summary>
+    /// <summary>A recorded observation in scope whose item requires SDV and whose current revision lacks an unretracted <see cref="AssertionKind.Verified"/> assertion.</summary>
     UnverifiedValue,
 
     /// <summary>A populated <c>CollectionInstance</c> in scope lacking a current <c>Approved</c> or <c>Responsibility</c> signature (including forms with only superseded signatures, or <c>NotAsked</c>-only forms at final lock).</summary>
@@ -434,7 +434,7 @@ public enum LockBlockerKind
     /// <summary>An enrollment still in <c>Screening</c> status without final cohort disposition (<c>Enrolled</c> or <c>ScreenFailed</c>) at final database lock.</summary>
     ScreeningEnrollment,
 
-    /// <summary>A recorded observation in scope whose current revision lacks an unretracted <see cref="AssertionKind.Reviewed"/> source data review assertion at final database lock.</summary>
+    /// <summary>A recorded observation in scope whose item requires medical review or is evaluated at final database lock and whose current revision lacks an unretracted <see cref="AssertionKind.Reviewed"/> assertion.</summary>
     UnreviewedValue,
 }
 

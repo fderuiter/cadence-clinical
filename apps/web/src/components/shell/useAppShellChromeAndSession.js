@@ -9,6 +9,7 @@ import {
   watch,
 } from "vue";
 import {
+  alignElementBelowStickyChrome,
   clearShellStickyHeaderHeight,
   ensureFocusedElementClearsStickyChrome,
   recordStickyChromePointerDown,
@@ -83,10 +84,20 @@ export function useAppShellChromeAndSession({
   );
 
   function focusSkipTarget(targetId) {
-    const target = document.getElementById(targetId);
+    const target =
+      document.getElementById(targetId) ||
+      document.getElementById("main-content");
     if (!target) return;
-    target.focus();
-    target.scrollIntoView?.({ block: "nearest" });
+    if (!target.hasAttribute("tabindex")) {
+      target.setAttribute("tabindex", "-1");
+    }
+    alignElementBelowStickyChrome(target);
+    try {
+      target.focus({ preventScroll: true });
+    } catch {
+      target.focus();
+    }
+    ensureFocusedElementClearsStickyChrome(target, { programmatic: true });
   }
 
   function getActiveHeaderElement() {

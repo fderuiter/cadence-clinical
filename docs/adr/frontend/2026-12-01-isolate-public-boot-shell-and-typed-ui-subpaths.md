@@ -9,7 +9,7 @@
 
 ## 1. Context & Problem Statement
 
-Unauthenticated visits to `/cadence-clinical/login` and public entry routes previously mounted the full authenticated `AppShellHeader`, workspace command palette wiring, onboarding checklist summary store, notification store, entitlements OpenAPI client (`openapi-fetch`), focus-trap helpers, and floating-geometry primitives during cold boot. In addition, cold-boot modules in `apps/web` and `apps/subject-portal` imported lightweight session, caller-scope, focus-trap stack, entity-peek, and floating helpers through the root `"ui"` barrel, coupling unauthenticated entry chunks to the 28-component shared UI graph and requiring fragile path-regex `manualChunks` workarounds in `apps/web/vite.config.js` (PRD-SYS-001).
+Unauthenticated visits to `/cadence-clinical/login` and public entry routes previously mounted the full authenticated `AppShellHeader`, workspace command palette wiring, onboarding checklist summary store, notification store, entitlements OpenAPI client (`openapi-fetch`), focus-trap helpers, and floating-geometry primitives during cold boot. In addition, cold-boot modules in `apps/web` and `apps/subject-portal` imported lightweight session, caller-scope, focus-trap stack, entity-peek, and floating helpers through the root `"ui"` barrel, coupling unauthenticated entry chunks to the 29-component shared UI graph and requiring fragile path-regex `manualChunks` workarounds in `apps/web/vite.config.js` (PRD-SYS-001).
 
 ## 2. Decision Drivers & Constraints
 
@@ -26,7 +26,7 @@ Unauthenticated visits to `/cadence-clinical/login` and public entry routes prev
 - **Pros:**
   - Cuts `apps/web` cold-boot JS closure (including `theme-bootstrap.js`) to ~`188 kB` raw / ~`68.3 kB` gzip with zero workspace, `openapi-fetch`, focus-trap, or palette modules on `/login`.
   - Upgrades from public header to authenticated workspace chrome in-place without remounting `<router-view />` or resetting `--shell-header-height`.
-  - Eliminates `packages/ui/(session|callerScope).js` manual-chunk regex workarounds while preserving all 28 root `ui` components for authenticated views.
+  - Eliminates `packages/ui/(session|callerScope).js` manual-chunk regex workarounds while preserving all 29 root `ui` components for authenticated views.
 - **Cons:**
   - Introduces a split between passive boot-safe state (`onboardingPassiveState.js`, `ui/focus-trap-stack`, `ui/session`) and lazy authenticated workspace modules (`authenticatedWorkspaceChrome.js`).
 

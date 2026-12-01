@@ -3,7 +3,7 @@
     <!-- Header with Mode Switcher & Threshold Control -->
     <div class="quiz-header">
       <div class="header-titles">
-        <h3>Comprehension Check & Quiz Assessment</h3>
+        <h2>Comprehension Check & Quiz Assessment</h2>
         <p class="subtitle">
           Draft questions and verify participant understanding before signature
           execution.
@@ -70,7 +70,7 @@
           class="question-item card"
         >
           <div class="question-item-header">
-            <h4>Question #{{ qIndex + 1 }}</h4>
+            <h3>Question #{{ qIndex + 1 }}</h3>
             <button
               type="button"
               class="btn-delete"
@@ -204,13 +204,13 @@
           {{ evaluationResult.passed ? "Item" : "Warning" }}
         </div>
         <div class="result-details">
-          <h4 class="result-title">
+          <h3 class="result-title">
             {{
               evaluationResult.passed
                 ? "Passing Threshold Met!"
                 : "Passing Threshold Not Met"
             }}
-          </h4>
+          </h3>
           <p class="result-score">
             Score: <strong>{{ evaluationResult.score }}%</strong> ({{
               evaluationResult.correctCount
@@ -493,6 +493,7 @@ defineExpose({
   gap: 12px;
 }
 
+.header-titles h2,
 .header-titles h3 {
   margin: 0 0 4px 0;
   font-size: 1.2rem;
@@ -620,6 +621,7 @@ defineExpose({
   align-items: center;
 }
 
+.question-item-header h3,
 .question-item-header h4 {
   margin: 0;
   color: var(--text-main);

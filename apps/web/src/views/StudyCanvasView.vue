@@ -5,8 +5,11 @@
     :class="{ 'canvas-in-shell': inAppShell }"
     :style="{ '--canvas-topbar-height': `${effectiveTopbarHeight}px` }"
   >
-    <a v-if="!inAppShell" class="skip-link" href="#canvas-workspace"
-      >Skip to workspace</a
+    <ClinicalAnchorLink
+      v-if="!inAppShell"
+      class="skip-link"
+      href="#canvas-workspace"
+      >Skip to workspace</ClinicalAnchorLink
     >
 
     <component
@@ -302,6 +305,7 @@
               :can-manage-queries="canManage"
               :can-answer-queries="canAnswer"
               :can-verify-source="canVerify"
+              :can-review-source="canReview"
               :highlight-item-id="highlightItemQuery || null"
               :back-location="formBackLocation"
               :back-label="formBackLabel"
@@ -1150,6 +1154,7 @@ import {
   canManageQueries,
   canManageRulePacks,
   canReadEtmf,
+  canReviewSource,
   canUnblindParticipant,
   canVerifySource,
 } from "../canvas/authority";
@@ -1158,7 +1163,7 @@ import {
   syncInstantiatedClinicalScope,
   type PaletteTarget,
 } from "../canvas/paletteScope";
-import { handoffFocus, useSignOutGuard } from "ui";
+import { ClinicalAnchorLink, handoffFocus, useSignOutGuard } from "ui";
 import { hasActiveModalFocusTrap } from "ui/focus-trap-stack";
 import { useAuthStore } from "../stores/auth";
 import {
@@ -2140,6 +2145,7 @@ const canManage = computed(() => canManageQueries(authStore));
 const canAnswer = computed(() => canAnswerQueries(authStore));
 const canManageRules = computed(() => canManageRulePacks(authStore));
 const canVerify = computed(() => canVerifySource(authStore));
+const canReview = computed(() => canReviewSource(authStore));
 const canChangeParticipants = computed(() => canManageParticipants(authStore));
 const canUnblindParticipants = computed(() => canUnblindParticipant(authStore));
 const callerAuthKey = computed(() =>

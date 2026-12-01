@@ -19,11 +19,11 @@
             :stroke-width="1.75"
             focusable="false"
           />
-          <h3 class="drawer-title">
+          <h2 class="drawer-title">
             {{
               isBulk ? `Bulk Share (${files.length} Files)` : "Share Document"
             }}
-          </h3>
+          </h2>
         </div>
         <button
           type="button"
@@ -437,7 +437,7 @@
 
         <!-- Revoke Confirmation Card -->
         <div v-if="grantToRevoke" class="revoke-confirm-card">
-          <h4>Revoke Access Delegation</h4>
+          <h3>Revoke Access Delegation</h3>
           <p>
             Are you sure you want to revoke access for
             <strong>{{ grantToRevoke.granted_to_user_id }}</strong>?
@@ -1147,6 +1147,7 @@ onUnmounted(() => {
   border-radius: 6px;
 }
 
+.revoke-confirm-card h3,
 .revoke-confirm-card h4 {
   margin: 0 0 6px 0;
   color: var(--semantic-color-error);

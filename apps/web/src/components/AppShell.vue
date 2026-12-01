@@ -69,7 +69,7 @@
         <router-link to="/login" class="brand-link">
           <span class="brand-mark" aria-hidden="true">◆</span>
           <div class="header-title-area">
-            <h1>Cadence Clinical</h1>
+            <span class="brand-title">Cadence Clinical</span>
           </div>
         </router-link>
       </div>

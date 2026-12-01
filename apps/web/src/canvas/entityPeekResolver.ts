@@ -2,7 +2,7 @@ import type { RouteLocationRaw } from "vue-router";
 import {
   buildScopedStudyLocation,
   type WorkspaceScopeSnapshot,
-} from "./palette";
+} from "./paletteScope";
 
 export interface EntityPeekResolution {
   nodeRef: string;

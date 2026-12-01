@@ -323,7 +323,9 @@
               "version": 1
             },
             "required": true,
-            "valueKind": "Quantity"
+            "valueKind": "Quantity",
+            "sdvRequired": true,
+            "medicalReviewRequired": false
           },
           {
             "id": "Activity_1.BiomedicalConcept_2",
@@ -332,7 +334,9 @@
               "version": 1
             },
             "required": true,
-            "valueKind": "Text"
+            "valueKind": "Text",
+            "sdvRequired": true,
+            "medicalReviewRequired": false
           },
           {
             "id": "Activity_1.BiomedicalConcept_3",
@@ -341,7 +345,9 @@
               "version": 1
             },
             "required": true,
-            "valueKind": "Text"
+            "valueKind": "Text",
+            "sdvRequired": true,
+            "medicalReviewRequired": false
           },
           {
             "id": "Activity_1.BiomedicalConcept_4",
@@ -350,7 +356,9 @@
               "version": 1
             },
             "required": true,
-            "valueKind": "Quantity"
+            "valueKind": "Quantity",
+            "sdvRequired": true,
+            "medicalReviewRequired": false
           }
         ]
       },
@@ -370,7 +378,9 @@
               "version": 1
             },
             "required": true,
-            "valueKind": "Quantity"
+            "valueKind": "Quantity",
+            "sdvRequired": true,
+            "medicalReviewRequired": false
           }
         ]
       },
@@ -385,7 +395,9 @@
               "version": 1
             },
             "required": true,
-            "valueKind": "Quantity"
+            "valueKind": "Quantity",
+            "sdvRequired": true,
+            "medicalReviewRequired": false
           },
           {
             "id": "Activity_4.BiomedicalConcept_7",
@@ -394,7 +406,9 @@
               "version": 1
             },
             "required": true,
-            "valueKind": "Quantity"
+            "valueKind": "Quantity",
+            "sdvRequired": true,
+            "medicalReviewRequired": false
           }
         ]
       }

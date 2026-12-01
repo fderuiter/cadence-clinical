@@ -24,11 +24,11 @@ export type LockReadinessGateKey =
   | "open_queries"
   | "missing_required_items"
   | "unverified_values"
+  | "unreviewed_values"
   | "unsigned_forms"
   | "unopened_visits"
   | "error_findings"
-  | "screening_enrollments"
-  | "unreviewed_values";
+  | "screening_enrollments";
 
 export interface LockReadinessGateSummary {
   key: LockReadinessGateKey;
@@ -138,7 +138,12 @@ export function formatLockBlockerDetail(
   if (kind === "UnreviewedValue") {
     if (blocker.current_revision != null) {
       const itemPrefix = blocker.item_label ? `${blocker.item_label} · ` : "";
-      return `${itemPrefix}Revision ${blocker.current_revision} awaiting source data review`;
+      const isMedicalMonitor = (blocker.owner ?? "")
+        .toLowerCase()
+        .includes("medical monitor");
+      return isMedicalMonitor
+        ? `${itemPrefix}Revision ${blocker.current_revision} awaiting medical review`
+        : `${itemPrefix}Revision ${blocker.current_revision} awaiting source data review`;
     }
     return blocker.item_label ?? null;
   }
@@ -187,6 +192,15 @@ export function buildLockReadinessGates(
 ): LockReadinessGateSummary[] {
   if (!current) return [];
   const effectiveMilestone = milestone ?? current.milestone;
+  const unreviewedCount = toReadinessCount(current.unreviewed_value_count);
+  const includeMedicalReviewGate =
+    effectiveMilestone !== "FinalDatabaseLock" &&
+    (unreviewedCount > 0 ||
+      Boolean(
+        current.explanation?.conditions?.some(
+          (c) => c.code === "lock.observations_reviewed"
+        )
+      ));
   const specs: Array<{
     key: LockReadinessGateKey;
     kind: KernelLockBlockerKind;
@@ -215,6 +229,17 @@ export function buildLockReadinessGates(
       singular: "unverified value",
       plural: "unverified values",
     },
+    ...(includeMedicalReviewGate
+      ? [
+          {
+            key: "unreviewed_values" as const,
+            kind: "UnreviewedValue" as const,
+            count: unreviewedCount,
+            singular: "unreviewed value",
+            plural: "unreviewed values",
+          },
+        ]
+      : []),
     {
       key: "unsigned_forms",
       kind: "UnsignedForm",
@@ -402,7 +427,6 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
     if (
       !currentStudy ||
       !targetScope ||
-      !canApply.value ||
       typeof kernelApi.getStudyLockReadiness !== "function"
     ) {
       readiness.value = null;
@@ -461,16 +485,12 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
       canReleaseExplanation.value =
         (releaseDec?.explanation as Record<string, unknown> | undefined) ??
         null;
-      if (!canApply.value) {
-        resetReadiness();
-      }
     } catch {
       if (seq !== authProbeSeq) return;
       canApply.value = false;
       canRelease.value = false;
       canApplyExplanation.value = null;
       canReleaseExplanation.value = null;
-      resetReadiness();
     }
   }
 
@@ -482,7 +502,7 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
         resetReadiness();
         await probePermissions(nextStudyRef);
         if (authProbeSeq !== expectedProbeSeq) return;
-        if (options.scopeRef && canApply.value) {
+        if (options.scopeRef) {
           await reloadReadiness();
         }
       },
@@ -490,7 +510,7 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
     );
     if (options.milestone) {
       watch(options.milestone, () => {
-        if (options.scopeRef && canApply.value) {
+        if (options.scopeRef) {
           void reloadReadiness();
         }
       });
