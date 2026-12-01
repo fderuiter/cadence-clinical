@@ -1267,7 +1267,7 @@
         {{ activeRun?.anomalous_sites_count }}
       </p>
 
-      <h4 class="mt-16">Flagged Outlier Summary</h4>
+      <h3 class="mt-16">Flagged Outlier Summary</h3>
       <ul class="dossier-list">
         <li
           v-for="site in siteRecords.filter((s) => s.is_anomalous_outlier)"
@@ -1996,8 +1996,7 @@ onMounted(() => {
   transition:
     background-color 0.15s ease-in-out,
     color 0.15s ease-in-out,
-    border-color 0.15s ease-in-out,
-    opacity 0.15s ease-in-out;
+    border-color 0.15s ease-in-out;
   border: 1px solid transparent;
 }
 

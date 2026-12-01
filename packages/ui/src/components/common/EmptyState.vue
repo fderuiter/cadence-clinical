@@ -6,9 +6,9 @@
         <span v-else-if="icon">{{ icon }}</span>
       </slot>
     </div>
-    <h3 class="empty-state-title">
+    <component :is="headingLevel" class="empty-state-title">
       {{ title }}
-    </h3>
+    </component>
     <p v-if="message" class="empty-state-message">
       {{ message }}
     </p>
@@ -45,6 +45,11 @@ defineProps({
   title: {
     type: String,
     default: "No Data Available",
+  },
+  headingLevel: {
+    type: String,
+    default: "h3",
+    validator: (val) => ["h2", "h3", "h4"].includes(val),
   },
   message: {
     type: String,

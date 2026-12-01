@@ -342,6 +342,7 @@ export const EmptyState: DefineSlotsComponent<
   {
     icon?: string;
     title?: string;
+    headingLevel?: "h2" | "h3" | "h4" | string;
     message?: string;
     actionText?: string;
   },

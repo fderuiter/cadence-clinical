@@ -420,6 +420,33 @@ export const consistentHeadingHierarchy = {
           return new Set([...tableStates, ...slotOutStates]);
         }
 
+        function evalEmptyStateComponent(el, inStates) {
+          let emptyStates = new Set(inStates);
+          const headingTag = getStaticPropString(el, "headingLevel") || "h3";
+          if (/^h[1-6]$/.test(headingTag)) {
+            const lvl = Number(headingTag.slice(1));
+            checkHeadingLevels(el, [lvl], emptyStates);
+            emptyStates = new Set([lvl]);
+          }
+          const slotOutStates = evalChildren(
+            el.children || [],
+            emptyStates,
+            true
+          );
+          return new Set([...emptyStates, ...slotOutStates]);
+        }
+
+        function evalMediaPlayerComponent(el, inStates) {
+          checkHeadingLevels(el, [3], inStates);
+          const playerStates = new Set([3]);
+          const slotOutStates = evalChildren(
+            el.children || [],
+            playerStates,
+            true
+          );
+          return new Set([...playerStates, ...slotOutStates]);
+        }
+
         function evalSuspenseComponent(el, inStates) {
           const children = el.children || [];
           const fallbackSlot = children.find(
@@ -448,6 +475,12 @@ export const consistentHeadingHierarchy = {
           }
           if (name === "ClinicalDataTable" || name === "clinical-data-table") {
             return evalDataTableComponent(el, inStates);
+          }
+          if (name === "EmptyState" || name === "empty-state") {
+            return evalEmptyStateComponent(el, inStates);
+          }
+          if (name === "MediaPlayer" || name === "media-player") {
+            return evalMediaPlayerComponent(el, inStates);
           }
           if (name === "Suspense" || name === "suspense") {
             return evalSuspenseComponent(el, inStates);

@@ -3940,5 +3940,45 @@ describe("Heading hierarchy and fragment anchor ESLint gates", () => {
       { filename: "apps/web/src/views/ExhaustiveBranchesView.vue" }
     );
     expect(exhaustiveElseValidMessages).toEqual([]);
+
+    const emptyStateSkipMessages = linter.verify(
+      '<template><main><h1>Workbench</h1><EmptyState title="No Assignments" /></main></template>',
+      config,
+      { filename: "apps/web/src/views/EmptyStateSkipView.vue" }
+    );
+    expect(emptyStateSkipMessages).toHaveLength(1);
+    expect(emptyStateSkipMessages[0].ruleId).toBe(
+      "gate/consistent-heading-hierarchy"
+    );
+    expect(emptyStateSkipMessages[0].message).toContain(
+      "Skipped heading level from <h1> to <h3>"
+    );
+
+    const emptyStateValidMessages = linter.verify(
+      '<template><main><h1>Workbench</h1><h2 class="sr-only">Queue</h2><EmptyState title="No Assignments" /></main></template>',
+      config,
+      { filename: "apps/web/src/views/EmptyStateValidView.vue" }
+    );
+    expect(emptyStateValidMessages).toEqual([]);
+
+    const emptyStateH2OverrideValidMessages = linter.verify(
+      '<template><main><h1>Workbench</h1><EmptyState heading-level="h2" title="No Assignments" /></main></template>',
+      config,
+      { filename: "apps/web/src/views/EmptyStateH2View.vue" }
+    );
+    expect(emptyStateH2OverrideValidMessages).toEqual([]);
+
+    const modalH4SkipMessages = linter.verify(
+      '<template><main><h1>Quality</h1><ClinicalModal v-model="open" title="Inspection Snapshot"><h4>Flagged Outlier Summary</h4></ClinicalModal></main></template>',
+      config,
+      { filename: "apps/web/src/views/ModalSkipView.vue" }
+    );
+    expect(modalH4SkipMessages).toHaveLength(1);
+    expect(modalH4SkipMessages[0].ruleId).toBe(
+      "gate/consistent-heading-hierarchy"
+    );
+    expect(modalH4SkipMessages[0].message).toContain(
+      "Skipped heading level from <h2> to <h4>"
+    );
   });
 });

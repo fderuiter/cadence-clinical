@@ -3021,14 +3021,28 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
     await expect(page.locator("#view-tasks")).toBeVisible();
     await expect(page.locator(".portal-header h1")).toHaveCount(0);
 
-    // Verify all 6 tabbed portal views expose exactly one visible main h1 and pass page-has-heading-one + heading-order
+    // Verify all 6 tabbed portal views expose one visible main h1, pass page-has-heading-one + heading-order,
+    // and keep their active hash route intact when .skip-link is activated on non-default views
+    const skipLink = page.locator("a.skip-link");
     const tabViews = [
-      { btn: "#btn-tab-btn-tasks", view: "#view-tasks" },
-      { btn: "#btn-tab-btn-compliance", view: "#view-compliance" },
-      { btn: "#btn-tab-btn-inbox", view: "#view-inbox" },
-      { btn: "#btn-tab-btn-consent", view: "#view-consent" },
-      { btn: "#btn-tab-btn-wallet", view: "#view-wallet" },
-      { btn: "#btn-tab-btn-lay-summaries", view: "#view-lay-summaries" },
+      { btn: "#btn-tab-btn-tasks", view: "#view-tasks", hashRe: null },
+      {
+        btn: "#btn-tab-btn-compliance",
+        view: "#view-compliance",
+        hashRe: /#\/compliance/,
+      },
+      { btn: "#btn-tab-btn-inbox", view: "#view-inbox", hashRe: /#\/inbox/ },
+      {
+        btn: "#btn-tab-btn-consent",
+        view: "#view-consent",
+        hashRe: /#\/consent/,
+      },
+      { btn: "#btn-tab-btn-wallet", view: "#view-wallet", hashRe: /#\/wallet/ },
+      {
+        btn: "#btn-tab-btn-lay-summaries",
+        view: "#view-lay-summaries",
+        hashRe: /#\/lay-summaries/,
+      },
     ];
     for (const item of tabViews) {
       await page.locator(item.btn).click();
@@ -3044,6 +3058,15 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
         .withTags(WCAG_AA_TAGS)
         .analyze();
       expect(headingAudit.violations).toEqual([]);
+
+      if (item.hashRe) {
+        await expect(page).toHaveURL(item.hashRe);
+        await skipLink.focus();
+        await page.keyboard.press("Enter");
+        await expect(page).toHaveURL(item.hashRe);
+        await expect(page.locator(item.view)).toBeVisible();
+        await expect(page.locator("#main-content")).toBeFocused();
+      }
     }
 
     // Return to Tasks, open Questionnaire (#/questionnaire), fill input, and activate .skip-link
@@ -3068,7 +3091,6 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
     const bpInput = page.locator("#vssbp");
     await bpInput.fill("122");
 
-    const skipLink = page.locator("a.skip-link");
     await skipLink.focus();
     await page.keyboard.press("Enter");
 

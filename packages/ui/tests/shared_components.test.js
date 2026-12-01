@@ -302,9 +302,19 @@ describe("Shared UI Vue Components Behavior & SSR Rendering", () => {
       expect(html).toContain("clinical-icon");
       expect(html).toContain("lucide-flask-conical");
       expect(html).toContain('stroke-width="1.75"');
+      expect(html).toContain('<h3 class="empty-state-title"');
       expect(html).toContain("No Samples Queued");
       expect(html).toContain("All laboratory aliquots have been reconciled.");
       expect(html).toContain("Add Sample");
+
+      const h2Html = await renderToString(
+        createSSRApp(EmptyState, {
+          title: "Top-Level Empty Workspace",
+          headingLevel: "h2",
+        })
+      );
+      expect(h2Html).toContain('<h2 class="empty-state-title"');
+      expect(h2Html).toContain("Top-Level Empty Workspace");
     });
 
     it("renders ClinicalFieldLayout label/legend, validation error status, and query flag", async () => {

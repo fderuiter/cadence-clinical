@@ -5336,5 +5336,143 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
       })
     ).toBeVisible();
     await expectNoWcagViolations(page, "/quality Inspection Dossier modal");
+    await page.keyboard.press("Escape");
+
+    // 4. Quality Cockpit (/quality) -> Statistical Forensics (CSM) tab + Forensics Dossier ClinicalModal
+    await page
+      .locator("button.quality-tab-btn", {
+        hasText: /Statistical Forensics/i,
+      })
+      .click();
+    await expect(page.locator(".statistical-forensics-viewer")).toBeVisible();
+    const forensicsDossierBtn = page.locator("button.csm-btn", {
+      hasText: /Forensics Dossier/i,
+    });
+    await expect(forensicsDossierBtn).toBeEnabled();
+    await expectNoWcagViolations(
+      page,
+      "/quality Statistical Forensics (CSM) tab"
+    );
+    await forensicsDossierBtn.click();
+    await expect(
+      page.getByRole("heading", {
+        level: 3,
+        name: /Flagged Outlier Summary/i,
+      })
+    ).toBeVisible();
+    await expectNoWcagViolations(
+      page,
+      "/quality Statistical Forensics Inspection Snapshot modal"
+    );
+    await page.keyboard.press("Escape");
+  });
+
+  test("enforces zero header h1, single visible main h1, sequential heading-order across all 42 web routes, and route-safe skip-link focus handoff", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    const ALL_42_WEB_ROUTES = [
+      "/",
+      "/overview",
+      "/plans",
+      "/onboarding/trial",
+      "/login",
+      "/forbidden",
+      "/unavailable?screen=unknown",
+      "/studies/CADENCE-101",
+      "/mdr",
+      "/digitization",
+      "/icf-builder",
+      "/econsent-authoring",
+      "/amendment-diff",
+      "/observations/observation:00000000-0000-0000-0000-000000000001",
+      "/ecrf",
+      "/imaging",
+      "/devices",
+      "/device-investigation",
+      "/adjudication",
+      "/cec",
+      "/ctms",
+      "/ssu",
+      "/audit",
+      "/auditor",
+      "/rules",
+      "/coding",
+      "/data-lock",
+      "/lakehouse",
+      "/sensors",
+      "/labs",
+      "/dct",
+      "/safety",
+      "/exports",
+      "/etmf",
+      "/quality",
+      "/notifications",
+      "/tickets",
+      "/documents",
+      "/knowledge",
+      "/training",
+      "/participant-wallet",
+      "/lay-summaries",
+    ];
+    expect(ALL_42_WEB_ROUTES).toHaveLength(42);
+
+    for (const routePath of ALL_42_WEB_ROUTES) {
+      await gotoHashRoute(page, routePath);
+      await expect(
+        page.locator("main#main-content"),
+        `${routePath}: main#main-content visible`
+      ).toBeVisible();
+      await expect(
+        page.locator("header.app-header h1"),
+        `${routePath}: shell header must not render h1`
+      ).toHaveCount(0);
+      await expect(
+        page.locator("main h1:visible"),
+        `${routePath}: expected exactly one visible h1 inside main`
+      ).toHaveCount(1);
+
+      const headingResults = await new AxeBuilder({ page })
+        .exclude(".watermark-overlay-container")
+        .exclude(".watermark-overlay")
+        .options({
+          rules: {
+            "page-has-heading-one": { enabled: true },
+            "heading-order": { enabled: true },
+          },
+        })
+        .withRules(["page-has-heading-one", "heading-order"])
+        .analyze();
+      expect(
+        headingResults.violations,
+        `Heading violations on ${routePath}: ${JSON.stringify(headingResults.violations, null, 2)}`
+      ).toEqual([]);
+    }
+
+    // Verify /coding EmptyState branch preserves h1 -> h2 -> h3 heading-order when filters match zero items
+    await gotoHashRoute(page, "/coding");
+    const codingSearch = page.locator(".search-input");
+    if (await codingSearch.isVisible().catch(() => false)) {
+      await codingSearch.fill("ZZZ_NO_MATCHING_VERBATIM_999");
+      await expect(
+        page.getByRole("heading", {
+          level: 3,
+          name: /No Coding Assignments Found/i,
+        })
+      ).toBeVisible();
+      await expectNoWcagViolations(page, "/coding EmptyState filtered queue");
+      await codingSearch.fill("");
+    }
+
+    // Verify AppShell ClinicalAnchorLink skip links preserve active hash route and move focus
+    await gotoHashRoute(page, "/studies/CADENCE-101");
+    await expect(page.locator("#canvas-workspace")).toBeVisible();
+    const skipToWorkspace = page.locator("#skip-to-workspace");
+    await skipToWorkspace.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/#\/studies\/CADENCE-101/);
+    await expect(page.locator("#canvas-workspace")).toBeFocused();
   });
 });

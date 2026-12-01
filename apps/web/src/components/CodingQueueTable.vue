@@ -1,5 +1,13 @@
 <template>
   <div class="coding-queue-wrapper">
+    <h2 id="coding-queue-heading" class="sr-only">
+      {{
+        codingStore.viewMode === "CLUSTERS"
+          ? "Verbatim Clusters Coding Queue"
+          : "Medical Coding Assignments Queue"
+      }}
+    </h2>
+
     <!-- ==================================================================== -->
     <!-- CLUSTERS VIEW BATCH TOOLBAR -->
     <!-- ==================================================================== -->
@@ -276,10 +284,10 @@
               <td colspan="7" class="drawer-cell">
                 <div class="instances-drawer-container">
                   <div class="drawer-header">
-                    <h2>
+                    <h3>
                       Underlying Subject Instances for Cluster:
                       <code>{{ cluster.verbatim_text }}</code>
-                    </h2>
+                    </h3>
                     <span class="text-muted">
                       Showing {{ cluster.instances.length }} instance(s) across
                       study sites
@@ -1497,6 +1505,7 @@ async function acceptAllSuggestions() {
 }
 
 .drawer-header h2,
+.drawer-header h3,
 .drawer-header h4 {
   margin: 0;
   font-size: 0.9rem;
