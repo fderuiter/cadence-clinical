@@ -21,6 +21,7 @@ import { useKernelStudyRef } from "../../composables/useKernelStudyRef";
 import {
   formatSoaRowFrequency,
   formatSoaVisitTiming,
+  protocolVersionRefsMatch,
   resolveSoaApplicableFootnotes,
   type SoaContextSnapshot,
   type SoaSelectionPayload,
@@ -41,7 +42,8 @@ export function useScheduleOfActivities(
 ) {
   const versions = ref<KernelProtocolVersion[]>([]);
   const localVersionRef = ref("");
-  const soa = ref<KernelScheduleOfActivities | null>(null);
+  const rawSoa = ref<KernelScheduleOfActivities | null>(null);
+  const soaVersionRef = ref("");
   const soaLoading = ref(false);
   const soaError = ref("");
   let soaRequest = 0;
@@ -115,9 +117,11 @@ export function useScheduleOfActivities(
 
   watch(
     propVersionRef,
-    (next) => {
+    (next, prev) => {
       if (next) {
         localVersionRef.value = next;
+      } else if (prev) {
+        localVersionRef.value = pickDefaultProtocolVersionRef(versions.value);
       }
     },
     { immediate: true }
@@ -129,9 +133,12 @@ export function useScheduleOfActivities(
     noStudy,
   } = useKernelStudyRef(() => props.studyCode, {
     onReset: () => {
+      soaRequest += 1;
       versions.value = [];
       localVersionRef.value = "";
-      soa.value = null;
+      rawSoa.value = null;
+      soaVersionRef.value = "";
+      soaLoading.value = false;
       soaError.value = "";
     },
     onResolved: async (study, { isCurrent }) => {
@@ -203,13 +210,49 @@ export function useScheduleOfActivities(
     }
   }
 
+  function isMatrixPairedWithVersion(
+    matrix: KernelScheduleOfActivities | null,
+    targetRef: string,
+    fetchedRef: string
+  ): boolean {
+    if (!matrix || !targetRef) return false;
+    if (
+      matrix.version &&
+      !protocolVersionRefsMatch(matrix.version, targetRef)
+    ) {
+      return false;
+    }
+    return fetchedRef
+      ? protocolVersionRefsMatch(fetchedRef, targetRef)
+      : Boolean(matrix.version);
+  }
+
+  const soa = computed<KernelScheduleOfActivities | null>(() =>
+    isMatrixPairedWithVersion(
+      rawSoa.value,
+      resolvedActiveVersionRef.value,
+      soaVersionRef.value
+    )
+      ? rawSoa.value
+      : null
+  );
+
   async function loadSchedule(versionRef: string) {
     if (
       !versionRef ||
       typeof kernelApi.getScheduleOfActivities !== "function"
     ) {
-      soa.value = null;
+      soaRequest += 1;
+      rawSoa.value = null;
+      soaVersionRef.value = "";
+      soaLoading.value = false;
       return;
+    }
+    if (
+      !isMatrixPairedWithVersion(rawSoa.value, versionRef, soaVersionRef.value)
+    ) {
+      rawSoa.value = null;
+      soaVersionRef.value = "";
     }
     const req = ++soaRequest;
     soaLoading.value = true;
@@ -217,11 +260,16 @@ export function useScheduleOfActivities(
     try {
       const loaded = await kernelApi.getScheduleOfActivities(versionRef);
       if (req !== soaRequest) return;
-      soa.value = loaded;
+      rawSoa.value = loaded;
+      soaVersionRef.value =
+        loaded.version && protocolVersionRefsMatch(loaded.version, versionRef)
+          ? loaded.version
+          : versionRef;
       seedScheduleNodeSummaries(loaded);
     } catch (err) {
       if (req === soaRequest) {
-        soa.value = null;
+        rawSoa.value = null;
+        soaVersionRef.value = "";
         soaError.value = describeKernelError(err);
       }
     } finally {
@@ -237,7 +285,10 @@ export function useScheduleOfActivities(
       if (versionRef) {
         void loadSchedule(versionRef);
       } else {
-        soa.value = null;
+        soaRequest += 1;
+        rawSoa.value = null;
+        soaVersionRef.value = "";
+        soaLoading.value = false;
       }
     },
     { immediate: true }

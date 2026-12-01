@@ -58,6 +58,31 @@ export interface SoaInspectorContext {
   newFormLocation: RouteLocationRaw | null;
 }
 
+export function protocolVersionRefsMatch(
+  left: string | null | undefined,
+  right: string | null | undefined
+): boolean {
+  const cleanLeft = (left ?? "").trim();
+  const cleanRight = (right ?? "").trim();
+  if (!cleanLeft || !cleanRight) return false;
+  if (cleanLeft === cleanRight) return true;
+  const parsedLeft = parseNodeRef(cleanLeft);
+  const parsedRight = parseNodeRef(cleanRight);
+  if (
+    !parsedLeft ||
+    !parsedRight ||
+    parsedLeft.kind !== "protocol_version" ||
+    parsedRight.kind !== "protocol_version" ||
+    parsedLeft.id !== parsedRight.id
+  ) {
+    return false;
+  }
+  if (parsedLeft.version !== undefined && parsedRight.version !== undefined) {
+    return parsedLeft.version === parsedRight.version;
+  }
+  return true;
+}
+
 export function formatSoaVisitTiming(col: KernelSoaColumn): string {
   if (col.study_day === null || col.study_day === undefined) {
     return "Event-driven";
@@ -107,7 +132,9 @@ export function resolveSoaApplicableFootnotes(
 
 export function buildSoaInspectorContext(options: {
   soa: KernelScheduleOfActivities | null | undefined;
+  snapshotVersionRef?: string | null;
   version: KernelProtocolVersion | null | undefined;
+  fallbackVersion?: KernelProtocolVersion | null;
   versionRef: string;
   visitId?: string | null;
   specId?: string | null;
@@ -118,10 +145,40 @@ export function buildSoaInspectorContext(options: {
     visitId?: string | null
   ) => RouteLocationRaw | null;
 }): SoaInspectorContext | null {
-  const { soa, version, versionRef } = options;
+  const { soa, versionRef } = options;
   const cleanVisit = (options.visitId ?? "").trim();
   const cleanSpec = (options.specId ?? "").trim();
   if (!soa || (!cleanVisit && !cleanSpec)) return null;
+  if (
+    options.snapshotVersionRef &&
+    versionRef &&
+    !protocolVersionRefsMatch(options.snapshotVersionRef, versionRef)
+  ) {
+    return null;
+  }
+  if (
+    soa.version &&
+    versionRef &&
+    !protocolVersionRefsMatch(soa.version, versionRef)
+  ) {
+    return null;
+  }
+  const version =
+    options.version &&
+    (!versionRef || protocolVersionRefsMatch(options.version.ref, versionRef))
+      ? options.version
+      : options.fallbackVersion &&
+          (!versionRef ||
+            protocolVersionRefsMatch(options.fallbackVersion.ref, versionRef))
+        ? options.fallbackVersion
+        : null;
+  if (
+    soa.version &&
+    version?.ref &&
+    !protocolVersionRefsMatch(soa.version, version.ref)
+  ) {
+    return null;
+  }
 
   const colIdx = cleanVisit
     ? soa.columns.findIndex((c) => c.activity_id === cleanVisit)
@@ -201,7 +258,13 @@ export function buildSoaInspectorContext(options: {
   const concepts = (row?.concepts ?? []).map(
     (c) => normalizeLookupNodeRef(c) ?? c
   );
-  const draftSummary = options.draftSummary ?? null;
+  const draftSummary =
+    options.draftSummary &&
+    (!options.draftSummary.version?.ref ||
+      !versionRef ||
+      protocolVersionRefsMatch(options.draftSummary.version.ref, versionRef))
+      ? options.draftSummary
+      : null;
   const draftFormSummary =
     row && draftSummary?.forms?.length
       ? (draftSummary.forms.find(

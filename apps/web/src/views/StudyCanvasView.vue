@@ -2086,8 +2086,11 @@ watch(
     initialVisitId,
     initialSpecId,
   ],
-  () => {
+  ([nextStudy, nextSection], [prevStudy]) => {
     focusedSoaCell.value = null;
+    if (nextStudy !== prevStudy || nextSection !== "schedule-of-activities") {
+      soaSnapshot.value = { versionRef: "", version: null, soa: null };
+    }
   }
 );
 
@@ -2184,10 +2187,12 @@ const soaInspectorContext = computed(() => {
   if (section.value?.id !== "schedule-of-activities") return null;
   return buildSoaInspectorContext({
     soa: soaSnapshot.value.soa,
-    version: soaSnapshot.value.version ?? inspectedVersion.value,
+    snapshotVersionRef: soaSnapshot.value.versionRef,
+    version: soaSnapshot.value.version,
+    fallbackVersion: inspectedVersion.value,
     versionRef:
-      soaSnapshot.value.versionRef ||
       versionScopeText.value ||
+      soaSnapshot.value.versionRef ||
       selectedVersionText.value,
     visitId: effectiveSoaVisitId.value,
     specId: effectiveSoaSpecId.value,

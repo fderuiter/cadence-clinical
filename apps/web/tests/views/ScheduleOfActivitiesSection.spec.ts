@@ -659,6 +659,133 @@ describe("Design stage & Schedule of Activities matrix (ADR-2540)", () => {
     ).toBe(V1_REF);
   });
 
+  it("withholds the previous version matrix and inspector schedule context while a switched protocol version schedule is loading", async () => {
+    const SOA_V2_DISTINCT = {
+      ...SOA_UNGOVERNED_DRAFT,
+      version: V2_DRAFT_REF,
+      columns: [
+        {
+          ...SOA_UNGOVERNED_DRAFT.columns[0],
+          footnotes: [1],
+        },
+      ],
+      rows: [
+        {
+          ...SOA_UNGOVERNED_DRAFT.rows[0],
+          footnotes: [1],
+        },
+      ],
+      footnotes: [
+        {
+          number: 1,
+          kind: "Clinical",
+          text: "Draft v2 standing blood pressure check.",
+          applies_to: ["visit.screening", "FORM-VS"],
+        },
+      ],
+    };
+
+    await open(
+      `/studies/CAD-101?stage=design&section=schedule-of-activities&version=${encodeURIComponent(
+        V1_REF
+      )}&node=${encodeURIComponent(
+        FORM_VS_EL
+      )}&visit=visit.screening&spec=FORM-VS`
+    );
+
+    await vi.waitFor(() => {
+      expect(wrapper!.find("#soa-matrix-table").exists()).toBe(true);
+      expect(wrapper!.find("#inspector-soa-context").exists()).toBe(true);
+    });
+    expect(wrapper!.find(".inspector-kind").text()).toContain(
+      "Version 1 (Approved)"
+    );
+    expect(wrapper!.find("#inspector-soa-footnotes").text()).toContain(
+      "Supine blood pressure after 5 minutes rest."
+    );
+
+    // Defer V2 schedule resolution and switch versions while keeping cell visit/spec query params
+    let resolveV2Schedule!: (matrix: typeof SOA_V2_DISTINCT) => void;
+    const v2SchedulePromise = new Promise<typeof SOA_V2_DISTINCT>((resolve) => {
+      resolveV2Schedule = resolve;
+    });
+    vi.mocked(kernelApi.getScheduleOfActivities).mockImplementation(
+      (versionRef) =>
+        String(versionRef).includes("0000000000b2")
+          ? v2SchedulePromise
+          : Promise.resolve(SOA_GOVERNED)
+    );
+
+    await router.push(
+      `/studies/CAD-101?stage=design&section=schedule-of-activities&version=${encodeURIComponent(
+        V2_DRAFT_REF
+      )}&node=${encodeURIComponent(
+        V2_DRAFT_REF
+      )}&visit=visit.screening&spec=FORM-VS`
+    );
+    await flushPromises();
+
+    // During the loading interval, V1's matrix and V1's inspector schedule evidence must be withheld
+    expect(wrapper!.find("#soa-status").text()).toContain(
+      "Loading schedule of activities…"
+    );
+    expect(wrapper!.find("#soa-matrix-table").exists()).toBe(false);
+    expect(wrapper!.find("#soa-hashes").exists()).toBe(false);
+    expect(wrapper!.find("#inspector-soa-context").exists()).toBe(false);
+    expect(wrapper!.find("#canvas-inspector").text()).not.toContain(
+      "Supine blood pressure after 5 minutes rest."
+    );
+    expect(wrapper!.find("#inspector-version-status").text()).toBe("Draft");
+
+    // Once V2's schedule resolves, both the matrix and inspector reflect V2's paired schedule
+    resolveV2Schedule(SOA_V2_DISTINCT);
+    await flushPromises();
+
+    expect(wrapper!.find("#soa-matrix-table").exists()).toBe(true);
+    expect(wrapper!.find("#inspector-soa-context").exists()).toBe(true);
+    expect(wrapper!.find(".inspector-kind").text()).toContain(
+      "Version 2 (Draft)"
+    );
+    expect(wrapper!.find("#inspector-soa-governance").text()).toBe(
+      "Draft (ungoverned preview)"
+    );
+    expect(wrapper!.find("#inspector-soa-footnotes").text()).toContain(
+      "Draft v2 standing blood pressure check."
+    );
+    expect(wrapper!.find("#inspector-soa-footnotes").text()).not.toContain(
+      "Supine blood pressure after 5 minutes rest."
+    );
+
+    // Switching back via #soa-version-select also withholds V2's matrix until V1 resolves
+    let resolveV1Schedule!: (matrix: typeof SOA_GOVERNED) => void;
+    const v1SchedulePromise = new Promise<typeof SOA_GOVERNED>((resolve) => {
+      resolveV1Schedule = resolve;
+    });
+    vi.mocked(kernelApi.getScheduleOfActivities).mockImplementation(
+      (versionRef) =>
+        String(versionRef).includes("0000000000b1")
+          ? v1SchedulePromise
+          : Promise.resolve(SOA_V2_DISTINCT)
+    );
+
+    await wrapper!.find("#soa-version-select").setValue(V1_REF);
+    await flushPromises();
+
+    expect(wrapper!.find("#soa-matrix-table").exists()).toBe(false);
+    expect(wrapper!.find("#inspector-soa-context").exists()).toBe(false);
+    expect(wrapper!.find("#canvas-inspector").text()).not.toContain(
+      "Draft v2 standing blood pressure check."
+    );
+
+    resolveV1Schedule(SOA_GOVERNED);
+    await flushPromises();
+
+    expect(wrapper!.find("#soa-matrix-table").exists()).toBe(true);
+    expect(wrapper!.find("#soa-footnotes").text()).toContain(
+      "Supine blood pressure after 5 minutes rest."
+    );
+  });
+
   it("shows ClinicalPopover on cell hover/focus with Escape dismissal, updates inspector on mobile card focus/click, and renders Conduct new-form links when ?participant= is scoped", async () => {
     const ENROLLMENT_REF = "enrollment:0192f3c4-5e6a-7b8c-9d0e-000000008001@1";
     vi.mocked(executionApi.listSubjects).mockResolvedValue({
