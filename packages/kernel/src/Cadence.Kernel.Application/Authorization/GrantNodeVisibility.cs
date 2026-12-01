@@ -70,6 +70,7 @@ public sealed class GrantNodeVisibility(IAuthorityStore store, IClock clock) : I
             return MaskAll(distinct);
         }
 
+        await using var readLease = await store.OpenReadLeaseAsync(tenant, cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
         var readerHeld = await store.GrantsHeldAsync(tenant, reader.AsIdentity(), cancellationToken).ConfigureAwait(false);
         var readerCandidates = readerHeld.Where(g => g.IsInEffect(now, now)).ToList();
@@ -270,6 +271,7 @@ public sealed class GrantNodeVisibility(IAuthorityStore store, IClock clock) : I
             return false;
         }
 
+        await using var readLease = await store.OpenReadLeaseAsync(tenant, cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
         var readerHeld = await store.GrantsHeldAsync(tenant, reader.AsIdentity(), cancellationToken).ConfigureAwait(false);
         var readerCandidates = readerHeld.Where(g => g.IsInEffect(now, now)).ToList();

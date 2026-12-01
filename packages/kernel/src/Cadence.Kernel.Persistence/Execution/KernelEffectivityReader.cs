@@ -22,32 +22,41 @@ internal sealed class KernelEffectivityReader(KernelTenantDbContextFactory conte
         TenantId tenant, StudySiteId studySite, DateTimeOffset validAt, DateTimeOffset knownAt, CancellationToken cancellationToken)
     {
         await using var db = contexts.Create(tenant);
-        var site = await (
-                from s in db.StudySites.AsNoTracking()
-                join located in db.Sites.AsNoTracking() on s.SiteId equals located.Id
-                where s.TenantId == tenant && s.Id == studySite
-                select new { s.StudyId, located.Country })
-            .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        if (site is null)
+        await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            return [];
-        }
+            var site = await (
+                    from s in db.StudySites.AsNoTracking()
+                    join located in db.Sites.AsNoTracking() on s.SiteId equals located.Id
+                    where s.TenantId == tenant && s.Id == studySite
+                    select new { s.StudyId, located.Country })
+                .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            if (site is null)
+            {
+                return [];
+            }
 
-        var effectivities = await db.Effectivities.AsNoTracking()
-            .Where(e => e.TenantId == tenant && e.StudyId == site.StudyId)
-            .ToListAsync(cancellationToken).ConfigureAwait(false);
-        var deciding = EffectivityResolution.EffectiveAt(effectivities, studySite, site.Country, validAt, knownAt);
-        if (deciding.Count == 0)
+            var effectivities = await db.Effectivities.AsNoTracking()
+                .Where(e => e.TenantId == tenant && e.StudyId == site.StudyId)
+                .ToListAsync(cancellationToken).ConfigureAwait(false);
+            var deciding = EffectivityResolution.EffectiveAt(effectivities, studySite, site.Country, validAt, knownAt);
+            if (deciding.Count == 0)
+            {
+                return [];
+            }
+
+            var versionIds = deciding.Select(e => e.ProtocolVersionId).Distinct().ToList();
+            var numbers = await db.ProtocolVersions.AsNoTracking()
+                .Where(v => v.TenantId == tenant && versionIds.Contains(v.Id))
+                .Select(v => new { v.Id, v.Number })
+                .ToDictionaryAsync(v => v.Id, v => v.Number, cancellationToken).ConfigureAwait(false);
+            return [.. deciding
+                .Select(e => new EffectiveVersion(e.ProtocolVersionId, numbers.GetValueOrDefault(e.ProtocolVersionId), e.Id, e.ScopeLevel))
+                .OrderByDescending(v => v.Number)];
+        }
+        finally
         {
-            return [];
+            await db.Database.CloseConnectionAsync().ConfigureAwait(false);
         }
-
-        var versionIds = deciding.Select(e => e.ProtocolVersionId).ToList();
-        var numbers = await db.ProtocolVersions.AsNoTracking()
-            .Where(v => v.TenantId == tenant && versionIds.Contains(v.Id))
-            .ToDictionaryAsync(v => v.Id, v => v.Number, cancellationToken).ConfigureAwait(false);
-        return [.. deciding
-            .Select(e => new EffectiveVersion(e.ProtocolVersionId, numbers.GetValueOrDefault(e.ProtocolVersionId), e.Id, e.ScopeLevel))
-            .OrderByDescending(v => v.Number)];
     }
 }

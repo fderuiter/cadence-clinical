@@ -137,8 +137,15 @@
           :enrollment-id="resolvedEnrollmentId || null"
           :enrollment-context="ecrfEnrollmentContext"
           :schedule-options="effectiveScheduleForActiveParticipant"
-          :schedule-loading="!effectiveFormId && canvasStore.scheduleLoading"
-          :schedule-error="!effectiveFormId ? canvasStore.scheduleError : null"
+          :schedule-loading="
+            !effectiveFormId &&
+            (enrollmentScheduleLoading || canvasStore.scheduleLoading)
+          "
+          :schedule-error="
+            !effectiveFormId
+              ? (enrollmentScheduleError ?? canvasStore.scheduleError)
+              : null
+          "
           :collection-spec-id="effectiveCollectionSpecId"
           :planned-activity-id="effectivePlannedActivityId"
           :highlight-item-id="routeQuery('itemId')"
@@ -191,7 +198,10 @@ import {
   canVerifySource,
 } from "../canvas/authority";
 import { buildCanvasLocationFromEcrfQuery } from "../canvas/ecrfRedirect";
-import { findKernelEnrollmentRef } from "../canvas/kernelStudy";
+import {
+  canLoadEnrollmentSchedule,
+  findKernelEnrollmentRef,
+} from "../canvas/kernelStudy";
 import { collectionInstanceRef, observationNodeRef } from "../canvas/nodeRef";
 
 const { useRoute } = VueRouter;
@@ -231,6 +241,13 @@ const selectedSubjectId = ref(
   routeSubjectId.value || scopeStore.activeSubjectId || ""
 );
 const resolvedEnrollmentId = ref(routeEnrollmentId.value);
+const enrollmentResolving = ref(false);
+const enrollmentLookupSettled = ref(
+  Boolean(routeEnrollmentId.value) ||
+    !(routeSubjectId.value || scopeStore.activeSubjectId)
+);
+const enrollmentScheduleLoading = ref(false);
+const enrollmentScheduleError = ref(null);
 const enrollmentStatusMessage = ref("");
 const selectionChangedFromInitial = ref(false);
 const selectedCasebookFormId = ref(null);
@@ -238,6 +255,7 @@ const hasCellSelectionOverride = ref(false);
 const selectedCellSpecId = ref(null);
 const selectedCellActivityId = ref(null);
 let enrollmentLookupSeq = 0;
+let enrollmentScheduleSeq = 0;
 
 const effectiveFormId = computed(
   () => routeQuery("formId") ?? selectedCasebookFormId.value
@@ -338,13 +356,51 @@ const ecrfEnrollmentContext = computed(() => {
     guidance: active?.guidance ?? null,
     collectionSpecs: active?.collectionSpecs ?? [],
     plannedActivities: active?.plannedActivities ?? [],
-    scheduleLoading: !effectiveFormId.value && canvasStore.scheduleLoading,
-    scheduleError: !effectiveFormId.value ? canvasStore.scheduleError : null,
+    scheduleLoading:
+      !effectiveFormId.value &&
+      (enrollmentScheduleLoading.value || canvasStore.scheduleLoading),
+    scheduleError: !effectiveFormId.value
+      ? (enrollmentScheduleError.value ?? canvasStore.scheduleError)
+      : null,
     existingForms: loadedCasebookForms.value,
   };
 });
 
+async function loadActiveEnrollmentSchedule(enrollmentId, force = false) {
+  if (typeof canvasStore.loadEnrollmentSchedule !== "function") return;
+  const seq = ++enrollmentScheduleSeq;
+  if (!force && canvasStore.enrollmentSchedulesById?.[enrollmentId]) {
+    enrollmentScheduleLoading.value = false;
+    enrollmentScheduleError.value = null;
+    return;
+  }
+  enrollmentScheduleLoading.value = true;
+  enrollmentScheduleError.value = null;
+  try {
+    await canvasStore.loadEnrollmentSchedule(enrollmentId, { force });
+    if (seq === enrollmentScheduleSeq) {
+      enrollmentScheduleError.value = null;
+    }
+  } catch (err) {
+    if (seq === enrollmentScheduleSeq) {
+      enrollmentScheduleError.value =
+        err instanceof Error ? err.message : String(err);
+    }
+  } finally {
+    if (seq === enrollmentScheduleSeq) {
+      enrollmentScheduleLoading.value = false;
+    }
+  }
+}
+
 function onRetryScheduleOptions() {
+  const enrollmentScheduleSupported =
+    typeof canvasStore.loadEnrollmentSchedule === "function" &&
+    canLoadEnrollmentSchedule();
+  if (resolvedEnrollmentId.value && enrollmentScheduleSupported) {
+    void loadActiveEnrollmentSchedule(resolvedEnrollmentId.value, true);
+    return;
+  }
   const code = scopeStore.activeStudyId.trim();
   if (code) {
     void canvasStore.retryScheduleOptions(
@@ -362,10 +418,32 @@ function onRetryScheduleOptions() {
   }
 }
 
+const shouldUseStudyScheduleFallback = computed(() => {
+  const code = scopeStore.activeStudyId.trim();
+  if (!code || effectiveFormId.value) return false;
+  const enrollmentScheduleSupported =
+    typeof canvasStore.loadEnrollmentSchedule === "function" &&
+    canLoadEnrollmentSchedule();
+  if (!enrollmentScheduleSupported) return true;
+  if (resolvedEnrollmentId.value) return false;
+  if (
+    enrollmentResolving.value ||
+    (!enrollmentLookupSettled.value &&
+      Boolean(selectedSubjectId.value.trim() || routeSubjectId.value))
+  ) {
+    return false;
+  }
+  return true;
+});
+
 watch(
-  [() => scopeStore.activeStudyId.trim(), activeSiteCode, effectiveFormId],
-  ([code, siteCode, activeFormId]) => {
-    if (code && !activeFormId) {
+  [
+    () => scopeStore.activeStudyId.trim(),
+    activeSiteCode,
+    shouldUseStudyScheduleFallback,
+  ],
+  ([code, siteCode, useFallback]) => {
+    if (useFallback && code) {
       void canvasStore.loadScheduleOptions(
         code,
         siteCode ? { siteCode } : undefined
@@ -378,11 +456,18 @@ watch(
 watch(
   [resolvedEnrollmentId, effectiveFormId],
   ([enrollmentId, activeFormId]) => {
-    if (
-      enrollmentId &&
-      !activeFormId &&
-      typeof canvasStore.loadEnrollmentSchedule === "function"
-    ) {
+    if (activeFormId || !enrollmentId) {
+      enrollmentScheduleSeq++;
+      enrollmentScheduleLoading.value = false;
+      enrollmentScheduleError.value = null;
+      return;
+    }
+    if (typeof canvasStore.loadEnrollmentSchedule !== "function") {
+      return;
+    }
+    if (canLoadEnrollmentSchedule()) {
+      void loadActiveEnrollmentSchedule(enrollmentId);
+    } else {
       void canvasStore.loadEnrollmentSchedule(enrollmentId);
     }
   },
@@ -567,6 +652,8 @@ async function resolveSelectedEnrollment() {
 
   if (!studyCode || !subjectCode) {
     enrollmentLookupSeq++;
+    enrollmentResolving.value = false;
+    enrollmentLookupSettled.value = true;
     if (
       routeEnrollmentId.value &&
       !selectionChangedFromInitial.value &&
@@ -589,12 +676,15 @@ async function resolveSelectedEnrollment() {
     (!routeSubjectId.value || subjectCode === routeSubjectId.value)
   ) {
     enrollmentLookupSeq++;
+    enrollmentResolving.value = false;
+    enrollmentLookupSettled.value = true;
     resolvedEnrollmentId.value = routeEnrollmentId.value;
     enrollmentStatusMessage.value = "";
     return;
   }
 
   const seq = ++enrollmentLookupSeq;
+  enrollmentResolving.value = true;
   const siteCode =
     selectedSubject.value?.siteId ||
     (subjectCode === routeSubjectId.value ? routeQuery("siteId") : null) ||
@@ -621,6 +711,11 @@ async function resolveSelectedEnrollment() {
     resolvedEnrollmentId.value = "";
     const detail = err instanceof Error ? err.message : String(err);
     enrollmentStatusMessage.value = `Could not resolve kernel enrollment for ${subjectCode}: ${detail}`;
+  } finally {
+    if (seq === enrollmentLookupSeq) {
+      enrollmentResolving.value = false;
+      enrollmentLookupSettled.value = true;
+    }
   }
 }
 

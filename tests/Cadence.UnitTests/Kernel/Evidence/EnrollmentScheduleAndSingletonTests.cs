@@ -462,6 +462,172 @@ public sealed class EnrollmentScheduleAndSingletonTests : IDisposable
         hiddenRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    /// <summary>
+    /// <c>GET /api/v1/kernel/enrollments/{enrollmentRef}/schedule</c> batches study, study-site, enrollment, and
+    /// protocol-version visibility into one <see cref="INodeVisibility.MaskAsync"/> pass, reads the governing
+    /// <see cref="ProtocolDesign"/> once when effective (zero times when <c>NoEffectiveVersion</c>), and returns a
+    /// non-confirming <c>404</c> without reading <see cref="ProtocolDesign"/> when the governing version is hidden.
+    /// </summary>
+    [Fact]
+    public async Task EnrollmentScheduleEndpoint_ReusesBatchedVersionMasks_AndReadsGoverningDesignOnce()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var studyId = StudyId.New();
+        var siteEffective = StudySiteId.New();
+        var siteNoEffective = StudySiteId.New();
+        var siteHiddenVersion = StudySiteId.New();
+
+        var enrollEffective = new EnrollmentState(
+            EnrollmentId.New(),
+            ParticipantId.New(),
+            studyId,
+            siteEffective,
+            SubjectCode.From("EFF-0001"),
+            EnrollmentStatus.Enrolled,
+            new DateTimeOffset(2026, 3, 1, 9, 0, 0, TimeSpan.Zero),
+            1,
+            "sha256:eff-1");
+        var enrollNoEffective = enrollEffective with
+        {
+            EnrollmentId = EnrollmentId.New(),
+            StudySiteId = siteNoEffective,
+            SubjectCode = SubjectCode.From("NOEFF-0001"),
+        };
+        var enrollHiddenVersion = enrollEffective with
+        {
+            EnrollmentId = EnrollmentId.New(),
+            StudySiteId = siteHiddenVersion,
+            SubjectCode = SubjectCode.From("HIDVER-0001"),
+        };
+
+        var v1Id = ProtocolVersionId.New();
+        var v2Id = ProtocolVersionId.New();
+        var hiddenV3Id = ProtocolVersionId.New();
+        var concept = new ConceptRef(ConceptId.New(), 1);
+        var design = new ProtocolDesign
+        {
+            SchemaVersion = 1,
+            Title = "Batched Schedule Study",
+            Epochs = [new Epoch("ep.1", "Treatment", 1)],
+            PlannedActivities =
+            [
+                new PlannedActivity("v.day1", "Baseline", "ep.1", [ActivityLocation.Site], ["cs.vs"], new ActivityTiming(1, 0, 1)),
+            ],
+            CollectionSpecs =
+            [
+                new CollectionSpec("cs.vs", "Vital Signs", [new CollectionItem("sbp", concept)], Repeating: false),
+            ],
+        };
+
+        var summaries = new[]
+        {
+            new ProtocolVersionSummary(hiddenV3Id, studyId, 3, v2Id, ProtocolVersionStatus.Approved, "sha256:v3", "Hidden v3", AttestationId.New(), null),
+            new ProtocolVersionSummary(v2Id, studyId, 2, v1Id, ProtocolVersionStatus.Approved, "sha256:v2", "Amendment v2", AttestationId.New(), null),
+            new ProtocolVersionSummary(v1Id, studyId, 1, null, ProtocolVersionStatus.Approved, "sha256:v1", null, AttestationId.New(), null),
+        };
+        var versions = new StubScheduleProtocolVersionReader(
+            summaries,
+            new Dictionary<ProtocolVersionId, ProtocolDesign>
+            {
+                [v1Id] = design,
+                [v2Id] = design,
+                [hiddenV3Id] = design,
+            });
+        var governance = new StubStudyGovernanceReader(new Dictionary<StudySiteId, StudySiteGovernanceSummary>
+        {
+            [siteEffective] = new(
+                siteEffective,
+                studyId,
+                SiteId.New(),
+                "SITE-EFF",
+                "Effective Site",
+                "US",
+                "Active",
+                [new EffectiveVersion(v2Id, 2, EffectivityId.New(), EffectivityLevel.StudySite)]),
+            [siteNoEffective] = new(
+                siteNoEffective,
+                studyId,
+                SiteId.New(),
+                "SITE-NOEFF",
+                "Unactivated Site",
+                "US",
+                "Selected",
+                []),
+            [siteHiddenVersion] = new(
+                siteHiddenVersion,
+                studyId,
+                SiteId.New(),
+                "SITE-HIDVER",
+                "Hidden Version Site",
+                "US",
+                "Active",
+                [new EffectiveVersion(hiddenV3Id, 3, EffectivityId.New(), EffectivityLevel.StudySite)]),
+        });
+        var visibility = new StubScheduleVisibility([NodeRef.For(hiddenV3Id)]);
+        var enrollments = new StubScheduleEnrollmentDirectory([enrollEffective, enrollNoEffective, enrollHiddenVersion]);
+
+        var factory = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseTestGatewaySecret().UseTestPostgresConnectionString().UseTestBiometricLivenessKey();
+            builder.ConfigureServices(services =>
+            {
+                foreach (var hosted in services.Where(d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)).ToList())
+                {
+                    services.Remove(hosted);
+                }
+
+                services.RemoveAll<ITenantDirectory>();
+                services.RemoveAll<IEnrollmentDirectory>();
+                services.RemoveAll<IProtocolVersionReader>();
+                services.RemoveAll<IStudyGovernanceReader>();
+                services.RemoveAll<INodeVisibility>();
+                services.RemoveAll<IClock>();
+
+                services.AddSingleton<ITenantDirectory>(new StubScheduleTenantDirectory(Tenant));
+                services.AddSingleton<IEnrollmentDirectory>(enrollments);
+                services.AddSingleton<IProtocolVersionReader>(versions);
+                services.AddSingleton<IStudyGovernanceReader>(governance);
+                services.AddSingleton<INodeVisibility>(visibility);
+                services.AddSingleton<IClock>(new FixedScheduleClock(new DateTimeOffset(2026, 3, 15, 12, 0, 0, TimeSpan.Zero)));
+            });
+        });
+        _factories.Add(factory);
+
+        using var client = factory.CreateSignedClient(TestSecurityContext.DefaultIdentity);
+
+        // 1. Effective schedule: 1 MaskAsync call, 1 GetDesignAsync call, 0 redundant GetAsync calls.
+        visibility.ResetCounts();
+        versions.ResetCounts();
+        var effResp = await client.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/kernel/enrollments/{NodeRef.For(enrollEffective.EnrollmentId)}/schedule",
+            ct);
+        effResp.GetProperty("governance_status").GetString().Should().Be("Effective");
+        effResp.GetProperty("latest_study_version_status").GetString().Should().Be("Approved");
+        visibility.MaskCallCount.Should().BeLessThanOrEqualTo(2).And.Be(1);
+        versions.DesignReadIds.Should().Equal(v2Id);
+        versions.GetSummaryCallCount.Should().Be(0);
+
+        // 2. NoEffectiveVersion schedule: 1 MaskAsync call, 0 GetDesignAsync calls.
+        visibility.ResetCounts();
+        versions.ResetCounts();
+        var noEffResp = await client.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/kernel/enrollments/{NodeRef.For(enrollNoEffective.EnrollmentId)}/schedule",
+            ct);
+        noEffResp.GetProperty("governance_status").GetString().Should().Be("NoEffectiveVersion");
+        visibility.MaskCallCount.Should().Be(1);
+        versions.DesignReadIds.Should().BeEmpty();
+
+        // 3. Hidden governing version: non-confirming 404 and 0 GetDesignAsync calls.
+        visibility.ResetCounts();
+        versions.ResetCounts();
+        using var hiddenVerResp = await client.GetAsync(
+            new Uri($"/api/v1/kernel/enrollments/{NodeRef.For(enrollHiddenVersion.EnrollmentId)}/schedule", UriKind.Relative),
+            ct);
+        hiddenVerResp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        visibility.MaskCallCount.Should().Be(1);
+        versions.DesignReadIds.Should().BeEmpty();
+    }
+
     private static ProtocolVersion CreateApprovedProtocolVersion(
         StudyId studyId,
         int number,
@@ -534,10 +700,17 @@ public sealed class EnrollmentScheduleAndSingletonTests : IDisposable
     {
         private readonly HashSet<NodeRef> _hidden = [.. hidden.Select(h => h.Unversioned())];
 
+        public int MaskCallCount { get; private set; }
+
+        public void ResetCounts() => MaskCallCount = 0;
+
         public ValueTask<IReadOnlyDictionary<NodeRef, MaskReason>> MaskAsync(
-            TenantId tenant, Actor reader, IReadOnlyCollection<NodeRef> nodes, CancellationToken cancellationToken) =>
-            ValueTask.FromResult<IReadOnlyDictionary<NodeRef, MaskReason>>(
+            TenantId tenant, Actor reader, IReadOnlyCollection<NodeRef> nodes, CancellationToken cancellationToken)
+        {
+            MaskCallCount++;
+            return ValueTask.FromResult<IReadOnlyDictionary<NodeRef, MaskReason>>(
                 nodes.Where(n => _hidden.Contains(n.Unversioned())).ToDictionary(n => n, _ => MaskReason.NotPermitted));
+        }
     }
 
     private sealed class StubScheduleEnrollmentDirectory(IReadOnlyList<EnrollmentState> enrollments) : IEnrollmentDirectory
@@ -569,17 +742,35 @@ public sealed class EnrollmentScheduleAndSingletonTests : IDisposable
         IReadOnlyList<ProtocolVersionSummary> summaries,
         IReadOnlyDictionary<ProtocolVersionId, ProtocolDesign> designs) : IProtocolVersionReader
     {
+        private readonly List<ProtocolVersionId> _designReadIds = [];
+
+        public IReadOnlyList<ProtocolVersionId> DesignReadIds => _designReadIds;
+
+        public int GetSummaryCallCount { get; private set; }
+
+        public void ResetCounts()
+        {
+            _designReadIds.Clear();
+            GetSummaryCallCount = 0;
+        }
+
         public Task<IReadOnlyList<ProtocolVersionSummary>> ListForStudyAsync(TenantId tenant, StudyId study, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ProtocolVersionSummary>>([.. summaries.Where(s => s.StudyId == study)]);
 
-        public Task<ProtocolVersionSummary?> GetAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken) =>
-            Task.FromResult(summaries.FirstOrDefault(s => s.Id == version));
+        public Task<ProtocolVersionSummary?> GetAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken)
+        {
+            GetSummaryCallCount++;
+            return Task.FromResult(summaries.FirstOrDefault(s => s.Id == version));
+        }
 
         public Task<SoaMatrix?> GetScheduleOfActivitiesAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken) =>
             Task.FromResult<SoaMatrix?>(designs.TryGetValue(version, out var d) ? ScheduleOfActivities.Compile(d) : null);
 
-        public Task<ProtocolDesign?> GetDesignAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken) =>
-            Task.FromResult(designs.GetValueOrDefault(version));
+        public Task<ProtocolDesign?> GetDesignAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken)
+        {
+            _designReadIds.Add(version);
+            return Task.FromResult(designs.GetValueOrDefault(version));
+        }
     }
 
     private sealed class StubStudyGovernanceReader(IReadOnlyDictionary<StudySiteId, StudySiteGovernanceSummary> sites) : IStudyGovernanceReader

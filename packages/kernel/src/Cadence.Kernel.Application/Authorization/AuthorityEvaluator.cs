@@ -25,6 +25,20 @@ namespace Cadence.Kernel.Application.Authorization;
 /// </summary>
 public interface IAuthorityStore
 {
+    private sealed class NoopReadLease : IAsyncDisposable
+    {
+        public static readonly NoopReadLease Instance = new();
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Opens an optional tenant-bound read lease so sequential authority and visibility lookups within one operation
+    /// share a single database connection under Row-Level Security (ADR-2250).
+    /// </summary>
+    ValueTask<IAsyncDisposable> OpenReadLeaseAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult<IAsyncDisposable>(NoopReadLease.Instance);
+
     /// <summary>Every grant whose grantee is <paramref name="actor"/>, with its whole validity history.</summary>
     Task<IReadOnlyList<Grant>> GrantsHeldAsync(TenantId tenant, Actor actor, CancellationToken cancellationToken);
 

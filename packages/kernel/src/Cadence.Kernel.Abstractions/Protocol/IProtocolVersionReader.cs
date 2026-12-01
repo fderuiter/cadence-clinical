@@ -100,7 +100,45 @@ public interface IProtocolVersionReader
         bool includeApprovedAncestorWhenUnapproved,
         CancellationToken cancellationToken) =>
         Task.FromResult(EmptyNodeRefs);
+
+    /// <summary>
+    /// Reads the compiled Schedule of Activities matrix alongside governed <c>protocol_element</c> lineage nodes and
+    /// <c>form_version_snapshot</c> references for <paramref name="version"/> without redundant content transfers.
+    /// </summary>
+    async Task<ProtocolScheduleOfActivitiesBundle> ReadScheduleOfActivitiesBundleAsync(
+        TenantId tenant,
+        ProtocolVersionSummary version,
+        bool includeApprovedAncestorWhenUnapproved,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        var matrix = await GetScheduleOfActivitiesAsync(tenant, version.Id, cancellationToken).ConfigureAwait(false);
+        if (matrix is null)
+        {
+            return new ProtocolScheduleOfActivitiesBundle(null, EmptyNodeRefs, EmptyNodeRefs);
+        }
+
+        var governed = await GetGovernedProtocolElementsAsync(
+            tenant,
+            version.Id,
+            includeApprovedAncestorWhenUnapproved,
+            cancellationToken).ConfigureAwait(false);
+        var snapshots = await GetFormVersionSnapshotsAsync(tenant, version.Id, cancellationToken).ConfigureAwait(false);
+        return new ProtocolScheduleOfActivitiesBundle(matrix, governed, snapshots);
+    }
 }
+
+/// <summary>
+/// Bundled Schedule of Activities matrix, governed <c>protocol_element</c> lineage nodes, and published
+/// <c>form_version_snapshot</c> nodes read for one protocol version.
+/// </summary>
+/// <param name="Matrix">Compiled Schedule of Activities matrix, or null when content is not a typed protocol design.</param>
+/// <param name="GovernedElements">Governed <c>protocol_element</c> NodeRefs keyed by design element identifier.</param>
+/// <param name="FormSnapshots">Published <c>form_version_snapshot</c> NodeRefs keyed by form identifier.</param>
+public sealed record ProtocolScheduleOfActivitiesBundle(
+    SoaMatrix? Matrix,
+    IReadOnlyDictionary<string, NodeRef> GovernedElements,
+    IReadOnlyDictionary<string, NodeRef> FormSnapshots);
 
 /// <summary>A protocol version without its content.</summary>
 /// <param name="Id">The version.</param>

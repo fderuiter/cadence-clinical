@@ -120,8 +120,12 @@
         :collection-spec-id="collectionSpecId"
         :planned-activity-id="plannedActivityId"
         :enrollment-context="enrollmentContext"
-        :schedule-loading="!formId && canvas.scheduleLoading"
-        :schedule-error="!formId ? canvas.scheduleError : null"
+        :schedule-loading="
+          !formId && (enrollmentScheduleLoading || canvas.scheduleLoading)
+        "
+        :schedule-error="
+          !formId ? (enrollmentScheduleError ?? canvas.scheduleError) : null
+        "
         :can-manage-queries="canManageQueries"
         :can-answer-queries="canAnswerQueries"
         :can-verify-source="canVerifySource"
@@ -148,6 +152,7 @@ import {
   type EcrfFormSummary,
 } from "../../api/ecrfFormsApi";
 import type { SubjectSummary } from "../../api/executionApi";
+import { canLoadEnrollmentSchedule } from "../../canvas/kernelStudy";
 import { formatNodeRef, tryNodeRef } from "../../canvas/nodeRef";
 import { useScopedNavigation } from "../../composables/useScopedNavigation";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
@@ -271,14 +276,63 @@ watch(
   { immediate: true }
 );
 
+const enrollmentScheduleLoading = ref(false);
+const enrollmentScheduleError = ref<string | null>(null);
+let enrollmentScheduleSeq = 0;
+
+async function loadWorkspaceEnrollmentSchedule(
+  enrollmentId: string,
+  force = false
+) {
+  if (typeof canvas.loadEnrollmentSchedule !== "function") return;
+  const seq = ++enrollmentScheduleSeq;
+  if (!force && canvas.enrollmentSchedulesById?.[enrollmentId]) {
+    enrollmentScheduleLoading.value = false;
+    enrollmentScheduleError.value = null;
+    return;
+  }
+  enrollmentScheduleLoading.value = true;
+  enrollmentScheduleError.value = null;
+  try {
+    await canvas.loadEnrollmentSchedule(enrollmentId, { force });
+    if (seq === enrollmentScheduleSeq) {
+      enrollmentScheduleError.value = null;
+    }
+  } catch (err) {
+    if (seq === enrollmentScheduleSeq) {
+      enrollmentScheduleError.value =
+        err instanceof Error ? err.message : String(err);
+    }
+  } finally {
+    if (seq === enrollmentScheduleSeq) {
+      enrollmentScheduleLoading.value = false;
+    }
+  }
+}
+
 onUnmounted(() => {
+  enrollmentScheduleSeq++;
   emit("dirty-change", false);
 });
 
+const shouldUseStudyScheduleFallback = computed(() => {
+  if (!props.studyCode || props.formId) return false;
+  const enrollmentScheduleSupported =
+    typeof canvas.loadEnrollmentSchedule === "function" &&
+    canLoadEnrollmentSchedule();
+  if (!enrollmentScheduleSupported) return true;
+  return !props.enrollmentId && !props.recordLoading;
+});
+
 watch(
-  () => [props.studyCode, props.participant?.site_id, props.formId] as const,
-  ([code, siteId, formId]) => {
-    if (code && !formId) {
+  () =>
+    [
+      props.studyCode,
+      props.participant?.site_id,
+      shouldUseStudyScheduleFallback.value,
+    ] as const,
+  ([code, siteId, useFallback]) => {
+    if (useFallback && code) {
       void canvas.loadScheduleOptions(code, { siteCode: siteId ?? null });
     }
   },
@@ -288,11 +342,18 @@ watch(
 watch(
   () => [props.enrollmentId, props.formId] as const,
   ([enrollmentId, formId]) => {
-    if (
-      enrollmentId &&
-      !formId &&
-      typeof canvas.loadEnrollmentSchedule === "function"
-    ) {
+    if (formId || !enrollmentId) {
+      enrollmentScheduleSeq++;
+      enrollmentScheduleLoading.value = false;
+      enrollmentScheduleError.value = null;
+      return;
+    }
+    if (typeof canvas.loadEnrollmentSchedule !== "function") {
+      return;
+    }
+    if (canLoadEnrollmentSchedule()) {
+      void loadWorkspaceEnrollmentSchedule(enrollmentId);
+    } else {
       void canvas.loadEnrollmentSchedule(enrollmentId);
     }
   },
@@ -300,6 +361,13 @@ watch(
 );
 
 function onRetrySchedule() {
+  const enrollmentScheduleSupported =
+    typeof canvas.loadEnrollmentSchedule === "function" &&
+    canLoadEnrollmentSchedule();
+  if (props.enrollmentId && enrollmentScheduleSupported) {
+    void loadWorkspaceEnrollmentSchedule(props.enrollmentId, true);
+    return;
+  }
   void canvas.retryScheduleOptions(
     props.studyCode,
     props.participant?.site_id ?? null
@@ -360,8 +428,12 @@ const enrollmentContext = computed<CanvasFormEnrollmentContext | null>(() => {
     guidance: active?.guidance ?? null,
     collectionSpecs: active?.collectionSpecs ?? [],
     plannedActivities: active?.plannedActivities ?? [],
-    scheduleLoading: !props.formId && canvas.scheduleLoading,
-    scheduleError: !props.formId ? canvas.scheduleError : null,
+    scheduleLoading:
+      !props.formId &&
+      (enrollmentScheduleLoading.value || canvas.scheduleLoading),
+    scheduleError: !props.formId
+      ? (enrollmentScheduleError.value ?? canvas.scheduleError)
+      : null,
     existingForms: loadedEnrollmentForms.value,
   };
 });

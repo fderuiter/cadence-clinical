@@ -55,6 +55,34 @@ public interface IStudyGovernanceReader
         TenantId tenant,
         string siteCode,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Resolves the deciding effective protocol versions as of <paramref name="validAt"/> / <paramref name="knownAt"/>
+    /// for an already-loaded set of study sites in <paramref name="studyId"/> without re-querying site directory tables.
+    /// </summary>
+    async Task<IReadOnlyDictionary<StudySiteId, IReadOnlyList<EffectiveVersion>>> ResolveEffectiveVersionsForSitesAsync(
+        TenantId tenant,
+        StudyId studyId,
+        IReadOnlyList<(StudySiteId StudySiteId, string Country)> sites,
+        DateTimeOffset validAt,
+        DateTimeOffset knownAt,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sites);
+        if (sites.Count == 0)
+        {
+            return new Dictionary<StudySiteId, IReadOnlyList<EffectiveVersion>>();
+        }
+
+        var summaries = await ListStudySitesAsync(tenant, studyId, validAt, knownAt, cancellationToken).ConfigureAwait(false);
+        var result = new Dictionary<StudySiteId, IReadOnlyList<EffectiveVersion>>(summaries.Count);
+        foreach (var summary in summaries)
+        {
+            result[summary.StudySiteId] = summary.EffectiveVersions;
+        }
+
+        return result;
+    }
 }
 
 /// <summary>Summary of a study-scoped evidence artifact and its latest immutable version.</summary>

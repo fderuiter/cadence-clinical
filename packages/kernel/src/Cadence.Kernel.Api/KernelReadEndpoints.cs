@@ -600,86 +600,72 @@ public static class KernelReadEndpoints
 
         var tenant = KernelRequestTenant.Get(context);
         var enrollmentId = EnrollmentId.FromGuid(node.Id);
-        if (await enrollments.FindAsync(tenant, enrollmentId, cancellationToken).ConfigureAwait(false) is not { } enrollment)
+        var clock = context.RequestServices?.GetService<IClock>() ?? SystemClock.Instance;
+        var now = clock.UtcNow;
+
+        await using var scheduleSession = OpenEnrollmentScheduleSession(context, tenant, enrollments, versionReader);
+        if (await scheduleSession.ReadHeaderAsync(enrollmentId, now, now, cancellationToken).ConfigureAwait(false) is not { } header)
         {
             return KernelProblems.NotFound(NodeRef.For(enrollmentId));
         }
 
+        var enrollment = header.Enrollment;
         var studyNode = NodeRef.For(enrollment.StudyId);
         var studySiteNode = NodeRef.For(enrollment.StudySiteId);
         var enrollmentNode = NodeRef.For(enrollment.EnrollmentId);
-        var scopeMasks = await KernelReadMasking.MaskAsync(
+        var effectiveVersions = header.EffectiveVersions;
+        var governing = effectiveVersions.Count == 0
+            ? null
+            : effectiveVersions.OrderByDescending(v => v.Number).First();
+        var governingVersionNode = governing is not null
+            ? NodeRef.For(governing.ProtocolVersionId)
+            : null;
+
+        var nodesToMask = new List<NodeRef>(4 + header.StudyVersions.Count)
+        {
+            studyNode,
+            studySiteNode,
+            enrollmentNode,
+        };
+        foreach (var studyVersion in header.StudyVersions)
+        {
+            nodesToMask.Add(NodeRef.For(studyVersion.Id));
+        }
+
+        if (governingVersionNode is not null)
+        {
+            nodesToMask.Add(governingVersionNode);
+        }
+
+        var masks = await KernelReadMasking.MaskAsync(
             visibility,
             actor,
             tenant,
-            [studyNode, studySiteNode, enrollmentNode],
+            nodesToMask,
             cancellationToken).ConfigureAwait(false);
-        if (scopeMasks.For(studyNode) is not null
-            || scopeMasks.For(studySiteNode) is not null
-            || scopeMasks.For(enrollmentNode) is not null)
+        if (masks.For(studyNode) is not null
+            || masks.For(studySiteNode) is not null
+            || masks.For(enrollmentNode) is not null)
         {
             // Non-confirming 404 when the study, study site, or enrollment is hidden or blinded for the caller (ADR-2471).
             return KernelProblems.NotFound(enrollmentNode);
         }
 
-        var clock = context.RequestServices?.GetService<IClock>() ?? SystemClock.Instance;
-        var now = clock.UtcNow;
         var referenceDate = ToSiteLocalDate(enrollment.StatusSince, explicitTimeZone);
         var effectiveAsOf = asOf ?? ToSiteLocalNowDate(now, enrollment.StatusSince.Offset, explicitTimeZone);
-
-        StudySiteGovernanceSummary? siteGovernance = null;
-        if (context.RequestServices?.GetService<IStudyGovernanceReader>() is { } governanceReader)
-        {
-            siteGovernance = await governanceReader.FindStudySiteAsync(
-                tenant,
-                enrollment.StudySiteId,
-                now,
-                now,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        IReadOnlyList<EffectiveVersion> effectiveVersions = siteGovernance?.EffectiveVersions ?? [];
-        if (siteGovernance is null && context.RequestServices?.GetService<IEffectivityReader>() is { } effectivityReader)
-        {
-            effectiveVersions = await effectivityReader.EffectiveAtAsync(
-                tenant,
-                enrollment.StudySiteId,
-                now,
-                now,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        string? siteCode = siteGovernance?.SiteCode;
-        string? country = siteGovernance?.Country;
-        if ((siteCode is null || country is null) && context.RequestServices?.GetService<IStudyDirectory>() is { } studyDirectory)
-        {
-            var siteEntry = await studyDirectory.FindStudySiteAsync(tenant, enrollment.StudySiteId, cancellationToken).ConfigureAwait(false);
-            siteCode ??= siteEntry?.SiteCode;
-            country ??= siteEntry?.Country;
-        }
-
-        var studyVersions = await versionReader.ListForStudyAsync(tenant, enrollment.StudyId, cancellationToken).ConfigureAwait(false);
-        var studyVersionMasks = studyVersions.Count == 0
-            ? new Dictionary<NodeRef, MaskReason>()
-            : await KernelReadMasking.MaskAsync(
-                visibility,
-                actor,
-                tenant,
-                studyVersions.Select(v => NodeRef.For(v.Id)),
-                cancellationToken).ConfigureAwait(false);
-        var latestVisibleVersion = studyVersions
-            .FirstOrDefault(v => studyVersionMasks.For(NodeRef.For(v.Id)) is null);
+        var latestVisibleVersion = header.StudyVersions
+            .FirstOrDefault(v => masks.For(NodeRef.For(v.Id)) is null);
         var latestStatus = latestVisibleVersion?.Status.ToString();
 
-        if (effectiveVersions.Count == 0)
+        if (governing is null)
         {
             var guidance = BuildNoEffectiveVersionGuidance(latestVisibleVersion?.Status);
             return TypedResults.Ok(new KernelEnrollmentScheduleResponse(
                 enrollmentNode.ToString(),
                 studyNode.ToString(),
                 studySiteNode.ToString(),
-                siteCode,
-                country,
+                header.SiteCode,
+                header.Country,
                 enrollment.Status.ToString(),
                 enrollment.StatusSince,
                 referenceDate,
@@ -693,47 +679,38 @@ public static class KernelReadEndpoints
                 ExpectedVisits: []));
         }
 
-        var governing = effectiveVersions
-            .OrderByDescending(v => v.Number)
-            .First();
-        var governingVersionNode = NodeRef.For(governing.ProtocolVersionId);
-        var versionMasks = await KernelReadMasking.MaskAsync(
-            visibility,
-            actor,
-            tenant,
-            [governingVersionNode],
-            cancellationToken).ConfigureAwait(false);
-        if (versionMasks.For(governingVersionNode) is not null)
+        if (masks.For(governingVersionNode!) is not null)
         {
             return KernelProblems.NotFound(enrollmentNode);
         }
 
-        var versionSummary = studyVersions.FirstOrDefault(v => v.Id == governing.ProtocolVersionId)
-            ?? await versionReader.GetAsync(tenant, governing.ProtocolVersionId, cancellationToken).ConfigureAwait(false);
-        var design = await versionReader.GetDesignAsync(tenant, governing.ProtocolVersionId, cancellationToken).ConfigureAwait(false);
+        var cachedSummary = header.StudyVersions.FirstOrDefault(v => v.Id == governing.ProtocolVersionId);
+        var governingData = await scheduleSession
+            .ReadGoverningAsync(governing.ProtocolVersionId, cachedSummary, header.StudyVersions, cancellationToken)
+            .ConfigureAwait(false);
+        var versionSummary = governingData.Summary;
+        var design = governingData.Design;
         KernelScheduleOfActivitiesResponse? scheduleResponse = null;
         IReadOnlyList<KernelExpectedVisitResponse> expectedVisitResponses = [];
 
         if (design is not null && versionSummary is not null)
         {
-            var governedElements = await versionReader
-                .GetGovernedProtocolElementsAsync(tenant, governing.ProtocolVersionId, includeApprovedAncestorWhenUnapproved: false, cancellationToken)
-                .ConfigureAwait(false);
-            var formSnapshots = await versionReader
-                .GetFormVersionSnapshotsAsync(tenant, governing.ProtocolVersionId, cancellationToken)
-                .ConfigureAwait(false);
             var matrix = ScheduleOfActivities.Compile(design);
-            scheduleResponse = KernelScheduleOfActivitiesResponse.From(versionSummary, matrix, governedElements, formSnapshots);
+            scheduleResponse = KernelScheduleOfActivitiesResponse.From(
+                versionSummary,
+                matrix,
+                governingData.GovernedElements,
+                governingData.FormSnapshots);
             var expected = ExpectedSchedule.Compute(design, referenceDate, effectiveAsOf);
-            expectedVisitResponses = [.. expected.Select(v => KernelExpectedVisitResponse.From(v, governedElements))];
+            expectedVisitResponses = [.. expected.Select(v => KernelExpectedVisitResponse.From(v, governingData.GovernedElements))];
         }
 
         return TypedResults.Ok(new KernelEnrollmentScheduleResponse(
             enrollmentNode.ToString(),
             studyNode.ToString(),
             studySiteNode.ToString(),
-            siteCode,
-            country,
+            header.SiteCode,
+            header.Country,
             enrollment.Status.ToString(),
             enrollment.StatusSince,
             referenceDate,
@@ -863,33 +840,132 @@ public static class KernelReadEndpoints
 
         // The schedule is the version's content, so a version the caller may not see is refused, not masked.
         var versionNode = NodeRef.For(version.Id);
-        var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [versionNode], cancellationToken).ConfigureAwait(false);
+        var parentNode = version.Status != ProtocolVersionStatus.Approved && version.ParentVersionId is { } parentId
+            ? NodeRef.For(parentId)
+            : null;
+        IReadOnlyCollection<NodeRef> nodesToMask = parentNode is not null
+            ? [versionNode, parentNode]
+            : [versionNode];
+        var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, nodesToMask, cancellationToken).ConfigureAwait(false);
         if (masks.For(versionNode) is { } mask)
         {
             return KernelProblems.NotVisible($"You can't see this protocol version ({mask}), so its Schedule of Activities is not shown.");
         }
 
-        if (await reader.GetScheduleOfActivitiesAsync(tenant, id, cancellationToken).ConfigureAwait(false) is not { } matrix)
+        var includeApprovedAncestor = parentNode is not null && masks.For(parentNode) is null;
+        var bundle = await reader.ReadScheduleOfActivitiesBundleAsync(tenant, version, includeApprovedAncestor, cancellationToken).ConfigureAwait(false);
+        if (bundle.Matrix is not { } matrix)
         {
             return KernelProblems.BadRequest("Not a typed design", $"{node} holds content that is not a typed protocol design, so it has no Schedule of Activities.");
         }
 
-        var includeApprovedAncestor = false;
-        if (version.Status != ProtocolVersionStatus.Approved && version.ParentVersionId is { } parentId)
+        return TypedResults.Ok(KernelScheduleOfActivitiesResponse.From(version, matrix, bundle.GovernedElements, bundle.FormSnapshots));
+    }
+
+    private static IEnrollmentScheduleReadSession OpenEnrollmentScheduleSession(
+        HttpContext context,
+        TenantId tenant,
+        IEnrollmentDirectory enrollments,
+        IProtocolVersionReader versionReader)
+    {
+        if (context.RequestServices?.GetService<IEnrollmentScheduleReader>() is { } scheduleReader)
         {
-            var parentNode = NodeRef.For(parentId);
-            var parentMasks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [parentNode], cancellationToken).ConfigureAwait(false);
-            includeApprovedAncestor = parentMasks.For(parentNode) is null;
+            return scheduleReader.OpenSession(tenant);
         }
 
-        var governedElements = await reader
-            .GetGovernedProtocolElementsAsync(tenant, id, includeApprovedAncestor, cancellationToken)
-            .ConfigureAwait(false);
-        var formSnapshots = await reader
-            .GetFormVersionSnapshotsAsync(tenant, id, cancellationToken)
-            .ConfigureAwait(false);
+        return new FallbackEnrollmentScheduleReadSession(
+            tenant,
+            enrollments,
+            versionReader,
+            context.RequestServices);
+    }
 
-        return TypedResults.Ok(KernelScheduleOfActivitiesResponse.From(version, matrix, governedElements, formSnapshots));
+    private sealed class FallbackEnrollmentScheduleReadSession(
+        TenantId tenant,
+        IEnrollmentDirectory enrollments,
+        IProtocolVersionReader versionReader,
+        IServiceProvider? services) : IEnrollmentScheduleReadSession
+    {
+        public async Task<EnrollmentScheduleHeaderReadResult?> ReadHeaderAsync(
+            EnrollmentId enrollmentId,
+            DateTimeOffset validAt,
+            DateTimeOffset knownAt,
+            CancellationToken cancellationToken = default)
+        {
+            if (await enrollments.FindAsync(tenant, enrollmentId, cancellationToken).ConfigureAwait(false) is not { } enrollment)
+            {
+                return null;
+            }
+
+            StudySiteGovernanceSummary? siteGovernance = null;
+            if (services?.GetService<IStudyGovernanceReader>() is { } governanceReader)
+            {
+                siteGovernance = await governanceReader.FindStudySiteAsync(
+                    tenant,
+                    enrollment.StudySiteId,
+                    validAt,
+                    knownAt,
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            IReadOnlyList<EffectiveVersion> effectiveVersions = siteGovernance?.EffectiveVersions ?? [];
+            if (siteGovernance is null && services?.GetService<IEffectivityReader>() is { } effectivityReader)
+            {
+                effectiveVersions = await effectivityReader.EffectiveAtAsync(
+                    tenant,
+                    enrollment.StudySiteId,
+                    validAt,
+                    knownAt,
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            var siteCode = siteGovernance?.SiteCode;
+            var country = siteGovernance?.Country;
+            if ((siteCode is null || country is null) && services?.GetService<IStudyDirectory>() is { } studyDirectory)
+            {
+                var siteEntry = await studyDirectory.FindStudySiteAsync(tenant, enrollment.StudySiteId, cancellationToken).ConfigureAwait(false);
+                siteCode ??= siteEntry?.SiteCode;
+                country ??= siteEntry?.Country;
+            }
+
+            var studyVersions = await versionReader.ListForStudyAsync(tenant, enrollment.StudyId, cancellationToken).ConfigureAwait(false);
+            return new EnrollmentScheduleHeaderReadResult(
+                enrollment,
+                siteCode,
+                country,
+                effectiveVersions,
+                studyVersions);
+        }
+
+        public async Task<EnrollmentScheduleGoverningReadResult> ReadGoverningAsync(
+            ProtocolVersionId governingVersionId,
+            ProtocolVersionSummary? governingSummary,
+            IReadOnlyList<ProtocolVersionSummary> studyVersions,
+            CancellationToken cancellationToken = default)
+        {
+            var summary = governingSummary
+                ?? await versionReader.GetAsync(tenant, governingVersionId, cancellationToken).ConfigureAwait(false);
+            var design = await versionReader.GetDesignAsync(tenant, governingVersionId, cancellationToken).ConfigureAwait(false);
+            if (design is null || summary is null)
+            {
+                return new EnrollmentScheduleGoverningReadResult(
+                    summary,
+                    design,
+                    new Dictionary<string, NodeRef>(StringComparer.Ordinal),
+                    new Dictionary<string, NodeRef>(StringComparer.Ordinal));
+            }
+
+            var governedElements = await versionReader
+                .GetGovernedProtocolElementsAsync(tenant, governingVersionId, includeApprovedAncestorWhenUnapproved: false, cancellationToken)
+                .ConfigureAwait(false);
+            var formSnapshots = await versionReader
+                .GetFormVersionSnapshotsAsync(tenant, governingVersionId, cancellationToken)
+                .ConfigureAwait(false);
+
+            return new EnrollmentScheduleGoverningReadResult(summary, design, governedElements, formSnapshots);
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     /// <summary>

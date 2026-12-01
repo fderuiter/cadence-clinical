@@ -528,39 +528,50 @@ public static class KernelStudyImportEndpoints
         }
 
         var study = studyLookup.Study!;
-        var studyMasks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [NodeRef.For(study.StudyId)], cancellationToken).ConfigureAwait(false);
-        if (studyMasks.For(NodeRef.For(study.StudyId)) is { } mask)
+        var studyNode = NodeRef.For(study.StudyId);
+        var entries = await directory.ListStudySitesAsync(tenant, study.StudyId, cancellationToken).ConfigureAwait(false);
+        var nodesToMask = new List<NodeRef>(1 + entries.Count) { studyNode };
+        foreach (var entry in entries)
+        {
+            nodesToMask.Add(NodeRef.For(entry.StudySiteId));
+        }
+
+        var masks = await KernelReadMasking.MaskAsync(
+            visibility,
+            actor,
+            tenant,
+            nodesToMask,
+            cancellationToken).ConfigureAwait(false);
+        if (masks.For(studyNode) is { } mask)
         {
             return KernelProblems.NotVisible($"You may not access study '{study.StudyCode}' ({mask}).");
         }
 
-        var entries = await directory.ListStudySitesAsync(tenant, study.StudyId, cancellationToken).ConfigureAwait(false);
-        var siteMasks = await KernelReadMasking.MaskAsync(
-            visibility,
-            actor,
-            tenant,
-            entries.Select(e => NodeRef.For(e.StudySiteId)),
-            cancellationToken).ConfigureAwait(false);
+        var visibleEntries = entries
+            .Where(e => masks.For(NodeRef.For(e.StudySiteId)) is null)
+            .ToList();
 
-        Dictionary<StudySiteId, StudySiteGovernanceSummary>? governanceBySiteId = null;
-        if (context.RequestServices.GetService<IStudyGovernanceReader>() is { } governanceReader)
+        IReadOnlyDictionary<StudySiteId, IReadOnlyList<EffectiveVersion>>? effectiveBySiteId = null;
+        if (visibleEntries.Count > 0 && context.RequestServices.GetService<IStudyGovernanceReader>() is { } governanceReader)
         {
             var clock = context.RequestServices.GetService<IClock>() ?? SystemClock.Instance;
             var now = clock.UtcNow;
-            var govRows = await governanceReader.ListStudySitesAsync(
+            effectiveBySiteId = await governanceReader.ResolveEffectiveVersionsForSitesAsync(
                 tenant,
                 study.StudyId,
+                [.. visibleEntries.Select(e => (e.StudySiteId, e.Country))],
                 valid_at ?? now,
                 known_at ?? now,
                 cancellationToken).ConfigureAwait(false);
-            governanceBySiteId = govRows.ToDictionary(s => s.StudySiteId);
         }
 
         return TypedResults.Ok<IReadOnlyList<KernelStudySiteSummaryResponse>>(
             [
-                .. entries
-                    .Where(e => siteMasks.For(NodeRef.For(e.StudySiteId)) is null)
-                    .Select(e => KernelStudySiteSummaryResponse.From(e, governanceBySiteId?.GetValueOrDefault(e.StudySiteId))),
+                .. visibleEntries.Select(e => KernelStudySiteSummaryResponse.From(
+                    e,
+                    effectiveBySiteId is not null && effectiveBySiteId.TryGetValue(e.StudySiteId, out var versions)
+                        ? versions
+                        : null)),
             ]);
     }
 

@@ -990,6 +990,10 @@ function canInvokeEndpoint(fn: unknown): boolean {
   return false;
 }
 
+export function canLoadEnrollmentSchedule(): boolean {
+  return canInvokeEndpoint(kernelApi.getEnrollmentSchedule);
+}
+
 /**
  * Structured form and visit choices from the site's governing protocol version's Schedule of Activities
  * (ADR-2475, CLINICAL_CANVAS.md §8), scoped by site `EffectiveVersions` without `Draft` fallback.

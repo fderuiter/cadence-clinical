@@ -5,9 +5,10 @@ import {
   toFormSummaryCount,
   type EcrfFormSummary,
 } from "../../api/ecrfFormsApi";
-import type {
-  StudyScheduleOptions,
-  StudyScheduleRow,
+import {
+  canLoadEnrollmentSchedule,
+  type StudyScheduleOptions,
+  type StudyScheduleRow,
 } from "../../canvas/kernelStudy";
 import { seedNodeSummary } from "../../canvas/nodeResolver";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
@@ -253,10 +254,19 @@ export function useParticipantCasebook(
   });
 
   async function loadFormsAndSchedule() {
-    const scheduleTask =
+    const enrollmentId = props.enrollmentId;
+    const enrollmentScheduleSupported =
+      typeof canvas.loadEnrollmentSchedule === "function" &&
+      canLoadEnrollmentSchedule();
+    const shouldLoadFallbackSchedule =
       props.schedule === undefined &&
-      props.studyCode &&
-      props.newFormCellLocation
+      Boolean(props.studyCode) &&
+      Boolean(props.newFormCellLocation) &&
+      (!enrollmentScheduleSupported ||
+        (!enrollmentId && !props.enrollmentLoading));
+
+    const scheduleTask =
+      shouldLoadFallbackSchedule && props.studyCode
         ? canvas
             .loadScheduleOptions(
               props.studyCode,
@@ -264,7 +274,7 @@ export function useParticipantCasebook(
             )
             .catch(() => null)
         : Promise.resolve(null);
-    const enrollmentId = props.enrollmentId;
+
     if (!enrollmentId) {
       forms.value = [];
       enrollmentSchedule.value = null;
@@ -323,8 +333,20 @@ export function useParticipantCasebook(
     await Promise.all([formsTask, scheduleTask, enrollmentScheduleTask]);
   }
 
+  const shouldWatchEnrollmentLoading = computed(
+    () =>
+      typeof canvas.loadEnrollmentSchedule === "function" &&
+      canLoadEnrollmentSchedule() &&
+      Boolean(props.enrollmentLoading)
+  );
+
   watch(
-    [() => props.enrollmentId, () => props.studyCode, () => props.siteCode],
+    [
+      () => props.enrollmentId,
+      shouldWatchEnrollmentLoading,
+      () => props.studyCode,
+      () => props.siteCode,
+    ],
     () => {
       void loadFormsAndSchedule();
     },

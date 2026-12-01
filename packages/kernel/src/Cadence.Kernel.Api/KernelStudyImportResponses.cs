@@ -181,6 +181,28 @@ public sealed record KernelStudySiteSummaryResponse(
                 : [],
             entry.StudyCode,
             entry.IsActive);
+
+    internal static KernelStudySiteSummaryResponse From(
+        StudySiteDirectoryEntry entry,
+        IReadOnlyList<EffectiveVersion>? effectiveVersions) =>
+        new(
+            NodeRef.For(entry.StudySiteId, entry.VersionIndex).ToString(),
+            entry.StudySiteId.Value,
+            NodeRef.For(entry.StudySiteId).ToString(),
+            NodeRef.For(entry.StudyId, entry.StudyVersionIndex).ToString(),
+            NodeRef.For(entry.SiteId, entry.SiteVersionIndex).ToString(),
+            entry.SiteCode,
+            entry.SiteName,
+            entry.Country,
+            NodeRef.For(entry.InstitutionId, entry.InstitutionVersionIndex).ToString(),
+            entry.InstitutionCode,
+            entry.InstitutionName,
+            entry.Status,
+            effectiveVersions is not null
+                ? [.. effectiveVersions.Select(KernelEffectiveVersionResponse.From)]
+                : [],
+            entry.StudyCode,
+            entry.IsActive);
 }
 
 /// <summary>Request body for <c>POST /api/v1/kernel/studies/{studyRef}/sites</c>.</summary>

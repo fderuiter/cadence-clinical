@@ -488,17 +488,10 @@ watch(
     () => canvas.studyCode,
     () => props.participant.id,
     () => props.participant.site_id,
-    () => Boolean(props.newFormCellLocation),
   ],
-  ([code, , siteId, needsSchedule]) => {
+  () => {
     casebookOutcome.value = null;
-    if (code && needsSchedule) {
-      void canvas
-        .loadScheduleOptions(code, { siteCode: siteId ?? null })
-        .catch(() => null);
-    }
-  },
-  { immediate: true }
+  }
 );
 
 async function exportCasebook() {

@@ -89,6 +89,7 @@ public static class KernelPersistenceServiceCollectionExtensions
         services.TryAddSingleton<IProposalReader, KernelProposalReader>();
         services.TryAddSingleton<IEffectivityReader, KernelEffectivityReader>();
         services.TryAddSingleton<IStudyGovernanceReader, KernelStudyGovernanceReader>();
+        services.TryAddSingleton<IEnrollmentScheduleReader, KernelEnrollmentScheduleReader>();
         services.TryAddScoped<IObservationRecords, KernelObservationRecords>();
         services.TryAddScoped<ICollectionInstanceRecords, KernelCollectionInstanceRecords>();
         services.TryAddSingleton<ILockRecords, KernelLockRecords>();
