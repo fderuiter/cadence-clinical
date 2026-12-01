@@ -58,7 +58,7 @@ public sealed class OpenApiDriftTests : IDisposable
     public void RenderAll_ListsEachOperationAndSkipsTheAggregate()
     {
         File.WriteAllText(Path.Combine(_committed, "ctms_openapi.json"), Spec);
-        File.WriteAllText(Path.Combine(_committed, "cdisc_openapi.json"), Spec);
+        File.WriteAllText(Path.Combine(_committed, "cadence_openapi.json"), Spec);
 
         var pages = ApiDocsGeneratorService.RenderAll(_committed);
 
@@ -290,7 +290,7 @@ public sealed class OpenApiDriftTests : IDisposable
             .ToList();
 
         var perServiceSpecs = specFiles
-            .Where(f => !string.Equals(Path.GetFileName(f), "cdisc_openapi.json", StringComparison.OrdinalIgnoreCase))
+            .Where(f => !string.Equals(Path.GetFileName(f), "cadence_openapi.json", StringComparison.OrdinalIgnoreCase))
             .ToList();
         perServiceSpecs.Should().HaveCount(19);
 
@@ -303,7 +303,7 @@ public sealed class OpenApiDriftTests : IDisposable
             urls.Should().Equal("/");
         }
 
-        var unified = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(openApiDir, "cdisc_openapi.json")))!.AsObject();
+        var unified = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(openApiDir, "cadence_openapi.json")))!.AsObject();
         var unifiedUrls = unified["servers"]!.AsArray().Select(s => s!["url"]!.GetValue<string>()).ToList();
         unifiedUrls.Should().Equal("https://api.ccrsoft.com", "http://localhost:8000");
         unifiedUrls.Should().NotContain(u => u.Contains("/api/v1", StringComparison.OrdinalIgnoreCase));

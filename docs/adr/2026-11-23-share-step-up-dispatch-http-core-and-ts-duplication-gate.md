@@ -10,8 +10,8 @@
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
-- **Enforced-By:** Scheduled: Phase 3
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-FRONTEND-20261201-vue-frontend-constitution
+- **Enforced-By:** packages/ui/tests/clinical-workflows.test.ts, .dependency-cruiser.frontend.cjs, .github/workflows/web-ci.yml
 
 > [!NOTE]
 > The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.

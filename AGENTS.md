@@ -85,6 +85,9 @@ the two densities and product accents.
 - Keep Python and Neo4j retired. Document accepted decisions and affected
   services in the same change. Keep generated qualification snapshots under the
   integration owner's workflow.
+- Follow the [Frontend Constitution](docs/architecture/frontend-constitution.md)
+  (`ADR-FRONTEND-20261201-vue-frontend-constitution`) for Vue 3, state ownership,
+  `Clinical*` primitives, `gen:*` scaffolding, and ratchet-first CI gates.
 
 ## Build and verify
 

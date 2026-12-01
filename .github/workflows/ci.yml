@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "Downstream workflow caller to run after all 11 CI gates succeed on main, release/*, or v*"
+        description: "Downstream workflow caller to run after all CI gates succeed on main, release/*, or v*"
         required: false
         default: "all"
         type: choice
@@ -1073,6 +1073,9 @@ jobs:
           fi
           node scripts/run-cli.js check gxp-snapshot "${SCOPE_ARGS[@]}"
 
+  frontend-constitution:
+    uses: ./.github/workflows/web-ci.yml
+
   ci-gate:
     name: CI Gate
     needs:
@@ -1088,6 +1091,7 @@ jobs:
         dotnet-tests,
         accessibility-e2e,
         compliance,
+        frontend-constitution,
       ]
     if: always()
     runs-on: ubuntu-latest
@@ -1110,6 +1114,7 @@ jobs:
           DOTNET_TESTS_RESULT: ${{ needs.dotnet-tests.result }}
           ACCESSIBILITY_E2E_RESULT: ${{ needs.accessibility-e2e.result }}
           COMPLIANCE_RESULT: ${{ needs.compliance.result }}
+          FRONTEND_CONSTITUTION_RESULT: ${{ needs.frontend-constitution.result }}
         run: |
           set -euo pipefail
           FAILED=0
@@ -1145,6 +1150,7 @@ jobs:
           check_required "dotnet-tests" "$DOTNET_TESTS_RESULT"
           check_required "accessibility-e2e" "$ACCESSIBILITY_E2E_RESULT"
           check_required "compliance" "$COMPLIANCE_RESULT"
+          check_required "frontend-constitution" "$FRONTEND_CONSTITUTION_RESULT"
 
           echo "container-security: $CONTAINER_SECURITY_RESULT"
           if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
@@ -1270,6 +1276,7 @@ jobs:
         dotnet-tests,
         accessibility-e2e,
         compliance,
+        frontend-constitution,
       ]
     if: >-
       always() &&
@@ -1296,7 +1303,8 @@ jobs:
       needs.unit-tests.result == 'success' &&
       needs.dotnet-tests.result == 'success' &&
       needs.accessibility-e2e.result == 'success' &&
-      needs.compliance.result == 'success'
+      needs.compliance.result == 'success' &&
+      needs.frontend-constitution.result == 'success'
     permissions:
       contents: write
       packages: write
@@ -1319,6 +1327,7 @@ jobs:
         dotnet-tests,
         accessibility-e2e,
         compliance,
+        frontend-constitution,
       ]
     if: >-
       always() &&
@@ -1341,7 +1350,8 @@ jobs:
       needs.unit-tests.result == 'success' &&
       needs.dotnet-tests.result == 'success' &&
       needs.accessibility-e2e.result == 'success' &&
-      needs.compliance.result == 'success'
+      needs.compliance.result == 'success' &&
+      needs.frontend-constitution.result == 'success'
     permissions:
       contents: read
       pages: write

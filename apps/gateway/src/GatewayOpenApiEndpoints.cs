@@ -23,13 +23,13 @@ using Scalar.AspNetCore;
 namespace Cadence.Apps.Gateway;
 
 /// <summary>
-/// Serves unified (<c>/openapi/cdisc.json</c>) and per-contract (<c>/openapi/{contract}.json</c>) OpenAPI documents
+/// Serves unified (<c>/openapi/cadence.json</c>) and per-contract (<c>/openapi/{contract}.json</c>) OpenAPI documents
 /// alongside Scalar interactive documentation on the API gateway in <c>Development</c>, rewriting <c>servers</c>
 /// from the active request scheme, host, and forwarded path base without modifying YARP <c>/api/v1/*</c> routes.
 /// </summary>
 public static class GatewayOpenApiEndpoints
 {
-    public const string UnifiedDocumentName = "cdisc";
+    public const string UnifiedDocumentName = "cadence";
 
     private const string UpstreamOpenApiHttpClientName = "GatewayUpstreamOpenApi";
     private const string SpecFileSuffix = "_openapi.json";
@@ -155,7 +155,7 @@ public static class GatewayOpenApiEndpoints
     {
         if (specDir is not null)
         {
-            string unifiedPath = Path.Combine(specDir, "cdisc_openapi.json");
+            string unifiedPath = Path.Combine(specDir, "cadence_openapi.json");
             if (File.Exists(unifiedPath))
             {
                 JsonObject? parsed = await TryReadJsonObjectFileAsync(unifiedPath, ct);

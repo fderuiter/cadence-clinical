@@ -27,12 +27,12 @@ describe("generated API types", () => {
     );
   });
 
-  it("ignores subdirectories and cdisc_openapi.json when discovering contracts", () => {
+  it("ignores subdirectories and cadence_openapi.json when discovering contracts", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cadence-openapi-"));
     try {
       fs.writeFileSync(path.join(tmpDir, "kernel_openapi.json"), "{}");
       fs.writeFileSync(path.join(tmpDir, "execution_forms_openapi.json"), "{}");
-      fs.writeFileSync(path.join(tmpDir, "cdisc_openapi.json"), "{}");
+      fs.writeFileSync(path.join(tmpDir, "cadence_openapi.json"), "{}");
       fs.mkdirSync(path.join(tmpDir, "nested"));
       fs.writeFileSync(path.join(tmpDir, "nested", "extra_openapi.json"), "{}");
 
@@ -48,8 +48,14 @@ describe("generated API types", () => {
   it.each(DISCOVERED_SERVICES)(
     "src/api/generated/%s.ts matches its OpenAPI document (run `pnpm --filter web generate:api`)",
     async (service) => {
-      const checkedIn = fs.readFileSync(outputPath(service), "utf8");
-      expect(checkedIn).toBe(await renderServiceTypes(service));
+      const checkedIn = fs
+        .readFileSync(outputPath(service), "utf8")
+        .replace(/\r\n/g, "\n");
+      const expected = (await renderServiceTypes(service)).replace(
+        /\r\n/g,
+        "\n"
+      );
+      expect(checkedIn).toBe(expected);
     },
     30000
   );

@@ -1,5 +1,12 @@
 /* Design System Tokens for Cadence Clinical Platform */
 :root {
+  --color-cadence-core: #1e293b;
+  --color-cadence-blueprint: #4338ca;
+  --color-cadence-folio: #1d4ed8;
+  --color-cadence-atlas: #0f766e;
+  --color-cadence-beacon: #047857;
+  --color-cadence-assure: #854d0e;
+  --semantic-color-cadence-action-text: #ffffff;
   /* Color Roles */
   --color-primary: #026597;
   --color-primary-dark: #014d76;
@@ -369,6 +376,13 @@
 :root[data-theme="dark"],
 [data-theme="dark"],
 .dark {
+  --color-cadence-core: #1e293b;
+  --color-cadence-blueprint: #4338ca;
+  --color-cadence-folio: #1d4ed8;
+  --color-cadence-atlas: #0f766e;
+  --color-cadence-beacon: #047857;
+  --color-cadence-assure: #854d0e;
+  --semantic-color-cadence-action-text: #ffffff;
   --color-primary: #38bdf8;
   --color-primary-dark: #7dd3fc;
   --color-primary-light: #082f49;
@@ -594,6 +608,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]),
   :root[data-theme="auto"] {
+    --color-cadence-core: #1e293b;
+    --color-cadence-blueprint: #4338ca;
+    --color-cadence-folio: #1d4ed8;
+    --color-cadence-atlas: #0f766e;
+    --color-cadence-beacon: #047857;
+    --color-cadence-assure: #854d0e;
+    --semantic-color-cadence-action-text: #ffffff;
     --color-primary: #38bdf8;
     --color-primary-dark: #7dd3fc;
     --color-primary-light: #082f49;
