@@ -146,9 +146,11 @@ describe("vite-strip-demo-fixtures plugin", () => {
     expect(mocksStub).toContain(
       "export function buildAmendmentReconsentPayload"
     );
+    expect(mocksStub).toContain("export const DEMO_CAMERA_CHECK_PNG_FRAMES");
     expect(mocksStub).toContain("export function extractDemoReceiptOcr");
     expect(mocksStub).toContain("export function evaluateDemoExpenseClaim");
     expect(mocksStub).not.toContain("CADENCE-101");
+    expect(mocksStub).not.toContain("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACC");
 
     const demoViewId = resolveId("./demo/CtmsDemoWorkspace.vue", viewsImporter);
     expect(demoViewId).toContain(

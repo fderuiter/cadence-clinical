@@ -9349,8 +9349,28 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Kernel errors: \u0060M.Intelligence.BiometricLiveness.Unavailable\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -9364,6 +9384,10 @@
           {
             "code": "K.Actor.Unresolved",
             "status": 401
+          },
+          {
+            "code": "M.Intelligence.BiometricLiveness.Unavailable",
+            "status": 503
           }
         ]
       }
@@ -36118,6 +36142,18 @@
           "fallback_mode": {
             "type": "boolean",
             "default": false
+          },
+          "study_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "site_id": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -36619,6 +36655,16 @@
               "null",
               "string"
             ]
+          },
+          "studyId": {
+            "type": "string",
+            "default": ""
+          },
+          "siteId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -36645,6 +36691,15 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "studyId": {
+            "type": "string"
+          },
+          "siteId": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "name": {
             "type": "string"

@@ -1264,6 +1264,8 @@ public class CadenceSecurityUnitTests
             new ScopedRow("r2", "STUDY-01", " SITE-101 "),
             new ScopedRow("r3", "STUDY-01", "SITE-202"),
             new ScopedRow("r4", "STUDY-02", "SITE-101"),
+            new ScopedRow("r5", "STUDY-01", null),
+            new ScopedRow("r6", "STUDY-02", null),
         }.AsQueryable();
 
         var siteScopedContext = new DefaultHttpContext();
@@ -1279,10 +1281,18 @@ public class CadenceSecurityUnitTests
         ClinicalScopeGuard.NarrowToScope(source, siteScopedContext, r => r.StudyId, r => r.SiteId)
             .Select(r => r.Id)
             .Should().Equal("r1", "r2");
+        ClinicalScopeGuard.NarrowToScope(
+                source,
+                siteScopedContext,
+                r => r.StudyId,
+                r => r.SiteId,
+                allowUnassignedSiteForScopedCaller: true)
+            .Select(r => r.Id)
+            .Should().Equal("r1", "r2", "r5");
 
         ClinicalScopeGuard.NarrowToStudyScope(source, siteScopedContext, r => r.StudyId)
             .Select(r => r.Id)
-            .Should().Equal("r1", "r2", "r3");
+            .Should().Equal("r1", "r2", "r3", "r5");
 
         var unrestrictedContext = new DefaultHttpContext();
         unrestrictedContext.Items[GatewayAuthenticationHandler.PrincipalItemKey] = new Principal
@@ -1295,7 +1305,7 @@ public class CadenceSecurityUnitTests
         ClinicalScopeGuard.IsUnrestricted(unrestrictedContext).Should().BeTrue();
         ClinicalScopeGuard.NarrowToScope(source, unrestrictedContext, r => r.StudyId, r => r.SiteId)
             .Select(r => r.Id)
-            .Should().Equal("r1", "r2", "r3", "r4");
+            .Should().Equal("r1", "r2", "r3", "r4", "r5", "r6");
 
         var anonymousContext = new DefaultHttpContext();
         ClinicalScopeGuard.NarrowToScope(source, anonymousContext, r => r.StudyId, r => r.SiteId)
@@ -1312,7 +1322,7 @@ public class CadenceSecurityUnitTests
         ClinicalScopeGuard.IsUnrestricted(verifiedTrialCoordContext).Should().BeTrue();
         ClinicalScopeGuard.NarrowToScope(source, verifiedTrialCoordContext, r => r.StudyId, r => r.SiteId)
             .Select(r => r.Id)
-            .Should().Equal("r1", "r2", "r3", "r4");
+            .Should().Equal("r1", "r2", "r3", "r4", "r5", "r6");
 
         var enterpriseTrialCoordContext = new DefaultHttpContext();
         enterpriseTrialCoordContext.Items[GatewayAuthenticationHandler.PrincipalItemKey] = new Principal
@@ -1324,6 +1334,13 @@ public class CadenceSecurityUnitTests
         };
         ClinicalScopeGuard.IsUnrestricted(enterpriseTrialCoordContext).Should().BeFalse();
         ClinicalScopeGuard.NarrowToScope(source, enterpriseTrialCoordContext, r => r.StudyId, r => r.SiteId)
+            .Should().BeEmpty();
+        ClinicalScopeGuard.NarrowToScope(
+                source,
+                enterpriseTrialCoordContext,
+                r => r.StudyId,
+                r => r.SiteId,
+                allowUnassignedSiteForScopedCaller: true)
             .Should().BeEmpty();
     }
 

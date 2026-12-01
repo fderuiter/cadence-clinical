@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 using Cadence.Kernel.Validation;
 using Cadence.Rules.Expressions;
@@ -39,6 +40,22 @@ public static partial class RulePackJson
 
     private const int MaxProblems = 50;
 
+    private static readonly AsyncLocal<ReadScope?> ActiveReadScope = new();
+    private static long _totalReadCount;
+
+    /// <summary>Total number of <see cref="Read"/> invocations in the current process (for regression diagnostics).</summary>
+    public static long TotalReadCount => Interlocked.Read(ref _totalReadCount);
+
+    /// <summary>
+    /// Captures <see cref="Read"/> invocations within the current asynchronous execution flow for deterministic test assertions.
+    /// </summary>
+    public static ReadScope MeasureReads()
+    {
+        var scope = new ReadScope(ActiveReadScope.Value);
+        ActiveReadScope.Value = scope;
+        return scope;
+    }
+
     // K-RULE-2: packs implement public documents. A citation of a vendor's validator is a copy of its rules.
     private static readonly string[] ProprietarySources = ["pinnacle 21", "pinnacle21", "opencdisc", "p21 validator"];
 
@@ -56,6 +73,9 @@ public static partial class RulePackJson
     /// <summary>Reads a pack, or returns why it is not valid.</summary>
     public static (RulePack? Pack, IReadOnlyList<string> Problems) Read(JsonElement json)
     {
+        Interlocked.Increment(ref _totalReadCount);
+        ActiveReadScope.Value?.RecordRead();
+
         var problems = new List<string>();
         if (json.ValueKind != JsonValueKind.Object)
         {
@@ -371,4 +391,33 @@ public static partial class RulePackJson
 
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
     private static partial Regex RuleId();
+
+    /// <summary>Scoped diagnostic counter returned by <see cref="MeasureReads"/>.</summary>
+    public sealed class ReadScope(ReadScope? parent) : IDisposable
+    {
+        private int _reads;
+        private int _closed;
+
+        /// <summary>Number of <see cref="Read"/> invocations recorded within this scope.</summary>
+        public int Count => Volatile.Read(ref _reads);
+
+        internal void RecordRead()
+        {
+            for (var node = this; node is not null; node = node.Parent)
+            {
+                Interlocked.Increment(ref node._reads);
+            }
+        }
+
+        private ReadScope? Parent => parent;
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _closed, 1) == 0 && ReferenceEquals(ActiveReadScope.Value, this))
+            {
+                ActiveReadScope.Value = parent;
+            }
+        }
+    }
 }

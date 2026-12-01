@@ -87,6 +87,7 @@ public static class KernelPersistenceServiceCollectionExtensions
         services.TryAddSingleton<ILeadAlertRecipientDirectory, KernelLeadAlertRecipientDirectory>();
         services.TryAddSingleton<KernelLeaderLock>();
         services.TryAddSingleton<IKernelLeaderLock>(sp => sp.GetRequiredService<KernelLeaderLock>());
+        services.TryAddSingleton<ProtocolDesignCache>(_ => ProtocolDesignCache.Shared);
         services.TryAddSingleton<IProtocolVersionReader, KernelProtocolVersionReader>();
         services.TryAddSingleton<IProposalReader, KernelProposalReader>();
         services.TryAddSingleton<IEffectivityReader, KernelEffectivityReader>();
