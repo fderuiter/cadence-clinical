@@ -3749,6 +3749,126 @@ describe("Slot-projected ClinicalRecordCard, shared use2DGrid & scroll-wrapper /
       )
     ).toHaveLength(1);
   });
+
+  describe("Dynamic Viewport Tiers, Safe-Area Insets, Docked Drawers & Zero Raw Overlays Across Web + Subject Portal (ADR-FRONTEND-20261130)", () => {
+    it("enforces viewport-fit=cover without inline scripts in both apps/web/index.html and apps/subject-portal/index.html", () => {
+      for (const relHtml of [
+        "apps/web/index.html",
+        "apps/subject-portal/index.html",
+      ]) {
+        const html = fs.readFileSync(path.join(repoRoot, relHtml), "utf-8");
+        expect(html, `${relHtml} must declare viewport-fit=cover`).toMatch(
+          /<meta\s+[^>]*name=["']viewport["'][^>]*content=["'][^"']*viewport-fit=cover[^"']*["']/i
+        );
+        expect(html, `${relHtml} must preserve theme-bootstrap.js`).toContain(
+          "theme-bootstrap.js"
+        );
+        const inlineScripts = [
+          ...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi),
+        ].filter(([, attrs, body]) => !/\bsrc\s*=/.test(attrs) && body.trim());
+        expect(
+          inlineScripts,
+          `${relHtml} must contain zero inline scripts`
+        ).toEqual([]);
+      }
+    });
+
+    it("defines safe-area inset tokens and dvh overlay tokens with vh fallbacks in tokens.css and responsive.css", () => {
+      const tokensCssContent = fs.readFileSync(
+        path.join(uiDir, "tokens.css"),
+        "utf-8"
+      );
+      const responsiveCss = fs.readFileSync(
+        path.join(uiDir, "responsive.css"),
+        "utf-8"
+      );
+      for (const token of [
+        "--safe-area-inset-top",
+        "--safe-area-inset-right",
+        "--safe-area-inset-bottom",
+        "--safe-area-inset-left",
+      ]) {
+        expect(tokensCssContent).toContain(token);
+      }
+      expect(responsiveCss).toContain("--overlay-height-full: 100vh;");
+      expect(responsiveCss).toContain("--overlay-height-full: 100dvh;");
+      expect(responsiveCss).toContain("--overlay-max-height: 90vh;");
+      expect(responsiveCss).toContain("--overlay-max-height: 90dvh;");
+      expect(responsiveCss).toContain("--overlay-sheet-max-height: 90vh;");
+      expect(responsiveCss).toContain("--overlay-sheet-max-height: 90dvh;");
+    });
+
+    it("eliminates all raw modal/drawer overlay markup, native dialog roles, and legacy raw-overlay allowlists across both apps/web and apps/subject-portal", async () => {
+      const { LEGACY_WEB_RAW_MODAL_OVERLAY_ALLOWLIST } =
+        await import("../../../scripts/eslint/allowlists/index.mjs");
+      expect([...LEGACY_WEB_RAW_MODAL_OVERLAY_ALLOWLIST]).toEqual([]);
+
+      const noRawOverlaysRuleSrc = fs.readFileSync(
+        path.join(repoRoot, "scripts/eslint/rules/no-raw-overlays.mjs"),
+        "utf-8"
+      );
+      expect(noRawOverlaysRuleSrc).not.toContain("importsFocusTrap");
+
+      const drawerGuardSrc = fs.readFileSync(
+        path.join(repoRoot, "scripts/eslint-drawer-overlay-guard.mjs"),
+        "utf-8"
+      );
+      expect(drawerGuardSrc).not.toContain("SyncDrawer.vue");
+
+      const allAppVueFiles = [
+        ...walkFiles(webSrcDir, [".vue"]),
+        ...walkFiles(portalSrcDir, [".vue"]),
+      ];
+      const rawOverlayTagRe =
+        /<(?:div|section|aside)\b[^>]*class=["'][^"']*(?:(?:modal|drawer|dialog)-(?:overlay|backdrop|mask|bg)|overlay-backdrop)/i;
+      const rawDialogRoleRe =
+        /<(?:div|section|aside)\b[^>]*\brole=["'](?:alert)?dialog["']/i;
+
+      const offenders = [];
+      for (const file of allAppVueFiles) {
+        const src = fs.readFileSync(file, "utf-8");
+        const tmpl = src.match(/<template\b[^>]*>([\s\S]*?)<\/template>/i)?.[1];
+        if (!tmpl) continue;
+        if (rawOverlayTagRe.test(tmpl) || rawDialogRoleRe.test(tmpl)) {
+          offenders.push(path.relative(repoRoot, file));
+        }
+      }
+      expect(offenders).toEqual([]);
+
+      const { ESLint } = await import("eslint");
+      const eslint = new ESLint({
+        cwd: repoRoot,
+        overrideConfigFile: path.join(repoRoot, "eslint.config.mjs"),
+      });
+
+      for (const probePath of [
+        path.join(portalSrcDir, "components/__SyntheticPortalRawModal.vue"),
+        path.join(portalSrcDir, "components/SyncDrawer.vue"),
+        path.join(webSrcDir, "components/__SyntheticWebRawDialog.vue"),
+      ]) {
+        const [res] = await eslint.lintText(
+          `<template>
+  <div v-if="open" class="modal-overlay" role="presentation" @click.self="open = false">
+    <div ref="el" role="dialog" aria-modal="true" aria-label="Synthetic">Body</div>
+  </div>
+</template>
+<script setup>
+import { ref } from "vue";
+import { useFocusTrap } from "ui";
+const open = ref(true);
+const el = ref(null);
+useFocusTrap(el, { isOpen: open });
+</script>
+`,
+          { filePath: probePath }
+        );
+        expect(
+          res.messages.some((m) => m.ruleId === "custom-vue/no-raw-overlays"),
+          `Expected custom-vue/no-raw-overlays rejection on ${path.relative(repoRoot, probePath)}`
+        ).toBe(true);
+      }
+    });
+  });
 });
 
 describe("Heading hierarchy and fragment anchor ESLint gates", () => {

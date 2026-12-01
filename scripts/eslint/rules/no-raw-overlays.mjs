@@ -1,7 +1,7 @@
 import path from "node:path";
 import { isDisallowedRawDrawerOverlay } from "../../eslint-drawer-overlay-guard.mjs";
 import { LEGACY_WEB_RAW_MODAL_OVERLAY_ALLOWLIST } from "../allowlists/index.mjs";
-import { getStaticAttrValue, hasStaticOrBoundAttr } from "../shared.mjs";
+import { getStaticAttrValue } from "../shared.mjs";
 
 const overlayClassTokenRegex =
   /(?:^|[\s"'`[{])([a-z0-9_-]*(?:modal|drawer|dialog)-(?:overlay|backdrop|mask|bg)|overlay-backdrop)(?:$|[\s"'`\]}:,])/i;
@@ -27,42 +27,6 @@ function getElementOverlayClassToken(elementNode, sourceCode) {
   return null;
 }
 
-function hasClickDirective(elementNode) {
-  if (!elementNode?.startTag?.attributes) return false;
-  return elementNode.startTag.attributes.some(
-    (attr) =>
-      attr.directive &&
-      attr.key?.type === "VDirectiveKey" &&
-      attr.key.name?.name === "on" &&
-      attr.key.argument?.name === "click"
-  );
-}
-
-function isDialogVElement(node) {
-  if (!node || node.type !== "VElement") return false;
-  const role = getStaticAttrValue(node, "role");
-  if (role !== "dialog" && role !== "alertdialog") return false;
-  return hasStaticOrBoundAttr(node, "aria-modal");
-}
-
-function hasDialogDescendantOrSelf(node) {
-  if (!node || node.type !== "VElement") return false;
-  if (isDialogVElement(node)) return true;
-  for (const child of node.children || []) {
-    if (child.type === "VElement" && hasDialogDescendantOrSelf(child)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function hasDialogSibling(node) {
-  const siblings = node?.parent?.children || [];
-  return siblings.some(
-    (sib) => sib !== node && sib.type === "VElement" && isDialogVElement(sib)
-  );
-}
-
 const rawModalOverlayClassRegex =
   /(?:modal|dialog)-(?:overlay|backdrop|mask|bg)|overlay-backdrop/i;
 
@@ -71,12 +35,14 @@ export const noRawOverlaysRule = {
     type: "problem",
     docs: {
       description:
-        "Disallow raw modal/drawer overlay divs and vuejs-accessibility backdrop suppressions outside packages/ui primitives.",
+        "Disallow raw modal/drawer overlay divs, native dialog roles, and vuejs-accessibility backdrop suppressions outside packages/ui primitives.",
       category: "Accessibility",
     },
     messages: {
       noRawOverlay:
-        'Raw overlay container "{{className}}" is prohibited. Migrate to ClinicalModal or ClinicalDrawer from "ui" (ADR-2545 / ADR-2653 / ADR-2674).',
+        'Raw overlay container "{{className}}" is prohibited. Migrate to ClinicalModal, ClinicalDrawer, or ClinicalPopover from "ui" (ADR-2545 / ADR-2653 / ADR-2674).',
+      noRawDialogRole:
+        'Native element with role="{{role}}" is prohibited outside packages/ui primitives. Migrate to ClinicalModal, ClinicalDrawer, or ClinicalPopover from "ui".',
       noBackdropSuppression:
         'Suppressing vuejs-accessibility rules on overlay/backdrop elements is prohibited. Migrate to ClinicalModal or ClinicalDrawer (or use role="presentation" on focus-trapped backdrops).',
     },
@@ -103,15 +69,6 @@ export const noRawOverlaysRule = {
     const relWebSrcPath =
       webSrcIdx >= 0 ? filename.slice(webSrcIdx + webSrcMarker.length) : null;
 
-    const sourceText = context.sourceCode.getText();
-    const scriptContent = Array.from(
-      sourceText.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi),
-      (m) => m[1]
-    ).join("\n");
-    const importsFocusTrap = /\b(?:useFocusTrap|usePinModalGuard)\b/.test(
-      scriptContent
-    );
-
     const nativeOverlayElements = [];
 
     return parserServices.defineTemplateBodyVisitor(
@@ -124,42 +81,32 @@ export const noRawOverlaysRule = {
             node,
             context.sourceCode
           );
-          if (!overlayClass) return;
+          if (overlayClass) {
+            nativeOverlayElements.push(node);
 
-          nativeOverlayElements.push(node);
+            const isAllowlistedLegacyWebModal =
+              relWebSrcPath !== null &&
+              rawModalOverlayClassRegex.test(overlayClass) &&
+              !isDisallowedRawDrawerOverlay(filename, overlayClass) &&
+              LEGACY_WEB_RAW_MODAL_OVERLAY_ALLOWLIST.has(relWebSrcPath);
 
-          const isDisallowedWebRawModalOverlay =
-            relWebSrcPath !== null &&
-            rawModalOverlayClassRegex.test(overlayClass) &&
-            !LEGACY_WEB_RAW_MODAL_OVERLAY_ALLOWLIST.has(relWebSrcPath);
-
-          if (
-            isDisallowedRawDrawerOverlay(filename, overlayClass) ||
-            isDisallowedWebRawModalOverlay
-          ) {
-            context.report({
-              node: node.startTag,
-              messageId: "noRawOverlay",
-              data: { className: overlayClass },
-            });
-            return;
+            if (!isAllowlistedLegacyWebModal) {
+              context.report({
+                node: node.startTag,
+                messageId: "noRawOverlay",
+                data: { className: overlayClass },
+              });
+              return;
+            }
           }
 
-          const hasGuardedDialog =
-            importsFocusTrap &&
-            (hasDialogDescendantOrSelf(node) || hasDialogSibling(node));
-          const role = getStaticAttrValue(node, "role");
-          const validBackdropInteraction =
-            isDialogVElement(node) ||
-            !hasClickDirective(node) ||
-            role === "presentation" ||
-            role === "none";
-
-          if (!hasGuardedDialog || !validBackdropInteraction) {
+          const staticRole = getStaticAttrValue(node, "role");
+          if (staticRole === "dialog" || staticRole === "alertdialog") {
+            nativeOverlayElements.push(node);
             context.report({
               node: node.startTag,
-              messageId: "noRawOverlay",
-              data: { className: overlayClass },
+              messageId: "noRawDialogRole",
+              data: { role: staticRole },
             });
           }
         },

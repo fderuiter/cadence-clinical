@@ -1613,9 +1613,7 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
 
       const fullAmountBtn = page.locator("#btn-disburse-full-amount");
       await fullAmountBtn.scrollIntoViewIfNeeded();
-      const modalCardBox = await walletDisburseModal
-        .locator(".modal")
-        .boundingBox();
+      const modalCardBox = await walletDisburseModal.boundingBox();
       const fullAmountBox = await fullAmountBtn.boundingBox();
       expect(modalCardBox).not.toBeNull();
       expect(fullAmountBox).not.toBeNull();
