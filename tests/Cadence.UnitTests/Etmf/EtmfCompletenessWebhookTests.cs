@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -132,6 +133,14 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             await ExecutionDbSeeder.SeedAsync(execDb, ct);
         }
 
+        var craStagerIdentity = new GatewayIdentity(
+            UserId: "cra-stager-1",
+            Roles: ["CRA"],
+            SiteIds: [SiteId],
+            TenantId: TestSecurityContext.TenantCode,
+            ChangeReason: Reason,
+            StudyIds: [StudyId]);
+
         var sponsorIdentity = new GatewayIdentity(
             UserId: "sponsor-dm-1",
             Roles: ["Data Manager"],
@@ -141,6 +150,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             StudyIds: [StudyId]);
 
         using var executionSponsorClient = _executionFactory.CreateSignedClient(sponsorIdentity);
+        using var etmfCraClient = _etmfFactory.CreateSignedClient(craStagerIdentity);
         using var etmfSponsorClient = _etmfFactory.CreateSignedClient(sponsorIdentity);
 
         // 1. Initially SITE-102 is NOT complete for SITE_ACTIVATION and activation returns 400 Bad Request.
@@ -160,7 +170,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         blockedActivateResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         // 2. Stage two startup documents for SITE-102 in eTMF -> webhook reports missing unapproved artifacts.
-        var stage1572Resp = await etmfSponsorClient.PostAsJsonAsync(
+        var stage1572Resp = await etmfCraClient.PostAsJsonAsync(
             "/api/v1/etmf/intelligence/stage-qc",
             new StageDocumentQCRequest(
                 Content: "FDA Form 1572 signed by Principal Investigator at SITE-102",
@@ -173,7 +183,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         var staged1572 = await stage1572Resp.Content.ReadFromJsonAsync<CraqcStagingItem>(ct);
         staged1572.Should().NotBeNull();
 
-        var stageIrbResp = await etmfSponsorClient.PostAsJsonAsync(
+        var stageIrbResp = await etmfCraClient.PostAsJsonAsync(
             "/api/v1/etmf/intelligence/stage-qc",
             new StageDocumentQCRequest(
                 Content: "IRB approval notification letter for SITE-102",
@@ -232,11 +242,282 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
     }
 
     [Fact]
+    public async Task PostApprovalTaxonomyRetagging_Returns409Conflict_AndKeepsSiteActivationAndEnrollmentBlocked()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        using (var warmClient = _executionFactory.CreateSignedClient())
+        using (var scope = _executionFactory.Services.CreateSeedingScope())
+        {
+            var execDb = scope.ServiceProvider.GetRequiredService<ExecutionDbContext>();
+            await ExecutionDbSeeder.SeedAsync(execDb, ct);
+        }
+
+        using (var warmEtmf = _etmfFactory.CreateSignedClient())
+        using (var etmfScope = _etmfFactory.Services.CreateScope())
+        {
+            var etmfDb = etmfScope.ServiceProvider.GetRequiredService<EtmfDbContext>();
+            etmfDb.TmfExpectedDocuments.AddRange(
+                new TmfExpectedDocument
+                {
+                    StudyId = StudyId,
+                    SiteId = SiteId,
+                    Milestone = "SITE_ACTIVATION",
+                    Zone = 4,
+                    Section = "04.02",
+                    ArtifactType = "IRB/IEC Approval Notification",
+                },
+                new TmfExpectedDocument
+                {
+                    StudyId = StudyId,
+                    SiteId = SiteId,
+                    Milestone = "SITE_ACTIVATION",
+                    Zone = 5,
+                    Section = "05.02",
+                    ArtifactType = "FDA Form 1572",
+                });
+            await etmfDb.SaveChangesAsync(ct);
+        }
+
+        var craIdentity = new GatewayIdentity(
+            UserId: "cra.stager",
+            Roles: ["CRA"],
+            SiteIds: [SiteId],
+            TenantId: TestSecurityContext.TenantCode,
+            ChangeReason: Reason,
+            StudyIds: [StudyId]);
+        var sponsorIdentity = new GatewayIdentity(
+            UserId: "sponsor-dm-reviewer",
+            Roles: ["Data Manager"],
+            SiteIds: [SiteId],
+            TenantId: TestSecurityContext.TenantCode,
+            ChangeReason: Reason,
+            StudyIds: [StudyId]);
+        var crcIdentity = new GatewayIdentity(
+            UserId: "crc.retagger",
+            Roles: ["CRC"],
+            SiteIds: [SiteId],
+            TenantId: TestSecurityContext.TenantCode,
+            ChangeReason: "Reclassify approved CV marker to gated startup artifact",
+            StudyIds: [StudyId]);
+
+        using var executionSponsorClient = _executionFactory.CreateSignedClient(sponsorIdentity);
+        using var etmfCraClient = _etmfFactory.CreateSignedClient(craIdentity);
+        using var etmfSponsorClient = _etmfFactory.CreateSignedClient(sponsorIdentity);
+        using var etmfCrcClient = _etmfFactory.CreateSignedClient(crcIdentity);
+
+        // Stage and approve IRB notification + benign Investigator CV at SITE-102 (leaving FDA Form 1572 missing).
+        var stageIrbResp = await etmfCraClient.PostAsJsonAsync(
+            "/api/v1/etmf/intelligence/stage-qc",
+            new StageDocumentQCRequest(
+                Content: "IRB approval notification letter for SITE-102",
+                Filename: "IRB_Approval_SITE_102.pdf",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                ReasonForChange: Reason),
+            ct);
+        stageIrbResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var stagedIrb = await stageIrbResp.Content.ReadFromJsonAsync<CraqcStagingItem>(ct);
+
+        (await etmfSponsorClient.PostAsJsonAsync(
+            $"/api/v1/etmf/intelligence/qc-review/{stagedIrb!.DocumentId}",
+            new CraqcReviewRequest("ACCEPT", Reason),
+            ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var stageCvResp = await etmfCraClient.PostAsJsonAsync(
+            "/api/v1/etmf/intelligence/stage-qc",
+            new StageDocumentQCRequest(
+                Content: "Investigator CV 2026 for SITE-102 Principal Investigator",
+                Filename: "Investigator_CV_2026.pdf",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                ReasonForChange: Reason),
+            ct);
+        stageCvResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var stagedCv = await stageCvResp.Content.ReadFromJsonAsync<CraqcStagingItem>(ct);
+        string benignDocId = stagedCv!.DocumentId;
+
+        // While staged in TECHNICAL_QC, CRC lacks etmf_document:transition_clinical_qc -> 403 Forbidden.
+        var crcStagedPatchResp = await etmfCrcClient.PatchAsJsonAsync(
+            $"/api/v1/etmf/documents/{benignDocId}/taxonomy",
+            new UpdateDocumentTaxonomyRequest(
+                Zone: 5,
+                Section: "05.02",
+                ArtifactCode: "05.02.01",
+                ArtifactType: "FDA Form 1572",
+                ReasonForChange: "Reclassify staged CV marker without clinical QC permission"),
+            ct);
+        crcStagedPatchResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Approve the Investigator CV via independent reviewer -> Status becomes APPROVED.
+        (await etmfSponsorClient.PostAsJsonAsync(
+            $"/api/v1/etmf/intelligence/qc-review/{benignDocId}",
+            new CraqcReviewRequest("ACCEPT", Reason),
+            ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Vector 1: CRC attempts to reclassify APPROVED Investigator CV into missing FDA Form 1572 via PATCH /taxonomy -> 409 Conflict.
+        var patchTaxonomyResp = await etmfCrcClient.PatchAsJsonAsync(
+            $"/api/v1/etmf/documents/{benignDocId}/taxonomy",
+            new UpdateDocumentTaxonomyRequest(
+                Zone: 5,
+                Section: "05.02",
+                ArtifactCode: "05.02.01",
+                ArtifactType: "FDA Form 1572",
+                ReasonForChange: "Reclassify approved CV marker to gated startup artifact"),
+            ct);
+        patchTaxonomyResp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // Even a CRA/Sponsor DM cannot retag an APPROVED document via PATCH /taxonomy -> 409 Conflict.
+        var craPostApprovalPatchResp = await etmfCraClient.PatchAsJsonAsync(
+            $"/api/v1/etmf/documents/{benignDocId}/taxonomy",
+            new UpdateDocumentTaxonomyRequest(
+                Zone: 5,
+                Section: "05.02",
+                ArtifactCode: "05.02.01",
+                ArtifactType: "FDA Form 1572",
+                ReasonForChange: "Attempt post-approval taxonomy retag as CRA"),
+            ct);
+        craPostApprovalPatchResp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        var statusAfterAttempt = await (await executionSponsorClient.GetAsync(
+                $"/api/v1/execution/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
+            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        statusAfterAttempt!.IsComplete.Should().BeFalse();
+        statusAfterAttempt.MissingDocuments.Should().Equal("FDA Form 1572");
+
+        var blockedActivate = await executionSponsorClient.PostAsJsonAsync(
+            $"/api/v1/execution/sites/{SiteId}/activate",
+            new SiteActivationRequest(StudyId),
+            ExecutionApiFactory.JsonOptions,
+            ct);
+        blockedActivate.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        await AssertEnrollmentRemainsBlockedAsync(statusAfterAttempt, ct);
+    }
+
+    [Fact]
+    public async Task SingleActorQcSelfApproval_Returns403Forbidden_AndKeepsSiteActivationBlockedUntilSecondReviewerApproves()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        using (var warmClient = _executionFactory.CreateSignedClient())
+        using (var scope = _executionFactory.Services.CreateSeedingScope())
+        {
+            var execDb = scope.ServiceProvider.GetRequiredService<ExecutionDbContext>();
+            await ExecutionDbSeeder.SeedAsync(execDb, ct);
+        }
+
+        var selfCraIdentity = new GatewayIdentity(
+            UserId: "cra.self",
+            Roles: ["CRA"],
+            SiteIds: [SiteId],
+            TenantId: TestSecurityContext.TenantCode,
+            ChangeReason: Reason,
+            StudyIds: [StudyId]);
+        var peerReviewerIdentity = new GatewayIdentity(
+            UserId: "sponsor-dm-peer",
+            Roles: ["Data Manager"],
+            SiteIds: [SiteId],
+            TenantId: TestSecurityContext.TenantCode,
+            ChangeReason: Reason,
+            StudyIds: [StudyId]);
+
+        using var executionSponsorClient = _executionFactory.CreateSignedClient(peerReviewerIdentity);
+        using var etmfCraSelfClient = _etmfFactory.CreateSignedClient(selfCraIdentity);
+        using var etmfPeerClient = _etmfFactory.CreateSignedClient(peerReviewerIdentity);
+
+        // Stage and peer-approve IRB notification so FDA Form 1572 is the single remaining gate at SITE-102.
+        var stageIrbResp = await etmfCraSelfClient.PostAsJsonAsync(
+            "/api/v1/etmf/intelligence/stage-qc",
+            new StageDocumentQCRequest(
+                Content: "IRB approval notification letter for SITE-102",
+                Filename: "IRB_Approval_SITE_102.pdf",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                ReasonForChange: Reason),
+            ct);
+        stageIrbResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var stagedIrb = await stageIrbResp.Content.ReadFromJsonAsync<CraqcStagingItem>(ct);
+
+        (await etmfPeerClient.PostAsJsonAsync(
+            $"/api/v1/etmf/intelligence/qc-review/{stagedIrb!.DocumentId}",
+            new CraqcReviewRequest("ACCEPT", Reason),
+            ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Vector 2: Single CRA ('cra.self') stages and attempts to self-approve own QC document at SITE-102.
+        var stageResp = await etmfCraSelfClient.PostAsJsonAsync(
+            "/api/v1/etmf/intelligence/stage-qc",
+            new StageDocumentQCRequest(
+                Content: "inert-canary-1572-self-approval-marker",
+                Filename: "FDA_Form_1572_Signed.pdf",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                ReasonForChange: Reason),
+            ct);
+        stageResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var staged1572 = await stageResp.Content.ReadFromJsonAsync<CraqcStagingItem>(ct);
+        string stagedDocId = staged1572!.DocumentId;
+
+        var selfApproveResp = await etmfCraSelfClient.PostAsJsonAsync(
+            $"/api/v1/etmf/intelligence/qc-review/{stagedDocId}",
+            new CraqcReviewRequest("ACCEPT", "Single-actor self-approval verification marker"),
+            ct);
+        selfApproveResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        selfApproveResp.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+        using (var problemJson = JsonDocument.Parse(await selfApproveResp.Content.ReadAsStringAsync(ct)))
+        {
+            problemJson.RootElement.GetProperty("code").GetString().Should().Be(TmfDocument.SelfApprovalErrorCode);
+            problemJson.RootElement.TryGetProperty("explanation", out _).Should().BeTrue();
+        }
+
+        // Self-approval via OVERRIDE is likewise rejected with 403 Forbidden without mutating taxonomy.
+        var selfOverrideResp = await etmfCraSelfClient.PostAsJsonAsync(
+            $"/api/v1/etmf/intelligence/qc-review/{stagedDocId}",
+            new CraqcReviewRequest("OVERRIDE", "Single-actor override self-approval attempt", OverrideArtifactCode: "01.01.01"),
+            ct);
+        selfOverrideResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var statusAfterSelfAttempt = await (await executionSponsorClient.GetAsync(
+                $"/api/v1/execution/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
+            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        statusAfterSelfAttempt!.IsComplete.Should().BeFalse();
+        statusAfterSelfAttempt.MissingDocuments.Should().Equal("FDA Form 1572");
+
+        var blockedActivate = await executionSponsorClient.PostAsJsonAsync(
+            $"/api/v1/execution/sites/{SiteId}/activate",
+            new SiteActivationRequest(StudyId),
+            ExecutionApiFactory.JsonOptions,
+            ct);
+        blockedActivate.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Independent second reviewer approves -> 200 OK and SITE_ACTIVATION becomes complete.
+        var peerApproveResp = await etmfPeerClient.PostAsJsonAsync(
+            $"/api/v1/etmf/intelligence/qc-review/{stagedDocId}",
+            new CraqcReviewRequest("ACCEPT", Reason),
+            ct);
+        peerApproveResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var completeStatus = await (await executionSponsorClient.GetAsync(
+                $"/api/v1/execution/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
+            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        completeStatus!.IsComplete.Should().BeTrue();
+        completeStatus.MissingDocuments.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task SponsorApprovingSiteArtifactsInEtmf_PropagatesSignedCallerTenantScope_IsolatingOtherTenants()
     {
         var ct = TestContext.Current.CancellationToken;
         const string tenantAlpha = "tenant-alpha";
         const string tenantBeta = "tenant-beta";
+
+        var alphaCra = new GatewayIdentity(
+            UserId: "cra-alpha",
+            Roles: ["CRA"],
+            SiteIds: [SiteId],
+            TenantId: tenantAlpha,
+            ChangeReason: Reason,
+            StudyIds: [StudyId]);
 
         var alphaSponsor = new GatewayIdentity(
             UserId: "sponsor-dm-alpha",
@@ -254,11 +535,12 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             ChangeReason: Reason,
             StudyIds: [StudyId]);
 
+        using var etmfAlphaCraClient = _etmfFactory.CreateSignedClient(alphaCra);
         using var etmfAlphaClient = _etmfFactory.CreateSignedClient(alphaSponsor);
         using var execAlphaClient = _executionFactory.CreateSignedClient(alphaSponsor);
         using var execBetaClient = _executionFactory.CreateSignedClient(betaSponsor);
 
-        var stageResp = await etmfAlphaClient.PostAsJsonAsync(
+        var stageResp = await etmfAlphaCraClient.PostAsJsonAsync(
             "/api/v1/etmf/intelligence/stage-qc",
             new StageDocumentQCRequest(
                 Content: "FDA Form 1572 signed by Principal Investigator at SITE-102",
@@ -782,6 +1064,50 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         }
 
         return doc;
+    }
+
+    private static async Task AssertEnrollmentRemainsBlockedAsync(
+        ComplianceStatusResponse incompleteStatus,
+        CancellationToken ct)
+    {
+        var clock = new FakeClock(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero));
+        var study = new StudyCode(StudyId);
+        var site = new SiteCode(SiteId);
+        var subjectCode = new SubjectCode("SUBJ-102-BLOCKED");
+
+        var subjects = new InMemorySubjectRepository();
+        var consents = new InMemoryConsentRepository();
+        var compliance = new InMemorySiteComplianceRepository();
+        var encryption = new FakeDemographicsEncryptionService();
+        var auditLog = new RecordingAuditLogWriter();
+        var auditContext = new FakeCurrentAuditContextAccessor { UserId = "crc-site-102", ChangeReason = Reason };
+
+        await compliance.AddAsync(
+            SiteComplianceCache.Create(
+                incompleteStatus.StudyId,
+                incompleteStatus.SiteId!.Value,
+                incompleteStatus.Milestone,
+                incompleteStatus.IsComplete,
+                incompleteStatus.MissingDocuments),
+            ct);
+
+        await subjects.AddAsync(
+            ClinicalSubject.Create(subjectCode, study, site, enrollmentIndex: 0, encryptedDemographics: null, stratFactors: null),
+            ct);
+        await consents.AddAsync(
+            SubjectConsent.Create(subjectCode, new ProtocolVersionRef(study, "v1.0", 1), icfSigned: true, icfSignedDate: clock.UtcNow, requiresReconsent: false, isPaperOverride: false),
+            ct);
+
+        var subjectService = new SubjectApplicationService(
+            subjects, consents, compliance, encryption, auditLog, auditContext, screeningEligibility: null, clock);
+
+        var blockedEnroll = await subjectService.AdvanceStateAsync(
+            subjectCode.Value,
+            new SubjectStateUpdateRequest(Status: "ENROLLED", State: null),
+            Reason,
+            ct);
+        blockedEnroll.IsFailure.Should().BeTrue();
+        blockedEnroll.Error!.Code.Should().Be("BLOCKED_ENROLLMENT");
     }
 
     private async Task AssertEnrollmentAndRandomizationUnblockedForSite102Async(

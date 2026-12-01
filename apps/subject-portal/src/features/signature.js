@@ -228,6 +228,8 @@ export function closeSignatureModal() {
       state.currentView === "view-consent" && state.consentSigned
         ? document.getElementById("consent-signed-heading")
         : null,
+    () => document.querySelector(".portal-view.active .view-header h1"),
+    () => document.querySelector(".portal-view.active h1"),
     () => document.querySelector(".portal-view.active .view-header h2"),
     () => document.querySelector(".portal-view.active h2"),
     "#main-content",

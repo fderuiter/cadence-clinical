@@ -8,6 +8,7 @@
  * audit trail stores exactly what the user typed. Encode once, where the header is set.
  */
 export const CHANGE_REASON_HEADER = "X-Change-Reason";
+export const MINIMUM_CHANGE_REASON_LENGTH = 10;
 
 const PRINTABLE_ASCII = /^[\x20-\x7E]*$/;
 const EXTENDED_PREFIX = /^utf-8'/i;

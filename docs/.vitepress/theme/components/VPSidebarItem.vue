@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from "vue";
-import { useSidebarControl } from "vitepress/dist/client/theme-default/composables/sidebar";
+import { useSidebarItemControl } from "vitepress/dist/client/theme-default/composables/sidebar";
 import VPLink from "vitepress/dist/client/theme-default/components/VPLink.vue";
 
 const props = defineProps({
@@ -19,10 +19,11 @@ const {
   collapsible,
   isLink,
   isActiveLink,
+  isCurrentLink,
   hasActiveLink,
   hasChildren,
   toggle,
-} = useSidebarControl(computed(() => props.item));
+} = useSidebarItemControl(computed(() => props.item));
 
 const sectionTag = computed(() => (hasChildren.value ? "section" : "div"));
 
@@ -81,6 +82,7 @@ function onCaretClick() {
         v-if="item.link"
         :tag="linkTag"
         class="link"
+        :aria-current="isCurrentLink ? 'page' : undefined"
         :href="item.link"
         :rel="item.rel"
         :target="item.target"

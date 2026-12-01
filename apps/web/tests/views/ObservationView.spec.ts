@@ -1499,4 +1499,100 @@ describe("ObservationView (ADR-2620)", () => {
 
     wrapper.unmount();
   });
+
+  it("pre-populates and updates MissingValue.Detail when editing an already-missing observation", async () => {
+    vi.spyOn(kernelApi, "getObservation")
+      .mockResolvedValueOnce(
+        observation({
+          ref: `${OBSERVATION}@2`,
+          value: {
+            type: "missing",
+            reason: "NotDone",
+            detail: "Arterial line removed prior to draw",
+          },
+          version: 2,
+        })
+      )
+      .mockResolvedValueOnce(
+        observation({
+          ref: `${OBSERVATION}@3`,
+          value: {
+            type: "missing",
+            reason: "NotDone",
+            detail: "Arterial line removed at 08:45 per nursing note",
+          },
+          version: 3,
+        })
+      );
+    const correctSpy = vi
+      .spyOn(kernelApi, "correctObservation")
+      .mockResolvedValueOnce({
+        ref: `${OBSERVATION}@3`,
+        enrollment_ref: ENROLLMENT,
+        value: {
+          type: "missing",
+          reason: "NotDone",
+          detail: "Arterial line removed at 08:45 per nursing note",
+        },
+        version: 3,
+        revision: 3,
+      });
+
+    const wrapper = mount(ObservationView, {
+      props: { observationRef: OBSERVATION, embedded: true },
+      attachTo: document.body,
+    });
+    await flushPromises();
+
+    const missingSelect = wrapper.find("#observation-missing-reason");
+    expect((missingSelect.element as HTMLSelectElement).value).toBe("");
+    expect(wrapper.find("#observation-missing-detail").exists()).toBe(false);
+    expect(
+      wrapper.find("#observation-save").attributes("disabled")
+    ).toBeDefined();
+
+    // Selecting the committed missing reason pre-populates the existing detail and keeps Save disabled until changed
+    await missingSelect.setValue("NotDone");
+    const detailInput = wrapper.find("#observation-missing-detail");
+    expect(detailInput.exists()).toBe(true);
+    expect((detailInput.element as HTMLInputElement).value).toBe(
+      "Arterial line removed prior to draw"
+    );
+    expect(
+      wrapper.find("#observation-save").attributes("disabled")
+    ).toBeDefined();
+
+    // Editing the detail enables Save and persists the updated detail
+    await detailInput.setValue(
+      "  Arterial line removed at 08:45 per nursing note  "
+    );
+    expect(
+      wrapper.find("#observation-save").attributes("disabled")
+    ).toBeUndefined();
+
+    await wrapper.find("form.observation-correction").trigger("submit");
+    await flushPromises();
+
+    await wrapper.find("#observation-change-reason-select").setValue("Other");
+    await wrapper
+      .find("#observation-change-reason-text")
+      .setValue("Updated missing detail with exact line removal timestamp");
+    await wrapper.find("#observation-btn-save-change").trigger("click");
+    await flushPromises();
+
+    expect(correctSpy).toHaveBeenCalledTimes(1);
+    expect(correctSpy.mock.calls[0][0]).toMatchObject({
+      value: {
+        type: "missing",
+        reason: "NotDone",
+        detail: "Arterial line removed at 08:45 per nursing note",
+      },
+      reason: "Updated missing detail with exact line removal timestamp",
+    });
+    expect(wrapper.text()).toContain(
+      "Not done: Arterial line removed at 08:45 per nursing note"
+    );
+
+    wrapper.unmount();
+  });
 });

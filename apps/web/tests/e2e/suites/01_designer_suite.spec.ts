@@ -34,7 +34,7 @@ test.describe("Suite 1: Sponsor Protocol Designer Golden Path", () => {
     );
 
     // Verify MDR Header & SoA tab
-    await expect(page.locator("h2")).toContainText("MDR / Protocol Visualizer");
+    await expect(page.locator("h1")).toContainText("MDR / Protocol Visualizer");
     await demoPause(page, 500);
 
     // Switch to Visual Form Designer Tab

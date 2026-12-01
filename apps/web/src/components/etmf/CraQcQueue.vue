@@ -3,13 +3,13 @@
   <div class="qc-queue-container">
     <div class="qc-queue-header">
       <div>
-        <h3
+        <h2
           id="cra-qc-queue-heading"
           tabindex="-1"
           style="margin: 0; font-size: 16px; font-weight: 700"
         >
           CRA Quality Control Review Queue
-        </h3>
+        </h2>
         <p
           style="
             margin: 2px 0 0 0;
@@ -298,12 +298,12 @@
         aria-labelledby="qc-batch-modal-title"
         tabindex="-1"
       >
-        <h4
+        <h2
           id="qc-batch-modal-title"
           style="margin: 0 0 8px 0; font-size: 16px"
         >
           Batch Accept AI Classifications
-        </h4>
+        </h2>
         <p
           style="
             font-size: 12px;
@@ -373,12 +373,12 @@
             padding-bottom: 8px;
           "
         >
-          <h4
+          <h2
             id="qc-inspect-modal-title"
             style="margin: 0; font-size: 15px; font-weight: 700"
           >
             CRA Quality Control Review: {{ inspectedItem.filename }}
-          </h4>
+          </h2>
           <button
             type="button"
             class="btn btn-secondary btn-xs"
@@ -399,7 +399,7 @@
         >
           <!-- Predicted Classification Panel -->
           <div class="info-card">
-            <h5
+            <h3
               style="
                 margin: 0 0 8px 0;
                 font-size: 12px;
@@ -407,7 +407,7 @@
               "
             >
               Predicted Taxonomy
-            </h5>
+            </h3>
             <p style="margin: 2px 0; font-size: 12px">
               <strong>Artifact Code:</strong>
               <code class="font-mono">{{
@@ -446,7 +446,7 @@
 
           <!-- Override Taxonomy Panel -->
           <div class="info-card">
-            <h5
+            <h3
               style="
                 margin: 0 0 8px 0;
                 font-size: 12px;
@@ -454,7 +454,7 @@
               "
             >
               Override Taxonomy Tag
-            </h5>
+            </h3>
             <ClinicalInput
               id="qc-artifact-code-override"
               v-model="overrideArtifactCode"

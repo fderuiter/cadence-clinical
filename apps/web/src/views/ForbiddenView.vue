@@ -20,9 +20,15 @@
       <div style="font-size: 4rem; color: var(--error); margin-bottom: 16px">
         <ClinicalIcon name="x-circle" :size="16" />
       </div>
-      <h2 style="color: var(--semantic-color-text-dark); margin-bottom: 8px">
+      <h1
+        style="
+          color: var(--semantic-color-text-dark);
+          margin: 0 0 8px;
+          font-size: 1.5rem;
+        "
+      >
         403 - Access Denied
-      </h2>
+      </h1>
       <p
         style="
           color: var(--semantic-color-text-secondary);

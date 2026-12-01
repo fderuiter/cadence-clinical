@@ -139,6 +139,8 @@ export function showView(viewId, options = {}) {
       const escapedId = escapeSelectorId(targetViewId);
       void handoffFocus([
         options.focusTarget || null,
+        () => document.querySelector(`#${escapedId} .view-header h1`),
+        () => document.querySelector(`#${escapedId} h1`),
         () => document.querySelector(`#${escapedId} .view-header h2`),
         () => document.querySelector(`#${escapedId} h2`),
         `#${escapedId}`,
