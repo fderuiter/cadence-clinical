@@ -11,11 +11,11 @@
     </component>
 
     <div class="card">
-      <h1 v-if="!props.embedded" id="observation-view-title" tabindex="-1">
-        Observation
-      </h1>
+      <template v-if="!props.embedded">
+        <h1 id="observation-view-title" tabindex="-1">Observation</h1>
+        <h2 class="sr-only">Observation details</h2>
+      </template>
       <h2 v-else id="observation-view-title" tabindex="-1">Observation</h2>
-      <h2 v-if="!props.embedded" class="sr-only">Observation details</h2>
 
       <p v-if="loading && !observation" role="status">Loading observation…</p>
       <div v-else-if="loadError" class="observation-error" role="alert">
