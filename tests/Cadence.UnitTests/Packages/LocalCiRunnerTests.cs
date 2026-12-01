@@ -161,7 +161,6 @@ public class LocalCiRunnerTests
     [InlineData("actionlint", "actionlint")]
     [InlineData("hadolint", "lint-and-static")]
     [InlineData("shellcheck", "lint-and-static")]
-    [InlineData("detect-secrets-hook", "security")]
     [InlineData("docker", "container-security")]
     [InlineData("trivy", "container-security")]
     public void LocalCiCommand_ExitsOneWhenARequiredToolIsMissing_UnlessAllowMissingToolsOrAllowSkipIsPassed(string missingTool, string jobKey)

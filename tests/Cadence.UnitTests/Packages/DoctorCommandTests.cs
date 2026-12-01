@@ -171,23 +171,6 @@ public sealed class DoctorCommandTests : IDisposable
                     return new ProcessExecutionResult(0, "Done", string.Empty);
                 }
 
-                if (fileName == "uv" && args.Count == 2 && args[0] == "venv")
-                {
-                    Directory.CreateDirectory(Path.Combine(args[1], "bin"));
-                    WritePosixExecutable(Path.Combine(args[1], "bin", "python"), "#!/bin/sh\necho 'Python 3.12'\n");
-                    return new ProcessExecutionResult(0, "Created venv", string.Empty);
-                }
-
-                if (fileName == "uv" && args.Count >= 2 && args[0] == "pip" && args[1] == "install")
-                {
-                    string venvBin = Path.Combine(workingDir, ".cadence", "venv", "bin");
-                    Directory.CreateDirectory(venvBin);
-                    WritePosixExecutable(
-                        Path.Combine(venvBin, "detect-secrets-hook"),
-                        $"#!/bin/sh\necho '{DetectSecretsGateService.PinnedVersion}'\n");
-                    return new ProcessExecutionResult(0, "Installed detect-secrets", string.Empty);
-                }
-
                 if (fileName == "tar" && args.Count == 4 && args[0] == "-xJf")
                 {
                     ZipFile.ExtractToDirectory(args[1], args[3], overwriteFiles: true);
@@ -206,7 +189,7 @@ public sealed class DoctorCommandTests : IDisposable
 
                 return new ProcessExecutionResult(127, string.Empty, $"Unexpected command: {fileName} {string.Join(' ', args)}");
             },
-            resolvableTools: ["uv", "xz"]);
+            resolvableTools: ["xz"]);
 
         int autoFixExit = DoctorCommand.Execute(autoFix: true, minimal: true, repoRoot: repoRoot, runtime: runtime);
 
@@ -215,7 +198,10 @@ public sealed class DoctorCommandTests : IDisposable
         File.Exists(Path.Combine(repoRoot, ".cadence", "bin", "actionlint")).Should().BeTrue();
         File.Exists(Path.Combine(repoRoot, ".cadence", "bin", "hadolint")).Should().BeTrue();
         File.Exists(Path.Combine(repoRoot, ".cadence", "bin", "shellcheck")).Should().BeTrue();
-        File.Exists(Path.Combine(repoRoot, ".cadence", "venv", "bin", "detect-secrets-hook")).Should().BeTrue();
+        Directory.Exists(Path.Combine(repoRoot, ".cadence", "venv")).Should().BeFalse("Python virtual environment provisioning is retired");
+        runtime.Invocations.Should().NotContain(inv =>
+            inv.Contains("python", StringComparison.OrdinalIgnoreCase) ||
+            inv.Contains("uv ", StringComparison.OrdinalIgnoreCase));
         Directory.Exists(Path.Combine(repoRoot, "packages", "ui", "dist")).Should().BeFalse("apps resolve packages/ui directly from workspace source per ADR-2658");
         File.Exists(Path.Combine(repoRoot, ".env")).Should().BeTrue();
         ReadLocalHooksPath(repoRoot).Should().Be(".githooks");
@@ -401,26 +387,6 @@ public sealed class DoctorCommandTests : IDisposable
                     return new ProcessExecutionResult(0, "10.30.3", string.Empty);
                 }
 
-                if (fileName == "uv" && args.Count == 2 && args[0] == "venv")
-                {
-                    Directory.CreateDirectory(Path.Combine(args[1], "Scripts"));
-                    File.WriteAllText(Path.Combine(args[1], "Scripts", "python.exe"), "py");
-                    return new ProcessExecutionResult(0, "ok", string.Empty);
-                }
-
-                if (fileName == "uv" && args.Count >= 2 && args[0] == "pip")
-                {
-                    string scriptsDir = Path.Combine(workingDir, ".cadence", "venv", "Scripts");
-                    Directory.CreateDirectory(scriptsDir);
-                    File.WriteAllText(Path.Combine(scriptsDir, "detect-secrets-hook.exe"), "ds");
-                    return new ProcessExecutionResult(0, "ok", string.Empty);
-                }
-
-                if (fileName.EndsWith("detect-secrets-hook.exe", StringComparison.OrdinalIgnoreCase))
-                {
-                    return new ProcessExecutionResult(0, DetectSecretsGateService.PinnedVersion, string.Empty);
-                }
-
                 if (fileName.EndsWith("actionlint.exe", StringComparison.OrdinalIgnoreCase))
                 {
                     return new ProcessExecutionResult(0, "1.7.12", string.Empty);
@@ -442,8 +408,7 @@ public sealed class DoctorCommandTests : IDisposable
                 }
 
                 return new ProcessExecutionResult(127, string.Empty, $"Unexpected command: {fileName}");
-            },
-            resolvableTools: ["uv"]);
+            });
 
         var result = DoctorProvisioningService.Provision(
             new DoctorProvisioningOptions(repoRoot, Minimal: true),
@@ -598,24 +563,9 @@ public sealed class DoctorCommandTests : IDisposable
                     return new ProcessExecutionResult(1, string.Empty, "Workspace postinstall failed");
                 }
 
-                if (fileName == "uv" && args.Count == 2 && args[0] == "venv")
-                {
-                    Directory.CreateDirectory(Path.Combine(args[1], "Scripts"));
-                    File.WriteAllText(Path.Combine(args[1], "Scripts", "python.exe"), "py");
-                    return new ProcessExecutionResult(0, "ok", string.Empty);
-                }
-
-                if (fileName == "uv" && args.Count >= 2 && args[0] == "pip")
-                {
-                    string scriptsDir = Path.Combine(workingDir, ".cadence", "venv", "Scripts");
-                    Directory.CreateDirectory(scriptsDir);
-                    File.WriteAllText(Path.Combine(scriptsDir, "detect-secrets-hook.exe"), "ds");
-                    return new ProcessExecutionResult(0, "ok", string.Empty);
-                }
-
                 if (fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 {
-                    return new ProcessExecutionResult(0, $"{DetectSecretsGateService.PinnedVersion} 1.7.12 2.15.1 0.11.0", string.Empty);
+                    return new ProcessExecutionResult(0, "1.7.12 2.15.1 0.11.0", string.Empty);
                 }
 
                 if (fileName == "git")
@@ -624,8 +574,7 @@ public sealed class DoctorCommandTests : IDisposable
                 }
 
                 return new ProcessExecutionResult(127, string.Empty, $"Unexpected: {fileName}");
-            },
-            resolvableTools: ["uv"]);
+            });
 
         var result = DoctorProvisioningService.Provision(
             new DoctorProvisioningOptions(repoRoot, Minimal: true),
@@ -809,16 +758,13 @@ public sealed class DoctorCommandTests : IDisposable
     {
         string repoRoot = CreateMinimalRepoFixture();
         string binDir = Path.Combine(repoRoot, ".cadence", "bin");
-        string venvBinDir = Path.Combine(repoRoot, ".cadence", "venv", "bin");
         string emptyPathDir = Path.Combine(_tempDir, $"readonly-path-{Guid.NewGuid():N}");
         Directory.CreateDirectory(binDir);
-        Directory.CreateDirectory(venvBinDir);
         Directory.CreateDirectory(emptyPathDir);
 
         WritePosixExecutable(Path.Combine(binDir, "actionlint"), "#!/bin/sh\necho '1.7.12'\n");
         WritePosixExecutable(Path.Combine(binDir, "hadolint"), "#!/bin/sh\necho 'Haskell Dockerfile Linter 2.15.1'\n");
         WritePosixExecutable(Path.Combine(binDir, "shellcheck"), "#!/bin/sh\necho 'version: 0.11.0'\n");
-        WritePosixExecutable(Path.Combine(venvBinDir, "detect-secrets-hook"), $"#!/bin/sh\necho '{DetectSecretsGateService.PinnedVersion}'\n");
 
         if (createNodeModules)
         {

@@ -9,7 +9,7 @@ namespace Cadence.ToolingCore.Services;
 
 /// <summary>
 /// AOT-safe workspace provisioning backing <c>cadence doctor --auto-fix</c>.
-/// Consolidates SHA-256 verified CLI linter downloads, <c>.cadence/venv</c> secret-scanner setup,
+/// Consolidates SHA-256 verified CLI linter downloads,
 /// <c>dotnet tool restore</c>, <c>pnpm install --frozen-lockfile</c>, <c>.env</c> initialization,
 /// and fail-closed Git pre-commit hook activation.
 /// </summary>
@@ -150,7 +150,6 @@ public static partial class DoctorProvisioningService
         }
 
         ProvisionLocalDotnetTools(options.RepoRoot, runtime, steps);
-        ProvisionDetectSecretsVenv(options.RepoRoot, runtime, steps);
         ProvisionCliLinters(options.RepoRoot, runtime, steps);
 
         bool earlyBlockingFailure = steps.Any(s => !s.Succeeded && s.Blocking);

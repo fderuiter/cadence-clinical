@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 
+using Cadence.ToolingCore.Primitives;
 using Cadence.ToolingCore.Services;
 
 namespace Cadence.Cli.Services;
@@ -162,14 +163,6 @@ public static class QualityGates
             PreCommit = PreCommitMode.Quick,
             PreCommitNote = "validates staged `baselines/secrets/` JSON shards without mutating the working tree",
         },
-        new("detect-secrets", ["secrets-scan"],
-            "Scans changed or tracked files against merged `baselines/secrets/` shards using `detect-secrets-hook` from `.cadence/venv`, `PATH` or `uvx` (fails closed when missing)",
-            ctx => DetectSecretsGateService.Scan(ctx.RepoRoot, ctx.TargetFiles, ctx.PreCommit, indexReader: ctx.IndexReader, baseRef: ctx.BaseRef, pushBefore: ctx.PushBefore, eventName: ctx.EventName, gitRef: ctx.GitRef) == 0)
-        {
-            TakesFiles = true,
-            PreCommit = PreCommitMode.Quick,
-            PreCommitNote = "scans materialized staged blobs instead of the working tree",
-        },
         new("duplication", ["detect-code-duplication"],
             "Duplicated code blocks over 15 normalized lines across `.cs`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`, `.vue` and `.css` files (including intra-file clones in JS, TS, and Vue), ratcheted by `.duplication-baseline.txt`",
             ctx => DuplicationDetectorService.DetectDuplication(ctx.Files, ctx.RepoRoot, ctx.PreCommit, ctx.IndexReader) == 0)
@@ -233,9 +226,14 @@ public static class QualityGates
             PreCommit = PreCommitMode.Quick,
             PreCommitNote = "checks staged RBAC sources and `permission-matrix.baseline.txt` against the shrink-only grant inventory",
         },
-        new("security", ["audit-security"], "Hard-coded secret patterns across source, Vue templates and build scripts (private keys, cloud keys, API tokens, compliance secrets)",
-            ctx => SecurityAuditorService.AuditSecurity(ctx.Files, ctx.RepoRoot, ctx.PreCommit, ctx.IndexReader) == 0)
-        { TakesFiles = true },
+        new("security", ["audit-security", "detect-secrets", "secrets-scan"],
+            "Scans changed or tracked files for hard-coded secrets, high-entropy strings, credentials, and tokens against sharded `baselines/secrets/` SHA-1 hashes",
+            ctx => SecurityAuditorService.AuditSecurity(ctx.TargetFiles, ctx.RepoRoot, ctx.PreCommit, ctx.IndexReader, baseRef: ctx.BaseRef, pushBefore: ctx.PushBefore, eventName: ctx.EventName, gitRef: ctx.GitRef) == 0)
+        {
+            TakesFiles = true,
+            PreCommit = PreCommitMode.Quick,
+            PreCommitNote = "scans staged blobs against sharded `baselines/secrets/` SHA-1 hashes without touching unstaged working-tree edits",
+        },
         new("deid", ["deid-compliance-scan"],
             "PHI/PII in changed or tracked files including authored `docs/`, root portal docs, `.vue` templates and `stores/` (vendored `docs/CDISC/`, `docs/NCI/`, `docs/SDLC/runs/` and `baselines/` excluded), ratcheted by per-unit `baselines/deid/<unit>.baseline.txt` shards; a line that is not PHI takes a `deid-ignore` comment",
             ctx => DeidComplianceService.ScanDeidCompliance(ctx.Files, ctx.RepoRoot, preCommit: ctx.PreCommit, indexReader: ctx.IndexReader, baseRef: ctx.BaseRef, pushBefore: ctx.PushBefore, eventName: ctx.EventName, gitRef: ctx.GitRef) == 0)
@@ -517,7 +515,7 @@ public static class QualityGates
         PreCommitOpenApiService.FindNearestCsproj(repoRoot, relativeFile);
 
     private static bool IsDotnetAvailable() =>
-        DetectSecretsGateService.FindExecutableOnPath("dotnet", Environment.GetEnvironmentVariable("PATH")) is not null;
+        ProcessPrimitives.FindExecutableOnPath("dotnet", Environment.GetEnvironmentVariable("PATH")) is not null;
 
     private static bool CheckSchemaDoc(GateContext ctx)
     {

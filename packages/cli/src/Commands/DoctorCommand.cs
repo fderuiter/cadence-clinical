@@ -23,7 +23,7 @@ public static partial class DoctorCommand
     {
         var autoFixOption = new Option<bool>("--auto-fix", "-f")
         {
-            Description = "Provision pinned CLI linters, .cadence/venv, local .NET tools, pnpm workspace dependencies, and .githooks/pre-commit",
+            Description = "Provision pinned CLI linters, local .NET tools, pnpm workspace dependencies, and .githooks/pre-commit",
         };
         var minimalOption = new Option<bool>("--minimal")
         {
@@ -111,18 +111,15 @@ public static partial class DoctorCommand
         // 6. Workspace node_modules (read-only)
         bool nodeModulesOk = CheckNodeModules(root);
 
-        // 7. detect-secrets guardrail tool (.cadence/venv, PATH, or uvx, read-only)
-        bool detectSecretsOk = CheckDetectSecrets(root, runtime.GetEnvironmentVariable);
-
-        // 8. CLI linters (.cadence/bin or PATH, read-only)
+        // 7. CLI linters (.cadence/bin or PATH, read-only)
         bool actionlintOk = CheckActionlint(root, runtime.GetEnvironmentVariable);
         bool hadolintOk = CheckHadolint(root, runtime.GetEnvironmentVariable);
         bool shellcheckOk = CheckShellcheck(root, runtime.GetEnvironmentVariable);
 
-        // 9. Git pre-commit hook (.githooks/pre-commit, read-only)
+        // 8. Git pre-commit hook (.githooks/pre-commit, read-only)
         bool gitHooksOk = CheckGitHooks(root, runtime);
 
-        // 10. PostgreSQL connectivity (informational, non-blocking)
+        // 9. PostgreSQL connectivity (informational, non-blocking)
         ProbePostgres();
 
         return provisioningOk &&
@@ -132,7 +129,6 @@ public static partial class DoctorCommand
                dotnetRestoreOk &&
                pnpmOk &&
                nodeModulesOk &&
-               detectSecretsOk &&
                actionlintOk &&
                hadolintOk &&
                shellcheckOk &&
@@ -374,20 +370,6 @@ public static partial class DoctorCommand
         }
 
         AnsiConsole.MarkupLine("  Git Pre-Commit Hooks: [red]Inactive[/] (run 'pnpm cadence doctor --auto-fix')");
-        return false;
-    }
-
-    private static bool CheckDetectSecrets(string repoRoot, Func<string, string?> getEnvironmentVariable)
-    {
-        var tool = DetectSecretsGateService.ResolveTool(repoRoot, getEnvironmentVariable);
-        if (tool is not null)
-        {
-            AnsiConsole.MarkupLine($"  detect-secrets: [green]{Markup.Escape(tool.Version)} ({Markup.Escape(tool.Source)})[/]");
-            return true;
-        }
-
-        AnsiConsole.MarkupLine(
-            $"  detect-secrets: [red]Missing[/] (run 'pnpm cadence doctor --auto-fix' to provision detect-secrets=={DetectSecretsGateService.PinnedVersion} in .cadence/venv)");
         return false;
     }
 

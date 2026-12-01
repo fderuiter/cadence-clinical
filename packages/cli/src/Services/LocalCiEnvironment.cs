@@ -249,9 +249,9 @@ public sealed class LocalCiEnvironment
     }
 
     /// <summary>
-    /// Prepends existing read-only <c>.cadence/bin</c>, <c>.cadence/venv</c>, and <c>.venv</c> binary directories from
+    /// Prepends existing read-only <c>.cadence/bin</c> and <c>.venv</c> binary directories from
     /// <paramref name="toolchainRoot"/> to <paramref name="existingPath"/> so commands running inside a detached temporary
-    /// worktree reuse provisioned linters and Python tools without mutating or symlinking into the worktree.
+    /// worktree reuse provisioned CLI linters and tools without mutating or symlinking into the worktree.
     /// </summary>
     public static string PrependReadOnlyToolchainPaths(string toolchainRoot, string? existingPath)
     {
@@ -272,7 +272,7 @@ public sealed class LocalCiEnvironment
         return string.Join(Path.PathSeparator, entries);
     }
 
-    /// <summary>Whether <paramref name="tool"/> is in <c>.cadence/bin</c>, <c>.cadence/venv</c>, <c>.venv</c>, or a <c>PATH</c> directory.</summary>
+    /// <summary>Whether <paramref name="tool"/> is in <c>.cadence/bin</c>, <c>.venv</c>, or a <c>PATH</c> directory.</summary>
     public static bool IsToolAvailable(string repoRoot, string tool) =>
         ResolveVenvToolPath(repoRoot, tool) is not null || IsOnPath(tool);
 
@@ -282,7 +282,6 @@ public sealed class LocalCiEnvironment
         return
         [
             Path.Combine(repoRoot, ".cadence", "bin"),
-            Path.Combine(repoRoot, ".cadence", "venv", binSubdir),
             Path.Combine(repoRoot, ".venv", binSubdir),
         ];
     }

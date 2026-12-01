@@ -44,9 +44,8 @@ it detects the environment (workstation, Codespaces, devcontainer, Claude Code r
 installs or validates the .NET 10 SDK and HTTPS dev certificate via `scripts/setup_dotnet_env.{sh,ps1}`,
 verifies `dotnet`, `node`, and `pnpm` are active, and delegates workspace provisioning to
 `node scripts/run-cli.js doctor --auto-fix`. `cadence doctor --auto-fix` runs `dotnet tool restore`
-(`.config/dotnet-tools.json`) and `dotnet restore Cadence.sln`, provisions `detect-secrets==1.5.0` in
-`.cadence/venv` and SHA-256-verified `actionlint` (`1.7.12`), `hadolint` (`2.15.1`), and `shellcheck`
-(`0.11.0`) in `.cadence/bin`, installs the `pnpm` workspace (`pnpm install --frozen-lockfile`), creates
+(`.config/dotnet-tools.json`) and `dotnet restore Cadence.sln`, provisions SHA-256-verified `actionlint`
+(`1.7.12`), `hadolint` (`2.15.1`), and `shellcheck` (`0.11.0`) in `.cadence/bin`, installs the `pnpm` workspace (`pnpm install --frozen-lockfile`), creates
 `.env` from `.env.example` if absent, and enables `.githooks/pre-commit`
 (`git config core.hooksPath .githooks`) only after all blocking checks pass. `make setup` passes
 `--dev --minimal` to skip prompts, HTTPS cert trust prompts, and Playwright browser downloads; pass
@@ -76,7 +75,7 @@ To run the services locally, see [README: Running the services](README.md#runnin
 
 ## 3. Local checks
 
-The pre-commit hook (`.githooks/pre-commit`) delegates directly to `node scripts/run-cli.js check --pre-commit` on Linux, macOS, and Windows, reading staged Git index blobs via `git cat-file --batch` (without mutating working-tree files or scanning the full repository on deletion/clean-merge commits) and running Prettier, ESLint, `actionlint`, `hadolint`, `shellcheck`, `dotnet format` (`whitespace` and `style`), `detect-secrets`, GitHub Actions workflow security and SHA pinning (`workflow-security`), YAML syntax, trailing-whitespace, EOF newline, and all Cadence policy gates fail-closed. Before opening a PR also run the full checks and tests:
+The pre-commit hook (`.githooks/pre-commit`) delegates directly to `node scripts/run-cli.js check --pre-commit` on Linux, macOS, and Windows, reading staged Git index blobs via `git cat-file --batch` (without mutating working-tree files or scanning the full repository on deletion/clean-merge commits) and running Prettier, ESLint, `actionlint`, `hadolint`, `shellcheck`, `dotnet format` (`whitespace` and `style`), native C# secret scanning (`security`), GitHub Actions workflow security and SHA pinning (`workflow-security`), YAML syntax, trailing-whitespace, EOF newline, and all Cadence policy gates fail-closed. Before opening a PR also run the full checks and tests:
 
 ```bash
 dotnet build Cadence.sln
@@ -90,13 +89,13 @@ pnpm cadence check
 `make verify` runs `pnpm cadence check`, `pnpm test`, and `pnpm cadence test` in sequence.
 
 Useful single gates (`pnpm cadence check <gate>`): `prettier`, `eslint`, `typecheck`, `actionlint`, `hadolint`, `shellcheck`, `workflow-security`, `rulesets`,
-`yaml`, `detect-secrets`, `adrs`, `markdown`, `readmes`, `arch-drift`, `env-vars`, `openapi`, `rtm`,
+`yaml`, `adrs`, `markdown`, `readmes`, `arch-drift`, `env-vars`, `openapi`, `rtm`,
 `duplication`, `security`, `deid`, `vulnerabilities`.
 
 **Before merging, run `pnpm cadence ci`** (or `make ci`). GitHub Actions runs `.github/workflows/ci.yml` on pull
 requests and pushes, and `pnpm cadence ci` runs the same pull-request validation jobs locally before pushing
 (including `actionlint`) with the same commands, failing when a required binary (`actionlint`, `hadolint`, or `shellcheck` in
-`.cadence/bin` or `PATH`, `detect-secrets-hook` in `.cadence/venv`, `.venv` or `PATH`, `bash`) is missing
+`.cadence/bin` or `PATH`, `bash`) is missing
 or the .NET tests have no PostgreSQL unless `--allow-missing-tools` or `--allow-db-skip` (or `--allow-skip` for both) is passed ([docs/cli.md](docs/cli.md#cadence-ci)). A full
 run takes about 20 minutes:
 
@@ -169,7 +168,7 @@ Every PR updates what its change makes stale, in the same PR:
 ## 6. Repository hygiene
 
 - Never commit `.env`, secrets, `.docx` files, test reports (`*.trx`, `report.xml`) or build output.
-  `baselines/secrets/` (`config.json` and `<unit>.secrets.baseline.json` shards) tracks accepted detect-secrets findings.
+  `baselines/secrets/` (`config.json` and `<unit>.secrets.baseline.json` shards) tracks accepted SHA-1 secret baseline findings.
 - Never commit PHI or PII. The `deid` gate runs the full de-identification detector (14 categories) over
   application code, authored `docs/`, root portal documents, `.vue` templates, and client `stores/` — excluding
   `tests/`, `baselines/`, `scripts/`, `docker/`, vendored standards (`docs/CDISC/`, `docs/NCI/`), generated `docs/openapi/` and

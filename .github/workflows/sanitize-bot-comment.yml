@@ -28,28 +28,29 @@ jobs:
 
     steps:
       - name: Update Comment Body
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
-        with:
-          script: |
-            const commenter = context.payload.comment?.user;
-            if (!commenter || commenter.type !== 'Bot' || commenter.login !== 'github-actions[bot]') {
-              console.log('Skipping comment from actor not editable by GITHUB_TOKEN.');
-              return;
-            }
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_FULL_NAME: ${{ github.repository }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          COMMENT_USER_TYPE: ${{ github.event.comment.user.type }}
+          COMMENT_USER_LOGIN: ${{ github.event.comment.user.login }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          set -euo pipefail
+          if [ "$COMMENT_USER_TYPE" != "Bot" ] || [ "$COMMENT_USER_LOGIN" != "github-actions[bot]" ]; then
+            echo "Skipping comment from actor not editable by GITHUB_TOKEN."
+            exit 0
+          fi
 
-            const commentId = context.payload.comment.id;
-            const originalBody = context.payload.comment.body;
+          # Matches "[CI/CD Fix Attempt <number>]" and replaces with "[CI/CD Fix]" while preserving trailing newlines
+          UPDATED_BODY="$(printf '%s' "$COMMENT_BODY" | sed -E 's/\[CI\/CD Fix Attempt [0-9]+\]/[CI\/CD Fix]/g'; printf 'x')"
+          UPDATED_BODY="${UPDATED_BODY%x}"
 
-            // Matches "[CI/CD Fix Attempt <number>]" or similar variations and replaces with "[CI/CD Fix]"
-            const updatedBody = originalBody.replace(/\[CI\/CD Fix Attempt \d+\]/g, '[CI/CD Fix]');
-
-            // Only issue an API call if a change actually occurred
-            if (updatedBody !== originalBody) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: commentId,
-                body: updatedBody
-              });
-              console.log(`Successfully updated comment ${commentId}`);
-            }
+          # Only issue an API call if a change actually occurred
+          if [ "$UPDATED_BODY" != "$COMMENT_BODY" ]; then
+            jq -n --arg body "$UPDATED_BODY" '{body: $body}' | gh api \
+              --method PATCH \
+              "repos/${REPO_FULL_NAME}/issues/comments/${COMMENT_ID}" \
+              --input - >/dev/null
+            echo "Successfully updated comment ${COMMENT_ID}"
+          fi

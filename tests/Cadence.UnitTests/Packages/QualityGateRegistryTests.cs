@@ -124,16 +124,6 @@ public sealed class QualityGateRegistryTests : IDisposable
             Write(".secrets.baseline", "{ \"results\": ");
             return Context();
         },
-        ["detect-secrets"] = () =>
-        {
-            Write("baselines/secrets/config.json",
-                "{\n  \"version\": \"1.5.0\",\n  \"plugins_used\": [{ \"name\": \"PrivateKeyDetector\" }],\n  \"filters_used\": []\n}\n");
-            CommitOnMainThenBranch();
-            Write("config/leak.txt", $"{PrivateKeyHeader}\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC\n");
-            Git("add", "config/leak.txt");
-            Git("commit", "-q", "-m", "leak secret on branch");
-            return Context();
-        },
         ["duplication"] = () =>
         {
             string body = string.Join("\n", Enumerable.Range(1, 20).Select(i => $"        int value{i} = Compute({i}, {i * 7});"));
@@ -395,7 +385,7 @@ public sealed class QualityGateRegistryTests : IDisposable
     [Fact]
     public void EveryGate_HasAFailingFixture()
     {
-        QualityGates.All.Should().HaveCount(47);
+        QualityGates.All.Should().HaveCount(46);
         Fixtures().Keys.Should().BeEquivalentTo(QualityGates.All.Select(g => g.Name));
         FailsClosedOnly.Keys.Should().BeSubsetOf(QualityGates.All.Select(g => g.Name));
     }
@@ -477,6 +467,9 @@ public sealed class QualityGateRegistryTests : IDisposable
         QualityGates.All.Where(g => g.PreCommit != PreCommitMode.Full).Should().OnlyContain(g => !string.IsNullOrWhiteSpace(g.PreCommitNote));
 
         QualityGates.Find("Detect_Code_Duplication").Should().BeSameAs(QualityGates.Find("duplication"));
+        QualityGates.Find("audit-security").Should().BeSameAs(QualityGates.Find("security"));
+        QualityGates.Find("detect-secrets").Should().BeSameAs(QualityGates.Find("security"));
+        QualityGates.Find("secrets-scan").Should().BeSameAs(QualityGates.Find("security"));
         QualityGates.Find("prettier-check").Should().BeNull("Prettier runs in the pre-commit hook and CI, not as a gate");
         QualityGates.Find("contracts").Should().BeNull("the architecture tests enforce the layering it claimed to check");
     }

@@ -18,7 +18,7 @@ CADENCE_CLI := pnpm cadence
 
 ##@ Setup
 
-setup: ## Provision local dev environment non-interactively (.NET, pnpm, .cadence/venv, linters, hooks)
+setup: ## Provision local dev environment non-interactively (.NET, pnpm, .cadence/bin linters, hooks)
 	bash scripts/setup_wizard.sh --dev --minimal
 
 wizard: ## Interactive full-stack onboarding wizard (.NET SDK + setup, for new/CI/Codespaces environments)

@@ -23,12 +23,12 @@ already installed:
 ```bash
 make wizard                                  # interactive: bash scripts/setup_wizard.sh; Windows: pwsh scripts/setup_wizard.ps1
 make setup                                   # non-interactive: bash scripts/setup_wizard.sh --dev --minimal
-pnpm cadence doctor --auto-fix --minimal     # self-heal .cadence/bin, .cadence/venv, local .NET tools, pnpm workspace & .githooks
+pnpm cadence doctor --auto-fix --minimal     # self-heal .cadence/bin, local .NET tools, pnpm workspace & .githooks
 ```
 
 `setup_wizard.{sh,ps1}` validates or installs the `.NET 10` SDK and HTTPS dev certificate (`setup_dotnet_env.{sh,ps1}`),
 requires `dotnet`, `node`, and `pnpm`, and delegates workspace provisioning to `cadence doctor --auto-fix` (which runs
-`dotnet tool restore`, `dotnet restore Cadence.sln`, `pnpm install --frozen-lockfile`, `.cadence/venv` and
+`dotnet tool restore`, `dotnet restore Cadence.sln`, `pnpm install --frozen-lockfile`,
 SHA-256-verified `.cadence/bin` linter setup, `.env` initialization, and `git config core.hooksPath .githooks`).
 
 ## 2. Build and test

@@ -218,24 +218,34 @@ public sealed class PreCommitGuardrailsTests : IDisposable
     }
 
     [Fact]
-    public void DetectSecretsGate_FailsClosedWhenToolIsUnavailable()
+    public void SecurityAuditor_FailsClosedWhenBaselineJsonIsMalformed_AndSucceedsWithoutPythonOrUvOnPath()
     {
         Write(SecretsBaselineCleanerService.ConfigFile, "{ \"version\": \"1.5.0\", \"plugins_used\": [], \"filters_used\": [] }\n");
-        Write("README.md", "# Clean\n");
+        Write("baselines/secrets/root.secrets.baseline.json", "{ malformed json");
+        string readmePath = Write("README.md", "# Clean\n");
 
-        var env = new Dictionary<string, string?>(StringComparer.Ordinal)
+        SecurityAuditorService.AuditSecurity([readmePath], _tempDir)
+            .Should().Be(1, "malformed secret baseline shards must fail closed");
+
+        File.Delete(Path.Combine(_tempDir, "baselines/secrets/root.secrets.baseline.json"));
+
+        string emptyPath = Path.Combine(_tempDir, "no-python-no-uv-path");
+        Directory.CreateDirectory(emptyPath);
+        string? previousPath = Environment.GetEnvironmentVariable("PATH");
+        try
         {
-            ["PATH"] = _tempDir,
-            [DetectSecretsGateService.DisableUvxFallbackEnvVar] = "1",
-        };
-
-        DetectSecretsGateService.ResolveTool(_tempDir, key => env.GetValueOrDefault(key)).Should().BeNull();
-        DetectSecretsGateService.Scan(_tempDir, ["README.md"], preCommit: true, getEnvironmentVariable: key => env.GetValueOrDefault(key))
-            .Should().Be(1, "missing detect-secrets must fail closed instead of skipping");
+            Environment.SetEnvironmentVariable("PATH", emptyPath);
+            QualityGates.Find("security")!.Run(new GateContext(_tempDir, ["README.md"], PreCommit: true))
+                .Should().BeTrue("pre-commit C# secret scanning must succeed when python and uv are absent from PATH");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", previousPath);
+        }
     }
 
     [Fact]
-    public void DetectSecretsGate_BlocksUnbaselinedSecret_AndLeavesShardsUnchanged()
+    public void SecurityAuditor_BlocksUnbaselinedSecret_AndLeavesShardsUnchanged()
     {
         InitGitRepo();
         string configContent =
@@ -244,50 +254,27 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         Write("clean.txt", "nothing sensitive here\n");
         Write("secret.txt", $"{PrivateKeyHeader}\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC\n");
 
-        string stubBinDir = CreateDetectSecretsHookStub();
-        string systemPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        var stubEnv = new Dictionary<string, string?>(StringComparer.Ordinal)
-        {
-            ["PATH"] = string.IsNullOrEmpty(systemPath) ? stubBinDir : $"{stubBinDir}{Path.PathSeparator}{systemPath}",
-            [DetectSecretsGateService.DisableUvxFallbackEnvVar] = "1",
-        };
-
-        DetectSecretsGateService.Scan(_tempDir, ["clean.txt"], preCommit: true, key => stubEnv.GetValueOrDefault(key)).Should().Be(0);
+        SecurityAuditorService.AuditSecurity(["clean.txt"], _tempDir).Should().Be(0);
         File.ReadAllText(baselinePath).Should().Be(configContent);
 
-        DetectSecretsGateService.Scan(_tempDir, ["secret.txt"], preCommit: true, key => stubEnv.GetValueOrDefault(key)).Should().Be(1);
+        SecurityAuditorService.AuditSecurity(["secret.txt"], _tempDir).Should().Be(1);
         File.ReadAllText(baselinePath).Should().Be(configContent);
-
-        var realTool = DetectSecretsGateService.ResolveTool(
-            QualityGateOrchestrator.FindRepoRoot(),
-            key => key == DetectSecretsGateService.DisableUvxFallbackEnvVar ? "1" : Environment.GetEnvironmentVariable(key));
-        if (realTool is not null && Path.GetDirectoryName(realTool.FileName) is { Length: > 0 } realBinDir)
-        {
-            var realEnv = new Dictionary<string, string?>(StringComparer.Ordinal)
-            {
-                ["PATH"] = string.IsNullOrEmpty(systemPath) ? realBinDir : $"{realBinDir}{Path.PathSeparator}{systemPath}",
-                [DetectSecretsGateService.DisableUvxFallbackEnvVar] = "1",
-            };
-
-            DetectSecretsGateService.Scan(_tempDir, ["clean.txt"], preCommit: true, key => realEnv.GetValueOrDefault(key)).Should().Be(0);
-            File.ReadAllText(baselinePath).Should().Be(configContent);
-
-            DetectSecretsGateService.Scan(_tempDir, ["secret.txt"], preCommit: true, key => realEnv.GetValueOrDefault(key)).Should().Be(1);
-            File.ReadAllText(baselinePath).Should().Be(configContent);
-        }
     }
 
     [Fact]
-    public void CiPlan_DetectSecretsStep_DelegatesToCadenceCli_AndBaselineConfigRetainsCanonicalExcludeFilter()
+    public void CiPlan_SecretDetectionStep_DelegatesToSingleScopedCadenceSecurityGate_AndBaselineConfigRetainsCanonicalExcludeFilter()
     {
         var securityJob = CiPlan.Jobs.Single(j => j.Key == "security");
-        var step = securityJob.Steps.Single(s => s.Name == "Run detect-secrets against the baseline");
+        securityJob.Steps.Select(s => s.Name).Should().NotContain("Run static analysis")
+            .And.NotContain("Run detect-secrets against the baseline");
 
-        step.RequiredTool.Should().Be("detect-secrets-hook");
-        var cmd = step.Commands.Should().ContainSingle().Subject;
-        cmd.FileName.Should().Be("node");
-        cmd.Arguments.Should().Equal("scripts/run-cli.js", "check", "detect-secrets");
-        cmd.ForwardsBaseRef.Should().BeTrue();
+        var step = securityJob.Steps.Single(s => s.Name == "Run secret detection");
+        step.RequiredTool.Should().BeNull("C# secret scanning requires no external Python tool");
+        step.Commands.Should().HaveCount(2);
+        step.Commands[0].Arguments.Should().Equal("scripts/run-cli.js", "check", "clean-secrets");
+        step.Commands[0].ForwardsBaseRef.Should().BeFalse();
+        step.Commands[1].Arguments.Should().Equal("scripts/run-cli.js", "check", "security");
+        step.Commands[1].ForwardsBaseRef.Should().BeTrue();
 
         string repoRoot = QualityGateOrchestrator.FindRepoRoot();
         File.Exists(Path.Combine(repoRoot, ".secrets.baseline")).Should().BeFalse();
@@ -302,14 +289,14 @@ public sealed class PreCommitGuardrailsTests : IDisposable
     }
 
     [Fact]
-    public void LocalCiRunner_DetectSecretsStep_ForwardsCustomBaseRef_AndPropagatesCliExitCode()
+    public void LocalCiRunner_SecretDetectionStep_ForwardsCustomBaseRef_AndPropagatesCliExitCode()
     {
         var securityJob = CiPlan.Jobs.Single(j => j.Key == "security");
-        var step = securityJob.Steps.Single(s => s.Name == "Run detect-secrets against the baseline");
+        var step = securityJob.Steps.Single(s => s.Name == "Run secret detection");
         var onlyStepJob = new CiJob("security", "Security", [step]);
         var options = new LocalCiOptions(AllowMissingTools: false, AllowDbSkip: false, BaseRef: "origin/release/1.0");
 
-        var capturedArgs = new List<string>();
+        var capturedInvocations = new List<string[]>();
         int simulatedExitCode = 0;
 
         var env = new LocalCiEnvironment
@@ -317,7 +304,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
             RepoRoot = _tempDir,
             Run = (command, extra, _) =>
             {
-                capturedArgs = [.. command.Arguments, .. extra];
+                capturedInvocations.Add([.. command.Arguments, .. extra]);
                 return simulatedExitCode;
             },
             IsToolOnPath = _ => true,
@@ -329,7 +316,9 @@ public sealed class PreCommitGuardrailsTests : IDisposable
 
         var passResult = LocalCiRunner.Run([onlyStepJob], options, env).Single();
         passResult.Outcome.Should().Be(CiOutcome.Passed);
-        capturedArgs.Should().Equal("scripts/run-cli.js", "check", "detect-secrets", "--base", "origin/release/1.0");
+        capturedInvocations.Should().HaveCount(2);
+        capturedInvocations[0].Should().Equal("scripts/run-cli.js", "check", "clean-secrets");
+        capturedInvocations[1].Should().Equal("scripts/run-cli.js", "check", "security", "--base", "origin/release/1.0");
 
         simulatedExitCode = 1;
         var failResult = LocalCiRunner.Run([onlyStepJob], options, env).Single();
@@ -337,7 +326,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
     }
 
     [Fact]
-    public void DetectSecretsGate_ScansTrackedFilesOnCleanMain_AndCoversMultiCommitAndZeroShaPushes()
+    public void SecurityAuditor_ScansTrackedFilesOnCleanMain_AndCoversMultiCommitAndZeroShaPushes()
     {
         InitGitRepo();
         Write(".gitignore", "stub-bin/\n");
@@ -348,16 +337,8 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         RunGit("commit", "-q", "-m", "initial main with leaked secret");
         RunGit("update-ref", "refs/remotes/origin/main", "HEAD");
 
-        string stubBinDir = CreateDetectSecretsHookStub();
-        string systemPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        var stubEnv = new Dictionary<string, string?>(StringComparer.Ordinal)
-        {
-            ["PATH"] = string.IsNullOrEmpty(systemPath) ? stubBinDir : $"{stubBinDir}{Path.PathSeparator}{systemPath}",
-            [DetectSecretsGateService.DisableUvxFallbackEnvVar] = "1",
-        };
-
         // Clean main (HEAD == origin/main) must fall back to git ls-files -z instead of scanning 0 files.
-        DetectSecretsGateService.Scan(_tempDir, targetFiles: null, preCommit: false, key => stubEnv.GetValueOrDefault(key))
+        SecurityAuditorService.AuditSecurity(files: null, repoRoot: _tempDir)
             .Should().Be(1, "HEAD == origin/main must scan tracked files rather than exiting 0 with 0 files");
 
         // Fix main, then create a 2-commit push where Commit 1 leaks a secret and Commit 2 only edits README.md.
@@ -365,7 +346,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         RunGit("add", ".");
         RunGit("commit", "-q", "-m", "clean main");
         RunGit("update-ref", "refs/remotes/origin/main", "HEAD");
-        DetectSecretsGateService.Scan(_tempDir, targetFiles: null, preCommit: false, key => stubEnv.GetValueOrDefault(key))
+        SecurityAuditorService.AuditSecurity(files: null, repoRoot: _tempDir)
             .Should().Be(0);
 
         string beforeSha = CaptureGit("rev-parse", "HEAD").Trim();
@@ -378,12 +359,14 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         RunGit("commit", "-q", "-m", "commit 2 clean readme");
         RunGit("tag", "v2.0.0");
 
-        DetectSecretsGateService.Scan(_tempDir, targetFiles: null, preCommit: false, key => stubEnv.GetValueOrDefault(key), pushBefore: beforeSha)
+        SecurityAuditorService.AuditSecurity(files: null, repoRoot: _tempDir, pushBefore: beforeSha)
             .Should().Be(1, "multi-commit pushBefore..HEAD must catch secrets in earlier pushed commits");
-        DetectSecretsGateService.Scan(_tempDir, targetFiles: null, preCommit: false, key => stubEnv.GetValueOrDefault(key),
-            pushBefore: "0000000000000000000000000000000000000000")
+        SecurityAuditorService.AuditSecurity(
+                files: null,
+                repoRoot: _tempDir,
+                pushBefore: "0000000000000000000000000000000000000000")
             .Should().Be(1, "zero-SHA push must fall back to tracked files");
-        DetectSecretsGateService.Scan(_tempDir, targetFiles: null, preCommit: false, key => stubEnv.GetValueOrDefault(key), pushBefore: "v2.0.0")
+        SecurityAuditorService.AuditSecurity(files: null, repoRoot: _tempDir, pushBefore: "v2.0.0")
             .Should().Be(1, "tag push must fall back to tracked files");
     }
 
@@ -574,14 +557,6 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         File.Delete(Path.Combine(_tempDir, "tmp", "forbidden.txt"));
         Directory.Delete(Path.Combine(_tempDir, "tmp"));
 
-        string stubBinDir = CreateDetectSecretsHookStub();
-        string systemPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        var stubEnv = new Dictionary<string, string?>(StringComparer.Ordinal)
-        {
-            ["PATH"] = string.IsNullOrEmpty(systemPath) ? stubBinDir : $"{stubBinDir}{Path.PathSeparator}{systemPath}",
-            [DetectSecretsGateService.DisableUvxFallbackEnvVar] = "1",
-        };
-
         string[] stagedFiles = [.. PreCommitOpenApiService.GetStagedFiles(_tempDir)];
         using var reader = GitIndexReader.TryOpen(_tempDir);
         reader.Should().NotBeNull();
@@ -592,14 +567,13 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         QualityGates.Find("yaml")!.Run(ctx).Should().BeFalse();
         QualityGates.Find("workflow-security")!.Run(ctx).Should().BeFalse();
         QualityGates.Find("security")!.Run(ctx).Should().BeFalse();
+        QualityGates.Find("detect-secrets")!.Run(ctx).Should().BeFalse("detect-secrets alias must inspect staged blobs via SecurityAuditorService");
         QualityGates.Find("deid")!.Run(ctx).Should().BeFalse();
         QualityGates.Find("query-linter")!.Run(ctx).Should().BeFalse();
         QualityGates.Find("duplication")!.Run(ctx).Should().BeFalse();
         QualityGates.Find("path-patterns")!.Run(ctx).Should().BeFalse();
         QualityGates.Find("markdown")!.Run(ctx).Should().BeFalse();
         QualityGates.Find("sanitizer")!.Run(ctx).Should().BeFalse();
-        DetectSecretsGateService.Scan(_tempDir, stagedFiles, preCommit: true, key => stubEnv.GetValueOrDefault(key), reader)
-            .Should().Be(1, "detect-secrets must scan materialized staged blobs rather than masked working-tree files");
 
         File.ReadAllText(reqDocPath).Should().Be(cleanWorkingTreeReqDoc,
             "sanitizer in pre-commit mode must report lowercase requirement tags without mutating working-tree Markdown");
@@ -1187,11 +1161,6 @@ public sealed class PreCommitGuardrailsTests : IDisposable
             "#!/bin/sh\n" +
             "if [ \"${1:-}\" = \"--version\" ]; then echo '10.32.1'; exit 0; fi\n" +
             "exit 0\n");
-
-        // Pre-populate .cadence/venv stubs so setup_wizard.sh does not hit PyPI over the network.
-        string venvBin = Path.Combine(wizardRepo, ".cadence", "venv", "bin");
-        Directory.CreateDirectory(venvBin);
-        WriteExecutable(Path.Combine(venvBin, "detect-secrets-hook"), "#!/bin/sh\necho '1.5.0'\n");
 
         string wizardHome = Path.Combine(_tempDir, "wizard-home");
         Directory.CreateDirectory(wizardHome);
@@ -1950,79 +1919,6 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         return output;
     }
 
-    private string CreateDetectSecretsHookStub()
-    {
-        string binDir = Path.Combine(_tempDir, "stub-bin");
-        Directory.CreateDirectory(binDir);
-
-        if (OperatingSystem.IsWindows())
-        {
-            string cmdPath = Path.Combine(binDir, "detect-secrets-hook.cmd");
-            File.WriteAllText(
-                cmdPath,
-                "@echo off\r\n" +
-                "if \"%~1\"==\"--version\" (\r\n" +
-                "  echo 1.5.0\r\n" +
-                "  exit /b 0\r\n" +
-                ")\r\n" +
-                ":loop\r\n" +
-                "if \"%~1\"==\"\" exit /b 3\r\n" +
-                "if \"%~1\"==\"--baseline\" (\r\n" +
-                "  shift\r\n" +
-                "  shift\r\n" +
-                "  goto loop\r\n" +
-                ")\r\n" +
-                "if \"%~1\"==\"--exclude-files\" (\r\n" +
-                "  shift\r\n" +
-                "  shift\r\n" +
-                "  goto loop\r\n" +
-                ")\r\n" +
-                "findstr /C:\"PRIVATE KEY\" \"%~1\" >nul 2>&1\r\n" +
-                "if not errorlevel 1 exit /b 1\r\n" +
-                "shift\r\n" +
-                "goto loop\r\n");
-            return binDir;
-        }
-
-        string shPath = Path.Combine(binDir, "detect-secrets-hook");
-        File.WriteAllText(
-            shPath,
-            "#!/bin/sh\n" +
-            "set -eu\n" +
-            "if [ \"${1:-}\" = \"--version\" ]; then\n" +
-            "    echo \"1.5.0\"\n" +
-            "    exit 0\n" +
-            "fi\n" +
-            "if command -v git >/dev/null 2>&1; then\n" +
-            "    git diff --name-only >/dev/null\n" +
-            "fi\n" +
-            "baseline=\"\"\n" +
-            "while [ \"$#\" -gt 0 ]; do\n" +
-            "    case \"$1\" in\n" +
-            "        --baseline)\n" +
-            "            baseline=\"$2\"\n" +
-            "            shift 2\n" +
-            "            ;;\n" +
-            "        --exclude-files)\n" +
-            "            shift 2\n" +
-            "            ;;\n" +
-            "        *)\n" +
-            "            if grep -q \"PRIVATE KEY\" \"$1\" 2>/dev/null; then\n" +
-            "                echo \"Potential secrets about to be committed to git repo! Secret Type: Private Key ($1)\"\n" +
-            "                exit 1\n" +
-            "            fi\n" +
-            "            shift\n" +
-            "            ;;\n" +
-            "    esac\n" +
-            "done\n" +
-            "if [ -n \"$baseline\" ] && [ -f \"$baseline\" ]; then\n" +
-            "    printf '%s\\n' '{\"mutated_temp_baseline\":true}' > \"$baseline\"\n" +
-            "fi\n" +
-            "exit 3\n");
-        File.SetUnixFileMode(shPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        return binDir;
-    }
-
     [Fact]
     public void SetupWizard_LintersOnly_VerifiesSha256ChecksumsAndRejectsTamperedPayloads()
     {
@@ -2399,7 +2295,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
     }
 
     [Fact]
-    public void DetectSecretsGateService_RunsMultipleBatchesInParallel_WithIsolatedTempBaselines_WithoutMutatingCommittedBaseline()
+    public void SecurityAuditor_ScansLargeFileBatchesWithoutMutatingCommittedBaseline()
     {
         InitGitRepo();
         const string baselineJson =
@@ -2424,21 +2320,13 @@ public sealed class PreCommitGuardrailsTests : IDisposable
             files[i] = rel;
         }
 
-        string stubBinDir = CreateDetectSecretsHookStub();
-        string systemPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        var stubEnv = new Dictionary<string, string?>(StringComparer.Ordinal)
-        {
-            ["PATH"] = string.IsNullOrEmpty(systemPath) ? stubBinDir : $"{stubBinDir}{Path.PathSeparator}{systemPath}",
-            [DetectSecretsGateService.DisableUvxFallbackEnvVar] = "1",
-        };
-
-        DetectSecretsGateService.Scan(_tempDir, files, preCommit: false, key => stubEnv.GetValueOrDefault(key))
-            .Should().Be(0, "215 clean files across parallel 200-file batches must exit 0 even when detect-secrets-hook mutates its temp baseline and exits 3");
+        SecurityAuditorService.AuditSecurity(files, _tempDir)
+            .Should().Be(0, "215 clean files must pass without mutating committed baselines");
         File.ReadAllText(configPath).Should().Be(committedConfig, "committed baselines/secrets/config.json must never be mutated");
 
         Write("src/batch_item_205.txt", $"{PrivateKeyHeader}\nMIIB\n");
-        DetectSecretsGateService.Scan(_tempDir, files, preCommit: false, key => stubEnv.GetValueOrDefault(key))
-            .Should().Be(1, "an unbaselined secret in any parallel batch must fail closed");
+        SecurityAuditorService.AuditSecurity(files, _tempDir)
+            .Should().Be(1, "an unbaselined secret in any file must fail closed");
         File.ReadAllText(configPath).Should().Be(committedConfig);
     }
 
