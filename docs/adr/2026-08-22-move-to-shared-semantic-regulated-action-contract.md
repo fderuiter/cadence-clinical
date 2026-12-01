@@ -1,9 +1,23 @@
 # ADR-2391: Shared Semantic Regulated-Action Contract for Step-Up Re-Authentication
 
+- **ID:** ADR-2391
+- **Date:** 2026-08-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/SignatureTokenTests.cs, tests/Cadence.IntegrationTests/Database/SignatureTokenSingleUsePostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-099 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-22
 - **Authors:** Jules
 - **Deciders:** @fderuiter
 
@@ -58,3 +72,9 @@ This ADR resolves these issues by implementing a unified, shared semantic regula
 
 - **Affected Repositories / Services:** API Gateway, Quality & CAPA, CTMS, Security package.
 - **Verification Plan:** Verify implementation using unit/integration tests in tests/test_gateway.py, tests/test_security_middleware.py, tests/test_quality_workflow.py, and tests/test_ctms.py.
+
+## Amendment (2026-12-01)
+
+Keep stable regulated action names in the shared security contract. Typed .NET endpoint filters replace the legacy Python action module.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

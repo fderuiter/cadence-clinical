@@ -1,7 +1,18 @@
 # ADR-2251: Kernel Authority Computed from Evidence via a Hand-Coded Policy Evaluator (K004)
 
-- **Status:** Accepted
+- **ID:** ADR-2251
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core, Atlas
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** ADR-059
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/AuthorityTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

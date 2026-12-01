@@ -1,7 +1,21 @@
 # ADR-2831: Stage Encrypted Randomization Slots Before Acquiring the Study Lock
 
-- **Status:** Accepted
+- **ID:** ADR-2831
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Allocate
+- **GxP-Impact:** Blinding/RLS, 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Execution/RandomizationPostgresTests.cs
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SUB-001, PRD-SUB-003, PRD-SYS-001, ICH E6(R3) 4.2, 21 CFR 11.10(e)
@@ -73,3 +87,9 @@ At 100,000 slots, holding the study lock across slot encryption and EF Core chan
   - `FieldProtectionTests` verifies `EncryptBatch` round-trip decryption, unique 96-bit nonces per item, associated-data binding, and concurrent singleton thread safety.
   - `RandomizationSchemeTests` verifies pre-lock `CanApprove` short-circuiting, post-`LockSchemeAsync` conflict handling, relational retry idempotency, and zero tracked `RandomizationListSlot` entries during `SaveChangesAsync`.
   - `RandomizationPostgresTests` verifies atomic rollback on post-staging failure, active-scheme retirement, Merkle audit chain verification, and `409 Conflict` under concurrent duplicate approvals.
+
+## Amendment (2026-12-01)
+
+Keep site read and custody guards in the frozen Allocate contract. The dedicated PostgreSQL Allocate role and row-level security enforce treatment-arm isolation; staff projections cannot bypass the barrier.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

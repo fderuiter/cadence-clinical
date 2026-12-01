@@ -1,7 +1,21 @@
 # ADR-2167: AST-based Offline Schema Drift Detection and Babel Parser Dependency
 
-- **Status:** Accepted
+- **ID:** ADR-2167
 - **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated on 2026-12-01.** The former schema AST comparison tool is specific to the retired contract pipeline.
+
 - **Authors:** @google-labs-jules-bot
 - **Deciders:** @fderuiter
 

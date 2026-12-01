@@ -1,12 +1,24 @@
 # ADR-2632: Agents Act for One Person, and Approved Proposals Execute as Their Approver
 
-- **Status:** Accepted
+- **ID:** ADR-2632
 - **Date:** 2026-10-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core, Workspace
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** ADR-2630
+- **Related-ADRs:** ADR-2489, ADR-2630
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelProposalExecutionPostgresTests.cs
+
+> Original header note: Amends kernel specification §11 (K-AI-2, K-AI-6, K-AI-7); details K037 ([ADR-2630](2026-10-20-ai-agents-act-through-proposals-in-one-governed-runtime.md)); builds on ADR-2489 (K033)
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Issue:** #4783 (epic #5545)
 - **Requirements:** PRD-SYS-051, 21 CFR 11.10(d), (e), (g), 11.50, 11.70
-- **Amends:** kernel specification §11 (K-AI-2, K-AI-6, K-AI-7); details K037 ([ADR-2630](2026-10-20-ai-agents-act-through-proposals-in-one-governed-runtime.md)); builds on ADR-2489 (K033)
   and ADR-2483
 
 ---

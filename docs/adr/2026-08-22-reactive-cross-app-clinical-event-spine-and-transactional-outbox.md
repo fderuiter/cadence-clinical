@@ -1,7 +1,21 @@
 # ADR-2201: Reactive Cross-App Clinical Event Spine and Transactional Outbox
 
-- **Status:** Superseded by [ADR-2428](2026-09-02-core-service-architecture-cqrs-transactional-outbox-and-gxp-interceptor-standard.md)
+- **ID:** ADR-2201
 - **Date:** 2026-08-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2428
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Retain the previously recorded replacement of the legacy polling worker with a durable .NET transactional outbox. Current authority is recorded in [ADR-2428](2026-09-02-core-service-architecture-cqrs-transactional-outbox-and-gxp-interceptor-standard.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

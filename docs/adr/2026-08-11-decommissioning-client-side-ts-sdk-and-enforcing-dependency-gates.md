@@ -1,7 +1,17 @@
 # ADR-123: Decommissioning Client-Side TS Wrapper SDK and Enforcing Frontend Dependency Gates
 
-- **Status:** Accepted
+- **ID:** ADR-123
 - **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** packages/tooling_core/src/Services/DependencyValidatorService.cs
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 
@@ -65,3 +75,9 @@ Historically, a client-side TypeScript Wrapper SDK (`packages/ui/src/index.ts`) 
 - **Verification Plan:**
   - Run `uv run python scripts/validate_dependencies.py` to verify workspace compliance.
   - Execute `pytest tests/test_validate_dependencies.py` to ensure correct package detection.
+
+## Amendment (2026-12-01)
+
+Keep asymmetric gateway signing on the server and the retired client-side SDK disabled. Current dependency checks run in the native tooling pipeline.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

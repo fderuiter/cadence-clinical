@@ -1,7 +1,17 @@
 # ADR-2459: Qualifications Gate Capabilities
 
-- **Status:** Accepted
+- **ID:** ADR-2459
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelAuthorityPostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-TRN-002 (the kernel gate that blocks an action while mandatory protocol training is

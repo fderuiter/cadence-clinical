@@ -1,10 +1,19 @@
 # ADR-2692: Strip Unreachable Non-Demo Route Modules, Remove hls.js, and Tighten Worker CSP
 
-- **Status:** Accepted
+- **ID:** ADR-2692
 - **Date:** 2026-11-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** ADR-2498, ADR-2537
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/PublicBundleValidatorServiceTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
-- **Amends:** [ADR-2498](2026-11-22-hoist-csp-delegate-widgets-and-mode-aware-vite-profiles.md), [ADR-2537](2026-11-22-split-ui-vitest-matcher-and-enforce-demo-bundle-budgets.md)
 - **Requirements:** PRD-SYS-001 (Frontend bundle hygiene, dependency minimization, and strict Content Security Policy enforcement)
 
 ---
@@ -73,3 +82,9 @@ Under [ADR-2819](2026-11-20-focus-active-ecrf-view-on-backed-kernel-forms-outsid
   - `apps/web/tests/cold_boot_bundle.spec.ts` asserts zero `vendor-media`, `hls.js`, `zod`, `sortablejs`, `vuedraggable`, and `vue-i18n` chunks/modules in non-demo production builds.
   - `apps/web/tests/vite_strip_demo_fixtures.spec.ts` verifies exact parity between router availability/redirect definitions and non-demo view stubbing across both `apps/web` and `apps/subject-portal`.
   - `apps/web` and `apps/subject-portal` Vitest suites, Playwright accessibility/CSP verification, `cadence check adrs`, and `cadence check public-bundle` pass with zero errors.
+
+## Amendment (2026-12-01)
+
+Keep strict build-specific CSP and bundle validation. Public demo builds are fixtures. Workspace remains a private staff application and Beacon retains its separate public perimeter and identity configuration.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

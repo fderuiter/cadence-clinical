@@ -1,9 +1,23 @@
 # ADR-2351: eTMF Filterable and Paginated Audit Log API
 
+- **ID:** ADR-2351
+- **Date:** 2026-08-09
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-062 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-09
 - **Authors:** @fderuiter
 - **Deciders:** @lead_architect, @gxp_compliance_officer
 
@@ -61,3 +75,9 @@ This decision implements requirements under Trace-1.
 - **Affected Repositories / Services:** `apps/etmf/`
 - **Verification Plan:**
   - Run unit and integration tests under `tests/test_etmf.py`, `tests/test_rbac.py`, `tests/test_etmf_compliance.py`, and `tests/test_etmf_qc.py` to confirm correct response mapping, query filtering, pagination, and robust error handling.
+
+## Amendment (2026-12-01)
+
+Keep bounded, server-filtered audit retrieval for Atlas eTMF. Core owns authoritative clinical audit evidence and Atlas serves only authorized product evidence.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

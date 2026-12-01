@@ -1,7 +1,17 @@
 # ADR-2491: HTTP Edge Hardening: Trusted Forwarded Headers, HSTS and Per-Caller Rate Limits
 
-- **Status:** Accepted
+- **ID:** ADR-2491
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Gateway/GatewayRateLimitingTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-189
@@ -80,3 +90,9 @@ HTTP hardening:
     `X-Forwarded-Proto` is honoured from a trusted proxy and ignored from anyone else.
   - `tests/Cadence.UnitTests/Gateway/GatewayRateLimitingTests.cs` checks that a caller over the limit gets 429 with `Retry-After`,
     another caller is still served, and health probes are never limited.
+
+## Amendment (2026-12-01)
+
+The startup and edge validation rules apply to the target three hosts. Beacon validates its separate public identity and narrow participant perimeter.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

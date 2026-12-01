@@ -1,6 +1,6 @@
 # Clinical Kernel ADRs (`kernel`)
 
-Active Architectural Decision Records for **0. Clinical Kernel (K001–K037)**.
+Architectural Decision Record inventory for **0. Clinical Kernel (K001–K037)**. Use the [decision register](../README.md) for active decisions by product scope.
 
 - [ADR Hub](../index.md) · [ADR Template](../TEMPLATE.md) · [Frozen Legacy Decisions](../legacy-index.md#0-clinical-kernel-k001k037)
 - Scaffold a new decision in this shard with `pnpm cadence scaffold adr --domain kernel "<title>"`.

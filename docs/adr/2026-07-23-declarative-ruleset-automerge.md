@@ -1,8 +1,26 @@
 # ADR-2282: Declarative Ruleset and Automerge Integration
 
+- **ID:** ADR-2282
+- **Date:** 2026-07-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** .github/workflows/ci.yml
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 ## Status
 
-Accepted (Amended August 2026, November 2026)
+Amended.
+
+> Previous lifecycle note: Accepted (Amended August 2026, November 2026)
 
 ## Context
 
@@ -64,3 +82,9 @@ Restores active GxP merge gates and up-to-date branch enforcement across `main` 
 Applying ruleset updates with `pnpm cadence rulesets` requires a maintainer `gh` session with `Administration: write` permission on the repository; permission or API failures intentionally exit non-zero rather than silently skipping reconciliation.
 
 This decision implements requirements under Trace-7.
+
+## Amendment (2026-12-01)
+
+Keep repository ruleset definitions declarative and preserve branch protection parity. Use the named quality gate and include ADR graph validation in the PR workflow.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

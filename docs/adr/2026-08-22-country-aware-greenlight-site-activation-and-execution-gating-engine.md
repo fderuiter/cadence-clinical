@@ -1,7 +1,21 @@
 # ADR-2202: Country-Aware Greenlight Site Activation and Execution Gating Engine
 
-- **Status:** Accepted
+- **ID:** ADR-2202
 - **Date:** 2026-08-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** Blinding/RLS, 21 CFR Part 11, ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -73,3 +87,9 @@ In legacy systems (Veeva, Medidata), site activation is frequently tracked via s
 - Greenlight prerequisite rules matrix and certification evaluator within `apps/ctms/`.
 - Gating interceptors integrated with `apps/execution/` and `apps/gateway/`.
 - Traceable to requirement `PRD-SYS-121` and verified by site activation test suites.
+
+## Amendment (2026-12-01)
+
+Keep country-aware study-site activation and auditable prerequisites. Atlas owns activation workflow and Core evaluates effective scoped authority; in-process contracts replace service-owned evidence copies.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

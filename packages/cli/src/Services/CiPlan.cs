@@ -433,6 +433,10 @@ public static class CiPlan
             {
                 Commands = [Dotnet("test", "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj", "--no-build")],
             },
+            new("dotnet-quality", "Run module architecture and ADR governance tests")
+            {
+                Commands = [Dotnet("test", "tests/architecture/Cadence.Architecture.Tests.csproj", "--no-build")],
+            },
         ]);
 
         var docsBuild = new CiJob("docs-build", "Documentation Compilation",

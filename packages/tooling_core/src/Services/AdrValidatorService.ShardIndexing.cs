@@ -39,7 +39,7 @@ public static partial class AdrValidatorService
                 '\n',
                 $"# {domainDef.ShortTitle} ADRs (`{domainDef.Slug}`)",
                 "",
-                $"Active Architectural Decision Records for **{domainDef.SectionTitle}**.",
+                $"Architectural Decision Record inventory for **{domainDef.SectionTitle}**. Use the [decision register](../README.md) for active decisions by product scope.",
                 "",
                 $"- [ADR Hub](../index.md) · [ADR Template](../TEMPLATE.md) · [Frozen Legacy Decisions](../legacy-index.md#{anchor})",
                 $"- Scaffold a new decision in this shard with `pnpm cadence scaffold adr --domain {domainDef.Slug} \"<title>\"`.",

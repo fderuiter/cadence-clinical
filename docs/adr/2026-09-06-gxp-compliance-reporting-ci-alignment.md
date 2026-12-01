@@ -1,13 +1,26 @@
 # ADR-2434: GxP Compliance Reporting CI Alignment and Local Dependency Configuration
 
-Also known as: ADR-252 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2434
 - **Date:** 2026-09-06
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Assure
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2444
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+  Also known as: ADR-252 (former number)
+
 - **Authors:** @jules
 - **Deciders:** @engineering_leads, @qa_lead
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2444](2026-09-25-decommission-python-scripts-to-native-dotnet-10-tooling.md). Native Cadence CLI, .NET traceability and the current CI qualification workflow replace Python or dual-stack tooling.
 
 ## 1. Context & Problem Statement
 

@@ -1,7 +1,17 @@
 # ADR-2646: Standardize 24px Target Tokens and Dual Focus Rings
 
-- **Status:** Accepted
+- **ID:** ADR-2646
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** packages/ui/tests/design_system_harmony.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015

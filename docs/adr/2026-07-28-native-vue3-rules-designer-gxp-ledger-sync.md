@@ -1,8 +1,24 @@
 # ADR-2293: Native Vue 3 Rules Designer with GxP Ledger Sync
 
+- **ID:** ADR-2293
+- **Date:** 2026-07-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Blueprint, Folio
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** ADR-2502
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** DDF rules use the canonical rule language and preserve deterministic evaluation and compiler refusals. See [ADR-2502](2026-09-30-ddf-item-rules-use-the-one-rule-language.md).
+
 ## Status
 
-Accepted
+Superseded.
 
 ## Context
 

@@ -1,7 +1,18 @@
 # ADR-2252: Concept Registry with CDISC Biomedical Concepts as the Semantic Key (K005)
 
-- **Status:** Accepted
+- **ID:** ADR-2252
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core, Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** ADR-2164
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/ConceptRegistryPostgresTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

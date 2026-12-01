@@ -1,13 +1,26 @@
 # ADR-2304: Unused ESLint Variable and DEID Exemption in UI Package
 
-Also known as: ADR-145 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2304
 - **Date:** 2026-08-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2553
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+  Also known as: ADR-145 (former number)
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2553](2026-11-23-unify-root-eslint-gates-globals-and-demo-fixtures-typecheck.md). Use the unified ESLint and source-verification gates for the workspace.
 
 ## 1. Context & Problem Statement
 

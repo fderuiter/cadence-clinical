@@ -1,12 +1,26 @@
 # ADR-2374: Standalone In-Application Ticketing Service and Platform Integration
 
+- **ID:** ADR-2374
+- **Date:** 2026-08-13
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-067 (former number)
 
 > [!NOTE]
 > Partly superseded by [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md): tickets runs as a module in the composition host instead of a separate service (#5377). The feature decisions below stand.
 
-- **Status:** Accepted
-- **Date:** 2026-08-13
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -60,3 +74,9 @@ This decision implements requirements under Trace-8.
 
 - **Affected Services / Files:** `apps/tickets/`, `apps/gateway/main.py`, `apps/execution/database/audit.py`, `docker/docker-compose.yml`.
 - **Verification Plan:** Verified via python backend testing under `tests/test_tickets_service.py` to assert correct health checking, direct access restriction, schema creation, CRUD behaviors, and immutable audit trail protections.
+
+## Amendment (2026-12-01)
+
+Retain a scoped, audited Workspace support workflow with signed ticket actions. Compose support capabilities in the platform host and consume authorized clinical projections.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

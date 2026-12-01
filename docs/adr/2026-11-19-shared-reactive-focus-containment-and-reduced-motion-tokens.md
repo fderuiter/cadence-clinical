@@ -1,12 +1,25 @@
 # ADR-2544: Shared Reactive Focus Containment and Global Reduced-Motion Tokens
 
-- **Status:** Accepted
+- **ID:** ADR-2544
 - **Date:** 2026-11-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2545
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015 (WCAG 2.1 AA keyboard focus containment and accessibility auditing)
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2545](2026-11-19-centralize-focus-containment-primitives.md). The shared overlay coordination decision governs focus containment and motion.
 
 ## 1. Context & Problem Statement
 

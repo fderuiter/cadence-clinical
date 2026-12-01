@@ -1,12 +1,26 @@
 # ADR-2396: Ticket Read Audit Policy and Paginated Audit Log Retrieval
 
+- **ID:** ADR-2396
+- **Date:** 2026-08-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Tickets/TicketPersistenceAndAuditPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-099 (former number)
 
 > [!NOTE]
 > Partly superseded by [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md): tickets runs as a module in the composition host instead of a separate service (#5377). The feature decisions below stand.
 
-- **Status:** Accepted
-- **Date:** 2026-08-23
 - **Authors:** @jules
 - **Deciders:** @jules
 
@@ -53,3 +67,9 @@ However, logging every read event results in a growing audit trail. Returning th
 
 - **Affected Files:** `apps/tickets/main.py`, `tests/test_tickets_service.py`
 - **Verification Plan:** Verified via integration tests checking page boundaries, invalid parameter handling (422), inclusive time-range filters, and site-scoped access control.
+
+## Amendment (2026-12-01)
+
+Keep bounded audit log retrieval and scope checked access to operational tickets in Workspace.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

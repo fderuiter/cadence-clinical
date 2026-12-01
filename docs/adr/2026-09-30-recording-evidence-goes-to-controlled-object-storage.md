@@ -1,11 +1,20 @@
 # ADR-2505: Recording Evidence Goes to Controlled Object Storage, Not Google Drive
 
-- **Status:** Accepted
+- **ID:** ADR-2505
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** ADR-2210
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 6
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-DOC-001 (object storage adapter and metadata envelope); PRD-DOC-002 (SHA-256 integrity of stored files)
-- **Amends:** [ADR-2210](2026-08-23-automated-golden-path-video-recording-and-gdrive-sync.md) (its Google Drive destination)
 - **Issue:** #4789
 
 ---
@@ -74,3 +83,9 @@ check it on every read.
   README and `docs/PYTHON_REFERENCE_INVENTORY.md`.
 - **Verification Plan:** the build, the `cli-docs` gate and `pnpm cadence check adrs`. The object stores' integrity
   checks are covered by `S3BlobStoreTests` and `FileSystemBlobStoreTests`.
+
+## Amendment (2026-12-01)
+
+Keep measured golden-path execution and controlled evidence retention. Phase 6 qualification runs the real Aspire hosts; fixture-only runs and prototype persona counts supply historical demonstration context.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

@@ -1,7 +1,17 @@
 # ADR-2676: Focus-Trap Detachment Recovery, Shared Retry Focus Primitives, and Inline Focus-Handoff AST Gates
 
-- **Status:** Accepted
+- **ID:** ADR-2676
 - **Date:** 2026-11-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/web/tests/focus_trap_recovery_and_inline_handoffs.spec.ts
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015 (WCAG 2.2 Level AA SC 2.1.1 Keyboard, SC 2.1.2 No Keyboard Trap, SC 2.4.3 Focus Order, SC 2.4.7 Focus Visible, SC 4.1.3 Status Messages), PRD-SYS-001 (21 CFR Part 11 explicit audit workflow continuity)
@@ -57,3 +67,9 @@ Audits across `packages/ui`, `apps/web`, and `apps/subject-portal` surfaced 17 l
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`, `eslint.config.mjs`, `docs/adr/`.
 - **Verification Plan:** Verified via `pnpm --filter "./packages/*" build`, `pnpm --filter ui test`, `pnpm --filter web test`, `pnpm --filter subject-portal test`, `pnpm --filter web exec vitest run tests/cold_boot_bundle.spec.ts`, `pnpm lint`, Cadence CLI ADR/documentation checks, and headless Chromium Playwright verification across web and participant portal flows.
+
+## Amendment (2026-12-01)
+
+Keep current shared Vue accessibility, density and layout controls. Phase 3 governs the Workspace frontend constitution and clinical primitives; Beacon consumes suitable primitives without inheriting staff routes or authority.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

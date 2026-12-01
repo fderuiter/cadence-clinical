@@ -1,7 +1,21 @@
 # ADR-2360: Persistent Local PIN Wrapper and Secure Offline IndexedDB Encryption
 
-- **Status:** Accepted
+- **ID:** ADR-2360
 - **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @jules
 - **Deciders:** @jules, @fderuiter
 
@@ -61,3 +75,9 @@ Leverage a 4-digit user PIN to wrap the cryptographic master key, storing only t
 - **Verification Plan:**
   - Verified via ESLint / `make lint` cleanups to prevent style regressions.
   - Verified via frontend unit and integration tests (`pnpm -r test`) ensuring `pin-wrapper.test.js` covers both success and failure execution branches.
+
+## Amendment (2026-12-01)
+
+Retain durable encryption for local clinical staging only inside approved workflows. Revalidate scope and revision through Core whenever Folio data is replayed.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

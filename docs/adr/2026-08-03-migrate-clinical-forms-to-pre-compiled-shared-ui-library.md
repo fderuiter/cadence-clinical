@@ -1,16 +1,29 @@
 # ADR-2323: Migrate Clinical Forms to Pre-Compiled Shared UI Library
 
-Also known as: ADR-254 (former number)
+- **ID:** ADR-2323
+- **Date:** 2026-08-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2658
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+  Also known as: ADR-254 (former number)
 
 > [!NOTE]
 > Superseded by [ADR-2658](2026-11-23-resolve-shared-ui-from-source-and-align-verification-scripts.md). Workspace applications (`apps/web` and `apps/subject-portal`) now resolve `packages/ui` directly from workspace source (`packages/ui/index.js`) so Vite compiles Vue SFCs and scoped CSS without requiring `packages/ui/dist/` during local development, testing, or application builds, while `pnpm --filter ui build` remains for `index.d.ts` generation and standalone library validation.
 
-- **Status:** Superseded by [ADR-2658](2026-11-23-resolve-shared-ui-from-source-and-align-verification-scripts.md)
-- **Date:** 2026-08-03
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2658](2026-11-23-resolve-shared-ui-from-source-and-align-verification-scripts.md). The Vue/Vite workspace consumes shared UI source through the workspace build.
 
 ## 1. Context & Problem Statement
 

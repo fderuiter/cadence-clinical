@@ -1,9 +1,23 @@
 # ADR-2301: Developer-Centric Architecture Alignment and Automated Drift Gating
 
+- **ID:** ADR-2301
+- **Date:** 2026-08-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-112 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-01
 - **Authors:** @jules
 - **Deciders:** @engineering_leads, @qa_lead
 
@@ -68,3 +82,9 @@ This decision implements requirements under **Trace-16** and **Trace-7**.
 - **Verification Plan:**
   - Execute `uv run python scripts/validate_architecture_drift.py` locally and as part of `pnpm check`.
   - Verify that omitting a service from either document's Mermaid diagram triggers a clean exit code `1` failure, and successful representation returns `0`.
+
+## Amendment (2026-12-01)
+
+Retain automated architecture drift checking against the documented running services during migration. Target topology is the three Aspire hosts.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

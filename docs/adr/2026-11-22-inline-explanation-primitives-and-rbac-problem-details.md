@@ -1,7 +1,17 @@
 # ADR-2663: Inline Explanation Primitives and RBAC Problem Details
 
-- **Status:** Accepted
+- **ID:** ADR-2663
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** apps/web/tests/inline_explanations_and_peek_drawer.spec.ts
 - **Requirements:** PRD-SYS-001, PRD-CRF-015
 
 ## 1. Context & Problem Statement

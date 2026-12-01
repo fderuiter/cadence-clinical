@@ -1,7 +1,18 @@
 # ADR-2245: Native PostgreSQL ProtocolVersion Snapshots and Neo4j Retirement
 
-- **Status:** Accepted
+- **ID:** ADR-2245
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core, Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** ADR-2262, ADR-2423
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelProtocolVersionPostgresTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

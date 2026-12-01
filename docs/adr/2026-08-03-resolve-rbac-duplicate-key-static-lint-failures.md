@@ -1,11 +1,24 @@
 # ADR-135: Resolve RBAC Duplicate Key Static Lint Failures
 
-- **Status:** Accepted
+- **ID:** ADR-135
 - **Date:** 2026-08-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2516
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @jules
 - **Deciders:** @jules
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2516](2026-10-16-routes-are-denied-unless-they-declare-who-may-call-them.md). Routes declare caller authorization through the current checked permissions contract.
 
 ## 1. Context & Problem Statement
 

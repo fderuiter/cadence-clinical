@@ -46,6 +46,7 @@ When you add or rename a non-ADR document under `docs/`, run `pnpm cadence gener
 | [Frozen legacy ADRs (ADR-049–ADR-2899)](adr/legacy-index.md) | Historical | Frozen index of sequential `ADR-NNNN` records in `docs/adr/*.md` |
 | [Clinical operations & business modules ADRs](adr/operations/index.md) | Current | Domain shard `operations` (`ADR-OPERATIONS-YYYYMMDD-<slug>`) |
 | [Core platform & execution engine ADRs](adr/platform/index.md) | Current | Domain shard `platform` (`ADR-PLATFORM-YYYYMMDD-<slug>`) |
+| [Decision register and active product scopes](adr/README.md) | Current | ADR lifecycle, product lookup, supersession lineage, and enforcement coverage |
 | [API gateway, security & identity ADRs](adr/security/index.md) | Current | Domain shard `security` (`ADR-SECURITY-YYYYMMDD-<slug>`) |
 | [Clinical data interoperability & standards ADRs](adr/standards/index.md) | Current | Domain shard `standards` (`ADR-STANDARDS-YYYYMMDD-<slug>`) |
 | [ADR template](adr/TEMPLATE.md) | Current | Standard 6-section template for new Architectural Decision Records |

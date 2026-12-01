@@ -1,6 +1,7 @@
 # Clinical Kernel charter
 
 [Product Taxonomy and Branding ADR](../adr/platform/2026-12-01-product-taxonomy-and-branding.md) sets delivery priorities.
+See the [active Core decisions](../adr/README.md#product-scope-lookup).
 The [Clinical Kernel specification](../kernel/CLINICAL_KERNEL_SPECIFICATION.md)
 defines clinical semantics and invariants.
 

@@ -1,9 +1,23 @@
 # ADR-2312: Refactor Signature Validations and Enforce Ruff S101
 
+- **ID:** ADR-2312
+- **Date:** 2026-08-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2259
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** The canonical fail-closed step-up signature contract replaces the retired Ruff and Python assertions. Current authority is recorded in [ADR-2259](2026-09-29-electronic-signature-step-up-re-authentication.md).
+
 Also known as: ADR-120 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-02
 - **Authors:** @google-labs-jules
 - **Deciders:** @engineering-lead, @security-architect
 

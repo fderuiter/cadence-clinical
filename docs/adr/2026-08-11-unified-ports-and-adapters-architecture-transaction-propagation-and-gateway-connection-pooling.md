@@ -1,9 +1,23 @@
 # ADR-2365: Unified Ports and Adapters Architecture, Transaction Propagation, and Gateway Connection Pooling
 
+- **ID:** ADR-2365
+- **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2600
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Canonical transactions and public module ports replace service-local coordination and gateway pool dependence. Current authority is recorded in [ADR-2600](2026-10-19-modules-write-through-the-kernel-command-path.md).
+
 Also known as: ADR-2167 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-11
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

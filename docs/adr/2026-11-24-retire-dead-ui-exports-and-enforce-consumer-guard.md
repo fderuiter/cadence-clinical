@@ -1,7 +1,17 @@
 # ADR-2677: Retire Unreferenced Shared UI and Web Exports and Enforce Live Consumer Reachability
 
-- **Status:** Accepted
+- **ID:** ADR-2677
 - **Date:** 2026-11-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** packages/ui/tests/ui_consumer_reachability.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-CRF-015

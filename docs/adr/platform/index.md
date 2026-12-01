@@ -1,6 +1,6 @@
 # Core Platform & Execution Engine ADRs (`platform`)
 
-Active Architectural Decision Records for **1. Core Platform & Execution Engine**.
+Architectural Decision Record inventory for **1. Core Platform & Execution Engine**. Use the [decision register](../README.md) for active decisions by product scope.
 
 - [ADR Hub](../index.md) · [ADR Template](../TEMPLATE.md) · [Frozen Legacy Decisions](../legacy-index.md#1-core-platform--execution-engine)
 - Scaffold a new decision in this shard with `pnpm cadence scaffold adr --domain platform "<title>"`.

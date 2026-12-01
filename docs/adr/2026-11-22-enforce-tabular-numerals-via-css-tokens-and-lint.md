@@ -1,7 +1,17 @@
 # ADR-2670: Enforce Tabular Numerals via Shared CSS Tokens and AST Lint
 
-- **Status:** Accepted
+- **ID:** ADR-2670
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** scripts/eslint/rules/require-tabular-nums.mjs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (21 CFR Part 11 regulated UI consistency and transcription clarity), PRD-CRF-015 (WCAG 2.2 Level AA form usability, coarse-pointer input sizing, and tabular numeral alignment)

@@ -1,7 +1,21 @@
 # ADR-2633: Agent Tools Read as the Requester, and Every Claim Cites What Was Read
 
-- **Status:** Accepted
+- **ID:** ADR-2633
 - **Date:** 2026-10-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Workspace
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 6
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter (asked for the AI agents epic to be built comprehensively with best practices on 2026-10-20)
 - **Issue:** #5547 (under the AI agents epic #5545)
@@ -223,3 +237,9 @@ Unit tests in `tests/Cadence.UnitTests/Intelligence/` with the deterministic fak
 - [ADR-2489](2026-09-30-ai-proposals-and-automation-agents.md) and the kernel specification §11
 - [docs/ai/AGENT_TOOLS.md](../ai/AGENT_TOOLS.md)
 - Model Context Protocol specification 2025-06-18, Streamable HTTP transport
+
+## Amendment (2026-12-01)
+
+Keep registered agent tools, attributable citations, proposal-only clinical mutations and human approval. Workspace presents the proposal and Core binds scope, actor, revision and recorded execution; evaluate through the governed Phase 6 harness.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.
