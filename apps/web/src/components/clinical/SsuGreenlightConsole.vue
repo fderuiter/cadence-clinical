@@ -299,7 +299,7 @@
             ><ClinicalIcon name="file-text" :size="20"
           /></span>
           <div>
-            <h4>Batch Greenlight Certification Successfully Processed!</h4>
+            <h3>Batch Greenlight Certification Successfully Processed!</h3>
             <p>
               Batch certified
               {{
@@ -591,7 +591,7 @@
         </div>
 
         <div class="batch-summary-box">
-          <h4>Selected Cohort Sites ({{ selectedSiteIds.size }}):</h4>
+          <h3>Selected Cohort Sites ({{ selectedSiteIds.size }}):</h3>
           <div class="selected-sites-grid">
             <div
               v-for="siteIdItem in Array.from(selectedSiteIds)"
@@ -604,7 +604,7 @@
         </div>
 
         <div class="esign-form">
-          <h4 class="esign-title">Electronic Signature Credentials</h4>
+          <h3 class="esign-title">Electronic Signature Credentials</h3>
 
           <div class="form-row">
             <div class="form-group">

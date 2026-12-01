@@ -36,7 +36,7 @@
           margin-bottom: 20px;
         "
       >
-        <h3 style="margin: 0; font-size: 16px">Export Inspection Log</h3>
+        <h2 style="margin: 0; font-size: 16px">Export Inspection Log</h2>
         <button
           type="button"
           class="btn-close"

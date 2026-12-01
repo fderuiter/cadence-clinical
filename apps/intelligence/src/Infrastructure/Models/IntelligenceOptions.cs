@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 
+using Cadence.Modules.Intelligence.Biometrics;
+
 namespace Cadence.Modules.Intelligence.Infrastructure.Models;
 
 /// <summary>The <c>Intelligence</c> configuration section (docs/ENVIRONMENT_VARIABLES.md).</summary>
@@ -11,6 +13,9 @@ public sealed class IntelligenceOptions
 
     /// <summary>The Anthropic provider; configured when it has an API key.</summary>
     public AnthropicProviderOptions Anthropic { get; set; } = new();
+
+    /// <summary>Optional in-deployment anti-spoofing verifier for live camera biometric liveness checks.</summary>
+    public BiometricLivenessVerifierOptions? BiometricLiveness { get; set; }
 
     /// <summary>
     /// The deterministic fake provider that tests and local stacks use, so they never call a model. Refused outside the

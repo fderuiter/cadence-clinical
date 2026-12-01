@@ -11,9 +11,9 @@
     tabindex="0"
   >
     <div class="view-header">
-      <h2 id="consent-view-heading" tabindex="-1">
+      <h1 id="consent-view-heading" tabindex="-1">
         My Informed Consent Review
-      </h2>
+      </h1>
       <p>
         Please read the study details below, complete the comprehension check,
         and submit your digital signature.
@@ -95,12 +95,16 @@
     <div id="consent-content-wrapper" style="display: none">
       <!-- Metadata and Clauses -->
       <div class="card" style="margin-bottom: 24px">
-        <h3
+        <h2
           id="consent-template-title"
-          style="margin-top: 0; color: var(--semantic-color-text)"
+          style="
+            margin-top: 0;
+            font-size: 18px;
+            color: var(--semantic-color-text);
+          "
         >
           Informed Consent Form
-        </h3>
+        </h2>
         <div
           id="consent-metadata-display"
           style="
@@ -134,10 +138,18 @@
         tabindex="-1"
         style="margin-bottom: 24px"
       >
-        <h3 style="margin-top: 0; display: flex; align-items: center; gap: 8px">
+        <h2
+          style="
+            margin-top: 0;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+          "
+        >
           <ClinicalIcon name="book-open" :size="20" />
           <span>Step 1: Quick Understanding Check</span>
-        </h3>
+        </h2>
         <p
           style="font-size: 14px; color: var(--text-muted); margin-bottom: 16px"
         >
@@ -185,10 +197,18 @@
         tabindex="-1"
         style="margin-bottom: 24px"
       >
-        <h3 style="margin-top: 0; display: flex; align-items: center; gap: 8px">
+        <h2
+          style="
+            margin-top: 0;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+          "
+        >
           <ClinicalIcon name="video" :size="20" />
           <span>Step 2: Quick Camera Check</span>
-        </h3>
+        </h2>
         <p
           style="font-size: 14px; color: var(--text-muted); margin-bottom: 16px"
         >
@@ -229,12 +249,24 @@
             <ClinicalIcon name="camera" :size="20" />
           </div>
           <p style="margin: 0; font-size: 14px; font-weight: 500">
-            Camera Ready for Quick Check
+            {{
+              isDemo
+                ? "Simulated Camera Preview (Demo Mode)"
+                : hasLiveCameraSupport
+                  ? "Camera Ready for Quick Check"
+                  : "Live Camera Verification Unavailable"
+            }}
           </p>
           <p
             style="margin: 4px 0 0 0; font-size: 12px; color: var(--text-muted)"
           >
-            Center your face in view, then select Complete Camera Check.
+            {{
+              isDemo
+                ? "Select Complete Camera Check to preview verification in demo mode."
+                : hasLiveCameraSupport
+                  ? "Center your face in view, then select Complete Camera Check and allow camera access."
+                  : "Signing remains locked until verified. Ask your study coordinator to complete an in-person or video check with you."
+            }}
           </p>
         </div>
 
@@ -249,27 +281,30 @@
           >
             Complete Camera Check
           </button>
-
-          <button
-            id="btn-liveness-fallback"
-            type="button"
-            class="btn btn-secondary"
-            style="
-              border: 1px solid var(--semantic-color-border-control);
-              background: var(--semantic-color-surface);
-            "
-          >
-            Verify with Study Coordinator Instead
-          </button>
         </div>
+        <p
+          id="liveness-coordinator-guidance"
+          style="margin: 12px 0 0 0; font-size: 13px; color: var(--text-muted)"
+        >
+          Need help with your camera? Ask your study coordinator to complete an
+          in-person or video check with you.
+        </p>
       </div>
 
       <!-- Signature Section -->
       <div id="consent-signature-card" class="card" style="margin-bottom: 24px">
-        <h3 style="margin-top: 0; display: flex; align-items: center; gap: 8px">
+        <h2
+          style="
+            margin-top: 0;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+          "
+        >
           <ClinicalIcon name="file-signature" :size="20" />
           <span>Step 3: Electronic Signature</span>
-        </h3>
+        </h2>
         <p
           style="font-size: 14px; color: var(--text-muted); margin-bottom: 12px"
         >
@@ -283,18 +318,18 @@
           aria-live="polite"
         >
           Before you can sign, please finish
-          <a
+          <ClinicalAnchorLink
             id="link-jump-comprehension"
             href="#consent-comprehension-card"
             class="consent-step-link"
-            >Step 1: Quick Understanding Check</a
+            >Step 1: Quick Understanding Check</ClinicalAnchorLink
           >
           and
-          <a
+          <ClinicalAnchorLink
             id="link-jump-liveness"
             href="#consent-liveness-card"
             class="consent-step-link"
-            >Step 2: Quick Camera Check</a
+            >Step 2: Quick Camera Check</ClinicalAnchorLink
           >.
         </div>
         <div class="form-actions">
@@ -321,11 +356,12 @@
           border: 1px solid var(--semantic-color-success);
         "
       >
-        <h3
+        <h2
           id="consent-signed-heading"
           tabindex="-1"
           style="
             margin-top: 0;
+            font-size: 18px;
             color: var(--semantic-color-success);
             display: flex;
             align-items: center;
@@ -334,7 +370,7 @@
         >
           <ClinicalIcon name="check" :size="16" />
           <span>Informed Consent Signed &amp; Archived</span>
-        </h3>
+        </h2>
         <p
           style="margin: 0; font-size: 14px; color: var(--semantic-color-text)"
         >
@@ -348,7 +384,7 @@
 
 <script setup>
 import { computed } from "vue";
-import { ClinicalIcon } from "ui";
+import { ClinicalAnchorLink, ClinicalIcon } from "ui";
 
 import { isScreenAvailable } from "../router/availability.js";
 import { useConsentStore } from "../stores/consent.js";
@@ -359,6 +395,15 @@ import { isDemoModeActive } from "../utils/demoMode.js";
 const ui = useUiStore();
 const consent = useConsentStore();
 const session = useSessionStore();
+
+const isDemo = computed(() => {
+  void session.session?.isDemoMode;
+  return isDemoModeActive();
+});
+
+const hasLiveCameraSupport = computed(
+  () => typeof globalThis.navigator?.mediaDevices?.getUserMedia === "function"
+);
 
 const hasConsentTab = computed(() => {
   void session.session?.isDemoMode;

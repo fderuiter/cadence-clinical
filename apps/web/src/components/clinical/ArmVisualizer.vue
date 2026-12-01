@@ -3,7 +3,7 @@
     <!-- Header / Summary -->
     <div class="visualizer-header">
       <div>
-        <h4 class="title">Clinical Study Arms &amp; Epoch Progression</h4>
+        <h2 class="title">Clinical Study Arms &amp; Epoch Progression</h2>
         <p class="subtitle">
           Timeline mapping of protocol epochs, crossover paths, and subject
           allocations.
@@ -36,9 +36,9 @@
             N = {{ arm.target_sample_size }}
           </span>
         </div>
-        <h5 class="arm-name">
+        <h3 class="arm-name">
           {{ arm.name }}
-        </h5>
+        </h3>
         <p v-if="arm.description" class="arm-desc">
           {{ arm.description }}
         </p>
@@ -65,7 +65,7 @@
 
     <!-- Epoch Transition Map -->
     <div class="epoch-sequence-container">
-      <h5 class="sequence-title">Epoch Sequence &amp; Crossover Path</h5>
+      <h3 class="sequence-title">Epoch Sequence &amp; Crossover Path</h3>
       <div class="sequence-chain">
         <template v-for="(ep, idx) in sortedEpochs" :key="ep.name">
           <div class="sequence-step">

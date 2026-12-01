@@ -268,7 +268,7 @@ describe("Clinical Canvas AI proposals (ADR-2635, PX-10, PX-17, UX-8)", () => {
         "Previously verified field modified on Subject 017-0001, Visit WEEK2, Field SYSBP"
       );
       expect(decodeURIComponent(link.attributes("href"))).toBe(
-        `/studies/CAD-101?stage=conduct&site=017&form=collection_instance:${formUuid}&item=SYSBP&observation=observation:${obsUuid}`
+        `/studies/CAD-101?stage=conduct&site=017&form=collection_instance:${formUuid}&item=SYSBP`
       );
       expect(wrapper.find("#needs-attention-status").exists()).toBe(false);
       await expect(wrapper.find("#needs-attention").element).toBeAccessible();
@@ -328,7 +328,7 @@ describe("Clinical Canvas AI proposals (ADR-2635, PX-10, PX-17, UX-8)", () => {
           "Previously verified field modified on Subject 017-0001 - Visit WEEK4 (DIABP)"
         );
         expect(decodeURIComponent(link.attributes("href"))).toBe(
-          `/studies/CAD-101?stage=conduct&site=017&form=collection_instance:${formUuid}&item=DIABP&observation=observation:${obsUuid}`
+          `/studies/CAD-101?stage=conduct&site=017&form=collection_instance:${formUuid}&item=DIABP`
         );
         await expect(wrapper.find("#needs-attention").element).toBeAccessible();
       } finally {

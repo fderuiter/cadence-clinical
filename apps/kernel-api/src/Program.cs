@@ -71,6 +71,7 @@ string[] platformOperators =
     .. DevelopmentTenantBootstrap.Register(builder.Services, builder.Configuration, builder.Environment),
     KernelAuthorityOptions.TrialOnboardingOperator.Id,
     KernelAuthorityOptions.CommercialBillingOperator.Id,
+    KernelAuthorityOptions.KnowledgeTrainingOperator.Id,
     KernelAuthorityOptions.ExecutionQueryProjectionOperator.Id,
 ];
 builder.Services.AddOptions<CommercialQuoteOptions>()
@@ -169,6 +170,7 @@ app.MapCadenceHealthAndStatusEndpoints(
     "Returns the Clinical Kernel API's operational status.");
 app.MapKernelApi()
     .MapKernelReads()
+    .MapKernelTrust()
     .MapKernelStudyImports()
     .MapKernelProtocolGovernance()
     .MapKernelObservations()

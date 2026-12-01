@@ -10,6 +10,7 @@ const portalSrcDir = path.join(repoRoot, "apps/subject-portal/src");
 const docsComponentsDir = path.join(repoRoot, "docs/components");
 
 const EXPECTED_SHARED_COMPONENTS = [
+  "ClinicalAnchorLink",
   "ClinicalBreadcrumbs",
   "ClinicalContextBar",
   "ClinicalDataTable",
@@ -238,7 +239,7 @@ describe("Design System Harmony, Exports, Token Resolution & WCAG AA Contrast", 
       expect(discoveredVueNames).toEqual(
         [...EXPECTED_SHARED_COMPONENTS].sort()
       );
-      expect(EXPECTED_SHARED_COMPONENTS).toHaveLength(28);
+      expect(EXPECTED_SHARED_COMPONENTS).toHaveLength(29);
       for (const name of EXPECTED_SHARED_COMPONENTS) {
         expect(rootUi[name], `root index.js missing ${name}`).toBeDefined();
       }
@@ -3747,5 +3748,51 @@ describe("Slot-projected ClinicalRecordCard, shared use2DGrid & scroll-wrapper /
         (m) => m.ruleId === "custom-vue/no-unicode-sort-glyphs"
       )
     ).toHaveLength(1);
+  });
+});
+
+describe("Heading hierarchy and fragment anchor ESLint gates", () => {
+  it("flags unguarded <a href='#...'> links and skipped heading increments in Vue templates", async () => {
+    const vueParser = await import("vue-eslint-parser");
+    const { Linter } = await import("eslint");
+    const { consistentHeadingHierarchy, noUnguardedFragmentLinks } =
+      await import("../../../scripts/eslint/rules/heading-and-anchor-gates.mjs");
+
+    const linter = new Linter({ configType: "flat" });
+    const config = [
+      {
+        files: ["**/*.vue"],
+        languageOptions: { parser: vueParser.default || vueParser },
+        plugins: {
+          gate: {
+            rules: {
+              "no-unguarded-fragment-links": noUnguardedFragmentLinks,
+              "consistent-heading-hierarchy": consistentHeadingHierarchy,
+            },
+          },
+        },
+        rules: {
+          "gate/no-unguarded-fragment-links": "error",
+          "gate/consistent-heading-hierarchy": "error",
+        },
+      },
+    ];
+
+    const invalidMessages = linter.verify(
+      '<template><a class="skip-link" href="#main-content">Skip</a><main id="main-content"><h1>View Title</h1><h3>Skipped H2</h3></main></template>',
+      config,
+      { filename: "apps/web/src/views/BadView.vue" }
+    );
+    expect(invalidMessages.map((m) => m.ruleId)).toEqual([
+      "gate/no-unguarded-fragment-links",
+      "gate/consistent-heading-hierarchy",
+    ]);
+
+    const validMessages = linter.verify(
+      '<template><ClinicalAnchorLink class="skip-link" target-id="main-content">Skip</ClinicalAnchorLink><main id="main-content"><h1>View Title</h1><h2>Section</h2><h3>Subsection</h3><h2>Modal</h2></main></template>',
+      config,
+      { filename: "apps/web/src/views/GoodView.vue" }
+    );
+    expect(validMessages).toEqual([]);
   });
 });

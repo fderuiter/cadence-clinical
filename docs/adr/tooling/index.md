@@ -8,4 +8,5 @@ Active Architectural Decision Records for **7. DevOps, Tooling & CI/CD**.
 
 ## Decisions
 
+- [ADR-TOOLING-20261130-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2: Compile portal SVGs internally and upgrade VitePress to v2](2026-11-30-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2.md) (2026-11-30)
 - [ADR-TOOLING-20261130-prune-unused-npm-packages-and-deduplicate-pnpm-lockfile: Prune Unused npm Packages and Deduplicate pnpm Lockfile](2026-11-30-prune-unused-npm-packages-and-deduplicate-pnpm-lockfile.md) (2026-11-30)

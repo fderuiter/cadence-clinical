@@ -25,13 +25,13 @@
           :stroke-width="1.75"
           focusable="false"
         />
-        <h4 class="error-alert-title">
+        <h3 class="error-alert-title">
           {{
             knowledgeStore.lastFailedAction?.type === "search"
               ? "Unable to Search SOP Articles"
               : "Unable to Load Contextual SOP Guidance"
           }}
-        </h4>
+        </h3>
       </div>
       <p class="error-alert-message">{{ knowledgeStore.error }}</p>
       <div class="error-alert-actions">
@@ -57,7 +57,7 @@
       class="search-results-section"
     >
       <div class="section-subhead">
-        <h4>Search Results ({{ knowledgeStore.searchResults.length }})</h4>
+        <h3>Search Results ({{ knowledgeStore.searchResults.length }})</h3>
         <button
           v-if="knowledgeStore.selectedArticle"
           type="button"
@@ -145,7 +145,7 @@
           <span class="badge badge-status">PUBLISHED</span>
         </div>
 
-        <h4 class="sop-title">{{ knowledgeStore.displayedArticle.title }}</h4>
+        <h3 class="sop-title">{{ knowledgeStore.displayedArticle.title }}</h3>
 
         <div v-if="knowledgeStore.displayedArticle.tags" class="tags-row">
           <span
@@ -225,7 +225,7 @@
         "
         class="related-section"
       >
-        <h5 class="related-title">
+        <h3 class="related-title">
           <Library
             :size="16"
             aria-hidden="true"
@@ -235,7 +235,7 @@
           <span>
             Related Clinical SOPs ({{ knowledgeStore.relatedArticles.length }})
           </span>
-        </h5>
+        </h3>
         <div class="related-list">
           <button
             v-for="rel in knowledgeStore.relatedArticles"
@@ -277,7 +277,7 @@
         :stroke-width="1.75"
         focusable="false"
       />
-      <h4>No Specific SOP Mapped for This Route</h4>
+      <h3>No Specific SOP Mapped for This Route</h3>
       <p>
         There is currently no published SOP mapped specifically to
         <code>{{ knowledgeStore.currentRoute }}</code> for persona

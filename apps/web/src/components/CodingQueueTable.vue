@@ -276,10 +276,10 @@
               <td colspan="7" class="drawer-cell">
                 <div class="instances-drawer-container">
                   <div class="drawer-header">
-                    <h4>
+                    <h2>
                       Underlying Subject Instances for Cluster:
                       <code>{{ cluster.verbatim_text }}</code>
-                    </h4>
+                    </h2>
                     <span class="text-muted">
                       Showing {{ cluster.instances.length }} instance(s) across
                       study sites
@@ -609,9 +609,9 @@
         tabindex="-1"
       >
         <div class="modal-header">
-          <h3 id="approve-cluster-modal-title">
+          <h2 id="approve-cluster-modal-title">
             Batch Approve Verbatim Cluster(s)
-          </h3>
+          </h2>
           <button
             type="button"
             class="btn-close"
@@ -700,7 +700,7 @@
         tabindex="-1"
       >
         <div class="modal-header">
-          <h3 id="batch-cluster-modal-title">Batch Code Verbatim Cluster(s)</h3>
+          <h2 id="batch-cluster-modal-title">Batch Code Verbatim Cluster(s)</h2>
           <button
             type="button"
             class="btn-close"
@@ -807,7 +807,7 @@
         tabindex="-1"
       >
         <div class="modal-header">
-          <h3 id="coding-query-modal-title">Raise Clinical Coding Query</h3>
+          <h2 id="coding-query-modal-title">Raise Clinical Coding Query</h2>
           <button
             type="button"
             class="btn-close"
@@ -885,7 +885,7 @@
         tabindex="-1"
       >
         <div class="modal-header">
-          <h3 id="batch-items-modal-title">Batch Code Selected Items</h3>
+          <h2 id="batch-items-modal-title">Batch Code Selected Items</h2>
           <button
             type="button"
             class="btn-close"

@@ -26,17 +26,17 @@ catalog:
   vue-tsc: "^3.3.14"
 
 overrides:
+  "@docsearch/css": "-"
+  "@docsearch/js": "-"
+  "@docsearch/sidepanel-js": "-"
   glob: ">=14.0.2"
   minimatch: ">=11.0.1"
   "rollup>@types/estree": "^1.0.10"
-  "vitepress>vite": "^6.4.6"
 
 allowBuilds:
-  esbuild: true
   msw: true
 
 onlyBuiltDependencies:
-  - esbuild
   - "@shikijs/core"
   - shiki
 

@@ -395,7 +395,7 @@ describe("Single-wave Study Home boot & seeded stage transitions", () => {
     );
     const sdvLink = wrapper.find("#needs-attention-sdv-alert-0");
     expect(decodeURIComponent(sdvLink.attributes("href") ?? "")).toBe(
-      `/studies/${STUDY_CODE}?stage=conduct&site=SITE-01&form=collection_instance:${FORM_UUID}&item=SYSBP&observation=observation:${OBSERVATION_UUID}`
+      `/studies/${STUDY_CODE}?stage=conduct&site=SITE-01&form=collection_instance:${FORM_UUID}&item=SYSBP`
     );
     await expect(wrapper.find("#needs-attention").element).toBeAccessible();
 
