@@ -1,7 +1,21 @@
 # ADR-2184: Localize datetime helpers in security package
 
-- **Status:** Accepted
+- **ID:** ADR-2184
 - **Date:** 2026-08-18
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2512
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Injected kernel IClock replaces local Python datetime helpers. Current authority is recorded in [ADR-2512](2026-09-30-security-and-compliance-take-time-from-iclock.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

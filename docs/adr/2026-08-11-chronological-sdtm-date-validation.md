@@ -1,7 +1,21 @@
 # ADR-118: Chronological Date Validation and Visit Date Constraints in SDTM Models
 
-- **Status:** Accepted
+- **ID:** ADR-118
 - **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-11-chronological-sdtm-date-validation.md
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 
@@ -67,3 +81,9 @@ Add model-level validators (`@model_validator(mode="after")`) to `SDTMRecordAE`,
 - **Verification Plan:**
   - Enforce via automated validation scripts (`uv run python scripts/validate_adrs.py`).
   - Unit and integration testing via `pytest apps/execution/tests/test_sdtm_mapper.py`.
+
+## Amendment (2026-12-01)
+
+Keep isolation of private clinical attributes at the data boundary. Export sanitized projections only through authorized contracts and preserve reproducible de-identification transformations.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

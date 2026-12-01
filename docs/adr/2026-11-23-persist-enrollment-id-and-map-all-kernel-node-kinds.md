@@ -1,7 +1,21 @@
 # ADR-2607: Complete Kernel NodeKinds Scope Mapping and Persist Canonical Enrollment NodeRefs
 
-- **Status:** Accepted
+- **ID:** ADR-2607
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core, Folio, Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelEnrollmentPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SUB-001 (subject enrollment synchronization and canonical enrollment NodeRef resolution), PRD-CRF-013 (site and tenant data isolation across kernel scope zoom paths), PRD-SYS-192 (deterministic demo seeding across kernel and execution), kernel spec K-ID-6, K-ID-7, K-IDN-1
@@ -57,3 +71,9 @@
 
 - **Affected Packages / Services:** `packages/kernel`, `apps/execution`, `apps/web`, `docs/openapi`, `docs/schema`, `docs/api`.
 - **Verification Plan:** Verified by `KernelNavigatorTests`, `GrantNodeVisibilityTests`, `SubjectApplicationServiceCreateTests`, `KernelApiHostPostgresTests.HostNodeReadsResolveAll38NodeKindsEnforceMaskingAndCollectionFindingPathsAndFallBackWhenParentMissing`, `SubjectListPostgresTests`, `Cadence.ArchitectureTests`, and `apps/web` Vitest suite `StudyCanvasEnrollmentNodeRefs.spec.ts`.
+
+## Amendment (2026-12-01)
+
+Preserve canonical enrollment IDs and typed NodeRef resolution. Service-to-service replication is transitional until Folio uses the in-process module command path.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

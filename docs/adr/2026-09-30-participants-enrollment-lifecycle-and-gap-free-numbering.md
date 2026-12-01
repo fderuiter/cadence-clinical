@@ -1,7 +1,18 @@
 # ADR-2453: Participants, Bitemporal Enrollment Lifecycle and Gap-Free Enrollment Numbering
 
-- **Status:** Accepted
+- **ID:** ADR-2453
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** adr
+- **Scope:** Core, Folio, Beacon
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelEnrollmentPostgresTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SUB-001 (subject state transition matrix and its enforcement), PRD-SYS-001 (audit entries on every enrollment change)

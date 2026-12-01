@@ -1,7 +1,21 @@
 # ADR-2647: Standalone Optimistic Concurrency, Participant Wallet Row Locks, and Bitemporal or Insert-Only Revisions
 
-- **Status:** Accepted
+- **ID:** ADR-2647
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** adr
+- **Scope:** Beacon
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated on 2026-12-01.** The participant wallet lock recipe does not enter the target pilot. Clinical mutations continue to require the kernel pipeline, version checks and retained revisions.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-CRF-013, PRD-PAY-003, PRD-TCK-001

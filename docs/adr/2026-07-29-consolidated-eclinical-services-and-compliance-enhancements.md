@@ -1,7 +1,21 @@
 # ADR-108: Consolidated eClinical Services and Compliance Enhancements
 
-- **Status:** Accepted
+- **ID:** ADR-108
 - **Date:** 2026-07-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-07-29-consolidated-eclinical-services-and-compliance-enhancements.md
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -50,3 +64,9 @@ Fifteen distinct feature branches (PRs #782 through #796) introduced enhancement
 
 - Target files modified across `apps/`, `packages/`, `docs/`, and `tests/`.
 - Verified using `pnpm run lint`, `pnpm run build`, `uv run ruff check .`, `uv run pytest`, and `uv run python scripts/sync_gxp.py`.
+
+## Amendment (2026-12-01)
+
+Retain cross-domain capability improvements only where the 2+8 product matrix assigns ownership. Apply the separate Beacon perimeter and Core clinical truth rules throughout.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

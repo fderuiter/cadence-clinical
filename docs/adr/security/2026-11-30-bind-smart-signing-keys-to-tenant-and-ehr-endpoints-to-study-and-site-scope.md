@@ -1,7 +1,21 @@
 # ADR-SECURITY-20261130-bind-smart-signing-keys-to-tenant-and-ehr-endpoints-to-study-and-site-scope: Bind SMART signing keys to tenant and EHR endpoints to study and site scope
 
-- **Status:** Accepted
+- **ID:** ADR-SECURITY-20261130-bind-smart-signing-keys-to-tenant-and-ehr-endpoints-to-study-and-site-scope
 - **Date:** 2026-11-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** security
+- **Scope:** Core, Folio, Beacon
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SYS-053, PRD-ESR-001
@@ -58,3 +72,9 @@ However, two scope gaps remained in the `apps/interop` eSource endpoint and SMAR
 
 - **Affected Repositories / Services:** `apps/interop`, `packages/security`, `apps/web/src/api/generated/interop.ts`, `docs/ENVIRONMENT_VARIABLES.md`, `docs/openapi/`, `docs/schema/interop.md`, `docs/adr/security/`.
 - **Verification Plan:** Execute `EsourceReconciliationTests` and `CadenceSecurityUnitTests` (covering cross-tenant `422` key denial, invalid tenant IDs, cross-study/site list narrowing, cross-study/site `404` assertion responses, study-wide `SiteId == null` access, and repeated signing), `Cadence.ArchitectureTests`, `cadence migrations verify interop`, `pnpm typecheck`, and `pnpm cadence check`.
+
+## Amendment (2026-12-01)
+
+Preserve tenant-bound signing material and study/site-bound EHR scope through authorized product contracts and product-specific routes.
+
+See the [Product Taxonomy and Branding ADR](../platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

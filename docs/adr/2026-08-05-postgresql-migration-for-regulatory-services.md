@@ -1,7 +1,21 @@
 # ADR-2159: PostgreSQL Migration for Regulatory Services
 
-- **Status:** Accepted
+- **ID:** ADR-2159
 - **Date:** 2026-08-05
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -58,3 +72,9 @@ This decision implements requirements under PRD-SYS-001.
 - `packages/database/__init__.py` updated to propagate user credentials directly to database session context on every transactional write route.
 - `scripts/reset_db.py` updated to handle PostgreSQL resets and migrations concurrently.
 - Verified using existing and updated test suites.
+
+## Amendment (2026-12-01)
+
+PostgreSQL is the regulated persistence standard. Use one schema per product with explicit grants and no cross-schema SQL joins.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

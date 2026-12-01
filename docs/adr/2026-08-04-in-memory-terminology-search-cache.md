@@ -1,7 +1,21 @@
 # ADR-2155: In Memory Terminology Search Cache
 
-- **Status:** Accepted
+- **ID:** ADR-2155
 - **Date:** 2026-08-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-04-in-memory-terminology-search-cache.md
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -67,3 +81,9 @@ To solve this, we are introducing a thread-safe, in-memory cache layer (`Termino
   - `apps/designer/main.py`: Integrated the caching interceptor inside `/api/v1/terminology/search`.
 - **Verification tests added under `tests/`:**
   - `tests/test_terminology_validation.py` -> `test_terminology_search_cache_direct`, `test_search_terminology_endpoint_cache_behavior`, and `test_search_terminology_endpoint_bypass_and_refresh`.
+
+## Amendment (2026-12-01)
+
+Keep terminology lookup cache semantics but obtain authoritative Biomedical Concept and code identities through Core, scoped by version.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

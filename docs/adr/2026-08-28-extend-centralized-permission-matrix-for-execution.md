@@ -1,7 +1,21 @@
 # ADR-119: Extend Centralized Permission Matrix for Clinical Execution
 
-- **Status:** Accepted
+- **ID:** ADR-119
 - **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-08-28-extend-centralized-permission-matrix-for-execution.md
+- **Scope:** Folio
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2664
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Apply shared .NET scope guards, attributable GxP authorization, and signer verification for regulated writes. See [ADR-2664](2026-11-23-enforce-default-gxp-audits-signatures-and-sentinels.md).
+
 - **Authors:** @jules
 - **Deciders:** @lead-architect, @qa-validator
 

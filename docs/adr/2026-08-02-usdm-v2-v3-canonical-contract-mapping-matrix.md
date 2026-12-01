@@ -1,9 +1,23 @@
 # ADR-2315: USDM v2/v3 Canonical Contract and Mapping Coverage Matrix
 
+- **ID:** ADR-2315
+- **Date:** 2026-08-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Blueprint, Core
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-053 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-02
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -231,3 +245,9 @@ All validation, difference, and audit logs are persisted using predictable, stab
 - **Verification Plan:**
   1. **Compliance Validation:** Run `scripts/validate_adrs.py` to ensure that this ADR complies with GxP indices.
   2. **Unit Tests:** Execute existing mapper and validator test suites using `uv run pytest tests/test_transformers.py tests/test_validator.py` to verify that schema conversions remain accurate and execution times stay under 200ms.
+
+## Amendment (2026-12-01)
+
+One canonical USDM contract governs current clinical definitions. Versioned exchange mappings remain adapter-owned and must preserve source version and provenance.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

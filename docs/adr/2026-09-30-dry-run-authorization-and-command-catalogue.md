@@ -1,7 +1,18 @@
 # ADR-2483: Dry-Run Authorization and the Command Catalogue
 
-- **Status:** Accepted
+- **ID:** ADR-2483
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** adr
+- **Scope:** Core, Workspace
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/AuthorityTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

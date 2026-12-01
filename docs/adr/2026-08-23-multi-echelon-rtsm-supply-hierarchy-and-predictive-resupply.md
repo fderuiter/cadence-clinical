@@ -1,7 +1,21 @@
 # ADR-2205: Multi-Echelon RTSM Supply Hierarchy and Predictive Resupply
 
-- **Status:** Accepted
+- **ID:** ADR-2205
 - **Date:** 2026-08-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** 2026-08-23-multi-echelon-rtsm-supply-hierarchy-and-predictive-resupply.md
+- **Scope:** Allocate
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** The Tier 3 contract freeze prevents adoption of this prototype extension into the approved roadmap. Existing capabilities remain governed by the frozen product contract. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

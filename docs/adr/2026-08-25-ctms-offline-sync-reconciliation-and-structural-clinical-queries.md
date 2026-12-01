@@ -1,9 +1,23 @@
 # ADR-2401: CTMS Offline Sync Reconciliation and Structural Clinical Queries
 
+- **ID:** ADR-2401
+- **Date:** 2026-08-25
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-25-ctms-offline-sync-reconciliation-and-structural-clinical-queries.md
+- **Scope:** Atlas
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-107 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-25
 - **Authors:** @jules
 - **Deciders:** @architect, @sponsor_dm
 - **Requirement References:** PRD-SYS-001, Trace-6, PRD-CTMS-002
@@ -71,3 +85,9 @@ The CTMS (Clinical Trial Management System) service requires a robust, GxP and 2
 - **Affected Repositories / Services:** `apps/ctms/models.py`, `apps/ctms/main.py`, `packages/security/rbac.py`
 - **Verification Plan:**
   - Automated testing in `tests/test_ctms.py` validating happy path offline syncs, CLIENT_WINS/SERVER_WINS/MERGE conflict strategies, duplicate replay idempotency, structural conflict handling with query creation, and RBAC permission checks.
+
+## Amendment (2026-12-01)
+
+Keep country-aware study-site activation and auditable prerequisites. Atlas owns activation workflow and Core evaluates effective scoped authority; in-process contracts replace service-owned evidence copies.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

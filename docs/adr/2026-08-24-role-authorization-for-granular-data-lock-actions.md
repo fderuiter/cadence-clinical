@@ -1,7 +1,21 @@
 # ADR-101: Role Authorization for Granular Data-Lock Actions and Trust Boundary Verification
 
-- **Status:** Accepted
+- **ID:** ADR-101
 - **Date:** 2026-08-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-24-role-authorization-for-granular-data-lock-actions.md
+- **Scope:** Core, Assure
+- **GxP-Impact:** 21 CFR Part 11, ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @jules
 - **Deciders:** @jules
 - **Requirements Reference:** PRD-SYS-001
@@ -77,3 +91,9 @@ Note: A pre-existing numbering collision exists in the codebase where multiple d
     - Forbidden personas (`CRA`, Site Investigator, Auditor, sysadmin) receive 403 on mutations, and status is not altered.
     - Malformed, blank, or whitespace roles are securely rejected before route processing.
     - Gateway-bypass scenarios (missing signature, tampered signature, expired gateway timestamp) fail with 401/403.
+
+## Amendment (2026-12-01)
+
+Keep distinct lock and unlock authority, audited justification and scope. Assure projects blockers and Core owns authoritative locking through scoped assertions and verified commands.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

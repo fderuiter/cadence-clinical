@@ -1,7 +1,18 @@
 # ADR-2470: Per-Tenant Terminology, Pinned Code-System Versions and Versioned Concepts
 
-- **Status:** Accepted
+- **ID:** ADR-2470
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** adr
+- **Scope:** Core, Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Scheduled: Phase 4
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-PVG-005

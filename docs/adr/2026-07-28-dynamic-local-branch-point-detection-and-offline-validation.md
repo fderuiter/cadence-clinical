@@ -1,7 +1,21 @@
 # ADR-0091: Dynamic Local Branch Point Detection and Offline ADR Validation
 
-- **Status:** Accepted
+- **ID:** ADR-0091
 - **Date:** 2026-07-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** 2026-07-28-dynamic-local-branch-point-detection-and-offline-validation.md
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** This branch-local prototype decision is historical. The current revision-scope and evidence rules are defined by the repository CI policy. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements Reference:** PRD-SYS-001

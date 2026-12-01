@@ -1,7 +1,18 @@
 # ADR-2460: Standards Registry and Metadata Registry as Governed, Tenant-Scoped Reference Data
 
-- **Status:** Accepted
+- **ID:** ADR-2460
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** adr
+- **Scope:** Core, Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Scheduled: Phase 4
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-MDR-001 (value-level metadata), PRD-CDR-003 (Dataset-JSON and Define-XML from registry metadata), PRD-CRF-013 (tenant isolation)

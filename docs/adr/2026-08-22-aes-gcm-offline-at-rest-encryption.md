@@ -1,9 +1,23 @@
 # ADR-2389: Shared AES-GCM Offline At-Rest Encryption and Key Derivation Contract
 
+- **ID:** ADR-2389
+- **Date:** 2026-08-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Beacon, Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-099 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-22
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 
@@ -48,3 +62,9 @@ Pursuant to **FDA 21 CFR Part 11** and **PRD-EDC-007**, patient-entered eCOA dia
 
 - **Affected Repositories / Services:** `packages/security`, `packages/ui`, `apps/subject-portal`, `apps/interop`
 - **Verification Plan:** Verified through pytest and vitest suites verifying byte-identical decryption across languages.
+
+## Amendment (2026-12-01)
+
+Retain authenticated encryption for genuinely permitted offline data. Beacon rechecks live scope on every retried submission and Core remains the evidence authority.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

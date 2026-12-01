@@ -1,7 +1,21 @@
 # ADR-2644: CTMS Study and Site Scope Isolation Across DOA and Monitoring Letter Routes
 
-- **Status:** Accepted
+- **ID:** ADR-2644
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-11-22-ctms-study-and-site-scope-isolation.md
+- **Scope:** Core, Atlas
+- **GxP-Impact:** Blinding/RLS, 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Ctms/CtmsStudySiteScopePostgresTests.cs
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-192
@@ -57,3 +71,9 @@ While `ADR-2548` and `ADR-2642` introduced PostgreSQL `FORCE ROW LEVEL SECURITY`
 
 - **Affected Repositories / Services:** `apps/ctms`, `apps/web/src/api/generated/ctms.ts`, `docs/openapi/ctms_openapi.json`, `docs/schema/ctms.md`, `tests/Cadence.UnitTests`, `tests/Cadence.IntegrationTests`, `tests/Cadence.ArchitectureTests`.
 - **Verification Plan:** Verified via `CtmsStudySiteScopeIsolationTests`, `CtmsStudySiteScopePostgresTests`, `RenderRouteAuthorityTests`, `DoaEndpointsTests`, `ServiceSchemaPostgresTests`, and `Cadence.ArchitectureTests`.
+
+## Amendment (2026-12-01)
+
+Keep country-aware study-site activation and auditable prerequisites. Atlas owns activation workflow and Core evaluates effective scoped authority; in-process contracts replace service-owned evidence copies.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

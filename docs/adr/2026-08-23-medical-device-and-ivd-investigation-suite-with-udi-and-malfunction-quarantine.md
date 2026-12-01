@@ -1,7 +1,21 @@
 # ADR-2209: Medical Device and IVD Investigation Suite with UDI and Malfunction Quarantine
 
-- **Status:** Accepted
+- **ID:** ADR-2209
 - **Date:** 2026-08-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** 2026-08-23-medical-device-and-ivd-investigation-suite-with-udi-and-malfunction-quarantine.md
+- **Scope:** Lens
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** The prototype workflow is outside the approved product scope and delivery sequence in the product matrix. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

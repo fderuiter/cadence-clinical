@@ -1,7 +1,21 @@
 # ADR-139: Expose CRA Monitoring SDV Transport Models and Shared Sign-Off Logic
 
-- **Status:** Accepted
+- **ID:** ADR-139
 - **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-07-31-expose-cra-monitoring-sdv-transport-models-and-shared-sign-off-logic.md
+- **Scope:** Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2620
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Folio verification and correction use authoritative Core revision history and an atomic clinical transaction. See [ADR-2620](2026-10-15-ecrf-correction-transaction-boundary.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

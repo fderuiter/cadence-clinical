@@ -1,7 +1,21 @@
 # ADR-097: API-driven Lock Sync and AST Import Validator for eTMF
 
-- **Status:** Accepted
+- **ID:** ADR-097
 - **Date:** 2026-07-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-07-27-api-driven-lock-sync-and-ast-validator.md
+- **Scope:** Core, Atlas
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2600
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Use one authorized kernel command transaction for shared clinical writes, locks and audit effects. See [ADR-2600](2026-10-19-modules-write-through-the-kernel-command-path.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

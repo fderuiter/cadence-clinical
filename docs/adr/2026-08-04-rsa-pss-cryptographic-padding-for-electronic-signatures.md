@@ -1,9 +1,23 @@
 # ADR-2336: RSA-PSS Cryptographic Padding for Electronic Signatures
 
+- **ID:** ADR-2336
+- **Date:** 2026-08-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/SignatureTokenTests.cs, tests/Cadence.IntegrationTests/Database/SignatureTokenSingleUsePostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-2157 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-04
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -59,3 +73,9 @@ Maintain the legacy PKCS#1 v1.5 padding scheme. While simpler, it is cryptograph
 
 - **Implementation:** Modified `packages/security/signing.py` (`asymmetric_sign` and `asymmetric_verify` functions) to load RSA private/public keys and perform signing/verification using `padding.PSS` with `padding.MGF1(hashes.SHA256())` and maximum salt length.
 - **Verification:** Run the standard cryptographic test suite under `tests/test_cryptography.py` and `tests/test_double_auth.py` to ensure that RSA signing/verification passes successfully.
+
+## Amendment (2026-12-01)
+
+Current signature formats declare the cryptographic algorithm. The canonical scoped signature protocol and named signer remain mandatory.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

@@ -1,7 +1,21 @@
 # ADR-2308: Enforce Strict Fail-Closed Secrets Validation and Narrow Scanner Exclusions
 
-- **Status:** Accepted
+- **ID:** ADR-2308
 - **Date:** 2026-08-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/ServiceOptionsStartupValidationTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 
@@ -48,3 +62,9 @@ This decision implements requirements under PRD-SYS-001.
 
 - **Affected Repositories / Services:** `apps/gateway/main.py`, `packages/security/`, `scripts/audit_security.py`
 - **Verification Plan:** Validated using unit and integration tests under `tests/test_compliance_security.py`.
+
+## Amendment (2026-12-01)
+
+Preserve fail-closed secret validation and tightly scoped exclusions. Typed options validation replaces legacy Python conventions.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

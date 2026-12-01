@@ -1,7 +1,21 @@
 # ADR-113: eConsent Visual Editor and Subject Consent Portal UI Architecture
 
-- **Status:** Accepted
+- **ID:** ADR-113
 - **Date:** 2026-07-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-07-30-econsent-visual-editor-and-subject-consent-portal-ui-architecture.md
+- **Scope:** Beacon
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -48,3 +62,9 @@ Describe the architectural context and problem statement. Reference the applicab
 
 - Target files/packages modified.
 - Verification tests added under `tests/`.
+
+## Amendment (2026-12-01)
+
+Keep the Vue consent editor and multilingual versioned content. Beacon owns authoring and the isolated participant experience, and Core binds the signature to the approved revision.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

@@ -1,7 +1,18 @@
 # ADR-2257: Attributable Audit Actors and Named Service Accounts
 
-- **Status:** Accepted
+- **ID:** ADR-2257
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.ArchitectureTests/Architecture/AuditAttributionSentinelTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

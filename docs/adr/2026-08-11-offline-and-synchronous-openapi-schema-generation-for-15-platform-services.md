@@ -1,7 +1,21 @@
 # ADR-2169: Offline and Synchronous OpenAPI Schema Generation for 15 Platform Services
 
-- **Status:** Accepted
+- **ID:** ADR-2169
 - **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** The documented fixed service inventory is replaced by the three-host topology and each host's contract. Current authority is recorded in [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 

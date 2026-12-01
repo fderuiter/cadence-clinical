@@ -1,8 +1,23 @@
 # ADR-2380: Centralized Permission-Based Authorization and Dynamic Mappings
 
+- **ID:** ADR-2380
+- **Date:** 2026-08-17
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelAuthorityPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-097 (former number)
 
-- **Status:** Accepted
 - Date: 2026-08-17
 - Authors: @fderuiter
 - Deciders: @fderuiter
@@ -57,3 +72,9 @@ This decision implements requirements under Trace-7.
 
 - **Affected Repositories / Services:** `packages/security/rbac.py`, `apps/etmf/`, `apps/ctms/`, `apps/quality/`
 - **Verification Plan:** Validated via unit/integration test runs in `pytest` verifying that unauthorized requests are blocked and valid roles/permissions map perfectly.
+
+## Amendment (2026-12-01)
+
+Current authorizer resolves effective capabilities through scoped clinical evidence. Standalone static role mappings are transitional.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

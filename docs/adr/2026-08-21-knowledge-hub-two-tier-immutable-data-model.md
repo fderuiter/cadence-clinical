@@ -1,7 +1,21 @@
 # ADR-2188: Knowledge Hub Two-Tier Immutable Data Model
 
-- **Status:** Accepted
+- **ID:** ADR-2188
 - **Date:** 2026-08-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-21-knowledge-hub-two-tier-immutable-data-model.md
+- **Scope:** Workspace
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -86,3 +100,9 @@ This record formalizes the relational database schema, version snapshotting mech
 - **Target Schema**: `apps/knowledge/adapters/models.py`
 - **Target Domain Logic**: `apps/knowledge/domain/models.py` and `apps/knowledge/application/article_service.py`
 - **Verification**: Test suite under `apps/knowledge/tests/` verifying lifecycle transitions, version snapshot immutability, 4-eyes enforcement, and search vector indexing. Traceable to `@req:PRD-KNB-001`.
+
+## Amendment (2026-12-01)
+
+Keep a versioned and immutable knowledge history in its owning slice. Blueprint owns study design and Atlas owns training and controlled SOP workflows through authorized Core references.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

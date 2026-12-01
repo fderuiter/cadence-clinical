@@ -1,7 +1,21 @@
 # ADR-109: Protocol Ingestion and CRF Draft Generation Workflow
 
-- **Status:** Accepted
+- **ID:** ADR-109
 - **Date:** 2026-07-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-07-30-protocol-ingestion-and-crf-draft-generation-workflow.md
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -46,3 +60,9 @@ This decision enforces requirements under **PRD-SYS-001** (GxP 21 CFR Part 11 Re
 - **Backend Endpoints:** Added `/api/v1/designer/ingestion/upload`, `/api/v1/designer/ingestion/candidates/{id}`, `/api/v1/designer/ingestion/candidates/{id}/items/{item_id}/transition`, and `/api/v1/designer/ingestion/candidates/{id}/promote` in `apps/designer/main.py`.
 - **Frontend Components:** Integrated candidate review panel in `EcrfView.vue` utilizing `ingestionClient.js`.
 - **Testing:** Fully verified by `tests/test_crf_ingestion.py` on the backend and `apps/web/tests/crf_ingestion.test.js` on the frontend.
+
+## Amendment (2026-12-01)
+
+Require signed human review before imported or synthesized drafts become effective clinical evidence. Blueprint owns draft compilation and uses versioned Core protocol and governed agent contracts.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

@@ -1,7 +1,21 @@
 # ADR-2806: Country Multi-Site Greenlight Matrix Persistence
 
-- **Status:** Accepted
+- **ID:** ADR-2806
 - **Date:** 2026-10-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Atlas
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Ctms/StartupGreenlightEndpointsTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -50,3 +64,9 @@ The Site Startup (SSU) module requires persistent evaluation and batch certifica
 
 - **Affected Repositories / Services:** `apps/ctms`
 - **Verification Plan:** Verified via `StartupGreenlightEndpointsTests.cs` and `MigrationUnitTests.cs`.
+
+## Amendment (2026-12-01)
+
+Atlas owns greenlight readiness and scoped workflow records. Core owns the effective site and authority state.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

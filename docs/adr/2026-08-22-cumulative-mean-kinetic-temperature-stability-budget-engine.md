@@ -1,7 +1,21 @@
 # ADR-2204: Cumulative Mean Kinetic Temperature Stability Budget Engine
 
-- **Status:** Accepted
+- **ID:** ADR-2204
 - **Date:** 2026-08-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** 2026-08-22-cumulative-mean-kinetic-temperature-stability-budget-engine.md
+- **Scope:** Allocate
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** The Tier 3 contract freeze prevents adoption of this prototype extension into the approved roadmap. Existing capabilities remain governed by the frozen product contract. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

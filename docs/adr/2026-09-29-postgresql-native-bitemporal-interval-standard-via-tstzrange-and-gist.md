@@ -1,7 +1,18 @@
 # ADR-2246: PostgreSQL Native Bitemporal Interval Standard via tstzrange and GiST
 
-- **Status:** Accepted
+- **ID:** ADR-2246
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/BitemporalPostgresTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

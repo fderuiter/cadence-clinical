@@ -1,7 +1,21 @@
 # ADR-098: Document Redaction Architecture, Regulatory Data-Handling, and Compliance Profiles
 
-- **Status:** Accepted
+- **ID:** ADR-098
 - **Date:** 2026-08-18
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Atlas
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Validation/GxPComplianceSuiteTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -109,3 +123,9 @@ Every redaction generates a cryptographic `RedactionManifest` recording:
 - **Verification**:
   - Verified via comprehensive test coverage in `tests/test_etmf_redaction.py` and `tests/test_deidentification.py`.
   - Manual and automated redaction API responses, manifest signatures, role gates, and 21 CFR Part 11 transition audits are validated on every continuous integration run.
+
+## Amendment (2026-12-01)
+
+Keep shared native de-identification and fail-closed masking at Atlas document export. The product owns workflow state while Core owns regulated evidence.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

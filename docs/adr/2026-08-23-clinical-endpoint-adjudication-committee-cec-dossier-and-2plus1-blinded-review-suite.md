@@ -1,9 +1,23 @@
 # ADR-2393: Clinical Endpoint Adjudication Committee (CEC) Dossier & 2+1 Blinded Review Suite
 
+- **ID:** ADR-2393
+- **Date:** 2026-08-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** 2026-08-23-clinical-endpoint-adjudication-committee-cec-dossier-and-2plus1-blinded-review-suite.md
+- **Scope:** Vigil
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** The prototype workflow is outside the approved product scope and delivery sequence in the product matrix. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 Also known as: ADR-2199 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-23
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CEC-001, PRD-CEC-002, PRD-CEC-003, PRD-SYS-124, PRD-SYS-001

@@ -1,7 +1,21 @@
 # ADR-2604: Signed Gateway Expiry Guard and Scoped Trial Upgrades
 
-- **Status:** Accepted
+- **ID:** ADR-2604
 - **Date:** 2026-11-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-11-21-signed-gateway-expiry-guard-and-scoped-trial-upgrades.md
+- **Scope:** Core, Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SYS-004, PRD-SYS-053, PRD-SYS-192
@@ -58,3 +72,9 @@ Following `ADR-2547`, self-registered workspaces provisioned a 30-day `Trialing`
 
 - **Affected Repositories / Services:** `packages/security`, `apps/gateway`, `packages/kernel` (`Abstractions`, `Domain`, `Application`, `Persistence`, `Api`), `apps/kernel-api`, `apps/web`, `docs/openapi/kernel_openapi.json`, `docs/schema/kernel.md`.
 - **Verification Plan:** Verified via `CadenceSecurityUnitTests`, `GatewayAuthenticationTests`, `ExpiredSubscriptionStandaloneServicesTests` (all 7 standalone hosts), `CommercialAndOnboardingUnitTests`, `Cadence.ArchitectureTests`, PostgreSQL 18 forced-RLS integration tests (`KernelTrialOnboardingPostgresTests`, `KernelSchemaPostgresTests`, `KernelTenantIsolationPostgresTests`), and Vitest/axe-core tests (`trial_onboarding_and_plans.test.js`).
+
+## Amendment (2026-12-01)
+
+Keep signed gateway expiry enforcement and least-privilege subscription changes for ingress that crosses a process boundary. Platform modules apply the same caller scope and entitlements in process.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

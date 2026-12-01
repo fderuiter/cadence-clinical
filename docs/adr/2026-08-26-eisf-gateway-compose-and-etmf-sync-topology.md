@@ -1,12 +1,28 @@
 # ADR-2406: eISF Gateway Integration, Docker-Compose Wiring, and eTMF Sync Topology
 
+- **ID:** ADR-2406
+- **Date:** 2026-08-26
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-08-26-eisf-gateway-compose-and-etmf-sync-topology.md
+- **Scope:** Atlas
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2610
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** The standalone deployment decision was replaced by module composition. See [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md).
+
+> Original header note: Status Superseded by [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md)
+
 Also known as: ADR-111 (former number)
 
 > [!NOTE]
 > Superseded by [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md). eISF merges into the eTMF module and is no longer a separate service (#5371).
 
-- **Status:** Superseded by [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md)
-- **Date:** 2026-08-26
 - **Authors:** @fderuiter
 - **Deciders:** @engineering_leads, @qa_lead
 

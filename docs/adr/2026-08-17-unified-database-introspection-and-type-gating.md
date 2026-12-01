@@ -1,9 +1,23 @@
 # ADR-2385: Unified Database Schema Introspection and Automated Type Synchronization Gating
 
+- **ID:** ADR-2385
+- **Date:** 2026-08-17
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Blueprint
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2233
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** .NET schema and OpenAPI tooling replace SQLModel-to-Vue type synchronization. Current authority is recorded in [ADR-2233](2026-09-02-migration-to-dotnet-10-architecture-and-standards.md).
+
 Also known as: ADR-2174 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-17
 - **Authors:** @google-labs-jules-bot
 - **Deciders:** @fderuiter
 

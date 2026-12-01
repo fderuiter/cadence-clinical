@@ -1,7 +1,21 @@
 # ADR-2649: Index GxP Merkle Audit Chains and Prefetch Chain Tip Hashes
 
-- **Status:** Accepted
+- **ID:** ADR-2649
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Execution/AuditChainPostgresRoundTripTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SYS-003
@@ -53,3 +67,9 @@ Every standalone regulated mutation routed through `GxPAuditInterceptor.SavingCh
 
 - **Affected Repositories / Services:** `packages/database`, `docs/schema`, and standalone service migrations across `ctms`, `econsent`, `eisf`, `etmf`, `execution`, `fileshare`, `imaging`, `interop`, `knowledge`, `notifications`, `org`, `payments`, `quality`, `safety`, and `tickets`.
 - **Verification Plan:** Verified via `MigrationUnitTests`, `SchemaDocumentationTests`, `GxPAuditTrailGenerationTests`, `GxPAuditInterceptorMerkleChainTests`, `GxPAuditInterceptorMerkleChainIntegrationTests`, `EfAuditLogWriterTests`, `AuditChainPostgresRoundTripTests`, `ServiceSchemaPostgresTests`, `pnpm cadence check`, and the `50,000`-row benchmark.
+
+## Amendment (2026-12-01)
+
+Indexing preserves verifiability for legacy chain records. Canonical command audit uses the per-tenant Core chain and its own indexes.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

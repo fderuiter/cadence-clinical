@@ -1,7 +1,21 @@
 # ADR-2471: Lineage Store and Masked Read Contract
 
-- **Status:** Accepted
+- **ID:** ADR-2471
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core, Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2590, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/LineagePostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -216,3 +230,9 @@ reader, nodes)` once per read. It returns the objects the reader may not see and
     - Amendment impact is the parent's dependents without the fork; a first version is refused.
   - `LineageBenchmarkPostgresTests` (opt-in, `CADENCE_LINEAGE_BENCHMARK=1`): 10,000,000 edges, reporting trace
     latency.
+
+## Amendment (2026-12-01)
+
+Preserve authorized lineage traversal and hidden identities. ADR-2590's stricter visible-only aggregate behavior governs the scoped reader.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

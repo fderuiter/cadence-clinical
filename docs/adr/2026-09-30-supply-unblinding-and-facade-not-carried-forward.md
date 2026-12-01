@@ -1,7 +1,21 @@
 # ADR-2520: The Supply Unblinding Engine and Facade Are Not Carried Forward
 
-- **Status:** Accepted
+- **ID:** ADR-2520
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-09-30-supply-unblinding-and-facade-not-carried-forward.md
+- **Scope:** Allocate
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SUB-005 (emergency unblinding), PRD-SCM-001 (multi-echelon supply hierarchy)
@@ -97,3 +111,9 @@ plus an RTSM Assertion. Authorisation checks the `enrollment.unblind` capability
   `Supply/SupplyModels.cs`) and `docs/PYTHON_REFERENCE_INVENTORY.md`.
 - **Verification Plan:** `MultiEchelonHierarchyEngineTests` pins the hierarchy port to `hierarchy.py`. Execution's
   existing unblinding tests (#4982) cover the path that stays.
+
+## Amendment (2026-12-01)
+
+Keep one verified emergency unblinding path. The frozen Allocate slice enforces its dedicated PostgreSQL role and row-level security, uses the Core authority and attestation contract and reads clinical wall-clock time through IClock.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

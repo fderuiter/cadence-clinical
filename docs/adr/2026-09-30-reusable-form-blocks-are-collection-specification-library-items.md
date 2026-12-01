@@ -1,7 +1,18 @@
 # ADR-2503: Reusable Form Blocks Are Collection Specification Library Items
 
-- **Status:** Accepted
+- **ID:** ADR-2503
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** 2026-09-30-reusable-form-blocks-are-collection-specification-library-items.md
+- **Scope:** Blueprint, Folio
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/DdfCompilerTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-MDR-001 (Biomedical Concepts linked to eCRF fields; its three range tiers are left to rule-pack edit checks, see §4)

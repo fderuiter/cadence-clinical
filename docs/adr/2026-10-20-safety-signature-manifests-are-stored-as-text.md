@@ -1,7 +1,21 @@
 # ADR-2519: Safety Signature Manifests Are Stored as Text
 
-- **Status:** Accepted
+- **ID:** ADR-2519
 - **Date:** 2026-10-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Vigil
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Safety/SafetySignatureManifestPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-PVG-008 (physician e-signatures on safety packages), PRD-SYS-052 (signed safety narratives)
@@ -75,3 +89,9 @@ long. [ADR-2518](2026-10-19-dsur-approval-is-its-own-capability-signed-by-the-ve
   back its full manifest, and a full signed manifest round-trips through each of the other four records and still
   verifies. `SafetyPersistencePostgresTests.Migrations_AllApply_AndMatchTheModel` checks the migration matches the
   model.
+
+## Amendment (2026-12-01)
+
+Preserve exact stored signature references and Core evidence ownership. Vigil's contract remains frozen.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

@@ -1,9 +1,23 @@
 # ADR-2305: Dual-Mode Secret Scanner for Pre-Commit and CI Validation
 
+- **ID:** ADR-2305
+- **Date:** 2026-08-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/SecretScannerTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-251 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-02
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -58,3 +72,9 @@ A standard security check must be integrated into both local developer environme
 
 - **Affected Repositories / Services:** `scripts/audit_security.py`, `.pre-commit-config.yaml`, `.github/workflows/ci.yml`, `tests/test_compliance_security.py`
 - **Verification Plan:** Verified locally and in CI with unit/integration tests running under pytest (`tests/test_compliance_security.py`).
+
+## Amendment (2026-12-01)
+
+Retain developer and CI scans through the native security sentinels.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

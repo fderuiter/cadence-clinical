@@ -1,7 +1,21 @@
 # ADR-046: CTMS Foundation, Database, Auditing, and RBAC Infrastructure
 
-- **Status:** Accepted
+- **ID:** ADR-046
 - **Date:** 2026-07-26
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Atlas
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** The former CTMS independent deployment owns no new service boundary. Atlas owns site workflows and Core owns clinical authority. Current authority is recorded in [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **GitHub Issue:** [fderuiter/cadence-clinical#104](https://github.com/fderuiter/cadence-clinical/issues/104)

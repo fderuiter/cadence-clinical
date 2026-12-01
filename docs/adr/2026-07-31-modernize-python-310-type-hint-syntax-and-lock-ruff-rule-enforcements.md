@@ -1,7 +1,21 @@
 # ADR-141: Modernize Python 3.10 Type Hint Syntax and Lock Ruff Rule Enforcements
 
-- **Status:** Accepted
+- **ID:** ADR-141
 - **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-07-31-modernize-python-310-type-hint-syntax-and-lock-ruff-rule-enforcements.md
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2443
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** The Python-specific runtime and its associated tooling were retired with the .NET 10 baseline. See [ADR-2443](2026-09-25-decommission-legacy-python-services-and-default-dotnet10-runtime.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

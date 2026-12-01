@@ -1,9 +1,23 @@
 # ADR-2320: Harden Serialization (RFC 8785) and Implement eConsent Schema Guards
 
+- **ID:** ADR-2320
+- **Date:** 2026-08-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-03-harden-serialization-rfc-8785-and-implement-econsent-schema-guards.md
+- **Scope:** Core, Beacon
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-254 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-03
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -101,3 +115,9 @@ Reject all slightly incomplete eConsent templates and non-canonical payloads dir
 
 - `packages/ui/tests/econsent_utils.test.js` (Defensive normalization fallbacks and step types parsing)
 - `packages/ui/tests/signing.test.js` (RFC 8785 hardening, falsy constraint checking, buildLedgerBlock signature parity)
+
+## Amendment (2026-12-01)
+
+Keep the exact consent schema and payload binding. Use Core's verified signature flow, with the Beacon staff and participant roles independently scoped.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

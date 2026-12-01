@@ -1,7 +1,21 @@
 # ADR-112: Signatures and Workflow Automation Phase 1 and 2 Primitives
 
-- **Status:** Accepted
+- **ID:** ADR-112
 - **Date:** 2026-07-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-07-30-signatures-and-workflow-automation-phase-1-and-2-primitives.md
+- **Scope:** Core, Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2259
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Core verifies signed intent for the exact revision, authenticated signer and recorded time through the step-up contract. See [ADR-2259](2026-09-29-electronic-signature-step-up-re-authentication.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** Lead Architect
 

@@ -1,12 +1,26 @@
 # ADR-2210: Automated Golden Path Video Recording and GDrive Sync
 
+- **ID:** ADR-2210
+- **Date:** 2026-08-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** 2026-08-23-automated-golden-path-video-recording-and-gdrive-sync.md
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2505, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** The former approach to test video export is historical. Real-stack browser verification and reproducible inspection evidence are scheduled by the approved roadmap. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 > [!NOTE]
 > Amended by [ADR-2505](2026-09-30-recording-evidence-goes-to-controlled-object-storage.md). Recording evidence is
 > stored through the platform's object storage port, not Google Drive. The recording suites and the Triple Sentinel
 > gate stand.
 
-- **Status:** Accepted
-- **Date:** 2026-08-23
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

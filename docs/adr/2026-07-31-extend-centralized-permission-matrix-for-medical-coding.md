@@ -1,7 +1,21 @@
 # ADR-130: Extend Centralized Permission Matrix for Medical Coding
 
-- **Status:** Accepted
+- **ID:** ADR-130
 - **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-07-31-extend-centralized-permission-matrix-for-medical-coding.md
+- **Scope:** Folio
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2664
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Apply shared .NET scope guards, attributable GxP authorization, and signer verification for regulated writes. See [ADR-2664](2026-11-23-enforce-default-gxp-audits-signatures-and-sentinels.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

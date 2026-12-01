@@ -1,7 +1,21 @@
 # ADR-2823: Self-Service Trial Site Workflows and Scoped Trial Coordinator Enrollment
 
-- **Status:** Accepted
+- **ID:** ADR-2823
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-11-22-self-service-trial-site-workflows-and-scoped-trial-coordinator-enrollment.md
+- **Scope:** Core, Atlas
+- **GxP-Impact:** Blinding/RLS, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SYS-004, PRD-SUB-001
@@ -58,3 +72,9 @@ Following `ADR-2547` and `ADR-2604`, newly self-registered evaluators could boot
 
 - **Affected Repositories / Services:** `packages/kernel` (`Abstractions`, `Persistence`, `Api`), `apps/kernel-api`, `packages/security`, `apps/execution`, `apps/web`, `docker/cadence-realm.json`, `docs/openapi/kernel_openapi.json`, `docs/schema/execution.md`.
 - **Verification Plan:** Verified via `Cadence.ArchitectureTests`, `KernelStudyImportEndpointsTests`, `SubjectAuthorityTests`, `ClinicalSubjectConfigurationTests`, `SubjectRepositoryTests`, PostgreSQL integration tests (`KernelTrialOnboardingPostgresTests`, `TrialSubjectWorkflowPostgresTests`), and Vitest specs (`StudyCanvasSelfServiceSites.spec.ts`).
+
+## Amendment (2026-12-01)
+
+Keep country-aware study-site activation and auditable prerequisites. Atlas owns activation workflow and Core evaluates effective scoped authority; in-process contracts replace service-owned evidence copies.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

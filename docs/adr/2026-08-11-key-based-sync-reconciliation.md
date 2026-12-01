@@ -1,9 +1,23 @@
 # ADR-2359: Key-Based Sync Reconciliation
 
+- **ID:** ADR-2359
+- **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated on 2026-12-01.** The old sync mechanism operates on prototype clinical stores. Offline retries require scope rechecks and a product-specific reconciliation contract.
+
 Also known as: ADR-2167 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-11
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

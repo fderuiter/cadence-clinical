@@ -1,7 +1,21 @@
 # ADR-094: Deterministic GxP Report Generation and Signature Verification Rectification
 
-- **Status:** Accepted
+- **ID:** ADR-094
 - **Date:** 2026-08-12
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Assure
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/GxpSnapshotPolicyTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -55,3 +69,9 @@ This decision implements requirements under Trace-8.
 
 - **Affected Repositories / Services:** `packages/security`, `scripts/`
 - **Verification Plan:** Verify with `uv run python scripts/validate_adrs.py`, `uv run ruff check .`, and `pnpm -r lint`.
+
+## Amendment (2026-12-01)
+
+Enforce deterministic qualification output through the native snapshot policy and current signature verifier.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

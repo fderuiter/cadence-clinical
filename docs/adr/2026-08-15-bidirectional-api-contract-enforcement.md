@@ -1,8 +1,23 @@
 # ADR-2378: Bidirectional API Contract Enforcement and Legacy Whitelisting
 
+- **ID:** ADR-2378
+- **Date:** 2026-08-15
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/OpenApiDriftTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-095 (former number)
 
-- **Status:** Accepted
 - Date: 2026-08-15
 - Authors: @fderuiter
 - Deciders: @fderuiter
@@ -56,3 +71,9 @@ This decision implements requirements under PRD-MDR-001.
 
 - **Affected Repositories / Services:** `tests/test_api_contract_validation.py`
 - **Verification Plan:** Validated via unit/regression tests checking that undocumented new routes and parameter mismatches correctly raise errors, while whitelisted legacy routes bypass them successfully.
+
+## Amendment (2026-12-01)
+
+Keep source and wire-level contract verification. Route and schema ownership follow the three Aspire hosts and the product matrix.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

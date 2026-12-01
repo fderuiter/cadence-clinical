@@ -1,7 +1,21 @@
 # ADR-2233: Migration to .NET 10 Architecture and Standards
 
-- **Status:** Accepted
+- **ID:** ADR-2233
 - **Date:** 2026-09-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -116,3 +130,9 @@ To address these requirements, Cadence is executing a clean-break architectural 
 - **Phase 2 (Core Libraries):** Implement `Cadence.Core.Domain`, `Cadence.Security`, `Cadence.Testing`, and `Cadence.Cli`.
 - **Phase 3 (Service Transcription):** Transcribe domain services (`Cadence.Apps.Execution`, `Cadence.Apps.Designer`, `Cadence.Apps.Gateway`, etc.) against existing test specifications.
 - **Verification:** CI executes `dotnet test --logger trx` and `dotnet format --verify-no-changes`, passing through the GxP RTM sync gate (`scripts/sync_gxp.py`).
+
+## Amendment (2026-12-01)
+
+Native .NET 10, Minimal APIs, typed results and layered boundaries remain active. Migration sequencing and Aspire composition follow the controlling roadmap.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

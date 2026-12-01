@@ -1,7 +1,21 @@
 # ADR-2540: Kernel API Host and Read Endpoints for the Clinical Canvas
 
-- **Status:** Accepted
+- **ID:** ADR-2540
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core, Workspace
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -223,3 +237,9 @@ tenant resolution and grant-backed visibility; both are in place.
   - A reader with no grant is refused the study's activity.
 - `tests/Cadence.UnitTests/Gateway/GatewayRouteCoverageTests.cs` and
   `tests/Cadence.UnitTests/AppHost/AppHostModelTests.cs` cover the route and the port.
+
+## Amendment (2026-12-01)
+
+Keep the authorized kernel reads and NodeRef API. Staff consumes them from the platform host and only the independent Beacon perimeter gets the narrow participant projection.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

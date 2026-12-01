@@ -1,7 +1,21 @@
 # ADR-058: FDA 21 CFR Part 11 Offline Sync Ledger & Digital Signatures
 
-- **Status:** Accepted
+- **ID:** ADR-058
 - **Date:** 2026-07-25
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-07-25-part11-offline-sync-ledger.md
+- **Scope:** Core, Beacon
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -57,3 +71,9 @@ This decision implements requirements under Trace-1.
   - Comprehensive Jest/Vitest unit tests covering frontend background queue and storage state.
   - Integration tests simulating role-based access control, network failures, single-use token expiration, and happy-path background synchronization.
   - Successfully merged with `main` and resolved all Version 1 / Version 2 signature compatibility intersections.
+
+## Amendment (2026-12-01)
+
+Retain attributable offline consent and eCOA submissions, durable replay handling and conflict evidence. The independent Beacon participant edge authenticates and scopes each replay, binding signatures to the exact revision through Core.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

@@ -1,7 +1,23 @@
 # ADR-2367: NestJS API Gateway Promise Coalescing and Eager Key Prefetching
 
-- **Status:** Superseded by [ADR-2256](2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md)
+- **ID:** ADR-2367
 - **Date:** 2026-08-12
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-08-12-nestjs-api-gateway-promise-coalescing.md
+- **Scope:** Core, Workspace
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** ADR-2256
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** The historical gateway contract is replaced by the fail-closed signed .NET caller contract. See [ADR-2256](2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md).
+
+> Original header note: Status Superseded by [ADR-2256](2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md)
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 

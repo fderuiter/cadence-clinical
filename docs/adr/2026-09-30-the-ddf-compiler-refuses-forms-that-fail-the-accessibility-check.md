@@ -1,7 +1,18 @@
 # ADR-2501: The DDF Compiler Refuses Forms That Fail the Accessibility Check
 
-- **Status:** Accepted
+- **ID:** ADR-2501
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** 2026-09-30-the-ddf-compiler-refuses-forms-that-fail-the-accessibility-check.md
+- **Scope:** Blueprint, Folio
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/DdfCompilerTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-DDF-001 (USDM to eCRF synthesis), PRD-CRF-015 (WCAG 2.1 checks of forms at design time)

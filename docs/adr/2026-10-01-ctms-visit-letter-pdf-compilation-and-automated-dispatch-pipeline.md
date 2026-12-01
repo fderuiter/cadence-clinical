@@ -1,7 +1,21 @@
 # ADR-2802: CTMS Visit Letter PDF Compilation and Automated Dispatch Pipeline
 
-- **Status:** Accepted
+- **ID:** ADR-2802
 - **Date:** 2026-10-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-10-01-ctms-visit-letter-pdf-compilation-and-automated-dispatch-pipeline.md
+- **Scope:** Atlas
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -59,3 +73,9 @@ Clinical Trial Management Systems (CTMS) require Clinical Research Associates (C
 `[Migration]` attribute, so EF never applied it and `ctms_generated_letters` lacked the PDF and dispatch
 columns the model maps. The migration now carries `[DbContext]` and `[Migration]` attributes and applies
 in order.
+
+## Amendment (2026-12-01)
+
+Keep country-aware study-site activation and auditable prerequisites. Atlas owns activation workflow and Core evaluates effective scoped authority; in-process contracts replace service-owned evidence copies.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

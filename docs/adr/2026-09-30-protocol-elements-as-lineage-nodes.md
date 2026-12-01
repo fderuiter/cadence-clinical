@@ -1,7 +1,18 @@
 # ADR-2474: Protocol Elements as Lineage Nodes
 
-- **Status:** Accepted
+- **ID:** ADR-2474
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** 2026-09-30-protocol-elements-as-lineage-nodes.md
+- **Scope:** Core, Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Scheduled: Phase 4
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

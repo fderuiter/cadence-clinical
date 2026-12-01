@@ -1,11 +1,24 @@
 # ADR-2600: Modules Write Through the Kernel Command Path
 
-- **Status:** Accepted
+- **ID:** ADR-2600
 - **Date:** 2026-10-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2449, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelCommandPipelinePostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter (gate 2 of epic #5310)
 - **Issues:** #5366, #5440, #5314 (part of #5310, gate 2)
-- **Amends:** spec §2.3 K-XS-2 and §2.4 (adds `Cadence.Kernel.Modules`); ADR-2523 (contexts on the command path)
 - **Requirements:** PRD-SYS-001 (audit fields and audit entries, 21 CFR Part 11 § 11.10(e)), PRD-SYS-053
 
 ---
@@ -143,3 +156,9 @@ replays the stored outcome instead of acting twice. Multi-aggregate work is a sa
    against PostgreSQL as the application role (#5366).
 3. The validation stage, `[NoValidator]` and the catalog test; declared error codes in OpenAPI (#5366).
 4. Background jobs and in-process event delivery in the host (#5313, #5314).
+
+## Amendment (2026-12-01)
+
+The target platform composes product modules in-process. Enlist only the authorized product store and the Core command store in one audited transaction. Clinical reads do not use cross-schema joins.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

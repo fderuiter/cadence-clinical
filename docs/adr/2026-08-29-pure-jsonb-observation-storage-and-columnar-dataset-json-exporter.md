@@ -1,7 +1,21 @@
 # ADR-2234: Pure JSONB Observation Storage and Columnar Dataset JSON Exporter
 
-- **Status:** Accepted
+- **ID:** ADR-2234
 - **Date:** 2026-08-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Folio
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2622
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Core stores typed observations and one canonical set of collection values rather than pure JSON envelope copies. Current authority is recorded in [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

@@ -1,7 +1,21 @@
 # ADR-193: Align Ledger Block Signature and Deduplicate Pinia Dependency
 
-- **Status:** Accepted
+- **ID:** ADR-193
 - **Date:** 2026-09-10
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Workspace
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2446
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Audit chain construction and single writers follow the current audit standard. The legacy build dependency repair is incidental. Current authority is recorded in [ADR-2446](2026-09-29-single-audit-writer-and-one-chain-per-aggregate.md).
+
 - **Authors:** @google-labs-jules[bot]
 - **Deciders:** @fderuiter
 

@@ -1,7 +1,21 @@
 # ADR-2297: Reference Range Data Model and Persistence Updates
 
-- **Status:** Accepted
+- **ID:** ADR-2297
 - **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** adr
+- **Scope:** Lens
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated on 2026-12-01.** The current Lens contract is frozen. The SQLAlchemy synonym and legacy reference-range migration belong to the retired implementation.
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 

@@ -1,7 +1,21 @@
 # ADR-255: Clean up duplicate security entries in rbac configuration
 
-- **Status:** Accepted
+- **ID:** ADR-255
 - **Date:** 2026-08-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated on 2026-12-01.** Historical cleanup of a retired static permission structure. Current clinical authorization derives from Core evidence and caller scope.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

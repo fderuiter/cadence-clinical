@@ -1,9 +1,23 @@
 # ADR-2413: CDASH-to-SDTM Domain Mapping & Mapped Record Database Persistence
 
+- **ID:** ADR-2413
+- **Date:** 2026-08-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Blueprint, Core
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-117 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-27
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 
@@ -64,3 +78,9 @@ Establish a central `sdtm_domain_records` table mapping study-id, domain, and un
 - **Verification Plan:**
   - Run automated unit and integration tests under `tests/test_sdtm_mapper.py`.
   - Ensure test coverage is validated locally and in CI/CD.
+
+## Amendment (2026-12-01)
+
+Keep traceable standards mapping and reproducible derived exports. Exported records are projections and canonical source values remain Core evidence.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

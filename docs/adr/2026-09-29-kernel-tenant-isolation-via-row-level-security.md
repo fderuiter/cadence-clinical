@@ -1,7 +1,21 @@
 # ADR-2250: Kernel Tenant Isolation via Row-Level Security in a Shared Schema (K003)
 
-- **Status:** Accepted
+- **ID:** ADR-2250
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelTenantIsolationPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -144,3 +158,9 @@ These refine how the rules above are carried out; the decision is unchanged.
   read, cross-tenant foreign key, no tenant, persons, tenant directory, pipeline under RLS),
   `KernelDbContextModelTests` (composite foreign keys in the model), and the kernel PostgreSQL fixture, which now runs
   every pipeline test as a non-owner role without `BYPASSRLS`.
+
+## Amendment (2026-12-01)
+
+RLS stays mandatory under the actual runtime role. Product boundaries are separate PostgreSQL schemas, and Allocate's dedicated role protects blinded treatment data from other products and participant connections.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

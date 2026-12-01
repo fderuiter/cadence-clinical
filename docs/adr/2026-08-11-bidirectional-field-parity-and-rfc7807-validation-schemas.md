@@ -1,7 +1,21 @@
 # ADR-086: Bidirectional Field Parity and RFC 7807 Validation Schemas
 
-- **Status:** Accepted
+- **ID:** ADR-086
 - **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-11-bidirectional-field-parity-and-rfc7807-validation-schemas.md
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -55,3 +69,9 @@ This decision implements requirements under PRD-SYS-001.
 
 - **Affected Repositories / Services:** `apps/designer`, `apps/execution`, `tests/`
 - **Verification Plan:** Verify implementation using backend test suite containing explicit validations of the RFC 7807 payload structure and response status codes.
+
+## Amendment (2026-12-01)
+
+Retain ProblemDetails-based validation and canonical field contracts. Public APIs use versioned typed ASP.NET Core contracts and shared endpoint validation.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

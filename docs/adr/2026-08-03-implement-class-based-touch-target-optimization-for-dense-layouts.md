@@ -1,9 +1,23 @@
 # ADR-2321: Implement class-based touch target optimization for dense layouts
 
+- **ID:** ADR-2321
+- **Date:** 2026-08-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-03-implement-class-based-touch-target-optimization-for-dense-layouts.md
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-254 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-03
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 
@@ -63,3 +77,9 @@ To resolve this, we have moved from global, element-level overrides to an opt-in
 - **Verification Plan:**
   - Verified via `CrfAuthoringCanvas.spec.ts` unit tests asserting correct viewport class switching.
   - Checked using `pnpm test` across all single-page applications.
+
+## Amendment (2026-12-01)
+
+Preserve reusable Vue layout primitives for Folio and Blueprint in Workspace. Apply DESIGN.md and Phase 3 rules to component ownership, density, accessibility and localization.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

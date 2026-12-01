@@ -1,7 +1,21 @@
 # ADR-2801: Automated Stipend Disbursement Threshold Rules for Participant Wallet
 
-- **Status:** Accepted
+- **ID:** ADR-2801
 - **Date:** 2026-10-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** 2026-10-01-automated-stipend-disbursement-threshold-rules.md
+- **Scope:** Beacon
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** The participant wallet, reimbursement and payments workflows are outside approved pilot scope. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @cadence-agent
 - **Deciders:** @cadence-architecture-board
 

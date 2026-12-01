@@ -1,7 +1,21 @@
 # ADR-2170: Decoupled PostgreSQL Schema Introspection and Database Triggers for GxP Compliance
 
-- **Status:** Accepted
+- **ID:** ADR-2170
 - **Date:** 2026-08-12
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2541
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Shared Cadence.Database registration and audited mutations replace separate trigger-based GxP writers. Current authority is recorded in [ADR-2541](2026-09-30-consolidate-gxp-audit-interceptor-on-database-package.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

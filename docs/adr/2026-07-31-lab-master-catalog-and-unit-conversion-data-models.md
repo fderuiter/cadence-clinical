@@ -1,7 +1,21 @@
 # ADR-132: Lab Master Catalog and Unit Conversion Data Models
 
-- **Status:** Accepted
+- **ID:** ADR-132
 - **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-07-31-lab-master-catalog-and-unit-conversion-data-models.md
+- **Scope:** Lens
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -48,3 +62,9 @@ Describe the architectural context and problem statement. Reference the applicab
 
 - Target files/packages modified.
 - Verification tests added under `tests/`.
+
+## Amendment (2026-12-01)
+
+Retain normalized lab ranges, units and typed laboratory values within the frozen Lens contract. Use PostgreSQL and Core observation identities without direct joins into sibling schemas.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

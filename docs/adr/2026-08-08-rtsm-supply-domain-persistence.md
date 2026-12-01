@@ -1,7 +1,21 @@
 # ADR-061: RTSM Supply Domain Persistence Models
 
-- **Status:** Accepted
+- **ID:** ADR-061
 - **Date:** 2026-08-08
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-08-rtsm-supply-domain-persistence.md
+- **Scope:** Allocate
+- **GxP-Impact:** Blinding/RLS, 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @lead_architect, @gxp_compliance_officer
 
@@ -65,3 +79,9 @@ This decision implements requirements under Trace-1.
 - **Verification Plan:**
   - Deploy database schemas and verify model structure in unit tests under `tests/test_rtsm_supply.py`.
   - Ensure automatic audit log tracking, unique constraints, soft deletes, and trial locks function flawlessly.
+
+## Amendment (2026-12-01)
+
+Keep site read and custody guards in the frozen Allocate contract. The dedicated PostgreSQL Allocate role and row-level security enforce treatment-arm isolation; staff projections cannot bypass the barrier.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

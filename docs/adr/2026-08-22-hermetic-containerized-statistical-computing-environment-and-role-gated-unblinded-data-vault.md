@@ -1,7 +1,21 @@
 # ADR-2203: Hermetic Containerized Statistical Computing Environment and Role-Gated Unblinded Data Vault
 
-- **Status:** Accepted
+- **ID:** ADR-2203
 - **Date:** 2026-08-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** 2026-08-22-hermetic-containerized-statistical-computing-environment-and-role-gated-unblinded-data-vault.md
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** The statistical computing environment has no approved product or pilot scope. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

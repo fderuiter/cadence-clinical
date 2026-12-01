@@ -1,8 +1,26 @@
 # ADR-2287: Minimizing Merge Friction for Baseline and SDLC Verification Artifacts
 
+- **ID:** ADR-2287
+- **Date:** 2026-07-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2531, ADR-2532, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 ## Status
 
-Accepted. Amended by [ADR-2531](2026-10-15-every-mapped-test-is-mandatory-evidence.md): the reports now carry an
+Amended.
+
+> Previous lifecycle note: Accepted. Amended by [ADR-2531](2026-10-15-every-mapped-test-is-mandatory-evidence.md): the reports now carry an
 evidence block naming the tested revision, which CI's comparison leaves out. Amended by
 [ADR-2532](2026-10-16-feature-branches-never-commit-the-gxp-snapshot.md): feature branches no longer commit the RTM or
 IQ/OQ/PQ report, and the custom merge driver mapping is removed.
@@ -66,3 +84,9 @@ when a tagged test or its result changes, which is also the only change a review
 to see.
 
 This decision implements requirements under Trace-8.
+
+## Amendment (2026-12-01)
+
+Retain deterministic qualification artifacts and merge discipline. CI binds evidence to the tested revision and only the integration owner publishes generated snapshots.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

@@ -1,7 +1,21 @@
 # ADR-2162: Skip to content link and strict layout validation
 
-- **Status:** Accepted
+- **ID:** ADR-2162
 - **Date:** 2026-08-07
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-07-skip-to-content-link-and-strict-layout-validation.md
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -64,3 +78,9 @@ We need a way to support bypass blocks via a skip-to-content link, global visual
   - `apps/web/tests/components/AppShell.spec.js`
 - **Verification tests added:**
   - Strict accessibility and skip-to-content structure tests are in `apps/web/tests/components/AppShell.spec.js`.
+
+## Amendment (2026-12-01)
+
+Preserve reusable Vue layout primitives for Folio and Blueprint in Workspace. Apply DESIGN.md and Phase 3 rules to component ownership, density, accessibility and localization.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

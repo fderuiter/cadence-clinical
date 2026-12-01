@@ -1,7 +1,21 @@
 # ADR-2813: Synchronous Batch Assignment and Multi Role Delegation Sign Off Architecture
 
-- **Status:** Accepted
+- **ID:** ADR-2813
 - **Date:** 2026-10-07
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Atlas, Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/KernelTrustAndTrainingConsolidationTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -53,3 +67,9 @@ Site administrators and Principal Investigators previously assigned training cur
 
 - **Affected Repositories / Services:** `apps/knowledge`, `apps/gateway`, `apps/web`.
 - **Verification Plan:** Automated unit tests in `tests/Cadence.UnitTests/Knowledge/TrainingEndpointsTests.cs` and Vitest component tests in `apps/web/tests/components/ProtocolTrainingConsoleBatch.spec.ts`.
+
+## Amendment (2026-12-01)
+
+Atlas owns training and delegation workflow. Core owns qualification evidence and effective grants and authorizes sign-off.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

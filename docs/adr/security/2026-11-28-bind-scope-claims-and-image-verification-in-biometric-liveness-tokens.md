@@ -1,7 +1,21 @@
 # ADR-SECURITY-20261128-bind-scope-claims-and-image-verification-in-biometric-liveness-tokens: Bind Scope Claims and Image Verification in Biometric Liveness Tokens
 
-- **Status:** Accepted
+- **ID:** ADR-SECURITY-20261128-bind-scope-claims-and-image-verification-in-biometric-liveness-tokens
 - **Date:** 2026-11-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** security
+- **Scope:** Core, Beacon
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Intelligence/BiometricLivenessTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter, Stitch Agent
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (21 CFR Part 11 electronic signature and step-up verification), SRS-SYS-005 (e-signature step-up, single use), SRS-EDC-003 (Part 11 signature manifest)
@@ -59,3 +73,9 @@ Under [ADR-2660](../2026-11-23-biometric-liveness-hmac-key-and-single-use-replay
 
 - **Affected Repositories / Services:** `packages/security` (`BiometricLivenessTokenService`), `apps/intelligence` (`BiometricEndpoints`, `BiometricLivenessVerification`, `IntelligenceErrors`, `IntelligenceOptions`, `IntelligenceModule`), `apps/econsent` (`EconsentApplicationService`), `packages/demo-fixtures` (`mocks.js`), `apps/subject-portal` (`ConsentView.vue`, `client.js`, `consent.js`, `controls.js`, `demoHandlers.js`), and OpenAPI artifacts (`docs/openapi/intelligence_openapi.json`, `docs/api/intelligence.md`, `apps/web/src/api/generated/intelligence.ts`).
 - **Verification Plan:** Verified by `BiometricLivenessTests` (unit + `TestServer` HTTP wire + `HttpBiometricLivenessVerifier` suite covering verified, negative, and unavailable verdicts), `EconsentEndpointsTests`, `StandaloneServiceScopeAuthorizationTests`, `Cadence.ArchitectureTests` (`K-XS-1`, `InferenceSandboxBoundaryTests`, route authorization sentinels), `apps/subject-portal/tests/portal_econsent.test.js`, and `cadence check` quality gates.
+
+## Amendment (2026-12-01)
+
+Require exact tenant/study/site claims, request image binding, and independent Beacon identity. Keep the liveness evaluator scoped to the public boundary's authorized contract.
+
+See the [Product Taxonomy and Branding ADR](../platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

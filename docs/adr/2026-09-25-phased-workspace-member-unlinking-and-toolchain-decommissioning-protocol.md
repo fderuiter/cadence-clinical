@@ -1,7 +1,21 @@
 # ADR-2242: Phased Workspace Member Unlinking and Toolchain Decommissioning Protocol
 
-- **Status:** Accepted
+- **ID:** ADR-2242
 - **Date:** 2026-09-25
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** 2026-09-25-phased-workspace-member-unlinking-and-toolchain-decommissioning-protocol.md
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** This branch-local prototype decision is historical. The current revision-scope and evidence rules are defined by the repository CI policy. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

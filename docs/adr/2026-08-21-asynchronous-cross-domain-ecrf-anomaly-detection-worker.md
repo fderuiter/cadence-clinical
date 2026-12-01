@@ -1,7 +1,21 @@
 # ADR-2195: Asynchronous Cross-Domain eCRF Anomaly Detection Worker
 
-- **Status:** Accepted
+- **ID:** ADR-2195
 - **Date:** 2026-08-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-21-asynchronous-cross-domain-ecrf-anomaly-detection-worker.md
+- **Scope:** Folio, Workspace
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 6
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -70,3 +84,9 @@ Clinical trial data capture involves complex interdependencies across distinct e
 - Presentation router & schemas: `apps/execution/presentation/routers/anomalies.py` & `anomalies_schemas.py`.
 - Web UI integration: `apps/web/src/views/RulesView.vue` and `apps/web/src/api/execution.ts`.
 - Unit, integration, and lifecycle test suite: `apps/execution/tests/test_cross_domain_anomaly_worker.py` tracing requirement `@req:PRD-QRY-008`.
+
+## Amendment (2026-12-01)
+
+Keep cited correspondence and document suggestions in the governed AI proposal flow. Workspace is the staff surface and provider confidence cannot authorize mutations.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

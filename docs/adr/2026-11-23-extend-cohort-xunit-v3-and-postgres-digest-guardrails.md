@@ -1,7 +1,18 @@
 # ADR-2528: Extend Cohort, xUnit v3, and PostgreSQL Digest Guardrails
 
-- **Status:** Accepted
+- **ID:** ADR-2528
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Relates to:** [ADR-2233](2026-09-02-migration-to-dotnet-10-architecture-and-standards.md), [ADR-2496](2026-09-30-parse-the-cli-with-system-commandline-and-publish-aot-without-suppressions.md), [ADR-2525](2026-10-20-dependabot-bumps-merge-as-one-locally-validated-batch.md), [ADR-2527](2026-11-21-enforce-dependency-alignment-with-msbuild-and-pnpm-catalogs.md), [ADR-2533](2026-10-19-tests-ci-and-compose-run-one-pinned-postgresql-major.md), [ADR-2534](2026-10-20-quality-gates-live-in-one-registry-and-each-must-be-able-to-fail.md)

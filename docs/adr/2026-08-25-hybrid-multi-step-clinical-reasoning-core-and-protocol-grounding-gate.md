@@ -1,9 +1,23 @@
 # ADR-2402: Hybrid Multi-Step Clinical Reasoning Core and Protocol Grounding Gate
 
+- **ID:** ADR-2402
+- **Date:** 2026-08-25
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-08-25-hybrid-multi-step-clinical-reasoning-core-and-protocol-grounding-gate.md
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2630
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Agent tool calls and mutations use the governed agent runtime, written proposals, citations and verified human approval. See [ADR-2630](2026-10-20-ai-agents-act-through-proposals-in-one-governed-runtime.md).
+
 Also known as: ADR-2217 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-25
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

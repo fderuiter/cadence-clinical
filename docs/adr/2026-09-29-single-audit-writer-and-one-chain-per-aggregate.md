@@ -1,7 +1,21 @@
 # ADR-2446: Single Audit Writer and One Chain per Aggregate Type
 
-- **Status:** Accepted
+- **ID:** ADR-2446
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core, Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Execution/AuditChainPostgresRoundTripTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -55,3 +69,9 @@ A reviewer reading one chain saw either the meaning of a change or its field val
 - `packages/engine_core`: `AuditLogChainVerifier`.
 - `apps/execution`: `EfAuditLogWriter` records actions only; callers pass `nameof(...)` entity names.
 - Tests: `AuditChainPostgresRoundTripTests` (a chain written to PostgreSQL verifies when read back), `EfAuditLogWriterTests` (one entry per change and a verified chain, unlabelled changes, action-only entries, tampering, forks, legacy chains), `GxPAuditInterceptorMerkleChainTests` (synchronous save), and the golden masters with CLR entity names. PRD-SYS-053.
+
+## Amendment (2026-12-01)
+
+Keep one writer, verified legacy chains, and microsecond normalization. Per-aggregate chains apply to legacy product history. New clinical commands use the Core per-tenant audit chain specified in ADR-2449 and ADR-2600.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

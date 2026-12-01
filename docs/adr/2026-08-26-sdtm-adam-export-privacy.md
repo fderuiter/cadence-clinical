@@ -1,9 +1,23 @@
 # ADR-2410: SDTM/ADaM Export Privacy: Deterministic Pseudonymization and Date De-identification
 
+- **ID:** ADR-2410
+- **Date:** 2026-08-26
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-26-sdtm-adam-export-privacy.md
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-108 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-26
 - **Authors:** @jules
 - **Deciders:** @architect, @sponsor_dm, @statistician
 - **Requirement References:** PRD-SYS-001, GxP 21 CFR Part 11 Regulated
@@ -78,3 +92,9 @@ Furthermore, we must establish clear authorization boundaries, deterministic pse
 
 - **Implementation:** The transform is implemented under `apps/execution/biostat/deid.py` and is automatically called immediately before Dataset-JSON serialization at the convergence point in `apps/execution/main.py`.
 - **Verification:** The de-identification pipeline and privacy guarantees are validated with a comprehensive test suite in `tests/test_biostat_deidentification.py` asserting pseudonymization determinism, unchanged source records, identical transform of the same identifier across domains, interval preservation, and correct role-based access restrictions.
+
+## Amendment (2026-12-01)
+
+Keep isolation of private clinical attributes at the data boundary. Export sanitized projections only through authorized contracts and preserve reproducible de-identification transformations.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

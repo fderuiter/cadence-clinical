@@ -1,6 +1,26 @@
 # ADR-2423: Graph Schema Extensions for Arm-Aware Schedule of Activities (SoA)
 
+- **ID:** ADR-2423
+- **Date:** 2026-08-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2245
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Immutable PostgreSQL protocol snapshots replace Neo4j graph storage. Current authority is recorded in [ADR-2245](2026-09-29-native-postgresql-protocolversion-snapshots-and-neo4j-retirement.md).
+
 ## Status
+
+Superseded
+
+Prior recorded stance
 
 Accepted
 

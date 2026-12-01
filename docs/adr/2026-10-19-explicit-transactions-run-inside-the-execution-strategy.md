@@ -1,7 +1,18 @@
 # ADR-2523: Explicit Transactions Run Inside the Execution Strategy
 
-- **Status:** Accepted
+- **ID:** ADR-2523
 - **Date:** 2026-10-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** 2026-10-19-explicit-transactions-run-inside-the-execution-strategy.md
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/KernelExecutionStrategyTests.cs
+
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter (backlog pass of epic #5310, gate 1)
 - **Requirements:** PRD-ESR-002, PRD-ESR-003, PRD-SUB-001, 21 CFR 11.10(a), issue #5383

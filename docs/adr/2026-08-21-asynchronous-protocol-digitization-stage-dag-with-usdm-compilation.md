@@ -1,7 +1,21 @@
 # ADR-2194: Asynchronous Protocol Digitization Stage DAG with USDM Compilation
 
-- **Status:** Accepted
+- **ID:** ADR-2194
 - **Date:** 2026-08-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-21-asynchronous-protocol-digitization-stage-dag-with-usdm-compilation.md
+- **Scope:** Blueprint, Workspace
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -68,3 +82,9 @@ This decision addresses requirement **PRD-DDF-001** (AI-Native USDM Protocol Dig
   - Verification of schema validation gate rejection on corrupted intermediate data.
   - Verification of stage resumption and Part 11 commit attribution.
   - Automated GxP synchronization via `uv run python scripts/sync_gxp.py`.
+
+## Amendment (2026-12-01)
+
+Require signed human review before imported or synthesized drafts become effective clinical evidence. Blueprint owns draft compilation and uses versioned Core protocol and governed agent contracts.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

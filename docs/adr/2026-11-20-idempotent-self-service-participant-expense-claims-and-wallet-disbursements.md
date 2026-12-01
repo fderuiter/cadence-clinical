@@ -1,7 +1,21 @@
 # ADR-2526: Idempotent Self-Service Participant Expense Claims and Wallet Disbursements
 
-- **Status:** Accepted
+- **ID:** ADR-2526
 - **Date:** 2026-11-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** 2026-11-20-idempotent-self-service-participant-expense-claims-and-wallet-disbursements.md
+- **Scope:** Beacon
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** The participant wallet, reimbursement and payments workflows are outside approved pilot scope. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-PAT-002, PRD-PAY-006, PRD-SYS-182

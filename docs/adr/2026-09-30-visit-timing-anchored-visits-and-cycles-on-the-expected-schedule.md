@@ -1,7 +1,18 @@
 # ADR-2507: Visit Timing, Anchored Visits and Cycles on the Expected Schedule
 
-- **Status:** Accepted
+- **ID:** ADR-2507
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** 2026-09-30-visit-timing-anchored-visits-and-cycles-on-the-expected-schedule.md
+- **Scope:** Core, Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/ExpectedScheduleTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-QLT-001 (out-of-window visits feed `VISIT_WINDOW` deviations); PRD-MDR-004 (a period that

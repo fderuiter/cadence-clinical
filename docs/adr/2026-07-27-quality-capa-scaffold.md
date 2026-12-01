@@ -1,10 +1,24 @@
 # ADR-047: Quality & CAPA Foundation and Domain Models
 
+- **ID:** ADR-047
+- **Date:** 2026-07-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-07-27-quality-capa-scaffold.md
+- **Scope:** Assure
+- **GxP-Impact:** 21 CFR Part 11, ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 > [!NOTE]
 > Partly superseded by [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md): quality runs as a module in the composition host instead of a separate service (#5376). The feature decisions below stand.
 
-- **Status:** Accepted
-- **Date:** 2026-07-27
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -60,3 +74,9 @@ Establish a separate FastAPI service under `apps/quality/` with its own `Quality
 
 - **Affected Repositories / Services:** `apps/quality/`
 - **Verification Plan:** Unit and integration testing verifying the database initialization, table creation, referential integrity cascading, and `/health` status endpoint access.
+
+## Amendment (2026-12-01)
+
+Keep the deviation, root-cause and CAPA workflow in Assure. Assure projects lock readiness and Core authorizes and enforces clinical locks.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

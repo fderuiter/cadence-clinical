@@ -1,9 +1,23 @@
 # ADR-2438: RSA Signature Verification Fallback to PKCS1v15
 
+- **ID:** ADR-2438
+- **Date:** 2026-09-09
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2259
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Use the declared algorithm and scope for current token verification. The historic compatibility fallback does not authorize clinical signing. Current authority is recorded in [ADR-2259](2026-09-29-electronic-signature-step-up-re-authentication.md).
+
 Also known as: ADR-2158 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-09-09
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

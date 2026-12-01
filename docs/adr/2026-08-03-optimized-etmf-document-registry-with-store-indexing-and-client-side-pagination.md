@@ -1,9 +1,23 @@
 # ADR-2324: Optimized eTMF Document Registry with Store Indexing and Client-Side Pagination
 
+- **ID:** ADR-2324
+- **Date:** 2026-08-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-03-optimized-etmf-document-registry-with-store-indexing-and-client-side-pagination.md
+- **Scope:** Atlas, Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-254 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-03
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -100,3 +114,9 @@ We chose Option 2 because it directly addresses the CPU and rendering bottleneck
   - Page selection and page-state resetting upon parent collection updates.
 - **Manual Verification:**
   - Navigated through large folder structures within the local development environment, confirming smooth animations and 60 FPS transitions.
+
+## Amendment (2026-12-01)
+
+Retain searchable Atlas document metadata and role-scoped monitoring. Derive them from the authorized projection and use the Workspace staff access path.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

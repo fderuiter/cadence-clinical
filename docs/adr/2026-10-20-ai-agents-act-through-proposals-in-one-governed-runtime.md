@@ -1,18 +1,33 @@
 # ADR-2630: AI Agents Act Through Proposals in One Governed Runtime
 
+- **ID:** ADR-2630
+- **Date:** 2026-10-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-10-20-ai-agents-act-through-proposals-in-one-governed-runtime.md
+- **Scope:** Core, Workspace
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** ADR-2398, ADR-2402
+- **Superseded-By:** None
+- **Amends:** ADR-2489
+- **Related-ADRs:** ADR-2489, ADR-2610, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 6
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
+> Original header note: Amends kernel specification §11 (K-AI-4 to K-AI-8) and §17 (K037); builds on ADR-2489 (K033) and ADR-2610;
+
 > [!NOTE]
 > Detailed by [ADR-2632](2026-10-20-agents-act-for-one-person-and-approved-proposals-execute-as-their-approver.md):
 > approving a proposal does not run its commands. The approver sends each command and names the approved proposal in
 > `CommandMetadata.Proposal` (K-AI-2); the pipeline checks the link.
 
-- **Status:** Accepted
-- **Date:** 2026-10-20
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Issue:** #5546 (epic #5545)
 - **Requirements:** PRD-SYS-051 (AI output needs human verification with a Part 11 signature and dual attribution),
   21 CFR 11.10(a), (d), (e), (f), (g), 11.50, 11.70
-- **Amends:** kernel specification §11 (K-AI-4 to K-AI-8) and §17 (K037); builds on ADR-2489 (K033) and ADR-2610;
   partly supersedes ADR-2191 (the AI gateway's hosting and its `DRAFT_AI` record state)
 
 ---
@@ -235,3 +250,9 @@ final.
   - a fabricated value is dropped by the citation verifier;
   - an unqualified or changed configuration is refused;
   - every test runs on the deterministic fake provider; CI never calls a model.
+
+## Amendment (2026-12-01)
+
+Keep registered agent tools, attributable citations, proposal-only clinical mutations and human approval. Workspace presents the proposal and Core binds scope, actor, revision and recorded execution; evaluate through the governed Phase 6 harness.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

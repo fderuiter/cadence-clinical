@@ -1,7 +1,21 @@
 # ADR-190: Explicit Background Task Cancellation in Ledger Sealer
 
-- **Status:** Accepted
+- **ID:** ADR-190
 - **Date:** 2026-08-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** 2026-08-01-explicit-background-task-cancellation-in-ledger-sealer.md
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** This Python-specific runtime or implementation is retired under the .NET baseline. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 

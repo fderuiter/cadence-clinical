@@ -1,8 +1,23 @@
 # ADR-2356: Centralized Brand and Domain Validation Guardrail
 
+- **ID:** ADR-2356
+- **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-08-11-centralized-brand-and-domain-validation.md
+- **Scope:** Core, Workspace
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** ADR-2256
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** The historical gateway contract is replaced by the fail-closed signed .NET caller contract. See [ADR-2256](2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md).
+
 Also known as: ADR-189 (former number)
 
-- **Status:** Accepted
 - Date: 2026-08-11
 - Authors: @google-labs-jules[bot]
 - Deciders: @fderuiter

@@ -1,7 +1,21 @@
 # ADR-2175: Graph-Native Zero-Downtime Protocol Amendment and In-Flight Subject Migration Engine
 
-- **Status:** Accepted
+- **ID:** ADR-2175
 - **Date:** 2026-08-14
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-08-14-graph-native-zero-downtime-protocol-amendment-and-in-flight-subject-migration-engine.md
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** ADR-2452
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Core owns protocol versions, content hashes and attested activation; product projections consume versioned canonical references. See [ADR-2452](2026-09-30-protocol-version-lifecycle-content-hash-and-attested-approval.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

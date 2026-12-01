@@ -1,7 +1,21 @@
 # ADR-2551: Share Session Resilience, Draft-Safe Sign-Out, and Part 11 Signature Primitives
 
-- **Status:** Accepted
+- **ID:** ADR-2551
 - **Date:** 2026-11-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (Operational authentication resilience and participant boundary isolation), PRD-CRF-015 (21 CFR Part 11 electronic signature re-authentication and credential hygiene)
@@ -63,3 +77,9 @@ Previously, session lifecycle, sign-out confirmation, and signature verification
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`, `docker/cadence-realm.json`, `tests/Cadence.UnitTests`, `tests/Cadence.IntegrationTests`.
 - **Verification Plan:** Vitest suites (`packages/ui/tests/session_logout_signing.test.js`, `apps/subject-portal/tests/session-logout-signature-resilience.test.js`, `apps/web/tests/session_logout_signature_primitives.spec.ts`), xUnit realm and K027 isolation tests (`KeycloakRealmTenantTests`, `KernelDevelopmentTenantPostgresTests`), axe-core accessibility assertions, and full `cadence check --pre-commit` quality gates.
+
+## Amendment (2026-12-01)
+
+Share tested primitives only where appropriate for each trust boundary. Staff and participant origins, identities, session scope and signing permissions remain separate.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

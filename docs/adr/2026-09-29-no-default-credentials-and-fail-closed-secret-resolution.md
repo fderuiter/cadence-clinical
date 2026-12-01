@@ -1,7 +1,18 @@
 # ADR-2260: No Default Credentials and Fail-Closed Secret Resolution
 
-- **Status:** Accepted
+- **ID:** ADR-2260
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/ServiceOptionsStartupValidationTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

@@ -1,7 +1,21 @@
 # ADR-2368: Python-Native Isolated Architecture (Strict Compliance)
 
-- **Status:** Accepted
+- **ID:** ADR-2368
 - **Date:** 2026-08-12
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2233
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Native .NET runtime replaces the Python-only architecture. Current authority is recorded in [ADR-2233](2026-09-02-migration-to-dotnet-10-architecture-and-standards.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @engineering-lead, @security-architect
 

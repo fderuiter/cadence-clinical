@@ -1,9 +1,23 @@
 # ADR-2435: Extend Centralized Permission Matrix for eCOA Diary Alert Actions
 
+- **ID:** ADR-2435
+- **Date:** 2026-09-07
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-09-07-extend-ecoa-diary-alert-permissions.md
+- **Scope:** Beacon
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2664
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Apply shared .NET scope guards, attributable GxP authorization, and signer verification for regulated writes. See [ADR-2664](2026-11-23-enforce-default-gxp-audits-signatures-and-sentinels.md).
+
 Also known as: ADR-251 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-09-07
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 

@@ -1,11 +1,23 @@
 # ADR-2504: The Tripartite Form Definition Is Not Carried Forward
 
-- **Status:** Accepted
+- **ID:** ADR-2504
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** 2026-09-30-the-tripartite-form-definition-is-not-carried-forward.md
+- **Scope:** Blueprint, Folio
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** ADR-2231, ADR-2273
+- **Superseded-By:** None
+- **Amends:** ADR-2231
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/DdfCompilerTests.cs
+
+> Original header note: Amends [ADR-2231](2026-08-28-ai-enhanced-cdisc-native-visual-metadata-ide-and-tripartite-ecrf-designer-standard.md) (its tripartite form model)
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-DDF-001 (the form compiled from the protocol design); PRD-MDR-001 (Biomedical Concepts linked to eCRF fields)
-- **Amends:** [ADR-2231](2026-08-28-ai-enhanced-cdisc-native-visual-metadata-ide-and-tripartite-ecrf-designer-standard.md) (its tripartite form model)
 - **Issue:** #4789
 
 ---

@@ -1,9 +1,23 @@
 # ADR-2387: Metadata-Bound Filtering and Consent Abstraction for Transaction Auditing
 
+- **ID:** ADR-2387
+- **Date:** 2026-08-18
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-08-18-metadata-bound-filtering-and-consent-abstraction-for-transaction-auditing.md
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2600
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Use one authorized kernel command transaction for shared clinical writes, locks and audit effects. See [ADR-2600](2026-10-19-modules-write-through-the-kernel-command-path.md).
+
 Also known as: ADR-2184 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-18
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

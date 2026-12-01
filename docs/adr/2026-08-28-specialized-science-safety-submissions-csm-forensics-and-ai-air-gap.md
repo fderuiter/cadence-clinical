@@ -1,7 +1,21 @@
 # ADR-2223: Specialized Science Safety Submissions CSM Forensics and AI Air Gap
 
-- **Status:** Accepted
+- **ID:** ADR-2223
 - **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** 2026-08-28-specialized-science-safety-submissions-csm-forensics-and-ai-air-gap.md
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** The prototype workflow is outside the approved product scope and delivery sequence in the product matrix. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** Engineering Architecture Board, Pharmacovigilance Working Group, Data Science & Quality Committee
 

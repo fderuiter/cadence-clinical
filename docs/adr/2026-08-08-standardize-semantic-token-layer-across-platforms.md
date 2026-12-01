@@ -1,7 +1,21 @@
 # ADR-2166: Standardize Semantic Token Layer Across Platforms
 
-- **Status:** Accepted
+- **ID:** ADR-2166
 - **Date:** 2026-08-08
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-08-standardize-semantic-token-layer-across-platforms.md
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 
@@ -63,3 +77,9 @@ Each app continues to maintain local mappings to base variables, using compile-t
   - Run design system harmony & coverage tests: `pnpm --filter ui test` (`packages/ui/tests/design_system_harmony.test.js` and `packages/ui/tests/shared_components.test.js`)
   - Run local linting: `pnpm -r lint`
   - Execute ADR and markdown sentinels: `pnpm cadence check adrs` and `pnpm cadence check markdown`
+
+## Amendment (2026-12-01)
+
+Preserve reusable Vue layout primitives for Folio and Blueprint in Workspace. Apply DESIGN.md and Phase 3 rules to component ownership, density, accessibility and localization.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

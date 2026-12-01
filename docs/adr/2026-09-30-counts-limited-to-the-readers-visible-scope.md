@@ -1,7 +1,18 @@
 # ADR-2590: Counts Limited to the Reader's Visible Scope
 
-- **Status:** Accepted
+- **ID:** ADR-2590
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** adr
+- **Scope:** Core, Workspace
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** ADR-2471
+- **Related-ADRs:** ADR-2471
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/LineagePostgresTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CTMS-007 (study metrics), K-AUTH-4 (blinding), Canvas D1 and D2 (#4840, #4841)

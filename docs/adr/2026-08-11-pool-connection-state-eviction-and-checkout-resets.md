@@ -1,9 +1,23 @@
 # ADR-2361: Pool Connection State Eviction and Checkout Resets
 
+- **ID:** ADR-2361
+- **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-11-pool-connection-state-eviction-and-checkout-resets.md
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-2169 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-11
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -57,3 +71,9 @@ Leverage SQLAlchemy pool lifecycle events (`"checkout"`, `"checkin"`, `"close"`)
 
 - **Affected Repositories / Services:** `apps/execution` (specifically `apps/execution/database/core.py` and `apps/execution/database/audit.py`).
 - **Verification Plan:** Verified via an integration test suite under `apps/execution/tests/test_pool_state_eviction.py` checking state reset and eviction. Run `uv run pytest apps/execution/tests/test_pool_state_eviction.py` to validate.
+
+## Amendment (2026-12-01)
+
+Keep connection state isolation by binding and clearing explicit tenant/site context through the shared PostgreSQL runtime configuration. Verify with runtime roles, including forced RLS.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

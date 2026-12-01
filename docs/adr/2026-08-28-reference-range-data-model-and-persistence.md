@@ -1,9 +1,23 @@
 # ADR-2419: Reference Range Data Model & Persistence
 
+- **ID:** ADR-2419
+- **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Lens
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-061 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-28
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -57,3 +71,9 @@ Recreate the tables from scratch with the new names and discard or manually map 
 
 - **Affected Repositories / Services:** `apps/execution/database/models.py`, `apps/execution/database/migrate.py`
 - **Verification Plan:** Verified using the comprehensive suite of tests in `tests/test_lab_reference_range_persistence.py` and `tests/test_lab_ranges.py` covering CRUD, precision, schema evolution, and auditable mutations.
+
+## Amendment (2026-12-01)
+
+Reference-range changes stay in the frozen Lens contract. Folio reads scope-filtered Lens evidence without cross-schema joins.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

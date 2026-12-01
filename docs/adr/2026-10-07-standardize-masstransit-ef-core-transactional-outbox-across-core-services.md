@@ -1,7 +1,21 @@
 # ADR-2814: Standardize MassTransit EF Core Transactional Outbox Across Core Services
 
-- **Status:** Accepted
+- **ID:** ADR-2814
 - **Date:** 2026-10-07
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -53,3 +67,9 @@ Across Cadence core clinical microservices (`Execution`, `Notifications`, `Etmf`
 
 - **Affected Repositories / Services:** `apps/notifications`, `apps/etmf`, `apps/execution`, `packages/contracts`.
 - **Verification Plan:** Unit tests in `tests/Cadence.UnitTests` verifying consumer idempotency, event publishing, and quality sentinels via `pnpm cadence check`.
+
+## Amendment (2026-12-01)
+
+Use MassTransit transactional outbox records where transport is already required. Keep Core authority, audit and the module commit within the canonical transaction.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

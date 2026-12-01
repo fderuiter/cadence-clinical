@@ -1,7 +1,21 @@
 # ADR-2819: Focus Active eCRF View on Backed Kernel Forms Outside Demo Mode
 
-- **Status:** Accepted
+- **ID:** ADR-2819
 - **Date:** 2026-11-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Folio, Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (audit fields and backed execution boundaries), PRD-EDC-005 (case report form workflow)
@@ -53,3 +67,9 @@ ADR-2622 moved clinical case report form collection onto kernel `CollectionInsta
 
 - **Affected Repositories / Services:** `apps/web` (`EcrfView.vue`, `EcrfFormPanel.vue`, `FormQueryList.vue`, `AppShell.vue`, `CommandPaletteOverlay.vue`, `palette.ts`, `CrcFormRenderer.vue`, `useSchemaIngestion.js`, `useVerification.js`), `apps/web/README.md`, `docs/web/API_MIGRATION.md`.
 - **Verification Plan:** Verified via `pnpm -r test`, `pnpm -r lint`, `pnpm -r typecheck`, `pnpm build`, `pnpm --filter web build:demo`, and `pnpm cadence check`.
+
+## Amendment (2026-12-01)
+
+Keep the production eCRF on canonical clinical evidence. Folio owns the workflow, Workspace hosts staff navigation, and real-stack certification occurs in Phase 6.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

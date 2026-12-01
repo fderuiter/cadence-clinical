@@ -1,7 +1,21 @@
 # ADR-2815: Bulk Laboratory Reference Range Import & Persistent Audit Store
 
-- **Status:** Accepted
+- **ID:** ADR-2815
 - **Date:** 2026-10-12
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Lens
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -55,3 +69,9 @@ In clinical trial execution (`apps/execution`), laboratory reference ranges defi
 
 - **Affected Repositories / Services:** `apps/execution`, `apps/web`
 - **Verification Plan:** Verified via `dotnet test tests/Cadence.UnitTests` (`LabRangeImportServiceTests`), `Cadence.ArchitectureTests`, and `pnpm --filter web exec vitest run` (`LabGovernanceConsole.spec.ts`).
+
+## Amendment (2026-12-01)
+
+Keep attributable reference-range imports within the frozen Lens contract. Product schema and read projections provide compatibility.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

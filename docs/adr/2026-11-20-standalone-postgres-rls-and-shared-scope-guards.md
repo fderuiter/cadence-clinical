@@ -1,7 +1,21 @@
 # ADR-2548: Enforce PostgreSQL Forced RLS and Shared Clinical Scope Guards Across Standalone Services
 
-- **Status:** Accepted
+- **ID:** ADR-2548
 - **Date:** 2026-11-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core, Allocate
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Database/StandaloneTenantIsolationPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-013, PRD-SYS-192
@@ -53,3 +67,9 @@ While `Cadence.Kernel.Persistence` enforced PostgreSQL `FORCE ROW LEVEL SECURITY
 
 - **Affected Repositories / Services:** `packages/database`, `packages/security`, `packages/testing`, all 15 standalone `DbContext` services (`ctms`, `econsent`, `eisf`, `etmf`, `execution`, `fileshare`, `imaging`, `interop`, `knowledge`, `notifications`, `org`, `payments`, `quality`, `safety`, `tickets`), and `designer`.
 - **Verification Plan:** Verified via `RouteAuthorizationTests`, `Cadence.ArchitectureTests`, `StandaloneTenantIsolationPostgresTests`, `StandaloneServiceScopeAuthorizationTests`, and `ServiceSchemaPostgresTests`.
+
+## Amendment (2026-12-01)
+
+Preserve forced RLS and shared callerscope on transitional deployments. Target product schema roles and Allocate blinding satisfy the locked platform controls.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

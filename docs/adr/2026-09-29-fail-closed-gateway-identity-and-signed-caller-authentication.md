@@ -1,9 +1,23 @@
 # ADR-2256: Fail-Closed Gateway Identity and Signed Caller Authentication
 
+- **ID:** ADR-2256
+- **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Security/StandaloneServiceScopeAuthorizationTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-2250 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-09-29
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -82,3 +96,9 @@ Under 21 CFR Part 11 an electronic record's author and signer must be the authen
     - startup fails fast without `OIDC_AUTHORITY`.
 
 This record supersedes [2026-07-22: Centralized API Gateway Authentication and Header Propagation](2026-07-22-gateway-authentication-propagation.md) for .NET 10.
+
+## Amendment (2026-12-01)
+
+Gateway and direct host authentication share fail-closed caller validation. Use AddCadenceSecurity, UseCadenceSecurity and the required gateway secret wherever gateway authentication applies.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

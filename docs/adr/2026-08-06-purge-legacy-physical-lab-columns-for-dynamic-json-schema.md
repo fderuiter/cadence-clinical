@@ -1,9 +1,23 @@
 # ADR-2345: Purge Legacy Physical Lab Columns for Dynamic JSON Schema
 
+- **ID:** ADR-2345
+- **Date:** 2026-08-06
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-08-06-purge-legacy-physical-lab-columns-for-dynamic-json-schema.md
+- **Scope:** Lens
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** The independent prototype topology, legacy persistence or brand assumptions conflict with the approved product and host boundaries. Apply the current product ownership and migration phase. See [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 Also known as: ADR-2159 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-06
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

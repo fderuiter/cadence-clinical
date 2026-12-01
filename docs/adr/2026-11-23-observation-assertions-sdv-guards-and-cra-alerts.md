@@ -1,7 +1,21 @@
 # ADR-2626: Observation Assertion Audit Coverage, SDV Precondition Guards, and CRA Modification Alerts
 
-- **Status:** Accepted
+- **ID:** ADR-2626
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core, Folio, Atlas
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelAssertionPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-QRY-005 (source data verification preconditions and open-query blocking), PRD-QRY-006 (re-verification state, pre-save warning, and CRA modification alerts), PRD-SYS-001 (21 CFR Part 11 complete observation and assertion audit trail), kernel spec §8.2, K-XS-1, K-XS-2, K-MOD-1, K-AUTH-4
@@ -58,3 +72,9 @@
 
 - **Affected Packages / Services:** `packages/kernel`, `apps/execution/module`, `apps/kernel-api`, `apps/web`, `docs/schema`, `docs/openapi`, `docs/api`, `docs/adr`.
 - **Verification Plan:** Verified by `KernelBoundaryTests`, `RouteAuthorizationTests`, `KernelAssertionPostgresTests`, `KernelObservationHostPostgresTests`, `ExecutionSdvAlertPostgresTests`, `cadence migrations verify executionmodule`, `cadence check`, and Vitest suites (`ObservationView.spec.ts`, `StudyCanvasQueries.spec.js`, `StudyCanvasProposals.spec.js`, `kernelApi.test.js`).
+
+## Amendment (2026-12-01)
+
+Preserve verified observations, audit coverage and modification alerts through Core's audited write path and authorized Folio and Atlas projections.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

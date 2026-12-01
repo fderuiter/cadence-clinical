@@ -1,7 +1,21 @@
 # ADR-2591: Synchronous In-Process DSUR Compilation and Cryptographic Signing Engine
 
-- **Status:** Accepted
+- **ID:** ADR-2591
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Vigil
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Safety/DsurApprovalPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -53,3 +67,9 @@ Safety teams spend hundreds of hours manually compiling Development Safety Updat
 
 - **Affected Repositories / Services:** `apps/safety` (`Cadence.Apps.Safety`), `packages/compliance` (`Cadence.Compliance`).
 - **Verification Plan:** Unit tests in `tests/Cadence.UnitTests/Safety/DsurCompilerEngineTests.cs` and CLI quality sentinel gates.
+
+## Amendment (2026-12-01)
+
+The existing Vigil DSUR contract is frozen. Preserve scoped generation and revision-bound signing through appropriate product and Core contracts.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

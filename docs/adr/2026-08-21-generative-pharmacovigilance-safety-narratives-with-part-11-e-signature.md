@@ -1,7 +1,21 @@
 # ADR-2196: Generative Pharmacovigilance Safety Narratives with Part 11 E-Signature
 
-- **Status:** Accepted
+- **ID:** ADR-2196
 - **Date:** 2026-08-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Vigil
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Safety/DsurApprovalPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -72,3 +86,9 @@ Furthermore, per FDA 21 CFR Part 11 and GxP regulatory guidelines, artificial in
 - Implement application orchestration and Part 11 signature gate in `apps/safety/services/narrative_service.py`.
 - Implement interactive reviewer component in `apps/web/src/components/clinical/SafetyNarrativeReviewer.vue`.
 - Automated test coverage in `apps/safety/tests/test_generative_safety_narratives.py`.
+
+## Amendment (2026-12-01)
+
+Vigil's contract stays frozen. Clinical narrative evidence requires citations and qualified human approval before a revision-bound signature.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

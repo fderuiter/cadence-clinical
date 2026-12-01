@@ -1,9 +1,23 @@
 # ADR-2417: 21 CFR Part 11 Batch Electronic Signatures for PI Casebook Sign-Off
 
+- **ID:** ADR-2417
+- **Date:** 2026-08-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-08-27-prd-sys-001-compliance-batch-e-signatures.md
+- **Scope:** Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2622
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** eCRF form writes and associated regulated state use authoritative collection instances and one kernel command. See [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md).
+
 Also known as: ADR-118 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-27
 - **Authors:** @jules
 - **Deciders:** @lead-architect, @qa-validator
 

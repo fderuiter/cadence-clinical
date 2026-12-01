@@ -1,9 +1,23 @@
 # ADR-2372: Decouple ClinicalQueryPanel from Pinia and Auth store
 
+- **ID:** ADR-2372
+- **Date:** 2026-08-13
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-13-decouple-clinical-query-panel.md
+- **Scope:** Folio, Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-068 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-13
 - **Authors:** @jules
 - **Deciders:** @jules
 
@@ -56,3 +70,9 @@ To decouple these responsibilities and adhere to clean presentation patterns und
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`
 - **Verification Plan:** Verified using unit tests in `clinical_components.test.js` and automated CI style/lint checking.
+
+## Amendment (2026-12-01)
+
+Preserve reusable Vue layout primitives for Folio and Blueprint in Workspace. Apply DESIGN.md and Phase 3 rules to component ownership, density, accessibility and localization.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

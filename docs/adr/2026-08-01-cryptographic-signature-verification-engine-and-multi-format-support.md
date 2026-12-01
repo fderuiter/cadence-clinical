@@ -1,7 +1,21 @@
 # ADR-189: Cryptographic Signature Verification Engine and Multi-Format Support
 
-- **Status:** Accepted
+- **ID:** ADR-189
 - **Date:** 2026-08-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/SignatureTokenTests.cs, tests/Cadence.IntegrationTests/Database/SignatureTokenSingleUsePostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -56,3 +70,9 @@ To satisfy FDA 21 CFR Part 11 and clinical compliance requirements (PRD-SYS-001)
   - `packages/security/crypto_verifier.py`: Added support for RSA/ECDSA verification, signature extraction, stripping, and JSON key canonicalization.
 - **Verification tests added under `tests/`:**
   - `tests/test_clinical_validation_engines.py`: Contains tests verifying the clinical validation engine and cryptographic signatures.
+
+## Amendment (2026-12-01)
+
+Retain offline cryptographic verification for declared signature formats only. The current revision-bound, durable single-use signature protocol governs every regulated mutation.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

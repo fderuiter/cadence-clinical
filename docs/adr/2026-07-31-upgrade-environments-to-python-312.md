@@ -1,7 +1,21 @@
 # ADR-133: Upgrade Environments to Python 3.12
 
-- **Status:** Accepted
+- **ID:** ADR-133
 - **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-07-31-upgrade-environments-to-python-312.md
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2443
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** The Python-specific runtime and its associated tooling were retired with the .NET 10 baseline. See [ADR-2443](2026-09-25-decommission-legacy-python-services-and-default-dotnet10-runtime.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

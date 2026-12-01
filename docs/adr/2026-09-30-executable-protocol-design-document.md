@@ -1,7 +1,18 @@
 # ADR-2472: Executable Protocol Design Document with Stable Element IDs
 
-- **Status:** Accepted
+- **ID:** ADR-2472
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** 2026-09-30-executable-protocol-design-document.md
+- **Scope:** Core, Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/Protocol/ProtocolDesignTests.cs, tests/Cadence.IntegrationTests/Kernel/ProtocolDesignPostgresTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

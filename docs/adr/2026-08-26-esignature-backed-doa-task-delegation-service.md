@@ -1,9 +1,23 @@
 # ADR-2407: eSignature-Backed Delegation of Authority (DOA) Log and Task Delegation Service
 
+- **ID:** ADR-2407
+- **Date:** 2026-08-26
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Atlas
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Delegation and effective authority use canonical bitemporal kernel grants rather than Execution-owned shadow delegation state. Current authority is recorded in [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 Also known as: ADR-114 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-26
 - **Authors:** @jules
 - **Deciders:** @fderuiter, @architect-lead
 

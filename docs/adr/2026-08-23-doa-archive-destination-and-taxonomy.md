@@ -1,12 +1,26 @@
 # ADR-2394: Delegation of Authority Log Archive Destination and Taxonomy Mapping Decisions
 
+- **ID:** ADR-2394
+- **Date:** 2026-08-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Atlas
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/KernelTrustAndTrainingConsolidationTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-099 (former number)
 
 > [!NOTE]
 > Partly superseded by [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md): org runs as a module in the composition host, and delegation of authority lives in kernel Grants (#5375).
 
-- **Status:** Accepted
-- **Date:** 2026-08-23
 - **Authors:** Jules
 - **Deciders:** Jules, @fderuiter
 
@@ -69,3 +83,9 @@ This decision satisfies GxP and 21 CFR Part 11 requirements under Trace-7 and PR
   - Successful sign-off and subsequent handoff trigger to eISF.
   - Correct taxomomy mapping.
   - Participation in eISF completeness checks.
+
+## Amendment (2026-12-01)
+
+Retain eISF filing and canonical reference taxonomy in Atlas. Current delegation evidence comes from Core grants.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

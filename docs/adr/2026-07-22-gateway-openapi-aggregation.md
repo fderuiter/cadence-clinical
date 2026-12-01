@@ -1,6 +1,26 @@
 # ADR-2271: Dynamic OpenAPI Schema Aggregation at the Gateway
 
+- **ID:** ADR-2271
+- **Date:** 2026-07-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** The Python gateway runtime collector belongs to the retired service topology. Platform composition and scoped OpenAPI endpoints follow the target host contract. Current authority is recorded in [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 ## Status
+
+Superseded
+
+Prior recorded stance
 
 Accepted
 

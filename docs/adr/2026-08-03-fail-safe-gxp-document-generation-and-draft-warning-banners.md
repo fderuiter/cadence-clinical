@@ -1,9 +1,23 @@
 # ADR-2319: Fail-Safe GxP Document Generation and Draft Warning Banners
 
+- **ID:** ADR-2319
+- **Date:** 2026-08-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Assure
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/GxpSnapshotPolicyTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-254 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-03
 - **Authors:** @jules
 - **Deciders:** @engineering_leads, @qa_lead
 
@@ -72,3 +86,9 @@ This decision directly implements requirements under **PRD-SYS-001** and **PRD-S
   - `scripts/sync_gxp.py` (dry-run mode maps to `--draft` for validation, blocking staging of draft files).
 - **Verification Plan:**
   - Standardized automated test coverage under `tests/test_gxp_fail_fast.py` to assert correct fail-fast behavior, `--draft` banner prepending, mapping to `UNVERIFIED` and `N/A`, and dry-run validation.
+
+## Amendment (2026-12-01)
+
+Keep unqualified draft evidence visibly distinct and restrict official snapshot creation to the integration owner.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

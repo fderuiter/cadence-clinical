@@ -1,7 +1,21 @@
 # ADR-050: Medical Coding Engine Persistence Foundation
 
-- **Status:** Accepted
+- **ID:** ADR-050
 - **Date:** 2026-07-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** adr
+- **Scope:** Folio
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated on 2026-12-01.** The Python dictionary persistence scaffold is historical. Retained coding work follows the product and Core data boundary.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

@@ -1,7 +1,21 @@
 # ADR-142: Define Laboratory Master and Align ORM Models
 
-- **Status:** Accepted
+- **ID:** ADR-142
 - **Date:** 2026-08-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-01-define-laboratory-master-and-align-orm-models.md
+- **Scope:** Lens
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** Jules
 - **Deciders:** Cadence Clinical Team
 
@@ -55,3 +69,9 @@ The `LabReferenceRange` class had a duplicated block of GxP audit fields which c
   - `tests/test_lab_master_migrations.py`
   - `tests/test_lab_ranges.py`
   - `tests/test_lab_reference_range_persistence.py`
+
+## Amendment (2026-12-01)
+
+Retain normalized lab ranges, units and typed laboratory values within the frozen Lens contract. Use PostgreSQL and Core observation identities without direct joins into sibling schemas.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

@@ -1,7 +1,21 @@
 # ADR-099: Global Library Architecture, Lifecycle, and Multi-Tenant Isolation
 
-- **Status:** Accepted
+- **ID:** ADR-099
 - **Date:** 2026-08-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Atlas, Blueprint, Core
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @lead_architect, @gxp_compliance_officer
 
@@ -91,3 +105,9 @@ This decision directly implements requirements under **Trace-3**.
 - **Verification**:
   - Verified via robust test suite under `tests/test_global_library_api.py`.
   - Continuous integration pipeline runs validation scripts `uv run python scripts/validate_adrs.py` to ensure all structural format rules are correctly parsed.
+
+## Amendment (2026-12-01)
+
+Shared standards and canonical protocol concepts belong to Core. Blueprint and Atlas own their workflows and use authorized access to versioned references.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

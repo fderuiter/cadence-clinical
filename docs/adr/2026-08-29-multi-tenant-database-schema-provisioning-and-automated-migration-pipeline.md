@@ -1,7 +1,21 @@
 # ADR-2237: Multi-Tenant Database Schema Provisioning and Automated Migration Pipeline
 
-- **Status:** Superseded by [ADR-2250](2026-09-29-kernel-tenant-isolation-via-row-level-security.md)
+- **ID:** ADR-2237
 - **Date:** 2026-08-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2250
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Kernel tenant RLS replaces schema-per-tenant provisioning. Product schemas are product boundaries. Current authority is recorded in [ADR-2250](2026-09-29-kernel-tenant-isolation-via-row-level-security.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

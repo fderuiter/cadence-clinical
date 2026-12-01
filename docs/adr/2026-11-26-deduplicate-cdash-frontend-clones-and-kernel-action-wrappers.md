@@ -1,7 +1,21 @@
 # ADR-2691: Split Generated CDASH Variable Union, Enforce Intra-File Frontend Clone Detection, and Delegate Lazy Kernel Action Wrappers
 
-- **Status:** Accepted
+- **ID:** ADR-2691
 - **Date:** 2026-11-26
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Blueprint, Workspace
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015, PRD-SYS-001
@@ -58,3 +72,9 @@ Across `packages/ui`, `packages/tooling_core`, `apps/web`, and `apps/subject-por
 
 - **Affected Repositories / Services:** `packages/ui`, `packages/tooling_core`, `packages/cli`, `scripts/vite-hoist-csp.mjs`, `scripts/eslint/rules/no-raw-overlays.mjs`, `apps/web`, `apps/subject-portal`, `docs/.vitepress`, `tests/Cadence.UnitTests`, `docs/adr/`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `pnpm --filter ui build`, `pnpm --filter ui test`, `pnpm --filter ui typecheck`, `pnpm --filter subject-portal test`, `pnpm --filter web typecheck`, `pnpm --filter web test`, `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj`, and `pnpm cadence check duplication adrs no-emojis eslint prettier`.
+
+## Amendment (2026-12-01)
+
+Retain canonical CDASH types and the source duplication gate. Use public typed kernel contracts for authoritative action wrappers.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

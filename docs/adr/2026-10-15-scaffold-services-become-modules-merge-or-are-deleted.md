@@ -1,11 +1,24 @@
 # ADR-2610: Scaffold Services Become Kernel Modules or Merge
 
-- **Status:** Accepted
-- **Date:** 2026-10-15 (amended 2026-10-15: tickets, quality, ai_gateway and org are kept as modules; file storage becomes a host capability)
+- **ID:** ADR-2610
+- **Date:** 2026-10-15
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2600, ADR-2601, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Issue:** #4787 (part of #4719); follow-ups #5371–#5378
-- **Supersedes:** ADR-2310, ADR-2406; partly ADR-047, ADR-100, ADR-2191, ADR-2342, ADR-2374, ADR-2394, ADR-2396, ADR-2399
 
 ---
 
@@ -155,3 +168,9 @@ authority lives in kernel Grants, and org administers it as a module.
   module conversions (#5374–#5378) land in the composition host (#5315).
 - **Verification Plan:** each follow-up PR passes the gateway route test ([ADR-2448](2026-09-29-gateway-routes-verified-against-service-endpoints.md)),
   `pnpm cadence check arch-drift` and the architecture tests; #4787 closes when its acceptance criteria are met.
+
+## Amendment (2026-12-01)
+
+Retain the fold-in decision for platform modules and the public module SDK. The product matrix replaces the historical service disposition table for target naming and ownership. Phase 4 begins shell moves and Phase 5 splits Execution.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

@@ -1,7 +1,21 @@
 # ADR-2156: Fail-Fast Environment Validation for Cryptographic Secrets
 
-- **Status:** Accepted
+- **ID:** ADR-2156
 - **Date:** 2026-08-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2260
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Shared typed startup options and fail-closed secret resolution replace import-time Python initialization. Current authority is recorded in [ADR-2260](2026-09-29-no-default-credentials-and-fail-closed-secret-resolution.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

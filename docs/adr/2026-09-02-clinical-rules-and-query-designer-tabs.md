@@ -1,7 +1,21 @@
 # ADR-188: Clinical Rules and Query Designer Tabs
 
-- **Status:** Accepted
+- **ID:** ADR-188
 - **Date:** 2026-09-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-09-02-clinical-rules-and-query-designer-tabs.md
+- **Scope:** Blueprint, Folio
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 
@@ -57,3 +71,9 @@ This decision addresses the following requirements:
 
 - **Affected Repositories / Services:** `packages/ui/`
 - **Verification Plan:** Verify utilizing `pnpm --filter ui lint` and running `uv run python scripts/validate_adrs.py`.
+
+## Amendment (2026-12-01)
+
+Preserve reusable Vue layout primitives for Folio and Blueprint in Workspace. Apply DESIGN.md and Phase 3 rules to component ownership, density, accessibility and localization.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

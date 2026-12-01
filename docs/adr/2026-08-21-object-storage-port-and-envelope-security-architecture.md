@@ -1,7 +1,21 @@
 # ADR-2186: Object Storage Port and Envelope Security Architecture
 
-- **Status:** Accepted
+- **ID:** ADR-2186
 - **Date:** 2026-08-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Atlas
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Etmf/EtmfStorageAndEndpointsTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -107,3 +121,9 @@ We must decouple physical binary storage from relational metadata without compro
   - Unit tests with `packages.testing.fakes.InMemoryStoragePort`.
   - Integration tests verifying SHA-256 checksum mismatch rejection and MinIO pre-signed URL generation.
   - Traceability linked via docstrings `@req:PRD-DOC-001`, `@req:PRD-DOC-002`.
+
+## Amendment (2026-12-01)
+
+Atlas keeps the regulated storage workflow behind a shared port with scoped metadata envelopes. Storage cannot create a separate clinical source of truth.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

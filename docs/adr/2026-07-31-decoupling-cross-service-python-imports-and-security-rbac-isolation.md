@@ -1,7 +1,21 @@
 # ADR-121: Decoupling Cross-Service Python Imports and Security RBAC Isolation
 
-- **Status:** Accepted
+- **ID:** ADR-121
 - **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2244
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Public kernel and module contracts replace dependency isolation through Python service boundaries. Current authority is recorded in [ADR-2244](2026-09-29-clinical-kernel-modular-monolith-architecture.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

@@ -1,7 +1,21 @@
 # ADR-2384: Standardized PostgreSQL Write Verification and eTMF Immutability Triggers
 
-- **Status:** Accepted
+- **ID:** ADR-2384
 - **Date:** 2026-08-17
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-08-17-standardized-postgresql-write-verification-and-etmf-immutability-triggers.md
+- **Scope:** Atlas
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2600
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Use one authorized kernel command transaction for shared clinical writes, locks and audit effects. See [ADR-2600](2026-10-19-modules-write-through-the-kernel-command-path.md).
+
 - **Authors:** @google-labs-jules
 - **Deciders:** @fderuiter
 - **Requirement Reference:** PRD-SYS-001

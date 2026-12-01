@@ -1,7 +1,18 @@
 # ADR-2253: Identity Vault and Layered Participant Identity (K006)
 
-- **Status:** Accepted
+- **ID:** ADR-2253
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelIdentityVaultPostgresTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

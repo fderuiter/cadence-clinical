@@ -1,12 +1,25 @@
 # ADR-2622: eCRF Forms Are Kernel Collection Instances Saved in One Command
 
-- **Status:** Accepted
+- **ID:** ADR-2622
 - **Date:** 2026-10-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core, Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Execution/ExecutionFormSignatureHostPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter (accepted all recommended options on 2026-10-19)
 - **Issue:** #5458 (under #5365, gate 3 of #5310); raised on #4719
 - **Requirements:** PRD-SYS-001 (audit fields and audit entries), 21 CFR 11.10(e), 11.50 and 11.70
-- **Amends:** kernel specification §5.1 (K-TX-1), §8.1 (new K-FACT-6), §9.5, §10.2, §10.5; extends ADR-2620 and ADR-2621
 - **Design:** eCRF reference slice: system design (artifact `ae008942-f0b5-4742-8fb0-71067b7b9b54`)
 
 ---
@@ -150,3 +163,9 @@ The spec amendment lands with this ADR. The code is tracked under #5365, one pul
        `RetireClinicalQueries`); #5465 SDV; #5463 signatures (done: `SignCollectionInstance`, §4.5);
        #5466 locks; #5369 and #5469 the web screen.
 5. [ ] #5365's definition-of-done suite on PostgreSQL as the application role, with RTM evidence (#5324).
+
+## Amendment (2026-12-01)
+
+Retain the shared command and immutable clinical evidence. Folio owns the form workflow while Core owns CollectionInstance and observation history.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

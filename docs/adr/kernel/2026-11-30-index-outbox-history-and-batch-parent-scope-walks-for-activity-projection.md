@@ -1,7 +1,18 @@
 # ADR-KERNEL-20261130-index-outbox-history-and-batch-parent-scope-walks-for-activity-projection: Index Outbox History and Batch Parent Scope Walks for Activity Projection
 
-- **Status:** Accepted
+- **ID:** ADR-KERNEL-20261130-index-outbox-history-and-batch-parent-scope-walks-for-activity-projection
 - **Date:** 2026-11-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** kernel
+- **Scope:** Core, Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2485
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelActivityPostgresTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

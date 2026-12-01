@@ -1,7 +1,21 @@
 # ADR-2661: Consolidate Standalone Caller Attribution and Clinical Scope Guards in Cadence.Security
 
-- **Status:** Accepted
+- **ID:** ADR-2661
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Security/StandaloneServiceScopeAuthorizationTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-013, PRD-SYS-053, PRD-SYS-192
@@ -58,3 +72,9 @@ Following `ADR-2516`, `ADR-2548`, and `ADR-2552`, standalone clinical services s
 
 - **Affected Repositories / Services:** `packages/security` and standalone services `ctms`, `designer`, `econsent`, `etmf`, `execution`, `imaging`, `interop`, `knowledge`, `payments`, `safety`, and `tickets`.
 - **Verification Plan:** Verified via `CadenceSecurityUnitTests`, `ExecutionCallerScopeTests`, `RouteAuthorizationTests`, `StandaloneServiceScopeAuthorizationTests`, `PaymentsStudySiteScopeTests`, and `cadence check adrs`, `duplication`, and `openapi`.
+
+## Amendment (2026-12-01)
+
+Keep one fail-closed scoped caller implementation. Use it at every current and target host boundary.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

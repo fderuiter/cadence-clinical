@@ -1,9 +1,23 @@
 # ADR-2303: SDV and TSDV Data Model Foundations
 
+- **ID:** ADR-2303
+- **Date:** 2026-08-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-01-sdv-and-tsdv-data-model-foundations.md
+- **Scope:** Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-189 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-01
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -66,3 +80,9 @@ This requires a robust, flexible, and GxP-compliant database schema and applicat
   - `apps/execution/presentation/routers/sdv.py`: Implemented API endpoints for configuring TSDV, evaluating study sampling requirements, and signing off or dropping verifications.
 - **Verification tests added under `tests/`:**
   - `tests/test_sdv.py`: Verifies TSDV config CRUD, subject/field sampling evaluations, bulk sign-off APIs, and drop verification audit logging.
+
+## Amendment (2026-12-01)
+
+Retain versioned, audited SDV sampling and verification, while Folio records evidence against Core collection instances through kernel commands.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

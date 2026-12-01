@@ -1,9 +1,23 @@
 # ADR-2366: Dedicated Background Processing with PostgreSQL Database-level Coordination
 
+- **ID:** ADR-2366
+- **Date:** 2026-08-12
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-2171 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-12
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -51,3 +65,9 @@ To run long-running, background, or scheduled tasks—such as daily query escala
 - **Advisory Locks:** Implemented `pg_try_advisory_xact_lock` for background sealer (`42001`), unresolved queries escalation (`42002`), and outbox dispatcher (`42003`).
 - **Async Execution:** `/api/v1/execution/audit/integrity` refactored to schedule ledger verification via FastAPI's `BackgroundTasks`.
 - **Testing:** Comprehensive concurrent locking and validation tests implemented in `apps/execution/tests/test_bg_processing_coordination.py`.
+
+## Amendment (2026-12-01)
+
+Host background processing behind product or Core interfaces. Apply durable event ownership, shared database registration and retry-safe transactions.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

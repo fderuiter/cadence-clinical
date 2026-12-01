@@ -1,7 +1,21 @@
 # ADR-2197: Hybrid Semantic Medical Coding Pipeline with pgvector
 
-- **Status:** Accepted
+- **ID:** ADR-2197
 - **Date:** 2026-08-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-08-21-hybrid-semantic-medical-coding-pipeline-with-pgvector.md
+- **Scope:** Folio
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -76,3 +90,9 @@ To satisfy requirement **PRD-SYS-008** (and related traceability requirements PR
   - `apps/execution/presentation/routers/dictionaries.py`: `POST /api/v1/execution/coding/assignments/{assignment_id}/suggest`.
 - **Verification Tests:**
   - `apps/execution/tests/test_semantic_medical_coding.py`: 5 comprehensive tests validating mathematical cosine similarity, vector representations, MedDRA semantic matching, WHODrug semantic matching, and Part 11 dual attribution.
+
+## Amendment (2026-12-01)
+
+Retain atomic coding assignment and query intent with auditable human review. Folio records clinical updates through Core, and any semantic AI suggestion follows the governed proposal path.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

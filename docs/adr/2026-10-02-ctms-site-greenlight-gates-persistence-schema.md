@@ -1,7 +1,21 @@
 # ADR-2807: CTMS Site Greenlight Gates Persistence Schema
 
-- **Status:** Accepted
+- **ID:** ADR-2807
 - **Date:** 2026-10-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-10-02-ctms-site-greenlight-gates-persistence-schema.md
+- **Scope:** Atlas
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -52,3 +66,9 @@ Site Startup (SSU) and Country-Level Multi-Site Greenlight Activation Matrix wor
 
 - **Affected Repositories / Services:** `apps/ctms`
 - **Verification Plan:** `dotnet test tests/Cadence.UnitTests` and `pnpm cadence check`.
+
+## Amendment (2026-12-01)
+
+Keep country-aware study-site activation and auditable prerequisites. Atlas owns activation workflow and Core evaluates effective scoped authority; in-process contracts replace service-owned evidence copies.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

@@ -1,7 +1,21 @@
 # ADR-2549: Export Canonical Demo Manifest from Kernel Seed
 
-- **Status:** Accepted
+- **ID:** ADR-2549
 - **Date:** 2026-11-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core, Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Relates to:** [ADR-2329](2026-08-04-compile-time-vite-build-mode-for-interactive-public-demo.md), [ADR-2534](2026-10-20-quality-gates-live-in-one-registry-and-each-must-be-able-to-fail.md), [ADR-2543](2026-10-19-the-kernel-host-seeds-the-local-demo-study.md), [ADR-2546](2026-11-19-isolate-static-demo-builds-with-stateful-msw-handlers.md)
@@ -71,3 +85,9 @@ However, the static public demo builds (`apps/web` and `apps/subject-portal`, AD
   - `DemoManifestGeneratorTests` and `QualityGateRegistryTests` verify RFC 9562 UUIDv8 derivation, byte-identical output, eight-persona parity, and drift failure in `Cadence.UnitTests`.
   - `apps/web/tests/demo_manifest_determinism.spec.ts` and `apps/subject-portal/tests/demo_manifest_determinism.test.js` verify identical Genesis SHA-256 hashes, fixed task schedules, repeatable PRNG sequences, synthetic persona switching, and live clock / Web Crypto preservation outside demo mode.
   - `pnpm --filter web exec playwright test --project=accessibility`, `pnpm --filter subject-portal test:e2e`, and `BrowserCorrectionReachesTheDatabaseWithItsReason` verify demo-mode accessibility and circular Vite ESM `import.meta.env` API base URL resolution end-to-end.
+
+## Amendment (2026-12-01)
+
+Keep the deterministic synthetic demo manifest and drift check. The Core platform seed is authoritative for the target topology.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

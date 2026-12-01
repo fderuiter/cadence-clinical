@@ -1,9 +1,23 @@
 # ADR-2290: Programmatic Multi-Database Reset CLI Tool with Safety Guardrails
 
+- **ID:** ADR-2290
+- **Date:** 2026-07-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Vigil
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2247
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** The multi-database reset design belonged to the former service-per-database topology. Current authority is recorded in [ADR-2247](2026-09-29-clinical-kernel-single-database-schema-and-architecture-sentinel-hardening.md).
+
 Also known as: ADR-096 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-07-27
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

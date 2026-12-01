@@ -1,7 +1,18 @@
 # ADR-2487: Expected Schedule as a Pure Function of the Protocol Design
 
-- **Status:** Accepted
+- **ID:** ADR-2487
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** 2026-09-30-expected-schedule-as-a-pure-function.md
+- **Scope:** Core, Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/ExpectedScheduleTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

@@ -1,7 +1,21 @@
 # ADR-2168: Refined Mock Signature Verification Base64 Collision Prevention
 
-- **Status:** Accepted
+- **ID:** ADR-2168
 - **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2259
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Production and test signatures use the current versioned token contract and durable validation. Current authority is recorded in [ADR-2259](2026-09-29-electronic-signature-step-up-re-authentication.md).
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 

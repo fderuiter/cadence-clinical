@@ -1,9 +1,23 @@
 # ADR-2430: Centralized Study Scope and Lab Range Permissions
 
+- **ID:** ADR-2430
+- **Date:** 2026-09-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-09-03-centralized-study-scope-and-lab-range-permissions.md
+- **Scope:** Lens
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-145 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-09-03
 - **Authors:** @jules
 - **Deciders:** @engineering-lead, @quality-officer
 - **Requirements:** PRD-SYS-001
@@ -54,3 +68,9 @@ To enforce secure, multi-tenant trial security at the API Gateway and microservi
 
 - **Affected Repositories / Services:** `packages/security/`, `apps/execution/`
 - **Verification Plan:** Verified using `pytest tests/test_rbac.py tests/test_sdv.py` which passes all rbac and sdv validation checks.
+
+## Amendment (2026-12-01)
+
+Retain normalized lab ranges, units and typed laboratory values within the frozen Lens contract. Use PostgreSQL and Core observation identities without direct joins into sibling schemas.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

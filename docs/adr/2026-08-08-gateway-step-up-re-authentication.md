@@ -1,7 +1,21 @@
 # ADR-063: Gateway Step-Up Re-Authentication and Signature Token Issuance
 
-- **Status:** Accepted
-- **Date:** 2026-08-08 (Updated: 2026-08-25)
+- **ID:** ADR-063
+- **Date:** 2026-08-08
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/SignatureTokenTests.cs, tests/Cadence.IntegrationTests/Database/SignatureTokenSingleUsePostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -74,3 +88,9 @@ This decision implements requirements under **Trace-15**, **Trace-13**, and **PR
     - `tests/test_etmf_signing_lifecycle.py` (Integration of `X-Sig-Token` step-up verification, post-signature locking, `IMMUTABILITY_VIOLATION` response, and `TMFAuditLog` ledger integration).
     - `tests/test_signature_manifestation.py` (Validation of cryptographic self-signed X.509 certificate generation, asymmetric private-key signing, and non-repudiation manifestation models).
     - `tests/test_econsent_capture.py` (Validates centralized token verifier integration within eConsent workflows, verifying single-use token consumption and replay attack prevention).
+
+## Amendment (2026-12-01)
+
+Step-up authentication must remain bound to the requested clinical action and subject. Current token issuance and durable consumption follow ADR-2259.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

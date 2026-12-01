@@ -1,7 +1,18 @@
 # ADR-2480: Evaluate-Only Simulation over Candidate Versions
 
-- **Status:** Accepted
+- **ID:** ADR-2480
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** 2026-09-30-evaluate-only-simulation-over-candidate-versions.md
+- **Scope:** Core, Blueprint
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.ArchitectureTests/Architecture/SimulationBoundaryTests.cs, tests/Cadence.IntegrationTests/Kernel/KernelSimulationPostgresTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

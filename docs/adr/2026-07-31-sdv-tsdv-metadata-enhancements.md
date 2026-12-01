@@ -1,9 +1,23 @@
 # ADR-2299: SDV & TSDV Metadata and Database Migrations
 
+- **ID:** ADR-2299
+- **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Blueprint, Folio
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** ADR-2626
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** SDV uses revision-bound kernel assertions and scope and lock guards. Current authority is recorded in [ADR-2626](2026-11-23-observation-assertions-sdv-guards-and-cra-alerts.md).
+
 Also known as: ADR-049 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-07-31
 - **Authors:** @google-labs-jules
 - **Deciders:** @google-labs-jules
 

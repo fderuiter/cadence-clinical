@@ -1,7 +1,21 @@
 # ADR-2244: Clinical Kernel Modular Monolith Architecture
 
-- **Status:** Accepted
+- **ID:** ADR-2244
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -64,3 +78,9 @@ In reality, a clinical trial has a single body of truth: a protocol specifies wh
   - Automated ArchUnitNET rules verifying K-XS-1 and K-XS-2 boundary purity.
   - Acceptance tests validating historical observation corrections and cross-site protocol version applicability.
   - Local orchestration managed via .NET Aspire AppHost and Cadence CLI (`dotnet cadence check`).
+
+## Amendment (2026-12-01)
+
+Preserve the kernel modular monolith and public SDK boundaries. The three-host product topology governs deployment and migration.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

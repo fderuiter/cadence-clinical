@@ -1,7 +1,21 @@
 # ADR-2157: Enforce Fail-Fast Environment Validation for GxP Compliance
 
-- **Status:** Accepted
+- **ID:** ADR-2157
 - **Date:** 2026-08-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/ServiceOptionsStartupValidationTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @google-labs-jules[bot]
 - **Deciders:** @fderuiter
 
@@ -56,3 +70,9 @@ To ensure absolute compliance with **21 CFR Part 11 data integrity standards**, 
 - **Verification Plan:** Verify with automated unit tests:
   - `test_audit_logger_raises_runtime_error_if_secret_missing`
   - `test_signing_raises_runtime_error_if_email_secret_missing`
+
+## Amendment (2026-12-01)
+
+Current hosts validate required secrets and cryptographic options before accepting requests.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

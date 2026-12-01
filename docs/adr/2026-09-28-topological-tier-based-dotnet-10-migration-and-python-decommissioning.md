@@ -1,7 +1,21 @@
 # ADR-2243: Topological Tier-Based .NET 10 Migration and Legacy Python Decommissioning
 
-- **Status:** Accepted
+- **ID:** ADR-2243
 - **Date:** 2026-09-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -55,3 +69,9 @@ Prior to this migration, fourteen clinical operations, regulatory governance, an
   - `dotnet build Cadence.sln` compiles with zero warnings and zero errors.
   - `dotnet test Cadence.sln` passes unit, architecture, and E2E test suites.
   - `dotnet run --project packages/cli/src/Cadence.Cli.csproj -- check` passes all quality sentinels.
+
+## Amendment (2026-12-01)
+
+The retirement of Python is complete. The historical migration sequence does not govern the remaining product moves.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

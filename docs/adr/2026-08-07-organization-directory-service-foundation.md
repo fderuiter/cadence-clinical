@@ -1,9 +1,23 @@
 # ADR-2347: Organization Directory Service and Persistence Models Scaffold
 
+- **ID:** ADR-2347
+- **Date:** 2026-08-07
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** adr
+- **Scope:** Atlas
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Atlas owns directory workflows and delegates effective clinical authority to Core. A separate organization deployment is transitional. Current authority is recorded in [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 Also known as: ADR-058 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-07
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

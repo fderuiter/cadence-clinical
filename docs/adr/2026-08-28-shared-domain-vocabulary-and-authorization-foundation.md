@@ -1,9 +1,23 @@
 # ADR-2421: Shared Domain Vocabulary and Authorization Foundation
 
+- **ID:** ADR-2421
+- **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelAuthorityPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-120 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-28
 - **Authors:** @jules
 - **Deciders:** @lead-architect, @qa-validator
 
@@ -57,3 +71,9 @@ This ADR specifically relates to requirements under **PRD-SYS-001**.
 - **Affected Repositories / Services:** `packages/core-models`, `packages/database`, `packages/security`
 - **Verification Plan:**
   - Automated unit and integration tests written in `tests/test_organization_domain.py` and `tests/test_delegation.py`.
+
+## Amendment (2026-12-01)
+
+Use canonical typed identities, claims, public module contracts, and current ClinicalScopeGuard policy.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

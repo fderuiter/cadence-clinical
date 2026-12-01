@@ -1,9 +1,23 @@
 # ADR-2404: Targeted Schema Provenance and Post Synthesis Faithfulness Scoring
 
+- **ID:** ADR-2404
+- **Date:** 2026-08-25
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** adr
+- **Scope:** Workspace
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 6
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-2217 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-25
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -75,3 +89,9 @@ Applicable system requirements: `PRD-CRF-004`, `PRD-DDF-001`, `PRD-SYS-001`, `PR
   - `apps/designer/presentation/routers/digitization.py`: Updated DTO response representations.
 - **Verification Tests:**
   - Unit tests in `apps/designer/tests/test_schema_provenance_faithfulness.py` validating schema provenance coordinates, citation formatting, faithfulness scoring, SLA targets, and DTO integration under requirements `@req:PRD-CRF-004`, `@req:PRD-DDF-001`, `@req:PRD-SYS-001`, `@req:PRD-MDR-007`.
+
+## Amendment (2026-12-01)
+
+Preserve verifiable source citations and server-owned evaluation. Governed proposals require human sign-off before a clinical mutation.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

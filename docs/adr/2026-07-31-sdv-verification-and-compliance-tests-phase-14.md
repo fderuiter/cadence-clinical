@@ -1,7 +1,21 @@
 # ADR-145: SDV Verification and Compliance Tests Phase 14
 
-- **Status:** Accepted
+- **ID:** ADR-145
 - **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** 2026-07-31-sdv-verification-and-compliance-tests-phase-14.md
+- **Scope:** Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -48,3 +62,9 @@ Describe the architectural context and problem statement. Reference the applicab
 
 - Target files/packages modified.
 - Verification tests added under `tests/`.
+
+## Amendment (2026-12-01)
+
+Retain versioned, audited SDV sampling and verification, while Folio records evidence against Core collection instances through kernel commands.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

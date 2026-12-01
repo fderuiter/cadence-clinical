@@ -1,7 +1,21 @@
 # ADR-2642: CTMS Core Topology, Scoped Isolation, and Stateful Site Activation
 
-- **Status:** Accepted
+- **ID:** ADR-2642
 - **Date:** 2026-11-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** 2026-11-20-ctms-core-topology-scoped-isolation-and-stateful-site-activation.md
+- **Scope:** Core, Atlas
+- **GxP-Impact:** Blinding/RLS, 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** The independent prototype topology, legacy persistence or brand assumptions conflict with the approved product and host boundaries. Apply the current product ownership and migration phase. See [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** @req:PRD-SYS-192, @req:PRD-SYS-046
