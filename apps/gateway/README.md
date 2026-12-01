@@ -52,26 +52,28 @@ The claim set and checks are specified in `docs/SDLC/Signature_Token_Cryptograph
 
 ## Configuration
 
-| Setting                                 | Required                          | Purpose                                                                                                                           |
-| --------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `GATEWAY_SECRET`                        | yes (gateway and every service)   | Shared HMAC key, at least 32 characters. No default; startup fails without it.                                                    |
-| `OIDC_AUTHORITY`                        | yes                               | Token issuer, e.g. `https://idp.example.com/realms/cadence`.                                                                      |
-| `OIDC_AUDIENCE`                         | yes outside Development           | Expected `aud` claim (`cadence-api`); startup fails without it outside Development, and it is validated whenever set.             |
-| `OIDC_METADATA_ADDRESS`                 | no                                | Internal discovery URL when it differs from the public issuer.                                                                    |
-| `OIDC_REQUIRE_HTTPS_METADATA`           | no (default `true`)               | Set `false` only for local Keycloak over HTTP.                                                                                    |
-| `OIDC_SIGNATURE_CLIENT_ID`              | no (default `cadence-esignature`) | Keycloak client with only direct access grants enabled, used to re-check signer passwords.                                        |
-| `OIDC_SIGNATURE_CLIENT_SECRET`          | no                                | That client's secret, when it is confidential.                                                                                    |
-| `OIDC_TOKEN_ENDPOINT`                   | no                                | Token endpoint override; defaults to `<realm>/protocol/openid-connect/token` beside `OIDC_METADATA_ADDRESS` or `OIDC_AUTHORITY`.  |
-| `<SERVICE>_SERVICE_URL`                 | outside Development               | Backend base URLs, e.g. `EXECUTION_SERVICE_URL`; absolute http(s) URLs.                                                           |
-| `GATEWAY_PROXY_TIMEOUT_SECONDS`         | no (default `30`)                 | Idle time after which a proxied request fails with 504.                                                                           |
-| `GATEWAY_HEALTH_CHECK_INTERVAL_SECONDS` | no (default `10`)                 | How often each service's `/healthz/ready` is probed.                                                                              |
-| `GATEWAY_HEALTH_CHECK_TIMEOUT_SECONDS`  | no (default `5`)                  | Time limit for one probe.                                                                                                         |
-| `GATEWAY_RATE_LIMIT_PER_MINUTE`         | no (default `600`)                | Requests per caller per minute before 429.                                                                                        |
-| `CADENCE_TRUSTED_PROXIES`               | behind a proxy                    | Proxies whose `X-Forwarded-For`/`-Proto`/`-Host`/`-Prefix` are honoured (IPs or CIDR ranges).                                     |
-| `CADENCE_ALLOWED_HOSTS`                 | no                                | Comma-separated hostnames or `*.domain` wildcards accepted in `X-Forwarded-Host`.                                                 |
-| `CADENCE_OPENAPI_PUBLIC_ORIGIN`         | no                                | Fallback public origin or `/` for OpenAPI `servers` when offline.                                                                 |
-| `CADENCE_HTTPS_REDIRECT_ENABLED`        | no (default `false`)              | Redirects plain HTTP requests (`307`) to HTTPS outside Development while exempting `/healthz`, `/healthz/live`, `/healthz/ready`. |
-| `CADENCE_HTTPS_PORT`                    | no (default `443`)                | External HTTPS port used in redirect `Location` URLs when `CADENCE_HTTPS_REDIRECT_ENABLED=true`.                                  |
+| Setting                                 | Required                                             | Purpose                                                                                                                           |
+| --------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `GATEWAY_SECRET`                        | yes (gateway and every service)                      | Shared HMAC key, at least 32 characters. No default; startup fails without it.                                                    |
+| `CADENCE_DATA_PROTECTION_KEY`           | yes (gateway and every service)                      | Base64 32-byte AES-256-GCM master key encrypting Data Protection XML keys at rest. No default; startup fails without it.          |
+| `CADENCE_DATA_PROTECTION_KEYS_PATH`     | no (default `/var/lib/cadence/dpkeys` in containers) | Root filesystem directory storing the gateway's encrypted Data Protection XML key ring (`Cadence.Apps.Gateway`).                  |
+| `OIDC_AUTHORITY`                        | yes                                                  | Token issuer, e.g. `https://idp.example.com/realms/cadence`.                                                                      |
+| `OIDC_AUDIENCE`                         | yes outside Development                              | Expected `aud` claim (`cadence-api`); startup fails without it outside Development, and it is validated whenever set.             |
+| `OIDC_METADATA_ADDRESS`                 | no                                                   | Internal discovery URL when it differs from the public issuer.                                                                    |
+| `OIDC_REQUIRE_HTTPS_METADATA`           | no (default `true`)                                  | Set `false` only for local Keycloak over HTTP.                                                                                    |
+| `OIDC_SIGNATURE_CLIENT_ID`              | no (default `cadence-esignature`)                    | Keycloak client with only direct access grants enabled, used to re-check signer passwords.                                        |
+| `OIDC_SIGNATURE_CLIENT_SECRET`          | no                                                   | That client's secret, when it is confidential.                                                                                    |
+| `OIDC_TOKEN_ENDPOINT`                   | no                                                   | Token endpoint override; defaults to `<realm>/protocol/openid-connect/token` beside `OIDC_METADATA_ADDRESS` or `OIDC_AUTHORITY`.  |
+| `<SERVICE>_SERVICE_URL`                 | outside Development                                  | Backend base URLs, e.g. `EXECUTION_SERVICE_URL`; absolute http(s) URLs.                                                           |
+| `GATEWAY_PROXY_TIMEOUT_SECONDS`         | no (default `30`)                                    | Idle time after which a proxied request fails with 504.                                                                           |
+| `GATEWAY_HEALTH_CHECK_INTERVAL_SECONDS` | no (default `10`)                                    | How often each service's `/healthz/ready` is probed.                                                                              |
+| `GATEWAY_HEALTH_CHECK_TIMEOUT_SECONDS`  | no (default `5`)                                     | Time limit for one probe.                                                                                                         |
+| `GATEWAY_RATE_LIMIT_PER_MINUTE`         | no (default `600`)                                   | Requests per caller per minute before 429.                                                                                        |
+| `CADENCE_TRUSTED_PROXIES`               | behind a proxy                                       | Proxies whose `X-Forwarded-For`/`-Proto`/`-Host`/`-Prefix` are honoured (IPs or CIDR ranges).                                     |
+| `CADENCE_ALLOWED_HOSTS`                 | no                                                   | Comma-separated hostnames or `*.domain` wildcards accepted in `X-Forwarded-Host`.                                                 |
+| `CADENCE_OPENAPI_PUBLIC_ORIGIN`         | no                                                   | Fallback public origin or `/` for OpenAPI `servers` when offline.                                                                 |
+| `CADENCE_HTTPS_REDIRECT_ENABLED`        | no (default `false`)                                 | Redirects plain HTTP requests (`307`) to HTTPS outside Development while exempting `/healthz`, `/healthz/live`, `/healthz/ready`. |
+| `CADENCE_HTTPS_PORT`                    | no (default `443`)                                   | External HTTPS port used in redirect `Location` URLs when `CADENCE_HTTPS_REDIRECT_ENABLED=true`.                                  |
 
 ## Routes
 
