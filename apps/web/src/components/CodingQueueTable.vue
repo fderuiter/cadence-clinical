@@ -276,10 +276,10 @@
               <td colspan="7" class="drawer-cell">
                 <div class="instances-drawer-container">
                   <div class="drawer-header">
-                    <h4>
+                    <h2>
                       Underlying Subject Instances for Cluster:
                       <code>{{ cluster.verbatim_text }}</code>
-                    </h4>
+                    </h2>
                     <span class="text-muted">
                       Showing {{ cluster.instances.length }} instance(s) across
                       study sites
@@ -594,381 +594,305 @@
     <!-- ==================================================================== -->
     <!-- BATCH APPROVE CLUSTERS MODAL -->
     <!-- ==================================================================== -->
-    <div
-      v-if="isApproveClusterModalOpen"
-      class="modal-overlay"
-      role="presentation"
-      @click.self="isApproveClusterModalOpen = false"
+    <ClinicalModal
+      v-model="isApproveClusterModalOpen"
+      title="Batch Approve Verbatim Cluster(s)"
+      aria-labelledby="approve-cluster-modal-title"
+      close-label="Close"
+      dialog-class="modal batch-dialog-card"
+      :dismissible="!isSubmittingClusterApprove"
+      :teleport="false"
     >
+      <p>
+        Executing 1-step batch approval across
+        <strong>{{ targetClusterIdsForApprove.length }}</strong> verbatim
+        cluster(s) containing
+        <strong>{{ targetClustersSummary.totalInstances }}</strong> total
+        subject instance(s).
+      </p>
+
       <div
-        ref="approveClusterModalRef"
-        class="modal batch-dialog-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="approve-cluster-modal-title"
-        tabindex="-1"
+        v-if="targetClustersSummary.blockedInstances > 0"
+        class="alert-banner alert-warning"
       >
-        <div class="modal-header">
-          <h3 id="approve-cluster-modal-title">
-            Batch Approve Verbatim Cluster(s)
-          </h3>
-          <button
-            type="button"
-            class="btn-close"
-            aria-label="Close"
-            @click="isApproveClusterModalOpen = false"
-          >
-            ✕
-          </button>
-        </div>
-        <div class="modal-body">
-          <p>
-            Executing 1-step batch approval across
-            <strong>{{ targetClusterIdsForApprove.length }}</strong> verbatim
-            cluster(s) containing
-            <strong>{{ targetClustersSummary.totalInstances }}</strong> total
-            subject instance(s).
-          </p>
-
-          <div
-            v-if="targetClustersSummary.blockedInstances > 0"
-            class="alert-banner alert-warning"
-          >
-            <span>
-              <strong>{{ targetClustersSummary.blockedInstances }}</strong>
-              instance(s) have active discrepancy queries or lock conflicts and
-              will be excluded.
-              <strong>{{ targetClustersSummary.unblockedInstances }}</strong>
-              unblocked instance(s) will be auto-coded.
-            </span>
-          </div>
-
-          <div class="form-group">
-            <label for="cluster-approve-reason"
-              >GxP Reason for Change * (21 CFR Part 11 Audit Trail)</label
-            >
-            <input
-              id="cluster-approve-reason"
-              v-model="clusterApproveReason"
-              type="text"
-              class="form-control"
-              placeholder="e.g. Batch approve verbatim cluster high-confidence match"
-            />
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button
-            type="button"
-            class="btn btn-secondary"
-            @click="isApproveClusterModalOpen = false"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="btn btn-primary"
-            :disabled="
-              !clusterApproveReason.trim() || isSubmittingClusterApprove
-            "
-            @click="submitBatchApproveClusters"
-          >
-            {{
-              isSubmittingClusterApprove
-                ? "Approving Cluster..."
-                : "Batch Approve Cluster(s)"
-            }}
-          </button>
-        </div>
+        <span>
+          <strong>{{ targetClustersSummary.blockedInstances }}</strong>
+          instance(s) have active discrepancy queries or lock conflicts and will
+          be excluded.
+          <strong>{{ targetClustersSummary.unblockedInstances }}</strong>
+          unblocked instance(s) will be auto-coded.
+        </span>
       </div>
-    </div>
+
+      <div class="form-group">
+        <label for="cluster-approve-reason"
+          >GxP Reason for Change * (21 CFR Part 11 Audit Trail)</label
+        >
+        <input
+          id="cluster-approve-reason"
+          v-model="clusterApproveReason"
+          type="text"
+          class="form-control"
+          placeholder="e.g. Batch approve verbatim cluster high-confidence match"
+        />
+      </div>
+
+      <template #footer>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="isSubmittingClusterApprove"
+          @click="isApproveClusterModalOpen = false"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          :disabled="!clusterApproveReason.trim() || isSubmittingClusterApprove"
+          @click="submitBatchApproveClusters"
+        >
+          {{
+            isSubmittingClusterApprove
+              ? "Approving Cluster..."
+              : "Batch Approve Cluster(s)"
+          }}
+        </button>
+      </template>
+    </ClinicalModal>
 
     <!-- ==================================================================== -->
     <!-- BATCH CODE CLUSTERS MODAL -->
     <!-- ==================================================================== -->
-    <div
-      v-if="isBatchClusterModalOpen"
-      class="modal-overlay"
-      role="presentation"
-      @click.self="isBatchClusterModalOpen = false"
+    <ClinicalModal
+      v-model="isBatchClusterModalOpen"
+      title="Batch Code Verbatim Cluster(s)"
+      aria-labelledby="batch-cluster-modal-title"
+      close-label="Close"
+      dialog-class="modal batch-dialog-card"
+      :dismissible="!isSubmittingClusterCode"
+      :teleport="false"
     >
-      <div
-        ref="batchClusterModalRef"
-        class="modal batch-dialog-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="batch-cluster-modal-title"
-        tabindex="-1"
-      >
-        <div class="modal-header">
-          <h3 id="batch-cluster-modal-title">Batch Code Verbatim Cluster(s)</h3>
-          <button
-            type="button"
-            class="btn-close"
-            aria-label="Close"
-            @click="isBatchClusterModalOpen = false"
-          >
-            ✕
-          </button>
-        </div>
-        <div class="modal-body">
-          <p>
-            Applying target dictionary code and preferred term across
-            <strong>{{ targetClusterIdsForCode.length }}</strong> selected
-            cluster(s).
-          </p>
-          <div class="form-group">
-            <label for="batch-cluster-dict">Dictionary Type</label>
-            <select
-              id="batch-cluster-dict"
-              v-model="batchClusterDictType"
-              class="form-control"
-            >
-              <option value="MEDDRA">MedDRA</option>
-              <option value="WHODRUG">WHODrug</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="batch-cluster-code">Target Concept / Drug Code *</label>
-            <input
-              id="batch-cluster-code"
-              v-model="batchClusterCode"
-              type="text"
-              class="form-control"
-              placeholder="e.g. 10019211"
-            />
-          </div>
-          <div class="form-group">
-            <label for="batch-cluster-term"
-              >Target Preferred Term / Drug Name *</label
-            >
-            <input
-              id="batch-cluster-term"
-              v-model="batchClusterTerm"
-              type="text"
-              class="form-control"
-              placeholder="e.g. Headache"
-            />
-          </div>
-          <div class="form-group">
-            <label for="batch-cluster-reason">GxP Reason for Change *</label>
-            <input
-              id="batch-cluster-reason"
-              v-model="batchClusterReason"
-              type="text"
-              class="form-control"
-              placeholder="e.g. Multi-cluster medical coding review and synonym propagation"
-            />
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button
-            type="button"
-            class="btn btn-secondary"
-            @click="isBatchClusterModalOpen = false"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="btn btn-primary"
-            :disabled="
-              !batchClusterCode.trim() ||
-              !batchClusterTerm.trim() ||
-              !batchClusterReason.trim() ||
-              isSubmittingClusterCode
-            "
-            @click="submitBatchCodeClusters"
-          >
-            {{
-              isSubmittingClusterCode
-                ? "Applying Batch Code..."
-                : "Batch Code Clusters"
-            }}
-          </button>
-        </div>
+      <p>
+        Applying target dictionary code and preferred term across
+        <strong>{{ targetClusterIdsForCode.length }}</strong> selected
+        cluster(s).
+      </p>
+      <div class="form-group">
+        <label for="batch-cluster-dict">Dictionary Type</label>
+        <select
+          id="batch-cluster-dict"
+          v-model="batchClusterDictType"
+          class="form-control"
+        >
+          <option value="MEDDRA">MedDRA</option>
+          <option value="WHODRUG">WHODrug</option>
+        </select>
       </div>
-    </div>
+      <div class="form-group">
+        <label for="batch-cluster-code">Target Concept / Drug Code *</label>
+        <input
+          id="batch-cluster-code"
+          v-model="batchClusterCode"
+          type="text"
+          class="form-control"
+          placeholder="e.g. 10019211"
+        />
+      </div>
+      <div class="form-group">
+        <label for="batch-cluster-term"
+          >Target Preferred Term / Drug Name *</label
+        >
+        <input
+          id="batch-cluster-term"
+          v-model="batchClusterTerm"
+          type="text"
+          class="form-control"
+          placeholder="e.g. Headache"
+        />
+      </div>
+      <div class="form-group">
+        <label for="batch-cluster-reason">GxP Reason for Change *</label>
+        <input
+          id="batch-cluster-reason"
+          v-model="batchClusterReason"
+          type="text"
+          class="form-control"
+          placeholder="e.g. Multi-cluster medical coding review and synonym propagation"
+        />
+      </div>
+
+      <template #footer>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="isSubmittingClusterCode"
+          @click="isBatchClusterModalOpen = false"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          :disabled="
+            !batchClusterCode.trim() ||
+            !batchClusterTerm.trim() ||
+            !batchClusterReason.trim() ||
+            isSubmittingClusterCode
+          "
+          @click="submitBatchCodeClusters"
+        >
+          {{
+            isSubmittingClusterCode
+              ? "Applying Batch Code..."
+              : "Batch Code Clusters"
+          }}
+        </button>
+      </template>
+    </ClinicalModal>
 
     <!-- ==================================================================== -->
     <!-- DISCREPANCY QUERY MODAL -->
     <!-- ==================================================================== -->
-    <div
-      v-if="isQueryModalOpen"
-      class="modal-overlay"
-      role="presentation"
-      @click.self="isQueryModalOpen = false"
+    <ClinicalModal
+      v-model="isQueryModalOpen"
+      title="Raise Clinical Coding Query"
+      aria-labelledby="coding-query-modal-title"
+      close-label="Close"
+      dialog-class="modal query-dialog-card"
+      :dismissible="!isSubmittingQuery"
+      :teleport="false"
     >
-      <div
-        ref="queryModalRef"
-        class="modal query-dialog-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="coding-query-modal-title"
-        tabindex="-1"
-      >
-        <div class="modal-header">
-          <h3 id="coding-query-modal-title">Raise Clinical Coding Query</h3>
-          <button
-            type="button"
-            class="btn-close"
-            aria-label="Close"
-            @click="isQueryModalOpen = false"
-          >
-            ✕
-          </button>
-        </div>
-        <div class="modal-body">
-          <p>
-            Raise a discrepancy query on observation
-            <strong>{{ queryTargetItem?.verbatim_text }}</strong> ({{
-              queryTargetItem?.source_field || "AE.AETERM"
-            }}).
-          </p>
-          <div class="form-group">
-            <label for="query-explanation">Discrepancy Query Message *</label>
-            <textarea
-              id="query-explanation"
-              v-model="queryMessage"
-              rows="3"
-              class="form-control"
-              placeholder="e.g. Verbatim term is ambiguous or compound. Please clarify spelling or enter specific diagnosis."
-            />
-          </div>
-          <div class="form-group">
-            <label for="query-reason">GxP Reason for Change / Action</label>
-            <input
-              id="query-reason"
-              v-model="queryReason"
-              type="text"
-              class="form-control"
-              placeholder="e.g. Uncodable verbatim clarification request"
-            />
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button
-            type="button"
-            class="btn btn-secondary"
-            @click="isQueryModalOpen = false"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="btn btn-primary"
-            :disabled="!queryMessage.trim() || isSubmittingQuery"
-            @click="submitQuery"
-          >
-            {{
-              isSubmittingQuery ? "Raising Query..." : "Raise Discrepancy Query"
-            }}
-          </button>
-        </div>
+      <p>
+        Raise a discrepancy query on observation
+        <strong>{{ queryTargetItem?.verbatim_text }}</strong> ({{
+          queryTargetItem?.source_field || "AE.AETERM"
+        }}).
+      </p>
+      <div class="form-group">
+        <label for="query-explanation">Discrepancy Query Message *</label>
+        <textarea
+          id="query-explanation"
+          v-model="queryMessage"
+          rows="3"
+          class="form-control"
+          placeholder="e.g. Verbatim term is ambiguous or compound. Please clarify spelling or enter specific diagnosis."
+        />
       </div>
-    </div>
+      <div class="form-group">
+        <label for="query-reason">GxP Reason for Change / Action</label>
+        <input
+          id="query-reason"
+          v-model="queryReason"
+          type="text"
+          class="form-control"
+          placeholder="e.g. Uncodable verbatim clarification request"
+        />
+      </div>
+
+      <template #footer>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="isSubmittingQuery"
+          @click="isQueryModalOpen = false"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          :disabled="!queryMessage.trim() || isSubmittingQuery"
+          @click="submitQuery"
+        >
+          {{
+            isSubmittingQuery ? "Raising Query..." : "Raise Discrepancy Query"
+          }}
+        </button>
+      </template>
+    </ClinicalModal>
 
     <!-- ==================================================================== -->
     <!-- INDIVIDUAL BATCH CODE MODAL -->
     <!-- ==================================================================== -->
-    <div
-      v-if="isBatchModalOpen"
-      class="modal-overlay"
-      role="presentation"
-      @click.self="isBatchModalOpen = false"
+    <ClinicalModal
+      v-model="isBatchModalOpen"
+      title="Batch Code Selected Items"
+      aria-labelledby="batch-items-modal-title"
+      close-label="Close"
+      dialog-class="modal batch-dialog-card"
+      :dismissible="!isSubmittingBatch"
+      :teleport="false"
     >
-      <div
-        ref="batchModalRef"
-        class="modal batch-dialog-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="batch-items-modal-title"
-        tabindex="-1"
-      >
-        <div class="modal-header">
-          <h3 id="batch-items-modal-title">Batch Code Selected Items</h3>
-          <button
-            type="button"
-            class="btn-close"
-            aria-label="Close"
-            @click="isBatchModalOpen = false"
-          >
-            ✕
-          </button>
-        </div>
-        <div class="modal-body">
-          <p>
-            You are applying a uniform code to
-            <strong>{{ codingStore.selectedCount }}</strong> selected items.
-          </p>
-          <div class="form-group">
-            <label for="batch-dict">Dictionary Type</label>
-            <select
-              id="batch-dict"
-              v-model="batchDictType"
-              class="form-control"
-            >
-              <option value="MEDDRA">MedDRA</option>
-              <option value="WHODRUG">WHODrug</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="batch-code">Concept / Drug Code *</label>
-            <input
-              id="batch-code"
-              v-model="batchCode"
-              type="text"
-              class="form-control"
-              placeholder="e.g. 10019211"
-            />
-          </div>
-          <div class="form-group">
-            <label for="batch-term">Preferred Term / Drug Name</label>
-            <input
-              id="batch-term"
-              v-model="batchTerm"
-              type="text"
-              class="form-control"
-              placeholder="e.g. Headache"
-            />
-          </div>
-          <div class="form-group">
-            <label for="batch-reason">GxP Reason for Change *</label>
-            <input
-              id="batch-reason"
-              v-model="batchReason"
-              type="text"
-              class="form-control"
-              placeholder="e.g. Batch coding consensus review"
-            />
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button
-            type="button"
-            class="btn btn-secondary"
-            @click="isBatchModalOpen = false"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="btn btn-primary"
-            :disabled="
-              !batchCode.trim() || !batchReason.trim() || isSubmittingBatch
-            "
-            @click="submitBatchCode"
-          >
-            {{ isSubmittingBatch ? "Applying..." : "Apply Batch Code" }}
-          </button>
-        </div>
+      <p>
+        You are applying a uniform code to
+        <strong>{{ codingStore.selectedCount }}</strong> selected items.
+      </p>
+      <div class="form-group">
+        <label for="batch-dict">Dictionary Type</label>
+        <select id="batch-dict" v-model="batchDictType" class="form-control">
+          <option value="MEDDRA">MedDRA</option>
+          <option value="WHODRUG">WHODrug</option>
+        </select>
       </div>
-    </div>
+      <div class="form-group">
+        <label for="batch-code">Concept / Drug Code *</label>
+        <input
+          id="batch-code"
+          v-model="batchCode"
+          type="text"
+          class="form-control"
+          placeholder="e.g. 10019211"
+        />
+      </div>
+      <div class="form-group">
+        <label for="batch-term">Preferred Term / Drug Name</label>
+        <input
+          id="batch-term"
+          v-model="batchTerm"
+          type="text"
+          class="form-control"
+          placeholder="e.g. Headache"
+        />
+      </div>
+      <div class="form-group">
+        <label for="batch-reason">GxP Reason for Change *</label>
+        <input
+          id="batch-reason"
+          v-model="batchReason"
+          type="text"
+          class="form-control"
+          placeholder="e.g. Batch coding consensus review"
+        />
+      </div>
+
+      <template #footer>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="isSubmittingBatch"
+          @click="isBatchModalOpen = false"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          :disabled="
+            !batchCode.trim() || !batchReason.trim() || isSubmittingBatch
+          "
+          @click="submitBatchCode"
+        >
+          {{ isSubmittingBatch ? "Applying..." : "Apply Batch Code" }}
+        </button>
+      </template>
+    </ClinicalModal>
   </div>
 </template>
 
 <script setup>
 import { ref, computed } from "vue";
-import { EmptyState, use2DGrid, useFocusTrap } from "ui";
+import { ClinicalModal, EmptyState, use2DGrid } from "ui";
 import { useCodingStore } from "../stores/coding";
 import SkeletonLoader from "./common/SkeletonLoader.vue";
 
@@ -1173,39 +1097,6 @@ const batchCode = ref("");
 const batchTerm = ref("");
 const batchReason = ref("");
 const isSubmittingBatch = ref(false);
-
-const approveClusterModalRef = ref(null);
-const batchClusterModalRef = ref(null);
-const queryModalRef = ref(null);
-const batchModalRef = ref(null);
-
-useFocusTrap(approveClusterModalRef, {
-  isOpen: () => isApproveClusterModalOpen.value,
-  onEscape: () => {
-    isApproveClusterModalOpen.value = false;
-  },
-});
-
-useFocusTrap(batchClusterModalRef, {
-  isOpen: () => isBatchClusterModalOpen.value,
-  onEscape: () => {
-    isBatchClusterModalOpen.value = false;
-  },
-});
-
-useFocusTrap(queryModalRef, {
-  isOpen: () => isQueryModalOpen.value,
-  onEscape: () => {
-    isQueryModalOpen.value = false;
-  },
-});
-
-useFocusTrap(batchModalRef, {
-  isOpen: () => isBatchModalOpen.value,
-  onEscape: () => {
-    isBatchModalOpen.value = false;
-  },
-});
 
 function copyCodingCellValue(rIndex, cIndex, item) {
   if (!item) return;
@@ -1605,6 +1496,7 @@ async function acceptAllSuggestions() {
   margin-bottom: 10px;
 }
 
+.drawer-header h2,
 .drawer-header h4 {
   margin: 0;
   font-size: 0.9rem;
@@ -1652,64 +1544,27 @@ async function acceptAllSuggestions() {
   background: var(--semantic-color-surface);
 }
 
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background-color: var(--semantic-color-backdrop);
-  backdrop-filter: blur(4px);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 1000;
-  padding: 16px;
-}
-
-.modal {
-  background: var(--semantic-color-surface);
-  border-radius: 12px;
-  width: 100%;
+:deep(.modal) {
   max-width: 520px;
-  border: 1px solid var(--semantic-color-border);
-  box-shadow: var(--semantic-shadow-xl);
-  overflow: hidden;
 }
 
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+:deep(.modal .modal-header) {
   background-color: var(--primary);
   color: var(--semantic-color-text-on-primary);
-  padding: 14px 20px;
-  font-weight: 700;
 }
 
-.modal-header h3 {
+:deep(.modal .modal-title) {
   margin: 0;
   font-size: 1rem;
   color: inherit;
 }
 
-.btn-close {
-  background: none;
-  border: none;
-  font-size: 1.2rem;
+:deep(.modal .modal-close-btn) {
   color: inherit;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 6px;
 }
 
-.modal-body {
-  padding: 20px;
-}
-
-.modal-footer {
-  padding: 12px 20px;
+:deep(.modal .modal-footer) {
   background-color: var(--neutral-light);
   border-top: 1px solid var(--border);
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
 }
 </style>

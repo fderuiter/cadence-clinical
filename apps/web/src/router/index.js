@@ -77,33 +77,27 @@ function primaryFallbackScreens() {
 
 function redirectToCanvasSection(stage, section) {
   return (to) => {
-    const canvasState = getActivePinia()?.state.value?.studyCanvas;
-    const scope = resolveActiveWorkspaceScope(to, canvasState);
+    const scope = resolveActiveWorkspaceScope(
+      to,
+      getActivePinia()?.state.value?.studyCanvas
+    );
+    const q = to.query || {};
     const rawCode =
-      (typeof to.query?.studyCode === "string" && to.query.studyCode.trim()) ||
-      (typeof to.query?.studyId === "string" && to.query.studyId.trim()) ||
-      scope.studyCode ||
-      "";
+      normalizeRouteQueryValue(q.studyCode) ||
+      normalizeRouteQueryValue(q.studyId) ||
+      scope.studyCode;
     const rawSite =
-      (typeof to.query?.site === "string" && to.query.site.trim()) ||
-      (typeof to.query?.siteId === "string" && to.query.siteId.trim()) ||
-      scope.siteId ||
-      "";
-    const nextQuery = { ...to.query, stage, section };
-    if (
-      !nextQuery.participant &&
-      typeof nextQuery.subjectId === "string" &&
-      nextQuery.subjectId.trim()
-    ) {
-      nextQuery.participant = nextQuery.subjectId.trim();
-    }
+      normalizeRouteQueryValue(q.site) ||
+      normalizeRouteQueryValue(q.siteId) ||
+      scope.siteId;
+    const nextQuery = { ...q, stage, section };
+    const subj = normalizeRouteQueryValue(nextQuery.subjectId);
+    if (!nextQuery.participant && subj) nextQuery.participant = subj;
     delete nextQuery.studyCode;
     delete nextQuery.studyId;
     delete nextQuery.siteId;
     delete nextQuery.subjectId;
-    if (rawSite) {
-      nextQuery.site = rawSite;
-    }
+    if (rawSite) nextQuery.site = rawSite;
     return rawCode
       ? { name: "study", params: { studyCode: rawCode }, query: nextQuery }
       : { name: "study", query: nextQuery };
@@ -149,6 +143,21 @@ const DATA_GOVERNANCE_ROLES = [
   "sponsor_designer",
   "sponsor_admin",
   "super_admin",
+];
+
+const STUDY_CLOSEOUT_READ_ROLES = [
+  ...CLINICAL_OPERATIONS_ROLES,
+  "principal_investigator",
+  "trial_coordinator",
+  "safety_reviewer",
+  "safety_officer",
+  "sponsor_mm",
+  "medical_monitor",
+  "unblinded_statistician",
+  "sponsor_statistician",
+  "pharmacist",
+  "auditor",
+  "tmf_auditor",
 ];
 
 const routes = [
@@ -300,6 +309,10 @@ const routes = [
         "data_manager",
         "cra",
         "monitor",
+        "sponsor_mm",
+        "medical_monitor",
+        "safety_reviewer",
+        "safety_officer",
         "auditor",
         "tmf_auditor",
         "sponsor_admin",
@@ -463,7 +476,7 @@ const routes = [
     beforeEnter: redirectToCanvasSection("data", "locks"),
     meta: {
       requiresAuth: true,
-      requiresRole: DATA_GOVERNANCE_ROLES,
+      requiresRole: STUDY_CLOSEOUT_READ_ROLES,
     },
   },
   {
@@ -761,17 +774,20 @@ router.beforeEach(async (to) => {
   }
 
   if (to.name && !isScreenAvailable(to.name)) {
-    const pick = (v) =>
-      typeof (Array.isArray(v) ? v[0] : v) === "string"
-        ? (Array.isArray(v) ? v[0] : v).trim()
-        : "";
     const q = to.query || {};
     const studyId =
-      pick(q.studyId) || pick(q.study) || pick(to.params?.studyCode);
-    const siteId = pick(q.siteId) || pick(q.site);
-    const rawSubj = pick(q.subjectId) || pick(q.subject);
+      normalizeRouteQueryValue(q.studyId) ||
+      normalizeRouteQueryValue(q.study) ||
+      normalizeRouteQueryValue(to.params?.studyCode);
+    const siteId =
+      normalizeRouteQueryValue(q.siteId) || normalizeRouteQueryValue(q.site);
+    const rawSubj =
+      normalizeRouteQueryValue(q.subjectId) ||
+      normalizeRouteQueryValue(q.subject);
     const subjectId = rawSubj && !rawSubj.includes(":") ? rawSubj : "";
-    const participant = !subjectId ? pick(q.participant) : "";
+    const participant = !subjectId
+      ? normalizeRouteQueryValue(q.participant)
+      : "";
     const query = { screen: String(to.name) };
     if (studyId) query.studyId = studyId;
     if (siteId) query.siteId = siteId;

@@ -12,9 +12,9 @@
             >PRD-SYS-182 Micro-Ledger Tracer</span
           >
         </div>
-        <h2 class="view-title">
+        <h1 class="view-title">
           Participant Financial Wallet &amp; Automated Stipend Micro-Ledger
-        </h2>
+        </h1>
         <p class="view-subtitle">
           Manage protocol-linked Schedule of Activities (SoA) stipends, mobile
           OCR travel/meal reimbursement claims, IRS Form 1099 ($600 cap) tax
@@ -246,9 +246,9 @@
     <div v-if="activeTab === 'wallets'" class="tab-content">
       <div class="panel-box">
         <div class="panel-header">
-          <h3 class="panel-title">
+          <h2 class="panel-title">
             Participant Wallet Directory &amp; 1099 Compliance State
-          </h3>
+          </h2>
           <span class="panel-tag"
             >{{ wallets.length }} Wallets Provisioned</span
           >
@@ -358,13 +358,13 @@
           <div v-if="selectedWallet" class="selected-wallet-card">
             <div class="card-header-flex">
               <div>
-                <h4
+                <h3
                   id="selected-wallet-heading"
                   class="card-heading"
                   tabindex="-1"
                 >
                   Active Wallet: {{ selectedWallet.subject_id }}
-                </h4>
+                </h3>
                 <p class="card-subheading">
                   Study: {{ selectedWallet.study_id }} | Site:
                   {{ selectedWallet.site_id }} | Currency:
@@ -515,9 +515,9 @@
         <!-- Stipend Rules Catalog -->
         <div class="panel-box">
           <div class="panel-header">
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Schedule of Activities (SoA) Compensation Matrix
-            </h3>
+            </h2>
             <span class="panel-tag"
               >{{ stipendRules.length }} Active Rules</span
             >
@@ -577,9 +577,9 @@
         <!-- Visit Trigger Simulator -->
         <div class="panel-box">
           <div class="panel-header">
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               EDC Verified Visit Completion Trigger Simulator
-            </h3>
+            </h2>
           </div>
           <div class="panel-body">
             <p class="info-desc">
@@ -641,7 +641,7 @@
         <!-- OCR Scanner Upload & Extraction -->
         <div class="panel-box">
           <div class="panel-header">
-            <h3 class="panel-title">Receipt OCR Expense Extraction Engine</h3>
+            <h2 class="panel-title">Receipt OCR Expense Extraction Engine</h2>
             <span class="badge badge-regulatory">Automated Parser</span>
           </div>
           <div class="panel-body">
@@ -689,10 +689,10 @@
               class="ocr-result-card"
             >
               <div class="ocr-header">
-                <h4>
+                <h3>
                   Extracted Metadata (Confidence:
                   {{ (ocrResult.confidence_score * 100).toFixed(0) }}%)
-                </h4>
+                </h3>
                 <span class="badge badge-gxp">{{ ocrResult.category }}</span>
               </div>
               <div class="ocr-grid">
@@ -736,9 +736,9 @@
         <!-- Submit Claim Form -->
         <div class="panel-box">
           <div class="panel-header">
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Submit Travel / Meal Reimbursement Claim
-            </h3>
+            </h2>
           </div>
           <div class="panel-body">
             <div class="form-group">
@@ -824,9 +824,9 @@
     <div v-if="activeTab === 'approvals'" class="tab-content">
       <div class="panel-box">
         <div class="panel-header">
-          <h3 id="wallet-approvals-heading" class="panel-title" tabindex="-1">
+          <h2 id="wallet-approvals-heading" class="panel-title" tabindex="-1">
             1-Click Coordinator Expense Claim Review Queue
-          </h3>
+          </h2>
           <span class="badge badge-regulatory tabular-nums"
             >{{ pendingClaims.length }} Pending Decisions</span
           >
@@ -908,13 +908,13 @@
     <div v-if="activeTab === 'disbursements'" class="tab-content">
       <div class="panel-box">
         <div class="panel-header">
-          <h3
+          <h2
             id="wallet-disbursements-heading"
             class="panel-title"
             tabindex="-1"
           >
             21 CFR Part 11 Immutable Participant Financial Ledger
-          </h3>
+          </h2>
           <span class="badge badge-gxp">Digital Payout Dispatches</span>
         </div>
         <div class="panel-body">
@@ -2541,6 +2541,7 @@ onMounted(() => {
   margin-bottom: 10px;
 }
 
+.ocr-header h3,
 .ocr-header h4 {
   margin: 0;
   font-size: 0.9rem;
@@ -2616,6 +2617,7 @@ onMounted(() => {
   left: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   background-color: var(--semantic-color-backdrop);
   display: flex;
   align-items: center;
@@ -2640,6 +2642,7 @@ onMounted(() => {
   border-bottom: 1px solid var(--semantic-color-border);
 }
 
+.modal-header h2,
 .modal-header h3 {
   margin: 0;
   font-size: 1.1rem;

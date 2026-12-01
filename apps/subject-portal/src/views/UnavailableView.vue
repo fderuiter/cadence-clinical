@@ -16,13 +16,13 @@
         text-align: center;
       "
     >
-      <h2
+      <h1
         id="unavailable-view-heading"
         tabindex="-1"
         style="margin-top: 0; margin-bottom: 12px"
       >
         {{ heading }}
-      </h2>
+      </h1>
       <p style="font-size: 14px; color: var(--text-muted); margin-bottom: 20px">
         {{ descriptionText }}
       </p>

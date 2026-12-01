@@ -84,7 +84,7 @@
     </section>
 
     <!-- Main COC/COI Overview -->
-    <main v-if="cocData" class="console-body">
+    <div v-if="cocData" class="console-body">
       <!-- Top Metrics / Cards -->
       <section class="overview-grid">
         <div class="card metric-card">
@@ -362,7 +362,7 @@
           </table>
         </div>
       </section>
-    </main>
+    </div>
 
     <!-- Empty State -->
     <div v-else class="card empty-state">
@@ -830,7 +830,7 @@
         <section v-if="parsedTelemetry" class="excursion-drawer card">
           <div class="drawer-header">
             <div class="drawer-title-group">
-              <h4 class="drawer-title">Excursion Preview Drawer</h4>
+              <h2 class="drawer-title">Excursion Preview Drawer</h2>
               <span class="badge badge-stage tabular-nums">
                 {{
                   parsedTelemetry.isDownsampled
@@ -909,7 +909,7 @@
             v-if="parsedTelemetry.excursionEvents.length > 0"
             class="excursion-events-box"
           >
-            <h5 class="sub-title text-danger">Detected Excursion Events</h5>
+            <h3 class="sub-title text-danger">Detected Excursion Events</h3>
             <div class="table-responsive">
               <table class="table table-sm">
                 <thead>
@@ -962,7 +962,7 @@
 
           <!-- Time-Series Keypoint Samples Preview Table -->
           <div class="telemetry-samples-box">
-            <h5 class="sub-title">Time-Series Keypoint Readings</h5>
+            <h3 class="sub-title">Time-Series Keypoint Readings</h3>
             <div class="table-responsive preview-scroll">
               <table class="table table-xs">
                 <thead>
@@ -2524,6 +2524,7 @@ onMounted(() => {
   width: 100%;
   max-width: 540px;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
 }
 

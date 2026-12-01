@@ -23,10 +23,10 @@ namespace Cadence.Apps.Interop.Application.Services;
 
 public interface IEsourceIngestionService
 {
-    Task<IResult> ListEhrEndpointsAsync(bool activeOnly, CancellationToken ct);
+    Task<IResult> ListEhrEndpointsAsync(bool activeOnly, HttpContext httpContext, CancellationToken ct);
     Task<IResult> RegisterEhrEndpointAsync(EhrEndpointCreateRequest request, HttpContext httpContext, CancellationToken ct);
-    Task<IResult> GenerateClientAssertionAsync(SmartAssertionRequest request, CancellationToken ct);
-    Task<IResult> VerifyClientAssertionAsync(SmartVerifyRequest request, CancellationToken ct);
+    Task<IResult> GenerateClientAssertionAsync(SmartAssertionRequest request, HttpContext httpContext, CancellationToken ct);
+    Task<IResult> VerifyClientAssertionAsync(SmartVerifyRequest request, HttpContext httpContext, CancellationToken ct);
     Task<IResult> IngestFhirBundleAsync(FhirBundleIngestRequest request, HttpContext httpContext, CancellationToken ct);
 }
 
@@ -38,9 +38,22 @@ public sealed class EsourceIngestionService(
 {
     public const int MaxAssertionLifetimeSeconds = 300;
 
-    public async Task<IResult> ListEhrEndpointsAsync(bool activeOnly, CancellationToken ct)
+    public async Task<IResult> ListEhrEndpointsAsync(
+        bool activeOnly,
+        HttpContext httpContext,
+        CancellationToken ct)
     {
-        var query = db.EhrEndpointRecords.AsNoTracking();
+        if (ClinicalScopeGuard.RequireTenant(httpContext, out _) is { } tenantDenied)
+        {
+            return tenantDenied;
+        }
+
+        var query = ClinicalScopeGuard.NarrowToScope(
+            db.EhrEndpointRecords.AsNoTracking(),
+            httpContext,
+            e => e.StudyId,
+            e => e.SiteId,
+            allowUnassignedSiteForScopedCaller: true);
         if (activeOnly)
         {
             query = query.Where(e => e.IsActive);
@@ -55,9 +68,19 @@ public sealed class EsourceIngestionService(
         HttpContext httpContext,
         CancellationToken ct)
     {
+        if (ClinicalScopeGuard.RequireTenant(httpContext, out _) is { } tenantDenied)
+        {
+            return tenantDenied;
+        }
+
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.FhirBaseUrl))
         {
             return Results.Problem("Endpoint name and FHIR Base URL are required.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.StudyId))
+        {
+            return Results.Problem("StudyId is required.", statusCode: StatusCodes.Status400BadRequest);
         }
 
         if (request.SigningKeyRef is not null && !ConfigurationSmartSigningKeys.IsValidReference(request.SigningKeyRef))
@@ -67,9 +90,19 @@ public sealed class EsourceIngestionService(
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
+        string studyId = request.StudyId.Trim();
+        string? siteId = string.IsNullOrWhiteSpace(request.SiteId) ? null : request.SiteId.Trim();
+
+        if (ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, studyId, siteId) is { } scopeDenied)
+        {
+            return scopeDenied;
+        }
+
         var caller = CallerScope.RequiredUserId(httpContext, "An admitted eSource request has no signed caller.");
         var record = new EhrEndpointRecord
         {
+            StudyId = studyId,
+            SiteId = siteId,
             Name = request.Name,
             SystemType = request.SystemType ?? "SMART_FHIR_GENERIC",
             FhirBaseUrl = request.FhirBaseUrl,
@@ -92,8 +125,16 @@ public sealed class EsourceIngestionService(
         return Results.Created($"/api/v1/interop/esource/endpoints/{record.Id}", record);
     }
 
-    public async Task<IResult> GenerateClientAssertionAsync(SmartAssertionRequest request, CancellationToken ct)
+    public async Task<IResult> GenerateClientAssertionAsync(
+        SmartAssertionRequest request,
+        HttpContext httpContext,
+        CancellationToken ct)
     {
+        if (ClinicalScopeGuard.RequireTenant(httpContext, out string tenantId) is { } tenantDenied)
+        {
+            return tenantDenied;
+        }
+
         if (string.IsNullOrWhiteSpace(request.EndpointId))
         {
             return Results.Problem("EndpointId is required.", statusCode: StatusCodes.Status400BadRequest);
@@ -107,19 +148,29 @@ public sealed class EsourceIngestionService(
         }
 
         var endpoint = await ActiveEndpointAsync(request.EndpointId, ct).ConfigureAwait(false);
-        if (endpoint is null)
+        if (endpoint is null
+            || ClinicalScopeGuard.RequireStudyAndOptionalSite(
+                httpContext,
+                endpoint.StudyId,
+                endpoint.SiteId,
+                allowUnassignedSiteForScopedCaller: true) is not null)
         {
             return Results.Problem($"No active EHR endpoint {request.EndpointId}.", statusCode: StatusCodes.Status404NotFound);
         }
 
-        if (!signingKeys.TryGetPrivateKey(endpoint.SigningKeyRef, out var rsa, out var error))
+        if (!signingKeys.TryGetPrivateKey(tenantId, endpoint.SigningKeyRef, out var rsa, out var error))
         {
             return SigningKeyUnavailable(error);
         }
 
         using (rsa)
         {
-            var securityKey = new RsaSecurityKey(rsa) { KeyId = endpoint.SigningKeyId };
+            var cryptoProviderFactory = new CryptoProviderFactory { CacheSignatureProviders = false };
+            var securityKey = new RsaSecurityKey(rsa)
+            {
+                KeyId = endpoint.SigningKeyId,
+                CryptoProviderFactory = cryptoProviderFactory,
+            };
             var now = clock.UtcNow.UtcDateTime;
             var expires = now.AddSeconds(request.ExpirationSeconds);
 
@@ -137,6 +188,9 @@ public sealed class EsourceIngestionService(
                     ["jti"] = Guid.NewGuid().ToString()
                 },
                 SigningCredentials = new SigningCredentials(securityKey, SecurityAlgorithms.RsaSha384)
+                {
+                    CryptoProviderFactory = cryptoProviderFactory,
+                }
             };
 
             var tokenString = tokenHandler.WriteToken(tokenHandler.CreateToken(tokenDescriptor));
@@ -147,20 +201,33 @@ public sealed class EsourceIngestionService(
         }
     }
 
-    public async Task<IResult> VerifyClientAssertionAsync(SmartVerifyRequest request, CancellationToken ct)
+    public async Task<IResult> VerifyClientAssertionAsync(
+        SmartVerifyRequest request,
+        HttpContext httpContext,
+        CancellationToken ct)
     {
+        if (ClinicalScopeGuard.RequireTenant(httpContext, out string tenantId) is { } tenantDenied)
+        {
+            return tenantDenied;
+        }
+
         if (string.IsNullOrWhiteSpace(request.ClientAssertionToken) || string.IsNullOrWhiteSpace(request.EndpointId))
         {
             return Results.Problem("ClientAssertionToken and EndpointId are required.", statusCode: StatusCodes.Status400BadRequest);
         }
 
         var endpoint = await ActiveEndpointAsync(request.EndpointId, ct).ConfigureAwait(false);
-        if (endpoint is null)
+        if (endpoint is null
+            || ClinicalScopeGuard.RequireStudyAndOptionalSite(
+                httpContext,
+                endpoint.StudyId,
+                endpoint.SiteId,
+                allowUnassignedSiteForScopedCaller: true) is not null)
         {
             return Results.Problem($"No active EHR endpoint {request.EndpointId}.", statusCode: StatusCodes.Status404NotFound);
         }
 
-        if (!signingKeys.TryGetPrivateKey(endpoint.SigningKeyRef, out var rsa, out var error))
+        if (!signingKeys.TryGetPrivateKey(tenantId, endpoint.SigningKeyRef, out var rsa, out var error))
         {
             return SigningKeyUnavailable(error);
         }
@@ -168,12 +235,17 @@ public sealed class EsourceIngestionService(
         using (rsa)
         {
             using var publicKey = RSA.Create(rsa.ExportParameters(includePrivateParameters: false));
+            var cryptoProviderFactory = new CryptoProviderFactory { CacheSignatureProviders = false };
             var now = clock.UtcNow;
             var parameters = new TokenValidationParameters
             {
                 ValidIssuer = endpoint.ClientId,
                 ValidAudience = endpoint.TokenUrl,
-                IssuerSigningKey = new RsaSecurityKey(publicKey),
+                IssuerSigningKey = new RsaSecurityKey(publicKey)
+                {
+                    CryptoProviderFactory = cryptoProviderFactory,
+                },
+                CryptoProviderFactory = cryptoProviderFactory,
                 ValidAlgorithms = [SecurityAlgorithms.RsaSha384, SecurityAlgorithms.RsaSha256],
                 RequireExpirationTime = true,
                 RequireSignedTokens = true,

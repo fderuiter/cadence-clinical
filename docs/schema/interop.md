@@ -128,6 +128,8 @@ Entity: `EhrEndpointRecord`
 | `ScopesJson` | `jsonb` | no |  |  |
 | `SigningKeyId` | `character varying(255)` | yes |  |  |
 | `SigningKeyRef` | `character varying(64)` | yes |  |  |
+| `SiteId` | `character varying(255)` | yes |  |  |
+| `StudyId` | `character varying(255)` | no |  |  |
 | `SystemType` | `character varying(50)` | no |  |  |
 | `TokenUrl` | `character varying(500)` | no |  |  |
 | `VersionIndex` | `integer` | no |  |  |
@@ -137,6 +139,8 @@ Indexes:
 
 - `IX_ehr_endpoints_ClientId`: (`ClientId`)
 - `IX_ehr_endpoints_IsActive`: (`IsActive`)
+- `IX_ehr_endpoints_SiteId`: (`SiteId`)
+- `IX_ehr_endpoints_StudyId`: (`StudyId`)
 - `IX_ehr_endpoints_SystemType`: (`SystemType`)
 - `IX_ehr_endpoints_tenant_id`: (`tenant_id`)
 

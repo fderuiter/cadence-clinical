@@ -68,7 +68,7 @@
             :stroke-width="1.75"
             focusable="false"
           />
-          <h4 class="error-alert-title">Unable to Refresh Ticket Details</h4>
+          <h3 class="error-alert-title">Unable to Refresh Ticket Details</h3>
         </div>
         <p class="error-alert-message">
           {{ knowledgeStore.ticketDetailError }}
@@ -99,9 +99,9 @@
         </span>
       </div>
 
-      <h4 class="ticket-detail-title">
+      <h3 class="ticket-detail-title">
         {{ knowledgeStore.selectedTicket.title }}
-      </h4>
+      </h3>
 
       <p
         v-if="knowledgeStore.selectedTicket.description"
@@ -170,7 +170,33 @@
             }}</span>
           </dd>
         </div>
+        <div
+          v-if="selectedTicketSourceRoute"
+          class="ticket-meta-item ticket-meta-item-wide"
+        >
+          <dt>Source</dt>
+          <dd class="mono-val ticket-source-route-val">
+            {{ selectedTicketSourceRoute }}
+          </dd>
+        </div>
       </dl>
+
+      <div v-if="selectedTicketSourceRoute" class="ticket-return-actions">
+        <button
+          id="btn-drawer-return-to-workspace"
+          type="button"
+          class="btn btn-secondary btn-return-workspace"
+          @click="handleReturnToWorkspace"
+        >
+          <ArrowLeft
+            :size="16"
+            aria-hidden="true"
+            :stroke-width="1.75"
+            focusable="false"
+          />
+          <span>Return to workspace</span>
+        </button>
+      </div>
     </div>
 
     <div v-else-if="knowledgeStore.isTicketsLoading" class="loading-state">
@@ -191,7 +217,7 @@
           :stroke-width="1.75"
           focusable="false"
         />
-        <h4 class="error-alert-title">Unable to Load Support Tickets</h4>
+        <h3 class="error-alert-title">Unable to Load Support Tickets</h3>
       </div>
       <p class="error-alert-message">{{ knowledgeStore.ticketsError }}</p>
       <div class="error-alert-actions">
@@ -224,7 +250,7 @@
         :stroke-width="1.75"
         focusable="false"
       />
-      <h4>No Support Tickets in Scope</h4>
+      <h3>No Support Tickets in Scope</h3>
       <p>
         No persisted support tickets currently match
         <strong>{{ activeScopeSummary }}</strong>.
@@ -266,6 +292,12 @@
           >
             {{ formatTicketScope(tkt.study_id, tkt.site_id) }}
           </span>
+          <span v-if="tkt.subject_id" class="ticket-meta-sep" aria-hidden="true"
+            >·</span
+          >
+          <span v-if="tkt.subject_id" class="mono-val tabular-nums">
+            {{ tkt.subject_id }}
+          </span>
         </div>
       </button>
     </div>
@@ -282,7 +314,11 @@ import {
   Ticket,
 } from "lucide-vue-next";
 import { handoffFocus, handoffRetryFocus } from "ui";
-import { useKnowledgeStore } from "../../stores/knowledge.js";
+import { resolveRouteAndRouter } from "../../composables/useRouteScopeSync";
+import {
+  sanitizeInternalSourceRoute,
+  useKnowledgeStore,
+} from "../../stores/knowledge.js";
 import {
   escapeTicketSelectorValue,
   formatTicketScope,
@@ -294,6 +330,7 @@ const props = defineProps({
 });
 
 const knowledgeStore = useKnowledgeStore();
+const { router } = resolveRouteAndRouter();
 const lastSelectedTicketRef = ref("");
 
 const activeScopeSummary = computed(() => {
@@ -301,10 +338,24 @@ const activeScopeSummary = computed(() => {
   const parts = [];
   if (scope.study_id) parts.push(`Study ${scope.study_id}`);
   if (scope.site_id) parts.push(`Site ${scope.site_id}`);
+  if (scope.subject_id) parts.push(`Subject ${scope.subject_id}`);
   return parts.length > 0
     ? parts.join(" · ")
     : "All authorized studies & sites";
 });
+
+const selectedTicketSourceRoute = computed(() =>
+  sanitizeInternalSourceRoute(knowledgeStore.selectedTicket?.source_route)
+);
+
+function handleReturnToWorkspace() {
+  const targetRoute = selectedTicketSourceRoute.value;
+  if (!targetRoute) return;
+  knowledgeStore.closeDrawer();
+  if (router && typeof router.push === "function") {
+    void router.push(targetRoute);
+  }
+}
 
 async function handleRefreshDrawerTickets() {
   await handoffRetryFocus(

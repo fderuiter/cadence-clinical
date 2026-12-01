@@ -21,7 +21,7 @@ namespace Cadence.ArchitectureTests.Architecture;
 /// </summary>
 public class InferenceSandboxBoundaryTests
 {
-    private const string GuardedNamespaces = "Cadence.Modules.Intelligence.Inference|Cadence.Modules.Intelligence.Sandbox";
+    private const string GuardedNamespaces = "Cadence.Modules.Intelligence.Inference|Cadence.Modules.Intelligence.Sandbox|Cadence.Modules.Intelligence.Biometrics";
 
     /// <summary>Validates that inference and sandbox code uses no network, process or file API outside the client factory.</summary>
     [Fact(DisplayName = "ADR_2636_InferenceAndSandbox_UseOnlyFactoryClients")]

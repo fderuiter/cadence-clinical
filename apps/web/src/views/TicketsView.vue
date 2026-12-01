@@ -9,7 +9,7 @@
           <span class="badge badge-standard">ICH Q9(R1) Quality Risk</span>
           <span class="badge badge-standard">GxP Audited Trail</span>
         </div>
-        <h2 class="view-title">Clinical Issue &amp; Operations Hub</h2>
+        <h1 class="view-title">Clinical Issue &amp; Operations Hub</h1>
         <p class="view-subtitle">
           Unified eClinical operations desk synthesizing protocol deviations,
           site queries, data discrepancies, supply excursions, and CAPA linkages
@@ -260,6 +260,7 @@
           control-class="filter-select scope-filter-input"
           placeholder="Participant (all)"
           :attributes="{ 'aria-label': 'Filter issues by participant' }"
+          @change="applyTicketScope"
         />
       </div>
 
@@ -583,7 +584,7 @@
       :attachments="selectedTicketAttachments"
       :audit-logs="selectedTicketAuditLogs"
       :is-audit-loading="isAuditLoading"
-      @close="isDrawerOpen = false"
+      @close="closeTicketDrawer"
       @transition="handleTicketTransition"
       @comment="handleTicketComment"
       @attachment="handleTicketAttachment"
@@ -635,6 +636,7 @@ import {
 import { getSyncedStudyScope } from "../stores/studyScopeBridge";
 import { useToastStore } from "../stores/toasts.js";
 import {
+  resolveHydratedSubjectScope,
   resolveHydratedWorkspaceScope,
   syncWorkspaceScope,
 } from "../stores/workspaceScope";
@@ -656,6 +658,10 @@ const knowledgeStore = useKnowledgeStore();
 const toastStore = useToastStore();
 const initialRouteScope = readRouteScopeQuery(route);
 const hydratedScope = resolveHydratedWorkspaceScope(getEffectiveRoute());
+const hydratedSubjectId = resolveHydratedSubjectScope(
+  getEffectiveRoute(),
+  hydratedScope
+);
 const tickets = ref([]);
 const kpis = reactive({
   active_tickets: 0,
@@ -676,23 +682,25 @@ const filterSeverity = ref("ALL");
 const filterStatus = ref("ALL");
 const filterStudyId = ref(initialRouteScope.studyId || hydratedScope.studyId);
 const filterSiteId = ref(initialRouteScope.siteId || hydratedScope.siteId);
-const filterSubjectId = ref(initialRouteScope.subjectId);
+const filterSubjectId = ref(initialRouteScope.subjectId || hydratedSubjectId);
 
-if (filterStudyId.value || filterSiteId.value) {
+if (filterStudyId.value || filterSiteId.value || filterSubjectId.value) {
   syncWorkspaceScope({
     ...(filterStudyId.value ? { studyId: filterStudyId.value } : {}),
     ...(filterSiteId.value || filterStudyId.value
       ? { siteId: filterSiteId.value }
       : {}),
+    ...(filterSubjectId.value ? { subjectId: filterSubjectId.value } : {}),
     router,
     route: getEffectiveRoute(),
     syncRouteQuery:
       !demoBuild &&
-      Boolean(initialRouteScope.studyId || initialRouteScope.siteId),
+      Boolean(
+        initialRouteScope.studyId ||
+        initialRouteScope.siteId ||
+        initialRouteScope.subjectId
+      ),
   });
-}
-if (route?.query && initialRouteScope.subjectId) {
-  scopeStore.activeSubjectId = initialRouteScope.subjectId;
 }
 
 // Selection & Batch Action State
@@ -1008,6 +1016,8 @@ onMounted(async () => {
   await openDeepLinkedTicketIfRequested();
 });
 
+let isSyncingFromRoute = false;
+
 watch(
   () => [
     route?.query?.studyId,
@@ -1021,15 +1031,25 @@ watch(
     const nextScope = readRouteScopeQuery(route);
     const prevStudy = filterStudyId.value;
     const prevSite = filterSiteId.value;
-    filterStudyId.value = nextScope.studyId;
-    filterSiteId.value = nextScope.siteId;
-    filterSubjectId.value = nextScope.subjectId;
-    syncWorkspaceScope({
-      studyId: nextScope.studyId,
-      siteId: nextScope.siteId,
-    });
-    scopeStore.activeSubjectId = nextScope.subjectId;
-    if (nextScope.studyId !== prevStudy || nextScope.siteId !== prevSite) {
+    const prevSubject = filterSubjectId.value;
+    isSyncingFromRoute = true;
+    try {
+      filterStudyId.value = nextScope.studyId;
+      filterSiteId.value = nextScope.siteId;
+      filterSubjectId.value = nextScope.subjectId;
+      syncWorkspaceScope({
+        studyId: nextScope.studyId,
+        siteId: nextScope.siteId,
+        subjectId: nextScope.subjectId,
+      });
+    } finally {
+      isSyncingFromRoute = false;
+    }
+    if (
+      nextScope.studyId !== prevStudy ||
+      nextScope.siteId !== prevSite ||
+      nextScope.subjectId !== prevSubject
+    ) {
       await fetchTicketsFromApi();
     }
   }
@@ -1037,19 +1057,41 @@ watch(
 
 watch(
   [filterStudyId, filterSiteId, filterSubjectId],
-  ([nextStudy, nextSite, nextSubject]) => {
-    const trimmedStudy = nextStudy.trim();
-    const trimmedSite = nextSite.trim();
-    const trimmedSubject = nextSubject.trim();
+  ([nextStudy, nextSite, nextSubject], [prevStudy, prevSite, prevSubject]) => {
+    if (isSyncingFromRoute) return;
+    const trimmedStudy = (nextStudy ?? "").trim();
+    const prevTrimmedStudy = (prevStudy ?? "").trim();
+    let effectiveSite = (nextSite ?? "").trim();
+    let effectiveSubject = (nextSubject ?? "").trim();
+
+    if (trimmedStudy !== prevTrimmedStudy && nextSite === prevSite) {
+      if (filterSiteId.value !== "") {
+        filterSiteId.value = "";
+      }
+      effectiveSite = "";
+      if (filterSubjectId.value !== "") {
+        filterSubjectId.value = "";
+      }
+      effectiveSubject = "";
+    } else if (
+      effectiveSite !== (prevSite ?? "").trim() &&
+      nextSubject === prevSubject
+    ) {
+      if (filterSubjectId.value !== "") {
+        filterSubjectId.value = "";
+      }
+      effectiveSubject = "";
+    }
+
     syncWorkspaceScope({
       studyId: trimmedStudy,
-      siteId: trimmedSite,
+      siteId: effectiveSite,
+      subjectId: effectiveSubject,
     });
-    scopeStore.activeSubjectId = trimmedSubject;
-    void replaceRouteQueryParams(router, route, {
+    void replaceRouteQueryParams(router, getEffectiveRoute(), {
       studyId: trimmedStudy || null,
-      siteId: trimmedSite || null,
-      subjectId: trimmedSubject || null,
+      siteId: effectiveSite || null,
+      subjectId: effectiveSubject || null,
     });
   }
 );
@@ -1057,9 +1099,16 @@ watch(
 watch(
   () => getEffectiveRoute()?.query?.ref,
   async (nextRef, prevRef) => {
-    if (nextRef && nextRef !== prevRef) {
-      await openDeepLinkedTicketIfRequested();
+    if (!nextRef || nextRef === prevRef) return;
+    const currentOpenRef = isDrawerOpen.value
+      ? String(
+          selectedTicket.value?.reference || selectedTicket.value?.id || ""
+        ).trim()
+      : "";
+    if (currentOpenRef && currentOpenRef === String(nextRef).trim()) {
+      return;
     }
+    await openDeepLinkedTicketIfRequested();
   }
 );
 
@@ -1122,14 +1171,16 @@ const kanbanColumns = [
 
 const applyTicketScope = async () => {
   const synced = syncWorkspaceScope({
-    studyId: filterStudyId.value.trim(),
-    siteId: filterSiteId.value.trim(),
+    studyId: (filterStudyId.value ?? "").trim(),
+    siteId: (filterSiteId.value ?? "").trim(),
+    subjectId: (filterSubjectId.value ?? "").trim(),
     router,
     route: getEffectiveRoute(),
     syncRouteQuery: true,
   });
   filterStudyId.value = synced.studyId;
   filterSiteId.value = synced.siteId;
+  filterSubjectId.value = scopeStore.activeSubjectId;
   await fetchTicketsFromApi();
 };
 
@@ -1138,8 +1189,10 @@ const fetchTicketsFromApi = async () => {
     const query = {};
     const scopedStudy = filterStudyId.value.trim();
     const scopedSite = filterSiteId.value.trim();
+    const scopedSubject = filterSubjectId.value.trim();
     if (scopedStudy) query.study_id = scopedStudy;
     if (scopedSite) query.site_id = scopedSite;
+    if (scopedSubject) query.subject_id = scopedSubject;
     const res =
       Object.keys(query).length > 0
         ? await ticketsApi.listTickets(query)
@@ -1329,8 +1382,23 @@ const refreshLiveAuditTrail = async (ticketIdOrRef) => {
   }
 };
 
+const closeTicketDrawer = () => {
+  isDrawerOpen.value = false;
+  if (getEffectiveRoute()?.query?.ref) {
+    void replaceRouteQueryParams(router, getEffectiveRoute(), {
+      ref: null,
+    });
+  }
+};
+
 const openTicketDetail = async (t) => {
   selectedTicket.value = { ...t };
+  const ticketRef = String(t?.reference || t?.id || "").trim();
+  if (ticketRef) {
+    void replaceRouteQueryParams(router, getEffectiveRoute(), {
+      ref: ticketRef,
+    });
+  }
   if (demoBuild) {
     selectedTicketComments.value = [
       {
@@ -1971,6 +2039,7 @@ const exportAuditTrail = (format) => {
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 320px);
+  max-height: calc(100dvh - 320px);
 }
 
 .column-header {

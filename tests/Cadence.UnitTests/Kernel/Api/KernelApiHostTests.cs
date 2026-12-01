@@ -1350,6 +1350,7 @@ public sealed class KernelApiHostTests : IDisposable
     {
         using var factory = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment("Production")
+            .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost")
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
             .UseTestPostgresConnectionString()

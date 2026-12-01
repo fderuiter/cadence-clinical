@@ -6,7 +6,7 @@
         <span class="tree-title-icon"
           ><ClinicalIcon name="folder" :size="16"
         /></span>
-        <h3 class="tree-title">Clinical Document Tree</h3>
+        <h2 class="tree-title">Clinical Document Tree</h2>
       </div>
       <div class="tree-search-bar">
         <input

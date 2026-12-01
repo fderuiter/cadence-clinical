@@ -49,25 +49,11 @@ public readonly record struct BlindedConceptMetadata(
             return new Dictionary<ConceptId, BlindedConceptMetadata>();
         }
 
-        var resolved = new Dictionary<ConceptId, BlindedConceptMetadata>(distinctRefs.Count);
-        var byRef = await concepts.ResolveManyAsync(tenant, distinctRefs, cancellationToken).ConfigureAwait(false);
-        foreach (var (conceptRef, view) in byRef)
+        var textMetadata = await concepts.ResolveTextMetadataManyAsync(tenant, distinctRefs, cancellationToken).ConfigureAwait(false);
+        var resolved = new Dictionary<ConceptId, BlindedConceptMetadata>(textMetadata.Count);
+        foreach (var (conceptId, meta) in textMetadata)
         {
-            resolved[conceptRef.ConceptId] = new BlindedConceptMetadata(view.ExternalCode, view.PreferredLabel, view.Definition);
-        }
-
-        var unresolvedIds = distinctRefs
-            .Select(r => r.ConceptId)
-            .Where(id => !resolved.ContainsKey(id))
-            .Distinct()
-            .ToList();
-        if (unresolvedIds.Count > 0)
-        {
-            var currentById = await concepts.GetCurrentManyAsync(tenant, unresolvedIds, cancellationToken).ConfigureAwait(false);
-            foreach (var (conceptId, view) in currentById)
-            {
-                resolved[conceptId] = new BlindedConceptMetadata(view.ExternalCode, view.PreferredLabel, view.Definition);
-            }
+            resolved[conceptId] = new BlindedConceptMetadata(meta.ExternalCode, meta.PreferredLabel, meta.Definition);
         }
 
         return resolved;

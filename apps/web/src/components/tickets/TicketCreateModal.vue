@@ -16,9 +16,9 @@
           <ClinicalIcon name="ticket" :size="20" />
         </div>
         <div>
-          <h3 id="create-modal-title" class="modal-title">
+          <h2 id="create-modal-title" class="modal-title">
             Log Clinical Issue / Ticket
-          </h3>
+          </h2>
           <p class="modal-subtitle">
             Register a protocol deviation, site query, safety event, or
             operational issue

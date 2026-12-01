@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vitest";
-import {
+import viteConfig, {
   buildSubjectPortalCspContent,
   injectHoistedPortalCspMeta,
   resolvePortalOidcOrigin,
 } from "../vite.config.js";
 
 describe("apps/subject-portal mode-aware CSP profiles", () => {
+  it("enables xfwd and changeOrigin on the /api gateway proxy route", () => {
+    const resolvedConfig =
+      typeof viteConfig === "function"
+        ? viteConfig({ mode: "development", command: "serve" })
+        : viteConfig;
+    expect(resolvedConfig.server?.proxy?.["/api"]).toMatchObject({
+      changeOrigin: true,
+      secure: false,
+      xfwd: true,
+    });
+  });
   it("strips OIDC localhost origins in demo mode even when VITE_KEYCLOAK_URL is present in env", () => {
     const csp = buildSubjectPortalCspContent({
       mode: "demo",

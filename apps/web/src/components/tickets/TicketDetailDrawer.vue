@@ -256,7 +256,7 @@
         v-if="isResolveModalOpen && canMutateTicket && !isSigned"
         class="resolve-panel"
       >
-        <h4 class="card-title">Document Root Cause &amp; Resolution</h4>
+        <h3 class="card-title">Document Root Cause &amp; Resolution</h3>
         <div class="resolve-grid">
           <div class="resolve-field">
             <ClinicalInput
@@ -367,14 +367,14 @@
         class="tab-pane"
       >
         <div class="section-card">
-          <h4 class="card-title">Clinical Narrative</h4>
+          <h3 class="card-title">Clinical Narrative</h3>
           <p class="narrative-text">
             {{ ticket.description }}
           </p>
         </div>
 
         <div class="section-card">
-          <h4 class="card-title">Trial &amp; Site Context</h4>
+          <h3 class="card-title">Trial &amp; Site Context</h3>
           <div class="meta-grid">
             <div class="meta-item">
               <span class="meta-label">Study ID</span>
@@ -407,6 +407,28 @@
                 formatDate(ticket.created_at)
               }}</span>
             </div>
+            <div v-if="validSourceRoute" class="meta-item meta-item-full-width">
+              <span class="meta-label">Source Workspace</span>
+              <span class="meta-value source-route-value">{{
+                validSourceRoute
+              }}</span>
+            </div>
+          </div>
+          <div v-if="validSourceRoute" class="source-route-actions">
+            <button
+              id="btn-ticket-return-to-workspace"
+              type="button"
+              class="btn btn-secondary btn-ticket-return-workspace"
+              @click="returnToSourceWorkspace"
+            >
+              <ArrowLeft
+                :size="16"
+                aria-hidden="true"
+                :stroke-width="1.75"
+                focusable="false"
+              />
+              <span>Return to workspace</span>
+            </button>
           </div>
         </div>
 
@@ -421,7 +443,7 @@
                 :stroke-width="1.75"
                 focusable="false"
               />
-              <h4 class="card-title ai-title">Grounded Protocol RAG Triage</h4>
+              <h3 class="card-title ai-title">Grounded Protocol RAG Triage</h3>
             </div>
             <span
               class="badge"
@@ -522,7 +544,7 @@
         </div>
 
         <div v-if="relatedEntityType" class="section-card">
-          <h4 class="card-title">Cross-App Entity Linkage</h4>
+          <h3 class="card-title">Cross-App Entity Linkage</h3>
           <div class="entity-badge-box">
             <span class="entity-type-badge">{{ relatedEntityType }}</span>
             <span class="entity-id-value">{{ relatedEntityId }}</span>
@@ -533,7 +555,7 @@
           v-if="ticket.root_cause_category || ticket.root_cause_summary"
           class="section-card rca-card"
         >
-          <h4 class="card-title">Root Cause Analysis (5-Whys)</h4>
+          <h3 class="card-title">Root Cause Analysis (5-Whys)</h3>
           <div class="rca-category-pill">
             Category: {{ formatRCA(ticket.root_cause_category) }}
           </div>
@@ -552,7 +574,7 @@
           "
           class="section-card"
         >
-          <h4 class="card-title">Structured Ingestion Payload</h4>
+          <h3 class="card-title">Structured Ingestion Payload</h3>
           <pre class="json-viewer">{{
             JSON.stringify(ticket.context_payload, null, 2)
           }}</pre>
@@ -750,7 +772,7 @@
         class="tab-pane"
       >
         <div class="attachment-upload-box">
-          <h4 class="card-title">Upload Audited Evidence Blob</h4>
+          <h3 class="card-title">Upload Audited Evidence Blob</h3>
           <p class="upload-hint">
             Upload logs, temperature traces, source certificates, or PDFs (21
             CFR Part 11 &amp; DEID scanned).
@@ -857,9 +879,9 @@
               focusable="false"
             />
             <div>
-              <h4 class="sig-card-title">
+              <h3 class="sig-card-title">
                 Authoritative 21 CFR Part 11 Electronic Signature
-              </h4>
+              </h3>
               <p class="sig-card-subtitle">
                 Legally binding sign-off recorded in tamper-evident ledger
               </p>
@@ -1095,6 +1117,7 @@ import {
 } from "ui";
 import {
   AlertTriangle,
+  ArrowLeft,
   BookOpen,
   Bot,
   Check,
@@ -1116,7 +1139,9 @@ import {
 } from "lucide-vue-next";
 import TicketSignModal from "./TicketSignModal.vue";
 import SkeletonLoader from "../common/SkeletonLoader.vue";
+import { resolveRouteAndRouter } from "../../composables/useRouteScopeSync";
 import { useAuthStore } from "../../stores/auth";
+import { sanitizeInternalSourceRoute } from "../../stores/knowledge.js";
 import { normalizeBackendRole } from "../../canvas/authority/roles";
 import { isDemoBuild } from "../../utils/demoMode.js";
 import { useTicketMutationPermission } from "../../utils/ticketPermissions";
@@ -1176,6 +1201,7 @@ const emit = defineEmits([
 
 const clinicalDrawerRef = ref(null);
 const drawerRef = computed(() => clinicalDrawerRef.value?.drawerRef ?? null);
+const { router } = resolveRouteAndRouter();
 const demoBuild = isDemoBuild();
 const authStore = useAuthStore();
 const activeTab = ref("overview");
@@ -1280,6 +1306,19 @@ const uploadSubmitting = ref(false);
 
 const close = () => {
   emit("close");
+};
+
+const validSourceRoute = computed(
+  () => sanitizeInternalSourceRoute(props.ticket?.source_route) || ""
+);
+
+const returnToSourceWorkspace = () => {
+  const targetRoute = validSourceRoute.value;
+  if (!targetRoute) return;
+  close();
+  if (router && typeof router.push === "function") {
+    void router.push(targetRoute);
+  }
 };
 
 // SLA calculations
@@ -1930,6 +1969,32 @@ const onTicketSigned = (sigPayload) => {
   padding: 3px 8px;
   border-radius: 4px;
   margin-bottom: 8px;
+}
+
+.meta-item-full-width {
+  grid-column: 1 / -1;
+}
+
+.source-route-value {
+  font-family: var(--semantic-font-mono);
+  font-size: 0.78rem;
+  word-break: break-all;
+}
+
+.source-route-actions {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--semantic-color-border);
+  display: flex;
+}
+
+#btn-ticket-return-to-workspace.btn-ticket-return-workspace {
+  min-height: 44px;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .json-viewer {

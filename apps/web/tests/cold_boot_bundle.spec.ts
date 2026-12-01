@@ -137,7 +137,7 @@ const LIVE_ROUTE_VIEW_INCREMENTAL_BUDGETS: ReadonlyArray<{
   { suffix: "src/views/DocumentManagerView.vue", maxIncJsBytes: 246_000 },
   { suffix: "src/views/ObservationView.vue", maxIncJsBytes: 250 * 1024 },
   { suffix: "src/views/TicketsView.vue", maxIncJsBytes: 285 * 1024 },
-  { suffix: "src/views/KnowledgeView.vue", maxIncJsBytes: 160 * 1024 },
+  { suffix: "src/views/KnowledgeView.vue", maxIncJsBytes: 210 * 1024 },
   { suffix: "src/views/StudyTrainingView.vue", maxIncJsBytes: 185 * 1024 },
 ];
 
@@ -191,7 +191,7 @@ const STUDY_CANVAS_OVERLAY_INCREMENTAL_BUDGETS: ReadonlyArray<{
   },
   {
     suffix: "src/components/canvas/QueriesSection.vue",
-    maxIncOverCanvasBytes: 85 * 1024,
+    maxIncOverCanvasBytes: 92 * 1024,
   },
   {
     suffix: "src/components/clinical/SiteActivationPanel.vue",

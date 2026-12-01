@@ -38,7 +38,9 @@ export function hasShellBlockingModalOverlay(excludeId = "") {
     }
     if (
       dialog.hasAttribute?.("hidden") ||
-      dialog.getAttribute?.("aria-hidden") === "true"
+      dialog.hasAttribute?.("inert") ||
+      dialog.getAttribute?.("aria-hidden") === "true" ||
+      dialog.classList?.contains("is-docked")
     ) {
       continue;
     }

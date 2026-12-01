@@ -514,6 +514,8 @@ describe("CSS Assets and Package Exports", () => {
         "--touch-target-",
         "--control-target-",
         "--drawer-width-",
+        "--safe-area-inset-",
+        "--overlay-",
         "--semantic-radius-",
         "--semantic-border-radius-",
         "--semantic-font-",
@@ -521,6 +523,8 @@ describe("CSS Assets and Package Exports", () => {
         "--semantic-touch-target-",
         "--semantic-control-target-",
         "--semantic-drawer-width-",
+        "--semantic-safe-area-inset-",
+        "--semantic-overlay-",
         "--transition-",
       ];
 

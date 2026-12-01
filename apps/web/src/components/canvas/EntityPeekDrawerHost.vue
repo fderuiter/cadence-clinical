@@ -3,6 +3,7 @@
     :open="state.open"
     :model-value="state.open"
     :docked="effectiveDocked"
+    :desktop-mode="effectiveDocked ? 'docked' : 'modal'"
     mobile-bottom-sheet
     overlay-class="entity-peek-drawer-overlay"
     :title="drawerTitle"

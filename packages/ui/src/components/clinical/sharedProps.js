@@ -116,10 +116,11 @@ export function resolveClinicalOverlayAria({
 
 export function buildClinicalOverlayFocusTrapOptions(
   props,
-  { isOpen, onEscape }
+  { isOpen, modal, onEscape }
 ) {
   return {
     isOpen,
+    ...(modal !== undefined ? { modal } : {}),
     escapeDeactivates: () => props.dismissible,
     initialFocus: () => props.initialFocus,
     restoreFocus:
