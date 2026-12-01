@@ -864,7 +864,7 @@ describe("Targeted SDV flags, medical review (SDR), open-query exclusion, and cr
       hidden: { more_exist: false, reasons: [] },
     });
 
-    mockGetStudyLockReadiness.mockResolvedValue({
+    const readinessPayload = {
       study_ref: STUDY_REF,
       study_code: "CADENCE-101",
       scope_ref: STUDY_REF,
@@ -980,9 +980,15 @@ describe("Targeted SDV flags, medical review (SDR), open-query exclusion, and cr
           mask: "Blinded",
         },
       ],
-    });
+    };
+    mockGetStudyLockReadiness.mockImplementation(
+      async (_study, _scope, _milestone, pageOpts?: { limit?: number }) => ({
+        ...readinessPayload,
+        blockers: pageOpts?.limit === 0 ? [] : readinessPayload.blockers,
+      })
+    );
 
-    for (const personaRole of ["CRA", "INVESTIGATOR"] as const) {
+    for (const personaRole of ["CRA", "INVESTIGATOR", "SPONSOR_MM"] as const) {
       const pinia = createPinia();
       setActivePinia(pinia);
       const auth = useAuthStore();
@@ -1019,23 +1025,42 @@ describe("Targeted SDV flags, medical review (SDR), open-query exclusion, and cr
         locks.find('[data-testid="study-locks-readiness-blockers"]').exists()
       ).toBe(false);
 
-      // Open the governance blocker drawer to inspect itemized blockers & role filter pills
-      await locks
-        .find('[data-testid="study-locks-review-blockers"]')
+      // Role-visible Closeout Readiness card sits above the Apply Freeze/Lock card with inline role filter pills & workspace actions
+      const readinessCard = locks.find(
+        '[data-testid="locks-closeout-readiness-card"]'
+      );
+      const applyCard = locks.find('[data-testid="locks-apply-card"]');
+      expect(readinessCard.exists()).toBe(true);
+      expect(applyCard.exists()).toBe(true);
+      expect(readinessCard.text()).toContain(
+        "Closeout readiness (visible to all study roles)"
+      );
+      expect(applyCard.text()).toContain("Apply signed freeze or lock");
+      expect(
+        Boolean(
+          readinessCard.element.compareDocumentPosition(applyCard.element) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+        )
+      ).toBe(true);
+      expect(
+        readinessCard
+          .find('[data-testid="readiness-open-work-queues"]')
+          .exists()
+      ).toBe(true);
+      expect(
+        readinessCard.find('[data-testid="readiness-open-queries"]').exists()
+      ).toBe(true);
+
+      // Clicking the Medical review filter pill directly on the readiness card opens the blocker drawer pre-filtered to Medical Monitor
+      await readinessCard
+        .find('[data-testid="blocker-role-filter-medical"]')
         .trigger("click");
       await flushPromises();
+      expect(locks.findAll(".readiness-blocker-item")).toHaveLength(2);
 
       // Blinded blocker preserves K-AUTH-4 masking with no workspace button
       expect(locks.text()).toContain("Masked (Blinded)");
       await expectNoAxeViolations(locks.element);
-
-      // Filter by Medical Monitor (SDR) role pill -> shows only the 2 UnreviewedValue blockers (1 unmasked + 1 masked)
-      await locks
-        .find('[data-testid="blocker-role-filter-medical"]')
-        .trigger("click");
-      await nextTick();
-      const mmRows = locks.findAll(".readiness-blocker-item");
-      expect(mmRows).toHaveLength(2);
       expect(locks.find('[data-testid="blocker-open-0"]').text()).toBe(
         "Review observation"
       );

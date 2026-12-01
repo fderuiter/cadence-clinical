@@ -4,8 +4,6 @@ import {
   type StepUpSignatureRequestInput,
   type StepUpVerificationPayload,
 } from "ui";
-import { unwrapResponse } from "./client";
-import { openApiClient } from "./legacyClient";
 
 export { resolveDefaultSemanticAction };
 export type { StepUpSignatureRequestInput, StepUpVerificationPayload };
@@ -34,12 +32,17 @@ export function requestStepUpSignature<TResponse = StepUpSignatureResponse>(
   return requestSharedStepUpSignature<TResponse>(input, {
     requireSigToken,
     missingTokenMessage,
-    post: (path, body) =>
-      unwrapResponse<TResponse>(
+    post: async (path, body) => {
+      const [{ unwrapResponse }, { openApiClient }] = await Promise.all([
+        import("./client"),
+        import("./legacyClient"),
+      ]);
+      return unwrapResponse<TResponse>(
         (openApiClient as any).POST(path, {
           body,
           ...requestOptions,
         })
-      ),
+      );
+    },
   });
 }

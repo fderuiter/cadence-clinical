@@ -5,7 +5,8 @@ import type {
   KernelTrialOnboardingRequest,
   KernelTrialOnboardingResponse,
 } from "./entitlements";
-import { kernelClient, mutationHeaders } from "./shared";
+import { kernelClient } from "./client";
+import { mutationHeaders } from "./shared";
 
 export function executeBootstrapTrial(
   request: KernelTrialOnboardingRequest,

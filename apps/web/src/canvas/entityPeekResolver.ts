@@ -4,12 +4,88 @@ import {
   type WorkspaceScopeSnapshot,
 } from "./palette";
 
+function resolvePeekWorkspaceAction(
+  studyCode: string,
+  rawKind: string,
+  id: string,
+  currentScope?: Partial<WorkspaceScopeSnapshot> | null
+): { to: RouteLocationRaw; label: string; kind: string } | null {
+  const kind = rawKind.toLowerCase();
+  const canonicalRef = `${kind}:${id}`;
+  switch (kind) {
+    case "collection_instance":
+      return {
+        to: buildScopedStudyLocation(
+          studyCode,
+          { stage: "conduct", node: "", form: canonicalRef },
+          currentScope
+        ),
+        label: "Open form workspace",
+        kind,
+      };
+    case "observation":
+      return {
+        to: buildScopedStudyLocation(
+          studyCode,
+          { stage: "conduct", node: "", observation: canonicalRef },
+          currentScope
+        ),
+        label: "Open observation",
+        kind,
+      };
+    case "validation_finding":
+      return {
+        to: buildScopedStudyLocation(
+          studyCode,
+          { stage: "data", section: "validation", node: "" },
+          currentScope
+        ),
+        label: "Open validation workspace",
+        kind,
+      };
+    case "study_site":
+      return {
+        to: buildScopedStudyLocation(
+          studyCode,
+          { stage: "conduct", section: "sites", node: "" },
+          currentScope
+        ),
+        label: "Open study sites",
+        kind,
+      };
+    case "assertion":
+    case "attestation":
+      return {
+        to: buildScopedStudyLocation(
+          studyCode,
+          { stage: "data", section: "locks", node: "" },
+          currentScope
+        ),
+        label: "Open closeout & locks",
+        kind,
+      };
+    case "proposal":
+      return {
+        to: buildScopedStudyLocation(
+          studyCode,
+          { node: "", proposal: canonicalRef },
+          currentScope
+        ),
+        label: "Open proposal review",
+        kind,
+      };
+    default:
+      return null;
+  }
+}
+
 export interface EntityPeekResolution {
   nodeRef: string;
   kind: string;
   title: string;
   summary: string;
   fullViewLocation: RouteLocationRaw | null;
+  contextLinkLocation?: RouteLocationRaw | null;
   contextLinkLabel?: string | null;
   contextLinkTestId?: string | null;
 }
@@ -89,6 +165,7 @@ export function resolveEntityPeek(
   const isProtocolVersionKind = kind === "protocol_version";
 
   let fullViewLocation: RouteLocationRaw;
+  let contextLinkLocation: RouteLocationRaw | null = null;
   let contextLinkLabel: string | null = null;
   let contextLinkTestId: string | null = null;
   let summary =
@@ -138,6 +215,17 @@ export function resolveEntityPeek(
         },
         fallbackScope
       );
+      const workspaceAction = resolvePeekWorkspaceAction(
+        explicitCanvasStudy,
+        kind,
+        id,
+        fallbackScope
+      );
+      if (workspaceAction) {
+        contextLinkLocation = workspaceAction.to;
+        contextLinkLabel = workspaceAction.label;
+        contextLinkTestId = `entity-peek-workspace-${workspaceAction.kind}`;
+      }
     }
   } else {
     fullViewLocation = {
@@ -152,6 +240,7 @@ export function resolveEntityPeek(
     title: `${kind.replace(/_/g, " ")} ${shortId}${version ? ` v${version}` : ""}`,
     summary,
     fullViewLocation,
+    contextLinkLocation,
     contextLinkLabel,
     contextLinkTestId,
   };

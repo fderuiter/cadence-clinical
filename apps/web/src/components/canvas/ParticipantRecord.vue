@@ -248,10 +248,14 @@ import { participantStateLabel } from "../../canvas/lifecycle";
 import { parseNodeRef } from "../../canvas/nodeRef";
 import { useKernelStudyRef } from "../../composables/useKernelStudyRef";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
+import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import ParticipantFormsPanel from "./ParticipantFormsPanel.vue";
-import ParticipantSiteAssignment from "./ParticipantSiteAssignment.vue";
 import QueriesPanel from "./QueriesPanel.vue";
 import ScopeLockControls from "./ScopeLockControls.vue";
+
+const ParticipantSiteAssignment = defineLazyOverlay(
+  () => import("./ParticipantSiteAssignment.vue")
+);
 
 /**
  * One participant's data inside Clinical Canvas: opened case report forms, locks, casebooks, and queries on the

@@ -1,5 +1,5 @@
-import { unwrapResponse } from "../client";
-import { kernelClient, lazyKernelAction, type KernelSchemas } from "./shared";
+import { requestGatewayJson } from "../gatewayTransport";
+import { lazyKernelAction, type KernelSchemas } from "./shared";
 
 const loadRouteTransport = () => import("./studies.transport");
 
@@ -128,7 +128,9 @@ export interface KernelProtocolImportRequest {
 export const kernelStudiesApi = {
   /** Visible studies in the caller's tenant, ordered by study code (GET /api/v1/kernel/studies). */
   listStudies(): Promise<KernelStudySummary[]> {
-    return unwrapResponse(kernelClient.GET("/api/v1/kernel/studies"));
+    return requestGatewayJson<KernelStudySummary[]>("/api/v1/kernel/studies", {
+      asRequest: true,
+    });
   },
 
   /** Registered organizations in the caller's tenant, optionally filtered by kind (GET /api/v1/kernel/organizations). */
@@ -190,16 +192,15 @@ export const kernelStudiesApi = {
     enrollmentRef: string,
     options: { asOf?: string | null; timeZone?: string | null } = {}
   ): Promise<KernelEnrollmentSchedule> {
-    return unwrapResponse(
-      kernelClient.GET("/api/v1/kernel/enrollments/{enrollmentRef}/schedule", {
+    return requestGatewayJson<KernelEnrollmentSchedule>(
+      `/api/v1/kernel/enrollments/${encodeURIComponent(enrollmentRef)}/schedule`,
+      {
+        asRequest: true,
         params: {
-          path: { enrollmentRef },
-          query: {
-            as_of: options.asOf || undefined,
-            time_zone: options.timeZone || undefined,
-          },
+          as_of: options.asOf || undefined,
+          time_zone: options.timeZone || undefined,
         },
-      })
+      }
     );
   },
 

@@ -1,6 +1,5 @@
-import { unwrapResponse } from "../client";
+import { requestGatewayJson } from "../gatewayTransport";
 import {
-  kernelClient,
   lazyKernelAction,
   type KernelLineageWindow,
   type KernelSchemas,
@@ -66,10 +65,9 @@ export interface KernelEnrollmentLookupQuery {
 export const kernelNavigationApi = {
   /** Summary of one object at its current version (GET /api/v1/kernel/nodes/{nodeRef}). */
   getNode(nodeRef: string): Promise<KernelNode> {
-    return unwrapResponse(
-      kernelClient.GET("/api/v1/kernel/nodes/{nodeRef}", {
-        params: { path: { nodeRef } },
-      })
+    return requestGatewayJson<KernelNode>(
+      `/api/v1/kernel/nodes/${encodeURIComponent(nodeRef)}`,
+      { asRequest: true }
     );
   },
 
@@ -78,10 +76,13 @@ export const kernelNavigationApi = {
     if (nodeRefs.length === 0) {
       return Promise.resolve({ nodes: {} });
     }
-    return unwrapResponse(
-      kernelClient.GET("/api/v1/kernel/nodes", {
-        params: { query: { ref: nodeRefs } },
-      })
+    const query = new URLSearchParams();
+    for (const ref of nodeRefs) {
+      query.append("ref", ref);
+    }
+    return requestGatewayJson<KernelBatchNodes>(
+      `/api/v1/kernel/nodes?${query.toString()}`,
+      { asRequest: true }
     );
   },
 
@@ -96,10 +97,12 @@ export const kernelNavigationApi = {
 
   /** Whether the reader may exercise a capability on an object now, and why (ADR-2482). Executes nothing. */
   canI(capability: string, resource: string): Promise<KernelDecision> {
-    return unwrapResponse(
-      kernelClient.GET("/api/v1/kernel/authorization/can-i", {
-        params: { query: { capability, resource } },
-      })
+    return requestGatewayJson<KernelDecision>(
+      "/api/v1/kernel/authorization/can-i",
+      {
+        asRequest: true,
+        params: { capability, resource },
+      }
     );
   },
 
@@ -109,16 +112,19 @@ export const kernelNavigationApi = {
     kinds,
     limit,
   }: KernelSearchQuery): Promise<KernelSearchHit[]> {
-    return unwrapResponse(
-      kernelClient.GET("/api/v1/kernel/search", {
-        params: {
-          query: {
-            q: text,
-            kind: kinds && kinds.length > 0 ? kinds : undefined,
-            limit,
-          },
-        },
-      })
+    const query = new URLSearchParams();
+    query.set("q", text);
+    if (kinds && kinds.length > 0) {
+      for (const kind of kinds) {
+        query.append("kind", kind);
+      }
+    }
+    if (limit !== undefined) {
+      query.set("limit", String(limit));
+    }
+    return requestGatewayJson<KernelSearchHit[]>(
+      `/api/v1/kernel/search?${query.toString()}`,
+      { asRequest: true }
     );
   },
 
@@ -131,16 +137,16 @@ export const kernelNavigationApi = {
     subjectCode,
     siteCode,
   }: KernelEnrollmentLookupQuery): Promise<KernelEnrollmentLookup> {
-    return unwrapResponse(
-      kernelClient.GET("/api/v1/kernel/enrollments/lookup", {
+    return requestGatewayJson<KernelEnrollmentLookup>(
+      "/api/v1/kernel/enrollments/lookup",
+      {
+        asRequest: true,
         params: {
-          query: {
-            study_code: studyCode,
-            subject_code: subjectCode,
-            site_code: siteCode ? siteCode : undefined,
-          },
+          study_code: studyCode,
+          subject_code: subjectCode,
+          site_code: siteCode ? siteCode : undefined,
         },
-      })
+      }
     );
   },
 

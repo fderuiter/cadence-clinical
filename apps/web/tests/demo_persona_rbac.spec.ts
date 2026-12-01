@@ -145,6 +145,14 @@ describe("Demo persona RBAC scoping, blinding, sign-out & sandbox reset", () => 
       expect(authStore.switchPersona("sponsor_designer")).toBe(true);
       expect(authStore.normalizedRoles).toEqual(["sponsor_designer"]);
 
+      expect(authStore.switchPersona("sponsor_mm")).toBe(true);
+      expect(authStore.currentPersona).toBe("sponsor_mm");
+      expect(authStore.normalizedRoles).toContain("sponsor_mm");
+      expect(authStore.user?.username).toBe("safety.officer");
+
+      expect(authStore.switchPersona("medical_monitor")).toBe(true);
+      expect(authStore.currentPersona).toBe("sponsor_mm");
+
       expect(authStore.switchPersona("auditor")).toBe(true);
       expect(authStore.normalizedRoles).toEqual(["auditor"]);
       expect(canAccessDataCollection(authStore.normalizedRoles)).toBe(false);

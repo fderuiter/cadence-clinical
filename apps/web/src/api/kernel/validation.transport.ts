@@ -1,10 +1,6 @@
 import { unwrapResponse } from "../client";
-import {
-  kernelClient,
-  mutationHeaders,
-  signedMutationHeaders,
-  unversioned,
-} from "./shared";
+import { kernelClient } from "./client";
+import { mutationHeaders, signedMutationHeaders, unversioned } from "./shared";
 import type {
   KernelAcceptValidationFindingInput,
   KernelApproveLibraryItemRequest,

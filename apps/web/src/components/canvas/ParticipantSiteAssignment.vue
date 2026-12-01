@@ -56,7 +56,6 @@ import type { SubjectSummary } from "../../api/executionApi";
 import { findStudySites, type StudySiteOption } from "../../canvas/kernelStudy";
 import { useAuthStore } from "../../stores/auth";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
-import { assignParticipantSiteMutation } from "../../stores/studyCanvasParticipantMutations";
 
 /**
  * Audited clinical site assignment for a siteless participant. Assigning a site synchronizes the participant's
@@ -132,6 +131,8 @@ async function submit() {
   if (!canSubmit.value || saving.value) return;
   saving.value = true;
   try {
+    const { assignParticipantSiteMutation } =
+      await import("../../stores/studyCanvasParticipantMutations");
     const ok = await assignParticipantSiteMutation(
       canvas,
       props.participant,

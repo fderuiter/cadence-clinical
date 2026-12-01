@@ -16,17 +16,25 @@ export const DEMO_PERSONAS = DEMO_MANIFEST.personas;
 export const DEFAULT_DEMO_SITE = DEMO_SITES[0] || null;
 export const DEFAULT_DEMO_PARTICIPANT = DEMO_PARTICIPANTS[0] || null;
 
-export const DEMO_PERSONA_BY_WORKFLOW = Object.freeze(
-  Object.fromEntries(
-    DEMO_PERSONAS.map((persona) => [persona.workflow, persona])
-  )
-);
+export const DEMO_PERSONA_BY_WORKFLOW = /* @__PURE__ */ (() =>
+  Object.freeze(
+    Object.fromEntries(
+      DEMO_PERSONAS.map((persona) => [persona.workflow, persona])
+    )
+  ))();
 
-export const DEMO_PERSONA_BY_WORKSPACE = Object.freeze(
-  Object.fromEntries(
-    DEMO_PERSONAS.map((persona) => [persona.workspacePersona, persona])
-  )
-);
+export const DEMO_PERSONA_BY_WORKSPACE = /* @__PURE__ */ (() =>
+  Object.freeze(
+    Object.fromEntries(
+      DEMO_PERSONAS.map((persona) => [persona.workspacePersona, persona])
+    )
+  ))();
+
+const WORKSPACE_FALLBACKS = {
+  trial_coordinator: "site_crc",
+  sponsor_mm: "safety_officer",
+  medical_monitor: "safety_officer",
+};
 
 export function getDemoSiteByCode(siteCode) {
   if (!siteCode) return null;
@@ -66,10 +74,11 @@ export function getDemoPersonaForWorkspace(workspacePersona) {
     return DEMO_PERSONA_BY_WORKSPACE.super_admin || DEMO_PERSONAS[0] || null;
   }
   const key = String(workspacePersona).trim();
-  if (key === "trial_coordinator") {
+  const fallbackKey = WORKSPACE_FALLBACKS[key];
+  if (fallbackKey) {
     return (
-      DEMO_PERSONA_BY_WORKSPACE.trial_coordinator ||
-      DEMO_PERSONA_BY_WORKSPACE.site_crc ||
+      DEMO_PERSONA_BY_WORKSPACE[key] ||
+      DEMO_PERSONA_BY_WORKSPACE[fallbackKey] ||
       DEMO_PERSONAS[0] ||
       null
     );

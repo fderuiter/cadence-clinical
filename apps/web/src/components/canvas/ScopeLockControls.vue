@@ -251,9 +251,13 @@ import type {
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
 import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import { useSignedKernelLock } from "../../composables/useSignedKernelLock";
-import SignatureCaptureModal from "../SignatureCaptureModal.vue";
+import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import LockBlockerList from "./LockBlockerList.vue";
 import NodeRefChip from "./NodeRefChip.vue";
+
+const SignatureCaptureModal = defineLazyOverlay(
+  () => import("../SignatureCaptureModal.vue")
+);
 
 export type {
   CoveringScopeLockItem,

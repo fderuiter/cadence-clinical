@@ -511,7 +511,7 @@ import {
   handoffFocus,
   useInlineFocusHandoff,
 } from "ui";
-import { ApiError } from "../../api/client";
+import { ApiError } from "../../api/gatewayTransport";
 import {
   executionApi,
   type CgtChainOfCustodyTrace,

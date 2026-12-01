@@ -155,11 +155,15 @@ import { formatNodeRef, tryNodeRef } from "../../canvas/nodeRef";
 import { useScopedNavigation } from "../../composables/useScopedNavigation";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
 import { isDemoBuild } from "../../utils/demoMode";
+import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import SkeletonLoader from "../common/SkeletonLoader.vue";
 import EcrfFormPanel, {
   type CanvasFormEnrollmentContext,
 } from "../ecrf/EcrfFormPanel.vue";
-import ParticipantFormsPanel from "./ParticipantFormsPanel.vue";
+
+const ParticipantFormsPanel = defineLazyOverlay(
+  () => import("./ParticipantFormsPanel.vue")
+);
 
 const props = defineProps<{
   studyCode: string;

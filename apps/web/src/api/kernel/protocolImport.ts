@@ -1,5 +1,6 @@
 import { ApiError, requestGatewayJson, unwrapResponse } from "../client";
-import { describeKernelError, kernelClient, mutationHeaders } from "./shared";
+import { kernelClient } from "./client";
+import { describeKernelError, mutationHeaders } from "./shared";
 import type {
   KernelProtocolDraftSummary,
   KernelProtocolImportRequest,

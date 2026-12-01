@@ -70,8 +70,12 @@ import type { RouteLocationRaw } from "vue-router";
 import type { FormQueryResponse } from "../../api/ecrfQueriesApi";
 import { useFormQueries } from "../../composables/useFormQueries";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
-import FormQueryList from "../ecrf/FormQueryList.vue";
+import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import CanvasErrorAlert from "./CanvasErrorAlert.vue";
+
+const FormQueryList = defineLazyOverlay(
+  () => import("../ecrf/FormQueryList.vue")
+);
 
 /**
  * A participant's queries across their forms, read by enrollment, with links directly to target forms and observations.

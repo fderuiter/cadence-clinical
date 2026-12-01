@@ -1088,11 +1088,23 @@ watch(
       siteId: effectiveSite,
       subjectId: effectiveSubject,
     });
-    void replaceRouteQueryParams(router, getEffectiveRoute(), {
+    const activeRoute = getEffectiveRoute();
+    const activeQuery = activeRoute?.query ?? {};
+    const routeQueryMatches =
+      Boolean(router && activeRoute?.query) &&
+      String(activeQuery.studyId ?? "").trim() === trimmedStudy &&
+      String(activeQuery.siteId ?? activeQuery.site ?? "").trim() ===
+        effectiveSite &&
+      String(activeQuery.subjectId ?? activeQuery.participant ?? "").trim() ===
+        effectiveSubject;
+    void replaceRouteQueryParams(router, activeRoute, {
       studyId: trimmedStudy || null,
       siteId: effectiveSite || null,
       subjectId: effectiveSubject || null,
     });
+    if (routeQueryMatches) {
+      void fetchTicketsFromApi();
+    }
   }
 );
 

@@ -1,6 +1,7 @@
 import { buildMutationHeaders, buildSignedMutationHeaders } from "ui";
 import { unwrapResponse } from "../client";
-import { kernelClient, unversioned } from "./shared";
+import { kernelClient } from "./client";
+import { unversioned } from "./shared";
 import type {
   KernelActivateStudySiteInput,
   KernelArtifact,

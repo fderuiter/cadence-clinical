@@ -1,5 +1,5 @@
 import { computed, ref } from "vue";
-import { ApiError } from "../api/client";
+import { ApiError } from "../api/gatewayTransport";
 import {
   kernelApi,
   type KernelObservation,

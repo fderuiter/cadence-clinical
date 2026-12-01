@@ -181,6 +181,21 @@ export function useStudyLocksController(studyCodeGetter: () => string) {
     { immediate: true }
   );
 
+  watch(
+    [
+      () => authStore.currentPersona,
+      () => (authStore.normalizedRoles || []).join(","),
+    ],
+    ([nextPersona, nextRoles], [prevPersona, prevRoles]) => {
+      if (nextPersona === prevPersona && nextRoles === prevRoles) return;
+      const currentStudy = studyRefBridge.value;
+      if (!currentStudy) return;
+      void probePermissions(currentStudy);
+      void reloadReadiness();
+      void reloadLocks();
+    }
+  );
+
   function handleRetryStudyLocks() {
     void handoffRetryFocus(() => reloadStudy(), {
       container: () => document.getElementById("study-locks-section"),

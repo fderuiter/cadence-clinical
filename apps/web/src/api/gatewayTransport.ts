@@ -28,6 +28,7 @@ export interface GatewayRequestOptions extends Omit<
   changeReason?: string | null;
   sigToken?: string | null;
   idempotencyKey?: string | null;
+  asRequest?: boolean;
 }
 
 export interface GatewayStreamResult {
@@ -162,6 +163,7 @@ export async function requestGatewayResponse(
     changeReason,
     sigToken,
     idempotencyKey,
+    asRequest,
     ...restInit
   } = options;
 
@@ -217,16 +219,28 @@ export async function requestGatewayResponse(
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetchWithSingleFlightRetry(
-    url,
-    {
-      ...restInit,
-      method: resolvedMethod,
-      headers: headersToPlainObject(headers),
-      ...(serializedBody !== undefined ? { body: serializedBody } : {}),
-    },
-    { canRetry: !hadExplicitAuth }
-  );
+  const requestInit: RequestInit = {
+    ...restInit,
+    method: resolvedMethod,
+    headers: headersToPlainObject(headers),
+    ...(serializedBody !== undefined ? { body: serializedBody } : {}),
+  };
+  const resolvedRequestUrl =
+    url.startsWith("/") &&
+    typeof globalThis.location?.origin === "string" &&
+    globalThis.location.origin.startsWith("http")
+      ? `${globalThis.location.origin}${url}`
+      : url;
+  const response =
+    asRequest && typeof Request !== "undefined"
+      ? await fetchWithSingleFlightRetry(
+          new Request(resolvedRequestUrl, requestInit),
+          undefined,
+          { canRetry: !hadExplicitAuth }
+        )
+      : await fetchWithSingleFlightRetry(url, requestInit, {
+          canRetry: !hadExplicitAuth,
+        });
 
   if (response.ok === false) {
     const errData = await parseErrorPayload(response);

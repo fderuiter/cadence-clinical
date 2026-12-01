@@ -235,10 +235,9 @@ import {
 } from "../../canvas/participantSignatures";
 import { useAuthStore } from "../../stores/auth.js";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
-import {
-  changeParticipantStateMutation,
-  randomizeParticipantMutation,
-} from "../../stores/studyCanvasParticipantMutations";
+
+const loadParticipantMutations = () =>
+  import("../../stores/studyCanvasParticipantMutations");
 
 /**
  * Moves the inspected participant to another state, dispatches step-up randomization from ENROLLED,
@@ -456,6 +455,7 @@ async function submit() {
   }
   busy.value = true;
   try {
+    const { changeParticipantStateMutation } = await loadParticipantMutations();
     const ok = await changeParticipantStateMutation(
       canvas,
       props.participant,
@@ -501,6 +501,7 @@ async function handleRandomizeSigned(sigToken: string, signingReason: string) {
   }
   busy.value = true;
   try {
+    const { randomizeParticipantMutation } = await loadParticipantMutations();
     const randomized = await randomizeParticipantMutation(
       canvas,
       props.participant,
@@ -534,6 +535,7 @@ async function handleWithdrawSigned(sigToken: string, signingReason: string) {
   const why = reason.value.trim() || signingReason;
   busy.value = true;
   try {
+    const { changeParticipantStateMutation } = await loadParticipantMutations();
     const ok = await changeParticipantStateMutation(
       canvas,
       props.participant,
@@ -567,6 +569,7 @@ async function handleUnblindSigned(sigToken: string, signingReason: string) {
   const why = unblindReason.value.trim() || signingReason;
   busy.value = true;
   try {
+    const { changeParticipantStateMutation } = await loadParticipantMutations();
     const ok = await changeParticipantStateMutation(
       canvas,
       props.participant,

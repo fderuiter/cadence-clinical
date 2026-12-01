@@ -1134,7 +1134,6 @@ import {
 } from "vue-router";
 import type { EcrfForm } from "../api/ecrfFormsApi";
 import type { SubjectSummary } from "../api/executionApi";
-import { refreshParticipantDetailMutation } from "../stores/studyCanvasParticipantMutations";
 import {
   describeKernelError,
   kernelApi,
@@ -3230,7 +3229,9 @@ watch(
           known.treatment_group === undefined &&
           postRandomizationStates.includes(known.status)
         ) {
-          void refreshParticipantDetailMutation(canvas, known.id);
+          void import("../stores/studyCanvasParticipantMutations").then((mod) =>
+            mod.refreshParticipantDetailMutation(canvas, known.id)
+          );
         }
       }
     }
@@ -3249,7 +3250,9 @@ watch(
         known.treatment_group === undefined &&
         postRandomizationStates.includes(known.status)
       ) {
-        void refreshParticipantDetailMutation(canvas, id);
+        void import("../stores/studyCanvasParticipantMutations").then((mod) =>
+          mod.refreshParticipantDetailMutation(canvas, id)
+        );
       }
     }
   },

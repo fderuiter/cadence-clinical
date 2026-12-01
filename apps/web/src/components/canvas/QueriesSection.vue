@@ -467,7 +467,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { ClinicalDataTable, handoffFocus } from "ui";
-import { ApiError } from "../../api/client";
+import { ApiError } from "../../api/gatewayTransport";
 import {
   describeQueryError,
   ecrfQueriesApi,

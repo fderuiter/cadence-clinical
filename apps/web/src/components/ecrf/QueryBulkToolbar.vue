@@ -153,7 +153,7 @@ export const QUERY_ACTION_TEXT: Record<
 </script>
 
 <script setup lang="ts">
-import { MINIMUM_CHANGE_REASON_LENGTH } from "../../composables/useEcrfForm";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import type { FormQueryBatchItemResult } from "../../composables/useFormQueries";
 
 defineProps<{

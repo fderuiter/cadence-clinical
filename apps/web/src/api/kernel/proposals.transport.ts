@@ -5,7 +5,8 @@ import type {
   KernelProposalState,
   KernelProposalStatus,
 } from "./proposals";
-import { kernelClient, mutationHeaders, unversioned } from "./shared";
+import { kernelClient } from "./client";
+import { mutationHeaders, unversioned } from "./shared";
 
 export function executeListProposals(
   studyRef: string,

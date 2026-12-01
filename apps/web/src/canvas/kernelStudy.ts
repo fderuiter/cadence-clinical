@@ -1,5 +1,5 @@
 import { getActivePinia, type Pinia } from "pinia";
-import { ApiError } from "../api/client";
+import { ApiError } from "../api/gatewayTransport";
 import {
   kernelApi,
   type KernelExpectedVisit,

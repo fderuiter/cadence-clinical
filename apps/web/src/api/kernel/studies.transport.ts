@@ -1,6 +1,6 @@
 import { unwrapResponse } from "../client";
+import { kernelClient } from "./client";
 import {
-  kernelClient,
   mutationHeaders,
   windowQuery,
   type KernelLineageWindow,

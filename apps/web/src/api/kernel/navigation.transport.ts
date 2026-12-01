@@ -1,4 +1,5 @@
 import { unwrapResponse } from "../client";
+import { kernelClient } from "./client";
 import type {
   KernelActivityPage,
   KernelActivityQuery,
@@ -9,7 +10,7 @@ import type {
   KernelTraceQuery,
   KernelZoomStep,
 } from "./navigation";
-import { kernelClient, windowQuery, type KernelLineageWindow } from "./shared";
+import { windowQuery, type KernelLineageWindow } from "./shared";
 
 export function executeGetZoomPath(nodeRef: string): Promise<KernelZoomStep[]> {
   return unwrapResponse(

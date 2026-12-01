@@ -1,6 +1,6 @@
 import { getCurrentInstance } from "vue";
 import type { RouteLocationRaw } from "vue-router";
-import type { KernelLockBlocker } from "../api/kernelApi";
+import type { KernelLockBlocker, KernelLockReadiness } from "../api/kernelApi";
 import {
   collectionInstanceRef,
   formatNodeRef,
@@ -15,6 +15,7 @@ import {
 import {
   formatLockBlockerFallbackTitle,
   normalizeLockBlockerKind,
+  toReadinessCount,
 } from "../composables/useSignedKernelLock";
 
 export interface LockBlockerChipDescriptor {
@@ -130,6 +131,122 @@ export function countLockBlockersForRoleFilter(
 ): number {
   if (filter === "all") return blockers.length;
   return blockers.filter((b) => matchesLockBlockerRoleFilter(b, filter)).length;
+}
+
+export function estimateLockBlockerRoleFilterCount(
+  readiness: Partial<KernelLockReadiness> | null | undefined,
+  blockers: ReadonlyArray<Partial<KernelLockBlocker>>,
+  totalCount: number,
+  filter: LockBlockerRoleFilter
+): number {
+  if (filter === "all") {
+    return Math.max(totalCount, blockers.length);
+  }
+  if (blockers.length > 0 && blockers.length >= totalCount) {
+    return countLockBlockersForRoleFilter(blockers, filter);
+  }
+  if (!readiness) {
+    return countLockBlockersForRoleFilter(blockers, filter);
+  }
+  if (filter === "monitor") {
+    return Math.max(
+      countLockBlockersForRoleFilter(blockers, filter),
+      toReadinessCount(readiness.unverified_value_count) +
+        toReadinessCount(readiness.open_error_finding_count)
+    );
+  }
+  if (filter === "medical") {
+    return Math.max(
+      countLockBlockersForRoleFilter(blockers, filter),
+      toReadinessCount(readiness.unreviewed_value_count)
+    );
+  }
+  return Math.max(
+    countLockBlockersForRoleFilter(blockers, filter),
+    toReadinessCount(readiness.open_query_count) +
+      toReadinessCount(readiness.missing_required_item_count) +
+      toReadinessCount(readiness.unsigned_form_count) +
+      toReadinessCount(readiness.unopened_visit_count) +
+      toReadinessCount(readiness.screening_enrollment_count)
+  );
+}
+
+export interface ReadinessWorkspaceQuickAction {
+  id: string;
+  label: string;
+  testId: string;
+  to: RouteLocationRaw;
+}
+
+export function buildReadinessWorkspaceQuickActions(
+  studyCode: string | null | undefined,
+  readiness: Partial<KernelLockReadiness> | null | undefined
+): ReadinessWorkspaceQuickAction[] {
+  const code = studyCode?.trim() ?? "";
+  if (!code || !readiness || readiness.ready_for_lock) return [];
+
+  const actions: ReadinessWorkspaceQuickAction[] = [];
+  const unverified = toReadinessCount(readiness.unverified_value_count);
+  const unreviewed = toReadinessCount(readiness.unreviewed_value_count);
+  const openQueries = toReadinessCount(readiness.open_query_count);
+  const errorFindings = toReadinessCount(readiness.open_error_finding_count);
+  const siteOwned =
+    toReadinessCount(readiness.missing_required_item_count) +
+    toReadinessCount(readiness.unsigned_form_count) +
+    toReadinessCount(readiness.unopened_visit_count) +
+    toReadinessCount(readiness.screening_enrollment_count);
+
+  if (unverified > 0 || unreviewed > 0) {
+    const label =
+      unverified > 0 && unreviewed > 0
+        ? "Open SDV & review queues"
+        : unreviewed > 0
+          ? "Open medical review queue"
+          : "Open SDV queue";
+    actions.push({
+      id: "work-queues",
+      label,
+      testId: "readiness-open-work-queues",
+      to: buildScopedStudyLocation(code, { stage: "", section: "", node: "" }),
+    });
+  }
+  if (openQueries > 0) {
+    actions.push({
+      id: "queries",
+      label: "Open queries",
+      testId: "readiness-open-queries",
+      to: buildScopedStudyLocation(code, {
+        stage: "data",
+        section: "queries",
+        node: "",
+      }),
+    });
+  }
+  if (errorFindings > 0) {
+    actions.push({
+      id: "validation",
+      label: "Open validation",
+      testId: "readiness-open-validation",
+      to: buildScopedStudyLocation(code, {
+        stage: "data",
+        section: "validation",
+        node: "",
+      }),
+    });
+  }
+  if (siteOwned > 0) {
+    actions.push({
+      id: "participants",
+      label: "Open participants",
+      testId: "readiness-open-participants",
+      to: buildScopedStudyLocation(code, {
+        stage: "conduct",
+        section: "participants",
+        node: "",
+      }),
+    });
+  }
+  return actions;
 }
 
 export function matchesLockBlockerRoleFilter(

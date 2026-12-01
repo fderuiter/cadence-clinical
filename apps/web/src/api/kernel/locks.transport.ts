@@ -13,8 +13,8 @@ import type {
   KernelStudyLocksQuery,
   StudyExportFormat,
 } from "./locks";
+import { kernelClient } from "./client";
 import {
-  kernelClient,
   signedMutationHeaders,
   streamKernelDownload,
   unversioned,

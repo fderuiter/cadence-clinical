@@ -306,6 +306,11 @@ export const PERSONA_PRESETS = [
     requires: ["safety_reviewer", "sponsor_mm", "medical_monitor"],
   },
   {
+    key: "sponsor_mm",
+    label: "Sponsor Medical Monitor",
+    requires: ["sponsor_mm", "medical_monitor"],
+  },
+  {
     key: "auditor",
     label: "GxP & Part 11 Auditor",
     requires: ["auditor", "tmf_auditor"],
@@ -769,9 +774,7 @@ export const useAuthStore = defineStore("auth", {
       this.sessionExpired = false;
       this.isLoggingOut = false;
       const normalizedPersona =
-        personaKey === "sponsor_mm" || personaKey === "medical_monitor"
-          ? "safety_officer"
-          : personaKey;
+        personaKey === "medical_monitor" ? "sponsor_mm" : personaKey;
       const selectedPersona =
         normalizedPersona &&
         PERSONA_PRESETS.some((p) => p.key === normalizedPersona)
@@ -1014,6 +1017,8 @@ export const useAuthStore = defineStore("auth", {
      * the user to are accepted; roles are never changed.
      */
     switchPersona(personaKey) {
+      const normalizedKey =
+        personaKey === "medical_monitor" ? "sponsor_mm" : personaKey;
       const isOfflineDemo =
         isDemoBuild() &&
         this.isAuthenticated &&
@@ -1022,30 +1027,30 @@ export const useAuthStore = defineStore("auth", {
       const entitled = isOfflineDemo
         ? PERSONA_PRESETS
         : personasForRoles(this.rawRoles);
-      if (!entitled.some((p) => p.key === personaKey)) {
+      if (!entitled.some((p) => p.key === normalizedKey)) {
         return false;
       }
-      this.currentPersona = personaKey;
+      this.currentPersona = normalizedKey;
       if (isDemoBuild() && isOfflineDemo) {
-        const scope = resolveDemoPersonaScope(personaKey);
+        const scope = resolveDemoPersonaScope(normalizedKey);
         this.rawRoles = [...scope.rawRoles];
         this.siteIds = [...scope.siteIds];
         this.assignedSites = [...scope.siteIds];
         this.hasAllStudiesScope = Boolean(scope.hasAllStudiesScope);
-        this.user = { ...resolveDemoIdentity(personaKey) };
+        this.user = { ...resolveDemoIdentity(normalizedKey) };
       } else if (isDemoBuild() && this.isDemoMode) {
-        this.user = { ...resolveDemoIdentity(personaKey) };
+        this.user = { ...resolveDemoIdentity(normalizedKey) };
       }
       resetCanvasSessionCaches({
         reason: "persona-switch",
-        personaKey,
+        personaKey: normalizedKey,
         studyIds: this.studyIds,
         assignedStudies: this.assignedStudies,
         hasAllStudiesScope: this.hasAllStudiesScope,
         siteIds: this.siteIds,
         assignedSites: this.assignedSites,
       });
-      rehydrateStoresForPersona(personaKey, this._p);
+      rehydrateStoresForPersona(normalizedKey, this._p);
       try {
         useNotificationsStore().fetchNotifications();
       } catch {

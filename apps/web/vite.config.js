@@ -262,6 +262,9 @@ export default defineConfig({
               if (pkgPath.startsWith("keycloak-js/")) {
                 return "vendor-auth";
               }
+              if (pkgPath.startsWith("openapi-fetch/")) {
+                return "auth";
+              }
               if (
                 pkgPath.startsWith("vuedraggable/") ||
                 pkgPath.startsWith("sortablejs/")

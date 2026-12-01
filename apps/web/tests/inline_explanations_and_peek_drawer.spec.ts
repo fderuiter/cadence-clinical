@@ -226,5 +226,44 @@ describe("Inline explanation primitives, peek drawer state, and 403/422/423 Prob
       node: "assertion:99999999-8888-7777-6666-555555555555@1",
     });
     host.unmount();
+
+    // Direct workspace context links resolve for collection_instance, observation, and validation_finding NodeRefs
+    const formPeek = resolveEntityPeek(
+      "collection_instance:11111111-2222-3333-4444-555555555555", // deid-ignore: synthetic test UUID
+      { stage: "data", section: "locks", site: "SITE-101" },
+      { studyCode: "CADENCE-101" }
+    );
+    expect(formPeek.contextLinkLabel).toBe("Open form workspace");
+    expect(formPeek.contextLinkLocation).toMatchObject({
+      name: "study",
+      params: { studyCode: "CADENCE-101" },
+      query: {
+        stage: "conduct",
+        site: "SITE-101",
+        form: "collection_instance:11111111-2222-3333-4444-555555555555", // deid-ignore: synthetic test UUID
+      },
+    });
+
+    openPeek({
+      nodeRef: "observation:22222222-3333-4444-5555-666666666666@1", // deid-ignore: synthetic test UUID
+      label: "Systolic BP",
+    });
+    const obsHost = mount(EntityPeekDrawerHost, {
+      global: { plugins: [pinia, router], stubs: { teleport: true } },
+    });
+    await flushPromises();
+    const obsWorkspaceLink = obsHost.find(
+      '[data-testid="entity-peek-workspace-observation"]'
+    );
+    expect(obsWorkspaceLink.exists()).toBe(true);
+    expect(obsWorkspaceLink.text()).toContain("Open observation");
+    await obsWorkspaceLink.trigger("click");
+    await flushPromises();
+    expect(state.open).toBe(false);
+    expect(router.currentRoute.value.query).toMatchObject({
+      stage: "conduct",
+      observation: "observation:22222222-3333-4444-5555-666666666666", // deid-ignore: synthetic test UUID
+    });
+    obsHost.unmount();
   });
 });

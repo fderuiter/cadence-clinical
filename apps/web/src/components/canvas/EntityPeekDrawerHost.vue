@@ -62,7 +62,7 @@
           v-if="resolved.contextLinkLabel"
           v-slot="{ href, navigate }"
           custom
-          :to="resolved.fullViewLocation"
+          :to="resolved.contextLinkLocation || resolved.fullViewLocation"
         >
           <a
             :href="href"

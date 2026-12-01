@@ -1,5 +1,5 @@
-import { createOpenApiClient, unwrapResponse } from "./client";
-import type { components, paths } from "./generated/execution";
+import { requestGatewayJson } from "./gatewayTransport";
+import type { components } from "./generated/execution";
 
 export type {
   CgtApheresisCreateRequest,
@@ -61,8 +61,6 @@ export interface GetSubjectCountsQuery {
   siteId?: string;
 }
 
-const client = createOpenApiClient<paths>();
-
 type RtsmApi = typeof import("./execution/rtsm").executionRtsmApi;
 
 let rtsmPromise: Promise<RtsmApi> | undefined;
@@ -113,44 +111,38 @@ const rtsmDelegates = Object.fromEntries(
 export const executionApi = {
   /** One page of a study's subjects in enrollment order (GET /api/v1/execution/subjects). */
   listSubjects(query: ListSubjectsQuery): Promise<SubjectList> {
-    return unwrapResponse(
-      client.GET("/api/v1/execution/subjects", {
-        params: {
-          query: {
-            study_id: query.studyId,
-            site_id: query.siteId,
-            status: query.status,
-            q: query.q,
-            limit: query.limit,
-            offset: query.offset,
-          },
-        },
-      })
-    );
+    return requestGatewayJson<SubjectList>("/api/v1/execution/subjects", {
+      asRequest: true,
+      params: {
+        study_id: query.studyId,
+        site_id: query.siteId,
+        status: query.status,
+        q: query.q,
+        limit: query.limit,
+        offset: query.offset,
+      },
+    });
   },
 
   /** Counts a study's subjects grouped by lifecycle status (GET /api/v1/execution/subjects/counts). */
   getSubjectCounts(query: GetSubjectCountsQuery): Promise<SubjectCounts> {
-    return unwrapResponse(
-      client.GET("/api/v1/execution/subjects/counts", {
+    return requestGatewayJson<SubjectCounts>(
+      "/api/v1/execution/subjects/counts",
+      {
+        asRequest: true,
         params: {
-          query: {
-            study_id: query.studyId,
-            site_id: query.siteId,
-          },
+          study_id: query.studyId,
+          site_id: query.siteId,
         },
-      })
+      }
     );
   },
 
   /** Full detail for a participant by surrogate UUID or subject code (GET /api/v1/execution/subjects/{subjectId}). */
   getSubjectDetail(subjectId: string): Promise<SubjectDetail> {
-    return unwrapResponse(
-      client.GET("/api/v1/execution/subjects/{subjectId}", {
-        params: {
-          path: { subjectId },
-        },
-      })
+    return requestGatewayJson<SubjectDetail>(
+      `/api/v1/execution/subjects/${encodeURIComponent(subjectId)}`,
+      { asRequest: true }
     );
   },
 

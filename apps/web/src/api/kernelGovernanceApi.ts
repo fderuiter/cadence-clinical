@@ -2,7 +2,8 @@ import { buildMutationHeaders, buildSignedMutationHeaders } from "ui";
 import { unwrapResponse } from "./client";
 import type { components } from "./generated/kernel";
 import { kernelGovernanceArtifactsSlice } from "./kernel/governanceArtifacts";
-import { kernelClient, unversioned } from "./kernel/shared";
+import { kernelClient } from "./kernel/client";
+import { unversioned } from "./kernel/shared";
 import type { KernelLockMeaning, KernelProtocolVersion } from "./kernelApi";
 
 type Schemas = components["schemas"];

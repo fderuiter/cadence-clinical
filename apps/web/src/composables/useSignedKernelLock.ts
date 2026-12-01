@@ -879,6 +879,28 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
     ) {
       return "Trial Data Manager";
     }
+    if (
+      lowerRoles.some(
+        (r) =>
+          r === "sponsor_mm" ||
+          r === "sponsor medical monitor" ||
+          r === "medical_monitor" ||
+          r === "medical monitor"
+      )
+    ) {
+      return "Sponsor Medical Monitor";
+    }
+    if (
+      lowerRoles.some(
+        (r) =>
+          r === "cra" ||
+          r === "monitor" ||
+          r === "cra_monitor" ||
+          r === "clinical research associate"
+      )
+    ) {
+      return "Clinical Research Associate";
+    }
     const fallbackRole =
       canRelease.value && !canApply.value
         ? "Sponsor Admin"

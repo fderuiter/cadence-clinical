@@ -8,7 +8,8 @@ import type {
   KernelObservationState,
   KernelObservationVerification,
 } from "./observations";
-import { kernelClient, mutationHeaders, unversioned } from "./shared";
+import { kernelClient } from "./client";
+import { mutationHeaders, unversioned } from "./shared";
 
 export function executeGetObservation(
   observationRef: string

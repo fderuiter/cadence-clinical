@@ -21,11 +21,11 @@
           type="button"
           class="readiness-filter-pill tabular-nums"
           :class="{
-            'readiness-filter-pill--active': roleFilter === opt.id,
+            'readiness-filter-pill--active': activeRoleFilter === opt.id,
           }"
           :data-testid="`blocker-role-filter-${opt.id}`"
-          :aria-pressed="roleFilter === opt.id"
-          @click="roleFilter = opt.id"
+          :aria-pressed="activeRoleFilter === opt.id"
+          @click="selectRoleFilter(opt.id)"
         >
           {{ opt.label }} ({{ roleFilterCount(opt.id) }})
         </button>
@@ -152,18 +152,21 @@ const props = withDefaults(
     totalCount?: number;
     loading?: boolean;
     hasMore?: boolean;
+    roleFilter?: LockBlockerRoleFilter;
   }>(),
   {
     blockers: undefined,
     totalCount: undefined,
     loading: false,
     hasMore: false,
+    roleFilter: undefined,
   }
 );
 
 const emit = defineEmits<{
   (e: "loadMore"): void;
   (e: "navigate"): void;
+  (e: "update:roleFilter", value: LockBlockerRoleFilter): void;
 }>();
 
 const COHORT_AND_SCHEDULE_KINDS = new Set([
@@ -171,12 +174,23 @@ const COHORT_AND_SCHEDULE_KINDS = new Set([
   "UnopenedVisit",
 ]);
 
-const roleFilter = ref<LockBlockerRoleFilter>("all");
+const internalRoleFilter = ref<LockBlockerRoleFilter>("all");
+
+const activeRoleFilter = computed<LockBlockerRoleFilter>(
+  () => props.roleFilter ?? internalRoleFilter.value
+);
+
+function selectRoleFilter(next: LockBlockerRoleFilter) {
+  internalRoleFilter.value = next;
+  emit("update:roleFilter", next);
+}
 
 watch(
-  () => [props.applyScopeRef, props.readiness?.milestone],
-  () => {
-    roleFilter.value = "all";
+  [() => props.applyScopeRef, () => props.readiness?.milestone],
+  ([nextScope, nextMilestone], [prevScope, prevMilestone]) => {
+    if (nextScope === prevScope && nextMilestone === prevMilestone) return;
+    internalRoleFilter.value = "all";
+    emit("update:roleFilter", "all");
   }
 );
 
@@ -203,16 +217,16 @@ function roleFilterCount(filter: LockBlockerRoleFilter): number {
 
 const filteredBlockers = computed(() => {
   const all = displayedBlockers.value;
-  if (roleFilter.value === "all") return all;
+  if (activeRoleFilter.value === "all") return all;
   return all.filter((blocker) =>
-    matchesLockBlockerRoleFilter(blocker, roleFilter.value)
+    matchesLockBlockerRoleFilter(blocker, activeRoleFilter.value)
   );
 });
 
 const showGroupedFinalGates = computed(
   () =>
     props.readiness?.milestone === "FinalDatabaseLock" &&
-    roleFilter.value === "all"
+    activeRoleFilter.value === "all"
 );
 
 const readinessGroups = computed(() => {

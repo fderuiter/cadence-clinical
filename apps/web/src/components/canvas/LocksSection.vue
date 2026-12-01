@@ -389,7 +389,7 @@
 <script setup lang="ts">
 import { ClinicalDataTable, ClinicalInput } from "ui";
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
-import SignatureCaptureModal from "../SignatureCaptureModal.vue";
+import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import LocksApplyForm from "./LocksApplyForm.vue";
 import LocksGovernanceSidebar from "./LocksGovernanceSidebar.vue";
 import LocksQuickReasonModal from "./LocksQuickReasonModal.vue";
@@ -397,6 +397,10 @@ import NodeRefChip from "./NodeRefChip.vue";
 import SupportDetails from "./SupportDetails.vue";
 import { scopeLabel } from "./useLockHierarchyPickers";
 import { useStudyLocksController } from "./useStudyLocksController";
+
+const SignatureCaptureModal = defineLazyOverlay(
+  () => import("../SignatureCaptureModal.vue")
+);
 
 const props = defineProps<{
   studyCode: string;

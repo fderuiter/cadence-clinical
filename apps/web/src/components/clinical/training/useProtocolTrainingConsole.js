@@ -1,5 +1,4 @@
 import { computed, onMounted, ref, watch } from "vue";
-import { requestStepUpSignature } from "../../../api/signatureVerification";
 import { trainingApi } from "../../../api/training";
 import { canAssignTrainingCurriculum } from "../../../canvas/authority";
 import { useActiveStudyScope } from "../../../composables/useActiveStudyScope";
@@ -404,6 +403,8 @@ export function useProtocolTrainingConsole(props, emit) {
         authStore.user?.username ||
         authStore.userId ||
         asn.user_id;
+      const { requestStepUpSignature } =
+        await import("../../../api/signatureVerification");
       const verification = await requestStepUpSignature({
         username: signerUsername,
         password: credential,

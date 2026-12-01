@@ -130,7 +130,6 @@ import {
   useStudyCanvasStore,
   type CanvasParticipant,
 } from "../../stores/studyCanvas";
-import { recordParticipantConsentMutation } from "../../stores/studyCanvasParticipantMutations";
 import ParticipantSiteAssignment from "./ParticipantSiteAssignment.vue";
 import ParticipantStateChange from "./ParticipantStateChange.vue";
 
@@ -196,6 +195,8 @@ async function submitConsent() {
   }
   consentBusy.value = true;
   try {
+    const { recordParticipantConsentMutation } =
+      await import("../../stores/studyCanvasParticipantMutations");
     const ok = await recordParticipantConsentMutation(
       canvas,
       props.participant,
