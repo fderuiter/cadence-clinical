@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** tests/Cadence.UnitTests/Packages/PublicBundleValidatorServiceTests.cs
-Also known as: ADR-097 (former number)
+  Also known as: ADR-097 (former number)
 
 - Authors: @fderuiter
 - Deciders: @fderuiter

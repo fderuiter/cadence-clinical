@@ -73,7 +73,7 @@ The platform requires:
 
 ## 4. Decision Outcome
 
-**- **Chosen Option:** ** Option 1 because it guarantees contractual compliance, prevents pre-verification financial leakages, enforces tax compliance, protects participant privacy, and fulfills EU CTR transparency mandates.
+**- **Chosen Option:\*\* \*\* Option 1 because it guarantees contractual compliance, prevents pre-verification financial leakages, enforces tax compliance, protects participant privacy, and fulfills EU CTR transparency mandates.
 
 ## 5. Consequences & Trade-offs
 

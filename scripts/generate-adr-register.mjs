@@ -4,17 +4,43 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const adrRoot = "docs/adr";
-const statuses = ["Accepted", "Amended", "Proposed", "Superseded", "Deprecated"];
-const scopes = ["Core", "Workspace", "Blueprint", "Folio", "Atlas", "Beacon", "Assure", "Allocate", "Vigil", "Lens"];
-const auxiliary = new Set(["README.md", "TEMPLATE.md", "index.md", "legacy-index.md"]);
+const statuses = [
+  "Accepted",
+  "Amended",
+  "Proposed",
+  "Superseded",
+  "Deprecated",
+];
+const scopes = [
+  "Core",
+  "Workspace",
+  "Blueprint",
+  "Folio",
+  "Atlas",
+  "Beacon",
+  "Assure",
+  "Allocate",
+  "Vigil",
+  "Lens",
+];
+const auxiliary = new Set([
+  "README.md",
+  "TEMPLATE.md",
+  "index.md",
+  "legacy-index.md",
+]);
 const isActive = ({ status }) => status === "Accepted" || status === "Amended";
 
 const read = (file) => readFileSync(path.join(root, file), "utf8");
 function markdownFiles(directory) {
-  return readdirSync(path.join(root, directory), { withFileTypes: true }).flatMap((entry) => {
+  return readdirSync(path.join(root, directory), {
+    withFileTypes: true,
+  }).flatMap((entry) => {
     const relative = `${directory}/${entry.name}`;
     if (entry.isDirectory()) return markdownFiles(relative);
-    return entry.name.endsWith(".md") && !auxiliary.has(entry.name) ? [relative] : [];
+    return entry.name.endsWith(".md") && !auxiliary.has(entry.name)
+      ? [relative]
+      : [];
   });
 }
 
@@ -22,14 +48,20 @@ function readAdr(file) {
   const header = read(file).split(/^## /m, 1)[0];
   const heading = /^# (ADR-[^:]+): (.+)$/m.exec(header);
   if (!heading) throw new Error(`Missing ADR heading in ${file}`);
-  const fields = new Map([...header.matchAll(/^- \*\*([A-Za-z-]+):\*\* (.+)$/gm)].map(([, key, value]) => [key, value.trim()]));
+  const fields = new Map(
+    [...header.matchAll(/^- \*\*([A-Za-z-]+):\*\* (.+)$/gm)].map(
+      ([, key, value]) => [key, value.trim()]
+    )
+  );
   const field = (name) => {
     if (!fields.has(name)) throw new Error(`Missing ${name} in ${file}`);
     return fields.get(name);
   };
   const list = (name, noneIsEmpty = true) => {
     const value = field(name);
-    return noneIsEmpty && value === "None" ? [] : value.split(",").map((item) => item.trim());
+    return noneIsEmpty && value === "None"
+      ? []
+      : value.split(",").map((item) => item.trim());
   };
   return {
     id: field("ID"),
@@ -50,21 +82,43 @@ function readAdr(file) {
 }
 
 function repositoryGate(value) {
-  return value !== "Process" && !value.startsWith("Scheduled: ") && existsSync(path.join(root, value));
+  return (
+    value !== "Process" &&
+    !value.startsWith("Scheduled: ") &&
+    existsSync(path.join(root, value))
+  );
 }
 
-const adrs = markdownFiles(adrRoot).map(readAdr).sort((left, right) => left.id < right.id ? -1 : Number(left.id > right.id));
+const adrs = markdownFiles(adrRoot)
+  .map(readAdr)
+  .sort((left, right) =>
+    left.id < right.id ? -1 : Number(left.id > right.id)
+  );
 const active = adrs.filter(isActive);
-const concrete = active.filter(({ enforcedBy }) => enforcedBy.some(repositoryGate));
-const scheduled = active.filter(({ enforcedBy }) => !enforcedBy.some(repositoryGate) && enforcedBy.some((value) => value.startsWith("Scheduled: ")));
-const percent = active.length ? Math.round(10_000 * concrete.length / active.length) / 100 : 0;
+const concrete = active.filter(({ enforcedBy }) =>
+  enforcedBy.some(repositoryGate)
+);
+const scheduled = active.filter(
+  ({ enforcedBy }) =>
+    !enforcedBy.some(repositoryGate) &&
+    enforcedBy.some((value) => value.startsWith("Scheduled: "))
+);
+const percent = active.length
+  ? Math.round((10_000 * concrete.length) / active.length) / 100
+  : 0;
 const summary = {
   total: adrs.length,
   active: active.length,
-  byStatus: Object.fromEntries(statuses.map((status) => [status, adrs.filter((adr) => adr.status === status).length])),
+  byStatus: Object.fromEntries(
+    statuses.map((status) => [
+      status,
+      adrs.filter((adr) => adr.status === status).length,
+    ])
+  ),
   activeWithConcreteEnforcement: concrete.length,
   activeWithScheduledEnforcement: scheduled.length,
-  activeWithProcessEnforcement: active.length - concrete.length - scheduled.length,
+  activeWithProcessEnforcement:
+    active.length - concrete.length - scheduled.length,
   enforcementCoveragePercent: percent,
 };
 
@@ -74,9 +128,13 @@ const statusSections = [
   ["Superseded", adrs.filter(({ status }) => status === "Superseded")],
   ["Deprecated", adrs.filter(({ status }) => status === "Deprecated")],
 ];
-const link = ({ id, path: file }) => `[${id}](${path.posix.relative(adrRoot, file)})`;
-const titleCell = (title) => title.replaceAll("|", "\\|").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-const crossCutting = active.filter(({ scope }) => scope.includes("Cross-Cutting"));
+const link = ({ id, path: file }) =>
+  `[${id}](${path.posix.relative(adrRoot, file)})`;
+const titleCell = (title) =>
+  title.replaceAll("|", "\\|").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const crossCutting = active.filter(({ scope }) =>
+  scope.includes("Cross-Cutting")
+);
 
 const lines = [
   "# Architecture decision register",
@@ -107,7 +165,15 @@ const lines = [
   "",
   "| Scope | Active ADRs |",
   "| --- | --- |",
-  ...scopes.map((scope) => `| ${scope} | ${active.filter((adr) => adr.scope.includes(scope)).map(link).join(", ") || "—"} |`),
+  ...scopes.map(
+    (scope) =>
+      `| ${scope} | ${
+        active
+          .filter((adr) => adr.scope.includes(scope))
+          .map(link)
+          .join(", ") || "—"
+      } |`
+  ),
   `| Cross-Cutting (all products) | ${crossCutting.map(link).join(", ") || "—"} |`,
   "",
   "## Decision lineage",
@@ -118,19 +184,33 @@ const lines = [
   "flowchart LR",
 ];
 
-const taxonomy = active.find(({ id }) => id === "ADR-PLATFORM-20261201-product-taxonomy-and-branding");
+const taxonomy = active.find(
+  ({ id }) => id === "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+);
 for (const [index, id] of (taxonomy?.supersedes ?? []).slice(0, 4).entries()) {
-  lines.push(`    h${index}["${id}"] -->|Superseded by| taxonomy["Product taxonomy and branding"]`);
+  lines.push(
+    `    h${index}["${id}"] -->|Superseded by| taxonomy["Product taxonomy and branding"]`
+  );
 }
 lines.push("```", "");
 
 for (const [heading, records] of statusSections) {
-  lines.push(`## ${heading}`, "", "| Decision | Title | Status | Scope |", "| --- | --- | --- | --- |");
+  lines.push(
+    `## ${heading}`,
+    "",
+    "| Decision | Title | Status | Scope |",
+    "| --- | --- | --- | --- |"
+  );
   for (const adr of records) {
-    lines.push(`| ${link(adr)} | ${titleCell(adr.title)} | ${adr.status} | ${adr.scope.join(", ")} |`);
+    lines.push(
+      `| ${link(adr)} | ${titleCell(adr.title)} | ${adr.status} | ${adr.scope.join(", ")} |`
+    );
   }
   lines.push("");
 }
 
-writeFileSync(path.join(root, adrRoot, "adr-registry.json"), JSON.stringify({ summary, adrs }, null, 2) + "\n");
+writeFileSync(
+  path.join(root, adrRoot, "adr-registry.json"),
+  JSON.stringify({ summary, adrs }, null, 2) + "\n"
+);
 writeFileSync(path.join(root, adrRoot, "README.md"), lines.join("\n"));

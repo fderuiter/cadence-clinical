@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** apps/subject-portal/tests/sync-queue.test.js
-Also known as: ADR-117 (former number)
+  Also known as: ADR-117 (former number)
 
 - **Authors:** @jules
 - **Deciders:** @fpderutier

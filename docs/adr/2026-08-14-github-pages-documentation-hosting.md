@@ -12,8 +12,9 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** Process
-> [!NOTE]
-> Superseded by [ADR-2550: Co-Host Interactive Demos on GitHub Pages Subpaths](2026-11-20-co-host-interactive-demos-on-github-pages-subpaths.md), which retains the VitePress documentation portal at `/cadence-clinical/` while staging isolated staff (`/cadence-clinical/demo/`) and participant (`/cadence-clinical/subject-portal/`) demo bundles into the same Pages artifact.
+
+  > [!NOTE]
+  > Superseded by [ADR-2550: Co-Host Interactive Demos on GitHub Pages Subpaths](2026-11-20-co-host-interactive-demos-on-github-pages-subpaths.md), which retains the VitePress documentation portal at `/cadence-clinical/` while staging isolated staff (`/cadence-clinical/demo/`) and participant (`/cadence-clinical/subject-portal/`) demo bundles into the same Pages artifact.
 
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter

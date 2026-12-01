@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** Scheduled: Phase 5
-Also known as: ADR-2448 (former number; it collided with the gateway routes ADR)
+  Also known as: ADR-2448 (former number; it collided with the gateway routes ADR)
 
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter

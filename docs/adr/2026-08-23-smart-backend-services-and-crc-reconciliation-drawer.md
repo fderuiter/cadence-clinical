@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** tests/Cadence.UnitTests/Interop/EsourceReconciliationTests.cs
-Also known as: ADR-2199 (former number)
+  Also known as: ADR-2199 (former number)
 
 - **Deciders**: Platform Architecture, Clinical Interoperability Team, GxP Compliance & Security
 - **Requirements References**: PRD-ESR-001, PRD-ESR-002, PRD-ESR-003, PRD-SYS-122, 21 CFR Part 11, FDA Electronic Source Data in Clinical Investigations

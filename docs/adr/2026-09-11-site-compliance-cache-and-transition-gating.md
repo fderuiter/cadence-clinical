@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** tests/Cadence.IntegrationTests/Ctms/CtmsStudySiteScopePostgresTests.cs
-Also known as: ADR-2162 (former number)
+  Also known as: ADR-2162 (former number)
 
 - **Authors:** @jules
 - **Deciders:** @jules

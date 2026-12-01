@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** Process
-Also known as: ADR-2217 (former number)
+  Also known as: ADR-2217 (former number)
 
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter

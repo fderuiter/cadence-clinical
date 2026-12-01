@@ -68,7 +68,7 @@ The platform requires:
 
 ## 4. Decision Outcome
 
-**- **Chosen Option:** ** Option 1 because it provides definitive proof of regulatory compliance, guarantees frontend and backend integration integrity, produces visual qualification artifacts for auditors, and achieves 100% GxP requirement traceability.
+**- **Chosen Option:\*\* \*\* Option 1 because it provides definitive proof of regulatory compliance, guarantees frontend and backend integration integrity, produces visual qualification artifacts for auditors, and achieves 100% GxP requirement traceability.
 
 ## 5. Consequences & Trade-offs
 

@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** .github/workflows/ci.yml
-Also known as: ADR-2240 (former number)
+  Also known as: ADR-2240 (former number)
 
 - **Requirements:** PRD-SYS-053
 - **Authors:** @fderuiter

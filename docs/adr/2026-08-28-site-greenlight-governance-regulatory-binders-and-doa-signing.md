@@ -70,7 +70,7 @@ The platform requires:
 
 ## 4. Decision Outcome
 
-**- **Chosen Option:** ** Option 1 because it guarantees statutory regulatory compliance, enforces zero-trust execution boundaries, prevents premature subject enrollment with RFC 7807 `HTTP 423 Locked`, and provides end-to-end 21 CFR Part 11 audit traceability.
+**- **Chosen Option:\*\* \*\* Option 1 because it guarantees statutory regulatory compliance, enforces zero-trust execution boundaries, prevents premature subject enrollment with RFC 7807 `HTTP 423 Locked`, and provides end-to-end 21 CFR Part 11 audit traceability.
 
 ## 5. Consequences & Trade-offs
 

@@ -69,11 +69,11 @@ _any_ C# change in the repository, including the `Cadence.Cli` fix below.
 
 ## 3. Options Considered
 
-### Option 1: **Add a single full-stack `scripts/setup_wizard.sh` (+ `.ps1` twin) that
+### Option 1: \*\*Add a single full-stack `scripts/setup_wizard.sh` (+ `.ps1` twin) that
 
 - **Overview:** detects its environment and orchestrates the existing per-stack scripts,
   wired into `make wizard`, the devcontainer, the Claude Code SessionStart
-  hook, and `dotnet cadence wizard onboarding` (Selected)**
+  hook, and `dotnet cadence wizard onboarding` (Selected)\*\*
 - _**Pros:**_
   - ✅ Satisfies architectural requirements
 - _**Cons:**_

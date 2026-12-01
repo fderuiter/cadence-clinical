@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** apps/web/tests/ct_validation.test.js
-Also known as: ADR-065 (former number)
+  Also known as: ADR-065 (former number)
 
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter

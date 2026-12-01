@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** Process
-Also known as: ADR-252 (former number)
+  Also known as: ADR-252 (former number)
 
 - **Authors:** @google-labs-jules[bot]
 - **Deciders:** @fderuiter

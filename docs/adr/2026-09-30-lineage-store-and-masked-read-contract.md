@@ -41,7 +41,7 @@ Open questions:
 - **Driver 1 (completeness):** an object and its lineage commit together (K-LIN-2). A derived object without inputs
   must be caught at write time, not by a later report.
 - **Driver 2 (honest reads):** no read may make a trace look shorter or a graph look complete when it is not.
-- **Driver 3 (time):** lineage reads take `(valid_at, known_at)` like every other kernel read (K-TIME-*).
+- **Driver 3 (time):** lineage reads take `(valid_at, known_at)` like every other kernel read (K-TIME-\*).
 - **Driver 4 (one reference format):** nodes are `NodeRef`s (ADR-2481), so a trace link, an event subject and a URL
   name an object the same way.
 - **Requirements:** PRD-CRF-013 (site and tenant data isolation): lineage tables are tenant-scoped with forced

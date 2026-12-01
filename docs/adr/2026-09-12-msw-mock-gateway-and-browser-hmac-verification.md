@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** Process
-Also known as: ADR-2185 (former number)
+  Also known as: ADR-2185 (former number)
 
 - **Authors:** @jules
 - **Deciders:** @fderuiter, @cadence-arch-board

@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** Process
-Also known as: ADR-254 (former number)
+  Also known as: ADR-254 (former number)
 
 > [!NOTE]
 > Superseded by [ADR-2658](2026-11-23-resolve-shared-ui-from-source-and-align-verification-scripts.md). Workspace applications (`apps/web` and `apps/subject-portal`) now resolve `packages/ui` directly from workspace source (`packages/ui/index.js`) so Vite compiles Vue SFCs and scoped CSS without requiring `packages/ui/dist/` during local development, testing, or application builds, while `pnpm --filter ui build` remains for `index.d.ts` generation and standalone library validation.

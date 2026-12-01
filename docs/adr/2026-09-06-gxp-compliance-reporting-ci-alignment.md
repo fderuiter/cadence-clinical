@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** Process
-Also known as: ADR-252 (former number)
+  Also known as: ADR-252 (former number)
 
 - **Authors:** @jules
 - **Deciders:** @engineering_leads, @qa_lead

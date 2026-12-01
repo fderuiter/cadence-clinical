@@ -74,7 +74,7 @@ The platform requires:
 
 ## 4. Decision Outcome
 
-**- **Chosen Option:** ** Option 1 because it guarantees statutory pharmacovigilance compliance, uncompromised patient privacy, robust scientific endpoint validation, and rigorous risk-based quality surveillance.
+**- **Chosen Option:\*\* \*\* Option 1 because it guarantees statutory pharmacovigilance compliance, uncompromised patient privacy, robust scientific endpoint validation, and rigorous risk-based quality surveillance.
 
 ## 5. Consequences & Trade-offs
 

@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** Scheduled: Phase 3
-Also known as: ADR-132 (former number)
+  Also known as: ADR-132 (former number)
 
 - **Authors:** @jules
 - **Deciders:** @jules

@@ -72,7 +72,7 @@ The platform requires:
 
 ## 4. Decision Outcome
 
-**- **Chosen Option:** ** Option 1 because it guarantees transactional resilience, non-repudiable Part 11 audit trails, accurate monitor SLA tracking, and reliable safety notification delivery.
+**- **Chosen Option:\*\* \*\* Option 1 because it guarantees transactional resilience, non-repudiable Part 11 audit trails, accurate monitor SLA tracking, and reliable safety notification delivery.
 
 ## 5. Consequences & Trade-offs
 

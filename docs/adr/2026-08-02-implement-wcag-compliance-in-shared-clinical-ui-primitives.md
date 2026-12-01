@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** eslint.config.mjs, packages/ui/tests/accessibility_matcher.test.js
-Also known as: ADR-251 (former number)
+  Also known as: ADR-251 (former number)
 
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter

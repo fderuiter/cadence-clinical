@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** Process
-Also known as: ADR-2241 (former number)
+  Also known as: ADR-2241 (former number)
 
 - **Requirements:** PRD-SYS-053
 - **Authors:** @jules

@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** apps/web/tests/components/PointerEventsAndMobileDrawers.spec.js
-Also known as: ADR-256 (former number)
+  Also known as: ADR-256 (former number)
 
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter

@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** Scheduled: Phase 3
-Also known as: ADR-2167 (former number)
+  Also known as: ADR-2167 (former number)
 
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter

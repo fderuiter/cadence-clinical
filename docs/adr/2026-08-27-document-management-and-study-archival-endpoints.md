@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** Scheduled: Phase 4
-Also known as: ADR-118 (former number)
+  Also known as: ADR-118 (former number)
 
 - **Authors:** @jules
 - **Deciders:** @fderuiter, @reviewer

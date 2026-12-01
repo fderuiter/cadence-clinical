@@ -42,12 +42,12 @@ Adopt option 2. **Cadence Core** and **Cadence Workspace** are always included.
 The [product matrix](../../product-matrix.md) is the canonical inventory of names,
 ownership, accents, schemas, routes, and destination paths.
 
-| Lifecycle pillar | Products |
-| --- | --- |
-| Protocol and study design | Cadence Blueprint |
-| Site operations and trial conduct | Cadence Atlas, Cadence Folio, Cadence Allocate |
-| Participant engagement and evidence collection | Cadence Beacon, Cadence Vigil, Cadence Lens |
-| Quality and inspection readiness | Cadence Assure |
+| Lifecycle pillar                               | Products                                       |
+| ---------------------------------------------- | ---------------------------------------------- |
+| Protocol and study design                      | Cadence Blueprint                              |
+| Site operations and trial conduct              | Cadence Atlas, Cadence Folio, Cadence Allocate |
+| Participant engagement and evidence collection | Cadence Beacon, Cadence Vigil, Cadence Lens    |
+| Quality and inspection readiness               | Cadence Assure                                 |
 
 Delivery capacity is allocated 85% to Tier 1 (Blueprint, Folio, Atlas, Beacon),
 15% to Tier 2 (Assure), and 0% to Tier 3 (Allocate, Vigil, Lens). Tier 3 contracts
@@ -84,15 +84,15 @@ kernel specification governs clinical valid time separately.
 
 ### Seven-phase master roadmap
 
-| Phase | Delivery and exit evidence | Live P1 closure |
-| --- | --- | --- |
-| 1. Foundation lock (complete) | Publish the taxonomy, .NET guardrails, `DESIGN.md`, domain charters, and Stitch Steer evidence in suggestion mode. | Baseline and owners for all eight findings. |
-| 2. Institutional ADR governance | Reconcile the entire ADR corpus, publish the decision registry and active scope index, and run graph checks in CI. Preserve all existing runtime paths. | — |
-| 3. Frontend constitution | Define the Vue 3 and Vite architecture, executable guardrails, and shared clinical UI primitives. | — |
-| 4. Modular monolith spine and first product shells | Establish `Cadence.Core.GxP`, `Cadence.Platform.Host`, `Cadence.Beacon.Portal`, and the Blueprint, Atlas, Beacon, and Assure shells. Exercise scoped clinical mutations, authority, and participant perimeter isolation. | `b0cae243`, `e3cedc42`, `d8e860e5` |
-| 5. Execution decomposition | Move Folio, Allocate, Lens, and Vigil capabilities out of `apps/execution/`. Prove enrollment synchronization and the dedicated Allocate role and RLS with PostgreSQL. | `1f920117` |
-| 6. Governed AI, real-stack Aspire E2E, and Stitch v2 | Exercise registered tasks, server-owned evaluations, and signed, cited proposals. Retire MSW from real-stack acceptance journeys and cut Stitch over to the verified four-pillar context. | `a816c3ec`, `a52c7730`, `a03fb0f8`, `4987adaf` |
-| 7. Tier 1 golden path and inspection binder (v1.0) | Demonstrate the end-to-end synthetic study, four-pillar Workspace, stress benchmarks, lock readiness, and the Assure Inspection Evidence Binder. | Verify all eight closures and the scorecard before considering further Tier 3 UI. |
+| Phase                                                | Delivery and exit evidence                                                                                                                                                                                               | Live P1 closure                                                                   |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| 1. Foundation lock (complete)                        | Publish the taxonomy, .NET guardrails, `DESIGN.md`, domain charters, and Stitch Steer evidence in suggestion mode.                                                                                                       | Baseline and owners for all eight findings.                                       |
+| 2. Institutional ADR governance                      | Reconcile the entire ADR corpus, publish the decision registry and active scope index, and run graph checks in CI. Preserve all existing runtime paths.                                                                  | —                                                                                 |
+| 3. Frontend constitution                             | Define the Vue 3 and Vite architecture, executable guardrails, and shared clinical UI primitives.                                                                                                                        | —                                                                                 |
+| 4. Modular monolith spine and first product shells   | Establish `Cadence.Core.GxP`, `Cadence.Platform.Host`, `Cadence.Beacon.Portal`, and the Blueprint, Atlas, Beacon, and Assure shells. Exercise scoped clinical mutations, authority, and participant perimeter isolation. | `b0cae243`, `e3cedc42`, `d8e860e5`                                                |
+| 5. Execution decomposition                           | Move Folio, Allocate, Lens, and Vigil capabilities out of `apps/execution/`. Prove enrollment synchronization and the dedicated Allocate role and RLS with PostgreSQL.                                                   | `1f920117`                                                                        |
+| 6. Governed AI, real-stack Aspire E2E, and Stitch v2 | Exercise registered tasks, server-owned evaluations, and signed, cited proposals. Retire MSW from real-stack acceptance journeys and cut Stitch over to the verified four-pillar context.                                | `a816c3ec`, `a52c7730`, `a03fb0f8`, `4987adaf`                                    |
+| 7. Tier 1 golden path and inspection binder (v1.0)   | Demonstrate the end-to-end synthetic study, four-pillar Workspace, stress benchmarks, lock readiness, and the Assure Inspection Evidence Binder.                                                                         | Verify all eight closures and the scorecard before considering further Tier 3 UI. |
 
 Phase 3 reserves `ADR-FRONTEND-20261201-vue-frontend-constitution` at
 `docs/adr/frontend/2026-12-01-vue-frontend-constitution.md`.

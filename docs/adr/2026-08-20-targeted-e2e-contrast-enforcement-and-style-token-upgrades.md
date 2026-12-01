@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** apps/web/tests/accessibility.test.js
-Also known as: ADR-120 (former number)
+  Also known as: ADR-120 (former number)
 
 - **Authors:** @jules
 - **Deciders:** @fderuiter, @qa-validator

@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** tests/Cadence.UnitTests/Packages/ServiceOptionsStartupValidationTests.cs
-Also known as: ADR-120 (former number)
+  Also known as: ADR-120 (former number)
 
 - **Authors:** @jules
 - **Deciders:** @engineering-lead, @quality-officer

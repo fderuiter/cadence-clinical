@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** apps/subject-portal/tests/sync-queue.test.js
-Also known as: ADR-2179 (former number)
+  Also known as: ADR-2179 (former number)
 
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter

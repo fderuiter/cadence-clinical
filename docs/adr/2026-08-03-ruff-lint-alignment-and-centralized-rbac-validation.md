@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** None
 - **Enforced-By:** Process
-Also known as: ADR-255 (former number)
+  Also known as: ADR-255 (former number)
 
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter

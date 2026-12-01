@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** apps/web/tests/usdm_validation.test.js
-Also known as: ADR-2160 (former number)
+  Also known as: ADR-2160 (former number)
 
 - **Authors:** @jules
 - **Deciders:** @jules

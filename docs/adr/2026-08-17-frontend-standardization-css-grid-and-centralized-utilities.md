@@ -12,7 +12,7 @@
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** packages/ui/tests/design_system_harmony.test.js
-Also known as: ADR-097 (former number)
+  Also known as: ADR-097 (former number)
 
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
