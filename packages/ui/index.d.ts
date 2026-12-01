@@ -392,11 +392,15 @@ export const ClinicalModal: DefineSlotsComponent<
     showHeader?: boolean;
     showClose?: boolean;
     showFooter?: boolean;
+    keepMounted?: boolean;
   },
   {
     default?: (props: Record<string, never>) => any;
     header?: (props: { titleId: string; close: () => void }) => any;
     footer?: (props: { close: () => void }) => any;
+  },
+  {
+    dialogRef: HTMLElement | null;
   }
 >;
 
@@ -406,6 +410,7 @@ export const ClinicalDrawer: DefineSlotsComponent<
     isOpen?: boolean;
     open?: boolean;
     docked?: boolean;
+    desktopMode?: "modal" | "docked" | string;
     keepMounted?: boolean;
     title?: string;
     subtitle?: string;

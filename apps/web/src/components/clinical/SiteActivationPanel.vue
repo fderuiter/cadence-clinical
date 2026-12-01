@@ -869,11 +869,28 @@ const pickerValue = computed(() => {
   return siteOptions.value.some((opt) => opt.code === trimmed) ? trimmed : "";
 });
 
+function syncPanelScope(studyValue, siteValue) {
+  const cleanStudy = (studyValue ?? studyCode.value ?? "").trim();
+  const cleanSite = (siteValue ?? siteCode.value ?? "").trim();
+  if (cleanStudy) {
+    syncActiveStudyScope(cleanStudy);
+  }
+  syncWorkspaceScope({
+    ...(cleanStudy ? { studyId: cleanStudy } : {}),
+    siteId: cleanSite,
+    router,
+    route,
+    syncRouteQuery: true,
+    lockStudyParam: isStudyLocked.value,
+    siteQueryKey: isStudyLocked.value ? "site" : "siteId",
+  });
+}
+
 function onPickSite(event) {
   const chosen = event.target?.value || "";
   if (chosen) {
     siteCode.value = chosen;
-    store.activeSiteId = chosen;
+    syncPanelScope(studyCode.value, chosen);
   }
 }
 
@@ -965,6 +982,7 @@ async function submitQuickSite() {
     );
 
     siteCode.value = created.code;
+    syncPanelScope(studyCode.value, created.code);
     showCreateSiteForm.value = false;
     newSiteCode.value = "";
     newSiteName.value = "";
@@ -1033,14 +1051,14 @@ function formatTimestamp(iso) {
 function selectAssignedStudy(study) {
   studyCode.value = study;
   if (!props.studyCode) {
-    store.activeStudyId = study;
+    syncPanelScope(study, siteCode.value);
   }
   if (canCheck.value) checkStatus();
 }
 
 function selectAssignedSite(site) {
   siteCode.value = site;
-  store.activeSiteId = site;
+  syncPanelScope(studyCode.value, site);
   if (canCheck.value) checkStatus();
 }
 
@@ -1048,16 +1066,7 @@ async function checkStatus() {
   if (!canCheck.value) return;
   const study = studyCode.value.trim();
   const site = siteCode.value.trim();
-  store.activeStudyId = study;
-  store.activeSiteId = site;
-  syncActiveStudyScope(study);
-  syncWorkspaceScope({
-    studyId: study,
-    siteId: site,
-    router,
-    route,
-    syncRouteQuery: !isStudyLocked.value,
-  });
+  syncPanelScope(study, site);
   checked.value = true;
   loading.value = true;
   loadError.value = false;

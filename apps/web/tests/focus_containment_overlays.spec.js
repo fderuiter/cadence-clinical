@@ -288,8 +288,9 @@ describe("Centralized Focus Containment & Reactive Inert Primitives", () => {
     await nextTick();
     await nextTick();
 
-    expect(popover.attributes("role")).toBe("dialog");
-    expect(popover.attributes("aria-modal")).toBeUndefined();
+    const anchoredPopover = wrapper.find(".onboarding-popover-card");
+    expect(anchoredPopover.attributes("role")).toBe("dialog");
+    expect(anchoredPopover.attributes("aria-modal")).toBeUndefined();
     expect(pageField.hasAttribute("inert")).toBe(false);
 
     // Escape dismisses anchored tour step via useEscapeClose

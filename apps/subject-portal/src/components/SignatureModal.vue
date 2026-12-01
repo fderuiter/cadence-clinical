@@ -1,121 +1,131 @@
 <template>
-  <div
+  <ClinicalModal
     id="portal-sign-modal"
-    ref="modalRef"
-    class="modal-overlay"
-    style="display: none"
-    role="dialog"
-    :aria-modal="ui.signatureModalOpen ? 'true' : undefined"
-    :aria-hidden="!ui.signatureModalOpen ? 'true' : undefined"
-    :inert="!ui.signatureModalOpen || undefined"
+    overlay-id="portal-sign-modal-backdrop"
+    keep-mounted
+    :teleport="false"
+    :is-open="ui.signatureModalOpen"
+    :show-close="false"
+    :close-on-backdrop="false"
+    dialog-class="portal-modal"
+    footer-class="modal-footer-wrap"
     aria-labelledby="portal-modal-title"
-    tabindex="-1"
+    :style="{ display: ui.signatureModalOpen ? 'flex' : 'none' }"
+    :restore-focus="restoreSignatureFocus"
+    @close="closeSignatureModal"
   >
-    <div class="modal">
-      <form id="sign-modal-form" @submit.prevent>
-        <div id="portal-modal-title" class="modal-header">Confirm and Sign</div>
-        <div class="modal-body">
-          <p id="sign-modal-instructions">
-            {{ modalInstructionText }}
-          </p>
-          <!-- Accessible modal live error region -->
-          <div
-            id="modal-error-banner"
-            style="
-              display: none;
-              padding: 8px;
-              border-radius: 4px;
-              background-color: var(--semantic-color-error-bg);
-              color: var(--semantic-color-error);
-              margin-bottom: 12px;
-              font-size: 13px;
-              font-weight: 600;
-            "
-            role="status"
-            aria-live="polite"
-          />
+    <template #header>
+      <h2 id="portal-modal-title" class="modal-title">Confirm and Sign</h2>
+    </template>
 
-          <div class="form-group mb-12">
-            <label for="sign-reason">Reason for Signing</label>
-            <select id="sign-reason" @change="onReasonChange">
-              <option value="Initial Questionnaire Completion">
-                Initial Questionnaire Completion
-              </option>
-              <option value="Correction of previous entry">
-                Correction of previous entry
-              </option>
-              <option value="Requested update by study coordinator">
-                Requested update by study coordinator
-              </option>
-              <option value="Acknowledge important reminder">
-                Acknowledge important reminder
-              </option>
-              <option value="Other">Other (specify below)</option>
-            </select>
-          </div>
-          <div class="form-group mb-12">
-            <label id="sign-reason-custom-label" for="sign-reason-custom">
-              {{
-                isOtherReason
-                  ? "Additional Note (Required)"
-                  : "Additional Note (Optional)"
-              }}
-            </label>
-            <textarea
-              id="sign-reason-custom"
-              :required="isOtherReason || undefined"
-              :aria-required="isOtherReason ? 'true' : undefined"
-              placeholder="Add a brief note if you selected 'Other'..."
-            />
-          </div>
-          <div class="form-group mb-12">
-            <label for="sign-username">Participant ID</label>
-            <input
-              id="sign-username"
-              type="text"
-              autocomplete="username"
-              placeholder="Enter your participant ID..."
-              required
-            />
-          </div>
-          <div class="form-group">
-            <label id="sign-password-label" for="sign-password">{{
-              credentialLabel
-            }}</label>
-            <input
-              id="sign-password"
-              v-bind="credentialInputAttrs"
-              :placeholder="credentialPlaceholder"
-              required
-            />
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button id="btn-modal-cancel" type="button" class="btn btn-secondary">
-            Cancel
-          </button>
-          <button id="btn-modal-sign" type="submit" class="btn btn-primary">
-            Sign and Confirm
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
+    <form id="sign-modal-form" @submit.prevent>
+      <p id="sign-modal-instructions">
+        {{ modalInstructionText }}
+      </p>
+      <!-- Accessible modal live error region -->
+      <div
+        id="modal-error-banner"
+        style="
+          display: none;
+          padding: 8px;
+          border-radius: 4px;
+          background-color: var(--semantic-color-error-bg);
+          color: var(--semantic-color-error);
+          margin-bottom: 12px;
+          font-size: 13px;
+          font-weight: 600;
+        "
+        role="status"
+        aria-live="polite"
+      />
+
+      <div class="form-group mb-12">
+        <label for="sign-reason">Reason for Signing</label>
+        <select id="sign-reason" @change="onReasonChange">
+          <option value="Initial Questionnaire Completion">
+            Initial Questionnaire Completion
+          </option>
+          <option value="Correction of previous entry">
+            Correction of previous entry
+          </option>
+          <option value="Requested update by study coordinator">
+            Requested update by study coordinator
+          </option>
+          <option value="Acknowledge important reminder">
+            Acknowledge important reminder
+          </option>
+          <option value="Other">Other (specify below)</option>
+        </select>
+      </div>
+      <div class="form-group mb-12">
+        <label id="sign-reason-custom-label" for="sign-reason-custom">
+          {{
+            isOtherReason
+              ? "Additional Note (Required)"
+              : "Additional Note (Optional)"
+          }}
+        </label>
+        <textarea
+          id="sign-reason-custom"
+          :required="isOtherReason || undefined"
+          :aria-required="isOtherReason ? 'true' : undefined"
+          placeholder="Add a brief note if you selected 'Other'..."
+        />
+      </div>
+      <div class="form-group mb-12">
+        <label for="sign-username">Participant ID</label>
+        <input
+          id="sign-username"
+          type="text"
+          autocomplete="username"
+          placeholder="Enter your participant ID..."
+          required
+        />
+      </div>
+      <div class="form-group">
+        <label id="sign-password-label" for="sign-password">{{
+          credentialLabel
+        }}</label>
+        <input
+          id="sign-password"
+          v-bind="credentialInputAttrs"
+          :placeholder="credentialPlaceholder"
+          required
+        />
+      </div>
+    </form>
+
+    <template #footer>
+      <button id="btn-modal-cancel" type="button" class="btn btn-secondary">
+        Cancel
+      </button>
+      <button
+        id="btn-modal-sign"
+        type="submit"
+        form="sign-modal-form"
+        class="btn btn-primary"
+      >
+        Sign and Confirm
+      </button>
+    </template>
+  </ClinicalModal>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import {
+  ClinicalModal,
   SIGNATURE_PASSWORD_INPUT_ATTRS,
   requiresCustomSignatureReason,
-  useFocusTrap,
 } from "ui";
 
 import { isAuthenticatedSession } from "../api/client.js";
-import { closeSignatureModal } from "../features/signature.js";
+import {
+  closeSignatureModal,
+  resolveSignatureRestoreTarget,
+} from "../features/signature.js";
 import { checkOnline } from "../features/sync-status.js";
 import { useSessionStore } from "../stores/session.js";
-import { state } from "../stores/state.js";
 import { useUiStore } from "../stores/ui.js";
 
 const OFFLINE_SECURITY_PIN_INPUT_ATTRS = Object.freeze({
@@ -128,7 +138,6 @@ const OFFLINE_SECURITY_PIN_INPUT_ATTRS = Object.freeze({
   spellcheck: "false",
 });
 
-const modalRef = ref(null);
 const selectedReason = ref("Initial Questionnaire Completion");
 const isBrowserOnline = ref(checkOnline());
 const sessionStore = useSessionStore();
@@ -199,13 +208,7 @@ function onReasonChange(event) {
   selectedReason.value = event?.target?.value || "";
 }
 
-useFocusTrap(modalRef, {
-  isOpen: () => ui.signatureModalOpen,
-  onEscape: closeSignatureModal,
-  restoreFocus: () => {
-    const target = state.initiatingButton || state.previouslyFocusedElement;
-    state.initiatingButton = null;
-    return target;
-  },
-});
+function restoreSignatureFocus() {
+  return resolveSignatureRestoreTarget();
+}
 </script>

@@ -1,8 +1,10 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { handoffFocus, useSignOutGuard } from "ui";
 import { rehydrateOnboardingPersona } from "../../auth/sessionCoordinator.js";
+import { readInstantiatedClinicalScope } from "../../canvas/paletteScope";
 import { isRouteAuthorizedForRoles } from "../../router";
 import { resolveStorePinia } from "../../stores/onboardingSummary.js";
+import { getExplicitWorkspaceScopeFlags } from "../../stores/studyScopeBridge";
 import {
   clearShellStickyHeaderHeight,
   ensureFocusedElementClearsStickyChrome,
@@ -34,6 +36,7 @@ export function useAppShellChromeAndSession({
   const headerHeight = ref(48);
   const effectiveHeaderHeight = ref(48);
   let headerResizeObserver = null;
+  let handlingPersonaSwitch = false;
 
   function focusSkipTarget(targetId) {
     void handoffFocus(() => document.getElementById(targetId), {
@@ -78,26 +81,66 @@ export function useAppShellChromeAndSession({
     }
   }
 
+  const isShellRouteAllowed = () =>
+    !authStore.isAuthenticated ||
+    route?.path === "/forbidden" ||
+    route?.path === "/login" ||
+    isRouteAuthorizedForRoles(route, normalizedRoles.value);
+
   const checkActiveRouteAuth = () =>
-    authStore.isAuthenticated &&
-    route?.path !== "/forbidden" &&
-    route?.path !== "/login" &&
-    !isRouteAuthorizedForRoles(route, normalizedRoles.value) &&
-    router?.replace?.("/forbidden");
+    !isShellRouteAllowed() &&
+    import("../../stores/workspaceScope").then(
+      ({ resolveRoleSplitEquivalent }) =>
+        router?.replace?.(
+          resolveRoleSplitEquivalent({
+            pinia: resolveStorePinia(authStore) || pinia,
+            route,
+            normalizedRoles: normalizedRoles.value,
+          }) || "/forbidden"
+        )
+    );
 
   async function handlePersonaChange(event) {
     const nextPersona = event?.target?.value;
-    if (nextPersona) {
+    if (!nextPersona) return;
+    handlingPersonaSwitch = true;
+    try {
+      const targetPinia = resolveStorePinia(authStore) || pinia;
+      const preClinical = readInstantiatedClinicalScope();
+      const preFlags = getExplicitWorkspaceScopeFlags(targetPinia);
+      const preFlagsSnapshot = preFlags ? { ...preFlags } : null;
+      const preQuery = { ...(route?.query || {}) };
+      const preStudyParam =
+        typeof route?.params?.studyCode === "string"
+          ? route.params.studyCode.trim()
+          : "";
       authStore.switchPersona(nextPersona);
       rehydrateOnboardingPersona(
         authStore.currentPersona || nextPersona,
-        resolveStorePinia(authStore) || pinia
+        targetPinia
       );
       const matched = (authStore.availablePersonas || []).find(
         (p) => p.key === nextPersona
       );
       statusAnnouncement.value = `Switched workspace view to ${matched?.label || nextPersona}`;
-      await checkActiveRouteAuth();
+      const authorized = isShellRouteAllowed();
+      const { completeShellPersonaSwitch } =
+        await import("../../stores/workspaceScope");
+      await completeShellPersonaSwitch({
+        nextPersona,
+        authStore,
+        pinia: targetPinia,
+        route,
+        router,
+        normalizedRoles: normalizedRoles.value,
+        authorized,
+        preQuery,
+        preStudyParam,
+        preClinical,
+        preFlags: preFlagsSnapshot,
+      });
+    } finally {
+      handlingPersonaSwitch = false;
     }
   }
 
@@ -252,6 +295,7 @@ export function useAppShellChromeAndSession({
   watch(
     () => [authStore.currentPersona, normalizedRoles.value],
     () => {
+      if (handlingPersonaSwitch) return;
       void checkActiveRouteAuth();
     }
   );

@@ -1,12 +1,7 @@
 // Domain allowlist shard: App shell, authentication/entry views, and medical coding / MDR surfaces.
 // Shrink-only legacy allowlists (ADR-2656 / ADR-2673 / ADR-2674). Do not add new entries.
 
-export const SHELL_AND_CODING_RAW_MODAL_OVERLAY_ALLOWLIST = [
-  "components/CodingQueueTable.vue",
-  "components/DictionaryBrowserModal.vue",
-  "components/shared/ReAuthModal.vue",
-  "views/MdrView.vue",
-];
+export const SHELL_AND_CODING_RAW_MODAL_OVERLAY_ALLOWLIST = [];
 
 export const SHELL_AND_CODING_EXEMPT_2D_MATRICES = [];
 
