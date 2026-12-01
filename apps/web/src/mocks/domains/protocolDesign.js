@@ -300,8 +300,9 @@ export function createProtocolDesignDomain(ctx) {
         protocol_element: isGoverned
           ? "protocol_element:00000000-0000-0000-0000-000000006301@1" // deid-ignore
           : null,
-        form_version_snapshot:
-          "form_version_snapshot:00000000-0000-0000-0000-000000006401@1", // deid-ignore
+        form_version_snapshot: isGoverned
+          ? "form_version_snapshot:00000000-0000-0000-0000-000000006401@1" // deid-ignore
+          : null,
       };
       return {
         version,
@@ -453,6 +454,7 @@ export function createProtocolDesignDomain(ctx) {
         amendment: cloneJson(amendment),
       };
       state.protocolDesignSummaries.set(targetVersion.ref, summary);
+      state.protocolDesignSummaries.set(unpinRef(targetVersion.ref), summary);
       ctx.recordActivity(
         "kernel.protocol.import",
         "protocol",
@@ -576,12 +578,20 @@ export function createProtocolDesignDomain(ctx) {
       const summaryOfChanges =
         String(body?.summary_of_changes || "").trim() ||
         `Forked from Version ${parent.number} (${intent}).`;
+      const draftForms = cloneJson(parentSummary.forms || []).map((form) => ({
+        ...form,
+        protocol_element: null,
+        form_version_snapshot: null,
+        items: Array.isArray(form.items)
+          ? form.items.map((item) => ({ ...item, protocol_element: null }))
+          : [],
+      }));
       const forkedSummary = {
         version: cloneJson(created),
         title: `Protocol Version ${created.number} Amendment Draft`,
         form_count: parentSummary.form_count,
         item_count: parentSummary.item_count,
-        forms: cloneJson(parentSummary.forms || []),
+        forms: draftForms,
         import_notes: cloneJson(parentSummary.import_notes || []),
         amendment: {
           intent,
@@ -1469,9 +1479,126 @@ export function createProtocolDesignDomain(ctx) {
       const isGoverned =
         String(version?.status || "Approved").toLowerCase() === "approved";
       const verNum = Number(version?.number || 2);
+      const parentVersion = version?.parent_version
+        ? getProtocolVersion(version.parent_version)
+        : null;
+      const hasApprovedAncestor =
+        !isGoverned &&
+        Boolean(parentVersion) &&
+        !parentVersion.mask &&
+        String(parentVersion.status || "").toLowerCase() === "approved";
+      const elementVerNum = isGoverned
+        ? verNum
+        : hasApprovedAncestor
+          ? Number(parentVersion.number || 1)
+          : null;
+      const baselineRows = [
+        {
+          collection_spec_id: "form-vital-signs",
+          name: "Vital Signs (CDASH VS)",
+          item_ids: ["item-sysbp", "item-diabp", "item-pulse", "item-notes"],
+          concepts: [
+            DEMO_CONCEPT_NODE_REFS.SYSBP,
+            DEMO_CONCEPT_NODE_REFS.DIABP,
+            DEMO_CONCEPT_NODE_REFS.PULSE,
+            DEMO_CONCEPT_NODE_REFS.VSCOMM,
+          ],
+          columns: [0, 1, 2],
+          frequency: 3,
+          repeating: false,
+          footnotes: [1],
+          protocol_element: elementVerNum
+            ? demoElementRef("form-vital-signs", elementVerNum)
+            : null,
+          form_version_snapshot: isGoverned
+            ? "form_version_snapshot:00000000-0000-0000-0000-000000006401@1" // deid-ignore
+            : null,
+        },
+        {
+          collection_spec_id: "form-chem-panel",
+          name: "Clinical Chemistry Panel (CDASH LB)",
+          item_ids: ["item-hba1c", "item-egfr"],
+          concepts: [DEMO_CONCEPT_NODE_REFS.HBA1C, DEMO_CONCEPT_NODE_REFS.EGFR],
+          columns: [0, 2],
+          frequency: 2,
+          repeating: false,
+          footnotes: [],
+          protocol_element: elementVerNum
+            ? demoElementRef("form-chem-panel", elementVerNum)
+            : null,
+          form_version_snapshot: isGoverned
+            ? "form_version_snapshot:00000000-0000-0000-0000-000000006402@1" // deid-ignore
+            : null,
+        },
+        {
+          collection_spec_id: "form-adverse-event",
+          name: "Adverse Event (CDASH AE)",
+          item_ids: ["item-aeterm", "item-aesev"],
+          concepts: [
+            DEMO_CONCEPT_NODE_REFS.AETERM,
+            DEMO_CONCEPT_NODE_REFS.AESEV,
+          ],
+          columns: [],
+          frequency: 0,
+          repeating: true,
+          footnotes: [],
+          protocol_element: elementVerNum
+            ? demoElementRef("form-adverse-event", elementVerNum)
+            : null,
+          form_version_snapshot: isGoverned
+            ? "form_version_snapshot:00000000-0000-0000-0000-000000006403@1" // deid-ignore
+            : null,
+        },
+      ];
+      const storedSummary =
+        state.protocolDesignSummaries.get(version?.ref || "") ||
+        state.protocolDesignSummaries.get(unpinRef(version?.ref || ""));
+      if (!isGoverned && Array.isArray(storedSummary?.forms)) {
+        const knownIds = new Set(
+          baselineRows.map((r) => r.collection_spec_id.toLowerCase())
+        );
+        const knownNames = new Set(
+          baselineRows.map((r) => r.name.toLowerCase())
+        );
+        for (const form of storedSummary.forms) {
+          const rawId = String(form.id || "").trim();
+          const rawName = String(form.name || rawId).trim();
+          if (
+            !rawId ||
+            knownIds.has(rawId.toLowerCase()) ||
+            knownNames.has(rawName.toLowerCase())
+          ) {
+            continue;
+          }
+          knownIds.add(rawId.toLowerCase());
+          knownNames.add(rawName.toLowerCase());
+          const formItems = Array.isArray(form.items) ? form.items : [];
+          baselineRows.push({
+            collection_spec_id: rawId,
+            name: rawName,
+            item_ids: formItems.map((item, idx) =>
+              String(item.oid || item.concept || `item-${idx + 1}`)
+            ),
+            concepts: formItems
+              .map(
+                (item) =>
+                  item.concept_ref || DEMO_CONCEPT_NODE_REFS[item.concept] || ""
+              )
+              .filter(Boolean),
+            columns: [0, 1],
+            frequency: 2,
+            repeating: false,
+            footnotes: [],
+            protocol_element: null,
+            form_version_snapshot: null,
+          });
+        }
+      }
       return {
         version: versionRef || VERSION_V2_REF,
-        content_hash: "sha256-demo-soa-v2",
+        content_hash: isGoverned
+          ? version?.content_hash || "sha256-demo-soa-v2"
+          : (version?.content_hash ?? null),
         hash: "sha256-demo-soa-matrix",
         title: `DEMO-01 Schedule of Activities (Protocol v${verNum}.0)`,
         epochs: [
@@ -1481,8 +1608,8 @@ export function createProtocolDesignDomain(ctx) {
             order: 1,
             first_column: 0,
             column_count: 1,
-            protocol_element: isGoverned
-              ? demoElementRef("epoch-screening", verNum)
+            protocol_element: elementVerNum
+              ? demoElementRef("epoch-screening", elementVerNum)
               : null,
           },
           {
@@ -1491,8 +1618,8 @@ export function createProtocolDesignDomain(ctx) {
             order: 2,
             first_column: 1,
             column_count: 2,
-            protocol_element: isGoverned
-              ? demoElementRef("epoch-treatment", verNum)
+            protocol_element: elementVerNum
+              ? demoElementRef("epoch-treatment", elementVerNum)
               : null,
           },
         ],
@@ -1507,8 +1634,8 @@ export function createProtocolDesignDomain(ctx) {
             repeating: false,
             locations: ["CLINIC"],
             footnotes: [1],
-            protocol_element: isGoverned
-              ? demoElementRef("visit-screening", verNum)
+            protocol_element: elementVerNum
+              ? demoElementRef("visit-screening", elementVerNum)
               : null,
           },
           {
@@ -1521,8 +1648,8 @@ export function createProtocolDesignDomain(ctx) {
             repeating: false,
             locations: ["CLINIC"],
             footnotes: [],
-            protocol_element: isGoverned
-              ? demoElementRef("visit-baseline", verNum)
+            protocol_element: elementVerNum
+              ? demoElementRef("visit-baseline", elementVerNum)
               : null,
           },
           {
@@ -1535,69 +1662,12 @@ export function createProtocolDesignDomain(ctx) {
             repeating: false,
             locations: ["CLINIC"],
             footnotes: [],
-            protocol_element: isGoverned
-              ? demoElementRef("visit-week4", verNum)
+            protocol_element: elementVerNum
+              ? demoElementRef("visit-week4", elementVerNum)
               : null,
           },
         ],
-        rows: [
-          {
-            collection_spec_id: "form-vital-signs",
-            name: "Vital Signs (CDASH VS)",
-            item_ids: ["item-sysbp", "item-diabp", "item-pulse", "item-notes"],
-            concepts: [
-              DEMO_CONCEPT_NODE_REFS.SYSBP,
-              DEMO_CONCEPT_NODE_REFS.DIABP,
-              DEMO_CONCEPT_NODE_REFS.PULSE,
-              DEMO_CONCEPT_NODE_REFS.VSCOMM,
-            ],
-            columns: [0, 1, 2],
-            frequency: 3,
-            repeating: false,
-            footnotes: [1],
-            protocol_element: isGoverned
-              ? demoElementRef("form-vital-signs", verNum)
-              : null,
-            form_version_snapshot:
-              "form_version_snapshot:00000000-0000-0000-0000-000000006401@1", // deid-ignore
-          },
-          {
-            collection_spec_id: "form-chem-panel",
-            name: "Clinical Chemistry Panel (CDASH LB)",
-            item_ids: ["item-hba1c", "item-egfr"],
-            concepts: [
-              DEMO_CONCEPT_NODE_REFS.HBA1C,
-              DEMO_CONCEPT_NODE_REFS.EGFR,
-            ],
-            columns: [0, 2],
-            frequency: 2,
-            repeating: false,
-            footnotes: [],
-            protocol_element: isGoverned
-              ? demoElementRef("form-chem-panel", verNum)
-              : null,
-            form_version_snapshot:
-              "form_version_snapshot:00000000-0000-0000-0000-000000006402@1", // deid-ignore
-          },
-          {
-            collection_spec_id: "form-adverse-event",
-            name: "Adverse Event (CDASH AE)",
-            item_ids: ["item-aeterm", "item-aesev"],
-            concepts: [
-              DEMO_CONCEPT_NODE_REFS.AETERM,
-              DEMO_CONCEPT_NODE_REFS.AESEV,
-            ],
-            columns: [],
-            frequency: 0,
-            repeating: true,
-            footnotes: [],
-            protocol_element: isGoverned
-              ? demoElementRef("form-adverse-event", verNum)
-              : null,
-            form_version_snapshot:
-              "form_version_snapshot:00000000-0000-0000-0000-000000006403@1", // deid-ignore
-          },
-        ],
+        rows: baselineRows,
         footnotes: [
           {
             number: 1,

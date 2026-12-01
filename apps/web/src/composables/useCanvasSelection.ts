@@ -100,6 +100,21 @@ function parseProposalQuery(value: unknown): NodeRef | null {
   return parsed?.kind === "proposal" ? parsed : null;
 }
 
+function parseVersionQuery(value: unknown): NodeRef | null {
+  const parsed = parseNodeRef(value);
+  return parsed?.kind === "protocol_version" ? parsed : null;
+}
+
+function isDesignVersionStageOrSection(query: LocationQuery): boolean {
+  const stage = firstQueryValue(query.stage).trim().toLowerCase();
+  const section = firstQueryValue(query.section).trim().toLowerCase();
+  return (
+    stage === "design" ||
+    section === "protocol-versions" ||
+    section === "schedule-of-activities"
+  );
+}
+
 export interface UseCanvasSelectionOptions {
   query: () => LocationQuery;
   knownParticipants: () => Record<string, SubjectSummary>;
@@ -137,6 +152,22 @@ export function useCanvasSelection(options: UseCanvasSelectionOptions) {
 
   const explicitNode = computed<NodeRef | null>(() =>
     parseNodeRef(options.query().node)
+  );
+
+  const explicitVersionNode = computed<NodeRef | null>(() =>
+    parseVersionQuery(options.query().version)
+  );
+
+  const versionScopeNode = computed<NodeRef | null>(
+    () =>
+      explicitVersionNode.value ??
+      (explicitNode.value?.kind === "protocol_version"
+        ? explicitNode.value
+        : null)
+  );
+
+  const versionScopeText = computed(() =>
+    versionScopeNode.value ? formatNodeRef(versionScopeNode.value) : ""
   );
 
   const recordRef = computed<NodeRef | null>(() =>
@@ -195,6 +226,12 @@ export function useCanvasSelection(options: UseCanvasSelectionOptions) {
     if (openObservationNode.value) return openObservationNode.value;
     if (openFormNode.value) return openFormNode.value;
     if (proposalNode.value) return proposalNode.value;
+    if (
+      explicitVersionNode.value &&
+      isDesignVersionStageOrSection(options.query())
+    ) {
+      return explicitVersionNode.value;
+    }
     return fallbackParticipantNode.value;
   });
 
@@ -283,6 +320,9 @@ export function useCanvasSelection(options: UseCanvasSelectionOptions) {
 
   return {
     explicitNode,
+    explicitVersionNode,
+    versionScopeNode,
+    versionScopeText,
     activeNode,
     recordRef,
     recordParticipant,

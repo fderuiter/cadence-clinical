@@ -215,6 +215,10 @@ export function useScopedNavigation(
       targetStudy,
       {
         ...locationOptions,
+        version:
+          locationOptions.version !== undefined
+            ? cleanString(locationOptions.version)
+            : undefined,
         stage:
           locationOptions.stage !== undefined
             ? cleanString(locationOptions.stage) || undefined

@@ -57,20 +57,44 @@
         </div>
       </dl>
       <p class="entity-peek-host__summary">{{ resolved.summary }}</p>
-      <button
-        v-if="resolved.fullViewLocation"
-        type="button"
-        class="entity-peek-host__btn"
-        @click="openFullView"
-      >
-        <ExternalLink
-          :size="16"
-          :stroke-width="1.75"
-          aria-hidden="true"
-          focusable="false"
-        />
-        <span>Open full view</span>
-      </button>
+      <div v-if="resolved.fullViewLocation" class="entity-peek-host__actions">
+        <router-link
+          v-if="resolved.contextLinkLabel"
+          v-slot="{ href, navigate }"
+          custom
+          :to="resolved.fullViewLocation"
+        >
+          <a
+            :href="href"
+            :data-testid="
+              resolved.contextLinkTestId || 'entity-peek-context-link'
+            "
+            class="entity-peek-host__btn entity-peek-host__link"
+            @click="onFollowContextLink($event, navigate)"
+          >
+            <ExternalLink
+              :size="16"
+              :stroke-width="1.75"
+              aria-hidden="true"
+              focusable="false"
+            />
+            <span>{{ resolved.contextLinkLabel }}</span>
+          </a>
+        </router-link>
+        <button
+          type="button"
+          class="entity-peek-host__btn"
+          @click="openFullView"
+        >
+          <ExternalLink
+            :size="16"
+            :stroke-width="1.75"
+            aria-hidden="true"
+            focusable="false"
+          />
+          <span>Open full view</span>
+        </button>
+      </div>
     </div>
   </ClinicalDrawer>
 </template>
@@ -141,6 +165,17 @@ const preservedScopeLabel = computed(() => {
     .filter(Boolean)
     .join(" | ");
 });
+function onFollowContextLink(
+  event: MouseEvent,
+  navigate: (e?: MouseEvent) => Promise<unknown>
+) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("cadence:close-governance-drawers"));
+  }
+  void navigate(event);
+  closePeek();
+}
+
 function openFullView() {
   if (resolved.value?.fullViewLocation) {
     if (typeof window !== "undefined") {
@@ -164,7 +199,8 @@ function openFullView() {
   font-family: var(--font-sans);
   color: var(--color-text);
 }
-.entity-peek-host__toolbar {
+.entity-peek-host__toolbar,
+.entity-peek-host__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -179,7 +215,14 @@ function openFullView() {
   border: 1px solid var(--border-control, var(--color-border));
   background: var(--color-surface);
   color: var(--color-text);
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 500;
   cursor: pointer;
+}
+.entity-peek-host__link {
+  border-color: var(--color-primary, var(--accent));
+  color: var(--color-primary, var(--accent));
 }
 .entity-peek-host__meta {
   margin: 0;
