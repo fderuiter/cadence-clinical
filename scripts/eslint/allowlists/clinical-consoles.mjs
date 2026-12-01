@@ -1,13 +1,7 @@
 // Domain allowlist shard: Clinical operational consoles, SoA matrices, digitization, and CTMS demo.
 // Shrink-only legacy allowlists (ADR-2656 / ADR-2673 / ADR-2674). Do not add new entries.
 
-export const CLINICAL_CONSOLES_RAW_MODAL_OVERLAY_ALLOWLIST = [
-  "components/clinical/AggregateSafetyConsole.vue",
-  "components/clinical/DeviceInvestigationConsole.vue",
-  "components/clinical/LabGovernanceConsole.vue",
-  "components/clinical/TelehealthDtpConsole.vue",
-  "views/AmendmentDiffView.vue",
-];
+export const CLINICAL_CONSOLES_RAW_MODAL_OVERLAY_ALLOWLIST = [];
 
 export const CLINICAL_CONSOLES_EXEMPT_2D_MATRICES = [
   "components/clinical/ClinicalSoAMatrix.vue",

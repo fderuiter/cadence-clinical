@@ -1310,4 +1310,66 @@ describe("Shared reactive useFocusTrap, useEscapeClose, and reduced-motion token
     );
     expect(dom.doc.activeElement).toBe(heading);
   });
+
+  it("disables Tab capture and background sibling inert when modal is false, and dynamically toggles modal containment across viewport transitions", async () => {
+    const main = dom.body.appendChild(
+      new MockElement("main", { id: "main-content" })
+    );
+    const mainBtn = main.appendChild(
+      new MockElement("button", { id: "btn-main-action" })
+    );
+    const drawer = dom.body.appendChild(
+      new MockElement("aside", { id: "docked-help-drawer", tabindex: "-1" })
+    );
+    const drawerClose = drawer.appendChild(
+      new MockElement("button", { id: "btn-drawer-close" })
+    );
+
+    const isOpen = ref(false);
+    const isModal = ref(false);
+    const onEscape = vi.fn(() => {
+      isOpen.value = false;
+    });
+
+    const scope = effectScope();
+    activeScopes.push(scope);
+    scope.run(() => {
+      useFocusTrap(ref(drawer), {
+        isOpen,
+        modal: isModal,
+        onEscape,
+      });
+    });
+
+    mainBtn.focus();
+    isOpen.value = true;
+    await nextTick();
+
+    // Non-modal docked mode: background sibling stays interactive (not inert/aria-hidden) and Tab is not trapped
+    expect(main.inert).toBeFalsy();
+    expect(main.getAttribute("aria-hidden")).toBeNull();
+    drawerClose.focus();
+    const nonModalTab = dom.dispatchKey("Tab");
+    expect(nonModalTab.defaultPrevented).toBe(false);
+
+    // Transitioning dynamically to modal mode (e.g. resizing below 1280px) engages inert + Tab trap
+    isModal.value = true;
+    await nextTick();
+    expect(main.inert).toBe(true);
+    expect(main.getAttribute("aria-hidden")).toBe("true");
+    const modalTab = dom.dispatchKey("Tab");
+    expect(modalTab.defaultPrevented).toBe(true);
+    expect(dom.doc.activeElement).toBe(drawerClose);
+
+    // Transitioning back to docked mode releases sibling inert cleanly while remaining open
+    isModal.value = false;
+    await nextTick();
+    expect(main.inert).toBeFalsy();
+    expect(main.getAttribute("aria-hidden")).toBeNull();
+
+    // Escape still closes the docked drawer cleanly
+    const esc = dom.dispatchKey("Escape");
+    expect(esc.defaultPrevented).toBe(true);
+    expect(onEscape).toHaveBeenCalledTimes(1);
+  });
 });

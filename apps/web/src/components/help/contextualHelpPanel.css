@@ -796,6 +796,25 @@
   gap: 10px;
 }
 
+.ticket-return-actions {
+  padding-top: 10px;
+  border-top: 1px solid var(--semantic-color-border);
+  display: flex;
+}
+
+.btn-return-workspace {
+  width: 100%;
+  min-height: 44px;
+}
+
+.ticket-meta-item-wide {
+  grid-column: 1 / -1;
+}
+
+.ticket-source-route-val {
+  word-break: break-all;
+}
+
 .ticket-meta-item {
   display: flex;
   flex-direction: column;

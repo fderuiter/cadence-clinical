@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createApp, h, nextTick, ref } from "vue";
 import {
+  ClinicalDrawer,
   ClinicalIcon,
   ClinicalPopover,
   ClinicalToastHost,
@@ -525,6 +526,51 @@ describe("Floating primitives, ClinicalPopover clamping, and ClinicalToastHost",
       const svg = host.querySelector("svg");
       expect(svg.getAttribute("aria-hidden")).toBe("true");
       expect(svg.children.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("docks ClinicalDrawer non-modally at >= 1280px without marking background siblings inert and transitions to modal below 1280px", async () => {
+    mockViewport(1440, 900);
+    const siblingMain = document.createElement("main");
+    siblingMain.id = "main-workspace";
+    document.body.appendChild(siblingMain);
+
+    try {
+      mountHost(
+        () => () =>
+          h(
+            ClinicalDrawer,
+            {
+              isOpen: true,
+              teleport: "body",
+              desktopMode: "docked",
+              panelTag: "aside",
+              title: "Contextual Guidance",
+            },
+            {
+              default: () => h("p", "Guidance content"),
+            }
+          )
+      );
+      await nextTick();
+
+      const backdrop = document.body.querySelector(".clinical-drawer-backdrop");
+      const panel = document.body.querySelector(".clinical-drawer-panel");
+      expect(backdrop.classList.contains("is-docked")).toBe(true);
+      expect(panel.getAttribute("role")).toBe("complementary");
+      expect(panel.hasAttribute("aria-modal")).toBe(false);
+      expect(siblingMain.hasAttribute("inert")).toBe(false);
+
+      mockViewport(1024, 768);
+      window.dispatchEvent(new Event("resize"));
+      await nextTick();
+
+      expect(backdrop.classList.contains("is-docked")).toBe(false);
+      expect(panel.getAttribute("role")).toBe("dialog");
+      expect(panel.getAttribute("aria-modal")).toBe("true");
+      expect(siblingMain.hasAttribute("inert")).toBe(true);
+    } finally {
+      siblingMain.remove();
     }
   });
 });

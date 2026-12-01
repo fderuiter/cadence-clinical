@@ -3,14 +3,6 @@
     v-if="onboardingStore.isActive && !onboardingStore.disabled"
     class="onboarding-tour-container"
   >
-    <!--Translucent backdrop only on boundary modal steps to highlight onboarding introduction/completion without blocking interaction during edits -->
-    <div
-      v-if="isModalStep"
-      class="onboarding-backdrop"
-      role="presentation"
-      @click="onboardingStore.dismissTour()"
-    />
-
     <!-- Arrow pointing at anchor (hidden when unanchored or detached) -->
     <div
       v-if="showArrow"
@@ -20,15 +12,12 @@
       aria-hidden="true"
     />
 
-    <!-- The Popover Box -->
-    <div
-      ref="popoverRef"
-      :style="popoverStyle"
-      class="onboarding-popover-card"
-      role="dialog"
-      :aria-modal="isModalStep ? 'true' : undefined"
-      aria-labelledby="onboarding-tour-title"
-      tabindex="-1"
+    <!-- Boundary modal steps render ClinicalModal; anchored steps render non-modal ClinicalPopover -->
+    <component
+      :is="isModalStep ? ClinicalModal : ClinicalPopover"
+      ref="tourOverlayInstanceRef"
+      v-bind="tourOverlayProps"
+      @close="onboardingStore.dismissTour()"
     >
       <!-- Popover Header -->
       <div class="onboarding-popover-header">
@@ -98,7 +87,7 @@
           </button>
         </div>
       </div>
-    </div>
+    </component>
   </div>
 </template>
 
@@ -106,9 +95,9 @@
 import { computed, nextTick, ref, onMounted, onUnmounted, watch } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import {
+  ClinicalModal,
+  ClinicalPopover,
   handoffFocus,
-  useEscapeClose,
-  useFocusTrap,
   useInlineFocusHandoff,
 } from "ui";
 import { getActivePinia } from "pinia";
@@ -245,7 +234,13 @@ const hasTargetElement = ref(false);
 const isArrowDetached = ref(false);
 const arrowPlacement = ref("bottom");
 const arrowStyle = ref({});
-const popoverRef = ref(null);
+const tourOverlayInstanceRef = ref(null);
+const popoverRef = computed(
+  () =>
+    tourOverlayInstanceRef.value?.popoverRef ??
+    tourOverlayInstanceRef.value?.dialogRef ??
+    null
+);
 
 const isTourOpen = computed(() =>
   Boolean(onboardingStore.isActive && !onboardingStore.disabled)
@@ -277,16 +272,6 @@ const tourHandoff = useInlineFocusHandoff({
 });
 let launchedFromChecklistDrawer = false;
 let pendingAnchoredFocus = false;
-
-useFocusTrap(popoverRef, {
-  isOpen: isModalStep,
-  restoreFocus: false,
-  onEscape: () => onboardingStore.dismissTour(),
-});
-
-useEscapeClose(() => onboardingStore.dismissTour(), {
-  isOpen: () => isTourOpen.value && !isModalStep.value,
-});
 
 watch(
   isTourOpen,
@@ -356,6 +341,44 @@ function buildCenteredPopoverStyle(cssZoomScale = 1) {
 }
 
 const popoverStyle = ref(buildCenteredPopoverStyle());
+
+const modalZoomStyle = computed(() => {
+  const style = {};
+  if (popoverStyle.value?.maxWidth) {
+    style.maxWidth = popoverStyle.value.maxWidth;
+  }
+  if (popoverStyle.value?.maxHeight) {
+    style.maxHeight = popoverStyle.value.maxHeight;
+  }
+  return style;
+});
+
+const tourOverlayProps = computed(() =>
+  isModalStep.value
+    ? {
+        modelValue: true,
+        teleport: false,
+        restoreFocus: false,
+        showHeader: false,
+        showFooter: false,
+        ariaLabelledby: "onboarding-tour-title",
+        backdropClass: "onboarding-backdrop",
+        dialogClass: "onboarding-popover-card",
+        bodyClass: "onboarding-modal-body",
+        style: modalZoomStyle.value,
+      }
+    : {
+        modelValue: true,
+        teleport: false,
+        role: "dialog",
+        ariaLabelledby: "onboarding-tour-title",
+        popoverClass: "onboarding-popover-card",
+        closeOnOutsidePointer: false,
+        restoreFocusOnEscape: false,
+        style: popoverStyle.value,
+        tabindex: "-1",
+      }
+);
 
 let currentRafId = null;
 let isDisposed = false;
@@ -938,14 +961,11 @@ onUnmounted(() => {
   z-index: 1000;
 }
 
-.onboarding-backdrop {
-  position: fixed;
-  inset: 0;
-  background-color: var(--semantic-color-backdrop);
+:deep(.onboarding-backdrop) {
   z-index: 998;
 }
 
-.onboarding-popover-card {
+:deep(.onboarding-popover-card) {
   box-sizing: border-box;
   background-color: var(--semantic-color-surface);
   color: var(--semantic-color-text);
@@ -958,10 +978,23 @@ onUnmounted(() => {
   padding-left: calc(20px + env(safe-area-inset-left, 0px));
   width: min(320px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
-  max-height: min(90dvh, calc(100vh - 24px));
+  max-height: min(90vh, calc(100vh - 24px));
+  max-height: min(90dvh, calc(100dvh - 24px));
   overflow-y: auto;
   overscroll-behavior: contain;
   font-family: var(--semantic-font-family);
+}
+
+:deep(.onboarding-modal-body) {
+  padding: 0;
+}
+
+@media (max-width: 480px) {
+  :deep(.clinical-modal-dialog.onboarding-popover-card) {
+    width: 100%;
+    max-width: 100%;
+    border-radius: var(--radius-lg, 12px) var(--radius-lg, 12px) 0 0;
+  }
 }
 
 .popover-arrow {

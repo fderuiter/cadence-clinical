@@ -8,7 +8,11 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { buildPortalCspContent, injectHashedPortalCsp } from "./csp.mjs";
 import portalConfig from "./config.mjs";
-import { compileMermaidToSvg } from "./mermaidCompiler.mjs";
+import {
+  compileMermaidToSvg,
+  decodeMermaidEntities,
+  validateMermaidSyntax,
+} from "./mermaidCompiler.mjs";
 
 import {
   assertThemeLinksExist,
@@ -1061,5 +1065,64 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     expect(outOfRangeSvg).toContain("#0;");
     expect(outOfRangeSvg).toContain("&amp;#x110000;");
     expect(outOfRangeSvg).toContain("ok;done");
+  });
+
+  it("preserves out-of-range, surrogate, control, and noncharacter numeric entities as literal text without throwing RangeError", async () => {
+    const outOfRangeDec = `#${0x110000};`;
+    const overflowDec = `#${"9".repeat(24)};`;
+    const loneSurrogateDec = `#${0xd800};`;
+    const xmlNonCharDec = `#${0xffff};`;
+    const controlDec = `#${0x1f};`;
+    const c1ControlDec = `#${0x80};`;
+    const outOfRangeHex = "&#x110000;";
+    const maxValidScalar = `#${0x10ffff};`;
+
+    expect(decodeMermaidEntities("stale#59; 403")).toBe("stale; 403");
+    expect(decodeMermaidEntities("stale&#59; 403")).toBe("stale; 403");
+    expect(decodeMermaidEntities("stale&#x3B; 403")).toBe("stale; 403");
+    expect(decodeMermaidEntities(maxValidScalar)).toBe(
+      String.fromCodePoint(0x10ffff)
+    );
+
+    for (const invalidEntity of [
+      outOfRangeDec,
+      overflowDec,
+      loneSurrogateDec,
+      xmlNonCharDec,
+      controlDec,
+      c1ControlDec,
+      outOfRangeHex,
+    ]) {
+      expect(decodeMermaidEntities(`Ref ${invalidEntity}`)).toBe(
+        `Ref ${invalidEntity}`
+      );
+    }
+
+    const flowchartSource = [
+      "flowchart LR",
+      `  A["Item ${outOfRangeDec} / ${overflowDec}"] -->|${loneSurrogateDec}| B["HTML ${outOfRangeHex} & ${xmlNonCharDec}"]`,
+    ].join("\n");
+    expect(() => validateMermaidSyntax(flowchartSource)).not.toThrow();
+    const flowSvg = compileMermaidToSvg(flowchartSource);
+    expect(flowSvg).toContain(`Item ${outOfRangeDec} / ${overflowDec}`);
+    expect(flowSvg).toContain(`>${loneSurrogateDec}<`);
+    expect(flowSvg).toContain(`&amp;#x110000; &amp; ${xmlNonCharDec}`);
+
+    const sequenceSource = [
+      "sequenceDiagram",
+      `  Client->>Server: Retry ${outOfRangeDec} after 429#59; backoff`,
+    ].join("\n");
+    expect(() => validateMermaidSyntax(sequenceSource)).not.toThrow();
+    const seqSvg = compileMermaidToSvg(sequenceSource);
+    expect(seqSvg).toContain(`Retry ${outOfRangeDec} after 429; backoff`);
+
+    const md = await createMarkdownRenderer(docsDir);
+    md.use(mermaidFencePlugin);
+    const renderedFence = md.render(
+      ["```mermaid", flowchartSource, "```"].join("\n"),
+      { relativePath: "sample.md" }
+    );
+    expect(renderedFence).toContain('<div class="mermaid" v-pre><svg ');
+    expect(renderedFence).toContain(`Item ${outOfRangeDec}`);
   });
 });

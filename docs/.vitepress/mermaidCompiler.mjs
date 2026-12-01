@@ -38,28 +38,58 @@ function escapeXml(text) {
     .replace(/'/g, "&#39;");
 }
 
-function decodeValidatedCodePoint(code, fallback) {
+const MIN_PRINTABLE_CODE_POINT = 0x20;
+const MAX_UNICODE_CODE_POINT = 0x10ffff;
+
+/**
+ * Returns true when `code` is a printable, XML-safe, non-emoji Unicode scalar value
+ * (`U+0020..U+D7FF` or `U+E000..U+10FFFF`, excluding DEL/C1 controls
+ * `U+007F..U+009F`, XML 1.0 noncharacters `U+FFFE..U+FFFF`, and emoji pictographs).
+ * @param {number} code
+ * @returns {boolean}
+ */
+function isDecodableEntityCodePoint(code) {
   if (
-    !Number.isInteger(code) ||
-    code < 32 ||
-    (code >= 0x7f && code <= 0x9f) ||
-    (code >= 0xd800 && code <= 0xdfff) ||
-    code > 0x10ffff
+    !Number.isSafeInteger(code) ||
+    code < MIN_PRINTABLE_CODE_POINT ||
+    code > MAX_UNICODE_CODE_POINT
   ) {
-    return fallback;
+    return false;
   }
-  const ch = String.fromCodePoint(code);
-  return /\p{Extended_Pictographic}/u.test(ch) ? fallback : ch;
+  if (code >= 0x7f && code <= 0x9f) {
+    return false;
+  }
+  if (code >= 0xd800 && code <= 0xdfff) {
+    return false;
+  }
+  if (code === 0xfffe || code === 0xffff) {
+    return false;
+  }
+  return !/\p{Extended_Pictographic}/u.test(String.fromCodePoint(code));
 }
 
-function decodeMermaidEntities(text) {
+/**
+ * Decodes Mermaid numeric/named character entities such as `#59;` -> `;`.
+ * Out-of-range, surrogate, control, or XML-invalid numeric entities are
+ * preserved as literal text so rendering never throws `RangeError` or emits
+ * ill-formed XML.
+ * @param {string} text
+ * @returns {string}
+ */
+export function decodeMermaidEntities(text) {
   return String(text ?? "")
-    .replace(/&#x([0-9a-fA-F]+);/g, (match, hex) =>
-      decodeValidatedCodePoint(Number.parseInt(hex, 16), match)
-    )
-    .replace(/&?#(\d+);/g, (match, dec) =>
-      decodeValidatedCodePoint(Number.parseInt(dec, 10), match)
-    )
+    .replace(/(?:&#|#)(\d+);/g, (match, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return isDecodableEntityCodePoint(code)
+        ? String.fromCodePoint(code)
+        : match;
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (match, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return isDecodableEntityCodePoint(code)
+        ? String.fromCodePoint(code)
+        : match;
+    })
     .replace(/#quot;/gi, '"')
     .replace(/#amp;/gi, "&")
     .replace(/#lt;/gi, "<")
@@ -1798,7 +1828,7 @@ function wrapSvg({ prefix, kind, ariaLabel, width, height, bounds, body }) {
  * ========================================================================== */
 
 function measureFlowNode(node) {
-  const lines = splitLabelLines(node.label, 34);
+  const lines = splitLabelLines(node.label, 48);
   const lineHeight = 18;
   const textWidth = lines.reduce(
     (m, l) => Math.max(m, measureTextWidth(l, 13, false)),
@@ -2270,7 +2300,7 @@ function renderFlowchartSvg(ast, prefix) {
     ...Array.from(ast.subgraphs.values()).map((s) => s.title),
     ...Array.from(ast.nodes.values())
       .slice(0, 3)
-      .map((n) => splitLabelLines(n.label, 40)[0]),
+      .map((n) => splitLabelLines(n.label, 48)[0]),
   ].filter(Boolean);
   const summary = `Flowchart diagram: ${firstTitles.slice(0, 3).join(", ") || "architecture flow"}`;
 

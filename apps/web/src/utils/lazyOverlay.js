@@ -97,6 +97,10 @@ export function hasBlockingModalDialog(excludeId = "contextual-help-drawer") {
   );
   if (
     activeDialog &&
+    !activeDialog.hasAttribute?.("hidden") &&
+    !activeDialog.hasAttribute?.("inert") &&
+    activeDialog.getAttribute?.("aria-hidden") !== "true" &&
+    !activeDialog.classList?.contains("is-docked") &&
     (!excludeId ||
       (activeDialog.id !== excludeId && !activeDialog.closest?.(selector)))
   ) {
@@ -107,6 +111,14 @@ export function hasBlockingModalDialog(excludeId = "contextual-help-drawer") {
   );
   for (const dialog of modalDialogs) {
     if (excludeId && (dialog.id === excludeId || dialog.closest?.(selector))) {
+      continue;
+    }
+    if (
+      dialog.hasAttribute?.("hidden") ||
+      dialog.hasAttribute?.("inert") ||
+      dialog.getAttribute?.("aria-hidden") === "true" ||
+      dialog.classList?.contains("is-docked")
+    ) {
       continue;
     }
     return true;
