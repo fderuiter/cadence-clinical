@@ -65,6 +65,7 @@ public partial class PackageFileSizeSentinelTests
                 "apps/payments/src",
                 "packages/cli/src",
                 "packages/compliance/src",
+                "packages/database/src",
                 "packages/deid/src",
                 "packages/security/src",
                 "packages/tooling_core/src",
@@ -139,6 +140,7 @@ public partial class PackageFileSizeSentinelTests
             ("packages/cli/src/Services/NonExemptCliService.cs", fiveHundredAndOne),
             ("packages/cli/src/Services/QualityGates.cs", nineHundredRegistry),
             ("packages/compliance/src/OverLimitScanner.cs", fiveHundredAndOne),
+            ("packages/database/src/Tenancy/OverLimitInterceptor.cs", fiveHundredAndOne),
             ("packages/deid/src/OverLimitDeidentifier.cs", fiveHundredAndOne),
             ("packages/security/src/Rbac/OverLimitMatrix.cs", fiveHundredAndOne),
             ("packages/tooling_core/src/Services/AtLimitService.cs", fiveHundredWithBlanks),
@@ -150,6 +152,7 @@ public partial class PackageFileSizeSentinelTests
             "apps/knowledge/src/Application/OverLimitSeeder.cs (501 non-empty lines > 500)",
             "packages/cli/src/Services/NonExemptCliService.cs (501 non-empty lines > 500)",
             "packages/compliance/src/OverLimitScanner.cs (501 non-empty lines > 500)",
+            "packages/database/src/Tenancy/OverLimitInterceptor.cs (501 non-empty lines > 500)",
             "packages/deid/src/OverLimitDeidentifier.cs (501 non-empty lines > 500)",
             "packages/security/src/Rbac/OverLimitMatrix.cs (501 non-empty lines > 500)",
             "packages/tooling_core/src/Services/OverLimitService.cs (501 non-empty lines > 500)");

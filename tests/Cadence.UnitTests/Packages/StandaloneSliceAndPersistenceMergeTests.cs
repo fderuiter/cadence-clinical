@@ -116,6 +116,28 @@ public class StandaloneSliceAndPersistenceMergeTests
             "packages/security/src/Authentication/HmacSigner.CanonicalJson.cs");
 
     [Fact]
+    public void SubscriptionScopingGuardAndTenantInterceptor_ConcurrentSliceAdditions_MergeCleanlyWithGitMergeFile()
+    {
+        AssertCoordinatorOrDistinctSliceCleanMerge(
+            "packages/security/src/Authentication/SubscriptionScopingGuardMiddleware.cs",
+            "public async Task InvokeAsync(",
+            "private static async Task<string?> CheckJsonPayloadScopingAsync(",
+            "        // Branch A: inspect signed workspace amendment grace header\n",
+            "        // Branch B: evaluate embedded USDM study design cap in JsonInspection slice\n",
+            "packages/security/src/Authentication/SubscriptionScopingGuardMiddleware.cs",
+            "packages/security/src/Authentication/SubscriptionScopingGuardMiddleware.JsonInspection.cs");
+
+        AssertCoordinatorOrDistinctSliceCleanMerge(
+            "packages/database/src/Tenancy/StandaloneTenantSaveChangesInterceptor.cs",
+            "public override InterceptionResult<int> SavingChanges(",
+            "private static void EnforceEntityScopingCaps(",
+            "        // Branch A: verify advisory lock lease in RowCountCaps slice\n",
+            "        // Branch B: extend non-Npgsql site selector in SiteCapQueries slice\n",
+            "packages/database/src/Tenancy/StandaloneTenantSaveChangesInterceptor.RowCountCaps.cs",
+            "packages/database/src/Tenancy/StandaloneTenantSaveChangesInterceptor.SiteCapQueries.cs");
+    }
+
+    [Fact]
     public void StandalonePersistence_ConcurrentNewEntityConfigurations_RequireZeroDbContextEditsAndMergeCleanly()
     {
         string repoRoot = WorkspacePrimitives.FindRepoRoot();
