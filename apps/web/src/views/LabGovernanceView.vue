@@ -12,6 +12,7 @@ import LabGovernanceConsole from "../components/clinical/LabGovernanceConsole.vu
 .lab-governance-view {
   width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
   box-sizing: border-box;
 }
 </style>

@@ -4,7 +4,6 @@ import {
   decryptAESGCM,
   deriveKeyFromPIN,
   encryptAESGCM,
-  useFocusTrap,
   useSignOutGuard,
 } from "ui";
 import { nextTick } from "vue";
@@ -378,7 +377,7 @@ export async function confirmPINReset() {
   });
 }
 
-export function usePinModalGuard(modalRef, { isOpen, initialFocus }) {
+export function usePinModalGuard(_modalRef, _options = {}) {
   const {
     isConfirmOpen: isSignOutConfirmOpen,
     requestSignOut,
@@ -388,12 +387,6 @@ export function usePinModalGuard(modalRef, { isOpen, initialFocus }) {
     flushExternalDrafts: prepareSignOutGuardState,
     hasExternalDrafts: hasUnsavedOrUnsyncedLocalData,
     onConfirmSignOut: () => logout({ confirmed: true }),
-  });
-
-  useFocusTrap(modalRef, {
-    isOpen: () => Boolean(isOpen()) && !isSignOutConfirmOpen.value,
-    escapeDeactivates: false,
-    initialFocus,
   });
 
   function handleSignOut() {

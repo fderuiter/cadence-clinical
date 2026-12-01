@@ -158,6 +158,12 @@ export async function dispatchApi(endpoint, options = {}) {
 
       const apiErr = new Error(errBody || `HTTP Error ${res.status}`);
       apiErr.status = res.status;
+      apiErr.code =
+        typeof parsed?.code === "string"
+          ? parsed.code
+          : typeof parsed?.title === "string"
+            ? parsed.title
+            : null;
       apiErr.isValidationError = res.status === 400 || res.status === 422;
       throw apiErr;
     }

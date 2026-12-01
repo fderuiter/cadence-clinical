@@ -125,6 +125,17 @@ export function createKnowledgeAndTicketsDomain(ctx) {
       if (filters.site_id) {
         results = results.filter((t) => t.site_id === filters.site_id);
       }
+      if (filters.subject_id) {
+        const requestedSubject = String(filters.subject_id)
+          .trim()
+          .toUpperCase();
+        results = results.filter(
+          (t) =>
+            String(t.subject_id || "")
+              .trim()
+              .toUpperCase() === requestedSubject
+        );
+      }
       if (filters.search) {
         const q = String(filters.search).toLowerCase();
         results = results.filter(

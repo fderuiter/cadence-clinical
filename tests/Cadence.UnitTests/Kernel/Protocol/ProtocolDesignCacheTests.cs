@@ -1,17 +1,29 @@
 using System;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Cadence.Kernel;
+using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Persistence.Protocol;
+using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Testing;
 using Cadence.TestSupport.Kernel.Protocol;
+using Cadence.UnitTests.TestSupport;
 
 using FluentAssertions;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
@@ -134,5 +146,158 @@ public sealed class ProtocolDesignCacheTests
         }
 
         draft2!.CollectionSpecs.Select(s => s.Id).Should().Contain("cs.added");
+    }
+
+    [Fact(DisplayName = "KernelProtocolVersionReader_GetDesignAsync_PairsContentWithCurrentHash_WhenRevisionChangesBetweenReads")]
+    [Trait("Category", "Unit")]
+    public async Task KernelProtocolVersionReaderGetDesignAsyncPairsContentWithCurrentHashWhenRevisionChangesBetweenReads()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tenant = TenantId.New();
+        var study = StudyId.New();
+        var versionId = ProtocolVersionId.New();
+        var designA = ProtocolDesignSamples.MinimalDesign() with { Title = "CARDIO-1A" };
+        var designB = ProtocolDesignSamples.MinimalDesign() with { Title = "CARDIO-1B-DRAFT" };
+        var designC = ProtocolDesignSamples.MinimalDesign() with { Title = "CARDIO-1C-RESUBMITTED" };
+        var jsonA = ProtocolDesignDocument.Write(designA);
+        var jsonB = ProtocolDesignDocument.Write(designB);
+        var jsonC = ProtocolDesignDocument.Write(designC);
+
+        // Scenario 1: InReview (hashA) -> ReturnToDraft + Revise(jsonB) between header read and cache-miss content read.
+        var dbRoot1 = new InMemoryDatabaseRoot();
+        var dbName1 = $"proto-reader-race-1-{Guid.NewGuid():N}";
+        var seedOptions1 = new DbContextOptionsBuilder<KernelDbContext>()
+            .UseInMemoryDatabase(dbName1, dbRoot1)
+            .UseInternalServiceProvider(TestEfServiceProviders.InMemory)
+            .Options;
+
+        var initialHashA = await SeedInReviewVersionAsync(seedOptions1, tenant, study, versionId, jsonA, ct);
+        var cache1 = new ProtocolDesignCache();
+        var interceptor1 = new SecondQueryCompileHook(() => MutateProtocolVersion(seedOptions1, tenant, versionId, v =>
+        {
+            v.ReturnToDraft().Should().BeNull();
+            v.Revise(jsonB, amendment: null).Should().BeNull();
+        }));
+        await using var readerProvider1 = new ServiceCollection()
+            .AddEntityFrameworkInMemoryDatabase()
+            .AddSingleton<IInterceptor>(interceptor1)
+            .BuildServiceProvider();
+        var readerOptions1 = new DbContextOptionsBuilder<KernelDbContext>()
+            .UseInMemoryDatabase(dbName1, dbRoot1)
+            .UseInternalServiceProvider(readerProvider1)
+            .Options;
+        var reader1 = new KernelProtocolVersionReader(new KernelTenantDbContextFactory(new FixedOptionsContextFactory(readerOptions1)), cache1);
+
+        var resolvedDraft = await reader1.GetDesignAsync(tenant, versionId, ct);
+        interceptor1.CompiledQueryCount.Should().Be(2);
+        resolvedDraft.Should().NotBeNull();
+        resolvedDraft!.Title.Should().Be("CARDIO-1B-DRAFT");
+        cache1.TryGetFrozen(tenant, versionId, initialHashA, out _).Should().BeFalse(
+            "an edited draft read on a cache miss must not be cached under the earlier frozen ContentHash");
+
+        // Revising back to jsonA and resubmitting restores initialHashA and must return designA, not designB.
+        MutateProtocolVersion(seedOptions1, tenant, versionId, v =>
+        {
+            v.Revise(jsonA, amendment: null).Should().BeNull();
+            v.SubmitForReview().Should().BeNull();
+            v.ContentHash.Should().Be(initialHashA);
+        });
+        var restoredA = await reader1.GetDesignAsync(tenant, versionId, ct);
+        restoredA!.Title.Should().Be("CARDIO-1A");
+
+        // Scenario 2: InReview (hashA) -> ReturnToDraft + Revise(jsonC) + SubmitForReview (hashC) between reads.
+        var dbRoot2 = new InMemoryDatabaseRoot();
+        var dbName2 = $"proto-reader-race-2-{Guid.NewGuid():N}";
+        var seedOptions2 = new DbContextOptionsBuilder<KernelDbContext>()
+            .UseInMemoryDatabase(dbName2, dbRoot2)
+            .UseInternalServiceProvider(TestEfServiceProviders.InMemory)
+            .Options;
+
+        var startHashA = await SeedInReviewVersionAsync(seedOptions2, tenant, study, versionId, jsonA, ct);
+        string? newFrozenHashC = null;
+        var cache2 = new ProtocolDesignCache();
+        var interceptor2 = new SecondQueryCompileHook(() => MutateProtocolVersion(seedOptions2, tenant, versionId, v =>
+        {
+            v.ReturnToDraft().Should().BeNull();
+            v.Revise(jsonC, amendment: null).Should().BeNull();
+            v.SubmitForReview().Should().BeNull();
+            newFrozenHashC = v.ContentHash;
+        }));
+        await using var readerProvider2 = new ServiceCollection()
+            .AddEntityFrameworkInMemoryDatabase()
+            .AddSingleton<IInterceptor>(interceptor2)
+            .BuildServiceProvider();
+        var readerOptions2 = new DbContextOptionsBuilder<KernelDbContext>()
+            .UseInMemoryDatabase(dbName2, dbRoot2)
+            .UseInternalServiceProvider(readerProvider2)
+            .Options;
+        var reader2 = new KernelProtocolVersionReader(new KernelTenantDbContextFactory(new FixedOptionsContextFactory(readerOptions2)), cache2);
+
+        var resolvedC = await reader2.GetDesignAsync(tenant, versionId, ct);
+        interceptor2.CompiledQueryCount.Should().Be(2);
+        resolvedC!.Title.Should().Be("CARDIO-1C-RESUBMITTED");
+        cache2.TryGetFrozen(tenant, versionId, startHashA, out _).Should().BeFalse(
+            "resubmitted content must not be associated with the superseded ContentHash");
+        cache2.TryGetFrozen(tenant, versionId, newFrozenHashC, out var cachedC).Should().BeTrue();
+        cachedC!.Title.Should().Be("CARDIO-1C-RESUBMITTED");
+    }
+
+    private static async Task<string> SeedInReviewVersionAsync(
+        DbContextOptions<KernelDbContext> options,
+        TenantId tenant,
+        StudyId study,
+        ProtocolVersionId versionId,
+        string contentJson,
+        CancellationToken ct)
+    {
+        await using var db = new KernelDbContext(options);
+        db.BindTenant(tenant);
+        var version = ProtocolVersion.CreateFirst(versionId, tenant, study, contentJson).Value!;
+        version.SubmitForReview().Should().BeNull();
+        db.ProtocolVersions.Add(version);
+        using (db.PermitPipelineWrites())
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        return version.ContentHash!;
+    }
+
+    private static void MutateProtocolVersion(
+        DbContextOptions<KernelDbContext> options,
+        TenantId tenant,
+        ProtocolVersionId versionId,
+        Action<ProtocolVersion> mutate)
+    {
+        using var db = new KernelDbContext(options);
+        db.BindTenant(tenant);
+        var entity = db.ProtocolVersions.Single(v => v.TenantId == tenant && v.Id == versionId);
+        mutate(entity);
+        using (db.PermitPipelineWrites())
+        {
+            db.SaveChanges();
+        }
+    }
+
+    private sealed class FixedOptionsContextFactory(DbContextOptions<KernelDbContext> options) : IDbContextFactory<KernelDbContext>
+    {
+        public KernelDbContext CreateDbContext() => new(options);
+    }
+
+    private sealed class SecondQueryCompileHook(Action onSecondQuery) : IQueryExpressionInterceptor
+    {
+        private int _compiledCount;
+
+        public int CompiledQueryCount => Volatile.Read(ref _compiledCount);
+
+        public Expression QueryCompilationStarting(Expression queryExpression, QueryExpressionEventData eventData)
+        {
+            if (Interlocked.Increment(ref _compiledCount) == 2)
+            {
+                onSecondQuery();
+            }
+
+            return queryExpression;
+        }
     }
 }
