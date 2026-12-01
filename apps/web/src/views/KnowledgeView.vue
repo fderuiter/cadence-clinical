@@ -1145,8 +1145,12 @@ import {
   resolveRouteAndRouter,
 } from "../composables/useRouteScopeSync";
 import { useAuthStore, PERSONA_PRESETS } from "../stores/auth.js";
-import { useClinicalScopeStore } from "../stores/clinicalScope";
 import { useToastStore } from "../stores/toasts.js";
+import {
+  resolveHydratedSubjectScope,
+  resolveHydratedWorkspaceScope,
+  syncWorkspaceScope,
+} from "../stores/workspaceScope";
 import { isDemoBuild } from "../utils/demoMode.js";
 
 export default {
@@ -1159,10 +1163,11 @@ export default {
   },
   setup() {
     const authStore = useAuthStore();
-    const scopeStore = useClinicalScopeStore();
     const toastStore = useToastStore();
     const { route, router } = resolveRouteAndRouter();
     const initialRouteScope = readRouteScopeQuery(route);
+    const hydratedScope = resolveHydratedWorkspaceScope(route);
+    const hydratedSubjectId = resolveHydratedSubjectScope(route, hydratedScope);
 
     // Data State: bundled sample SOPs only in a demo build; otherwise the list comes from the server (#4523).
     const demoBuild = isDemoBuild();
@@ -1177,20 +1182,30 @@ export default {
     const activeStatusFilter = ref("ALL");
     const activeReaderTab = ref("content");
     const loading = ref(false);
-    const scopeStudyId = ref(initialRouteScope.studyId);
-    const scopeSiteId = ref(initialRouteScope.siteId);
-    const scopeSubjectId = ref(initialRouteScope.subjectId);
+    const scopeStudyId = ref(
+      initialRouteScope.studyId || hydratedScope.studyId
+    );
+    const scopeSiteId = ref(initialRouteScope.siteId || hydratedScope.siteId);
+    const scopeSubjectId = ref(
+      initialRouteScope.subjectId || hydratedSubjectId
+    );
 
-    if (route?.query) {
-      if (initialRouteScope.studyId) {
-        scopeStore.activeStudyId = initialRouteScope.studyId;
-      }
-      if (initialRouteScope.siteId) {
-        scopeStore.activeSiteId = initialRouteScope.siteId;
-      }
-      if (initialRouteScope.subjectId) {
-        scopeStore.activeSubjectId = initialRouteScope.subjectId;
-      }
+    if (scopeStudyId.value || scopeSiteId.value || scopeSubjectId.value) {
+      syncWorkspaceScope({
+        ...(scopeStudyId.value ? { studyId: scopeStudyId.value } : {}),
+        ...(scopeSiteId.value || scopeStudyId.value
+          ? { siteId: scopeSiteId.value }
+          : {}),
+        ...(scopeSubjectId.value ? { subjectId: scopeSubjectId.value } : {}),
+        router,
+        route,
+        syncRouteQuery: Boolean(
+          route?.query &&
+          (initialRouteScope.studyId ||
+            initialRouteScope.siteId ||
+            initialRouteScope.subjectId)
+        ),
+      });
     }
 
     // Version & Audit Log Lists for Tab Viewers
@@ -1374,11 +1389,28 @@ export default {
         });
       }
 
-      // Clinical study scope filter when articles carry an explicit study_id
+      // Clinical study, site, and participant scope filters when articles carry explicit scope fields
       const scopedStudy = scopeStudyId.value.trim().toLowerCase();
       if (scopedStudy) {
         list = list.filter(
-          (a) => !a.study_id || a.study_id.toLowerCase() === scopedStudy
+          (a) =>
+            !a.study_id ||
+            String(a.study_id).trim().toLowerCase() === scopedStudy
+        );
+      }
+      const scopedSite = scopeSiteId.value.trim().toLowerCase();
+      if (scopedSite) {
+        list = list.filter(
+          (a) =>
+            !a.site_id || String(a.site_id).trim().toLowerCase() === scopedSite
+        );
+      }
+      const scopedSubject = scopeSubjectId.value.trim().toLowerCase();
+      if (scopedSubject) {
+        list = list.filter(
+          (a) =>
+            !a.subject_id ||
+            String(a.subject_id).trim().toLowerCase() === scopedSubject
         );
       }
 
@@ -2013,6 +2045,8 @@ export default {
     }
 
     // Watchers
+    let isSyncingScopeFromRoute = false;
+
     watch(
       () => [
         route?.query?.studyId,
@@ -2024,28 +2058,62 @@ export default {
       () => {
         if (!route?.query) return;
         const nextScope = readRouteScopeQuery(route);
-        scopeStudyId.value = nextScope.studyId;
-        scopeSiteId.value = nextScope.siteId;
-        scopeSubjectId.value = nextScope.subjectId;
-        scopeStore.activeStudyId = nextScope.studyId;
-        scopeStore.activeSiteId = nextScope.siteId;
-        scopeStore.activeSubjectId = nextScope.subjectId;
+        isSyncingScopeFromRoute = true;
+        try {
+          scopeStudyId.value = nextScope.studyId;
+          scopeSiteId.value = nextScope.siteId;
+          scopeSubjectId.value = nextScope.subjectId;
+          syncWorkspaceScope({
+            studyId: nextScope.studyId,
+            siteId: nextScope.siteId,
+            subjectId: nextScope.subjectId,
+          });
+        } finally {
+          isSyncingScopeFromRoute = false;
+        }
       }
     );
 
     watch(
       [scopeStudyId, scopeSiteId, scopeSubjectId],
-      ([nextStudy, nextSite, nextSubject]) => {
+      (
+        [nextStudy, nextSite, nextSubject],
+        [prevStudy, prevSite, prevSubject]
+      ) => {
+        if (isSyncingScopeFromRoute) return;
         const trimmedStudy = nextStudy.trim();
-        const trimmedSite = nextSite.trim();
-        const trimmedSubject = nextSubject.trim();
-        scopeStore.activeStudyId = trimmedStudy;
-        scopeStore.activeSiteId = trimmedSite;
-        scopeStore.activeSubjectId = trimmedSubject;
+        const prevTrimmedStudy = (prevStudy ?? "").trim();
+        let effectiveSite = nextSite.trim();
+        let effectiveSubject = nextSubject.trim();
+
+        if (trimmedStudy !== prevTrimmedStudy && nextSite === prevSite) {
+          if (scopeSiteId.value !== "") {
+            scopeSiteId.value = "";
+          }
+          effectiveSite = "";
+          if (scopeSubjectId.value !== "") {
+            scopeSubjectId.value = "";
+          }
+          effectiveSubject = "";
+        } else if (
+          effectiveSite !== (prevSite ?? "").trim() &&
+          nextSubject === prevSubject
+        ) {
+          if (scopeSubjectId.value !== "") {
+            scopeSubjectId.value = "";
+          }
+          effectiveSubject = "";
+        }
+
+        syncWorkspaceScope({
+          studyId: trimmedStudy,
+          siteId: effectiveSite,
+          subjectId: effectiveSubject,
+        });
         void replaceRouteQueryParams(router, route, {
           studyId: trimmedStudy || null,
-          siteId: trimmedSite || null,
-          subjectId: trimmedSubject || null,
+          siteId: effectiveSite || null,
+          subjectId: effectiveSubject || null,
         });
       }
     );
@@ -2393,7 +2461,7 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  flex: 1;
+  flex: 0 0 auto;
   min-width: 0;
 }
 
@@ -2500,6 +2568,7 @@ export default {
   width: 100%;
   min-width: 0;
   max-width: 100%;
+  min-height: 44px;
   box-sizing: border-box;
 }
 
@@ -2628,6 +2697,7 @@ export default {
 .article-card {
   width: 100%;
   min-width: 0;
+  flex-shrink: 0;
   box-sizing: border-box;
   font: inherit;
   color: inherit;
