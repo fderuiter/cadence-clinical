@@ -2164,7 +2164,8 @@ const open = ref(true);
     });
 
     it("eliminates all native alert(), confirm(), and prompt() calls and no-alert suppressions across web, subject-portal, and ui sources, and enforces no-alert: error across .js, .ts, and .vue", async () => {
-      const { parse } = await import("@babel/parser");
+      const tsModule = await import("typescript");
+      const ts = tsModule.default ?? tsModule;
       const { ESLint } = await import("eslint");
 
       const sourceFiles = [
@@ -2189,37 +2190,112 @@ const open = ref(true);
         return blocks;
       }
 
-      function collectDeclaredFunctionsAndVars(ast) {
+      function collectDeclaredFunctionsAndVars(sourceFile) {
         const localBindings = new Set();
-        function visit(node) {
-          if (!node || typeof node !== "object") return;
-          if (
-            (node.type === "FunctionDeclaration" ||
-              node.type === "FunctionExpression") &&
-            node.id?.name
-          ) {
-            localBindings.add(node.id.name);
+        function collectBindingName(nameNode) {
+          if (!nameNode) return;
+          if (ts.isIdentifier(nameNode)) {
+            localBindings.add(nameNode.text);
           } else if (
-            node.type === "VariableDeclarator" &&
-            node.id?.type === "Identifier"
+            ts.isObjectBindingPattern(nameNode) ||
+            ts.isArrayBindingPattern(nameNode)
           ) {
-            localBindings.add(node.id.name);
-          } else if (
-            (node.type === "ImportSpecifier" ||
-              node.type === "ImportDefaultSpecifier") &&
-            node.local?.name
-          ) {
-            localBindings.add(node.local.name);
-          }
-          for (const key of Object.keys(node)) {
-            if (key === "loc" || key === "comments") continue;
-            const child = node[key];
-            if (Array.isArray(child)) child.forEach(visit);
-            else if (child && typeof child === "object") visit(child);
+            for (const element of nameNode.elements) {
+              if (ts.isBindingElement(element)) {
+                collectBindingName(element.name);
+              }
+            }
           }
         }
-        visit(ast);
+        function visit(node) {
+          if (
+            (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) &&
+            node.name &&
+            ts.isIdentifier(node.name)
+          ) {
+            localBindings.add(node.name.text);
+          } else if (ts.isVariableDeclaration(node)) {
+            collectBindingName(node.name);
+          } else if (ts.isImportClause(node)) {
+            if (node.name && ts.isIdentifier(node.name)) {
+              localBindings.add(node.name.text);
+            }
+            if (node.namedBindings) {
+              if (ts.isNamespaceImport(node.namedBindings)) {
+                localBindings.add(node.namedBindings.name.text);
+              } else if (ts.isNamedImports(node.namedBindings)) {
+                for (const spec of node.namedBindings.elements) {
+                  localBindings.add(spec.name.text);
+                }
+              }
+            }
+          }
+          ts.forEachChild(node, visit);
+        }
+        visit(sourceFile);
         return localBindings;
+      }
+
+      function scanScriptForNativeDialogs(script, rel) {
+        const hits = [];
+        const sourceFile = ts.createSourceFile(
+          rel,
+          script,
+          ts.ScriptTarget.Latest,
+          true,
+          ts.ScriptKind.TSX
+        );
+        const localBindings = collectDeclaredFunctionsAndVars(sourceFile);
+        function unwrapExpression(expr) {
+          let current = expr;
+          while (current && ts.isParenthesizedExpression(current)) {
+            current = current.expression;
+          }
+          return current;
+        }
+        function walkAst(node) {
+          if (ts.isCallExpression(node)) {
+            const callee = unwrapExpression(node.expression);
+            const line =
+              sourceFile.getLineAndCharacterOfPosition(
+                node.getStart(sourceFile)
+              ).line + 1;
+            if (
+              callee &&
+              ts.isIdentifier(callee) &&
+              dialogNames.has(callee.text) &&
+              !localBindings.has(callee.text)
+            ) {
+              hits.push(`${rel}:${line} (${callee.text})`);
+            } else if (
+              callee &&
+              ts.isPropertyAccessExpression(callee) &&
+              ts.isIdentifier(callee.expression) &&
+              globalReceivers.has(callee.expression.text) &&
+              ts.isIdentifier(callee.name) &&
+              dialogNames.has(callee.name.text)
+            ) {
+              hits.push(
+                `${rel}:${line} (${callee.expression.text}.${callee.name.text})`
+              );
+            } else if (
+              callee &&
+              ts.isElementAccessExpression(callee) &&
+              ts.isIdentifier(callee.expression) &&
+              globalReceivers.has(callee.expression.text) &&
+              callee.argumentExpression &&
+              ts.isStringLiteralLike(callee.argumentExpression) &&
+              dialogNames.has(callee.argumentExpression.text)
+            ) {
+              hits.push(
+                `${rel}:${line} (${callee.expression.text}.${callee.argumentExpression.text})`
+              );
+            }
+          }
+          ts.forEachChild(node, walkAst);
+        }
+        walkAst(sourceFile);
+        return hits;
       }
 
       for (const file of sourceFiles) {
@@ -2229,48 +2305,29 @@ const open = ref(true);
           suppressedFiles.push(rel);
         }
         for (const script of extractScripts(file, raw)) {
-          const ast = parse(script, {
-            sourceType: "module",
-            plugins: ["typescript", "jsx"],
-          });
-          const localBindings = collectDeclaredFunctionsAndVars(ast.program);
-          function walkAst(node) {
-            if (!node || typeof node !== "object") return;
-            if (node.type === "CallExpression") {
-              const callee = node.callee;
-              if (
-                callee?.type === "Identifier" &&
-                dialogNames.has(callee.name) &&
-                !localBindings.has(callee.name)
-              ) {
-                nativeDialogCalls.push(
-                  `${rel}:${node.loc?.start.line ?? 0} (${callee.name})`
-                );
-              } else if (
-                callee?.type === "MemberExpression" &&
-                callee.object?.type === "Identifier" &&
-                globalReceivers.has(callee.object.name) &&
-                callee.property?.type === "Identifier" &&
-                dialogNames.has(callee.property.name)
-              ) {
-                nativeDialogCalls.push(
-                  `${rel}:${node.loc?.start.line ?? 0} (${callee.object.name}.${callee.property.name})`
-                );
-              }
-            }
-            for (const key of Object.keys(node)) {
-              if (key === "loc" || key === "comments") continue;
-              const child = node[key];
-              if (Array.isArray(child)) child.forEach(walkAst);
-              else if (child && typeof child === "object") walkAst(child);
-            }
-          }
-          walkAst(ast.program);
+          nativeDialogCalls.push(...scanScriptForNativeDialogs(script, rel));
         }
       }
 
       expect(suppressedFiles).toEqual([]);
       expect(nativeDialogCalls).toEqual([]);
+
+      expect(
+        scanScriptForNativeDialogs(
+          'import { prompt } from "./dialog";\nfunction confirm() { return true; }\nconst alert = () => {};\nconfirm();\nalert();\nprompt("ok");\n',
+          "synthetic-shadowed.ts"
+        )
+      ).toEqual([]);
+      expect(
+        scanScriptForNativeDialogs(
+          'export function run(): void {\n  alert("one");\n  window.confirm("two");\n  globalThis["prompt"]("three");\n}\n',
+          "synthetic-unshadowed.ts"
+        )
+      ).toEqual([
+        "synthetic-unshadowed.ts:2 (alert)",
+        "synthetic-unshadowed.ts:3 (window.confirm)",
+        "synthetic-unshadowed.ts:4 (globalThis.prompt)",
+      ]);
 
       const eslint = new ESLint({
         cwd: repoRoot,

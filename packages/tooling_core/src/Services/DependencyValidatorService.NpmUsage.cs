@@ -54,7 +54,6 @@ public static partial class DependencyValidatorService
         bool hasVueFiles = false;
         bool hasJsdomEnvironmentConfig = false;
         bool hasCoverageV8Config = false;
-        bool hasTsEslintPluginRule = false;
 
         foreach (string relPath in sourceFiles)
         {
@@ -108,12 +107,6 @@ public static partial class DependencyValidatorService
                 stripped.Contains("\"v8\"", StringComparison.Ordinal))
             {
                 hasCoverageV8Config = true;
-            }
-
-            if (fileName.StartsWith("eslint.config.", StringComparison.OrdinalIgnoreCase) &&
-                stripped.Contains("@typescript-eslint", StringComparison.Ordinal))
-            {
-                hasTsEslintPluginRule = true;
             }
         }
 
@@ -195,8 +188,7 @@ public static partial class DependencyValidatorService
                         hasTypeScriptFiles,
                         hasVueFiles,
                         hasJsdomEnvironmentConfig,
-                        hasCoverageV8Config,
-                        hasTsEslintPluginRule))
+                        hasCoverageV8Config))
                 {
                     Console.WriteLine(
                         $"[DEPENDENCY VIOLATION] {manifestPath} declares unused npm dependency '{pkg}'; remove it and refresh pnpm-lock.yaml.");
@@ -216,8 +208,7 @@ public static partial class DependencyValidatorService
         bool hasTypeScriptFiles,
         bool hasVueFiles,
         bool hasJsdomEnvironmentConfig,
-        bool hasCoverageV8Config,
-        bool hasTsEslintPluginRule)
+        bool hasCoverageV8Config)
     {
         if (importedPackages.Contains(pkg) || scriptTokens.Contains(pkg))
         {
@@ -232,8 +223,6 @@ public static partial class DependencyValidatorService
             "@vitest/coverage-v8" => hasCoverageV8Config || scriptTokens.Contains("--coverage"),
             "jsdom" => hasJsdomEnvironmentConfig,
             "vue" => hasVueFiles,
-            "@typescript-eslint/eslint-plugin" or "@typescript-eslint/parser" =>
-                hasTsEslintPluginRule && importedPackages.Contains("typescript-eslint"),
             _ => false,
         };
     }

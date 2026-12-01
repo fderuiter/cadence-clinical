@@ -64,7 +64,7 @@ in `vite.config.js` are a ratchet floor: raise them when coverage rises, never l
 ## Dependencies
 
 - Runtime: peer dependency `vue` and externalized `lucide-vue-next` iconography (no runtime npm packages bundled into `dist/`).
-- Development: Vite, Vitest with `@vitest/coverage-v8`, `axe-core` (backing `ui/vitest`), TypeScript, `vue-tsc`, `pinia`.
+- Development: Vite, Vitest with `@vitest/coverage-v8`, `axe-core` (backing `ui/vitest`), TypeScript, `vue-tsc`.
 
 ## Used by
 
