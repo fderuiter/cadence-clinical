@@ -48,8 +48,10 @@ PostgreSQL keeps tenants apart, not application code (K-ID-1, K-ID-2):
   the value of the `cadence.tenant_id` setting. `FORCE` binds the table owner too. With no tenant set a connection
   sees no rows and can insert none.
 - **One place sets the tenant.** `KernelTenantConnectionInterceptor` sets `cadence.tenant_id` when a kernel context
-  opens a connection and clears it on close. Contexts come from `KernelTenantDbContextFactory.Create(tenant)`; the
-  pipeline binds each command's context to the command's tenant. A context with no tenant cannot connect.
+  opens a connection and clears it on close. Contexts come from `KernelTenantDbContextFactory.Create(tenant)` (or
+  `CreateLeasedAsync(tenant)`); each tenant context leases one open relational connection until disposal so sequential
+  queries share two `set_config` round-trips, and clears `cadence.tenant_id` before returning the connection to the
+  pool. The pipeline binds each command's context to the command's tenant. A context with no tenant cannot connect.
 - **People (K-ID-4).** `people` is tenant-independent and has no `tenant_id`. A tenant sees a person only through its
   own `tenant_memberships` row. A person row is pseudonymous: an id and an active flag. Names and contact details
   live in the IdentityVault, per tenant.
@@ -272,7 +274,7 @@ var amended = await sender.SendAsync(
   (`enrollment.export`, requiring grant coverage over the target enrollment) through `IKernelCommandSender`, registering an immutable `Dataset` `Artifact`, emitting
   `StudySnapshotExported` or `EnrollmentCasebookExported`, and recording blinded versus unblinded disclosure on the
   tenant's audit chain; unauthorized export requests record a denied `ProvenanceActivity` and `AuditEntry` before reading
-  clinical rows. Study exports and regulatory archive bundles filter out-of-scope (`NotPermitted`) sites and enrollments in place and report excluded scopes only as a collapsed `hidden` indicator (`more_exist`, `reasons`) and `X-Hidden-More-Exist` / `X-Hidden-Reasons` headers (ADR-2590). Historical cuts evaluate observations and governing protocol versions at `(valid_at, known_at)` while bounding lock, release, query, answer, and verification assertions up to `known_at`, anchor payload and ZIP timestamps to `known_at` so repeated cuts produce byte-identical `X-Content-Sha256` digests (with wall-clock time in `X-Generated-At`), and emit complete ODM v1.3.2 `<Study>`, `<AdminData>`, and `<StudyEventData>` casebook XML.
+  clinical rows. Study exports and regulatory archive bundles filter out-of-scope (`NotPermitted`) sites and enrollments in place, evaluate `enrollment.unblind` in one batch via `IAuthorizationProbe.CanIManyAsync`, synthesize per-participant PDF and ODM v1.3.2 casebooks directly in memory from `StudyExportSnapshot`, and report excluded scopes only as a collapsed `hidden` indicator (`more_exist`, `reasons`) and `X-Hidden-More-Exist` / `X-Hidden-Reasons` headers (ADR-2590). Historical cuts evaluate observations and governing protocol versions at `(valid_at, known_at)` while bounding lock, release, query, answer, and verification assertions up to `known_at`, anchor payload and ZIP timestamps to `known_at` so repeated cuts produce byte-identical `X-Content-Sha256` digests (with wall-clock time in `X-Generated-At`), and emit complete ODM v1.3.2 `<Study>`, `<AdminData>`, and `<StudyEventData>` casebook XML.
 - **Database.** `artifacts` and `artifact_versions` are tenant-isolated; `artifact_versions` is insert-only
   (`KA001`) with check constraints on the hash, size and number.
 - **Not yet:** `Source`, lab range sets and the TMF classification Assertion.

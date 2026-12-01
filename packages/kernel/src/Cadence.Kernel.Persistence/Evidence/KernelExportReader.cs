@@ -5,6 +5,9 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Application.Authorization;
+using Cadence.Kernel.Application.Evidence;
+using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Domain.Knowledge;
 using Cadence.Kernel.Evidence;
@@ -14,6 +17,7 @@ using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
+using Cadence.Kernel.Trust;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -26,6 +30,15 @@ namespace Cadence.Kernel.Persistence.Evidence;
 /// </summary>
 internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) : IKernelExportReader
 {
+    private static readonly string[] ExportAuditAggregateTypes =
+    [
+        nameof(Observation),
+        nameof(Assertion),
+        nameof(CollectionInstance),
+        nameof(Attestation),
+        nameof(Enrollment),
+    ];
+
     public async Task<StudyExportSnapshot?> ReadStudySnapshotAsync(
         TenantId tenant,
         StudyId study,
@@ -33,41 +46,53 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
         DateTimeOffset knownAt,
         CancellationToken cancellationToken)
     {
-        await using var db = contexts.Create(tenant);
-        var foundStudy = await db.Studies.AsNoTracking()
-            .SingleOrDefaultAsync(s => s.Id == study, cancellationToken)
+        await using var db = await contexts.CreateLeasedAsync(tenant, cancellationToken).ConfigureAwait(false);
+        var foundStudyWithSites = await db.Studies.AsNoTracking()
+            .Where(s => s.Id == study)
+            .Select(s => new
+            {
+                Study = s,
+                Sites = (
+                        from ss in db.StudySites.AsNoTracking()
+                        where ss.TenantId == s.TenantId && ss.StudyId == s.Id
+                        join site in db.Sites.AsNoTracking()
+                            on new { ss.TenantId, Id = ss.SiteId } equals new { site.TenantId, site.Id } into siteGroup
+                        from site in siteGroup.DefaultIfEmpty()
+                        orderby ss.CreatedAt
+                        select new { StudySite = ss, Site = site })
+                    .ToList(),
+            })
+            .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
-        if (foundStudy is null)
+        if (foundStudyWithSites is null)
         {
             return null;
         }
 
-        var studySites = await db.StudySites.AsNoTracking()
-            .Where(ss => ss.StudyId == study && ss.CreatedAt <= knownAt.UtcDateTime)
-            .OrderBy(ss => ss.CreatedAt)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var foundStudy = foundStudyWithSites.Study;
+        var knownAtUtc = knownAt.UtcDateTime;
+        var authScope = AuthorityReadScope.Current(tenant);
+        authScope?.SetPath(NodeKinds.Study, foundStudy.Id.Value, new ScopePath(foundStudy.SponsorId, foundStudy.Id));
 
-        var siteIds = studySites.Select(ss => ss.SiteId).Distinct().ToList();
-        var sitesById = siteIds.Count == 0
-            ? new Dictionary<SiteId, Site>()
-            : await db.Sites.AsNoTracking()
-                .Where(s => siteIds.Contains(s.Id))
-                .ToDictionaryAsync(s => s.Id, cancellationToken)
-                .ConfigureAwait(false);
+        var siteScopeByStudySite = new Dictionary<StudySiteId, ScopePath>(foundStudyWithSites.Sites.Count);
+        foreach (var row in foundStudyWithSites.Sites)
+        {
+            var siteScope = row.Site is not null
+                ? new ScopePath(foundStudy.SponsorId, foundStudy.Id, row.Site.Country, row.StudySite.Id)
+                : ScopePath.TenantWide;
+            siteScopeByStudySite[row.StudySite.Id] = siteScope;
+            authScope?.SetPath(NodeKinds.StudySite, row.StudySite.Id.Value, siteScope);
+        }
 
-        var siteSnapshots = studySites
-            .Select(ss =>
-            {
-                sitesById.TryGetValue(ss.SiteId, out var site);
-                return new ExportSiteSnapshot(
-                    ss.Id,
-                    ss.SiteId,
-                    site?.SiteCode ?? ss.SiteId.ToString(),
-                    site?.Name ?? ss.SiteId.ToString(),
-                    site?.Country ?? string.Empty,
-                    ss.Status);
-            })
+        var siteSnapshots = foundStudyWithSites.Sites
+            .Where(row => row.StudySite.CreatedAt <= knownAtUtc)
+            .Select(row => new ExportSiteSnapshot(
+                row.StudySite.Id,
+                row.StudySite.SiteId,
+                row.Site?.SiteCode ?? row.StudySite.SiteId.ToString(),
+                row.Site?.Name ?? row.StudySite.SiteId.ToString(),
+                row.Site?.Country ?? string.Empty,
+                row.StudySite.Status))
             .ToList();
 
         var siteCodeByStudySite = siteSnapshots.ToDictionary(s => s.StudySiteId, s => s.SiteCode);
@@ -79,8 +104,20 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        if (authScope is not null)
+        {
+            foreach (var e in enrollmentsRaw)
+            {
+                authScope.SetPath(
+                    NodeKinds.Enrollment,
+                    e.Id.Value,
+                    siteScopeByStudySite.GetValueOrDefault(e.StudySiteId, ScopePath.TenantWide));
+            }
+        }
+
         var enrollmentSnapshots = new List<ExportEnrollmentSnapshot>();
         var studySiteByEnrollment = new Dictionary<EnrollmentId, StudySiteId>();
+        var activeEnrollmentsById = new Dictionary<EnrollmentId, Enrollment>();
         foreach (var e in enrollmentsRaw)
         {
             if (e.StatusAsOf(validAt, knownAt) is not { } statusAtCut)
@@ -88,6 +125,7 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
                 continue;
             }
 
+            activeEnrollmentsById[e.Id] = e;
             studySiteByEnrollment[e.Id] = e.StudySiteId;
             enrollmentSnapshots.Add(new ExportEnrollmentSnapshot(
                 e.Id,
@@ -101,14 +139,16 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
 
         var includedEnrollmentIds = studySiteByEnrollment.Keys.ToHashSet();
 
-        var collectionsRaw = await db.CollectionInstances.AsNoTracking()
+        var allStudyCollections = await db.CollectionInstances.AsNoTracking()
             .Where(c => c.StudyId == study && c.CollectedAt <= validAt && c.OpenedAt <= knownAt)
             .OrderBy(c => c.CollectedAt)
             .ThenBy(c => c.OpenedAt)
             .ToListWithMembersAsync(db, cancellationToken)
             .ConfigureAwait(false);
 
-        collectionsRaw = [.. collectionsRaw.Where(c => includedEnrollmentIds.Contains(c.EnrollmentId))];
+        var collectionsRaw = allStudyCollections
+            .Where(c => includedEnrollmentIds.Contains(c.EnrollmentId))
+            .ToList();
 
         var allStudyObservations = await db.Observations.AsNoTracking()
             .Where(o => o.StudyId == study && o.ObservedAt <= validAt)
@@ -134,43 +174,118 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
         var (appliedLocks, releasesByLock) = IndexLocksAndEarliestReleases(assertionsRaw);
 
         var referencedProtocolIds = collectionsRaw.Select(c => c.ProtocolVersionId).ToHashSet();
-        var protocols = await ReadProtocolsAsync(db, study, validAt, knownAt, referencedProtocolIds, cancellationToken).ConfigureAwait(false);
+        var (protocols, effectiveProtocolIds) = await ReadProtocolsWithEffectivityAsync(db, tenant, study, validAt, knownAt, referencedProtocolIds, cancellationToken).ConfigureAwait(false);
         var designs = protocols.Where(p => p.Design is not null).Select(p => p.Design!).ToList();
 
-        var lockEntries = await KernelLockRecords.HydrateAsync(db, study, appliedLocks, releasesByLock, cancellationToken, validAt, knownAt)
-            .ConfigureAwait(false);
+        var allConceptIds = allStudyObservations.Select(o => o.ConceptId).Distinct().ToList();
+        var conceptsById = allConceptIds.Count == 0
+            ? new Dictionary<ConceptId, Concept>()
+            : await db.Concepts.AsNoTracking()
+                .Include(c => c.Revisions)
+                .Where(c => allConceptIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id, cancellationToken)
+                .ConfigureAwait(false);
 
-        var (collectionSnapshots, observationSnapshots) = await BuildObservationsAndCollectionsAsync(
+        var targetIds = new HashSet<Guid> { study.Value };
+        foreach (var p in protocols) targetIds.Add(p.ProtocolVersionId.Value);
+        foreach (var e in enrollmentSnapshots) targetIds.Add(e.EnrollmentId.Value);
+        foreach (var c in collectionsRaw) targetIds.Add(c.Id.Value);
+        foreach (var o in observationsRaw)
+        {
+            if (o.Revisions.Any(r => r.RecordedAt <= knownAt))
+            {
+                targetIds.Add(o.Id.Value);
+            }
+        }
+
+        foreach (var l in assertionsRaw) targetIds.Add(l.Id.Value);
+
+        var lockAttestationIds = appliedLocks
+            .Select(a => a.AttestationId)
+            .Concat(releasesByLock.Values.Select(r => r.AttestationId))
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .ToHashSet();
+
+        var (attestations, attestationMeaningById) = await ReadAttestationsWithMeaningsAsync(
             db,
+            targetIds,
+            lockAttestationIds,
+            knownAt,
+            cancellationToken).ConfigureAwait(false);
+
+        var lockEntries = HydrateStudyLocksInMemory(
+            appliedLocks,
+            releasesByLock,
+            attestationMeaningById,
+            activeEnrollmentsById,
+            allStudyCollections,
+            allStudyObservations,
+            conceptsById,
+            designs,
+            knownAt);
+
+        var (collectionSnapshots, observationSnapshots) = AssembleObservationsAndCollections(
             protocols,
             designs,
+            conceptsById,
             studySiteByEnrollment,
             collectionsRaw,
             observationsRaw,
             assertionsRaw,
             lockEntries,
-            knownAt,
-            cancellationToken).ConfigureAwait(false);
-
-        var targetIds = new HashSet<Guid> { study.Value };
-        foreach (var p in protocols) targetIds.Add(p.ProtocolVersionId.Value);
-        foreach (var e in enrollmentSnapshots) targetIds.Add(e.EnrollmentId.Value);
-        foreach (var c in collectionSnapshots) targetIds.Add(c.CollectionInstanceId.Value);
-        foreach (var o in observationSnapshots) targetIds.Add(o.ObservationId.Value);
-        foreach (var l in assertionsRaw) targetIds.Add(l.Id.Value);
-
-        var attestations = await ReadAttestationsAsync(db, targetIds, knownAt, cancellationToken).ConfigureAwait(false);
-        var auditKeys = observationSnapshots.Select(o => o.ObservationId.ToString())
+            knownAt);
+        var studyAuditKeys = observationSnapshots.Select(o => o.ObservationId.ToString())
             .Concat(lockEntries.Select(l => l.LockId.ToString()))
             .Concat(attestations.Select(a => a.AttestationId.ToString()))
             .ToHashSet(StringComparer.Ordinal);
+
+        var allExportAuditKeys = new HashSet<string>(studyAuditKeys, StringComparer.Ordinal);
+        foreach (var e in enrollmentSnapshots)
+        {
+            allExportAuditKeys.Add(e.EnrollmentId.ToString());
+        }
+
+        foreach (var c in collectionSnapshots)
+        {
+            allExportAuditKeys.Add(c.CollectionInstanceId.ToString());
+        }
+
+        foreach (var o in observationSnapshots)
+        {
+            foreach (var a in o.Assertions)
+            {
+                allExportAuditKeys.Add(a.AssertionId.ToString());
+            }
+        }
+
         var blindedAuditKeys = BuildBlindedAuditKeys(collectionSnapshots, observationSnapshots, lockEntries, attestations, designs);
-        var (audit, blindedAuditSequences, auditAggregateIdsBySequence) = await ReadAuditEntriesAsync(
+        var (allAuditEntries, allBlindedAuditSequences, allAuditAggregateIdsBySequence) = await ReadAuditEntriesAsync(
             db,
-            auditKeys,
+            tenant,
+            allExportAuditKeys,
             blindedAuditKeys,
             knownAt,
             cancellationToken).ConfigureAwait(false);
+
+        var studyAudit = new List<ObservationAuditView>(allAuditEntries.Count);
+        var studyBlindedAuditSequences = new HashSet<long>();
+        var studyAuditAggregateIdsBySequence = new Dictionary<long, string>();
+        foreach (var entry in allAuditEntries)
+        {
+            if (!allAuditAggregateIdsBySequence.TryGetValue(entry.Sequence, out var aggId)
+                || !studyAuditKeys.Contains(aggId))
+            {
+                continue;
+            }
+
+            studyAudit.Add(entry);
+            studyAuditAggregateIdsBySequence[entry.Sequence] = aggId;
+            if (allBlindedAuditSequences.Contains(entry.Sequence))
+            {
+                studyBlindedAuditSequences.Add(entry.Sequence);
+            }
+        }
 
         return new StudyExportSnapshot(
             foundStudy.Id,
@@ -186,9 +301,13 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
             observationSnapshots,
             lockEntries,
             attestations,
-            audit,
-            blindedAuditSequences,
-            auditAggregateIdsBySequence);
+            studyAudit,
+            studyBlindedAuditSequences,
+            studyAuditAggregateIdsBySequence,
+            effectiveProtocolIds,
+            allAuditEntries,
+            allBlindedAuditSequences,
+            allAuditAggregateIdsBySequence);
     }
 
     public async Task<EnrollmentCasebookSnapshot?> ReadEnrollmentCasebookAsync(
@@ -198,7 +317,7 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
         DateTimeOffset knownAt,
         CancellationToken cancellationToken)
     {
-        await using var db = contexts.Create(tenant);
+        await using var db = await contexts.CreateLeasedAsync(tenant, cancellationToken).ConfigureAwait(false);
         var foundEnrollment = await db.Enrollments.AsNoTracking()
             .Include(e => e.Periods)
             .SingleOrDefaultAsync(e => e.Id == enrollment, cancellationToken)
@@ -219,6 +338,16 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
         var site = await db.Sites.AsNoTracking()
             .SingleOrDefaultAsync(s => s.Id == studySite.SiteId, cancellationToken)
             .ConfigureAwait(false);
+
+        if (AuthorityReadScope.Current(tenant) is { } authScope)
+        {
+            authScope.SetPath(NodeKinds.Study, foundStudy.Id.Value, new ScopePath(foundStudy.SponsorId, foundStudy.Id));
+            var siteScope = site is not null
+                ? new ScopePath(foundStudy.SponsorId, foundStudy.Id, site.Country, studySite.Id)
+                : ScopePath.TenantWide;
+            authScope.SetPath(NodeKinds.StudySite, studySite.Id.Value, siteScope);
+            authScope.SetPath(NodeKinds.Enrollment, foundEnrollment.Id.Value, siteScope);
+        }
 
         var statusAtCut = foundEnrollment.StatusAsOf(validAt, knownAt);
 
@@ -251,7 +380,7 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
         var (appliedLocks, releasesByLock) = IndexLocksAndEarliestReleases(assertionsRaw);
 
         var referencedProtocolIds = collectionsRaw.Select(c => c.ProtocolVersionId).ToHashSet();
-        var protocols = await ReadProtocolsAsync(db, foundStudy.Id, validAt, knownAt, referencedProtocolIds, cancellationToken).ConfigureAwait(false);
+        var (protocols, _) = await ReadProtocolsWithEffectivityAsync(db, tenant, foundStudy.Id, validAt, knownAt, referencedProtocolIds, cancellationToken).ConfigureAwait(false);
         var designs = protocols.Where(p => p.Design is not null).Select(p => p.Design!).ToList();
 
         var lockEntries = await KernelLockRecords.HydrateAsync(db, foundStudy.Id, appliedLocks, releasesByLock, cancellationToken, validAt, knownAt)
@@ -299,7 +428,7 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
             .Append(enrollment.ToString())
             .ToHashSet(StringComparer.Ordinal);
         var blindedAuditKeys = BuildBlindedAuditKeys(collectionSnapshots, observationSnapshots, lockEntries, attestations, designs);
-        var (audit, blindedAuditSequences, _) = await ReadAuditEntriesAsync(db, auditKeys, blindedAuditKeys, knownAt, cancellationToken).ConfigureAwait(false);
+        var (audit, blindedAuditSequences, _) = await ReadAuditEntriesAsync(db, tenant, auditKeys, blindedAuditKeys, knownAt, cancellationToken).ConfigureAwait(false);
 
         var canonicalCutAt = ComputeEnrollmentCanonicalCut(
             foundStudy,
@@ -421,6 +550,26 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
         IReadOnlySet<ProtocolVersionId> referencedVersionIds,
         CancellationToken cancellationToken)
     {
+        var (protocols, _) = await ReadProtocolsWithEffectivityAsync(
+            db,
+            db.Tenant,
+            study,
+            validAt,
+            knownAt,
+            referencedVersionIds,
+            cancellationToken).ConfigureAwait(false);
+        return protocols;
+    }
+
+    private static async Task<(IReadOnlyList<ExportProtocolSnapshot> Protocols, IReadOnlySet<ProtocolVersionId> EffectiveVersionIds)> ReadProtocolsWithEffectivityAsync(
+        KernelDbContext db,
+        TenantId? tenant,
+        StudyId study,
+        DateTimeOffset validAt,
+        DateTimeOffset knownAt,
+        IReadOnlySet<ProtocolVersionId> referencedVersionIds,
+        CancellationToken cancellationToken)
+    {
         var knownAtUtc = knownAt.UtcDateTime;
         var versions = await db.ProtocolVersions.AsNoTracking()
             .Where(v => v.StudyId == study && v.CreatedAt <= knownAtUtc)
@@ -430,11 +579,17 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
 
         if (versions.Count == 0)
         {
-            return [];
+            return ([], new HashSet<ProtocolVersionId>());
         }
 
         var versionKeys = versions.Select(v => v.Id.ToString()).ToList();
-        var postCutAudits = await db.AuditEntries.AsNoTracking()
+        var postCutQuery = db.AuditEntries.AsNoTracking();
+        if (tenant is { } scopedTenant)
+        {
+            postCutQuery = postCutQuery.Where(a => a.TenantId == scopedTenant);
+        }
+
+        var postCutAudits = await postCutQuery
             .Where(a => a.AggregateType == nameof(ProtocolVersion)
                 && a.AggregateId != null
                 && versionKeys.Contains(a.AggregateId)
@@ -460,9 +615,13 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
             .ToHashSet();
 
         var snapshots = await db.FormVersionSnapshots.AsNoTracking()
-            .Where(s => s.StudyId == study && (s.RecordedAt != default ? s.RecordedAt <= knownAt : s.CreatedAt <= knownAtUtc))
+            .Where(s => s.StudyId == study
+                && s.OdmXml != null
+                && s.OdmXml != string.Empty
+                && (s.RecordedAt != default ? s.RecordedAt <= knownAt : s.CreatedAt <= knownAtUtc))
             .OrderByDescending(s => s.RecordedAt)
             .ThenByDescending(s => s.CreatedAt)
+            .Select(s => new { s.ProtocolVersionId, s.OdmXml })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
@@ -514,14 +673,14 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
 
         if (reconstructed.Count == 0)
         {
-            return [];
+            return ([], effectiveVersionIds);
         }
 
         var filtered = reconstructed
             .Where(r => referencedVersionIds.Contains(r.Id) || effectiveVersionIds.Contains(r.Id))
             .ToList();
 
-        return filtered
+        var protocols = filtered
             .Select(r =>
             {
                 var compiledOdm = r.Status is ProtocolVersionStatus.Approved or ProtocolVersionStatus.Superseded
@@ -537,6 +696,8 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
                     compiledOdm);
             })
             .ToList();
+
+        return (protocols, effectiveVersionIds);
     }
 
     private static void ApplyBeforeSnapshot(
@@ -1064,6 +1225,154 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
         return cmp != 0 ? cmp < 0 : candidate.Id.CompareTo(existing.Id) < 0;
     }
 
+    private static async Task<(
+        IReadOnlyList<ExportAttestationSnapshot> Attestations,
+        IReadOnlyDictionary<AttestationId, AttestationMeaning> MeaningById)> ReadAttestationsWithMeaningsAsync(
+        KernelDbContext db,
+        HashSet<Guid> targetIds,
+        HashSet<AttestationId> lockAttestationIds,
+        DateTimeOffset knownAt,
+        CancellationToken cancellationToken)
+    {
+        if (targetIds.Count == 0 && lockAttestationIds.Count == 0)
+        {
+            return ([], new Dictionary<AttestationId, AttestationMeaning>());
+        }
+
+        var ids = targetIds.ToList();
+        IQueryable<Attestation> query = db.Attestations.AsNoTracking();
+        if (lockAttestationIds.Count == 0)
+        {
+            query = query.Where(a => ids.Contains(a.TargetId) && a.RecordedAt <= knownAt);
+        }
+        else
+        {
+            var attIds = lockAttestationIds.ToList();
+            query = query.Where(a => (ids.Contains(a.TargetId) || attIds.Contains(a.Id)) && a.RecordedAt <= knownAt);
+        }
+
+        var rows = await query
+            .OrderBy(a => a.RecordedAt)
+            .ThenBy(a => a.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var snapshots = new List<ExportAttestationSnapshot>(rows.Count);
+        var meaningById = new Dictionary<AttestationId, AttestationMeaning>(rows.Count);
+        foreach (var a in rows)
+        {
+            meaningById[a.Id] = a.Meaning;
+            if (targetIds.Contains(a.TargetId))
+            {
+                snapshots.Add(new ExportAttestationSnapshot(
+                    a.Id,
+                    a.ActorId,
+                    a.Meaning,
+                    a.TargetKind,
+                    a.TargetId,
+                    a.TargetContentHash,
+                    a.AuthenticatedAt,
+                    a.Method,
+                    a.RecordedAt,
+                    a.Reason));
+            }
+        }
+
+        return (snapshots, meaningById);
+    }
+
+    private static IReadOnlyList<StudyLockEntry> HydrateStudyLocksInMemory(
+        IReadOnlyList<Assertion> applied,
+        IReadOnlyDictionary<AssertionId, Assertion> releasesByLock,
+        IReadOnlyDictionary<AttestationId, AttestationMeaning> attestationMeaningById,
+        IReadOnlyDictionary<EnrollmentId, Enrollment> activeEnrollmentsById,
+        IReadOnlyList<CollectionInstance> allStudyCollections,
+        IReadOnlyList<Observation> allStudyObservations,
+        IReadOnlyDictionary<ConceptId, Concept> conceptsById,
+        IReadOnlyList<ProtocolDesign> designs,
+        DateTimeOffset knownAt)
+    {
+        if (applied.Count == 0)
+        {
+            return [];
+        }
+
+        var hasCollectionLocks = false;
+        var observationScopeIds = new HashSet<ObservationId>();
+        foreach (var lockAssertion in applied)
+        {
+            if (string.Equals(lockAssertion.TargetKind, NodeKinds.CollectionInstance, StringComparison.Ordinal))
+            {
+                hasCollectionLocks = true;
+            }
+            else if (string.Equals(lockAssertion.TargetKind, NodeKinds.Observation, StringComparison.Ordinal))
+            {
+                observationScopeIds.Add(ObservationId.FromGuid(lockAssertion.TargetId));
+            }
+        }
+
+        var collectionsById = hasCollectionLocks
+            ? allStudyCollections.ToDictionary(c => c.Id)
+            : [];
+
+        var observationsById = new Dictionary<ObservationId, Observation>(observationScopeIds.Count);
+        var blindedObservationIds = new HashSet<ObservationId>();
+        if (observationScopeIds.Count > 0)
+        {
+            var itemByObs = new Dictionary<ObservationId, (string SpecId, string ItemId)>();
+            foreach (var instance in allStudyCollections)
+            {
+                foreach (var member in instance.Members)
+                {
+                    if (member.JoinedAt <= knownAt && observationScopeIds.Contains(member.ObservationId))
+                    {
+                        itemByObs[member.ObservationId] = (instance.CollectionSpecId, member.ItemId);
+                    }
+                }
+            }
+
+            var blindingLookup = BlindedObservationClassifier.CreateLookup(conceptsById, designs);
+            foreach (var obs in allStudyObservations)
+            {
+                if (!observationScopeIds.Contains(obs.Id))
+                {
+                    continue;
+                }
+
+                ObservationRevision? latestAtCut = null;
+                foreach (var rev in obs.Revisions)
+                {
+                    if (rev.RecordedAt <= knownAt && (latestAtCut is null || rev.Number > latestAtCut.Number))
+                    {
+                        latestAtCut = rev;
+                    }
+                }
+
+                if (latestAtCut is null)
+                {
+                    continue;
+                }
+
+                observationsById[obs.Id] = obs;
+                itemByObs.TryGetValue(obs.Id, out var membership);
+                if (blindingLookup.IsBlindedTreatment(obs.ConceptId, latestAtCut.Value, membership.SpecId, membership.ItemId))
+                {
+                    blindedObservationIds.Add(obs.Id);
+                }
+            }
+        }
+
+        return KernelLockRecords.HydrateFromLookups(
+            applied,
+            releasesByLock,
+            attestationMeaningById,
+            collectionsById,
+            observationsById,
+            activeEnrollmentsById,
+            blindedObservationIds,
+            skipMissingAsOfTargets: true);
+    }
+
     private static async Task<IReadOnlyList<ExportAttestationSnapshot>> ReadAttestationsAsync(
         KernelDbContext db,
         HashSet<Guid> targetIds,
@@ -1079,6 +1388,7 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
         var rows = await db.Attestations.AsNoTracking()
             .Where(a => ids.Contains(a.TargetId) && a.RecordedAt <= knownAt)
             .OrderBy(a => a.RecordedAt)
+            .ThenBy(a => a.Id)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
@@ -1219,6 +1529,7 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
         IReadOnlySet<long> BlindedSequences,
         IReadOnlyDictionary<long, string> AggregateIdsBySequence)> ReadAuditEntriesAsync(
         KernelDbContext db,
+        TenantId tenant,
         HashSet<string> aggregateKeys,
         HashSet<string> blindedAggregateKeys,
         DateTimeOffset knownAt,
@@ -1231,7 +1542,12 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
 
         var keys = aggregateKeys.ToList();
         var rows = await db.AuditEntries.AsNoTracking()
-            .Where(a => a.AggregateId != null && keys.Contains(a.AggregateId) && a.RecordedAt <= knownAt)
+            .Where(a => a.TenantId == tenant
+                && a.AggregateType != null
+                && ExportAuditAggregateTypes.Contains(a.AggregateType)
+                && a.AggregateId != null
+                && keys.Contains(a.AggregateId)
+                && a.RecordedAt <= knownAt)
             .OrderBy(a => a.Sequence)
             .Select(a => new
             {

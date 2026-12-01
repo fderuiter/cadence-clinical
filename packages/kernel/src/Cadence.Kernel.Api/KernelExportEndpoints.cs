@@ -15,6 +15,7 @@ using Cadence.Kernel.Commands;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Navigation;
+using Cadence.Kernel.Protocol;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
@@ -121,11 +122,7 @@ public static class KernelExportEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
-        if (await navigator.ResolveAsync(tenant, studyNode, cancellationToken).ConfigureAwait(false) is null)
-        {
-            return KernelProblems.NotFound(studyNode);
-        }
-
+        using var authReadScope = AuthorityReadScope.Begin(tenant);
         var generatedAt = clock.UtcNow;
         var effectiveValidAt = validAt ?? asOf ?? generatedAt;
         var effectiveKnownAt = knownAt ?? asOf ?? generatedAt;
@@ -144,6 +141,11 @@ public static class KernelExportEndpoints
         var exportDecision = await probe.CanIAsync(tenant, StudyExportCapability, studyNode, cancellationToken).ConfigureAwait(false);
         if (!exportDecision.Permitted)
         {
+            if (await navigator.ResolveAsync(tenant, studyNode, cancellationToken).ConfigureAwait(false) is null)
+            {
+                return KernelProblems.NotFound(studyNode);
+            }
+
             var deniedVersionId = ArtifactVersionId.New(generatedAt);
             var deniedReceipt = await sender.SendAsync(
                 new ExportStudySnapshot(
@@ -337,6 +339,7 @@ public static class KernelExportEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
+        using var authReadScope = AuthorityReadScope.Begin(tenant);
         if (await navigator.ResolveAsync(tenant, enrollmentNode, cancellationToken).ConfigureAwait(false) is null)
         {
             return KernelProblems.NotFound(enrollmentNode);
@@ -499,7 +502,7 @@ public static class KernelExportEndpoints
         return Results.Empty;
     }
 
-    private static async Task<IReadOnlyList<KernelCasebookResponse>> BuildStudyArchiveCasebooksAsync(
+    private static Task<IReadOnlyList<KernelCasebookResponse>> BuildStudyArchiveCasebooksAsync(
         TenantId tenant,
         StudyExportSnapshot snapshot,
         IReadOnlyList<ExportObservationSnapshot> filteredObservations,
@@ -513,15 +516,23 @@ public static class KernelExportEndpoints
         IKernelExportReader exportReader,
         CancellationToken cancellationToken)
     {
+        _ = tenant;
+        _ = validAt;
+        _ = knownAt;
+        _ = exportReader;
+        cancellationToken.ThrowIfCancellationRequested();
+
         var includedEnrollmentIds = lockFilter == StudyLockFilter.All
             ? visibleEnrollmentIds.ToHashSet()
             : filteredObservations.Select(o => o.EnrollmentId).ToHashSet();
 
-        var siteById = snapshot.StudySites.ToDictionary(s => s.StudySiteId);
+        var synthesisIndex = StudyCasebookSynthesisIndex.Build(snapshot);
         var casebooks = new List<KernelCasebookResponse>(includedEnrollmentIds.Count);
 
         foreach (var enrollment in snapshot.Enrollments.Where(e => visibleEnrollmentIds.Contains(e.EnrollmentId) && includedEnrollmentIds.Contains(e.EnrollmentId)))
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var enrollmentMask = visibility.Masks.For(NodeRef.For(enrollment.EnrollmentId))
                 ?? visibility.Masks.For(NodeRef.For(enrollment.StudySiteId));
             if (enrollmentMask is { } hiddenMask && hiddenMask != MaskReason.Blinded)
@@ -529,13 +540,7 @@ public static class KernelExportEndpoints
                 continue;
             }
 
-            var casebookSnapshot = await exportReader.ReadEnrollmentCasebookAsync(
-                tenant,
-                enrollment.EnrollmentId,
-                validAt,
-                knownAt,
-                cancellationToken).ConfigureAwait(false)
-                ?? SynthesizeEnrollmentCasebookSnapshot(snapshot, enrollment, siteById);
+            var casebookSnapshot = SynthesizeEnrollmentCasebookSnapshot(snapshot, enrollment, synthesisIndex);
 
             if (lockFilter != StudyLockFilter.All)
             {
@@ -545,57 +550,51 @@ public static class KernelExportEndpoints
                 };
             }
 
-            var mayUnblind = enrollmentMask is null && visibility.UnblindedEnrollments.Contains(enrollment.EnrollmentId);
+            var hasBlindedNodeMask = casebookSnapshot.Observations.Any(
+                o => visibility.Masks.For(NodeRef.For(o.ObservationId)) == MaskReason.Blinded);
+            var mayUnblind = enrollmentMask is null
+                && !hasBlindedNodeMask
+                && visibility.UnblindedEnrollments.Contains(enrollment.EnrollmentId);
 
             casebooks.Add(KernelExportStreamer.BuildCasebookModel(
                 casebookSnapshot,
                 generatedAt,
                 requestedBy,
-                enrollmentMask: null,
+                enrollmentMask,
                 mayUnblind));
         }
 
-        return casebooks;
+        return Task.FromResult<IReadOnlyList<KernelCasebookResponse>>(casebooks);
     }
 
     private static EnrollmentCasebookSnapshot SynthesizeEnrollmentCasebookSnapshot(
         StudyExportSnapshot snapshot,
         ExportEnrollmentSnapshot enrollment,
-        IReadOnlyDictionary<StudySiteId, ExportSiteSnapshot> siteById)
+        StudyCasebookSynthesisIndex index)
     {
-        siteById.TryGetValue(enrollment.StudySiteId, out var site);
-        var collections = snapshot.Collections.Where(c => c.EnrollmentId == enrollment.EnrollmentId).ToList();
-        var observations = snapshot.Observations.Where(o => o.EnrollmentId == enrollment.EnrollmentId).ToList();
-        var obsIds = observations.Select(o => o.ObservationId.Value).ToHashSet();
-        var formIds = collections.Select(c => c.CollectionInstanceId.Value).ToHashSet();
-        var targetIds = new HashSet<Guid>(obsIds);
-        targetIds.UnionWith(formIds);
-        targetIds.Add(enrollment.EnrollmentId.Value);
-        targetIds.Add(enrollment.StudySiteId.Value);
-        targetIds.Add(snapshot.StudyId.Value);
+        index.SiteById.TryGetValue(enrollment.StudySiteId, out var site);
 
-        var assertions = observations
+        var collections = index.CollectionsByEnrollment.TryGetValue(enrollment.EnrollmentId, out var foundCollections)
+            ? foundCollections
+            : (IReadOnlyList<ExportCollectionSnapshot>)[];
+        var observations = index.ObservationsByEnrollment.TryGetValue(enrollment.EnrollmentId, out var foundObservations)
+            ? foundObservations
+            : (IReadOnlyList<ExportObservationSnapshot>)[];
+
+        var obsAssertionViews = observations
             .SelectMany(o => o.Assertions)
             .DistinctBy(a => a.AssertionId)
+            .OrderBy(a => a.AssertedAt)
+            .ThenBy(a => a.AssertionId)
             .ToList();
-        var locks = snapshot.Locks
-            .Where(l => targetIds.Contains(l.Scope.Id))
-            .ToList();
-        var attestations = snapshot.Attestations
-            .Where(a => targetIds.Contains(a.TargetId))
-            .ToList();
-        var allowedAuditKeys = observations.Select(o => o.ObservationId.ToString())
-            .Concat(assertions.Select(a => a.AssertionId.ToString()))
-            .Concat(collections.Select(c => c.CollectionInstanceId.ToString()))
-            .Concat(locks.Select(l => l.LockId.ToString()))
-            .Concat(attestations.Select(a => a.AttestationId.ToString()))
-            .Append(enrollment.EnrollmentId.ToString())
-            .ToHashSet(StringComparer.Ordinal);
-        var audits = snapshot.AuditAggregateIdsBySequence is { } aggregateIds
-            ? snapshot.AuditEntries
-                .Where(entry => aggregateIds.TryGetValue(entry.Sequence, out var aggId) && allowedAuditKeys.Contains(aggId))
-                .ToList()
-            : snapshot.AuditEntries;
+
+        var referencedProtocolIds = collections.Select(c => c.ProtocolVersionId).ToHashSet();
+        var protocols = FilterEnrollmentProtocols(snapshot, referencedProtocolIds);
+
+        var locks = BuildEnrollmentLocks(enrollment, index);
+        var attestations = BuildEnrollmentAttestations(enrollment, collections, observations, locks, index);
+        var audits = BuildEnrollmentAuditEntries(enrollment, collections, observations, obsAssertionViews, locks, attestations, index);
+        var blindedAuditSequences = FilterBlindedAuditSequences(audits, index.BlindedAuditSequences);
 
         return new EnrollmentCasebookSnapshot(
             StudyId: snapshot.StudyId,
@@ -610,14 +609,358 @@ public static class KernelExportEndpoints
             StatusAtCut: enrollment.StatusAtCut,
             ValidAt: snapshot.ValidAt,
             KnownAt: snapshot.KnownAt,
-            ProtocolVersions: snapshot.ProtocolVersions,
+            ProtocolVersions: protocols,
             Collections: collections,
             Observations: observations,
-            Assertions: assertions,
+            Assertions: obsAssertionViews,
             Locks: locks,
             Attestations: attestations,
             AuditEntries: audits,
-            BlindedAuditSequences: snapshot.BlindedAuditSequences);
+            BlindedAuditSequences: blindedAuditSequences);
+    }
+
+    private static IReadOnlyList<ExportProtocolSnapshot> FilterEnrollmentProtocols(
+        StudyExportSnapshot snapshot,
+        HashSet<ProtocolVersionId> referencedProtocolIds)
+    {
+        if (snapshot.ProtocolVersions.Count == 0)
+        {
+            return [];
+        }
+
+        if (snapshot.EffectiveProtocolVersionIds is { } effectiveIds)
+        {
+            return
+            [
+                .. snapshot.ProtocolVersions.Where(
+                    p => referencedProtocolIds.Contains(p.ProtocolVersionId) || effectiveIds.Contains(p.ProtocolVersionId)),
+            ];
+        }
+
+        var fallback = snapshot.ProtocolVersions
+            .Where(p => referencedProtocolIds.Contains(p.ProtocolVersionId) || p.Status == ProtocolVersionStatus.Approved)
+            .ToList();
+        return fallback.Count > 0 ? fallback : snapshot.ProtocolVersions;
+    }
+
+    private static List<StudyLockEntry> BuildEnrollmentLocks(
+        ExportEnrollmentSnapshot enrollment,
+        StudyCasebookSynthesisIndex index)
+    {
+        index.SiteLocksByStudySite.TryGetValue(enrollment.StudySiteId, out var siteLocks);
+        index.LocksByEnrollment.TryGetValue(enrollment.EnrollmentId, out var enrollmentLocks);
+
+        var count = index.StudyLocks.Count + (siteLocks?.Count ?? 0) + (enrollmentLocks?.Count ?? 0);
+        if (count == 0)
+        {
+            return [];
+        }
+
+        var locks = new List<StudyLockEntry>(count);
+        locks.AddRange(index.StudyLocks);
+        if (siteLocks is not null)
+        {
+            locks.AddRange(siteLocks);
+        }
+
+        if (enrollmentLocks is not null)
+        {
+            locks.AddRange(enrollmentLocks);
+        }
+
+        locks.Sort(static (x, y) =>
+        {
+            var cmp = x.LockedAt.CompareTo(y.LockedAt);
+            return cmp != 0 ? cmp : x.LockId.Value.CompareTo(y.LockId.Value);
+        });
+        return locks;
+    }
+
+    private static List<ExportAttestationSnapshot> BuildEnrollmentAttestations(
+        ExportEnrollmentSnapshot enrollment,
+        IReadOnlyList<ExportCollectionSnapshot> collections,
+        IReadOnlyList<ExportObservationSnapshot> observations,
+        IReadOnlyList<StudyLockEntry> locks,
+        StudyCasebookSynthesisIndex index)
+    {
+        if (index.AttestationsByTargetId.Count == 0)
+        {
+            return [];
+        }
+
+        var targetIds = new HashSet<Guid> { enrollment.EnrollmentId.Value };
+        foreach (var c in collections)
+        {
+            targetIds.Add(c.CollectionInstanceId.Value);
+        }
+
+        foreach (var o in observations)
+        {
+            targetIds.Add(o.ObservationId.Value);
+        }
+
+        foreach (var l in locks)
+        {
+            targetIds.Add(l.LockId.Value);
+            if (l.ReleaseAssertionId is { } relId)
+            {
+                targetIds.Add(relId.Value);
+            }
+        }
+
+        var attestations = new List<ExportAttestationSnapshot>();
+        foreach (var targetId in targetIds)
+        {
+            if (index.AttestationsByTargetId.TryGetValue(targetId, out var matching))
+            {
+                attestations.AddRange(matching);
+            }
+        }
+
+        attestations.Sort(static (x, y) =>
+        {
+            var cmp = x.RecordedAt.CompareTo(y.RecordedAt);
+            return cmp != 0 ? cmp : x.AttestationId.Value.CompareTo(y.AttestationId.Value);
+        });
+        return attestations;
+    }
+
+    private static IReadOnlyList<ObservationAuditView> BuildEnrollmentAuditEntries(
+        ExportEnrollmentSnapshot enrollment,
+        IReadOnlyList<ExportCollectionSnapshot> collections,
+        IReadOnlyList<ExportObservationSnapshot> observations,
+        IReadOnlyList<AssertionView> obsAssertionViews,
+        IReadOnlyList<StudyLockEntry> locks,
+        IReadOnlyList<ExportAttestationSnapshot> attestations,
+        StudyCasebookSynthesisIndex index)
+    {
+        if (!index.HasIndexedAuditEntries)
+        {
+            return index.FallbackAuditEntries;
+        }
+
+        if (index.AuditEntriesByAggregateId.Count == 0)
+        {
+            return [];
+        }
+
+        var allowedAuditKeys = new HashSet<string>(StringComparer.Ordinal)
+        {
+            enrollment.EnrollmentId.ToString(),
+        };
+        foreach (var o in observations)
+        {
+            allowedAuditKeys.Add(o.ObservationId.ToString());
+        }
+
+        foreach (var a in obsAssertionViews)
+        {
+            allowedAuditKeys.Add(a.AssertionId.ToString());
+        }
+
+        foreach (var c in collections)
+        {
+            allowedAuditKeys.Add(c.CollectionInstanceId.ToString());
+        }
+
+        foreach (var l in locks)
+        {
+            allowedAuditKeys.Add(l.LockId.ToString());
+        }
+
+        foreach (var att in attestations)
+        {
+            allowedAuditKeys.Add(att.AttestationId.ToString());
+        }
+
+        var audits = new List<ObservationAuditView>();
+        foreach (var key in allowedAuditKeys)
+        {
+            if (index.AuditEntriesByAggregateId.TryGetValue(key, out var matching))
+            {
+                audits.AddRange(matching);
+            }
+        }
+
+        audits.Sort(static (x, y) => x.Sequence.CompareTo(y.Sequence));
+        return audits;
+    }
+
+    private static IReadOnlySet<long>? FilterBlindedAuditSequences(
+        IReadOnlyList<ObservationAuditView> audits,
+        IReadOnlySet<long>? sourceBlindedSequences)
+    {
+        if (sourceBlindedSequences is null)
+        {
+            return null;
+        }
+
+        if (sourceBlindedSequences.Count == 0 || audits.Count == 0)
+        {
+            return new HashSet<long>();
+        }
+
+        var filtered = new HashSet<long>();
+        foreach (var entry in audits)
+        {
+            if (sourceBlindedSequences.Contains(entry.Sequence))
+            {
+                filtered.Add(entry.Sequence);
+            }
+        }
+
+        return filtered;
+    }
+
+    private sealed record StudyCasebookSynthesisIndex(
+        IReadOnlyDictionary<StudySiteId, ExportSiteSnapshot> SiteById,
+        IReadOnlyDictionary<EnrollmentId, List<ExportCollectionSnapshot>> CollectionsByEnrollment,
+        IReadOnlyDictionary<EnrollmentId, List<ExportObservationSnapshot>> ObservationsByEnrollment,
+        IReadOnlyList<StudyLockEntry> StudyLocks,
+        IReadOnlyDictionary<StudySiteId, List<StudyLockEntry>> SiteLocksByStudySite,
+        IReadOnlyDictionary<EnrollmentId, List<StudyLockEntry>> LocksByEnrollment,
+        IReadOnlyDictionary<Guid, List<ExportAttestationSnapshot>> AttestationsByTargetId,
+        IReadOnlyDictionary<string, List<ObservationAuditView>> AuditEntriesByAggregateId,
+        bool HasIndexedAuditEntries,
+        IReadOnlyList<ObservationAuditView> FallbackAuditEntries,
+        IReadOnlySet<long>? BlindedAuditSequences)
+    {
+        public static StudyCasebookSynthesisIndex Build(StudyExportSnapshot snapshot)
+        {
+            var siteById = snapshot.StudySites.ToDictionary(s => s.StudySiteId);
+
+            var collectionsByEnrollment = new Dictionary<EnrollmentId, List<ExportCollectionSnapshot>>();
+            foreach (var c in snapshot.Collections)
+            {
+                if (!collectionsByEnrollment.TryGetValue(c.EnrollmentId, out var list))
+                {
+                    list = [];
+                    collectionsByEnrollment[c.EnrollmentId] = list;
+                }
+
+                list.Add(c);
+            }
+
+            var observationsByEnrollment = new Dictionary<EnrollmentId, List<ExportObservationSnapshot>>();
+            foreach (var o in snapshot.Observations)
+            {
+                if (!observationsByEnrollment.TryGetValue(o.EnrollmentId, out var list))
+                {
+                    list = [];
+                    observationsByEnrollment[o.EnrollmentId] = list;
+                }
+
+                list.Add(o);
+            }
+
+            var collectionEnrollmentByGuid = snapshot.Collections.ToDictionary(c => c.CollectionInstanceId.Value, c => c.EnrollmentId);
+            var observationEnrollmentByGuid = snapshot.Observations.ToDictionary(o => o.ObservationId.Value, o => o.EnrollmentId);
+
+            var studyLocks = new List<StudyLockEntry>();
+            var siteLocksByStudySite = new Dictionary<StudySiteId, List<StudyLockEntry>>();
+            var locksByEnrollment = new Dictionary<EnrollmentId, List<StudyLockEntry>>();
+            foreach (var l in snapshot.Locks)
+            {
+                if (l.Scope.Kind == NodeKinds.Study && l.Scope.Id == snapshot.StudyId.Value)
+                {
+                    studyLocks.Add(l);
+                    continue;
+                }
+
+                if (l.Scope.Kind == NodeKinds.StudySite)
+                {
+                    var siteId = StudySiteId.FromGuid(l.Scope.Id);
+                    if (!siteLocksByStudySite.TryGetValue(siteId, out var siteList))
+                    {
+                        siteList = [];
+                        siteLocksByStudySite[siteId] = siteList;
+                    }
+
+                    siteList.Add(l);
+                    continue;
+                }
+
+                EnrollmentId? resolvedEnrollmentId = l.EnrollmentId;
+                if (resolvedEnrollmentId is null)
+                {
+                    if (l.Scope.Kind == NodeKinds.Enrollment)
+                    {
+                        resolvedEnrollmentId = EnrollmentId.FromGuid(l.Scope.Id);
+                    }
+                    else if (l.Scope.Kind == NodeKinds.CollectionInstance
+                        && collectionEnrollmentByGuid.TryGetValue(l.Scope.Id, out var collEnr))
+                    {
+                        resolvedEnrollmentId = collEnr;
+                    }
+                    else if (l.Scope.Kind == NodeKinds.Observation
+                        && observationEnrollmentByGuid.TryGetValue(l.Scope.Id, out var obsEnr))
+                    {
+                        resolvedEnrollmentId = obsEnr;
+                    }
+                }
+
+                if (resolvedEnrollmentId is { } eid)
+                {
+                    if (!locksByEnrollment.TryGetValue(eid, out var enrList))
+                    {
+                        enrList = [];
+                        locksByEnrollment[eid] = enrList;
+                    }
+
+                    enrList.Add(l);
+                }
+            }
+
+            var attestationsByTargetId = new Dictionary<Guid, List<ExportAttestationSnapshot>>();
+            foreach (var a in snapshot.Attestations)
+            {
+                if (!attestationsByTargetId.TryGetValue(a.TargetId, out var list))
+                {
+                    list = [];
+                    attestationsByTargetId[a.TargetId] = list;
+                }
+
+                list.Add(a);
+            }
+
+            var sourceAuditEntries = snapshot.CasebookAuditEntries ?? snapshot.AuditEntries;
+            var sourceAggregateIds = snapshot.CasebookAuditAggregateIdsBySequence ?? snapshot.AuditAggregateIdsBySequence;
+            var auditEntriesByAggregateId = new Dictionary<string, List<ObservationAuditView>>(StringComparer.Ordinal);
+            bool hasIndexedAudits = sourceAggregateIds is not null;
+            if (sourceAggregateIds is not null)
+            {
+                foreach (var entry in sourceAuditEntries)
+                {
+                    if (!sourceAggregateIds.TryGetValue(entry.Sequence, out var aggId))
+                    {
+                        continue;
+                    }
+
+                    if (!auditEntriesByAggregateId.TryGetValue(aggId, out var list))
+                    {
+                        list = [];
+                        auditEntriesByAggregateId[aggId] = list;
+                    }
+
+                    list.Add(entry);
+                }
+            }
+
+            var blindedAuditSequences = snapshot.CasebookBlindedAuditSequences ?? snapshot.BlindedAuditSequences;
+
+            return new StudyCasebookSynthesisIndex(
+                siteById,
+                collectionsByEnrollment,
+                observationsByEnrollment,
+                studyLocks,
+                siteLocksByStudySite,
+                locksByEnrollment,
+                attestationsByTargetId,
+                auditEntriesByAggregateId,
+                hasIndexedAudits,
+                sourceAuditEntries,
+                blindedAuditSequences);
+        }
     }
 
     private static async Task<StudyExportVisibility> EvaluateStudyVisibilityAsync(
@@ -630,31 +973,46 @@ public static class KernelExportEndpoints
         CancellationToken cancellationToken)
     {
         var nodes = new List<NodeRef> { studyNode };
-        nodes.AddRange(snapshot.StudySites.Select(s => NodeRef.For(s.StudySiteId)));
-        nodes.AddRange(snapshot.Enrollments.Select(e => NodeRef.For(e.EnrollmentId)));
-        nodes.AddRange(snapshot.Observations.Select(o => NodeRef.For(o.ObservationId)));
+        var siteNodeIds = snapshot.StudySites
+            .Select(s => s.StudySiteId)
+            .Concat(snapshot.Enrollments.Select(e => e.StudySiteId))
+            .Distinct();
+        nodes.AddRange(siteNodeIds.Select(id => NodeRef.For(id)));
+        if (visibility is not GrantNodeVisibility)
+        {
+            nodes.AddRange(snapshot.Enrollments.Select(e => NodeRef.For(e.EnrollmentId)));
+            nodes.AddRange(snapshot.Observations.Select(o => NodeRef.For(o.ObservationId)));
+        }
 
         var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, nodes, cancellationToken).ConfigureAwait(false);
         var unblindedEnrollments = new HashSet<EnrollmentId>();
 
-        var enrollmentsWithBlindedObs = snapshot.Observations
+        var studySiteByEnrollment = snapshot.Enrollments.ToDictionary(e => e.EnrollmentId, e => e.StudySiteId);
+        var candidateEnrollmentNodes = snapshot.Observations
             .Where(o => o.IsBlindedTreatment)
             .Select(o => o.EnrollmentId)
             .Distinct()
+            .Select(id => (
+                EnrollmentId: id,
+                Node: NodeRef.For(id),
+                SiteNode: studySiteByEnrollment.TryGetValue(id, out var siteId) ? NodeRef.For(siteId) : (NodeRef?)null))
+            .Where(x => (masks.For(x.Node) ?? (x.SiteNode is { } sn ? masks.For(sn) : null)) is null)
             .ToList();
 
-        foreach (var enrollmentId in enrollmentsWithBlindedObs)
+        if (candidateEnrollmentNodes.Count > 0)
         {
-            var enrollmentNode = NodeRef.For(enrollmentId);
-            if (masks.For(enrollmentNode) is not null)
+            var decisions = await probe.CanIManyAsync(
+                    tenant,
+                    EnrollmentUnblindCapability,
+                    [.. candidateEnrollmentNodes.Select(x => x.Node)],
+                    cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var (enrollmentId, node, _) in candidateEnrollmentNodes)
             {
-                continue;
-            }
-
-            var decision = await probe.CanIAsync(tenant, EnrollmentUnblindCapability, enrollmentNode, cancellationToken).ConfigureAwait(false);
-            if (decision.Permitted)
-            {
-                unblindedEnrollments.Add(enrollmentId);
+                if (decisions.TryGetValue(node, out var decision) && decision.Permitted)
+                {
+                    unblindedEnrollments.Add(enrollmentId);
+                }
             }
         }
 

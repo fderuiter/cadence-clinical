@@ -1,4 +1,5 @@
 using System;
+using System.Data;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,6 +9,7 @@ using Cadence.Kernel.Domain.Knowledge;
 using Cadence.Kernel.Persistence.Bitemporal;
 using Cadence.Kernel.Persistence.Commands;
 using Cadence.Kernel.Persistence.Lineage;
+using Cadence.Kernel.Persistence.Tenancy;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -126,6 +128,8 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
     public DbSet<LineageEdgeRecord> LineageEdges => Set<LineageEdgeRecord>();
 
     private int _permittedWriters;
+    private bool _leaseEnabled;
+    private bool _connectionLeased;
 
     /// <summary>
     /// The tenant every connection this context opens is scoped to (K-ID-2). Set once, before first use, by
@@ -136,6 +140,12 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
 
     /// <summary>True for a context that may only list tenant ids; it sees no tenant's rows.</summary>
     internal bool IsTenantDirectory { get; private set; }
+
+    /// <summary>True when this context holds an open connection lease until disposal (ADR-2668).</summary>
+    internal bool IsConnectionLeaseEnabled => _leaseEnabled;
+
+    /// <summary>True once a relational connection lease has been acquired on this context.</summary>
+    internal bool IsConnectionLeased => _connectionLeased;
 
     internal void BindTenant(TenantId tenant)
     {
@@ -160,6 +170,100 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
         }
 
         IsTenantDirectory = true;
+    }
+
+    internal void EnableConnectionLease() => _leaseEnabled = true;
+
+    internal void AcquireConnectionLease()
+    {
+        if (!_leaseEnabled || _connectionLeased || !Database.IsRelational())
+        {
+            return;
+        }
+
+        Database.OpenConnection();
+        _connectionLeased = true;
+    }
+
+    internal async ValueTask AcquireConnectionLeaseAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_leaseEnabled || _connectionLeased || !Database.IsRelational())
+        {
+            return;
+        }
+
+        await Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        _connectionLeased = true;
+    }
+
+    internal void ReleaseBrokenConnectionLease()
+    {
+        if (!_connectionLeased)
+        {
+            return;
+        }
+
+        _connectionLeased = false;
+        try
+        {
+            Database.CloseConnection();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Context was already disposed before broken-lease cleanup.
+        }
+    }
+
+    public override void Dispose()
+    {
+        if (_connectionLeased)
+        {
+            _connectionLeased = false;
+            try
+            {
+                Database.CloseConnection();
+                if (Database.IsRelational())
+                {
+                    var conn = Database.GetDbConnection();
+                    if (conn.State == ConnectionState.Open)
+                    {
+                        KernelTenantConnectionInterceptor.ForceResetAndClose(conn);
+                    }
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                // Context was already disposed before lease teardown.
+            }
+        }
+
+        base.Dispose();
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (_connectionLeased)
+        {
+            _connectionLeased = false;
+            try
+            {
+                await Database.CloseConnectionAsync().ConfigureAwait(false);
+                if (Database.IsRelational())
+                {
+                    var conn = Database.GetDbConnection();
+                    if (conn.State == ConnectionState.Open)
+                    {
+                        await KernelTenantConnectionInterceptor.ForceResetAndCloseAsync(conn).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                // Context was already disposed before lease teardown.
+            }
+        }
+
+        await base.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>

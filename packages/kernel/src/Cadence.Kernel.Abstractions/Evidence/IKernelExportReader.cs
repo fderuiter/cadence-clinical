@@ -59,7 +59,11 @@ public sealed record StudyExportSnapshot(
     IReadOnlyList<ExportAttestationSnapshot> Attestations,
     IReadOnlyList<ObservationAuditView> AuditEntries,
     IReadOnlySet<long>? BlindedAuditSequences = null,
-    IReadOnlyDictionary<long, string>? AuditAggregateIdsBySequence = null);
+    IReadOnlyDictionary<long, string>? AuditAggregateIdsBySequence = null,
+    IReadOnlySet<ProtocolVersionId>? EffectiveProtocolVersionIds = null,
+    IReadOnlyList<ObservationAuditView>? CasebookAuditEntries = null,
+    IReadOnlySet<long>? CasebookBlindedAuditSequences = null,
+    IReadOnlyDictionary<long, string>? CasebookAuditAggregateIdsBySequence = null);
 
 /// <summary>Canonical participant casebook projected at a <c>(validAt, knownAt)</c> bitemporal cut.</summary>
 public sealed record EnrollmentCasebookSnapshot(
