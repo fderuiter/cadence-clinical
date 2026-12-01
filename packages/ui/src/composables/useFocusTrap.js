@@ -983,10 +983,30 @@ export function useFocusTrap(
     previousActiveElement = null;
 
     if (options.restoreFocus !== false && typeof document !== "undefined") {
-      restoreFocusWithFallback(capturedPrev, parentTrapSnapshot);
+      const topModalContainer = getTopActiveModalContainer();
+      const focusAlreadyInsideTopModal = Boolean(
+        topModalContainer &&
+        document.activeElement &&
+        document.activeElement !== document.body &&
+        topModalContainer.contains(document.activeElement) &&
+        !isElementInertOrHidden(document.activeElement, topModalContainer)
+      );
+      if (!focusAlreadyInsideTopModal) {
+        restoreFocusWithFallback(capturedPrev, parentTrapSnapshot);
+      }
       nextTick(() => {
         if (isActive || typeof document === "undefined") return;
         const current = document.activeElement;
+        const latestTopModal = getTopActiveModalContainer();
+        if (
+          latestTopModal &&
+          current &&
+          current !== document.body &&
+          latestTopModal.contains(current) &&
+          !isElementInertOrHidden(current, latestTopModal)
+        ) {
+          return;
+        }
         const lostToBodyOrInvalid =
           !current ||
           current === document.body ||
