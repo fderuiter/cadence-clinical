@@ -173,7 +173,49 @@ public sealed partial class ContainerImagePinTests
                 finalStage.Should().Contain($"chown -R {activeUser}:{activeUser} /workspace",
                     $"{relativePath} must grant /workspace ownership to '{activeUser}'");
             }
+            else if (string.Equals(relativePath, "docker/Dockerfile.dotnet", StringComparison.Ordinal))
+            {
+                activeUser.Should().Be("app");
+                int dirProvisionIndex = finalStage.IndexOf("install -d -m 0700 -o app -g app /var/lib/cadence/dpkeys", StringComparison.Ordinal);
+                int userAppIndex = finalStage.LastIndexOf("USER app", StringComparison.Ordinal);
+                dirProvisionIndex.Should().BeGreaterThanOrEqualTo(0,
+                    "docker/Dockerfile.dotnet runtime stage must provision /var/lib/cadence/dpkeys owned by app:app with mode 0700");
+                dirProvisionIndex.Should().BeLessThan(userAppIndex,
+                    "docker/Dockerfile.dotnet must provision /var/lib/cadence/dpkeys before switching to USER app");
+                finalStage.Should().Contain("CADENCE_DATA_PROTECTION_KEYS_PATH=/var/lib/cadence/dpkeys"); // pragma: allowlist secret
+            }
         }
+    }
+
+    [Fact]
+    public void DotnetComposeStack_PersistsEncryptedDataProtectionKeysOnSharedVolume()
+    {
+        string compose = File.ReadAllText(Path.Combine(Root, "docker", "docker-compose.yml"));
+
+        compose.Should().Contain("dataprotection_keys:/var/lib/cadence/dpkeys")
+            .And.Contain("CADENCE_DATA_PROTECTION_KEY:")
+            .And.Contain("CADENCE_DATA_PROTECTION_KEYS_PATH: /var/lib/cadence/dpkeys")
+            .And.Contain("\n  dataprotection_keys:");
+
+        int etmfStart = compose.IndexOf("\n  etmf:\n", StringComparison.Ordinal);
+        int interopStart = compose.IndexOf("\n  interop:\n", StringComparison.Ordinal);
+        etmfStart.Should().BeGreaterThan(0);
+        interopStart.Should().BeGreaterThan(etmfStart);
+        string etmfBlock = compose[etmfStart..interopStart];
+        etmfBlock.Should().Contain("dataprotection_keys:/var/lib/cadence/dpkeys",
+            "etmf overrides volumes for etmf_storage and must retain the dataprotection_keys volume mount");
+
+        int gatewayStart = compose.IndexOf("\n  gateway:\n", StringComparison.Ordinal);
+        int designerStart = compose.IndexOf("\n  designer:\n", StringComparison.Ordinal);
+        int executionStart = compose.IndexOf("\n  execution:\n", StringComparison.Ordinal);
+        compose[gatewayStart..designerStart].Should().Contain("<<: *dotnet-service")
+            .And.Contain("<<: *dotnet-env")
+            .And.NotContain("*db-env")
+            .And.NotContain("*db-depends");
+        compose[designerStart..executionStart].Should().Contain("<<: *dotnet-service")
+            .And.Contain("<<: *dotnet-env")
+            .And.NotContain("*db-env")
+            .And.NotContain("*db-depends");
     }
 
     [Fact]
