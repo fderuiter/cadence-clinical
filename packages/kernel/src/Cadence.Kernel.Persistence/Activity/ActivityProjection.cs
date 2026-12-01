@@ -249,33 +249,37 @@ internal sealed class KernelActivityProjector(
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             db.ChangeTracker.Clear();
-            return (await ProjectIndividuallyAsync(tenant, staged, cancellationToken).ConfigureAwait(false), nextAfter, fullBatch);
+            return (await ProjectIndividuallyAsync(db, tenant, staged, cancellationToken).ConfigureAwait(false), nextAfter, fullBatch);
         }
     }
 
-    private async Task<int> ProjectIndividuallyAsync(
+    private static async Task<int> ProjectIndividuallyAsync(
+        KernelDbContext db,
         TenantId tenant,
         IReadOnlyList<ActivityEntryRecord> staged,
         CancellationToken cancellationToken)
     {
+        var stagedIds = staged.Select(static r => r.EventId).ToArray();
+        var alreadyProjected = await db.Set<ActivityEntryRecord>().AsNoTracking()
+            .Where(a => a.TenantId == tenant && stagedIds.Contains(a.EventId))
+            .Select(a => a.EventId)
+            .ToHashSetAsync(cancellationToken)
+            .ConfigureAwait(false);
+
         var written = 0;
         foreach (var record in staged)
         {
-            await using var singleDb = contexts.Create(tenant);
-            var alreadyProjected = await singleDb.Set<ActivityEntryRecord>().AsNoTracking()
-                .AnyAsync(a => a.TenantId == tenant && a.EventId == record.EventId, cancellationToken)
-                .ConfigureAwait(false);
-            if (alreadyProjected)
+            if (alreadyProjected.Contains(record.EventId))
             {
                 continue;
             }
 
-            singleDb.Set<ActivityEntryRecord>().Add(record);
+            db.Set<ActivityEntryRecord>().Add(record);
             try
             {
-                using (singleDb.PermitPipelineWrites())
+                using (db.PermitPipelineWrites())
                 {
-                    await singleDb.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                    await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 }
 
                 written++;
@@ -283,6 +287,10 @@ internal sealed class KernelActivityProjector(
             catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
                 // Another concurrent projector inserted this event first; idempotently skip.
+            }
+            finally
+            {
+                db.ChangeTracker.Clear();
             }
         }
 
