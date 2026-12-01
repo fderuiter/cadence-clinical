@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { buildPortalCspContent, injectHashedPortalCsp } from "./csp.mjs";
 import portalConfig from "./config.mjs";
+import { compileMermaidToSvg } from "./mermaidCompiler.mjs";
 
 import {
   assertThemeLinksExist,
@@ -523,8 +524,9 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     expect(html).toContain('id="packagesddf"');
     expect(html).toContain("<code v-pre");
 
-    // Mermaid fences render inert v-pre placeholders without build-time Mermaid imports
-    expect(html).toContain('<div class="mermaid" v-pre data-mermaid-code="');
+    // Mermaid fences compile static accessible SVGs inside v-pre containers
+    expect(html).toContain('<div class="mermaid" v-pre><svg ');
+    expect(html).toContain('role="img"');
 
     // Slug helpers agree with extracted anchor set
     expect(vitepressSlugify("15. Roadmap")).toBe("_15-roadmap");
@@ -826,7 +828,7 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     ).toBeGreaterThan(catalog.getSearchBoostMultiplier("CI.md"));
   });
 
-  it("parses all 41 Mermaid diagrams across 20 portal pages cleanly via JSDOM and preserves inline code v-pre", async () => {
+  it("parses and compiles all 41 Mermaid diagrams across 20 portal pages cleanly and preserves inline code v-pre", async () => {
     const result = await validatePortalMermaidDiagrams(docsDir, {
       repoRoot,
       includeUnstagedRootDocs: true,
@@ -847,12 +849,26 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     expect(dataLifecycleBlocks.length).toBe(3);
 
     const md = await createMarkdownRenderer(docsDir);
+    md.use(mermaidFencePlugin);
     md.use(dualHeadingAnchorsPlugin);
     const ciSnippetHtml = md.render(
       "Workflow expression `${{ steps.cadence-cli-cache.outputs.cache-hit }}`.\n",
       { relativePath: "CI.md" }
     );
     expect(ciSnippetHtml).toContain("<code v-pre");
+
+    const dataLifecycleHtml = md.render(dataLifecycleMd, {
+      relativePath: "DATA_LIFECYCLE.md",
+    });
+    expect(dataLifecycleHtml).toContain(
+      'class="mermaid-node mermaid-node--error"'
+    );
+    expect(dataLifecycleHtml).toContain(
+      'class="mermaid-node mermaid-node--success"'
+    );
+    expect(dataLifecycleHtml).toContain(
+      'class="mermaid-node mermaid-node--indigo"'
+    );
   }, 30000);
 
   it("rejects invalid Mermaid syntax in staged root docs and docs pages with exact file and line numbers", async () => {
@@ -886,4 +902,66 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
       validatePortalMermaidDiagrams(tmpDocs, { repoRoot, silent: true })
     ).rejects.toThrow(/ARCHITECTURE\.md:3[\s\S]*docs\/workflow\.md:3/);
   }, 30000);
+
+  it("compiles all 7 supported Mermaid grammars to static accessible SVGs without inline hex colors and rejects unsupported grammars", () => {
+    const samples = [
+      {
+        name: "flowchart",
+        code: "flowchart TD\n  subgraph Core[Clinical Kernel]\n    A[Command] --> B[(PostgreSQL)]\n  end\n  style A fill:#fee2e2,stroke:#b91c1c",
+        expectedClass: "mermaid-svg--flowchart",
+      },
+      {
+        name: "graph",
+        code: "graph LR\n  Start((Init)) --> Check{Valid?}\n  Check -->|Yes| Done([Published])",
+        expectedClass: "mermaid-svg--flowchart",
+      },
+      {
+        name: "sequenceDiagram",
+        code: "sequenceDiagram\n  participant C as Web Client\n  participant K as Kernel API\n  C->>K: POST /api/commands\n  K-->>C: 200 OK&#59; revision 2",
+        expectedClass: "mermaid-svg--sequence",
+      },
+      {
+        name: "stateDiagram-v2",
+        code: "stateDiagram-v2\n  [*] --> Draft\n  Draft --> Approved: Sign\n  Approved --> [*]",
+        expectedClass: "mermaid-svg--state",
+      },
+      {
+        name: "classDiagram",
+        code: 'classDiagram\n  class Study {\n    +UUID id\n    +String code\n  }\n  class Site {\n    +UUID id\n  }\n  Study "1" --> "*" Site : hosts',
+        expectedClass: "mermaid-svg--class",
+      },
+      {
+        name: "gantt",
+        code: "gantt\n  title Implementation Schedule\n  dateFormat YYYY-MM-DD\n  section Kernel\n  Schema Freeze :active, k1, 2026-10-01, 14d\n  Audit Chain :k2, after k1, 10d",
+        expectedClass: "mermaid-svg--gantt",
+      },
+      {
+        name: "erDiagram",
+        code: 'erDiagram\n  STUDY ||--o{ SITE : "contains"\n  STUDY {\n    uuid id\n    string protocol_code\n  }',
+        expectedClass: "mermaid-svg--er",
+      },
+    ];
+
+    for (const sample of samples) {
+      const svg = compileMermaidToSvg(sample.code, {
+        sourceId: `${sample.name}.md`,
+        diagramIndex: 1,
+      });
+      expect(svg).toContain('role="img"');
+      expect(svg).toContain('aria-label="');
+      expect(svg).toContain("<title>");
+      expect(svg).toContain(sample.expectedClass);
+      expect(svg).not.toMatch(/\b(?:fill|stroke|color|stop-color)\s*=\s*"#/i);
+      if (sample.name === "sequenceDiagram") {
+        expect(svg).not.toContain(">K-<");
+        expect(svg).toContain(
+          'aria-label="Sequence diagram: Web Client, Kernel API"'
+        );
+      }
+    }
+
+    expect(() =>
+      compileMermaidToSvg('pie title Enrollment\n  "Active" : 42\n')
+    ).toThrow(/Unsupported or malformed Mermaid diagram header/i);
+  });
 });
