@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 602,
+    "total": 603,
     "active": 381,
     "byStatus": {
-      "Accepted": 122,
-      "Amended": 259,
+      "Accepted": 123,
+      "Amended": 258,
       "Proposed": 0,
-      "Superseded": 178,
+      "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 247,
-    "activeWithScheduledEnforcement": 122,
+    "activeWithConcreteEnforcement": 254,
+    "activeWithScheduledEnforcement": 115,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 64.83
+    "enforcementCoveragePercent": 66.67
   },
   "adrs": [
     {
@@ -5007,10 +5007,13 @@
       "supersededBy": [],
       "amends": [],
       "relatedAdrs": [
-        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
+        "ADR-FRONTEND-20261201-vue-frontend-constitution"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 3"
+        ".github/workflows/web-ci.yml",
+        "tools/frontend-checks/approved-dependencies.mjs",
+        ".dependency-cruiser.frontend.cjs"
       ]
     },
     {
@@ -7409,10 +7412,13 @@
       "supersededBy": [],
       "amends": [],
       "relatedAdrs": [
-        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
+        "ADR-FRONTEND-20261201-vue-frontend-constitution"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 3"
+        "tools/eslint-plugin-cadence/no-server-state-in-pinia.mjs",
+        ".dependency-cruiser.frontend.cjs",
+        "packages/ui/tests/clinical-primitives.test.ts"
       ]
     },
     {
@@ -8669,7 +8675,7 @@
       "path": "docs/adr/2026-08-30-vue-spa-foundation-tooling.md",
       "date": "2026-08-30",
       "lastRevised": "2026-12-01",
-      "status": "Amended",
+      "status": "Superseded",
       "scope": [
         "Workspace"
       ],
@@ -8677,13 +8683,17 @@
         "None"
       ],
       "supersedes": [],
-      "supersededBy": [],
+      "supersededBy": [
+        "ADR-FRONTEND-20261201-vue-frontend-constitution"
+      ],
       "amends": [],
       "relatedAdrs": [
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 3"
+        "eslint.frontend.config.mjs",
+        ".dependency-cruiser.frontend.cjs",
+        ".github/workflows/web-ci.yml"
       ]
     },
     {
@@ -11371,10 +11381,12 @@
       "supersededBy": [],
       "amends": [],
       "relatedAdrs": [
-        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
+        "ADR-FRONTEND-20261201-vue-frontend-constitution"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 3"
+        "tools/eslint-plugin-cadence/no-unapproved-form-control.mjs",
+        "packages/ui/tests/clinical-primitives.test.ts"
       ]
     },
     {
@@ -11702,10 +11714,14 @@
       "supersededBy": [],
       "amends": [],
       "relatedAdrs": [
-        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
+        "ADR-FRONTEND-20261201-vue-frontend-constitution"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 3"
+        "packages/ui/tests/session_logout_signing.test.js",
+        "packages/ui/tests/clinical-workflows.test.ts",
+        "packages/ui/tests/clinical-primitives.test.ts",
+        "eslint.frontend.config.mjs"
       ]
     },
     {
@@ -12847,10 +12863,12 @@
       "amends": [],
       "relatedAdrs": [
         "ADR-2481",
-        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
+        "ADR-FRONTEND-20261201-vue-frontend-constitution"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 3"
+        "tools/eslint-plugin-cadence/no-raw-identifier-display.mjs",
+        ".dependency-cruiser.frontend.cjs"
       ]
     },
     {
@@ -13335,10 +13353,13 @@
       "supersededBy": [],
       "amends": [],
       "relatedAdrs": [
-        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
+        "ADR-FRONTEND-20261201-vue-frontend-constitution"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 3"
+        "packages/ui/tests/clinical-workflows.test.ts",
+        ".dependency-cruiser.frontend.cjs",
+        ".github/workflows/web-ci.yml"
       ]
     },
     {
@@ -14406,6 +14427,56 @@
       "relatedAdrs": [],
       "enforcedBy": [
         "scripts/eslint/rules/no-raw-overlays.mjs"
+      ]
+    },
+    {
+      "id": "ADR-FRONTEND-20261201-vue-frontend-constitution",
+      "title": "Vue Frontend Constitution",
+      "category": "frontend",
+      "path": "docs/adr/frontend/2026-12-01-vue-frontend-constitution.md",
+      "date": "2026-12-01",
+      "lastRevised": "2026-12-01",
+      "status": "Accepted",
+      "scope": [
+        "Workspace",
+        "Beacon",
+        "Blueprint",
+        "Folio",
+        "Atlas",
+        "Assure"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [
+        "ADR-2424"
+      ],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
+        "ADR-2274",
+        "ADR-2372",
+        "ADR-254",
+        "ADR-2551",
+        "ADR-2651",
+        "ADR-2672",
+        "ADR-FRONTEND-20261130-share-transport-primitives-and-typed-api-slices",
+        "ADR-FRONTEND-20261130-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs"
+      ],
+      "enforcedBy": [
+        "eslint.frontend.config.mjs",
+        "tools/eslint-plugin-cadence/index.mjs",
+        "tools/eslint-plugin-cadence/rules.test.mjs",
+        ".dependency-cruiser.frontend.cjs",
+        "tools/frontend-checks/ratchet.mjs",
+        "tools/frontend-checks/approved-dependencies.mjs",
+        "tools/frontend-checks/bundle-budget.mjs",
+        "packages/ui/tests/clinical-workflows.test.ts",
+        "packages/ui/tests/clinical-primitives.test.ts",
+        ".github/workflows/web-ci.yml"
       ]
     },
     {

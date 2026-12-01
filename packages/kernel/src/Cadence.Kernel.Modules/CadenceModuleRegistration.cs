@@ -57,7 +57,7 @@ public static partial class CadenceModuleServiceCollectionExtensions
         }
 
         string documentName = openApiDocument ?? name;
-        if (!ModuleName().IsMatch(documentName) || documentName is "kernel" or "v1" or "cdisc")
+        if (!ModuleName().IsMatch(documentName) || documentName is "kernel" or "v1" or "cadence")
         {
             throw new ArgumentException(
                 $"'{documentName}' is not a valid module OpenAPI document name: lower snake case, distinct from reserved documents.",

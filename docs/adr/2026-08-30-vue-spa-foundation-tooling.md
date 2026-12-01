@@ -3,16 +3,19 @@
 - **ID:** ADR-2424
 - **Date:** 2026-08-30
 - **Last-Revised:** 2026-12-01
-- **Status:** Amended
+- **Status:** Superseded
 - **Category:** legacy
 - **Scope:** Workspace
 - **GxP-Impact:** None
 - **Supersedes:** None
-- **Superseded-By:** None
+- **Superseded-By:** ADR-FRONTEND-20261201-vue-frontend-constitution
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
-- **Enforced-By:** Scheduled: Phase 3
+- **Enforced-By:** eslint.frontend.config.mjs, .dependency-cruiser.frontend.cjs, .github/workflows/web-ci.yml
   Also known as: ADR-132 (former number)
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Superseded by [ADR-FRONTEND-20261201-vue-frontend-constitution](frontend/2026-12-01-vue-frontend-constitution.md), which establishes the strict Vue 3 subset, state ownership constitution, module isolation, and executable CI guardrails for Cadence Workspace and Cadence Beacon Portal.
 
 - **Authors:** @jules
 - **Deciders:** @jules
