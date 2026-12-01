@@ -42,12 +42,7 @@ public sealed class KnowledgeDbContext(DbContextOptions<KnowledgeDbContext> opti
         // Used e-signature tokens, single use across instances and restarts (ADR-2515, #5434).
         modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());
 
-        modelBuilder.ApplyConfiguration(new KnowledgeCategoryConfiguration());
-        modelBuilder.ApplyConfiguration(new KnowledgeArticleConfiguration());
-        modelBuilder.ApplyConfiguration(new KnowledgeArticleVersionConfiguration());
-        modelBuilder.ApplyConfiguration(new KnowledgeArticleAuditLogConfiguration());
-        modelBuilder.ApplyConfiguration(new ContextualHelpMappingConfiguration());
-        modelBuilder.ApplyConfiguration(new ProtocolKnowledgeChunkConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(KnowledgeDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new DelegationRecordPeriodConfiguration(this));
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());

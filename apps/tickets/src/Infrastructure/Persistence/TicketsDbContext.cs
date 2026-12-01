@@ -1,7 +1,6 @@
 using System;
 
 using Cadence.Apps.Tickets.Domain;
-using Cadence.Apps.Tickets.Infrastructure.Persistence.Configurations;
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
 using Cadence.Database.Configurations;
@@ -34,11 +33,7 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options)
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.ApplyConfiguration(new TicketConfiguration());
-        modelBuilder.ApplyConfiguration(new TicketRevisionConfiguration());
-        modelBuilder.ApplyConfiguration(new TicketCommentConfiguration());
-        modelBuilder.ApplyConfiguration(new TicketAttachmentConfiguration());
-        modelBuilder.ApplyConfiguration(new TicketAuditLogConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(TicketsDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());

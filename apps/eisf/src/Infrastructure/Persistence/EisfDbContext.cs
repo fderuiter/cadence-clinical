@@ -1,7 +1,6 @@
 using System;
 
 using Cadence.Apps.Eisf.Domain;
-using Cadence.Apps.Eisf.Infrastructure.Persistence.Configurations;
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
 using Cadence.Database.Configurations;
@@ -32,11 +31,7 @@ public sealed class EisfDbContext(DbContextOptions<EisfDbContext> options) : DbC
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.ApplyConfiguration(new IsfDocumentConfiguration());
-        modelBuilder.ApplyConfiguration(new IsfAuditLogConfiguration());
-        modelBuilder.ApplyConfiguration(new EisfSectionTaxonomyConfiguration());
-        modelBuilder.ApplyConfiguration(new EisfDocumentRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new EisfDocumentRevisionConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(EisfDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ConfigureStandaloneTenancy(this);

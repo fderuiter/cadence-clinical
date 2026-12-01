@@ -57,22 +57,8 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.ApplyConfiguration(new BudgetContractConfiguration());
-        modelBuilder.ApplyConfiguration(new FeeScheduleConfiguration());
-        modelBuilder.ApplyConfiguration(new SplitPayeeConfigConfiguration());
-        modelBuilder.ApplyConfiguration(new PayableConfiguration());
-        modelBuilder.ApplyConfiguration(new PayableAllocationConfiguration());
-        modelBuilder.ApplyConfiguration(new HoldbackReserveConfiguration());
-        modelBuilder.ApplyConfiguration(new PaymentAuditLogConfiguration());
-        modelBuilder.ApplyConfiguration(new SelfBillingInvoiceConfiguration());
-        modelBuilder.ApplyConfiguration(new InvoiceLineItemConfiguration());
-        modelBuilder.ApplyConfiguration(new RemittanceAdviceConfiguration());
-        modelBuilder.ApplyConfiguration(new ErpSyncLogConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(PaymentsDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new ParticipantWalletConfiguration(FieldEncryptor));
-        modelBuilder.ApplyConfiguration(new ParticipantStipendRuleConfiguration());
-        modelBuilder.ApplyConfiguration(new ParticipantTransactionConfiguration());
-        modelBuilder.ApplyConfiguration(new ParticipantExpenseClaimConfiguration());
-        modelBuilder.ApplyConfiguration(new ParticipantDisbursementConfiguration());
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());
