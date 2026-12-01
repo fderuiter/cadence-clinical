@@ -27,9 +27,9 @@
               }}
             </span>
           </div>
-          <h2 class="console-title">
+          <h1 class="console-title">
             Clinical Endpoint Adjudication Committee (CEC) Review Suite
-          </h2>
+          </h1>
           <p class="console-subtitle">
             Blinded dual-reader independent adjudication, automated dossier
             packaging, tie-breaker governance, and CDISC SDTM CE export.
@@ -193,7 +193,7 @@
         <!-- Left: Dossier Queue List -->
         <aside class="sidebar-pane">
           <div class="pane-header">
-            <h3 class="pane-title">Candidate Event Queue</h3>
+            <h2 class="pane-title">Candidate Event Queue</h2>
             <span class="pill-badge tabular-nums"
               >{{ filteredDossiers.length }} Events</span
             >
@@ -245,9 +245,9 @@
                   {{ formatStatus(item.workflow_status) }}
                 </span>
               </div>
-              <h4 class="card-term">
+              <h3 class="card-term">
                 {{ item.reported_term }}
-              </h4>
+              </h3>
               <div class="card-meta">
                 <span
                   ><strong>ID:</strong>
@@ -304,9 +304,9 @@
                 <span class="category-pill">{{
                   activeDossier.candidate_event_type
                 }}</span>
-                <h3 class="banner-event-title">
+                <h2 class="banner-event-title">
                   {{ activeDossier.reported_term }}
-                </h3>
+                </h2>
                 <span
                   :class="[
                     'status-pill',
@@ -367,9 +367,9 @@
               <ClinicalIcon name="alert-triangle" :size="16" />
             </div>
             <div class="alert-content">
-              <h4 class="alert-title">
+              <h3 class="alert-title">
                 DISCORDANCE DETECTED &mdash; Escalated to Committee Chair
-              </h4>
+              </h3>
               <ul class="discordance-list">
                 <li
                   v-for="(reason, idx) in activeDossier.discordance_reasons"
@@ -393,7 +393,7 @@
               <ClinicalIcon name="check-circle" :size="16" />
             </div>
             <div class="alert-content">
-              <h4 class="alert-title">CONCORDANT CONSENSUS FINALIZED</h4>
+              <h3 class="alert-title">CONCORDANT CONSENSUS FINALIZED</h3>
               <p class="alert-desc">
                 Reader 1 and Reader 2 independently achieved 100% concordance.
                 Final Classification:
@@ -412,9 +412,9 @@
             <!-- Section A: Clinical Narrative & Discharge Summary -->
             <div class="section-card">
               <div class="section-header">
-                <h4 class="section-title">
+                <h3 class="section-title">
                   Medical Narrative &amp; Hospital Discharge Summary
-                </h4>
+                </h3>
                 <span class="phi-badge">PHI SCRUBBED</span>
               </div>
               <div class="narrative-box">
@@ -436,9 +436,9 @@
             <!-- Section B: Pertinent Laboratory Panels -->
             <div class="section-card">
               <div class="section-header">
-                <h4 class="section-title">
+                <h3 class="section-title">
                   Pertinent Laboratory Panels &amp; Biomarkers
-                </h4>
+                </h3>
                 <span class="count-tag"
                   >{{ activeDossier.lab_panels?.length || 0 }} Analytes</span
                 >
@@ -508,9 +508,9 @@
             <!-- Section C: 12-Lead Electrocardiograms (ECGs) -->
             <div class="section-card">
               <div class="section-header">
-                <h4 class="section-title">
+                <h3 class="section-title">
                   12-Lead Electrocardiogram (ECG) Findings
-                </h4>
+                </h3>
                 <span class="count-tag"
                   >{{ activeDossier.ecg_records?.length || 0 }} Tracings</span
                 >
@@ -575,9 +575,9 @@
             <!-- Section D: Diagnostic Imaging & Attachments -->
             <div class="section-card">
               <div class="section-header">
-                <h4 class="section-title">
+                <h3 class="section-title">
                   Diagnostic Imaging &amp; Specialty Attachments
-                </h4>
+                </h3>
                 <span class="count-tag"
                   >{{
                     activeDossier.diagnostic_attachments?.length || 0
@@ -595,9 +595,9 @@
                     <ClinicalIcon name="file-text" :size="16" />
                   </div>
                   <div class="att-info">
-                    <h5 class="att-title">
+                    <h4 class="att-title">
                       {{ att.title }} ({{ att.document_type }})
-                    </h5>
+                    </h4>
                     <p class="att-summary">
                       {{ att.summary }}
                     </p>
@@ -631,9 +631,9 @@
             <!-- Section E: Reader 1 & Reader 2 Assessment Workspace -->
             <div class="section-card assessment-workbench">
               <div class="section-header">
-                <h4 class="section-title">
+                <h3 class="section-title">
                   Blinded Reader Assessments &amp; Criteria Verification
-                </h4>
+                </h3>
                 <span class="badge badge-charter">2+1 INDEPENDENT REVIEW</span>
               </div>
 
@@ -641,7 +641,7 @@
                 <!-- Reader 1 Review Pane -->
                 <div class="reader-card">
                   <div class="reader-card-header">
-                    <h5>Reader 1 Review</h5>
+                    <h4>Reader 1 Review</h4>
                     <span
                       :class="[
                         'status-pill',
@@ -742,7 +742,7 @@
                 <!-- Reader 2 Review Pane -->
                 <div class="reader-card">
                   <div class="reader-card-header">
-                    <h5>Reader 2 Review</h5>
+                    <h4>Reader 2 Review</h4>
                     <span
                       :class="[
                         'status-pill',
@@ -857,9 +857,9 @@
     <section v-if="activeMainTab === 'chair_tiebreaker'" class="tab-pane">
       <div class="panel-container">
         <div class="pane-header">
-          <h3 class="pane-title">
+          <h2 class="pane-title">
             Adjudication Committee Chair Tie-Breaker &amp; Sign-off
-          </h3>
+          </h2>
           <p class="pane-sub">
             Review discordant primary evaluations, apply charter tie-breaking
             determinations, and execute 21 CFR Part 11 electronic signatures.
@@ -870,7 +870,7 @@
           <!-- Side by Side Review of Discordance -->
           <div class="discordance-comparison-grid">
             <div class="review-box">
-              <h4>Reader 1 Finding</h4>
+              <h3>Reader 1 Finding</h3>
               <div v-if="activeDossier.reader_1_assessment">
                 <p>
                   <strong>Classification:</strong>
@@ -895,7 +895,7 @@
             <div class="vs-divider">VS</div>
 
             <div class="review-box">
-              <h4>Reader 2 Finding</h4>
+              <h3>Reader 2 Finding</h3>
               <div v-if="activeDossier.reader_2_assessment">
                 <p>
                   <strong>Classification:</strong>
@@ -920,7 +920,7 @@
 
           <!-- Tie-Breaker Form -->
           <div class="chair-decision-form">
-            <h4>Binding Committee Determination</h4>
+            <h3>Binding Committee Determination</h3>
 
             <div class="form-grid">
               <div class="form-group">
@@ -1039,7 +1039,7 @@
             <!-- 21 CFR Part 11 Electronic Signature Block -->
             <div class="esign-block">
               <div class="esign-header">
-                <h5>21 CFR Part 11 Electronic Signature Authentication</h5>
+                <h4>21 CFR Part 11 Electronic Signature Authentication</h4>
                 <span class="badge badge-regulatory"
                   >MANDATORY STEP-UP SIGN-OFF</span
                 >
@@ -1086,9 +1086,9 @@
     <section v-if="activeMainTab === 'charter_quorum'" class="tab-pane">
       <div class="panel-container">
         <div class="pane-header">
-          <h3 class="pane-title">
+          <h2 class="pane-title">
             Committee Charter Governance &amp; Quorum Tracker
-          </h3>
+          </h2>
           <p class="pane-sub">
             Manage committee voting rules, roster quotas, and record formal
             meeting quorum calculations.
@@ -1098,7 +1098,7 @@
         <div class="charter-grid">
           <!-- Charter Parameters Card -->
           <div class="section-card">
-            <h4 class="section-title">Charter Governance Rules</h4>
+            <h3 class="section-title">Charter Governance Rules</h3>
             <div class="charter-details">
               <p>
                 <strong>Committee:</strong>
@@ -1132,9 +1132,9 @@
 
           <!-- Meeting Quorum Session Recorder -->
           <div class="section-card">
-            <h4 class="section-title">
+            <h3 class="section-title">
               Record Meeting Quorum &amp; Sign Minutes
-            </h4>
+            </h3>
             <div class="form-grid">
               <div class="form-group">
                 <label for="meeting-date-input">Meeting Date:</label>
@@ -1220,9 +1220,9 @@
       <div class="panel-container">
         <div class="pane-header flex-between">
           <div>
-            <h3 class="pane-title">
+            <h2 class="pane-title">
               CDISC SDTM CE (Clinical Events) Domain &amp; EDC Casebook Sync
-            </h3>
+            </h2>
             <p class="pane-sub">
               Compiled regulatory dataset mapped directly from validated
               consensus adjudication decisions.
@@ -2865,6 +2865,7 @@ onMounted(() => {
   padding-bottom: 0.5rem;
 }
 
+.reader-card-header h4,
 .reader-card-header h5 {
   margin: 0;
   font-size: 0.9375rem;
@@ -2963,6 +2964,7 @@ onMounted(() => {
   font-size: 0.875rem;
 }
 
+.review-box h3,
 .review-box h4 {
   margin: 0 0 0.5rem 0;
   font-size: 0.9375rem;
@@ -2985,6 +2987,7 @@ onMounted(() => {
   padding: 1.5rem;
 }
 
+.chair-decision-form h3,
 .chair-decision-form h4 {
   margin: 0 0 1rem 0;
   font-size: 1.125rem;
@@ -3047,6 +3050,7 @@ onMounted(() => {
   margin-bottom: 0.5rem;
 }
 
+.esign-header h4,
 .esign-header h5 {
   margin: 0;
   font-size: 0.9375rem;

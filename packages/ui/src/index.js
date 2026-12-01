@@ -1,3 +1,4 @@
+import ClinicalAnchorLink from "./components/clinical/ClinicalAnchorLink.vue";
 import ClinicalBreadcrumbs from "./components/clinical/ClinicalBreadcrumbs.vue";
 import ClinicalContextBar from "./components/clinical/ClinicalContextBar.vue";
 import ClinicalDataTable from "./components/clinical/ClinicalDataTable.vue";
@@ -76,6 +77,7 @@ import {
 } from "./composables/useTheme.js";
 
 export {
+  ClinicalAnchorLink,
   ClinicalBreadcrumbs,
   ClinicalContextBar,
   ClinicalDataTable,

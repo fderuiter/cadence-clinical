@@ -10,6 +10,7 @@ namespace Cadence.Apps.Etmf.Domain;
 public sealed partial class TmfDocument : AggregateRoot<string>
 {
     public const int MaxPathSegmentLength = 255;
+    public const string SelfApprovalErrorCode = "ETMF_QC_SELF_APPROVAL";
 
     public static bool IsValidPathSegment(string? segment) =>
         !string.IsNullOrWhiteSpace(segment)
@@ -234,6 +235,15 @@ public sealed partial class TmfDocument : AggregateRoot<string>
                 $"Invalid document state transition from '{upperCurrent}' to '{upperTarget}'. Allowed transitions from '{upperCurrent}': {allowedStr}.");
         }
 
+        if (string.Equals(upperTarget, TmfDocumentLifecycleState.Approved, StringComparison.Ordinal))
+        {
+            var canApprove = CanApprove(actorId);
+            if (canApprove.IsFailure)
+            {
+                throw new InvalidStateTransitionException(canApprove.Error!.Description);
+            }
+        }
+
         int nextSeq = sequenceNumber > 0 ? sequenceNumber : (TransitionSequence + 1);
         if (nextSeq <= TransitionSequence)
         {
@@ -271,6 +281,51 @@ public sealed partial class TmfDocument : AggregateRoot<string>
         int sequenceNumber = 0)
     {
         return TransitionTo(TmfDocumentLifecycleState.TechnicalQc, actorId, actorRole, reasonForChange, timestamp, sequenceNumber);
+    }
+
+    public Result<bool> CanApprove(string actorId, string? latestTechnicalQcActorId = null)
+    {
+        if (string.IsNullOrWhiteSpace(actorId))
+        {
+            return DomainError.Validation("ACTOR_ID_REQUIRED", "Actor ID is required for document approval.");
+        }
+
+        var upperCurrent = (string.IsNullOrWhiteSpace(Status) ? TmfDocumentLifecycleState.Draft : Status).ToUpperInvariant();
+        if (!string.Equals(upperCurrent, TmfDocumentLifecycleState.TechnicalQc, StringComparison.Ordinal))
+        {
+            var allowed = GetAllowedTransitions(upperCurrent);
+            var allowedStr = allowed.Count > 0 ? string.Join(", ", allowed) : "None";
+            return DomainError.Conflict(
+                "INVALID_STATE_TRANSITION",
+                $"Cannot approve document '{Id}' with status '{upperCurrent}'. Only documents in 'TECHNICAL_QC' status can be approved. Allowed transitions from '{upperCurrent}': {allowedStr}.");
+        }
+
+        var normalizedActor = actorId.Trim();
+        if (!string.IsNullOrWhiteSpace(CreatedBy)
+            && string.Equals(normalizedActor, CreatedBy.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return DomainError.Forbidden(
+                SelfApprovalErrorCode,
+                "A Trial Master File document must be approved by an independent reviewer other than the user who uploaded it.");
+        }
+
+        var effectiveStagerId = !string.IsNullOrWhiteSpace(latestTechnicalQcActorId)
+            ? latestTechnicalQcActorId.Trim()
+            : _transitions
+                .Where(t => string.Equals(t.ToStatus, TmfDocumentLifecycleState.TechnicalQc, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(t => t.TransitionSequence)
+                .Select(t => t.ActorId)
+                .FirstOrDefault();
+
+        if (!string.IsNullOrWhiteSpace(effectiveStagerId)
+            && string.Equals(normalizedActor, effectiveStagerId.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return DomainError.Forbidden(
+                SelfApprovalErrorCode,
+                "A Trial Master File document must be approved by an independent reviewer other than the user who staged it for QC.");
+        }
+
+        return true;
     }
 
     public TmfDocumentQcTransition Approve(
@@ -380,6 +435,14 @@ public sealed partial class TmfDocument : AggregateRoot<string>
 
     public void OverrideTaxonomy(int zone, string section, string artifactType, string artifactCode)
     {
+        var upperCurrent = (string.IsNullOrWhiteSpace(Status) ? TmfDocumentLifecycleState.Draft : Status).ToUpperInvariant();
+        if (!string.Equals(upperCurrent, TmfDocumentLifecycleState.Draft, StringComparison.Ordinal)
+            && !string.Equals(upperCurrent, TmfDocumentLifecycleState.TechnicalQc, StringComparison.Ordinal))
+        {
+            throw new InvalidStateTransitionException(
+                $"Cannot override taxonomy for document '{Id}' in state '{upperCurrent}'. Taxonomy overrides are only permitted in 'DRAFT' or 'TECHNICAL_QC' states.");
+        }
+
         EnsureValidPathSegment(section, nameof(section));
         Zone = zone;
         Section = section;

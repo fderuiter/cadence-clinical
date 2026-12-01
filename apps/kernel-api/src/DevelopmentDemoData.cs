@@ -3,10 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -108,6 +105,20 @@ internal static partial class DevelopmentDemoData
         "work_queue.define",
         "person.register",
         "tenant.enroll_member",
+        "qualification.record",
+        "qualification_requirement.define",
+    ];
+
+    internal const string CaptureQualificationCode = "protocol_training";
+
+    internal static readonly string[] CaptureGatedCapabilities =
+    [
+        "participant.screen",
+        "observation.record",
+        "observation.correct",
+        "collection.open",
+        "collection.record",
+        "collection.sign",
     ];
 
     /// <summary>Default capability-keyed work queues seeded idempotently for every tenant.</summary>
@@ -118,6 +129,7 @@ internal static partial class DevelopmentDemoData
         ("validation_findings", "Validation findings to review", "validation_finding.investigate", VerbClass.Execute, KernelWorkItemSources.ValidationFindingsOpen),
         ("form_signatures", "Forms awaiting signature", "collection.sign", VerbClass.Execute, KernelWorkItemSources.FormsAwaitingSignature),
         ("source_verifications", "Source data verifications due", "observation.verify", VerbClass.Execute, KernelWorkItemSources.ObservationsAwaitingVerification),
+        ("medical_reviews", "Medical reviews due", "observation.review", VerbClass.Execute, KernelWorkItemSources.ObservationsAwaitingReview),
         ("protocol_reviews", "Protocol versions in review", "protocol.approve", VerbClass.Approve, KernelWorkItemSources.ProtocolVersionsInReview),
         ("ai_proposals", "Proposals awaiting approval", "proposal.approve", VerbClass.Approve, KernelWorkItemSources.ProposalsPending),
     ];
@@ -197,8 +209,11 @@ internal static partial class DevelopmentDemoData
             }
 
             var assignedRole = roles[userSeed.Role];
+            bool withGrantOption = string.Equals(userSeed.Role, "DEMO_INVESTIGATOR", StringComparison.Ordinal)
+                || string.Equals(userSeed.Role, "DEMO_DATA_MANAGER", StringComparison.Ordinal)
+                || string.Equals(userSeed.Role, "DEMO_DESIGNER", StringComparison.Ordinal);
             await seeder.EnsureGrantAsync(
-                new IssueGrant(tenant, ids.Grant(userSeed.Username), Actor.Person(userSeed.Subject), null, assignedRole.RoleId, scope, Epoch, null, false, Key($"grant:{userSeed.Username}"), Reason),
+                new IssueGrant(tenant, ids.Grant(userSeed.Username), Actor.Person(userSeed.Subject), null, assignedRole.RoleId, scope, Epoch, null, withGrantOption, Key($"grant:{userSeed.Username}"), Reason),
                 cancellationToken).ConfigureAwait(false);
 
             if (!assignedRole.CoversSimulationRun

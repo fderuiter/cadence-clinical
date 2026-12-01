@@ -15,9 +15,9 @@
           >
           <span v-else class="badge-status status-inactive">INACTIVE</span>
         </div>
-        <h3 class="title">
+        <h2 class="title">
           Adaptive Oncology Dose Escalation &amp; Randomization Console
-        </h3>
+        </h2>
         <p class="subtitle">
           Real-time DLT monitoring, Bayesian interval decision engine, and 21
           CFR Part 11 cohort gating.
@@ -94,9 +94,9 @@
 
     <!-- Dose Levels Table & Bayesian Toxicity Graph -->
     <div class="dose-grid-container">
-      <h4 class="section-title">
+      <h3 class="section-title">
         Dose Level Escalation Tracker &amp; Posterior Estimates
-      </h4>
+      </h3>
       <div class="table-wrapper">
         <table class="dose-table">
           <thead>
@@ -204,9 +204,9 @@
     <!-- Response-Adaptive Randomization (RAR) Multi-Arm Allocator (if RAR active) -->
     <div v-if="designType === 'RAR' || rarArms.length > 0" class="rar-section">
       <div class="rar-header">
-        <h4 class="section-title">
+        <h3 class="section-title">
           Response-Adaptive Randomization (RAR) Allocation Weights
-        </h4>
+        </h3>
         <span class="pill highlight tabular-nums"
           >{{ rarArms.length }} Treatment Arms</span
         >

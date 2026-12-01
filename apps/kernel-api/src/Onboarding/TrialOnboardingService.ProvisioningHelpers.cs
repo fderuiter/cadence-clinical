@@ -12,10 +12,12 @@ using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Application.WorkQueues;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Execution;
 using Cadence.Kernel.Simulation;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
+using Cadence.Kernel.Trust;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -252,6 +254,15 @@ public sealed partial class TrialOnboardingService
         public RoleId Role(string code) => RoleId.FromGuid(Derive("role", code));
 
         public GrantId Grant(string name) => GrantId.FromGuid(Derive("grant", name));
+
+        public ArtifactId Artifact(string name) => ArtifactId.FromGuid(Derive("artifact", name));
+
+        public ArtifactVersionId ArtifactVersion(string name) => ArtifactVersionId.FromGuid(Derive("artifact-version", name));
+
+        public QualificationId Qualification(string name) => QualificationId.FromGuid(Derive("qualification", name));
+
+        public QualificationRequirementId QualificationRequirement(string name) =>
+            QualificationRequirementId.FromGuid(Derive("qualification-requirement", name));
 
         public WorkQueueDefinitionId WorkQueueDefinition(string code) =>
             WorkQueueDefinitionId.FromGuid(Derive("work-queue-definition", code));

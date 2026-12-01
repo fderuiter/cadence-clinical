@@ -24,8 +24,8 @@ public sealed class CtmsDbContext(DbContextOptions<CtmsDbContext> options) : DbC
     public DbSet<CtmsClinicalQuery> CtmsClinicalQueries => Set<CtmsClinicalQuery>();
     public DbSet<CtmsCraAllocation> CtmsCraAllocations => Set<CtmsCraAllocation>();
     public DbSet<CtmsDefeatedMonitoringVisit> CtmsDefeatedMonitoringVisits => Set<CtmsDefeatedMonitoringVisit>();
-    public DbSet<CtmsDelegation> CtmsDelegations => Set<CtmsDelegation>();
-    public DbSet<CtmsDelegationPeriod> CtmsDelegationPeriods => Set<CtmsDelegationPeriod>();
+    public DbSet<CtmsDoaTaskEndorsement> CtmsDoaTaskEndorsements => Set<CtmsDoaTaskEndorsement>();
+    public DbSet<CtmsDoaTaskEndorsementPeriod> CtmsDoaTaskEndorsementPeriods => Set<CtmsDoaTaskEndorsementPeriod>();
     public DbSet<CtmsGeneratedLetter> CtmsGeneratedLetters => Set<CtmsGeneratedLetter>();
     public DbSet<CtmsInvestigatorGrant> CtmsInvestigatorGrants => Set<CtmsInvestigatorGrant>();
     public DbSet<CtmsMonitoringVisitFinding> CtmsMonitoringVisitFindings => Set<CtmsMonitoringVisitFinding>();
@@ -35,8 +35,6 @@ public sealed class CtmsDbContext(DbContextOptions<CtmsDbContext> options) : DbC
     public DbSet<CtmsSiteMilestone> CtmsSiteMilestones => Set<CtmsSiteMilestone>();
     public DbSet<CtmsBudgetLineItem> CtmsBudgetLineItems => Set<CtmsBudgetLineItem>();
     public DbSet<CtmsPaymentMilestone> CtmsPaymentMilestones => Set<CtmsPaymentMilestone>();
-    public DbSet<DoaDelegationRecord> DoaDelegationRecords => Set<DoaDelegationRecord>();
-    public DbSet<DoaDelegationPeriod> DoaDelegationPeriods => Set<DoaDelegationPeriod>();
     public DbSet<CtmsInvestigatorPayable> CtmsInvestigatorPayables => Set<CtmsInvestigatorPayable>();
     public DbSet<CtmsSiteGreenlightGate> CtmsSiteGreenlightGates => Set<CtmsSiteGreenlightGate>();
     public DbSet<AuditLogEntry> AuditLogEntries => Set<AuditLogEntry>();
@@ -48,8 +46,7 @@ public sealed class CtmsDbContext(DbContextOptions<CtmsDbContext> options) : DbC
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CtmsDbContext).Assembly);
-        modelBuilder.ApplyConfiguration(new CtmsDelegationPeriodConfiguration(this));
-        modelBuilder.ApplyConfiguration(new DoaDelegationPeriodConfiguration(this));
+        modelBuilder.ApplyConfiguration(new CtmsDoaTaskEndorsementPeriodConfiguration(this));
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());

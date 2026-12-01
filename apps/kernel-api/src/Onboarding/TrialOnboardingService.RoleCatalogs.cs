@@ -1,24 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.RegularExpressions;
-using System.Threading;
-using System.Threading.Tasks;
-
-using Cadence.Kernel.Application.Authorization;
-using Cadence.Kernel.Application.Commands;
-using Cadence.Kernel.Application.WorkQueues;
-using Cadence.Kernel.Authorization;
-using Cadence.Kernel.Commands;
-using Cadence.Kernel.Execution;
-using Cadence.Kernel.Simulation;
-using Cadence.Kernel.Tenancy;
-using Cadence.Kernel.Time;
-
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace Cadence.Kernel.Host.Onboarding;
 
@@ -32,6 +13,9 @@ public sealed partial class TrialOnboardingService
         "tenant.enroll_member",
         "subscription.provision",
         "work_queue.define",
+        "artifact.register",
+        "qualification.record",
+        "qualification_requirement.define",
     ];
 
     private static readonly string[] SponsorAdminCapabilities =
@@ -43,6 +27,10 @@ public sealed partial class TrialOnboardingService
         "grant.issue",
         "grant.delegate",
         "grant.revoke",
+        "qualification.record",
+        "qualification.revoke",
+        "qualification_requirement.define",
+        "qualification_requirement.retire",
         "study.register",
         "site.register",
         "study_site.link",
@@ -124,6 +112,10 @@ public sealed partial class TrialOnboardingService
         "validation_run.record",
         "attestation.sign",
         "simulation.save_report",
+        "qualification.record",
+        "qualification.revoke",
+        "qualification_requirement.define",
+        "qualification_requirement.retire",
     ];
 
     private static readonly string[] SiteInvestigatorCapabilities =
@@ -138,6 +130,25 @@ public sealed partial class TrialOnboardingService
         "collection.record",
         "collection.sign",
         "attestation.sign",
+        "execution.query.answer",
+        "enrollment.export",
+        "grant.delegate",
+        "grant.revoke",
+        "qualification.record",
+        "qualification.revoke",
+        "artifact.register",
+        "artifact.add_version",
+    ];
+
+    private static readonly string[] SiteCoordinatorCapabilities =
+    [
+        "participant.register",
+        "participant.screen",
+        "enrollment.change_status",
+        "observation.record",
+        "observation.correct",
+        "collection.open",
+        "collection.record",
         "execution.query.answer",
         "enrollment.export",
     ];

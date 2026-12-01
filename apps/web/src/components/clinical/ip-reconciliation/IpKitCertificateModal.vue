@@ -21,9 +21,9 @@
             />
             <span>21 CFR Part 11 Digital Certificate</span>
           </div>
-          <h3 id="cert-modal-title" class="cert-modal-title">
+          <h2 id="cert-modal-title" class="cert-modal-title">
             Digital IP Kit Reconciliation Certificate
-          </h3>
+          </h2>
         </div>
         <button
           type="button"
@@ -79,7 +79,7 @@
       </div>
 
       <div class="cert-section">
-        <h4>Reconciled Kit Catalog</h4>
+        <h3>Reconciled Kit Catalog</h3>
         <div class="cert-kit-tags">
           <span
             v-for="kit in certificateData.kit_numbers"

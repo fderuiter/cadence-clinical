@@ -173,7 +173,7 @@ public partial class ArchitectureSentinelTests
                 """
                 modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
                 modelBuilder.ApplyConfigurationsFromAssembly(typeof(CtmsDbContext).Assembly);
-                modelBuilder.ApplyConfiguration(new CtmsDelegationPeriodConfiguration(this));
+                modelBuilder.ApplyConfiguration(new CtmsDoaTaskEndorsementPeriodConfiguration(this));
                 """
             ),
             (

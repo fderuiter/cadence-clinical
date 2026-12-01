@@ -368,24 +368,34 @@ public static partial class ClinicalScopeGuard
 
     /// <summary>
     /// Narrows <paramref name="query"/> to rows in the caller's assigned studies and, when site-bound,
-    /// case-insensitively to their assigned sites. Fails closed to an empty query when unassigned.
+    /// case-insensitively to their assigned sites (plus study-wide unassigned-site rows when
+    /// <paramref name="allowUnassignedSiteForScopedCaller"/> is <see langword="true"/>). Fails closed to an empty query
+    /// when unassigned.
     /// </summary>
     public static IQueryable<T> NarrowToScope<T>(
         IQueryable<T> query,
         HttpContext? httpContext,
         Expression<Func<T, string?>> studySelector,
-        Expression<Func<T, string?>> siteSelector) =>
-        NarrowToScope(query, ResolvePrincipal(httpContext), studySelector, siteSelector);
+        Expression<Func<T, string?>> siteSelector,
+        bool allowUnassignedSiteForScopedCaller = false) =>
+        NarrowToScope(
+            query,
+            ResolvePrincipal(httpContext),
+            studySelector,
+            siteSelector,
+            allowUnassignedSiteForScopedCaller);
 
     /// <summary>
     /// Narrows <paramref name="query"/> to rows in <paramref name="principal"/>'s assigned studies and,
-    /// when site-bound, case-insensitively to their assigned sites.
+    /// when site-bound, case-insensitively to their assigned sites (plus study-wide unassigned-site rows when
+    /// <paramref name="allowUnassignedSiteForScopedCaller"/> is <see langword="true"/>).
     /// </summary>
     public static IQueryable<T> NarrowToScope<T>(
         IQueryable<T> query,
         Principal? principal,
         Expression<Func<T, string?>> studySelector,
-        Expression<Func<T, string?>> siteSelector)
+        Expression<Func<T, string?>> siteSelector,
+        bool allowUnassignedSiteForScopedCaller = false)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(studySelector);
@@ -415,18 +425,24 @@ public static partial class ClinicalScopeGuard
         }
 
         Expression<Func<List<string>>> captured = () => upperSites;
+        var isNull = Expression.Equal(siteSelector.Body, Expression.Constant(null, typeof(string)));
+        var notNull = Expression.NotEqual(siteSelector.Body, Expression.Constant(null, typeof(string)));
         var trimmed = Expression.Call(siteSelector.Body, StringTrimMethod);
         var uppered = Expression.Call(trimmed, StringToUpperMethod);
-        var notNull = Expression.NotEqual(siteSelector.Body, Expression.Constant(null, typeof(string)));
         var containsCall = Expression.Call(
             typeof(Enumerable),
             nameof(Enumerable.Contains),
             [typeof(string)],
             captured.Body,
             uppered);
-        var predicate = Expression.Lambda<Func<T, bool>>(
-            Expression.AndAlso(notNull, containsCall),
-            siteSelector.Parameters);
+        Expression body = Expression.AndAlso(notNull, containsCall);
+        if (allowUnassignedSiteForScopedCaller)
+        {
+            var isEmpty = Expression.Equal(trimmed, Expression.Constant(string.Empty, typeof(string)));
+            body = Expression.OrElse(isNull, Expression.OrElse(isEmpty, containsCall));
+        }
+
+        var predicate = Expression.Lambda<Func<T, bool>>(body, siteSelector.Parameters);
 
         return query.Where(predicate);
     }

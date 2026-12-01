@@ -72,6 +72,7 @@
     >
       <!-- Left Column: Persona Walkthrough in Demo Builds -->
       <div class="ecrf-form-column" style="flex: 1 1 580px; min-width: 0">
+        <h2 class="sr-only">Participant casebook and data collection</h2>
         <SubjectEnrollmentForm
           :can-enroll="canEnrollSubjects"
           :screening-result="screeningResult"

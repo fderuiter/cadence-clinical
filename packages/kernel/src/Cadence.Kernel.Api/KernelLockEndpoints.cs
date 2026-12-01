@@ -560,6 +560,11 @@ public static class KernelLockEndpoints
                 nodesToCheck.Add(NodeRef.For(enrollmentId));
             }
 
+            if (blocker.CollectionInstanceId is { } collectionInstanceId)
+            {
+                nodesToCheck.Add(NodeRef.For(collectionInstanceId));
+            }
+
             if (blocker.ObservationId is { } obsId)
             {
                 nodesToCheck.Add(NodeRef.For(obsId));
@@ -1367,7 +1372,9 @@ public sealed record KernelLockBlockerResponse(
     string? PlannedActivityId = null,
     string? PlannedActivityName = null,
     DateOnly? PlannedDate = null,
-    DateOnly? WindowEnd = null)
+    DateOnly? WindowEnd = null,
+    string? FormRef = null,
+    string? EnrollmentRef = null)
 {
     internal static KernelLockBlockerResponse FromVisible(LockReadinessBlocker blocker) =>
         new(
@@ -1389,33 +1396,37 @@ public sealed record KernelLockBlockerResponse(
             Mask: null,
             FindingRef: blocker.FindingId is { } fid ? NodeRef.For(fid).ToString() : null,
             RuleId: blocker.RuleId,
-            Detail: ResolveBlockerDetail(blocker),
+            Detail: ResolveVisibleDetail(blocker),
             CurrentRevision: blocker.CurrentRevision,
             SignatureSuperseded: blocker.SignatureSuperseded,
             PlannedActivityId: blocker.PlannedActivityId,
             PlannedActivityName: blocker.PlannedActivityName,
             PlannedDate: blocker.PlannedDate,
-            WindowEnd: blocker.WindowEnd);
+            WindowEnd: blocker.WindowEnd,
+            FormRef: blocker.CollectionInstanceId is { } cid ? NodeRef.For(cid).ToString() : null,
+            EnrollmentRef: blocker.EnrollmentId is { } eid ? NodeRef.For(eid).ToString() : null);
 
-    private static string? ResolveBlockerDetail(LockReadinessBlocker blocker)
+    private static string? ResolveVisibleDetail(LockReadinessBlocker blocker)
     {
         if (blocker.FindingMessage is not null)
         {
             return blocker.FindingMessage;
         }
+
         if (blocker.QueryText is not null)
         {
             return blocker.QueryText;
         }
-        if (blocker.Kind == LockBlockerKind.UnverifiedValue && blocker.CurrentRevision is { } rev)
+
+        return blocker switch
         {
-            return $"Revision {rev} awaiting source verification";
-        }
-        if (blocker.Kind == LockBlockerKind.UnreviewedValue && blocker.CurrentRevision is { } rRev)
-        {
-            return $"Revision {rRev} awaiting source data review";
-        }
-        return blocker.ItemLabel;
+            { Kind: LockBlockerKind.UnverifiedValue, CurrentRevision: { } rev } => $"Revision {rev} awaiting source verification",
+            { Kind: LockBlockerKind.UnreviewedValue, CurrentRevision: { } rrev } =>
+                blocker.Owner == LockReadinessEvaluator.MedicalMonitorOwner
+                    ? $"Revision {rrev} awaiting medical review"
+                    : $"Revision {rrev} awaiting source data review",
+            _ => blocker.ItemLabel,
+        };
     }
 
     internal static KernelLockBlockerResponse FromMasked(LockReadinessBlocker blocker, MaskReason reason)

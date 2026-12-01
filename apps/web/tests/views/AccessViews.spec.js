@@ -67,7 +67,7 @@ describe("Sign-in and access-denied screens", () => {
 
     const wrapper = mount(ForbiddenView, { global: { plugins: [router] } });
 
-    expect(wrapper.find("h2").text()).toBe("403 - Access Denied");
+    expect(wrapper.find("h1").text()).toBe("403 - Access Denied");
     expect(wrapper.text()).toContain(authStore.normalizedRoles.join(", "));
   });
 

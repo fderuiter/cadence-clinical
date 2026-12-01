@@ -5,6 +5,8 @@ namespace Cadence.Apps.Interop.Domain;
 public class EhrEndpointRecord
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
+    public string StudyId { get; set; } = string.Empty;
+    public string? SiteId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string SystemType { get; set; } = "SMART_FHIR_GENERIC";
     public string FhirBaseUrl { get; set; } = string.Empty;
@@ -13,8 +15,8 @@ public class EhrEndpointRecord
     public string? PublicKeyJwksUrl { get; set; }
 
     /// <summary>
-    /// Names the server-side private key that signs this endpoint's SMART client assertions
-    /// (configuration <c>SmartSigningKeys:&lt;ref&gt;</c>); the key itself is never stored here (#5436).
+    /// Names the tenant-scoped server-side private key that signs this endpoint's SMART client assertions
+    /// (configuration <c>SmartSigningKeys:&lt;tenantId&gt;:&lt;ref&gt;</c>); the key itself is never stored here (#5436).
     /// </summary>
     public string? SigningKeyRef { get; set; }
 

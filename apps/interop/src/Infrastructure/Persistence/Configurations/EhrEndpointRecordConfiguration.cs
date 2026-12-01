@@ -13,6 +13,10 @@ public class EhrEndpointRecordConfiguration : IEntityTypeConfiguration<EhrEndpoi
         builder.ToTable("ehr_endpoints");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).HasMaxLength(36);
+        builder.Property(x => x.StudyId).HasMaxLength(255).IsRequired();
+        builder.HasIndex(x => x.StudyId);
+        builder.Property(x => x.SiteId).HasMaxLength(255);
+        builder.HasIndex(x => x.SiteId);
         builder.Property(x => x.Name).HasMaxLength(255).IsRequired();
         builder.Property(x => x.SystemType).HasMaxLength(50).IsRequired();
         builder.HasIndex(x => x.SystemType);

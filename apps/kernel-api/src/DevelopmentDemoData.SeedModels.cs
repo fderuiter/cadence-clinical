@@ -128,6 +128,11 @@ internal static partial class DevelopmentDemoData
 
         public ArtifactVersionId ArtifactVersion(string name) => ArtifactVersionId.FromGuid(Derive("artifact-version", name));
 
+        public QualificationId Qualification(string name) => QualificationId.FromGuid(Derive("qualification", name));
+
+        public QualificationRequirementId QualificationRequirement(string name) =>
+            QualificationRequirementId.FromGuid(Derive("qualification-requirement", name));
+
         public EffectivityId Effectivity(string name) => EffectivityId.FromGuid(Derive("effectivity", name));
 
         public LibraryItemId LibraryItem(string name) => LibraryItemId.FromGuid(Derive("library-item", name));

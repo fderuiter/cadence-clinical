@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Tenancy;
 using Cadence.Security.Authentication;
@@ -224,11 +225,11 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
                 prop.CurrentValue = Guid.Empty.ToString("D");
             }
         }
-        else if (prop.Metadata.ClrType == typeof(Cadence.Kernel.TenantId))
+        else if (prop.Metadata.ClrType == typeof(TenantId))
         {
-            if (targetTenantId != Guid.Empty || prop.CurrentValue is not Cadence.Kernel.TenantId existingTenant || existingTenant.IsEmpty)
+            if (targetTenantId != Guid.Empty || prop.CurrentValue is not TenantId existingTenantId || existingTenantId.IsEmpty)
             {
-                prop.CurrentValue = Cadence.Kernel.TenantId.FromGuid(targetTenantId);
+                prop.CurrentValue = TenantId.FromGuid(targetTenantId);
             }
         }
         else
