@@ -70,23 +70,27 @@ prompt.
 
 ## Grounding (K-AI-4)
 
-`RunReadSet` holds every visible NodeRef a tool returned and, for observations, the fingerprint of the value shown
-(`ValueFingerprint`: nulls removed, then RFC 8785 canonical JSON, so member order and `6.20` versus `6.2` do not
-matter). `CitationVerifier` keeps a claim only when it cites at least one object, every citation was read (at the
-cited version, when it names one), and every quoted value equals the value shown. It drops:
+`RunReadSet` holds every visible NodeRef a tool returned and, for observations, the versioned fingerprint of each value
+shown (`ValueFingerprint`: nulls removed, then RFC 8785 canonical JSON, so member order and `6.20` versus `6.2` do not
+matter), keeping earlier versions alongside a latest-read fallback for unambiguous unpinned lookups. `CitationVerifier`
+keeps a claim only when it cites at least one object, every citation was read (at the cited version when it names one,
+and with an explicit `@version` pin whenever multiple versions of that object were read), every cited `observation` node
+has a matching `QuotedValue`, every quoted value equals the value shown, and every number in the claim's prose (after
+stripping canonical `NodeRef` substrings) appears in its verified `QuotedValue` entries. It drops:
 
-| Reason            | When                                                                |
-| ----------------- | ------------------------------------------------------------------- |
-| `Uncited`         | The claim cites nothing                                             |
-| `CitationInvalid` | A citation is not a NodeRef                                         |
-| `CitationNotRead` | The run never read the cited object (or read another version)       |
-| `ValueNotCited`   | A quoted value belongs to an object the claim does not cite         |
-| `ValueNotRead`    | The run was never shown a value for that object                     |
-| `ValueMismatch`   | The quoted value differs from what was shown: fabricated or altered |
-| `AffectedNotRead` | An affected object the run never read                               |
+| Reason            | When                                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `Uncited`         | The claim cites nothing                                                                                          |
+| `CitationInvalid` | A citation is not a NodeRef                                                                                      |
+| `CitationNotRead` | The run never read the cited object, read another version, or read multiple versions without an `@version` pin   |
+| `ValueNotCited`   | A quoted value belongs to an object (or version) the claim does not cite                                         |
+| `ValueNotRead`    | The run was never shown a value for that object                                                                  |
+| `ValueMismatch`   | A quoted value differs from what was shown, a cited observation omits `values`, or prose states unquoted numbers |
+| `AffectedNotRead` | An affected object the run never read                                                                            |
 
-The verifier checks provenance, not meaning. Numbers written only in a claim's prose are not checked; put values in
-`values` so they are verified and shown to the reviewer from the record.
+The verifier checks provenance, not meaning. Every number written in a claim's prose (outside canonical `NodeRef`
+references) must match a verified entry in `values`, and every cited `observation` must quote its value in `values` so
+it is verified and shown to the reviewer from the record.
 
 ## The Proposal writer (K-AI-5)
 

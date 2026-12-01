@@ -430,14 +430,14 @@ public sealed class KernelUnifiedVisibilityAndExportGatePostgresTests(ExecutionF
         monitorExplainBlinded.GetProperty("isError").GetBoolean().Should().BeTrue();
         monitorExplainBlinded.ToString().Should().NotContain(BlindedArmText);
 
-        //    - UnblindedPharmacist sees BlindedArmText in both get_node and explain.
+        //    - Under K-AI-7, MCP (agent:mcp) masks BlindedArmText in both get_node and explain even for UnblindedPharmacist.
         var pharmGetBlindedObs = await McpCallAsync(unblindedPharm, KernelToolNames.GetNode, new { node = blindedObsARef }, ct);
-        pharmGetBlindedObs.GetProperty("isError").GetBoolean().Should().BeFalse();
-        pharmGetBlindedObs.ToString().Should().Contain(BlindedArmText);
+        pharmGetBlindedObs.GetProperty("isError").GetBoolean().Should().BeTrue();
+        pharmGetBlindedObs.ToString().Should().NotContain(BlindedArmText);
 
         var pharmExplainBlinded = await McpCallAsync(unblindedPharm, KernelToolNames.Explain, new { node = blindedFindingRef }, ct);
-        pharmExplainBlinded.GetProperty("isError").GetBoolean().Should().BeFalse();
-        pharmExplainBlinded.ToString().Should().Contain(BlindedArmText);
+        pharmExplainBlinded.GetProperty("isError").GetBoolean().Should().BeTrue();
+        pharmExplainBlinded.ToString().Should().NotContain(BlindedArmText);
     }
 
     /// <summary>
@@ -1065,7 +1065,7 @@ public sealed class KernelUnifiedVisibilityAndExportGatePostgresTests(ExecutionF
             (Actor.ServiceAccount("execution-queries"), ["observation.query", "observation.query.answer", "assertion.retract"], AuthorityScope.Tenant()),
             (Actor.ServiceAccount(AlertMonitorOnVerifiedObservationCorrected.Name), ["execution.query.manage"], AuthorityScope.Tenant()),
             (Actor.ServiceAccount(EvaluateEditChecksOnCollectionChanged.Name), ["validation_run.record", "collection.record_unasked", "execution.query.raise", "execution.query.manage"], AuthorityScope.Tenant()),
-            (Actor.AutomationAgent(IntelligenceMcp.AgentName), ["observation.verify", "enrollment.unblind"], AuthorityScope.Tenant()),
+            (Actor.AutomationAgent(IntelligenceMcp.AgentName), ["simulation.run"], AuthorityScope.Tenant()),
         })
         {
             foreach (var cap in capabilities)

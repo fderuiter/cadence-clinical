@@ -694,7 +694,7 @@ public sealed class ReadinessGatesAndWorkQueuesHostPostgresTests(ExecutionFormMo
         var seed = await SeedWorkspaceAsync(ct);
         var agent = Actor.AutomationAgent("triage-copilot").ActingFor(Actor.Person(DataManager));
         await _scenario.Protocol.OkAsync(
-            new IssueGrant(seed.Tenant, GrantId.New(), agent.AsIdentity(), "validation_finding.investigate", null, AuthorityScope.Study(seed.Study), _scenario.Tick(), null, false, KernelProtocolScenario.Key(), "Agent grant"),
+            new IssueGrant(seed.Tenant, GrantId.New(), agent.AsIdentity(), "proposal.create", null, AuthorityScope.Study(seed.Study), _scenario.Tick(), null, false, KernelProtocolScenario.Key(), "Agent grant"),
             ct);
         await RelayOutboxAsync(ct);
 

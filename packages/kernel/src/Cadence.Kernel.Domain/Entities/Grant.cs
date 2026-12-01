@@ -1,11 +1,14 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 
 using Cadence.Core.Domain;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Bitemporal;
+using Cadence.Kernel.Simulation;
 using Cadence.Kernel.Time;
 
 namespace Cadence.Kernel.Domain.Entities;
@@ -19,6 +22,8 @@ namespace Cadence.Kernel.Domain.Entities;
 /// </summary>
 public class Grant : AggregateRoot<GrantId>
 {
+    private static readonly FrozenDictionary<string, Capability> KernelCapabilities = BuildKernelCapabilities();
+
     private readonly List<GrantPeriod> _periods = [];
 
     protected Grant() { }
@@ -91,7 +96,8 @@ public class Grant : AggregateRoot<GrantId>
         bool withGrantOption,
         GrantId? parentGrantId,
         Actor issuedBy,
-        DateTimeOffset recordedAt)
+        DateTimeOffset recordedAt,
+        Func<string, Capability?>? resolveCapability = null)
     {
         ArgumentNullException.ThrowIfNull(issuedBy);
         if (grantee is null || grantee.RequestedBy is not null || (capability is null) == (roleId is null))
@@ -102,6 +108,22 @@ public class Grant : AggregateRoot<GrantId>
         if (capability is not null && !Authorization.Capability.IsWellFormed(capability))
         {
             return AuthorityErrors.CapabilityInvalid;
+        }
+
+        if (grantee.Kind == ActorKind.AutomationAgent)
+        {
+            if (roleId is not null
+                || Authorization.Capability.IsUnblinding(capability!)
+                || Authorization.Capability.IsAttestation(capability!))
+            {
+                return AuthorityErrors.AgentGrantNotPermitted;
+            }
+
+            var resolved = (resolveCapability ?? ResolveKernelCapability)(capability!);
+            if (resolved is null || !resolved.PermittedForAgent)
+            {
+                return AuthorityErrors.AgentGrantNotPermitted;
+            }
         }
 
         if (scope?.Problem() is { } problem)
@@ -157,6 +179,31 @@ public class Grant : AggregateRoot<GrantId>
     {
         var validity = CurrentValidity;
         return new GrantState(Id, Grantee, Capability, RoleId, Scope, ParentGrantId, WithGrantOption, validity?.Start, validity?.End, validity is null);
+    }
+
+    private static Capability? ResolveKernelCapability(string token) => KernelCapabilities.GetValueOrDefault(token);
+
+    private static FrozenDictionary<string, Capability> BuildKernelCapabilities()
+    {
+        var capabilities = new Dictionary<string, Capability>(StringComparer.Ordinal)
+        {
+            [SimulationCapabilities.Run.Token] = SimulationCapabilities.Run,
+        };
+
+        foreach (var type in typeof(ICommand).Assembly.GetTypes())
+        {
+            if (type is not { IsClass: true, IsAbstract: false } || !typeof(ICommand).IsAssignableFrom(type))
+            {
+                continue;
+            }
+
+            if (type.GetCustomAttribute<KernelCapabilityAttribute>() is { } declared)
+            {
+                capabilities[declared.Token] = new Authorization.Capability(declared.Token, declared.VerbClass, declared.Operational);
+            }
+        }
+
+        return capabilities.ToFrozenDictionary(StringComparer.Ordinal);
     }
 }
 

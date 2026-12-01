@@ -11,6 +11,7 @@ using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Validation;
+using Cadence.Testing;
 using Cadence.Testing.Time;
 
 using FluentAssertions;
@@ -205,54 +206,46 @@ public sealed class GrantNodeVisibilityTests
     }
 
     /// <summary>
-    /// Under <c>K-AI-6</c> and <c>K-AUTH-5</c>, an automation agent sees blinded nodes only when both the agent and
-    /// <c>RequestedBy</c> person hold active <c>enrollment.unblind</c> grants and satisfy any required qualifications.
+    /// Under <c>K-AI-7</c> and <c>K-AUTH-5</c>, an automation agent cannot hold <c>enrollment.unblind</c> and never
+    /// unblinds blinded evidence even when acting for a qualified unblinded person, while people require an active
+    /// <c>enrollment.unblind</c> grant and any required qualifications.
     /// </summary>
-    [Fact(DisplayName = "Visibility_UnblindingEnforcesAgentRequesterIntersection_AndQualifications")]
+    [Fact(DisplayName = "Visibility_UnblindingEnforcesKAI7AgentProhibition_AndPersonQualifications")]
+    [KernelRule("K-AI-7")]
+    [KernelRule("K-AUTH-5")]
     public async Task VisibilityUnblindingEnforcesAgentRequesterIntersectionAndQualifications()
     {
         NodeRef[] nodes = [BlindedObservationA1, BlindedFindingA1, UnblindedObservationA1];
 
-        // Agent holds enrollment.unblind, requester lacks it -> Blinded.
-        var agentOnlyUnblind = new Store(
+        Grant.Issue(GrantId.New(), Tenant, McpAgent, "enrollment.unblind", null, AuthorityScope.Tenant(), T0, null, false, null, Admin, T0)
+            .Error.Should().Be(AuthorityErrors.AgentGrantNotPermitted);
+
+        // Agent acting for blinded CRC -> Blinded on blinded evidence, unblinded observation remains visible.
+        var crcStore = new Store(
             Issue(McpAgent, AuthorityScope.Tenant()),
-            IssueUnblind(McpAgent, AuthorityScope.Tenant()),
             Issue(Crc, AuthorityScope.StudySite(SiteA1)));
-        var maskedWhenRequesterBlinded = await new GrantNodeVisibility(agentOnlyUnblind, new FakeClock(T0.AddSeconds(1)))
+        var maskedWhenRequesterBlinded = await new GrantNodeVisibility(crcStore, new FakeClock(T0.AddSeconds(1)))
             .MaskAsync(Tenant, McpAgent.ActingFor(Crc), nodes, CancellationToken.None);
         maskedWhenRequesterBlinded.Keys.Should().BeEquivalentTo([BlindedObservationA1, BlindedFindingA1]);
         maskedWhenRequesterBlinded.Values.Should().AllSatisfy(r => r.Should().Be(MaskReason.Blinded));
 
-        // Requester holds enrollment.unblind, agent lacks it -> Blinded.
-        var requesterOnlyUnblind = new Store(
-            Issue(McpAgent, AuthorityScope.Tenant()),
-            Issue(Pharmacist, AuthorityScope.StudySite(SiteA1)),
-            IssueUnblind(Pharmacist, AuthorityScope.StudySite(SiteA1)));
-        var maskedWhenAgentBlinded = await new GrantNodeVisibility(requesterOnlyUnblind, new FakeClock(T0.AddSeconds(1)))
-            .MaskAsync(Tenant, McpAgent.ActingFor(Pharmacist), nodes, CancellationToken.None);
-        maskedWhenAgentBlinded.Keys.Should().BeEquivalentTo([BlindedObservationA1, BlindedFindingA1]);
-        maskedWhenAgentBlinded.Values.Should().AllSatisfy(r => r.Should().Be(MaskReason.Blinded));
-
-        // Both hold enrollment.unblind, qualification required: missing or expired qualification -> Blinded; active -> visible.
+        // Person qualification check (K-AUTH-5): expired qualification -> Blinded; active -> visible for Pharmacist directly.
         var evidenceId = ArtifactVersionId.New();
         var requirement = QualificationRequirement.Define(
             QualificationRequirementId.New(), Tenant, "enrollment.unblind", "unblind_cert", null, AuthorityScope.Study(StudyA), T0, null, Admin, T0).Value!;
-        var activeAgentQualification = Qualification.Record(
-            QualificationId.New(), Tenant, McpAgent, QualificationKind.Training, "unblind_cert", null, evidenceId, T0, T0.AddDays(30), Admin, T0).Value!;
         var expiredPharmacistQualification = Qualification.Record(
             QualificationId.New(), Tenant, Pharmacist, QualificationKind.Training, "unblind_cert", null, evidenceId, T0.AddDays(-10), T0.AddSeconds(-1), Admin, T0.AddDays(-10)).Value!;
 
         var storeExpiredQualification = new Store(
             [
                 Issue(McpAgent, AuthorityScope.Tenant()),
-                IssueUnblind(McpAgent, AuthorityScope.Tenant()),
                 Issue(Pharmacist, AuthorityScope.StudySite(SiteA1)),
                 IssueUnblind(Pharmacist, AuthorityScope.StudySite(SiteA1)),
             ],
-            [activeAgentQualification, expiredPharmacistQualification],
+            [expiredPharmacistQualification],
             [requirement]);
         var maskedExpired = await new GrantNodeVisibility(storeExpiredQualification, new FakeClock(T0.AddSeconds(1)))
-            .MaskAsync(Tenant, McpAgent.ActingFor(Pharmacist), nodes, CancellationToken.None);
+            .MaskAsync(Tenant, Pharmacist, nodes, CancellationToken.None);
         maskedExpired.Keys.Should().BeEquivalentTo([BlindedObservationA1, BlindedFindingA1]);
         maskedExpired.Values.Should().AllSatisfy(r => r.Should().Be(MaskReason.Blinded));
 
@@ -261,15 +254,20 @@ public sealed class GrantNodeVisibilityTests
         var storeQualified = new Store(
             [
                 Issue(McpAgent, AuthorityScope.Tenant()),
-                IssueUnblind(McpAgent, AuthorityScope.Tenant()),
                 Issue(Pharmacist, AuthorityScope.StudySite(SiteA1)),
                 IssueUnblind(Pharmacist, AuthorityScope.StudySite(SiteA1)),
             ],
-            [activeAgentQualification, activePharmacistQualification],
+            [activePharmacistQualification],
             [requirement]);
-        var unmasked = await new GrantNodeVisibility(storeQualified, new FakeClock(T0.AddSeconds(1)))
+        var unmaskedPharmacist = await new GrantNodeVisibility(storeQualified, new FakeClock(T0.AddSeconds(1)))
+            .MaskAsync(Tenant, Pharmacist, nodes, CancellationToken.None);
+        unmaskedPharmacist.Should().BeEmpty();
+
+        // K-AI-7: even when acting for a qualified unblinded pharmacist, an automation agent never unblinds.
+        var maskedAgentForQualifiedPharmacist = await new GrantNodeVisibility(storeQualified, new FakeClock(T0.AddSeconds(1)))
             .MaskAsync(Tenant, McpAgent.ActingFor(Pharmacist), nodes, CancellationToken.None);
-        unmasked.Should().BeEmpty();
+        maskedAgentForQualifiedPharmacist.Keys.Should().BeEquivalentTo([BlindedObservationA1, BlindedFindingA1]);
+        maskedAgentForQualifiedPharmacist.Values.Should().AllSatisfy(r => r.Should().Be(MaskReason.Blinded));
     }
 
     private static Task<IReadOnlyDictionary<NodeRef, MaskReason>> MaskAsync(Store store, Actor reader, DateTimeOffset? now = null) =>
@@ -278,7 +276,19 @@ public sealed class GrantNodeVisibilityTests
 
     private static Grant Issue(
         Actor grantee, AuthorityScope scope, DateTimeOffset? validFrom = null, bool withGrantOption = false, GrantId? parent = null) =>
-        Grant.Issue(GrantId.New(), Tenant, grantee, "observation.record", null, scope, validFrom ?? T0, null, withGrantOption, parent, Admin, T0).Value!;
+        Grant.Issue(
+            GrantId.New(),
+            Tenant,
+            grantee,
+            grantee.Kind == ActorKind.AutomationAgent ? "simulation.run" : "observation.record",
+            null,
+            scope,
+            validFrom ?? T0,
+            null,
+            withGrantOption,
+            parent,
+            Admin,
+            T0).Value!;
 
     private static Grant IssueUnblind(Actor grantee, AuthorityScope scope) =>
         Grant.Issue(GrantId.New(), Tenant, grantee, "enrollment.unblind", null, scope, T0, null, false, null, Admin, T0).Value!;

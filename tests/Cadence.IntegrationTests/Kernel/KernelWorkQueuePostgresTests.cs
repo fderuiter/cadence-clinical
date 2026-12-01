@@ -76,7 +76,7 @@ public sealed class KernelWorkQueuePostgresTests : IClassFixture<KernelPostgresF
         var grant = await _scenario.OkAsync(
             new IssueGrant(tenant, GrantId.New(), Approver, "protocol.approve", null, AuthorityScope.Study(study), _fixture.Clock.UtcNow, null, false, KernelProtocolScenario.Key(), "Approver appointed"), ct);
         await _scenario.OkAsync(
-            new IssueGrant(tenant, GrantId.New(), Agent, "protocol.approve", null, AuthorityScope.Tenant(), _fixture.Clock.UtcNow, null, false, KernelProtocolScenario.Key(), "Misconfigured agent"), ct);
+            new IssueGrant(tenant, GrantId.New(), Agent, "protocol.draft", null, AuthorityScope.Tenant(), _fixture.Clock.UtcNow, null, false, KernelProtocolScenario.Key(), "Scoped agent"), ct);
         Tick();
 
         var queue = (await ReadAsync(Approver, tenant, new WorkQueueQuery(), ct)).Should().ContainSingle().Subject;

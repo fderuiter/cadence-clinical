@@ -134,10 +134,11 @@ public sealed class KernelIdentityVaultPostgresTests(KernelPostgresFixture fixtu
     }
 
     /// <summary>
-    /// Validates that a reveal is an act a person performs (spec §11): an automation agent holding every reveal grant is
-    /// denied each reveal on <c>actor.agent_verb</c>, the denial is audited, and nothing is disclosed.
+    /// Validates that a reveal is an act a person performs (spec §11, K-AI-7): an automation agent cannot even be issued a
+    /// reveal grant, and when acting for a person who holds every reveal grant it is denied each reveal on
+    /// <c>actor.agent_verb</c>, the denial is audited, and nothing is disclosed.
     /// </summary>
-    [Fact(DisplayName = "Reveal_ByAnAutomationAgent_IsDeniedEvenWithTheGrant")]
+    [Fact(DisplayName = "Reveal_ByAnAutomationAgent_IsDeniedEvenWithRequesterGrant")]
     public async Task RevealByAnAutomationAgentIsDeniedEvenWithTheGrant()
     {
         fixture.SkipIfUnavailable();
@@ -147,10 +148,14 @@ public sealed class KernelIdentityVaultPostgresTests(KernelPostgresFixture fixtu
         await _scenario.OkAsync(new RecordPersonIdentity(tenant, person, new IdentityDetails { GivenName = "Ada", FamilyName = "Lovelace" }, Key(), Reason), ct);
         UseProductionAuthorization();
         var agent = new Actor(ActorKind.AutomationAgent, "agent:identity-assistant");
-        await IssueAsync(tenant, agent, "identity.reveal.person", ct);
-        await IssueAsync(tenant, agent, "identity.reveal.links", ct);
+        var registrar = Actor.Person("registrar@site.test");
+        Grant.Issue(GrantId.New(), tenant, agent, "identity.reveal.person", null, AuthorityScope.Tenant(), fixture.Clock.UtcNow, null, false, null, Platform, fixture.Clock.UtcNow)
+            .Error.Should().Be(AuthorityErrors.AgentGrantNotPermitted);
+        await IssueAsync(tenant, agent, "proposal.create", ct);
+        await IssueAsync(tenant, registrar, "identity.reveal.person", ct);
+        await IssueAsync(tenant, registrar, "identity.reveal.links", ct);
 
-        fixture.CurrentActor.Actor = agent.ActingFor(Actor.Person("registrar@site.test"));
+        fixture.CurrentActor.Actor = agent.ActingFor(registrar);
         var identity = await fixture.IdentityVault.RevealAsync(new RevealPersonIdentity(tenant, person, Key(), "Automated lookup"), ct);
         var links = await fixture.IdentityVault.RevealLinksAsync(new RevealPersonLinks(tenant, person, Key(), "Automated lookup"), ct);
 

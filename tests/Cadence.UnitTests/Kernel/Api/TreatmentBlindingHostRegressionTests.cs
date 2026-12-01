@@ -435,6 +435,7 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
     [KernelRule("K-AUTH-4")]
     [KernelRule("K-AUTH-5")]
     [KernelRule("K-AI-6")]
+    [KernelRule("K-AI-7")]
     public async Task UnblindedPharmacistWithActiveGrantAndQualificationRetainsFullAccessWhileExpiredQualificationMasks()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -480,7 +481,7 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
             extraHeaders: [("MCP-Protocol-Version", "2025-06-18")],
             ct: ct);
         mcpObsStatus.Should().Be(HttpStatusCode.OK, mcpObsBody);
-        mcpObsBody.Should().Contain(CanaryArm).And.NotContain(ToolErrors.NotFoundOrNotVisible);
+        mcpObsBody.Should().Contain(ToolErrors.NotFoundOrNotVisible).And.NotContain(CanaryArm);
 
         var mcpExplainPayload = BuildMcpToolCall(KernelToolNames.Explain, new { node = _state.BlindedFindingNode.ToString() });
         var (mcpExplainStatus, mcpExplainBody) = await SendAsync(
@@ -492,7 +493,7 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
             extraHeaders: [("MCP-Protocol-Version", "2025-06-18")],
             ct: ct);
         mcpExplainStatus.Should().Be(HttpStatusCode.OK, mcpExplainBody);
-        mcpExplainBody.Should().Contain(CanaryArm).And.NotContain(ToolErrors.NotFoundOrNotVisible);
+        mcpExplainBody.Should().Contain(ToolErrors.NotFoundOrNotVisible).And.NotContain(CanaryArm);
 
         var (findingsStatus, findingsBody) = await SendAsync(client, HttpMethod.Get, $"/api/v1/kernel/studies/{studyRef}/validation/findings", ct: ct);
         findingsStatus.Should().Be(HttpStatusCode.OK, findingsBody);
@@ -813,10 +814,12 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
             .And.Contain("Repeat seated BP check");
         isolatedState.SinglePathOfCalls.Should().Be(0);
 
-        // K-AI-6 batched AuthorityEvaluator.EvaluateManyAsync: automation agent intersects agent and requester across multiple enrollments.
+        // K-AI-6 / K-AI-7 batched AuthorityEvaluator.EvaluateManyAsync: automation agent intersects agent and requester across multiple enrollments,
+        // and never permits enrollment.unblind.
         var evaluator = new AuthorityEvaluator(isolatedState, new KernelAuthorityOptions(new HashSet<string>(StringComparer.Ordinal)));
         var otherSiteEnrollment = NodeRef.For(EnrollmentId.New());
         NodeRef[] targetEnrollments = [isolatedState.EnrollmentNode, otherSiteEnrollment];
+        var readCapability = new Capability("simulation.run", VerbClass.Read);
         var unblindCapability = new Capability("enrollment.unblind", VerbClass.Read);
         var evalAt = T0.AddMinutes(5);
 
@@ -824,7 +827,7 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
         var blindedRequesterDecisions = await evaluator.EvaluateManyAsync(
             McpAgentActor.ActingFor(BlindedPerson),
             isolatedState.Tenant,
-            unblindCapability,
+            readCapability,
             targetEnrollments,
             evalAt,
             evalAt,
@@ -841,7 +844,7 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
         var pharmacistRequesterDecisions = await evaluator.EvaluateManyAsync(
             McpAgentActor.ActingFor(PharmacistPerson),
             isolatedState.Tenant,
-            unblindCapability,
+            readCapability,
             targetEnrollments,
             evalAt,
             evalAt,
@@ -852,6 +855,18 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
             .Should().Contain(c => !c.Met && c.Code == AuthorityEvaluator.RequesterCondition);
         isolatedState.SinglePathOfCalls.Should().Be(0);
         isolatedState.BatchPathsOfCalls.Should().BeGreaterThanOrEqualTo(1);
+
+        var agentUnblindDecisions = await evaluator.EvaluateManyAsync(
+            McpAgentActor.ActingFor(PharmacistPerson),
+            isolatedState.Tenant,
+            unblindCapability,
+            targetEnrollments,
+            evalAt,
+            evalAt,
+            ct);
+        agentUnblindDecisions[isolatedState.EnrollmentNode].Permitted.Should().BeFalse();
+        agentUnblindDecisions[isolatedState.EnrollmentNode].Conditions
+            .Should().Contain(c => !c.Met && c.Code == AuthorityEvaluator.AgentVerbCondition);
     }
 
     private static string BuildMcpToolCall(string toolName, object arguments) =>
@@ -1133,6 +1148,9 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
                     GrantId.New(), Tenant, PharmacistPerson, "enrollment.export", null,
                     AuthorityScope.StudySite(SiteId), T0, null, false, null, Issuer, T0).Value!,
                 Grant.Issue(
+                    GrantId.New(), Tenant, PharmacistPerson, "simulation.run", null,
+                    AuthorityScope.StudySite(SiteId), T0, null, false, null, Issuer, T0).Value!,
+                Grant.Issue(
                     GrantId.New(), Tenant, PharmacistPerson, "enrollment.unblind", null,
                     AuthorityScope.StudySite(SiteId), T0, null, false, null, Issuer, T0).Value!,
                 .. findingDecisionTokens.Select(token => Grant.Issue(
@@ -1154,10 +1172,7 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
                     GrantId.New(), Tenant, UnqualifiedPharmacistPerson, token, null,
                     AuthorityScope.StudySite(SiteId), T0, null, false, null, Issuer, T0).Value!),
                 Grant.Issue(
-                    GrantId.New(), Tenant, McpAgentActor, "observation.record", null,
-                    AuthorityScope.Tenant(), T0, null, false, null, Issuer, T0).Value!,
-                Grant.Issue(
-                    GrantId.New(), Tenant, McpAgentActor, "enrollment.unblind", null,
+                    GrantId.New(), Tenant, McpAgentActor, "simulation.run", null,
                     AuthorityScope.Tenant(), T0, null, false, null, Issuer, T0).Value!,
             ];
 
@@ -1172,9 +1187,6 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
             [
                 Qualification.Record(
                     QualificationId.New(), Tenant, PharmacistPerson, QualificationKind.Training, UnblindQualificationType,
-                    null, qualificationEvidence, T0, T0.AddDays(365), Issuer, T0).Value!,
-                Qualification.Record(
-                    QualificationId.New(), Tenant, McpAgentActor, QualificationKind.Training, UnblindQualificationType,
                     null, qualificationEvidence, T0, T0.AddDays(365), Issuer, T0).Value!,
                 Qualification.Record(
                     QualificationId.New(), Tenant, UnqualifiedPharmacistPerson, QualificationKind.Training, UnblindQualificationType,

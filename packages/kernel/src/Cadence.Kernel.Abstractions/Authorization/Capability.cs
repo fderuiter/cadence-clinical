@@ -26,7 +26,7 @@ public enum VerbClass
 /// </summary>
 public sealed partial record Capability
 {
-    public Capability(string token, VerbClass verbClass)
+    public Capability(string token, VerbClass verbClass, bool operational = false)
     {
         ArgumentNullException.ThrowIfNull(token);
         if (!IsWellFormed(token))
@@ -39,13 +39,50 @@ public sealed partial record Capability
             throw new ArgumentOutOfRangeException(nameof(verbClass), verbClass, "Unknown verb class.");
         }
 
+        if (operational)
+        {
+            if (verbClass != VerbClass.Execute)
+            {
+                throw new ArgumentException(
+                    $"Only {nameof(VerbClass.Execute)} capabilities may be marked operational (K-AI-7); '{token}' is {verbClass}.",
+                    nameof(operational));
+            }
+
+            if (IsUnblinding(token))
+            {
+                throw new ArgumentException($"Unblinding capability '{token}' cannot be marked operational (K-AI-7).", nameof(operational));
+            }
+
+            if (IsAttestation(token))
+            {
+                throw new ArgumentException($"Attestation capability '{token}' cannot be marked operational (K-AI-7).", nameof(operational));
+            }
+        }
+
         Token = token;
         VerbClass = verbClass;
+        Operational = operational;
     }
 
     public string Token { get; }
 
     public VerbClass VerbClass { get; }
+
+    /// <summary>
+    /// True when the command catalogue marks an <see cref="VerbClass.Execute"/> command as operational so a standing grant
+    /// to an automation agent may name it (K-AI-7). Never true for clinical truth, approvals, attestations, or unblinding.
+    /// </summary>
+    public bool Operational { get; }
+
+    /// <summary>
+    /// True when a standing grant to an automation agent may carry this capability (K-AI-7): non-unblinding
+    /// <see cref="VerbClass.Read"/>, <see cref="VerbClass.Propose"/>, or an operational <see cref="VerbClass.Execute"/>
+    /// capability.
+    /// </summary>
+    public bool PermittedForAgent =>
+        !IsUnblinding(Token)
+        && !IsAttestation(Token)
+        && (VerbClass is VerbClass.Read or VerbClass.Propose || (VerbClass == VerbClass.Execute && Operational));
 
     /// <summary>
     /// True when <paramref name="token"/> reveals blinded information: a segment that starts with <c>unblind</c>, such as
@@ -55,6 +92,18 @@ public sealed partial record Capability
     {
         ArgumentNullException.ThrowIfNull(token);
         return Array.Exists(token.Split('.'), segment => segment.StartsWith("unblind", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// True when <paramref name="token"/> signs or attests regulated content: a segment starting with <c>attest</c> or
+    /// equal to <c>sign</c>, such as <c>attestation.sign</c> or <c>collection.sign</c> (K-AI-7).
+    /// </summary>
+    public static bool IsAttestation(string token)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        return Array.Exists(
+            token.Split('.'),
+            segment => string.Equals(segment, "sign", StringComparison.Ordinal) || segment.StartsWith("attest", StringComparison.Ordinal));
     }
 
     /// <summary>True when <paramref name="token"/> follows the capability token grammar.</summary>
@@ -84,4 +133,7 @@ public sealed class KernelCapabilityAttribute(string token, VerbClass verbClass)
 
     /// <summary>False for commands that are never offered on an object, such as provisioning a tenant.</summary>
     public bool InCatalogue { get; init; } = true;
+
+    /// <summary>True only for non-clinical-truth, non-attestation, non-unblinding <see cref="VerbClass.Execute"/> commands that a standing agent grant may name (K-AI-7).</summary>
+    public bool Operational { get; init; }
 }
