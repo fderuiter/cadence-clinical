@@ -29,19 +29,31 @@
         </p>
       </div>
 
-      <button
-        v-if="showGovernanceControls && canGovern && forkSourceVersion"
-        id="btn-open-fork-amendment"
-        type="button"
-        class="btn btn-secondary versions-fork-btn"
-        :disabled="governanceBusy"
-        :aria-expanded="forkFormOpen"
-        aria-controls="protocol-fork-card"
-        @click="toggleForkForm"
-      >
-        <GitFork :size="14" aria-hidden="true" />
-        <span>{{ forkFormOpen ? "Cancel fork" : "Fork amendment" }}</span>
-      </button>
+      <div class="versions-header-actions">
+        <router-link
+          v-if="activeVersion && !loading && !error && !noStudy"
+          id="btn-open-version-soa"
+          class="btn btn-secondary versions-soa-link"
+          :to="scheduleLocation"
+        >
+          <CalendarClock :size="14" aria-hidden="true" />
+          <span>Schedule of activities</span>
+        </router-link>
+
+        <button
+          v-if="showGovernanceControls && canGovern && forkSourceVersion"
+          id="btn-open-fork-amendment"
+          type="button"
+          class="btn btn-secondary versions-fork-btn"
+          :disabled="governanceBusy"
+          :aria-expanded="forkFormOpen"
+          aria-controls="protocol-fork-card"
+          @click="toggleForkForm"
+        >
+          <GitFork :size="14" aria-hidden="true" />
+          <span>{{ forkFormOpen ? "Cancel fork" : "Fork amendment" }}</span>
+        </button>
+      </div>
     </div>
 
     <section
@@ -219,7 +231,7 @@
       :row-class="
         (version) => ({
           selected:
-            version.ref !== null && version.ref === activeSummaryVersionRef,
+            version.ref !== null && version.ref === effectiveActiveVersionRef,
         })
       "
       :is-row-masked="(version) => version.ref === null"
@@ -233,7 +245,7 @@
           :id="`protocol-version-${row.number}`"
           type="button"
           class="row-select"
-          :aria-pressed="row.ref === activeSummaryVersionRef"
+          :aria-pressed="row.ref === effectiveActiveVersionRef"
           @click="emit('select', row)"
         >
           {{ row.number }}
@@ -978,7 +990,13 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
-import { Check, Clock, GitFork, ShieldCheck } from "lucide-vue-next";
+import {
+  CalendarClock,
+  Check,
+  Clock,
+  GitFork,
+  ShieldCheck,
+} from "lucide-vue-next";
 import {
   ClinicalDataTable,
   ClinicalFieldLayout,
@@ -1011,7 +1029,9 @@ import {
 } from "../../canvas/authority";
 import { parseNodeRef } from "../../canvas/nodeRef";
 import { maskReasonWords, seedNodeSummary } from "../../canvas/nodeResolver";
+import { pickDefaultProtocolVersionRef } from "../../canvas/protocolVersionDefaults";
 import { useKernelStudyRef } from "../../composables/useKernelStudyRef";
+import { useScopedNavigation } from "../../composables/useScopedNavigation";
 import { useAuthStore } from "../../stores/auth";
 import {
   useStudyCanvasStore,
@@ -1215,8 +1235,7 @@ const canShowImportPanel = computed(
 
 const activeSummaryVersionRef = computed(() => {
   if (props.selectedRef) return props.selectedRef;
-  const firstVisible = versions.value.find((v) => v.ref && !isMasked(v));
-  return firstVisible?.ref ?? "";
+  return pickDefaultProtocolVersionRef(versions.value);
 });
 
 const activeVersion = computed<KernelProtocolVersion | null>(() => {
@@ -1230,6 +1249,21 @@ const activeVersion = computed<KernelProtocolVersion | null>(() => {
       return Boolean(targetId && parseNodeRef(v.ref)?.id === targetId);
     }) ?? null
   );
+});
+
+const effectiveActiveVersionRef = computed(
+  () => activeVersion.value?.ref ?? activeSummaryVersionRef.value
+);
+
+const { scopedStudyLocation } = useScopedNavigation(() => props.studyCode);
+const scheduleLocation = computed(() => {
+  const refText = effectiveActiveVersionRef.value;
+  return scopedStudyLocation({
+    stage: "design",
+    section: "schedule-of-activities",
+    version: refText || undefined,
+    node: refText || "",
+  });
 });
 
 const forkSourceVersion = computed<KernelProtocolVersion | null>(() => {
@@ -2036,10 +2070,19 @@ async function onDraftImported(summary: KernelProtocolDraftSummary) {
   min-width: 0;
 }
 
-.versions-fork-btn {
+.versions-header-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.versions-fork-btn,
+.versions-soa-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  text-decoration: none;
 }
 
 .versions h2 {

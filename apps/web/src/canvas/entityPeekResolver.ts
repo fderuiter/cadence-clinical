@@ -10,6 +10,8 @@ export interface EntityPeekResolution {
   title: string;
   summary: string;
   fullViewLocation: RouteLocationRaw | null;
+  contextLinkLabel?: string | null;
+  contextLinkTestId?: string | null;
 }
 
 export interface ResolveEntityPeekOptions {
@@ -36,6 +38,7 @@ export function resolveEntityPeek(
     "subject",
     "participant",
     "participantId",
+    "version",
     "visitId",
     "visit_id",
   ]) {
@@ -64,41 +67,92 @@ export function resolveEntityPeek(
       ? currentQuery.section.trim()
       : undefined;
 
-  const fullViewLocation: RouteLocationRaw = explicitCanvasStudy
-    ? buildScopedStudyLocation(
+  const fallbackScope: Partial<WorkspaceScopeSnapshot> =
+    options?.workspaceScope ?? {
+      studyCode: explicitCanvasStudy,
+      siteId:
+        preservedQuery.site ||
+        preservedQuery.siteId ||
+        preservedQuery.site_id ||
+        "",
+      subjectCode:
+        preservedQuery.subjectId ||
+        preservedQuery.subject_id ||
+        preservedQuery.subject ||
+        "",
+      participantRef:
+        preservedQuery.participant || preservedQuery.participantId || "",
+      versionParam: preservedQuery.version || "",
+    };
+
+  const isParticipantKind = kind === "enrollment" || kind === "participant";
+  const isProtocolVersionKind = kind === "protocol_version";
+
+  let fullViewLocation: RouteLocationRaw;
+  let contextLinkLabel: string | null = null;
+  let contextLinkTestId: string | null = null;
+  let summary =
+    "Referenced Clinical Kernel evidence record inspected without leaving your active workspace scope.";
+
+  if (explicitCanvasStudy) {
+    if (isParticipantKind) {
+      fullViewLocation = buildScopedStudyLocation(
+        explicitCanvasStudy,
+        {
+          stage: "conduct",
+          participant: raw,
+          node: "",
+        },
+        fallbackScope
+      );
+      contextLinkLabel = "Open participant in Conduct";
+      contextLinkTestId = "entity-peek-conduct-link";
+      summary =
+        "Participant enrollment record inspected without resetting your active simulation or Design workspace.";
+    } else if (isProtocolVersionKind) {
+      const targetDesignSection =
+        section === "schedule-of-activities"
+          ? "schedule-of-activities"
+          : "protocol-versions";
+      fullViewLocation = buildScopedStudyLocation(
+        explicitCanvasStudy,
+        {
+          stage: "design",
+          section: targetDesignSection,
+          version: raw,
+          node: raw,
+        },
+        fallbackScope
+      );
+      contextLinkLabel = "Switch to this protocol version";
+      contextLinkTestId = "entity-peek-switch-version";
+      summary =
+        "Protocol version record inspected without overwriting your active schedule matrix.";
+    } else {
+      fullViewLocation = buildScopedStudyLocation(
         explicitCanvasStudy,
         {
           stage,
           section,
           node: raw,
         },
-        options?.workspaceScope ?? {
-          studyCode: explicitCanvasStudy,
-          siteId:
-            preservedQuery.site ||
-            preservedQuery.siteId ||
-            preservedQuery.site_id ||
-            "",
-          subjectCode:
-            preservedQuery.subjectId ||
-            preservedQuery.subject_id ||
-            preservedQuery.subject ||
-            "",
-          participantRef:
-            preservedQuery.participant || preservedQuery.participantId || "",
-        }
-      )
-    : {
-        path: "/studies",
-        query: { ...preservedQuery, peekRef: raw },
-      };
+        fallbackScope
+      );
+    }
+  } else {
+    fullViewLocation = {
+      path: "/studies",
+      query: { ...preservedQuery, peekRef: raw },
+    };
+  }
 
   return {
     nodeRef: raw,
     kind,
     title: `${kind.replace(/_/g, " ")} ${shortId}${version ? ` v${version}` : ""}`,
-    summary:
-      "Referenced Clinical Kernel evidence record inspected without leaving your active workspace scope.",
+    summary,
     fullViewLocation,
+    contextLinkLabel,
+    contextLinkTestId,
   };
 }
