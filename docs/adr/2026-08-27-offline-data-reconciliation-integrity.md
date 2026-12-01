@@ -1,9 +1,19 @@
 # ADR-2416: Offline Data Ingestion & Sync Engine
 
+- **ID:** ADR-2416
+- **Date:** 2026-08-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/subject-portal/tests/sync-queue.test.js
 Also known as: ADR-117 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-27
 - **Authors:** @jules
 - **Deciders:** @fpderutier
 - **Requirement Reference:** PRD-SYS-001
@@ -54,3 +64,9 @@ In clinical trials, site coordinators and subject participants often record ePRO
   - `apps/execution/presentation/routers/offline.py` (added sync API endpoint)
 - **Verification Plan:**
   - Validated via `tests/test_offline_sync.py` verifying standard delta ingestion, duplicate retry idempotency, sequential chronological ordering, cryptographic payload validation, and server-side conflict resolution flagging.
+
+## Amendment (2026-12-01)
+
+Keep tenant-scoped evidence durability and idempotent reconciliation. Use the owning product schema and Core's scoped evidence and audited write contracts. Beacon verifies participant scope on each retry.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

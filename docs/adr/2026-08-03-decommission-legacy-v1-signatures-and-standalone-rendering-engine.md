@@ -1,13 +1,26 @@
 # ADR-2317: Decommission legacy V1 signatures and standalone rendering engine
 
+- **ID:** ADR-2317
+- **Date:** 2026-08-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2261
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 Also known as: ADR-255 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-03
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2261](2026-09-29-native-csharp-deid-engine-and-canonical-signing.md). The retired rendering and signature migration is recorded here. The current audited command path and signed caller checks govern active signature controls.
 
 ## 1. Context & Problem Statement
 

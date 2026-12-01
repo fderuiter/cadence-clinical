@@ -1,13 +1,26 @@
 # ADR-2316: Decommission Legacy Standalone Frontend Rendering Engine and Legacy V1 Signatures
 
+- **ID:** ADR-2316
+- **Date:** 2026-08-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2261
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 Also known as: ADR-254 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-03
 - **Authors:** @google-labs-jules[bot], @fderuiter
 - **Deciders:** @fderuiter, @engineering_leads, @qa_lead
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2261](2026-09-29-native-csharp-deid-engine-and-canonical-signing.md). The retired rendering and signature migration is recorded here. The current audited command path and signed caller checks govern active signature controls.
 
 ## 1. Context & Problem Statement
 

@@ -1,13 +1,26 @@
 # ADR-2343: Arm-Aware Schedule of Activities (SoA) Matrix Component
 
+- **ID:** ADR-2343
+- **Date:** 2026-08-06
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** ADR-2475
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 Also known as: ADR-057 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-06
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2475](2026-09-30-schedule-of-activities-as-a-rendering-with-typed-amendment-directives.md). Core computes the Schedule of Activities from the versioned protocol and typed amendments; Blueprint presents the result.
 
 ## 1. Context & Problem Statement
 

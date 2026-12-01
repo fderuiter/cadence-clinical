@@ -1,7 +1,17 @@
 # ADR-2509: Retire Remaining Python Reference Sources, Phantom Baselines, and Scanner Residue
 
-- **Status:** Accepted
+- **ID:** ADR-2509
 - **Date:** 2026-11-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
 - **Authors:** @cadence-arch
 - **Deciders:** Architecture & Security Review Board
 - **Requirements:** PRD-SYS-053 (development environment and AI coding guardrails: agents must not treat dead reference code as the implementation), PRD-SYS-001, PRD-CRF-013, PRD-SYS-192, PRD-QLT-001
@@ -104,3 +114,9 @@ Alongside those dead files, static tooling and ratchet baselines still carried m
 - **Verification Plan:**
   - Run `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj` and `dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj`.
   - Run `pnpm cadence check` across `adrs`, `doc-index`, `clean-secrets`, `detect-secrets`, `security`, `deid`, `duplication`, `env-vars`, `path-patterns`, `baseline-ratchet`, `markdown`, `readmes`, and `gxp-snapshot`, plus `pnpm docs:build`.
+
+## Amendment (2026-12-01)
+
+Keep Python retired and the operational tooling in .NET. Preserve historical migration and reference inventories as implementation evidence.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

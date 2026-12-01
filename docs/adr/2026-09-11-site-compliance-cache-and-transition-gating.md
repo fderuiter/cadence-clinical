@@ -1,9 +1,19 @@
 # ADR-2440: Site Compliance Cache and Transition Gating
 
+- **ID:** ADR-2440
+- **Date:** 2026-09-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Ctms/CtmsStudySiteScopePostgresTests.cs
 Also known as: ADR-2162 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-09-11
 - **Authors:** @jules
 - **Deciders:** @jules
 
@@ -55,3 +65,9 @@ This implements the requirements under PRD-CTMS-001.
 
 - **Affected Repositories / Services:** `apps/execution/`, `apps/web/`
 - **Verification Plan:** Verified through unit and integration testing inside `apps/execution/tests/test_execution_compliance.py`.
+
+## Amendment (2026-12-01)
+
+Atlas and Folio retain their scoped monitoring and site workflows. Core is authoritative for current grants, signatures and effective clinical evidence. Direct calls to retired service boundaries describe the earlier deployment.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

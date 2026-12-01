@@ -1,7 +1,17 @@
 # ADR-TOOLING-20261130-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2: Compile portal SVGs internally and upgrade VitePress to v2
 
-- **Status:** Accepted
+- **ID:** ADR-TOOLING-20261130-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2
 - **Date:** 2026-11-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** tooling
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/BuildDocsScriptTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

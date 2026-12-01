@@ -1,7 +1,17 @@
 # ADR-2226: Programmatic VitePress API Documentation Engine
 
-- **Status:** Accepted
+- **ID:** ADR-2226
 - **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/DocIndexSyncServiceTests.cs, tests/Cadence.UnitTests/Packages/BuildDocsScriptTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -67,3 +77,9 @@ This decision addresses `@req:PRD-SYS-001` and `@req:PRD-SYS-053`.
 - **VitePress Configuration:** `docs/.vitepress/config.mjs` incorporates `getApiSidebarGroups()` to dynamically catalog the 4 layered functional API domains.
 - **Build Pipeline:** `scripts/build-docs.js` executes API doc generation as part of Step 1 pre-build validations.
 - **Verification:** Validated via `uv run cadence check --parallel` and `pnpm run build:docs`.
+
+## Amendment (2026-12-01)
+
+Keep generated, indexed VitePress documentation. Use the native CLI and current repository inventories; the legacy service count and prototype discovery describe the original architecture.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

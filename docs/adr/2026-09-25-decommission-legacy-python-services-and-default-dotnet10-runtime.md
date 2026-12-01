@@ -1,9 +1,19 @@
 # ADR-2443: Decommission Legacy Python Compose Services and Set .NET 10 as Default Runtime
 
+- **ID:** ADR-2443
+- **Date:** 2026-09-25
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** .github/workflows/ci.yml
 Also known as: ADR-2240 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-09-25
 - **Requirements:** PRD-SYS-053
 - **Authors:** @fderuiter
 - **Deciders:** @clinical-platform/architecture

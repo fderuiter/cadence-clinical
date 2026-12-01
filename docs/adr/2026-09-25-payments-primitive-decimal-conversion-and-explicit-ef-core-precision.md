@@ -1,14 +1,27 @@
 # ADR-2445: Payments Domain Primitive Decimal Conversion & EF Core Explicit Precision Mapping
 
+- **ID:** ADR-2445
+- **Date:** 2026-09-25
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 Also known as: ADR-2241 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-09-25
 - **Requirements:** PRD-SYS-053
 - **Authors:** @jules
 - **Deciders:** @fderuiter, @cadence-core-team
 
 ---
+
+> [!NOTE]
+> Deprecated on 2026-12-01. This capability belongs to the earlier prototype portfolio and has no delivery commitment in the locked 2+8 roadmap.
 
 ## 1. Context & Problem Statement
 

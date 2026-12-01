@@ -1,7 +1,17 @@
 # ADR-2593: Extend Focus Primitives with Inline Focus Handoff
 
-- **Status:** Accepted
+- **ID:** ADR-2593
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/web/tests/focus_trap_recovery_and_inline_handoffs.spec.ts
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015 (WCAG 2.2 AA keyboard focus order, scrollable regions, and accessibility auditing), PRD-SYS-001 (21 CFR Part 11 electronic signature and audit ledger workflows)
@@ -56,3 +66,9 @@ In `apps/subject-portal`, `showView` in `navigation.js`, questionnaire exit/sign
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`, `docs/components/modal.md`, `docs/adr/index.md`.
 - **Verification Plan:** Verified via `pnpm --filter ui build`, `pnpm lint`, `pnpm --filter web typecheck`, `pnpm test`, Playwright + `axe-core` E2E suites (`apps/web` and `apps/subject-portal`), and `pnpm cadence check`.
+
+## Amendment (2026-12-01)
+
+Keep current shared Vue accessibility, density and layout controls. Phase 3 governs the Workspace frontend constitution and clinical primitives; Beacon consumes suitable primitives without inheriting staff routes or authority.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

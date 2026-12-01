@@ -1,10 +1,19 @@
 # ADR-2395: SMART on FHIR Ingestion Pipeline & CRC Source Data Reconciliation Drawer
 
+- **ID:** ADR-2395
+- **Date:** 2026-08-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Interop/EsourceReconciliationTests.cs
 Also known as: ADR-2199 (former number)
 
-- **Status:** Accepted
-- **Status**: Accepted
-- **Date**: 2026-08-23
 - **Deciders**: Platform Architecture, Clinical Interoperability Team, GxP Compliance & Security
 - **Requirements References**: PRD-ESR-001, PRD-ESR-002, PRD-ESR-003, PRD-SYS-122, 21 CFR Part 11, FDA Electronic Source Data in Clinical Investigations
 
@@ -89,3 +98,9 @@ To enable secure, automated EHR polling without manual screen scraping or batch 
 - Backend endpoints in `apps/interop/presentation/routers/interop.py`
 - Tests in `apps/interop/tests/test_interop.py`
 - **Security**: Asymmetric OAuth2 eliminates stored hospital client secrets and ensures bounded token lifetimes.
+
+## Amendment (2026-12-01)
+
+Keep scoped SMART on FHIR ingestion and traceable reconciliation. ADR-2517 governs server-held endpoint signing keys. The owning product and Core coordinate through typed audited contracts. See ADR-2517 for the active signing contract.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

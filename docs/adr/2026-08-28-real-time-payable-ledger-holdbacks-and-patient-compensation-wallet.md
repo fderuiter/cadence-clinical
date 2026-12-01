@@ -1,13 +1,26 @@
 # ADR-2222: Real Time Payable Ledger Holdbacks and Patient Compensation Wallet
 
-- **Status:** Accepted
+- **ID:** ADR-2222
 - **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** Engineering Architecture Board, Clinical Operations Working Group, Finance Working Group
 
 * **Requirements:** PRD-SYS-001, PRD-FIN-001, PRD-FIN-002, PRD-PAT-001
 
 ---
+
+> [!NOTE]
+> Deprecated on 2026-12-01. This capability belongs to the earlier prototype portfolio and has no delivery commitment in the locked 2+8 roadmap.
 
 ## 1. Context & Problem Statement
 

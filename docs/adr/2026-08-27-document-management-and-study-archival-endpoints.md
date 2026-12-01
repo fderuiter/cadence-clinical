@@ -1,9 +1,19 @@
 # ADR-2414: Exposing Document Storage and Study Archival REST Endpoints
 
+- **ID:** ADR-2414
+- **Date:** 2026-08-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
 Also known as: ADR-118 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-27
 - **Authors:** @jules
 - **Deciders:** @fderuiter, @reviewer
 
@@ -55,3 +65,9 @@ This decision implements requirements under PRD-SYS-001.
 
 - **Affected Repositories / Services:** `apps/execution/presentation/routers/documents.py`, `apps/etmf/presentation/routers/archive.py`, `packages/core-models/storage/document_models.py`, `packages/security/permissions.py`
 - **Verification Plan:** Verified via `tests/test_document_router.py` covering uploads, watermarked downloads, audit trail generation, and background archival jobs.
+
+## Amendment (2026-12-01)
+
+Keep tenant-scoped evidence durability and idempotent reconciliation. Use the owning product schema and Core's scoped evidence and audited write contracts. Beacon verifies participant scope on each retry.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

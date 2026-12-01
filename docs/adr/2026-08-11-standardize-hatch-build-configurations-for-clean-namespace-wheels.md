@@ -1,13 +1,26 @@
 # ADR-2363: Standardize Hatch build configurations for clean namespace wheels
 
+- **ID:** ADR-2363
+- **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2509
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 Also known as: ADR-2167 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-11
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2509](2026-11-24-retire-remaining-python-references-and-scanner-residue.md). Python and Ruff tooling were retired in favor of the native .NET and frontend verification toolchain.
 
 ## 1. Context & Problem Statement
 

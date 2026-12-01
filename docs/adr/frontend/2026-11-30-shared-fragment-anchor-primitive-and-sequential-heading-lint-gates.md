@@ -1,7 +1,17 @@
 # ADR-FRONTEND-20261130-shared-fragment-anchor-primitive-and-sequential-heading-lint-gates: Shared fragment anchor primitive and sequential heading lint gates
 
-- **Status:** Accepted
+- **ID:** ADR-FRONTEND-20261130-shared-fragment-anchor-primitive-and-sequential-heading-lint-gates
 - **Date:** 2026-11-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** frontend
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** scripts/eslint/rules/heading-and-anchor-gates.mjs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

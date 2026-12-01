@@ -1,13 +1,26 @@
 # ADR-2383: Interactive Mermaid Diagrams and Responsive Layout Controls
 
+- **ID:** ADR-2383
+- **Date:** 2026-08-17
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-TOOLING-20261130-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 Also known as: ADR-097 (former number)
 
-- **Status:** Accepted
-- Date: 2026-08-17
 - Authors: @fderuiter
 - Deciders: @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-TOOLING-20261130-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2](tooling/2026-11-30-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2.md). The documentation portal uses generated, token-driven static diagrams in place of the historical interactive renderer.
 
 ## 1. Context & Problem Statement
 

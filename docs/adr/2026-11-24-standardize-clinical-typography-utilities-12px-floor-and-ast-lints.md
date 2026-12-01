@@ -1,7 +1,17 @@
 # ADR-2824: Standardize Clinical Typography Utilities, 12px Floor, and AST Lints
 
-- **Status:** Accepted
+- **ID:** ADR-2824
 - **Date:** 2026-11-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** scripts/eslint/rules/no-sub12px-font-size.mjs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-UI-001, PRD-A11Y-001

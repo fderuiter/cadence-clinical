@@ -1,14 +1,27 @@
 # ADR-2442: MSW Mock Gateway Simulator and Browser HMAC Verification Engine
 
+- **ID:** ADR-2442
+- **Date:** 2026-09-12
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
 Also known as: ADR-2185 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-09-12
 - **Authors:** @jules
 - **Deciders:** @fderuiter, @cadence-arch-board
 - **Requirements:** PRD-GWY-001
 
 ---
+
+> [!NOTE]
+> Deprecated on 2026-12-01. The simulated gateway and browser HMAC fixtures record demo behavior. They supply no real-stack security or qualification evidence. Phase 6 retires MSW from qualification journeys and verifies the real Aspire stack.
 
 ## 1. Context & Problem Statement
 

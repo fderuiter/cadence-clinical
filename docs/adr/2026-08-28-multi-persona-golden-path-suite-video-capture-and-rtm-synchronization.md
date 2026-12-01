@@ -1,7 +1,17 @@
 # ADR-2224: Multi Persona Golden Path Suite Video Capture and RTM Synchronization
 
-- **Status:** Accepted
+- **ID:** ADR-2224
 - **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 6
 - **Authors:** @fderuiter
 - **Deciders:** Engineering Architecture Board, Quality Assurance & Regulatory Affairs Committee
 
@@ -79,3 +89,9 @@ The platform requires:
   - `apps/web/tests/` (56 passed tests)
   - `tests/e2e/test_phase1_e2e_suite.py` (38 passed tests)
   - `uv run python scripts/sync_gxp.py` (3,819 passed execution outcomes across all 226 requirements)
+
+## Amendment (2026-12-01)
+
+Keep measured golden-path execution and controlled evidence retention. Phase 6 qualification runs the real Aspire hosts; fixture-only runs and prototype persona counts supply historical demonstration context.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

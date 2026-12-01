@@ -1,7 +1,17 @@
 # ADR-FRONTEND-20261128-shared-governance-banners-and-single-surface-new-form-entry: Shared Governance Banners, Blocker Drawers, and Single-Surface New-Form Entry
 
-- **Status:** Accepted
+- **ID:** ADR-FRONTEND-20261128-shared-governance-banners-and-single-surface-new-form-entry
 - **Date:** 2026-11-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** frontend
+- **Scope:** Workspace
+- **GxP-Impact:** ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** apps/web/tests/views/GovernanceBannerLifoFocus.spec.ts
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015, PRD-SYS-001

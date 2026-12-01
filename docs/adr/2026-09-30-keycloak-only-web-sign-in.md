@@ -1,7 +1,17 @@
 # ADR-2493: Keycloak-Only Web Sign-In
 
-- **Status:** Accepted
+- **ID:** ADR-2493
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/web/tests/router_rbac.test.js, tests/Cadence.UnitTests/Security/RouteAuthorizationTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001
@@ -70,3 +80,9 @@ Under 21 CFR Part 11 the UI must not present or act as an identity or role the u
   - `apps/web/tests/auth.test.js`: no fallback identity outside a demo build; legacy storage is purged and tokens are never persisted; sign-in, sign-out and refresh delegate to Keycloak; personas cannot grant roles; demo sign-in throws outside a demo build.
   - `apps/web/tests/router_rbac.test.js`: signed-out users are sent to `/login`; authorization uses token roles.
   - `tests/e2e/auth.setup.ts` signs in through the Keycloak login form.
+
+## Amendment (2026-12-01)
+
+Keep OIDC for the staff Workspace. Beacon has independent public identities and verifies participant scope on each request. Browser permission checks remain presentation controls.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

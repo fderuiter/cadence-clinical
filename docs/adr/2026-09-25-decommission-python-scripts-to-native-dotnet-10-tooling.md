@@ -1,7 +1,17 @@
 # ADR-2444: Decommission Python Scripts to Native .NET 10 Tooling Services and Cadence.Cli Commands
 
-- **Status:** Accepted
+- **ID:** ADR-2444
 - **Date:** 2026-09-25
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** .github/workflows/ci.yml
 - **Authors:** @cadence-team
 - **Requirements:** PRD-SYS-053, PRD-SYS-001
 
@@ -9,7 +19,9 @@
 
 ## Status
 
-Accepted
+Amended
+
+Historical status: Accepted
 
 ## Context
 
@@ -49,3 +61,9 @@ Executing these Python scripts introduced friction in pre-commit hooks and CI pi
   - Fail-fast C# compilation guarantees strongly typed verification tooling.
 - **Cons:**
   - Developers and CI runners require .NET 10 SDK installed to execute quality gates.
+
+## Amendment (2026-12-01)
+
+Keep Python retired and the operational tooling in .NET. Preserve historical migration and reference inventories as implementation evidence.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

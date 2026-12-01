@@ -1,7 +1,17 @@
 # ADR-2536: Unify 18-Module Migration Tooling, Fail-Closed Metadata Verification, and Count-Free Schema Docs
 
-- **Status:** Accepted
+- **ID:** ADR-2536
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/SchemaDocumentationTests.cs
 - **Authors:** @fderuiter, Stitch Agent
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053 (development guardrails and deterministic GxP verification evidence), PRD-EVT-001
@@ -67,3 +77,9 @@ Cadence persists clinical state across 18 EF Core `DbContext` modules sharing th
 - `apps/ctms/src/Infrastructure/Persistence/Migrations/20261001180000_AddVisitLetterPdfAndDispatchFields.Designer.cs`.
 - `tests/Cadence.UnitTests/Packages/MigrationUnitTests.cs`, `SchemaDocumentationTests.cs`, `BuildDocsScriptTests.cs`, `PreCommitGuardrailsTests.cs`, and `CliCommandLineTests.cs`.
 - `docs/OPERATIONAL_DATABASE.md`, `docs/cli.md`, `docs/CI.md`, and regenerated `docs/schema/*.md`.
+
+## Amendment (2026-12-01)
+
+Keep the single migration inventory and scoped database access. Resolve by canonical product schema, forbid cross-schema SQL joins, and use a dedicated PostgreSQL allocate role with RLS for blinded treatment data. Intermediate service schema names are migration inputs.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

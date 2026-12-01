@@ -1,10 +1,19 @@
 # ADR-TOOLING-20261130-extend-dependency-reachability-lockfile-and-bundle-sentinels: Extend Dependency Reachability Lockfile and Bundle Sentinels
 
-- **Status:** Accepted
+- **ID:** ADR-TOOLING-20261130-extend-dependency-reachability-lockfile-and-bundle-sentinels
 - **Date:** 2026-11-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** tooling
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** ADR-2527, ADR-2537, ADR-2692
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/PublicBundleValidatorServiceTests.cs, apps/web/tests/cold_boot_bundle.spec.ts
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
-- **Amends:** [ADR-2527](../2026-11-21-enforce-dependency-alignment-with-msbuild-and-pnpm-catalogs.md), [ADR-2537](../2026-11-22-split-ui-vitest-matcher-and-enforce-demo-bundle-budgets.md), [ADR-2680](../2026-11-25-centralize-lucide-icons-and-cli-emoji-gate.md), [ADR-2692](../2026-11-27-strip-unreachable-route-modules-and-remove-hls-js.md)
 - **Requirements:** PRD-SYS-001 (Deterministic supply-chain hygiene, Native AOT quality gates, and client bundle minimization)
 
 ---

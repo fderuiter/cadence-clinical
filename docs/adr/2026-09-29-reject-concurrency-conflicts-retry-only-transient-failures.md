@@ -1,9 +1,19 @@
 # ADR-2450: Reject Concurrency Conflicts, Retry Only Transient Failures
 
+- **ID:** ADR-2450
+- **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
 Also known as: ADR-2448 (former number; it collided with the gateway routes ADR)
 
-- **Status:** Accepted
-- **Date:** 2026-09-29
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -50,3 +60,9 @@ The execution service's save pipeline caught `DbUpdateConcurrencyException`, rel
 ## Amendment (2026-10-19): the execution strategy retries, not Polly
 
 [ADR-2523](2026-10-19-explicit-transactions-run-inside-the-execution-strategy.md) replaced `SaveChangesResiliencePipelineFactory` with Npgsql's retrying execution strategy (`EnableRetryOnFailure`), which retries a whole save or a whole `ExecuteInTransactionAsync` unit of work on the same transient failures. It does not retry a concurrency conflict either, so this decision stands: conflicts are rejected with 409.
+
+## Amendment (2026-12-01)
+
+Keep optimistic conflict rejection and transient retries. Clinical mutations go through the audited Core command and transaction path; the execution repository describes the migration baseline.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

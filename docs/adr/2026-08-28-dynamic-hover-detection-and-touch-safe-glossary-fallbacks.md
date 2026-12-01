@@ -1,7 +1,17 @@
 # ADR-2154: Dynamic Hover Pointer Capability Detection & Touch-Safe Glossary Fallbacks
 
-- **Status:** Accepted
+- **ID:** ADR-2154
 - **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** apps/web/tests/components/PointerEventsAndMobileDrawers.spec.js
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 - **Requirement Reference:** PRD-CRF-015, Trace-33

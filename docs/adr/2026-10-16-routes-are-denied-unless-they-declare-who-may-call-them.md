@@ -1,7 +1,17 @@
 # ADR-2516: Routes Are Denied Unless They Declare Who May Call Them
 
-- **Status:** Accepted
+- **ID:** ADR-2516
 - **Date:** 2026-10-16
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Security/RouteAuthorizationTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-192, PRD-SYS-004, PRD-CRF-009

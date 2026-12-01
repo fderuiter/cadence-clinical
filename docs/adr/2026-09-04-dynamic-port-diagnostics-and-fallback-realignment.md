@@ -1,7 +1,17 @@
 # ADR-146: Dynamic Port Diagnostics and Fallback Realignment
 
-- **Status:** Accepted
+- **ID:** ADR-146
 - **Date:** 2026-09-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
 - **Authors:** @jules
 - **Deciders:** @engineering-lead, @quality-officer
 
@@ -53,3 +63,9 @@ This change is aligned with and traces back to **PRD-SYS-001**.
 
 - **Affected Repositories / Services:** API Gateway (`apps/gateway`), Security Shared Package (`packages/security`), and local verification tools.
 - **Verification Plan:** Verify using unit tests and local CLI check commands.
+
+## Amendment (2026-12-01)
+
+Keep consistent local host-to-container mappings where transitional Compose is used. Aspire owns target service topology and product deployment configuration.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

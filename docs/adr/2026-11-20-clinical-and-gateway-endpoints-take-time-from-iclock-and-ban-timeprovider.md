@@ -1,7 +1,17 @@
 # ADR-2818: Clinical and Gateway Endpoints Take Time From IClock and Ban TimeProvider
 
-- **Status:** Accepted
+- **ID:** ADR-2818
 - **Date:** 2026-11-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** BannedSymbols.txt, tests/Cadence.ArchitectureTests/Architecture/WallClockAssertionTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (audit entries carry a trustworthy timestamp), kernel spec K-TIME-3

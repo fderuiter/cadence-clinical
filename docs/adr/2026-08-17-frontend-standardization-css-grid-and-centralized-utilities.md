@@ -1,9 +1,19 @@
 # ADR-2382: Frontend Standardization, CSS Grid Layouts, and Centralized UI Utilities
 
+- **ID:** ADR-2382
+- **Date:** 2026-08-17
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** packages/ui/tests/design_system_harmony.test.js
 Also known as: ADR-097 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-17
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -58,3 +68,9 @@ This decision implements requirements under Trace-11.
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`
 - **Verification Plan:** Verify through `pnpm -r format`, `pnpm -r lint`, and the local ADR/duplication verification scripts (`scripts/validate_adrs.py` and `scripts/detect_duplication.py`).
+
+## Amendment (2026-12-01)
+
+The Vue 3 and Vite decisions carry forward in Cadence Workspace. Authenticate at the governed staff edge, authorize clinical actions on the server, and keep participant capabilities on the isolated Cadence Beacon Portal.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

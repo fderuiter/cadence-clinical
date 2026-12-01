@@ -1,9 +1,19 @@
 # ADR-2439: Shared Zod Schemas and Backend Immutability
 
+- **ID:** ADR-2439
+- **Date:** 2026-09-10
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/web/tests/usdm_validation.test.js
 Also known as: ADR-2160 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-09-10
 - **Authors:** @jules
 - **Deciders:** @jules
 
@@ -61,3 +71,9 @@ To enforce high data integrity and ensure alignment with the CDISC Unified Study
   - Backend immutability unit tests: `apps/designer/tests/test_usdm_immutability.py`
   - Automated ADR checks: `uv run python scripts/validate_adrs.py`
   - Requirements Traceability Matrix validation: `uv run python scripts/sync_gxp.py`
+
+## Amendment (2026-12-01)
+
+Keep shared frontend validation and study design presentation. Core provides the authoritative typed USDM contract and Blueprint expresses the workflow without reviving the retired Python implementation.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

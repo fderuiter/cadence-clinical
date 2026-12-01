@@ -1,12 +1,25 @@
 # ADR-2177: Standardized Hexagonal Architecture and Unified Developer CLI
 
-- **Status:** Accepted
+- **ID:** ADR-2177
 - **Date:** 2026-08-14
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirement:** PRD-SYS-001
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md). Use the canonical three-host topology, in-process Core contracts, 2+8 naming, and product schema boundaries.
 
 ## 1. Context & Problem Statement
 

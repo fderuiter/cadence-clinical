@@ -1,7 +1,17 @@
 # ADR-2527: Enforce Dependency Alignment with MSBuild Properties and pnpm Catalogs
 
-- **Status:** Accepted
+- **ID:** ADR-2527
 - **Date:** 2026-11-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** .github/workflows/ci.yml
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Relates to:** [ADR-2233](2026-09-02-migration-to-dotnet-10-architecture-and-standards.md), [ADR-2327](2026-08-03-upgrade-environments-to-python-314.md), [ADR-2508](2026-10-16-pin-pnpm-and-node-with-packagemanager-and-engines.md), [ADR-2524](2026-10-19-messaging-stays-on-the-apache-licensed-masstransit-8-line.md), [ADR-2525](2026-10-20-dependabot-bumps-merge-as-one-locally-validated-batch.md), [ADR-2534](2026-10-20-quality-gates-live-in-one-registry-and-each-must-be-able-to-fail.md)
@@ -74,3 +84,9 @@ Ungrouped dependency update rules in `.github/dependabot.yml` and repeated versi
   - `dotnet restore Cadence.sln && dotnet build Cadence.sln` verifies zero warnings/errors on `HEAD`, and `ContainerImagePinTests.DirectoryBuildTargets_FailsCompilationOnDotNet11OrSplitIdentityModelOrAspireSkew` verifies compile-time failure (`CADDEP001`, `CADDEP002`, `CADDEP003`) on skewed resolutions.
   - `pnpm install --frozen-lockfile`, `pnpm build`, and `pnpm -r test` verify unified catalog resolution across all workspace packages.
   - `pnpm cadence check dependencies`, `cli-docs`, `adrs`, `doc-index`, `yaml`, and `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj --filter FullyQualifiedName~ContainerImagePinTests` verify fail-closed manifest parsing, CLI documentation sync, and sentinel coverage.
+
+## Amendment (2026-12-01)
+
+Keep version cohort pinning and the pinned .NET, pnpm and Node workflow. Exact release versions follow the maintained repository manifest and lockfiles.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

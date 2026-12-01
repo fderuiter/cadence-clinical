@@ -1,9 +1,19 @@
 # ADR-2388: Targeted E2E Contrast Enforcement and Style Token Upgrades
 
+- **ID:** ADR-2388
+- **Date:** 2026-08-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** apps/web/tests/accessibility.test.js
 Also known as: ADR-120 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-20
 - **Authors:** @jules
 - **Deciders:** @fderuiter, @qa-validator
 

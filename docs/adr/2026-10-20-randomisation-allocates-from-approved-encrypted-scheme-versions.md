@@ -1,7 +1,17 @@
 # ADR-2640: Randomisation Allocates from Approved, Encrypted Scheme Versions
 
-- **Status:** Accepted
+- **ID:** ADR-2640
 - **Date:** 2026-10-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Allocate
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Execution/RandomizationPostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter (approved the regroup plan that assigned the audit defects, 2026-10-20)
 - **Issue:** #5607 (regulatory audit epic #5611)
@@ -108,3 +118,9 @@ kit handed to the participant.
 - `RandomizationPostgresTests` (PostgreSQL, application role) prove the encrypted list, kit and allocation, a raw read
   with no clear-text arm, concurrent randomisations taking distinct slots, list exhaustion, the site and consent
   refusals with persisted audit entries, and the triggers refusing UPDATE and DELETE.
+
+## Amendment (2026-12-01)
+
+The approved encrypted randomization scheme remains within the frozen Allocate contract. Use its separate PostgreSQL role and forced RLS for treatment-arm access; other products and the public portal remain outside that role.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

@@ -1,13 +1,26 @@
 # ADR-2412: Add SQLModel Dependency for eISF Structured Section Taxonomy and Versioning
 
+- **ID:** ADR-2412
+- **Date:** 2026-08-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 Also known as: ADR-117 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-27
 - **Authors:** @fpderutier
 - **Deciders:** @fpderutier, @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md). Use the canonical three-host topology, in-process Core contracts, 2+8 naming, and product schema boundaries.
 
 ## 1. Context & Problem Statement
 

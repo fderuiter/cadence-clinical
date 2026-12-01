@@ -1,7 +1,17 @@
 # ADR-140: Clinical Code Lookup Input Helper in Shared UI Package
 
-- **Status:** Accepted
+- **ID:** ADR-140
 - **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** apps/web/tests/ct_validation.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

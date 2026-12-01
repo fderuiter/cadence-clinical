@@ -1,7 +1,17 @@
 # ADR-2517: SMART Client Assertions Are Signed Only With Server-Side Endpoint Keys
 
-- **Status:** Accepted
+- **ID:** ADR-2517
 - **Date:** 2026-10-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2494, ADR-2516
+- **Enforced-By:** tests/Cadence.UnitTests/Interop/EsourceReconciliationTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-192

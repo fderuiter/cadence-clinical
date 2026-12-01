@@ -1,7 +1,17 @@
 # ADR-066: VitePress Workspace Documentation Portal
 
-- **Status:** Accepted
+- **ID:** ADR-066
 - **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/DocIndexSyncServiceTests.cs, tests/Cadence.UnitTests/Packages/BuildDocsScriptTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -52,3 +62,9 @@ This decision implements requirements under Trace-8.
   - Root `package.json`, `apps/web` build configurations, VitePress config files, and pre-build automation hooks.
 - **Verification Plan:**
   - Verify by running local validations, compiling, and checking built assets under `apps/web/dist/[docs]/`.
+
+## Amendment (2026-12-01)
+
+Keep generated, indexed VitePress documentation. Use the native CLI and current repository inventories; the legacy service count and prototype discovery describe the original architecture.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
