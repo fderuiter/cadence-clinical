@@ -1,5 +1,6 @@
 import { computed, ref, type Ref } from "vue";
 import { handoffFocus } from "ui";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "./useEcrfForm";
 import { isUnrecordedValue } from "../api/observationValue";
 import type {
   EcrfForm,
@@ -223,7 +224,14 @@ export function useEcrfSdv(options: {
   async function confirmSdv() {
     const current = pendingSdv.value;
     const text = sdvReason.value.trim();
-    if (!form.value || !current || !text || sdvBusy.value) return;
+    if (
+      !form.value ||
+      !current ||
+      text.length < MINIMUM_CHANGE_REASON_LENGTH ||
+      sdvBusy.value
+    ) {
+      return;
+    }
     sdvBusy.value = true;
     sdvOutcome.value = null;
     bulkSdvResults.value = [];
@@ -300,7 +308,7 @@ export function useEcrfSdv(options: {
     const text = bulkSdvReason.value.trim();
     if (
       !form.value ||
-      !text ||
+      text.length < MINIMUM_CHANGE_REASON_LENGTH ||
       sdvBusy.value ||
       selectedSdvItems.value.length === 0
     ) {

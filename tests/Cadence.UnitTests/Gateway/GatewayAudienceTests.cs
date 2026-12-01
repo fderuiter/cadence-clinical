@@ -42,6 +42,7 @@ public sealed class GatewayAudienceTests
     {
         using var gateway = new WebApplicationFactory<Cadence.Apps.Gateway.Program>().WithWebHostBuilder(host => host
             .UseEnvironment("Production")
+            .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost")
             .UseSetting("OIDC_AUTHORITY", GatewayAuthenticationTests.GatewayFixture.Issuer)
             .UseTestGatewaySecret());
 

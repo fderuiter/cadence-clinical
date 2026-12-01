@@ -3720,6 +3720,94 @@ describe("EcrfFormPanel: source data verification, lock scopes, and item highlig
   });
 });
 
+describe("EcrfFormPanel Kernel qualification gating (PRD-TRN-002)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it("locks inputs, blocks submission, displays K-AUTH-6 explanation, and links to /training when can_record is false", async () => {
+    /**
+     * @req: PRD-TRN-002
+     */
+    setActivePinia(createPinia());
+    resetQueries();
+    vi.mocked(ecrfFormsApi.saveValues).mockReset();
+    vi.mocked(ecrfFormsApi.getForm).mockResolvedValue(
+      form({
+        can_record: false,
+        capture_explanation: {
+          decision: "deny",
+          claim:
+            "Actor lacks required qualification 'protocol_training' for capability 'observation.record' at site SITE-102.",
+          conditions: [
+            {
+              code: "K-AUTH-6",
+              description:
+                "Actor holds active qualification 'protocol_training' required by protocol v2.0.",
+              met: false,
+              evidence: [],
+            },
+          ],
+        },
+      }) as never
+    );
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: "/", component: { template: "<div />" } },
+        {
+          path: "/training",
+          name: "training",
+          component: { template: "<div />" },
+        },
+        {
+          path: "/observations/:observationRef",
+          name: "observation",
+          component: { template: "<div />" },
+        },
+      ],
+    });
+    await router.push("/");
+    await router.isReady();
+
+    const view = mount(EcrfFormPanel, {
+      props: {
+        formId: FORM_ID,
+        studyCode: "CADENCE-101",
+        siteCode: "SITE-102",
+      },
+      global: { plugins: [router] },
+    });
+    await flushPromises();
+
+    const banner = view.find('[data-testid="ecrf-qualification-gate-banner"]');
+    expect(banner.exists()).toBe(true);
+    expect(banner.text()).toContain("protocol_training");
+    expect(banner.text()).toContain("K-AUTH-6");
+
+    const trainingLink = view.find(
+      '[data-testid="ecrf-qualification-training-link"]'
+    );
+    expect(trainingLink.exists()).toBe(true);
+    expect(trainingLink.attributes("href")).toContain("/training");
+    expect(trainingLink.attributes("href")).toContain("studyId=CADENCE-101");
+    expect(trainingLink.attributes("href")).toContain("siteId=SITE-102");
+
+    expect(view.find("#ecrf-item-SYSBP").attributes("disabled")).toBeDefined();
+    expect(view.find("#ecrf-item-DIABP").attributes("disabled")).toBeDefined();
+    expect(view.find("#ecrf-save-reason").attributes("disabled")).toBeDefined();
+    expect(view.find("#ecrf-form-save").attributes("disabled")).toBeDefined();
+
+    await view.find("#ecrf-form-page").trigger("submit");
+    await flushPromises();
+    expect(ecrfFormsApi.saveValues).not.toHaveBeenCalled();
+
+    view.unmount();
+  });
+});
+
 describe("missing reasons, detail persistence, signature supersession, and 10-char change reasons", () => {
   let wrapper: VueWrapper | undefined;
 
@@ -4041,5 +4129,75 @@ describe("missing reasons, detail persistence, signature supersession, and 10-ch
     expect(ecrfFormsApi.saveValues).toHaveBeenCalledTimes(1);
 
     hostWrapper.unmount();
+  });
+
+  it("disables SDV confirm, bulk SDV submit, and raise-query confirm until reasons reach 10 trimmed characters", async () => {
+    vi.mocked(ecrfFormsApi.getForm).mockResolvedValue(
+      form({
+        items: [
+          item({
+            item_id: "SYSBP",
+            unit: "mm[Hg]",
+            value_kind: "Quantity",
+            required: true,
+            value: { type: "quantity", value: 120, unit: "mm[Hg]" },
+            observation_id: OBS_ID,
+            revision: 3,
+          }),
+        ],
+      }) as never
+    );
+
+    wrapper = mount(EcrfFormPanel, {
+      props: {
+        formId: FORM_ID,
+        canVerifySource: true,
+        canManageQueries: true,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+
+    // 1. Bulk SDV toolbar submit button requires >= 10 trimmed chars
+    await wrapper.find("#ecrf-sdv-select-all").trigger("click");
+    await wrapper.find("#ecrf-bulk-sdv-reason").setValue("  short  ");
+    expect(
+      wrapper.find("#ecrf-bulk-sdv-submit").attributes("disabled")
+    ).toBeDefined();
+    await wrapper
+      .find("#ecrf-bulk-sdv-reason")
+      .setValue("Verified against triage chart");
+    expect(
+      wrapper.find("#ecrf-bulk-sdv-submit").attributes("disabled")
+    ).toBeUndefined();
+
+    // 2. Per-row SDV confirm button requires >= 10 trimmed chars
+    await wrapper.find("#ecrf-verify-SYSBP").trigger("click");
+    await wrapper.find("#ecrf-sdv-reason").setValue("  9chars!  ");
+    expect(
+      wrapper.find("#ecrf-sdv-confirm").attributes("disabled")
+    ).toBeDefined();
+    await wrapper
+      .find("#ecrf-sdv-reason")
+      .setValue("Matched vital signs source sheet");
+    expect(
+      wrapper.find("#ecrf-sdv-confirm").attributes("disabled")
+    ).toBeUndefined();
+
+    // 3. Raise query confirm button requires query text AND >= 10 trimmed chars in reason
+    await wrapper.find("#ecrf-raise-SYSBP").trigger("click");
+    await wrapper
+      .find("#ecrf-raise-text")
+      .setValue("Confirm seated cuff measurement.");
+    await wrapper.find("#ecrf-raise-reason").setValue("  short  ");
+    expect(
+      wrapper.find("#ecrf-raise-confirm").attributes("disabled")
+    ).toBeDefined();
+    await wrapper
+      .find("#ecrf-raise-reason")
+      .setValue("Discrepancy noted during monitoring");
+    expect(
+      wrapper.find("#ecrf-raise-confirm").attributes("disabled")
+    ).toBeUndefined();
   });
 });

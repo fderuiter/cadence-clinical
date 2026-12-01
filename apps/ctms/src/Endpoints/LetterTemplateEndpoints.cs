@@ -213,11 +213,11 @@ public static class EtmfFilingHelper
         SetProp(tmfDoc, "ArtifactCode", "05.02.06");
         SetProp(tmfDoc, "ArtifactType", "Monitoring Visit Correspondence");
         var reason = request.ReasonForChange ?? "Automated eTMF filing for finalized monitoring visit letter.";
-        tmfDocType.GetMethod("StageForQc")?.Invoke(tmfDoc, [user, "System/CRA", reason, now, 1]);
-        tmfDocType.GetMethod("Approve")?.Invoke(tmfDoc, [user, "System/CRA", reason, now, 2]);
         SetProp(tmfDoc, "TaxonomyVersion", "v3.2.0-complete");
         SetProp(tmfDoc, "CreatedAt", now.UtcDateTime);
         SetProp(tmfDoc, "CreatedBy", user);
+        tmfDocType.GetMethod("StageForQc")?.Invoke(tmfDoc, [user, "CRA", reason, now, 1]);
+        tmfDocType.GetMethod("Approve")?.Invoke(tmfDoc, ["svc:ctms", "System", reason, now, 2]);
         SetProp(tmfDoc, "VersionIndex", 1);
         SetProp(tmfDoc, "ReasonForChange", reason);
         SetProp(tmfDoc, "MetadataJson", JsonSerializer.Serialize(new
