@@ -1,7 +1,6 @@
 using System;
 
 using Cadence.Apps.Fileshare.Domain;
-using Cadence.Apps.Fileshare.Infrastructure.Persistence.Configurations;
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
 using Cadence.Database.Configurations;
@@ -32,11 +31,7 @@ public sealed class FileshareDbContext(DbContextOptions<FileshareDbContext> opti
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.ApplyConfiguration(new FileRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new ShareGrantConfiguration());
-        modelBuilder.ApplyConfiguration(new GuestLinkConfiguration());
-        modelBuilder.ApplyConfiguration(new PlaybackAuditLogConfiguration());
-        modelBuilder.ApplyConfiguration(new FileAuditLogConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(FileshareDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ConfigureStandaloneTenancy(this);

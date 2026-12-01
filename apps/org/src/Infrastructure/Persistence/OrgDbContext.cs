@@ -32,11 +32,8 @@ public sealed class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbCon
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.ApplyConfiguration(new PersonnelAssignmentConfiguration());
-        modelBuilder.ApplyConfiguration(new DelegationOfAuthorityConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OrgDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new DelegationOfAuthorityPeriodConfiguration(this));
-        modelBuilder.ApplyConfiguration(new TrainingLogConfiguration());
-        modelBuilder.ApplyConfiguration(new OrgAuditLogConfiguration());
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ConfigureStandaloneTenancy(this);

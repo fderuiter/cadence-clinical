@@ -560,6 +560,8 @@ public sealed class ExecutionFormProjectionDedupeTests
             .Returns(packView);
         standards.FindLibraryItemsAsync(tenant, Arg.Any<IReadOnlyCollection<LibraryItemId>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<LibraryItemId, LibraryItemView> { [packId] = packView });
+        standards.FindLibraryItemHeadersAsync(tenant, Arg.Any<IReadOnlyCollection<LibraryItemId>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<LibraryItemId, LibraryItemHeader> { [packId] = LibraryItemHeader.FromView(packView) });
 
         var ruleInput = new CollectionRuleInput(
             formId,

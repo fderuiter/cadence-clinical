@@ -41,16 +41,7 @@ public sealed class KnowledgeDbContext(DbContextOptions<KnowledgeDbContext> opti
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());
 
-        modelBuilder.ApplyConfiguration(new KnowledgeCategoryConfiguration());
-        modelBuilder.ApplyConfiguration(new KnowledgeArticleConfiguration());
-        modelBuilder.ApplyConfiguration(new KnowledgeArticleVersionConfiguration());
-        modelBuilder.ApplyConfiguration(new KnowledgeArticleAuditLogConfiguration());
-        modelBuilder.ApplyConfiguration(new ContextualHelpMappingConfiguration());
-        modelBuilder.ApplyConfiguration(new ProtocolKnowledgeChunkConfiguration());
-        modelBuilder.ApplyConfiguration(new TrainingCurriculumConfiguration());
-        modelBuilder.ApplyConfiguration(new TrainingAssignmentConfiguration());
-        modelBuilder.ApplyConfiguration(new TrainingCertificateConfiguration());
-        modelBuilder.ApplyConfiguration(new ArchivedDutyEndorsementConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(KnowledgeDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new ArchivedDutyEndorsementPeriodConfiguration(this));
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());

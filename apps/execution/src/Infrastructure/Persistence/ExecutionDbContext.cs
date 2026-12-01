@@ -115,31 +115,8 @@ public sealed class ExecutionDbContext(DbContextOptions<ExecutionDbContext> opti
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.ApplyConfiguration(new ClinicalSubjectConfiguration());
-        modelBuilder.ApplyConfiguration(new SubjectConsentConfiguration());
-        modelBuilder.ApplyConfiguration(new RandomizationSchemeConfiguration());
-        modelBuilder.ApplyConfiguration(new RandomizationListSlotConfiguration());
-        modelBuilder.ApplyConfiguration(new RandomizationAllocationConfiguration());
-        modelBuilder.ApplyConfiguration(new SiteComplianceCacheConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(ExecutionDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new SiteActivationPeriodConfiguration(this));
-        modelBuilder.ApplyConfiguration(new StagedAdverseEventReviewConfiguration());
-        modelBuilder.ApplyConfiguration(new CecDossierConfiguration());
-        modelBuilder.ApplyConfiguration(new CecChairAdjudicationConfiguration());
-        modelBuilder.ApplyConfiguration(new CgtChainOfCustodyConfiguration());
-        modelBuilder.ApplyConfiguration(new CgtMilestoneEventConfiguration());
-        modelBuilder.ApplyConfiguration(new CgtBedsideVerificationConfiguration());
-        modelBuilder.ApplyConfiguration(new CgtDestructionCertificateConfiguration());
-        modelBuilder.ApplyConfiguration(new CgtVialReturnReconciliationConfiguration());
-        modelBuilder.ApplyConfiguration(new SynonymRuleConfiguration());
-        modelBuilder.ApplyConfiguration(new BulkSynonymImportJobConfiguration());
-        modelBuilder.ApplyConfiguration(new DeviceInventoryItemConfiguration());
-        modelBuilder.ApplyConfiguration(new DeviceDeficiencyConfiguration());
-        modelBuilder.ApplyConfiguration(new DeviceQuarantineRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new IpKitInventoryItemConfiguration());
-        modelBuilder.ApplyConfiguration(new IpKitReconciliationBatchConfiguration());
-        modelBuilder.ApplyConfiguration(new IpKitReconciliationCertificateConfiguration());
-        modelBuilder.ApplyConfiguration(new LabReferenceRangeConfiguration());
-        modelBuilder.ApplyConfiguration(new BulkLabRangeImportJobConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());
         AuditLogEntryConfiguration.ConfigureChainIndexes(modelBuilder.Entity<AuditLogEntry>());

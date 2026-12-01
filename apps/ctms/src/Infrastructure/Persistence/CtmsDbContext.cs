@@ -45,23 +45,8 @@ public sealed class CtmsDbContext(DbContextOptions<CtmsDbContext> options) : DbC
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.ApplyConfiguration(new CtmsAuditLogConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsClinicalQueryConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsCraAllocationConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsDefeatedMonitoringVisitConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsDoaTaskEndorsementConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(CtmsDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new CtmsDoaTaskEndorsementPeriodConfiguration(this));
-        modelBuilder.ApplyConfiguration(new CtmsGeneratedLetterConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsInvestigatorGrantConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsMonitoringVisitFindingConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsMonitoringVisitConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsRecruitmentRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsRegulatoryFormConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsSiteMilestoneConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsBudgetLineItemConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsPaymentMilestoneConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsInvestigatorPayableConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsSiteGreenlightGateConfiguration());
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());

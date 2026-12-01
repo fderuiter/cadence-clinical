@@ -61,23 +61,8 @@ public sealed class EconsentDbContext(DbContextOptions<EconsentDbContext> option
         // Used e-signature tokens, single use across instances and restarts (ADR-2515, #5434).
         modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());
 
-        modelBuilder.ApplyConfiguration(new ConsentDocumentConfiguration());
-        modelBuilder.ApplyConfiguration(new ConsentDocumentRevisionConfiguration());
-        modelBuilder.ApplyConfiguration(new EtmfArchivalDeliveryConfiguration());
-        modelBuilder.ApplyConfiguration(new SubjectConsentConfiguration());
-        modelBuilder.ApplyConfiguration(new ComprehensionCheckConfiguration());
-        modelBuilder.ApplyConfiguration(new ComprehensionResultConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(EconsentDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new ConsentSignatureConfiguration(FieldEncryptor));
-        modelBuilder.ApplyConfiguration(new ConsentClauseConfiguration());
-        modelBuilder.ApplyConfiguration(new ConsentTemplateConfiguration());
-        modelBuilder.ApplyConfiguration(new ConsentAuditLogConfiguration());
-        modelBuilder.ApplyConfiguration(new ConsentTranslationConfiguration());
-        modelBuilder.ApplyConfiguration(new GranularConsentOptionConfiguration());
-        modelBuilder.ApplyConfiguration(new SubjectConsentOptionSelectionConfiguration());
-        modelBuilder.ApplyConfiguration(new ReconsentRequirementConfiguration());
-        modelBuilder.ApplyConfiguration(new ConsentWithdrawalConfiguration());
-        modelBuilder.ApplyConfiguration(new BiometricLivenessVerificationConfiguration());
-        modelBuilder.ApplyConfiguration(new ReplicatedScopeLockConfiguration());
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
 
