@@ -97,20 +97,24 @@ export function useScopedWorkspaceSection(
   );
 
   function syncActiveScope(study?: string, site?: string) {
-    if (study) {
-      clinicalStore.activeStudyId = study;
-      syncActiveStudyScope(study);
+    const cleanStudy = study?.trim() ?? "";
+    const cleanSite = site !== undefined ? site.trim() : undefined;
+    if (cleanStudy) {
+      syncActiveStudyScope(cleanStudy);
     }
-    if (site) {
-      clinicalStore.activeSiteId = site;
-      newSiteId.value = site;
+    if (cleanSite) {
+      newSiteId.value = cleanSite;
     }
     syncWorkspaceScope({
-      ...(study ? { studyId: study } : {}),
-      ...(site !== undefined && (site || study) ? { siteId: site } : {}),
+      ...(cleanStudy ? { studyId: cleanStudy } : {}),
+      ...(cleanSite !== undefined && (cleanSite || cleanStudy)
+        ? { siteId: cleanSite }
+        : {}),
       router,
       route,
-      syncRouteQuery: !isStudyLocked.value,
+      syncRouteQuery: true,
+      lockStudyParam: isStudyLocked.value,
+      siteQueryKey: isStudyLocked.value ? "site" : "siteId",
     });
   }
 

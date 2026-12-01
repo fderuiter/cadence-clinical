@@ -1364,6 +1364,7 @@ describe("Contextual Help Drawer & Support Ticket Escalation (Issue #4332)", () 
         expect(listSpy).toHaveBeenCalledWith({
           study_id: "STUDY-A",
           site_id: "SITE-101",
+          subject_id: "SUBJ-1001",
         })
       );
       await wrapper.vm.$nextTick();

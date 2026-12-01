@@ -786,6 +786,7 @@ async function handleDeleteFile(file) {
   display: flex;
   flex-direction: column;
   height: calc(100vh - 120px);
+  height: calc(100dvh - 120px);
   background-color: var(--semantic-color-surface);
   margin: -20px;
   overflow: hidden;
@@ -1172,6 +1173,7 @@ async function handleDeleteFile(file) {
   .documents-hub-layout {
     height: auto;
     min-height: calc(100vh - 120px);
+    min-height: calc(100dvh - 120px);
     overflow: visible;
   }
 

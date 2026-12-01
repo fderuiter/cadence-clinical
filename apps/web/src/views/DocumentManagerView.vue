@@ -1074,6 +1074,7 @@ defineExpose({
 .document-manager-layout {
   display: flex;
   height: calc(100vh - 120px);
+  height: calc(100dvh - 120px);
   gap: 20px;
   background-color: var(--semantic-color-surface-muted);
   margin: -20px;
