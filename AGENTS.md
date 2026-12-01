@@ -116,7 +116,7 @@ IQ/OQ/PQ report changes are reserved for the integration owner.
 - Preserve source and comment evidence before consolidation. Record the
   executed revision, environment and tests for a closure. Keep raw ideas in
   Discussions and unresolved dependency gates visible.
-- Keep Stitch Loop suggestions in `CREATE_SUGGESTIONS`. Phase 1 publishes ADR-001,
+- Keep Stitch Loop suggestions in `CREATE_SUGGESTIONS`. Phase 1 publishes the taxonomy ADR,
   the product matrix, this guide, five domain charters and the visual contract as
   Steer context. Preserve the five calibrated objectives and leave local Stitch
   scratch files outside this repository.
