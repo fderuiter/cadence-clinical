@@ -5277,4 +5277,64 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
     expect(h1Box!.y).toBeLessThan(h2Box!.y);
     await expectNoWcagViolations(page, "/documents full-width header band");
   });
+
+  test("preserves sequential heading-order across conditional Vue tabs and modals when intermediate branches are unmounted", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // 1. Lab Governance (/labs): switch to LOINC converter and Longitudinal Trends conditional tabs
+    await gotoHashRoute(page, "/labs");
+    await expect(page.locator("main h1.console-title")).toBeVisible();
+    await page
+      .getByRole("tab", { name: /LOINC & Unit Conversion Engine/i })
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        level: 3,
+        name: /Real-Time LOINC Mathematical Unit Converter/i,
+      })
+    ).toBeVisible();
+    await expectNoWcagViolations(page, "/labs LOINC conditional tab");
+
+    await page
+      .getByRole("tab", { name: /Longitudinal Trends & Delta Checks/i })
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        level: 3,
+        name: /Longitudinal Lab Trajectory/i,
+      })
+    ).toBeVisible();
+    await expectNoWcagViolations(page, "/labs Trends conditional tab");
+
+    // 2. Clinical Lakehouse (/lakehouse): switch to CDISC Pipeline -> Define-XML 2.1 sub-tab (unmounting SDTM Domains h3)
+    await gotoHashRoute(page, "/lakehouse");
+    await expect(page.locator("main h1.console-title")).toBeVisible();
+    await page.getByRole("tab", { name: /CDISC SDTM\/ADaM/i }).click();
+    const defineXmlSubTab = page.getByRole("tab", {
+      name: /Define-XML 2\.1 Compiler/i,
+    });
+    await expect(defineXmlSubTab).toBeVisible();
+    await defineXmlSubTab.click();
+    await expect(page.locator("h3.vlm-title")).toBeVisible();
+    await expectNoWcagViolations(
+      page,
+      "/lakehouse CDISC Define-XML conditional sub-tab"
+    );
+
+    // 3. Quality Cockpit (/quality): open Inspection Readiness Dossier modal
+    await gotoHashRoute(page, "/quality");
+    await expect(page.locator("main h1.view-title")).toBeVisible();
+    await page
+      .locator('button[title="Export 21 CFR Part 11 Inspection Dossier"]')
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        level: 3,
+        name: /Cryptographic Merkle SHA-256 Tamper Seal/i,
+      })
+    ).toBeVisible();
+    await expectNoWcagViolations(page, "/quality Inspection Dossier modal");
+  });
 });

@@ -28,6 +28,7 @@
         <div v-if="!props.studyId" class="etmf-standalone-header">
           <h1 class="etmf-page-title">Electronic Trial Master File (eTMF)</h1>
         </div>
+        <h2 v-else class="sr-only">Electronic Trial Master File (eTMF)</h2>
         <div class="etmf-workspace-bar">
           <ClinicalTabs
             v-model="activeWorkspaceTab"
@@ -151,7 +152,7 @@
       @close="inspectedDoc = null"
     >
       <template #header="{ titleId, close }">
-        <div v-if="inspectedDoc" class="drawer-header">
+        <div class="drawer-header">
           <div style="display: flex; align-items: center; gap: 8px">
             <span style="font-size: 20px" aria-hidden="true"
               ><ClinicalIcon name="clipboard-list" :size="16"
@@ -167,7 +168,7 @@
                   color: var(--semantic-color-text-secondary);
                 "
               >
-                {{ inspectedDoc.filename }}
+                {{ inspectedDoc?.filename }}
               </p>
             </div>
           </div>

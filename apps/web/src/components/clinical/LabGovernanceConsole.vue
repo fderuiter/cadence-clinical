@@ -118,6 +118,7 @@
         class="tab-pane"
         aria-labelledby="ranges-tab-heading"
       >
+        <h2 id="ranges-tab-heading" class="sr-only">Normal Reference Ranges</h2>
         <div class="pane-toolbar">
           <div class="filter-group">
             <label for="range-test-filter">Analyte Filter:</label>
@@ -256,6 +257,9 @@
         class="tab-pane"
         aria-labelledby="toxicity-queue-heading"
       >
+        <h2 id="toxicity-queue-heading" class="sr-only">
+          Investigator Adverse Event Review Queue
+        </h2>
         <div class="pane-toolbar alert-toolbar">
           <div class="alert-info-box">
             <span class="icon-warning"
@@ -407,7 +411,7 @@
       >
         <div class="pane-toolbar">
           <div class="title-sub">
-            <h2>
+            <h2 id="certifications-tab-heading">
               Local Laboratory Accreditations & CLIA/CAP Certification Tracking
             </h2>
             <p>
@@ -497,6 +501,9 @@
         class="tab-pane"
         aria-labelledby="loinc-tab-heading"
       >
+        <h2 id="loinc-tab-heading" class="sr-only">
+          LOINC Standard Mapping &amp; Mathematical Unit Conversion Engine
+        </h2>
         <div class="converter-grid">
           <!-- Live Interactive Unit Converter -->
           <div class="converter-card">
@@ -792,7 +799,9 @@
       >
         <div class="pane-toolbar">
           <div class="title-sub">
-            <h2>Central & Local Laboratory Feed Ingestion Log</h2>
+            <h2 id="batches-tab-heading">
+              Central & Local Laboratory Feed Ingestion Log
+            </h2>
             <p>
               Real-time transaction tracking across HL7 v2.x, CDISC LAB v1.0.1,
               CSV/sFTP, and Local Lab batch entry.
@@ -874,6 +883,9 @@
         class="tab-pane"
         aria-labelledby="trends-tab-heading"
       >
+        <h2 id="trends-tab-heading" class="sr-only">
+          Longitudinal Trends &amp; Acute Delta Checks
+        </h2>
         <div class="pane-toolbar">
           <div class="filter-group">
             <label for="trend-subject">Subject ID:</label>
