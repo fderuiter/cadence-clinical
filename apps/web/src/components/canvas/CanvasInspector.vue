@@ -169,6 +169,13 @@
         />
 
         <InspectorRecordDetails
+          v-else-if="soaContext"
+          :study-code="studyCode"
+          :soa-context="soaContext"
+          :protocol-version="protocolVersion"
+        />
+
+        <InspectorRecordDetails
           v-else-if="protocolVersion"
           :study-code="studyCode"
           :protocol-version="protocolVersion"

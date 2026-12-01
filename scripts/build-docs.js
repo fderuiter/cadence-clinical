@@ -533,45 +533,51 @@ function extractMermaidBlocks(markdown, fileLabel) {
   return blocks;
 }
 
-let cachedMermaidCompiler = null;
+const cachedMermaidValidators = new Map();
 
-async function loadMermaidCompiler(workspaceRoot) {
-  if (cachedMermaidCompiler) {
-    return cachedMermaidCompiler;
-  }
-
+function resolveMermaidCompilerPath(docsDir, workspaceRoot) {
   const candidates = [
+    path.join(docsDir, ".vitepress", "mermaidCompiler.mjs"),
     path.join(workspaceRoot, "docs", ".vitepress", "mermaidCompiler.mjs"),
     path.join(repoRoot, "docs", ".vitepress", "mermaidCompiler.mjs"),
   ];
-
   const nodeModulesPath = path.join(workspaceRoot, "node_modules");
   if (fs.existsSync(nodeModulesPath)) {
     try {
       const realNodeModules = fs.realpathSync(nodeModulesPath);
       candidates.push(
-        path.join(
-          path.dirname(realNodeModules),
+        path.resolve(
+          realNodeModules,
+          "..",
           "docs",
           ".vitepress",
           "mermaidCompiler.mjs"
         )
       );
     } catch {
-      // Ignore realpath resolution errors on ephemeral test directories.
+      // Ignore realpath resolution errors on broken symlinks.
     }
   }
-
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
-      cachedMermaidCompiler = await import(pathToFileURL(candidate).href);
-      return cachedMermaidCompiler;
+      return candidate;
     }
   }
-
   throw new Error(
     "Mermaid syntax gate could not resolve 'docs/.vitepress/mermaidCompiler.mjs'."
   );
+}
+
+async function getMermaidValidator(docsDir, workspaceRoot) {
+  const compilerPath = resolveMermaidCompilerPath(docsDir, workspaceRoot);
+  let validatorPromise = cachedMermaidValidators.get(compilerPath);
+  if (!validatorPromise) {
+    validatorPromise = import(pathToFileURL(compilerPath).href).then(
+      (mod) => mod.validateMermaidDiagram ?? mod.validateMermaidSyntax
+    );
+    cachedMermaidValidators.set(compilerPath, validatorPromise);
+  }
+  return validatorPromise;
 }
 
 /**
@@ -652,7 +658,10 @@ async function validatePortalMermaidDiagrams(docsDir, options = {}) {
     return { filesScanned, pagesWithMermaid: 0, diagramCount: 0 };
   }
 
-  const { validateMermaidSyntax } = await loadMermaidCompiler(workspaceRoot);
+  const validateMermaidDiagram = await getMermaidValidator(
+    docsDir,
+    workspaceRoot
+  );
   const failures = [];
 
   for (const block of blocks) {
@@ -663,7 +672,7 @@ async function validatePortalMermaidDiagrams(docsDir, options = {}) {
       continue;
     }
     try {
-      validateMermaidSyntax(block.code);
+      validateMermaidDiagram(block.code);
     } catch (err) {
       const rawMessage =
         err && typeof err.message === "string" ? err.message : String(err);

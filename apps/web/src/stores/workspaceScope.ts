@@ -36,7 +36,8 @@ import {
 export { type PersonaScopeGrantContext };
 
 function cleanScopeString(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
+  const candidate = Array.isArray(value) ? value[0] : value;
+  return typeof candidate === "string" ? candidate.trim() : "";
 }
 
 export interface SyncWorkspaceScopeOptions {
@@ -169,6 +170,15 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
     if (clinicalInstance) {
       clinicalInstance.activeSubjectId = nextSubject;
     }
+    if (
+      hasExplicitSubject &&
+      !nextSubject &&
+      options.syncRouteQuery &&
+      !canvasStore.record.loading &&
+      canvasStore.record.subjectCode
+    ) {
+      canvasStore.clearActiveRecord();
+    }
   }
 
   if (etmfInstance) {
@@ -197,11 +207,16 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
       cleanScopeString(currentQuery.site);
     const currentSubjectQuery =
       cleanScopeString(currentQuery.subjectId) ||
+      cleanScopeString(currentQuery.subject_id) ||
       cleanScopeString(currentQuery.subject) ||
       cleanScopeString(currentQuery.participant);
+    const currentEnrollmentQuery = cleanScopeString(currentQuery.enrollmentId);
     const currentNodeQuery = cleanScopeString(currentQuery.node);
     const hasParticipantNodeQuery = /^(?:enrollment|participant):/i.test(
       currentNodeQuery
+    );
+    const hasParticipantQueryAlias = Boolean(
+      currentSubjectQuery || currentEnrollmentQuery || hasParticipantNodeQuery
     );
 
     const routeStudyChanged =
@@ -215,15 +230,20 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
     const shouldClearRouteSubject =
       !hasExplicitSubject && (routeStudyChanged || routeSiteChanged);
     const subjectQueryKey = isCanvasRoute ? "participant" : "subjectId";
-    const shouldUpdateRouteSubject =
-      (hasExplicitSubject &&
-        cleanScopeString(currentQuery[subjectQueryKey]) !== nextSubject) ||
-      (shouldClearRouteSubject &&
-        Boolean(
-          currentSubjectQuery ||
-          currentQuery.enrollmentId ||
-          hasParticipantNodeQuery
-        ));
+    const nonCanonicalSubjectKeys =
+      subjectQueryKey === "participant"
+        ? (["subjectId", "subject_id", "subject"] as const)
+        : (["subject_id", "subject", "participant"] as const);
+    const hasNonCanonicalSubjectAlias = nonCanonicalSubjectKeys.some((key) =>
+      Boolean(cleanScopeString(currentQuery[key]))
+    );
+    const shouldClearParticipantAliases =
+      (hasExplicitSubject && !nextSubject) || shouldClearRouteSubject;
+    const shouldUpdateRouteSubject = shouldClearParticipantAliases
+      ? hasParticipantQueryAlias
+      : hasExplicitSubject &&
+        (cleanScopeString(currentQuery[subjectQueryKey]) !== nextSubject ||
+          hasNonCanonicalSubjectAlias);
 
     if (
       (!isCanvasRoute && currentStudyQuery !== nextStudy) ||
@@ -251,23 +271,20 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
         delete nextQuery.site;
         delete nextQuery.siteId;
       }
-      if (hasExplicitSubject) {
-        if (nextSubject) {
-          nextQuery[subjectQueryKey] = nextSubject;
-        } else {
-          delete nextQuery.subjectId;
-          delete nextQuery.subject;
-          delete nextQuery.participant;
-          delete nextQuery.enrollmentId;
-        }
-      } else if (shouldClearRouteSubject) {
+      if (shouldClearParticipantAliases) {
         delete nextQuery.subjectId;
+        delete nextQuery.subject_id;
         delete nextQuery.subject;
         delete nextQuery.participant;
         delete nextQuery.enrollmentId;
         if (hasParticipantNodeQuery) {
           delete nextQuery.node;
         }
+      } else if (hasExplicitSubject && nextSubject) {
+        for (const alias of nonCanonicalSubjectKeys) {
+          delete nextQuery[alias];
+        }
+        nextQuery[subjectQueryKey] = nextSubject;
       }
       if (typeof options.router.replace === "function") {
         try {

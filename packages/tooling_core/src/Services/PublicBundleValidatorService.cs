@@ -28,6 +28,24 @@ public static partial class PublicBundleValidatorService
     /// <summary>Maximum allowed gzip-compressed cold-boot payload for staged <c>/demo/</c> (<c>450 KiB</c>).</summary>
     public const long MaxDemoColdBootGzipBytes = 460_800;
 
+    /// <summary>Maximum allowed uncompressed cold-boot payload for standalone <c>apps/web/dist</c> (<c>420 KiB</c>).</summary>
+    public const long MaxWebColdBootRawBytes = 430_080;
+
+    /// <summary>Maximum allowed gzip-compressed cold-boot payload for standalone <c>apps/web/dist</c> (<c>135 KiB</c>).</summary>
+    public const long MaxWebColdBootGzipBytes = 138_240;
+
+    /// <summary>Maximum allowed uncompressed cold-boot payload for standalone <c>apps/subject-portal/dist</c> (<c>640 KiB</c>).</summary>
+    public const long MaxSubjectPortalColdBootRawBytes = 655_360;
+
+    /// <summary>Maximum allowed gzip-compressed cold-boot payload for standalone <c>apps/subject-portal/dist</c> (<c>190 KiB</c>).</summary>
+    public const long MaxSubjectPortalColdBootGzipBytes = 194_560;
+
+    /// <summary>Maximum allowed uncompressed cold-boot payload for demo <c>subject-portal</c> builds (<c>700 KiB</c>).</summary>
+    public const long MaxDemoSubjectPortalColdBootRawBytes = 716_800;
+
+    /// <summary>Maximum allowed gzip-compressed cold-boot payload for demo <c>subject-portal</c> builds (<c>210 KiB</c>).</summary>
+    public const long MaxDemoSubjectPortalColdBootGzipBytes = 215_040;
+
     /// <summary>Maximum allowed uncompressed asset volume in staged <c>/subject-portal/assets/</c> (<c>920 KiB</c>).</summary>
     public const long MaxSubjectPortalAssetsRawBytes = 942_080;
 
@@ -135,6 +153,7 @@ public static partial class PublicBundleValidatorService
                 allFindings.AddRange(ScanBundleFile(relativeToRepo, relativeInsideBundle, content, fileIsDocsPortal, fileIsDemoBundle));
             }
 
+            string normalizedFullDir = fullDir.Replace('\\', '/').TrimEnd('/');
             if (isDocsBundle)
             {
                 string stagedDemoDir = Path.Combine(fullDir, "demo");
@@ -147,15 +166,67 @@ public static partial class PublicBundleValidatorService
                 if (Directory.Exists(stagedPortalDir))
                 {
                     ValidateStagedSubjectPortalAssetBudget(repoRoot, stagedPortalDir, allFindings);
+                    ValidateColdBootClosureBudget(
+                        repoRoot,
+                        stagedPortalDir,
+                        "Staged /subject-portal/",
+                        MaxDemoSubjectPortalColdBootRawBytes,
+                        "700 KiB",
+                        MaxDemoSubjectPortalColdBootGzipBytes,
+                        "210 KiB",
+                        allFindings);
                 }
             }
-            else if (fullDir.Replace('\\', '/').EndsWith("/docs/.vitepress/dist/demo", StringComparison.OrdinalIgnoreCase))
+            else if (normalizedFullDir.EndsWith("/docs/.vitepress/dist/demo", StringComparison.OrdinalIgnoreCase))
             {
                 ValidateStagedDemoColdBootBudget(repoRoot, fullDir, allFindings);
             }
-            else if (fullDir.Replace('\\', '/').EndsWith("/docs/.vitepress/dist/subject-portal", StringComparison.OrdinalIgnoreCase))
+            else if (normalizedFullDir.EndsWith("/docs/.vitepress/dist/subject-portal", StringComparison.OrdinalIgnoreCase))
             {
                 ValidateStagedSubjectPortalAssetBudget(repoRoot, fullDir, allFindings);
+                ValidateColdBootClosureBudget(
+                    repoRoot,
+                    fullDir,
+                    "Staged /subject-portal/",
+                    MaxDemoSubjectPortalColdBootRawBytes,
+                    "700 KiB",
+                    MaxDemoSubjectPortalColdBootGzipBytes,
+                    "210 KiB",
+                    allFindings);
+            }
+            else if (displayDir.Equals("apps/web/dist", StringComparison.OrdinalIgnoreCase) ||
+                     normalizedFullDir.EndsWith("/apps/web/dist", StringComparison.OrdinalIgnoreCase))
+            {
+                long maxRaw = isStandaloneDemoBundle ? MaxDemoColdBootRawBytes : MaxWebColdBootRawBytes;
+                string maxRawLabel = isStandaloneDemoBundle ? "1.35 MiB" : "420 KiB";
+                long maxGzip = isStandaloneDemoBundle ? MaxDemoColdBootGzipBytes : MaxWebColdBootGzipBytes;
+                string maxGzipLabel = isStandaloneDemoBundle ? "450 KiB" : "135 KiB";
+                ValidateColdBootClosureBudget(
+                    repoRoot,
+                    fullDir,
+                    "Standalone apps/web/dist",
+                    maxRaw,
+                    maxRawLabel,
+                    maxGzip,
+                    maxGzipLabel,
+                    allFindings);
+            }
+            else if (displayDir.Equals("apps/subject-portal/dist", StringComparison.OrdinalIgnoreCase) ||
+                     normalizedFullDir.EndsWith("/apps/subject-portal/dist", StringComparison.OrdinalIgnoreCase))
+            {
+                long maxRaw = isStandaloneDemoBundle ? MaxDemoSubjectPortalColdBootRawBytes : MaxSubjectPortalColdBootRawBytes;
+                string maxRawLabel = isStandaloneDemoBundle ? "700 KiB" : "640 KiB";
+                long maxGzip = isStandaloneDemoBundle ? MaxDemoSubjectPortalColdBootGzipBytes : MaxSubjectPortalColdBootGzipBytes;
+                string maxGzipLabel = isStandaloneDemoBundle ? "210 KiB" : "190 KiB";
+                ValidateColdBootClosureBudget(
+                    repoRoot,
+                    fullDir,
+                    "Standalone apps/subject-portal/dist",
+                    maxRaw,
+                    maxRawLabel,
+                    maxGzip,
+                    maxGzipLabel,
+                    allFindings);
             }
         }
 

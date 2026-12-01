@@ -33,7 +33,15 @@
         class="banner banner-success"
         role="status"
       >
-        {{ successMessage }}
+        <span>{{ successMessage }}</span>
+        <router-link
+          v-if="studyCode && activeDraftVersionRef"
+          :id="`${idPrefix}-success-open-soa`"
+          class="btn btn-secondary"
+          :to="soaLocation"
+        >
+          Open Schedule of activities
+        </router-link>
       </div>
 
       <div
@@ -343,12 +351,22 @@
             {{ draftSummary.title }}
           </h3>
         </div>
-        <span :id="`${idPrefix}-summary-counts`" class="summary-counts">
-          {{ draftSummary.form_count }}
-          {{ draftSummary.form_count === 1 ? "form" : "forms" }} ·
-          {{ draftSummary.item_count }}
-          {{ draftSummary.item_count === 1 ? "item" : "items" }}
-        </span>
+        <div class="summary-header-actions">
+          <span :id="`${idPrefix}-summary-counts`" class="summary-counts">
+            {{ draftSummary.form_count }}
+            {{ draftSummary.form_count === 1 ? "form" : "forms" }} ·
+            {{ draftSummary.item_count }}
+            {{ draftSummary.item_count === 1 ? "item" : "items" }}
+          </span>
+          <router-link
+            v-if="studyCode && activeDraftVersionRef"
+            :id="`${idPrefix}-summary-open-soa`"
+            class="btn btn-secondary"
+            :to="soaLocation"
+          >
+            Open Schedule of activities
+          </router-link>
+        </div>
       </div>
 
       <p v-if="draftSummary.version.status === 'Draft'" class="governance-note">
@@ -589,6 +607,17 @@ const emit = defineEmits<{
 const { scopedStudyLocation } = useScopedNavigation(() => props.studyCode);
 const validationLocation = computed(() =>
   scopedStudyLocation({ stage: "data", section: "validation" })
+);
+const activeDraftVersionRef = computed(
+  () => draftSummary.value?.version?.ref || props.selectedVersionRef || ""
+);
+const soaLocation = computed(() =>
+  scopedStudyLocation({
+    stage: "design",
+    section: "schedule-of-activities",
+    version: activeDraftVersionRef.value || undefined,
+    node: activeDraftVersionRef.value || "",
+  })
 );
 
 type AssignmentMode = "default" | "unscheduled" | "custom";
@@ -1321,8 +1350,20 @@ defineExpose({
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
+}
+
+.summary-header-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.summary-header-actions a,
+.banner-success a {
+  text-decoration: none;
 }
 
 .summary-eyebrow {

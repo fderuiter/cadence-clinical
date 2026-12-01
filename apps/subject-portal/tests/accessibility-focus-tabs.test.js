@@ -12,6 +12,7 @@ import {
   confirmCancelQuestionnaire,
   verifyAndSubmitSignature,
   openSignatureModal,
+  closeSignatureModal,
   openReconsentModal,
 } from "../src/index.js";
 import { tabs } from "../src/router/routes.js";
@@ -257,6 +258,130 @@ describe("Subject Portal Focus Traps, Closed Drawer Inertness, and 6-Tab Navigat
     );
     expect(state.signatureModalOpen).toBe(false);
     expect(document.activeElement).toBe(standaloneTrigger);
+  });
+
+  it("routes SignatureModal focus restoration through ClinicalModal without stripping page-owned or nested-overlay inert state", async () => {
+    const activeView = document.querySelector(".portal-view.active");
+    expect(activeView).not.toBeNull();
+
+    // 1. Page-owned inert container around initiating trigger must remain inert on close
+    const pageInertZone = document.createElement("div");
+    pageInertZone.id = "page-owned-inert-zone";
+    pageInertZone.setAttribute("inert", "");
+    if ("inert" in HTMLElement.prototype) {
+      pageInertZone.inert = true;
+    }
+    const inertTrigger = document.createElement("button");
+    inertTrigger.id = "btn-inert-zone-trigger";
+    inertTrigger.type = "button";
+    inertTrigger.textContent = "Locked Action";
+    pageInertZone.appendChild(inertTrigger);
+    activeView.appendChild(pageInertZone);
+
+    state.initiatingButton = inertTrigger;
+    openSignatureModal("epro");
+    await settle();
+    expect(state.signatureModalOpen).toBe(true);
+
+    closeSignatureModal();
+    await settle();
+
+    expect(state.signatureModalOpen).toBe(false);
+    expect(pageInertZone.hasAttribute("inert")).toBe(true);
+    if ("inert" in HTMLElement.prototype) {
+      expect(pageInertZone.inert).toBe(true);
+    }
+    expect(document.activeElement).not.toBe(inertTrigger);
+    expect(document.activeElement?.closest?.("[inert]") ?? null).toBeNull();
+    pageInertZone.remove();
+
+    // 2. Parent modal overlay (ReconsentModal) open -> SignatureModal opened on top -> closing SignatureModal preserves background inert and restores focus inside ReconsentModal
+    const bgTrigger = document.getElementById("btn-global-sync-drawer");
+    expect(bgTrigger).not.toBeNull();
+
+    state.pendingReconsent = {
+      template_id: "tpl-nested-reconsent",
+      version_index: 2,
+      title: "Protocol Amendment v2",
+      clauses: [],
+      comprehension_questions: [],
+    };
+    openReconsentModal();
+    await settle();
+
+    const reconsentModal = document.getElementById("portal-reconsent-modal");
+    const reconsentPw = document.getElementById("reconsent-sign-password");
+    expect(state.reconsentModalOpen).toBe(true);
+    expect(bgTrigger.closest("[inert]")).not.toBeNull();
+
+    // 2a. Opened from a control inside the parent overlay
+    reconsentPw.focus();
+    expect(document.activeElement).toBe(reconsentPw);
+
+    openSignatureModal("consent");
+    await settle();
+    expect(state.signatureModalOpen).toBe(true);
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    await settle();
+
+    expect(state.signatureModalOpen).toBe(false);
+    expect(state.reconsentModalOpen).toBe(true);
+    expect(bgTrigger.closest("[inert]")).not.toBeNull();
+    expect(reconsentModal.closest("[inert]")).toBeNull();
+    expect(document.activeElement).toBe(reconsentPw);
+
+    // 2b. Stale initiatingButton in inert background while parent overlay remains open
+    state.initiatingButton = bgTrigger;
+    openSignatureModal("consent");
+    await settle();
+    expect(state.signatureModalOpen).toBe(true);
+
+    closeSignatureModal();
+    await settle();
+
+    expect(state.signatureModalOpen).toBe(false);
+    expect(state.reconsentModalOpen).toBe(true);
+    expect(bgTrigger.closest("[inert]")).not.toBeNull();
+    expect(document.activeElement).not.toBe(bgTrigger);
+    expect(reconsentModal.contains(document.activeElement)).toBe(true);
+
+    state.reconsentModalOpen = false;
+    await settle();
+    expect(bgTrigger.closest("[inert]")).toBeNull();
+
+    // 3. SignatureModal opened from background -> nested modal (ReconsentModal) opened on top -> closing SignatureModal preserves top modal focus and background inertness
+    bgTrigger.focus();
+    openSignatureModal("consent");
+    await settle();
+    expect(state.signatureModalOpen).toBe(true);
+
+    openReconsentModal();
+    await settle();
+    const reopenedReconsentModal = document.getElementById(
+      "portal-reconsent-modal"
+    );
+    expect(state.reconsentModalOpen).toBe(true);
+    expect(reopenedReconsentModal).not.toBeNull();
+    expect(reopenedReconsentModal.contains(document.activeElement)).toBe(true);
+
+    closeSignatureModal();
+    await settle();
+
+    expect(state.signatureModalOpen).toBe(false);
+    expect(state.reconsentModalOpen).toBe(true);
+    expect(bgTrigger.closest("[inert]")).not.toBeNull();
+    expect(reopenedReconsentModal.contains(document.activeElement)).toBe(true);
+
+    state.reconsentModalOpen = false;
+    state.pendingReconsent = null;
+    await settle();
   });
 
   it("traps focus inside QuestionnaireView cancel confirmation dialog and restores focus on Escape", async () => {

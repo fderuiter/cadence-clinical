@@ -9,4 +9,5 @@ Active Architectural Decision Records for **7. DevOps, Tooling & CI/CD**.
 ## Decisions
 
 - [ADR-TOOLING-20261130-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2: Compile portal SVGs internally and upgrade VitePress to v2](2026-11-30-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2.md) (2026-11-30)
+- [ADR-TOOLING-20261130-extend-dependency-reachability-lockfile-and-bundle-sentinels: Extend Dependency Reachability Lockfile and Bundle Sentinels](2026-11-30-extend-dependency-reachability-lockfile-and-bundle-sentinels.md) (2026-11-30)
 - [ADR-TOOLING-20261130-zero-baseline-standalone-slice-ceilings-and-assembly-scanned-persistence: Zero-Baseline Standalone Slice Ceilings and Assembly-Scanned Persistence](2026-11-30-zero-baseline-standalone-slice-ceilings-and-assembly-scanned-persistence.md) (2026-11-30)

@@ -116,17 +116,17 @@ const config = defineConfig({
           ),
         },
         {
-          find: /^.*\/VPContent\.vue$/,
-          replacement: path.resolve(
-            __dirname,
-            "theme/components/VPContent.vue"
-          ),
-        },
-        {
           find: /^.*\/VPNavMenu\.vue$/,
           replacement: path.resolve(
             __dirname,
             "theme/components/VPNavMenu.vue"
+          ),
+        },
+        {
+          find: /^.*\/VPContent\.vue$/,
+          replacement: path.resolve(
+            __dirname,
+            "theme/components/VPContent.vue"
           ),
         },
       ],

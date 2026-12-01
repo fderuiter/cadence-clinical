@@ -32,6 +32,10 @@ bool full = profile == "full";
 // Shared service secrets (Parameters:gateway-secret must be at least 32 characters).
 var gatewaySecret = builder.AddParameter("gateway-secret", secret: true);
 var auditLogSecretKey = builder.AddParameter("audit-log-secret-key", secret: true);
+var dataProtectionKey = builder.AddParameter("data-protection-key", secret: true);
+string dataProtectionKeysPath = builder.Configuration["DataProtection:KeysDirectory"]
+    ?? builder.Configuration["CADENCE_DATA_PROTECTION_KEYS_PATH"]
+    ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cadence-dataprotection-keys");
 
 // Execution refuses to start without a base64 AES key of 16, 24 or 32 bytes (`openssl rand -base64 32`).
 var demographicsEncryptionKey = builder.AddParameter("demographics-encryption-key", secret: true);
@@ -151,6 +155,8 @@ IResourceBuilder<ProjectResource> Service(IResourceBuilder<ProjectResource> proj
         .WithHttpHealthCheck("/healthz/ready")
         .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
         .WithEnvironment("AUDIT_LOG_SECRET_KEY", auditLogSecretKey)
+        .WithEnvironment("CADENCE_DATA_PROTECTION_KEY", dataProtectionKey)
+        .WithEnvironment("CADENCE_DATA_PROTECTION_KEYS_PATH", dataProtectionKeysPath)
         .WithEnvironment("CADENCE_TRUSTED_PROXIES", trustedProxies)
         .WithEnvironment("CADENCE_ALLOWED_HOSTS", allowedHosts);
 
@@ -246,6 +252,8 @@ var gateway = builder.AddProject<Projects.Cadence_Apps_Gateway>("gateway")
     .WithHttpEndpoint(port: ServiceTopology.GatewayPort, name: "http")
     .WithHttpHealthCheck("/healthz/live")
     .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
+    .WithEnvironment("CADENCE_DATA_PROTECTION_KEY", dataProtectionKey)
+    .WithEnvironment("CADENCE_DATA_PROTECTION_KEYS_PATH", dataProtectionKeysPath)
     .WithEnvironment("CADENCE_TRUSTED_PROXIES", trustedProxies)
     .WithEnvironment("CADENCE_ALLOWED_HOSTS", allowedHosts);
 useOidcOnGateway(gateway);

@@ -97,6 +97,14 @@
             : "Entry eligibility unchanged"
         }}
       </p>
+      <router-link
+        v-if="amendmentSoaLocation"
+        id="kernel-amendment-open-soa"
+        class="amendment-soa-link"
+        :to="amendmentSoaLocation"
+      >
+        Open in Schedule of activities
+      </router-link>
       <ul
         v-if="amendment.schedule.directives.length"
         id="kernel-amendment-directives"
@@ -172,6 +180,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from "vue";
 import type {
   KernelAmendmentImpact,
   KernelSoaDirective,
@@ -183,11 +192,24 @@ import {
   formatFieldPath,
   maskReasonWords,
 } from "../../canvas/nodeResolver";
+import { useScopedNavigation } from "../../composables/useScopedNavigation";
 import NodeRefChip from "./NodeRefChip.vue";
 
 const props = defineProps<{
   amendment: KernelAmendmentImpact;
 }>();
+
+const { scopedStudyLocation } = useScopedNavigation();
+const amendmentSoaLocation = computed(() => {
+  const versionRef = props.amendment.amended || "";
+  if (!versionRef || !parseNodeRef(versionRef)) return null;
+  return scopedStudyLocation({
+    stage: "design",
+    section: "schedule-of-activities",
+    version: versionRef,
+    node: versionRef,
+  });
+});
 
 function words(name: string): string {
   return name
@@ -351,5 +373,17 @@ function formatDirectiveDetail(directive: KernelSoaDirective): string {
   margin: 0;
   font-size: 0.85rem;
   color: var(--neutral-dark);
+}
+
+.amendment-soa-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent, var(--semantic-color-interactive-primary));
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 </style>

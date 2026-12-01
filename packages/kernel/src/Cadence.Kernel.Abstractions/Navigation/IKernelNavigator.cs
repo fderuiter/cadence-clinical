@@ -94,6 +94,48 @@ public interface IKernelNavigator
     /// </summary>
     Task<IReadOnlyList<ZoomStep>?> GetZoomPathAsync(TenantId tenant, NodeRef node, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Resolves the unversioned scope arrays (the tenant root, every object on the zoom path, and the subject itself)
+    /// for <paramref name="subjects"/> in one batch, keyed by unversioned <see cref="NodeRef"/>.
+    /// </summary>
+    async Task<IReadOnlyDictionary<NodeRef, string[]>> ResolveScopesAsync(
+        TenantId tenant,
+        IReadOnlyCollection<NodeRef> subjects,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(subjects);
+        var tenantString = NodeRef.For(tenant).ToString();
+        var scopes = new Dictionary<NodeRef, string[]>();
+        foreach (var raw in subjects)
+        {
+            var subject = raw.Unversioned();
+            if (scopes.ContainsKey(subject))
+            {
+                continue;
+            }
+
+            var scope = new List<string> { tenantString };
+            var path = await GetZoomPathAsync(tenant, subject, cancellationToken).ConfigureAwait(false);
+            foreach (var step in path ?? [])
+            {
+                if (step.Ref?.Unversioned().ToString() is { } stepNode && !scope.Contains(stepNode))
+                {
+                    scope.Add(stepNode);
+                }
+            }
+
+            var self = subject.ToString();
+            if (!scope.Contains(self))
+            {
+                scope.Add(self);
+            }
+
+            scopes[subject] = [.. scope];
+        }
+
+        return scopes;
+    }
+
     /// <summary>The object's children in the zoom hierarchy, or null when the object does not exist.</summary>
     Task<IReadOnlyList<ScopeChild>?> GetChildrenAsync(TenantId tenant, NodeRef node, CancellationToken cancellationToken = default);
 

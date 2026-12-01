@@ -17,6 +17,8 @@
 
 x-dotnet-service: &dotnet-service
   restart: unless-stopped
+  volumes:
+    - dataprotection_keys:/var/lib/cadence/dpkeys
   healthcheck:
     test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz/ready"]
     interval: 10s
@@ -29,6 +31,9 @@ x-dotnet-env: &dotnet-env
   # Services refuse to start without a secret of at least 32 characters.
   GATEWAY_SECRET: local-dev-gateway-secret-not-for-production # pragma: allowlist secret
   AUDIT_LOG_SECRET_KEY: local-dev-audit-secret-not-for-production # pragma: allowlist secret
+  # Local-only AES-256-GCM master key (32 random bytes, base64) encrypting Data Protection key rings at rest; generate a real one with `openssl rand -base64 32`.
+  CADENCE_DATA_PROTECTION_KEY: bG9jYWwtZGV2LWRhdGEtcHJvdGVjdGlvbi1rZXktMDE= # pragma: allowlist secret
+  CADENCE_DATA_PROTECTION_KEYS_PATH: /var/lib/cadence/dpkeys
   # The front proxy and gateway reach services over the compose network, so trust X-Forwarded-* from
   # private addresses and restrict Host / X-Forwarded-Host to local and internal compose endpoints.
   # In production, list only the front proxy and gateway addresses and explicit public hostnames.
@@ -302,6 +307,7 @@ services:
     ports:
       - "8003:8080"
     volumes:
+      - dataprotection_keys:/var/lib/cadence/dpkeys
       - etmf_storage:/tmp/cadence-etmf-storage
     environment:
       <<: *db-env
@@ -533,6 +539,7 @@ services:
       - "5000:8080"
     volumes:
       - ..:/workspace
+      - dataprotection_keys:/var/lib/cadence/dpkeys
       - dotnet_nuget_cache:/var/cache/cadence/nuget
       - dotnet_msbuild_cache:/var/cache/cadence/msbuild
     environment: *db-env
@@ -542,5 +549,6 @@ volumes:
   postgres_data:
   minio_data:
   etmf_storage:
+  dataprotection_keys:
   dotnet_nuget_cache:
   dotnet_msbuild_cache:
