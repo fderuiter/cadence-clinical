@@ -1192,12 +1192,12 @@ describe("EcrfFormPanel: signing a form (#5463)", () => {
       `/api/v1/execution/forms/${FORM_ID}/signatures`
     );
     expect(modal.props("semanticAction")).toBe("execution.form.sign");
+    expect(modal.props("meaning")).toBe("Responsibility");
+    expect(modal.props("meanings")).toEqual(["Approved", "Responsibility"]);
     expect(modal.props("reasons")).toEqual([
       "Investigator Certification",
       "INVESTIGATOR_SIGNATURE",
-      "APPROVAL",
       "CLINICAL_QC",
-      "REVIEW",
     ]);
     const [formId, request, sigToken, reason, key] = vi.mocked(
       ecrfFormsApi.signForm

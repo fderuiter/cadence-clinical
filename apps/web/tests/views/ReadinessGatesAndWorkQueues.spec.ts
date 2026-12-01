@@ -102,12 +102,17 @@ vi.mock("../../src/components/SignatureCaptureModal.vue", () => ({
       "username",
       "signerName",
       "signerRole",
+      "lockSignerRole",
+      "meaning",
+      "meanings",
+      "lockMeaning",
+      "initialChangeReason",
       "reasons",
       "actionUrl",
       "semanticAction",
       "onSign",
     ],
-    emits: ["cancel", "success"],
+    emits: ["cancel", "success", "update:meaning"],
     template: `
       <div
         v-if="isOpen"
@@ -115,6 +120,8 @@ vi.mock("../../src/components/SignatureCaptureModal.vue", () => ({
         :data-action-url="actionUrl"
         :data-semantic="semanticAction"
         :data-role="signerRole"
+        :data-meaning="meaning"
+        :data-initial-reason="initialChangeReason"
       >
         <button type="button" data-testid="confirm-step-up" @click="confirm">
           Confirm signature
@@ -123,15 +130,25 @@ vi.mock("../../src/components/SignatureCaptureModal.vue", () => ({
     `,
     methods: {
       async confirm(this: {
-        reasons: string[];
-        onSign: (tok: string, reason: string) => Promise<unknown>;
+        meaning?: string;
+        initialChangeReason?: string;
+        reasons?: string[];
+        onSign: (
+          tok: string,
+          reason: string,
+          metadata?: { meaningOfSigning?: string; changeReason?: string }
+        ) => Promise<unknown>;
         $emit: (e: string) => void;
       }) {
         try {
-          await this.onSign(
-            "sig-tok-verified",
-            this.reasons?.[0] ?? "Approved"
-          );
+          const resolvedReason =
+            this.initialChangeReason ||
+            this.reasons?.[0] ||
+            "Verified clinical reason for change";
+          await this.onSign("sig-tok-verified", resolvedReason, {
+            meaningOfSigning: this.meaning || "Approved",
+            changeReason: resolvedReason,
+          });
           this.$emit("success");
         } catch {
           // Real SignatureCaptureModal catches onSign errors to render inline modal feedback
@@ -455,10 +472,19 @@ describe("Kernel readiness gates, validation finding lifecycle, and capability w
       "NotAnIssue"
     );
 
-    // 3. Signed Accept
+    // 3. Signed Accept (requires >= 10 chars and preserves op.text in reason without overwriting with "Approved")
     await wrapper
       .find(`[data-testid="btn-accept-finding-${FINDING_REF}"]`)
       .trigger("click");
+    await wrapper
+      .find(`#finding-action-text-${CSS.escape(FINDING_REF)}`)
+      .setValue("Too short");
+    expect(
+      (
+        wrapper.find("[data-testid='btn-confirm-finding-accept']")
+          .element as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
     await wrapper
       .find(`#finding-action-text-${CSS.escape(FINDING_REF)}`)
       .setValue("Accepted per medical monitor review");
@@ -474,6 +500,10 @@ describe("Kernel readiness gates, validation finding lifecycle, and capability w
     expect(acceptModal.attributes("data-semantic")).toBe(
       FINDING_ACCEPT_SEMANTIC_ACTION
     );
+    expect(acceptModal.attributes("data-meaning")).toBe("Responsibility");
+    expect(acceptModal.attributes("data-initial-reason")).toBe(
+      "Accepted per medical monitor review"
+    );
     await wrapper.find("[data-testid='confirm-step-up']").trigger("click");
     await flushPromises();
 
@@ -481,6 +511,7 @@ describe("Kernel readiness gates, validation finding lifecycle, and capability w
       expect.objectContaining({
         findingRef: FINDING_REF,
         rationale: "Accepted per medical monitor review",
+        reason: "Accepted per medical monitor review",
         sigToken: "sig-tok-verified",
       })
     );
@@ -520,6 +551,10 @@ describe("Kernel readiness gates, validation finding lifecycle, and capability w
     expect(explainModal.attributes("data-semantic")).toBe(
       FINDING_EXPLAIN_SEMANTIC_ACTION
     );
+    expect(explainModal.attributes("data-meaning")).toBe("Approved");
+    expect(explainModal.attributes("data-initial-reason")).toBe(
+      "Verified against triage monitor printout"
+    );
     await wrapper.find("[data-testid='confirm-step-up']").trigger("click");
     await flushPromises();
 
@@ -527,6 +562,7 @@ describe("Kernel readiness gates, validation finding lifecycle, and capability w
       expect.objectContaining({
         findingRef: FINDING_REF,
         explanation: "Verified against triage monitor printout",
+        reason: "Verified against triage monitor printout",
         sigToken: "sig-tok-verified",
       })
     );

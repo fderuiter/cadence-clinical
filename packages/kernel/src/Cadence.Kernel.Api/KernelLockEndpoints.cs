@@ -72,7 +72,8 @@ public static class KernelLockEndpoints
             .WithSummary("Applies a Frozen or Locked assertion to a study, study site, enrollment, form instance or observation (lock.apply).")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesKernelCommand<ApplyLock>()
-            .RequireElectronicSignature(ApplyLockSemanticAction, _ => ApplyLockAction);
+            .RequireElectronicSignature(ApplyLockSemanticAction, _ => ApplyLockAction)
+            .AddSignaturePreConsumeCheck(KernelErrorEndpoints.ValidateSignedChangeReason);
 
         locks.MapPost("/{lockRef}/release", ReleaseAsync)
             .AllowExpiredTenantWrite()
@@ -82,7 +83,8 @@ public static class KernelLockEndpoints
             .ProducesKernelCommand<ReleaseLock>()
             .RequireElectronicSignature(
                 ReleaseLockSemanticAction,
-                ctx => ReleaseLockAction(ctx.Request.RouteValues["lockRef"]?.ToString() ?? string.Empty));
+                ctx => ReleaseLockAction(ctx.Request.RouteValues["lockRef"]?.ToString() ?? string.Empty))
+            .AddSignaturePreConsumeCheck(KernelErrorEndpoints.ValidateSignedChangeReason);
 
         locks.MapGet("/in-force", GetInForceAsync)
             .AllowBaselineProductFamily()

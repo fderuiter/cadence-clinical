@@ -915,9 +915,10 @@ describe("Clinical Canvas protocol versions and amendment impact (ADR-2540, K-PR
     await flushPromises();
 
     expect(wrapper.find("#signature-capture-modal").exists()).toBe(true);
+    expect(wrapper.find("#sig-meaning").element.value).toBe("Approved");
     await wrapper.find("#sig-password").setValue("ClinicalPass!123");
     await wrapper
-      .find("#sig-reason")
+      .find("#sig-change-reason")
       .setValue("Approve frozen protocol version for clinical conduct");
     await wrapper.find("#btn-confirm-sig").trigger("click");
     await flushPromises();
@@ -1268,9 +1269,10 @@ describe("Clinical Canvas protocol versions and amendment impact (ADR-2540, K-PR
     await flushPromises();
     const simModal = wrapper.find("#signature-capture-modal");
     expect(simModal.exists()).toBe(true);
+    expect(simModal.find("#sig-meaning").element.value).toBe("Reviewed");
     await simModal.find("#sig-password").setValue("ClinicalPass!123");
     await simModal
-      .find("#sig-reason")
+      .find("#sig-change-reason")
       .setValue("Reviewed protocol amendment simulation and schedule impact");
     await simModal.find("#btn-confirm-sig").trigger("click");
     await flushPromises();
@@ -1296,9 +1298,10 @@ describe("Clinical Canvas protocol versions and amendment impact (ADR-2540, K-PR
     await wrapper.find("#btn-approve-protocol-version").trigger("click");
     await flushPromises();
 
+    expect(wrapper.find("#sig-meaning").element.value).toBe("Approved");
     await wrapper.find("#sig-password").setValue("ClinicalPass!123");
     await wrapper
-      .find("#sig-reason")
+      .find("#sig-change-reason")
       .setValue("Approve frozen protocol version for clinical conduct");
     await wrapper.find("#btn-confirm-sig").trigger("click");
     await flushPromises();
@@ -1316,9 +1319,10 @@ describe("Clinical Canvas protocol versions and amendment impact (ADR-2540, K-PR
     await wrapper.find("#btn-withdraw-protocol-version").trigger("click");
     await flushPromises();
 
+    expect(wrapper.find("#sig-meaning").element.value).toBe("Withdrawn");
     await wrapper.find("#sig-password").setValue("ClinicalPass!123");
     await wrapper
-      .find("#sig-reason")
+      .find("#sig-change-reason")
       .setValue("Withdraw superseded or rejected protocol version");
     await wrapper.find("#btn-confirm-sig").trigger("click");
     await flushPromises();

@@ -23,14 +23,14 @@ signatures and audit digests shared by every Cadence service.
 
 - **Authentication:** `GatewayAuthenticationHandler` (the `CadenceGateway` scheme: verifies the
   gateway's HMAC-signed identity headers, fail-closed), `GatewayIdentity`, `GatewayHeaders`,
-  `CadenceClaimTypes`, `HmacSigner`, `SigTokenVerifier` (`VerifyAndConsumeAsync`, including atomic dual-signer
+  `CadenceClaimTypes`, `HmacSigner`, `SigTokenVerifier` (`VerifyAndConsumeAsync`, non-consuming `ValidateBound`, and durable `ConsumeAsync`, including atomic dual-signer
   verification before consuming either `jti` via `ISigTokenUseStore.TryRecordFirstUseBatchAsync`, acceptance window
   `iat - 5s <= now < exp + 5s`, [ADR-2666](../../docs/adr/2026-11-24-atomic-dual-signer-step-up-verification-and-startup-validated-cgt-barcode-key.md)) with `ISigTokenUseStore` for single use: `ReplayCache` is the process-local default,
   and every host with an e-signature route replaces it with an `IDurableSigTokenUseStore` (`AddCadenceDurableSigTokenStore`
   in [packages/database](../database/README.md)). Outside `Development`, `SigTokenUseStoreStartupCheck` refuses to start a
   host that maps a `RequireElectronicSignature` route without one (#5434,
   [ADR-2515](../../docs/adr/2026-10-15-step-up-tokens-are-single-use-across-instances-and-restarts.md)).
-  `RequireElectronicSignature(...)` applies it to a route and `HttpContext.VerifiedSigToken()` reads the verified token;
+  `RequireElectronicSignature(...)` applies it to a route, `ISignaturePreConsumeCheck` / `AddSignaturePreConsumeCheck(...)` runs non-consuming request checks (such as `X-Change-Reason` minimum length) after `ValidateBound` and before `ConsumeAsync` ([ADR-SECURITY-20261201-validate-change-reasons-before-consuming-step-up-signature-tokens](../../docs/adr/security/2026-12-01-validate-change-reasons-before-consuming-step-up-signature-tokens.md)), and `HttpContext.VerifiedSigToken()` reads the verified token;
   `AuditorWriteGuardMiddleware`, `ExpiredSubscriptionWriteGuardMiddleware` (enforces `403 K.Subscription.Expired` on mutating requests when signed `X-Tenant-Read-Only` is `true`, exempting only `GET`/`HEAD`, `etmf_document:export`, and closeout routes marked with `AllowExpiredTenantWrite()`, [ADR-2604](../../docs/adr/2026-11-21-signed-gateway-expiry-guard-and-scoped-trial-upgrades.md)), `ProductFamilyGuardMiddleware` (enforces `403 K.Commercial.ProductFamilyNotEntitled` across all 20 surfaces from signed `X-Tenant-Product-Families`), `SubscriptionScopingGuardMiddleware` (enforces `403 K.Commercial.ScopingCapExceeded` from signed `X-Tenant-Scoping`, inspecting JSON payloads up to endpoint/host body limits across nested objects, arrays, and embedded USDM JSON strings fail-closed while leaving non-JSON binary streams such as DICOM untouched, [ADR-SECURITY-20261130](../../docs/adr/security/2026-11-30-fail-closed-json-scoping-guard-and-standalone-row-caps.md)), and `ChangeReasonHeader`, the one codec for `X-Change-Reason`: plain
   printable ASCII, or RFC 8187 `UTF-8''` percent-encoded UTF-8 for any other text. Every reader decodes the
   header with it, so the audit trail stores what the user typed

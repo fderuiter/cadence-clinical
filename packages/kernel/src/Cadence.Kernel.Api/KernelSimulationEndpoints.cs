@@ -111,7 +111,8 @@ public static class KernelSimulationEndpoints
             ])
             .RequireElectronicSignature(
                 ReviewArtifactVersionSemanticAction,
-                ctx => ReviewArtifactVersionAction(ctx.Request.RouteValues["artifactVersionRef"]?.ToString() ?? string.Empty));
+                ctx => ReviewArtifactVersionAction(ctx.Request.RouteValues["artifactVersionRef"]?.ToString() ?? string.Empty))
+            .AddSignaturePreConsumeCheck(KernelErrorEndpoints.ValidateSignedChangeReason);
 
         group.MapPost("/protocols/matrix-gap-check", CheckMatrixGapsAsync)
             .WithName("KernelMatrixGapCheck")

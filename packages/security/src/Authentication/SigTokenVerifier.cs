@@ -65,13 +65,7 @@ public class SigTokenVerifier(ISigTokenUseStore useStore, IClock? clock = null)
         ArgumentNullException.ThrowIfNull(secret);
 
         var jwtToken = ValidateBound(sigToken, expectedUserId, binding, secret);
-
-        var retainUntil = new DateTimeOffset(jwtToken.ValidTo, TimeSpan.Zero) + ClockSkew;
-        if (!await _useStore.TryRecordFirstUseAsync(jwtToken.Id, retainUntil, cancellationToken).ConfigureAwait(false))
-        {
-            throw new UnauthorizedAccessException(ReauthenticationRequired);
-        }
-
+        await ConsumeAsync(jwtToken, cancellationToken).ConfigureAwait(false);
         return jwtToken;
     }
 
@@ -122,12 +116,21 @@ public class SigTokenVerifier(ISigTokenUseStore useStore, IClock? clock = null)
         return (primaryToken, secondaryToken);
     }
 
-    private JwtSecurityToken ValidateBound(
+    /// <summary>
+    /// Validates a v3 step-up token for <paramref name="expectedUserId"/> against <paramref name="binding"/> without
+    /// recording its <c>jti</c> in <see cref="ISigTokenUseStore"/>. Contract steps 1 to 5: presence, HS256 signature,
+    /// lifetime and acceptance window, signer, action and semantic action (and batch when named), and non-auditor role.
+    /// Throws <see cref="UnauthorizedAccessException"/> (<see cref="ReauthenticationRequired"/>) on any failure.
+    /// </summary>
+    public JwtSecurityToken ValidateBound(
         string? sigToken,
         string expectedUserId,
         SigTokenBinding binding,
         byte[] secret)
     {
+        ArgumentNullException.ThrowIfNull(binding);
+        ArgumentNullException.ThrowIfNull(secret);
+
         var jwtToken = Validate(sigToken, expectedUserId, secret);
 
         string? Claim(string type) => jwtToken.Claims.FirstOrDefault(c => c.Type == type)?.Value;
@@ -144,6 +147,24 @@ public class SigTokenVerifier(ISigTokenUseStore useStore, IClock? clock = null)
         }
 
         return jwtToken;
+    }
+
+    /// <summary>
+    /// Durably consumes a previously validated token's <c>jti</c> in <see cref="ISigTokenUseStore"/> until
+    /// <c>exp + ClockSkew</c>. Throws <see cref="UnauthorizedAccessException"/> (<see cref="ReauthenticationRequired"/>)
+    /// when the token has already been used.
+    /// </summary>
+    public async Task ConsumeAsync(
+        JwtSecurityToken jwtToken,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(jwtToken);
+
+        var retainUntil = new DateTimeOffset(jwtToken.ValidTo, TimeSpan.Zero) + ClockSkew;
+        if (!await _useStore.TryRecordFirstUseAsync(jwtToken.Id, retainUntil, cancellationToken).ConfigureAwait(false))
+        {
+            throw new UnauthorizedAccessException(ReauthenticationRequired);
+        }
     }
 
     private JwtSecurityToken Validate(string? sigToken, string expectedUserId, byte[] secret)

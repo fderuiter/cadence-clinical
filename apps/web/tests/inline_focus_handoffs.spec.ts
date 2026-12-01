@@ -1614,7 +1614,10 @@ describe("Web Inline Focus Handoffs & Keyboard Scrollable Cards (ADR-2593)", () 
         sigToken: string,
         signingReason: string
       ) => Promise<unknown>
-    )("sig-tok-scheme-1", "APPROVAL");
+    )(
+      "sig-tok-scheme-1",
+      "Independent second-person verification and approval of randomization scheme"
+    );
     await settleFocus();
     expect(document.activeElement?.id).toBe("btn-toggle-draft-scheme");
   });

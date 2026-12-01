@@ -61,7 +61,7 @@
         id="btn-randomize-participant"
         type="button"
         class="btn btn-primary"
-        :disabled="busy || !randomizeReason.trim()"
+        :disabled="busy || randomizeReasonLength < MINIMUM_CHANGE_REASON_LENGTH"
         @click="activeSignatureFlow = 'randomize'"
       >
         Sign &amp; randomize participant
@@ -197,6 +197,9 @@
       :username="authStore.user?.username || ''"
       :signer-name="signerFullName"
       :signer-role="signatureModalSignerRole"
+      :meaning="signatureModalMeaning"
+      :meanings="[signatureModalMeaning]"
+      :initial-change-reason="signatureModalInitialReason"
       :reasons="signatureModalReasons"
       :action-url="signatureModalActionUrl"
       :semantic-action="signatureModalSemanticAction"
@@ -217,6 +220,7 @@ const SignatureCaptureModal = defineLazyOverlay(
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { handoffFocus, useInlineFocusHandoff } from "ui";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import type { SubjectSummary } from "../../api/executionApi";
 import { canUnblindParticipant } from "../../canvas/authority";
 import {
@@ -260,19 +264,16 @@ type SignatureFlow = "randomize" | "withdraw" | "unblind";
 const RANDOMIZE_SIGNING_REASONS = [
   "I verify participant eligibility and authorize randomization",
   "INVESTIGATOR_SIGNATURE",
-  "APPROVAL",
 ];
 
 const WITHDRAW_SIGNING_REASONS = [
   "I verify clinical justification and authorize participant withdrawal",
   "INVESTIGATOR_SIGNATURE",
-  "APPROVAL",
 ];
 
 const UNBLIND_SIGNING_REASONS = [
   "I authorize emergency treatment arm unblinding for acute clinical care",
   "INVESTIGATOR_SIGNATURE",
-  "APPROVAL",
 ];
 
 const authStore = useAuthStore();
@@ -316,6 +317,9 @@ const canRandomize = computed(() =>
   canRandomizeParticipant(props.participant.status)
 );
 const canUnblind = computed(() => canUnblindParticipant(authStore));
+const randomizeReasonLength = computed(
+  () => randomizeReason.value.trim().length
+);
 const stateReasonLength = computed(() => reason.value.trim().length);
 const unblindReasonLength = computed(() => unblindReason.value.trim().length);
 const isWithdrawTarget = computed(() => target.value === "WITHDRAWN");
@@ -368,6 +372,20 @@ const signatureModalReasons = computed(() => {
     return WITHDRAW_SIGNING_REASONS;
   }
   return RANDOMIZE_SIGNING_REASONS;
+});
+
+const signatureModalMeaning = computed(() =>
+  activeSignatureFlow.value === "withdraw" ? "Withdrawn" : "Approved"
+);
+
+const signatureModalInitialReason = computed(() => {
+  if (activeSignatureFlow.value === "unblind") {
+    return unblindReason.value.trim();
+  }
+  if (activeSignatureFlow.value === "withdraw") {
+    return reason.value.trim();
+  }
+  return randomizeReason.value.trim();
 });
 
 const signatureModalActionUrl = computed(() =>
@@ -478,19 +496,33 @@ async function submit() {
 
 async function handleSignatureCompleted(
   sigToken: string,
-  signingReason: string
+  signingReason: string,
+  metadata?: { meaningOfSigning?: string; changeReason?: string }
 ) {
   if (activeSignatureFlow.value === "unblind") {
-    return handleUnblindSigned(sigToken, signingReason);
+    return handleUnblindSigned(sigToken, signingReason, metadata);
   }
   if (activeSignatureFlow.value === "withdraw") {
-    return handleWithdrawSigned(sigToken, signingReason);
+    return handleWithdrawSigned(sigToken, signingReason, metadata);
   }
-  return handleRandomizeSigned(sigToken, signingReason);
+  return handleRandomizeSigned(sigToken, signingReason, metadata);
 }
 
-async function handleRandomizeSigned(sigToken: string, signingReason: string) {
-  const why = randomizeReason.value.trim() || signingReason;
+async function handleRandomizeSigned(
+  sigToken: string,
+  signingReason: string,
+  metadata?: { meaningOfSigning?: string; changeReason?: string }
+) {
+  const why =
+    metadata?.changeReason?.trim() ||
+    randomizeReason.value.trim() ||
+    signingReason.trim();
+  if (why.length < MINIMUM_CHANGE_REASON_LENGTH) {
+    return {
+      status: "FAILED",
+      message: `Reason for change must be at least ${MINIMUM_CHANGE_REASON_LENGTH} characters.`,
+    };
+  }
   const factorRecord: Record<string, string> = {};
   for (const row of stratFactors.value) {
     const k = row.key.trim();
@@ -530,8 +562,16 @@ async function handleRandomizeSigned(sigToken: string, signingReason: string) {
   }
 }
 
-async function handleWithdrawSigned(sigToken: string, signingReason: string) {
-  const why = reason.value.trim() || signingReason;
+async function handleWithdrawSigned(
+  sigToken: string,
+  signingReason: string,
+  metadata?: { meaningOfSigning?: string; changeReason?: string }
+) {
+  const modalWhy = metadata?.changeReason?.trim() || "";
+  const why =
+    modalWhy.length >= MIN_CLINICAL_JUSTIFICATION_LENGTH
+      ? modalWhy
+      : reason.value.trim() || signingReason.trim();
   busy.value = true;
   try {
     const ok = await changeParticipantStateMutation(
@@ -563,8 +603,16 @@ async function handleWithdrawSigned(sigToken: string, signingReason: string) {
   }
 }
 
-async function handleUnblindSigned(sigToken: string, signingReason: string) {
-  const why = unblindReason.value.trim() || signingReason;
+async function handleUnblindSigned(
+  sigToken: string,
+  signingReason: string,
+  metadata?: { meaningOfSigning?: string; changeReason?: string }
+) {
+  const modalWhy = metadata?.changeReason?.trim() || "";
+  const why =
+    modalWhy.length >= MIN_CLINICAL_JUSTIFICATION_LENGTH
+      ? modalWhy
+      : unblindReason.value.trim() || signingReason.trim();
   busy.value = true;
   try {
     const ok = await changeParticipantStateMutation(

@@ -138,7 +138,11 @@ test.describe("eTMF Document Management Workflow", () => {
 
       await page.fill("#sig-username", "admin@cadence.clinical");
       await page.fill("#sig-password", "admin_password");
-      await page.selectOption("#sig-reason", "APPROVAL");
+      await page.selectOption("#sig-meaning", "Approved");
+      await page.fill(
+        "#sig-change-reason",
+        "Approved document for Trial Master File filing"
+      );
 
       // Click sign button
       await page.click("#btn-confirm-sig");

@@ -47,7 +47,8 @@ describe("ModalErrorAlert Retry Actions Across Overlays (#4523)", () => {
       // Fill in required fields
       const vm = wrapper.vm as Record<string, any>;
       vm.password = "Secret123!"; // pragma: allowlist secret
-      vm.signingReason = "APPROVAL";
+      vm.meaningOfSigning = "Approved";
+      vm.changeReason = "Approved Trial Master File document";
 
       // First attempt fails via mockOnSign
       await vm.confirm();
@@ -88,6 +89,8 @@ describe("ModalErrorAlert Retry Actions Across Overlays (#4523)", () => {
           isOpen: true,
           username: "dr_smith",
           signerName: "Dr. Smith", // deid-ignore
+          meaning: "Responsibility",
+          meanings: ["Approved", "Responsibility"],
           reasons: ["Investigator Certification", "APPROVAL"],
           actionUrl: "/api/v1/execution/forms/form-1/signatures",
           semanticAction: "execution.form.sign",
@@ -100,14 +103,18 @@ describe("ModalErrorAlert Retry Actions Across Overlays (#4523)", () => {
         },
       });
 
-      const options = wrapper
-        .findAll("#sig-reason option")
+      const meaningOptions = wrapper
+        .findAll("#sig-meaning option")
         .map((o) => o.text());
-      expect(options).toContain("Investigator Certification");
-      expect(options).not.toContain("I agree to participate");
+      expect(meaningOptions).toEqual(["Approved", "Responsibility"]);
+      expect(
+        (wrapper.vm as Record<string, any>).availableReasons
+      ).not.toContain("APPROVAL");
 
       await wrapper.find("#sig-password").setValue("Secret123!"); // pragma: allowlist secret
-      await wrapper.find("#sig-reason").setValue("Investigator Certification");
+      await wrapper
+        .find("#sig-change-reason")
+        .setValue("Investigator Certification");
       await wrapper.find("#btn-confirm-sig").trigger("click");
       await wrapper.vm.$nextTick();
 
@@ -165,7 +172,8 @@ describe("ModalErrorAlert Retry Actions Across Overlays (#4523)", () => {
 
       const vm = wrapper.vm as Record<string, any>;
       vm.password = "Secret123!"; // pragma: allowlist secret
-      vm.signingReason = "APPROVAL";
+      vm.meaningOfSigning = "Approved";
+      vm.changeReason = "Investigator Certification";
       await vm.confirm();
 
       expect(wrapper.emitted("success")).toBeUndefined();

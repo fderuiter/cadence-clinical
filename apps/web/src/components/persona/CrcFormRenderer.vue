@@ -708,13 +708,16 @@
       :username="econsentSignerName || selectedSubjectId"
       :signer-name="econsentSignerName || selectedSubjectId"
       signer-role="Subject"
+      meaning="Consented"
+      :meanings="['Consented', 'Approved']"
       action-url="/api/v1/econsent/templates/icf-001/versions/2/capture-consent"
       semantic-action="econsent.consent.capture"
       :on-sign="
-        (sigToken, signingReason) =>
+        (sigToken, signingReason, metadata) =>
           $emit('handle-complete-reconsent', 'ECONSENT', {
             sigToken,
-            signingReason,
+            signingReason: metadata?.changeReason || signingReason,
+            meaningOfSigning: metadata?.meaningOfSigning || 'Consented',
           })
       "
       @cancel="$emit('update:showEconsentModal', false)"

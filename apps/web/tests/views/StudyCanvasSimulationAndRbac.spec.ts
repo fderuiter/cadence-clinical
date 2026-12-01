@@ -962,9 +962,12 @@ describe("Design RBAC gating, NodeRef deep-links, 7-section Simulate, 6-metric I
     await flushPromises();
 
     const modal = wrapper!.find("#signature-capture-modal");
+    expect(
+      (modal.find("#sig-meaning").element as HTMLSelectElement).value
+    ).toBe("Reviewed");
     await modal.find("#sig-password").setValue("ClinicalPass!123");
     await modal
-      .find("#sig-reason")
+      .find("#sig-change-reason")
       .setValue("Reviewed protocol amendment simulation and schedule impact");
     await modal.find("#btn-confirm-sig").trigger("click");
     await flushPromises();
@@ -980,9 +983,12 @@ describe("Design RBAC gating, NodeRef deep-links, 7-section Simulate, 6-metric I
     await wrapper!.find("#btn-approve-protocol-version").trigger("click");
     await flushPromises();
 
+    expect(
+      (wrapper!.find("#sig-meaning").element as HTMLSelectElement).value
+    ).toBe("Approved");
     await wrapper!.find("#sig-password").setValue("ClinicalPass!123");
     await wrapper!
-      .find("#sig-reason")
+      .find("#sig-change-reason")
       .setValue("Approve frozen protocol version for clinical conduct");
     await wrapper!.find("#btn-confirm-sig").trigger("click");
     await flushPromises();

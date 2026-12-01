@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
+using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.Tasks;
 
+using Cadence.Apps.Execution.Endpoints.Filters;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
@@ -13,6 +15,12 @@ using Cadence.Testing.Time;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 
 using Xunit;
@@ -309,6 +317,108 @@ public class SignatureTokenTests
             Secret);
         await verifier.Awaiting(v => v.VerifyAndConsumeAsync(freshPrimary, "nurse-01", freshSecondary, "pi-02", batchBinding, Secret, ct))
             .Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task ValidateBound_DoesNotConsumeToken_UntilConsumeAsyncIsCalled()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new FakeClock();
+        var verifier = new SigTokenVerifier(clock);
+        string token = Issue("pi-01", ["Site Investigator"], clock.UtcNow);
+
+        var firstCheck = verifier.ValidateBound(token, "pi-01", Binding, Secret);
+        var secondCheck = verifier.ValidateBound(token, "pi-01", Binding, Secret);
+        firstCheck.Id.Should().Be(secondCheck.Id);
+
+        await verifier.ConsumeAsync(secondCheck, ct);
+
+        await verifier.Awaiting(v => v.ConsumeAsync(secondCheck, ct))
+            .Should().ThrowAsync<UnauthorizedAccessException>()
+            .WithMessage(SigTokenVerifier.ReauthenticationRequired);
+    }
+
+    [Fact]
+    public async Task ElectronicSignatureFilter_WithChangeReasonPrecheck_Returns401Before400AndPreservesTokenOnShortReason()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new FakeClock();
+        var store = new ReplayCache(clock);
+
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddSingleton<IClock>(clock);
+        builder.Services.AddSingleton<ISigTokenUseStore>(store);
+        builder.Services.AddSingleton(sp => new SigTokenVerifier(sp.GetRequiredService<ISigTokenUseStore>(), sp.GetRequiredService<IClock>()));
+        builder.Services.Configure<GatewayAuthenticationOptions>(
+            GatewayAuthenticationHandler.SchemeName,
+            opts => opts.GatewaySecret = Encoding.UTF8.GetString(Secret));
+
+        await using var app = builder.Build();
+        app.Use(async (ctx, next) =>
+        {
+            ctx.User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(CadenceClaimTypes.Subject, "crc-01")],
+                GatewayAuthenticationHandler.SchemeName));
+            await next();
+        });
+
+        app.MapPost(Action, () => Results.Ok(new { signed = true }))
+            .RequireElectronicSignature(SemanticAction, _ => Action)
+            .RequireChangeReasonHeader();
+
+        await app.StartAsync(ct);
+        using var client = app.GetTestClient();
+
+        // 1. Missing X-Sig-Token returns 401 REAUTHENTICATION_REQUIRED even when X-Change-Reason is absent.
+        using (var noSigNoReason = await client.PostAsync(Action, null, ct))
+        {
+            noSigNoReason.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            (await noSigNoReason.Content.ReadAsStringAsync(ct)).Should().Contain(SigTokenVerifier.ReauthenticationRequired);
+        }
+
+        // 2. Unbound X-Sig-Token returns 401 REAUTHENTICATION_REQUIRED even when X-Change-Reason is absent.
+        string unboundToken = SigTokenIssuer.Issue(
+            new SigTokenGrant("crc-01", "crc-01", ["Site CRC"], "/api/v1/other", SemanticAction),
+            clock.UtcNow,
+            Secret);
+        using (var unboundReq = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, Action))
+        {
+            unboundReq.Headers.Add(GatewayHeaders.SigToken, unboundToken);
+            using var unboundRes = await client.SendAsync(unboundReq, ct);
+            unboundRes.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            (await unboundRes.Content.ReadAsStringAsync(ct)).Should().Contain(SigTokenVerifier.ReauthenticationRequired);
+        }
+
+        // 3. Valid X-Sig-Token with 9-char X-Change-Reason returns 400 Bad Request without consuming jti.
+        string validToken = SigTokenIssuer.Issue(
+            new SigTokenGrant("crc-01", "crc-01", ["Site CRC"], Action, SemanticAction),
+            clock.UtcNow,
+            Secret);
+        using (var shortReasonReq = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, Action))
+        {
+            shortReasonReq.Headers.Add(GatewayHeaders.SigToken, validToken);
+            shortReasonReq.Headers.Add(ChangeReasonHeaderFilter.HeaderName, "Too short");
+            using var shortReasonRes = await client.SendAsync(shortReasonReq, ct);
+            shortReasonRes.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        // 4. Retrying with the SAME X-Sig-Token and a >= 10 character reason succeeds and consumes jti.
+        using (var retryReq = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, Action))
+        {
+            retryReq.Headers.Add(GatewayHeaders.SigToken, validToken);
+            retryReq.Headers.Add(ChangeReasonHeaderFilter.HeaderName, "Participant met all inclusion criteria");
+            using var retryRes = await client.SendAsync(retryReq, ct);
+            retryRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        // 5. Replaying the now-consumed X-Sig-Token fails with 401 REAUTHENTICATION_REQUIRED.
+        using var replayReq = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, Action);
+        replayReq.Headers.Add(GatewayHeaders.SigToken, validToken);
+        replayReq.Headers.Add(ChangeReasonHeaderFilter.HeaderName, "Participant met all inclusion criteria");
+        using var replayRes = await client.SendAsync(replayReq, ct);
+        replayRes.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await replayRes.Content.ReadAsStringAsync(ct)).Should().Contain(SigTokenVerifier.ReauthenticationRequired);
     }
 
     private static string Issue(string subject, IReadOnlyList<string> roles, DateTimeOffset? issuedAt = null) =>

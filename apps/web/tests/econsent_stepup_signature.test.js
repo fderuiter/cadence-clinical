@@ -34,6 +34,7 @@ describe("Participant eConsent Step-Up Signature Verification", () => {
       props: {
         isOpen: true,
         username: "participant.cadence101",
+        meaning: "Consented",
         actionUrl:
           "/api/v1/econsent/templates/icf-001/versions/1/capture-consent",
         onSign: onSignMock,
@@ -46,7 +47,8 @@ describe("Participant eConsent Step-Up Signature Verification", () => {
     // Fill in credentials
     await wrapper.find("#sig-password").setValue("SecretPassword123!"); // pragma: allowlist secret
     await wrapper.find("#sig-totp").setValue("654321");
-    await wrapper.find("#sig-reason").setValue("I agree to participate");
+    expect(wrapper.find("#sig-meaning").element.value).toBe("Consented");
+    await wrapper.find("#sig-change-reason").setValue("I agree to participate");
 
     // Click confirm
     await wrapper.find("#btn-confirm-sig").trigger("click");
@@ -64,12 +66,13 @@ describe("Participant eConsent Step-Up Signature Verification", () => {
     expect(wrapper.vm.password).toBe("");
     expect(wrapper.vm.totp).toBe("");
 
-    // Check that onSign received the issued single-use token
+    // Check that onSign received the issued single-use token and separated metadata
     expect(onSignMock).toHaveBeenCalledWith(
       "valid-60s-stepup-token-abc123",
       "I agree to participate",
       expect.objectContaining({
-        meaningOfSigning: "I agree to participate",
+        meaningOfSigning: "Consented",
+        changeReason: "I agree to participate",
       })
     );
   });
@@ -87,6 +90,7 @@ describe("Participant eConsent Step-Up Signature Verification", () => {
       props: {
         isOpen: true,
         username: "participant.cadence101",
+        meaning: "Consented",
         actionUrl:
           "/api/v1/econsent/templates/icf-001/versions/1/capture-consent",
       },
@@ -96,7 +100,7 @@ describe("Participant eConsent Step-Up Signature Verification", () => {
     });
 
     await wrapper.find("#sig-password").setValue("wrong_password"); // pragma: allowlist secret
-    await wrapper.find("#sig-reason").setValue("I agree to participate");
+    await wrapper.find("#sig-change-reason").setValue("I agree to participate");
     await wrapper.find("#btn-confirm-sig").trigger("click");
 
     // Password wiped immediately

@@ -109,7 +109,8 @@ public static class KernelValidationEndpoints
             ])
             .RequireElectronicSignature(
                 ApproveLibraryItemSemanticAction,
-                ctx => ApproveLibraryItemAction(ctx.Request.RouteValues["itemRef"]?.ToString() ?? string.Empty));
+                ctx => ApproveLibraryItemAction(ctx.Request.RouteValues["itemRef"]?.ToString() ?? string.Empty))
+            .AddSignaturePreConsumeCheck(KernelErrorEndpoints.ValidateSignedChangeReason);
 
         group.MapPut("/studies/{studyRef}/standards", DeclareStudyRulePacksAsync)
             .WithName("KernelDeclareStudyRulePacks")
@@ -170,7 +171,8 @@ public static class KernelValidationEndpoints
             ])
             .RequireElectronicSignature(
                 AcceptFindingSemanticAction,
-                ctx => AcceptFindingAction(ctx.Request.RouteValues["findingRef"]?.ToString() ?? string.Empty));
+                ctx => AcceptFindingAction(ctx.Request.RouteValues["findingRef"]?.ToString() ?? string.Empty))
+            .AddSignaturePreConsumeCheck(KernelErrorEndpoints.ValidateSignedChangeReason);
 
         group.MapPost("/validation/findings/{findingRef}/explain", ExplainFindingAsync)
             .WithName("KernelExplainValidationFinding")
@@ -184,7 +186,8 @@ public static class KernelValidationEndpoints
             ])
             .RequireElectronicSignature(
                 ExplainFindingSemanticAction,
-                ctx => ExplainFindingAction(ctx.Request.RouteValues["findingRef"]?.ToString() ?? string.Empty));
+                ctx => ExplainFindingAction(ctx.Request.RouteValues["findingRef"]?.ToString() ?? string.Empty))
+            .AddSignaturePreConsumeCheck(KernelErrorEndpoints.ValidateSignedChangeReason);
 
         group.MapPost("/validation/findings/{findingRef}/reopen", ReopenFindingAsync)
             .WithName("KernelReopenValidationFinding")

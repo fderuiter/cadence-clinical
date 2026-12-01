@@ -114,6 +114,8 @@
       :username="signerUsername"
       :signer-name="signerFullName"
       signer-role="Sponsor Designer"
+      meaning="Reviewed"
+      :meanings="['Reviewed']"
       :reasons="SIMULATION_REVIEW_REASONS"
       :action-url="artifactVersionReviewAction(activeArtifactVersionRef)"
       :semantic-action="ARTIFACT_VERSION_REVIEW_SEMANTIC_ACTION"
@@ -149,7 +151,6 @@ import NodeRefChip from "./NodeRefChip.vue";
 const SIMULATION_REVIEW_REASONS = [
   "Reviewed protocol amendment simulation and schedule impact",
   "CLINICAL_QC",
-  "APPROVAL",
 ];
 
 const props = defineProps<{
@@ -342,19 +343,24 @@ function handleReviewSigned() {
   signingReview.value = false;
 }
 
-async function signReviewWithToken(sigToken: string, reason: string) {
+async function signReviewWithToken(
+  sigToken: string,
+  reason: string,
+  metadata?: { meaningOfSigning?: string; changeReason?: string }
+) {
   const artifactRef = activeArtifactVersionRef.value;
   if (!artifactRef) return;
   signingBusy.value = true;
   errorMessage.value = "";
   feedbackMessage.value = "";
   try {
+    const cleanReason = metadata?.changeReason?.trim() || reason.trim();
     const attestation = await kernelGovernanceApi.reviewArtifactVersion({
       artifactVersionRef: artifactRef,
       meaning: "Reviewed",
       expectedContentHash: activeArtifactContentHash.value,
       sigToken,
-      reason,
+      reason: cleanReason,
       idempotencyKey: nextIdempotencyKey(),
     });
     reviewedAttestationRef.value = attestation.attestation_ref;

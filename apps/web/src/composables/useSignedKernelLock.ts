@@ -18,7 +18,10 @@ import {
 } from "../api/kernelApi";
 import { useAuthStore } from "../stores/auth.js";
 
-export const LOCK_SIGNING_REASONS: string[] = ["Approved", "Responsibility"];
+export const LOCK_SIGNING_REASONS: string[] = [
+  "Database lock readiness verified per data management plan",
+  "CLINICAL_QC",
+];
 export const DEFAULT_LOCK_BLOCKER_PAGE_SIZE = 50;
 
 export interface LockBlockerPageState {
@@ -737,12 +740,22 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
     modalOp.value = null;
   }
 
-  async function executeSign(sigToken: string, signingReason: string) {
+  async function executeSign(
+    sigToken: string,
+    signingReason: string,
+    metadata?: { meaningOfSigning?: string; changeReason?: string }
+  ) {
     const op = modalOp.value;
     const currentStudyRef = options.studyRef();
     if (!op || !currentStudyRef) return { kind: "signed" as const };
+    const rawMeaning = metadata?.meaningOfSigning ?? signingReason;
     const meaning: KernelLockMeaning =
-      signingReason === "Responsibility" ? "Responsibility" : "Approved";
+      rawMeaning === "Responsibility" ? "Responsibility" : "Approved";
+    const modalReason = metadata?.changeReason?.trim();
+    const resolvedReason =
+      modalReason && modalReason.length >= MINIMUM_CHANGE_REASON_LENGTH
+        ? modalReason
+        : op.reason;
     busy.value = true;
     try {
       if (op.mode === "apply") {
@@ -755,7 +768,7 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
           lockId: op.lockId,
           attestationId: op.attestationId,
           sigToken,
-          reason: op.reason,
+          reason: resolvedReason,
           idempotencyKey: op.idempotencyKey,
         });
         const label = resolveLabel(op.targetLabel) || op.scopeRef;
@@ -775,7 +788,7 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
           assertionId: op.assertionId,
           attestationId: op.attestationId,
           sigToken,
-          reason: op.reason,
+          reason: resolvedReason,
           idempotencyKey: op.idempotencyKey,
         });
         const label = resolveLabel(op.targetLabel);
@@ -899,6 +912,9 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
     signerName: signerFullName.value,
     signerRole: verifiedSignerRole.value,
     ...(hasVerifiedOidcRole.value ? { lockSignerRole: true } : {}),
+    meaning: "Approved",
+    meanings: ["Approved", "Responsibility"],
+    initialChangeReason: modalOp.value?.reason ?? "",
     reasons: LOCK_SIGNING_REASONS,
     actionUrl: modalActionUrl.value,
     semanticAction: modalSemanticAction.value,

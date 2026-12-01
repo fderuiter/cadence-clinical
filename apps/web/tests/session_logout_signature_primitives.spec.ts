@@ -678,7 +678,9 @@ describe("Shared Session Resilience, Draft-Safe Sign-Out, and Part 11 Signing in
     ).toBe(false);
 
     await wrapper.find("#sig-password").setValue("WrongPassword!1"); // pragma: allowlist secret
-    await wrapper.find("#sig-reason").setValue("Investigator Certification");
+    await wrapper
+      .find("#sig-change-reason")
+      .setValue("Investigator Certification");
     await wrapper.find("#btn-confirm-sig").trigger("click");
     await flushPromises();
 

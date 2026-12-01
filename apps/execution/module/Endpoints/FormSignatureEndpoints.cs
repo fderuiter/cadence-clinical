@@ -60,7 +60,8 @@ internal static class FormSignatureEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesKernelCommand<SignCollectionInstance>()
-            .RequireElectronicSignature(SignSemanticAction, SignActionFor);
+            .RequireElectronicSignature(SignSemanticAction, SignActionFor)
+            .AddSignaturePreConsumeCheck(KernelErrorEndpoints.ValidateSignedChangeReason);
 
         return endpoints;
     }

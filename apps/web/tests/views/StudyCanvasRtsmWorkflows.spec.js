@@ -310,9 +310,10 @@ describe("Clinical Canvas RTSM workflows", () => {
     await approveBtn.trigger("click");
     await flushPromises();
 
+    expect(wrapper.find("#sig-meaning").element.value).toBe("Approved");
     await wrapper.find("#sig-password").setValue("Password123!"); // pragma: allowlist secret
     await wrapper
-      .find("#sig-reason")
+      .find("#sig-change-reason")
       .setValue(
         "Independent second-person verification and approval of randomization scheme"
       );
@@ -497,16 +498,24 @@ describe("Clinical Canvas RTSM workflows", () => {
     await wrapper.find("#btn-add-strat-factor").trigger("click");
     await wrapper.find("#strat-factor-key-1").setValue("stage");
     await wrapper.find("#strat-factor-val-1").setValue("III");
+    await wrapper.find("#randomize-reason").setValue("Too short");
+    expect(wrapper.find("#btn-randomize-participant").element.disabled).toBe(
+      true
+    );
     await wrapper
       .find("#randomize-reason")
       .setValue("Eligibility confirmed; ready for treatment allocation");
+    expect(wrapper.find("#btn-randomize-participant").element.disabled).toBe(
+      false
+    );
     await wrapper.find("#btn-randomize-participant").trigger("click");
     await flushPromises();
 
+    expect(wrapper.find("#sig-meaning").element.value).toBe("Approved");
+    expect(wrapper.find("#sig-change-reason").element.value).toBe(
+      "Eligibility confirmed; ready for treatment allocation"
+    );
     await wrapper.find("#sig-password").setValue("Password123!"); // pragma: allowlist secret
-    await wrapper
-      .find("#sig-reason")
-      .setValue("I verify participant eligibility and authorize randomization");
     await wrapper.find("#btn-confirm-sig").trigger("click");
     await flushPromises();
 
@@ -591,12 +600,11 @@ describe("Clinical Canvas RTSM workflows", () => {
     vi.mocked(requestStepUpSignature).mockResolvedValue({
       sig_token: "sig-unblind-001",
     });
+    expect(wrapper.find("#sig-meaning").element.value).toBe("Approved");
+    expect(wrapper.find("#sig-change-reason").element.value).toBe(
+      justification
+    );
     await wrapper.find("#sig-password").setValue("Password123!"); // pragma: allowlist secret
-    await wrapper
-      .find("#sig-reason")
-      .setValue(
-        "I authorize emergency treatment arm unblinding for acute clinical care"
-      );
     await wrapper.find("#btn-confirm-sig").trigger("click");
     await flushPromises();
 
@@ -665,12 +673,11 @@ describe("Clinical Canvas RTSM workflows", () => {
     vi.mocked(requestStepUpSignature).mockResolvedValue({
       sig_token: "sig-unblind-er-001",
     });
+    expect(wrapper.find("#sig-meaning").element.value).toBe("Approved");
+    expect(wrapper.find("#sig-change-reason").element.value).toBe(
+      justification
+    );
     await wrapper.find("#sig-password").setValue("Password123!"); // pragma: allowlist secret
-    await wrapper
-      .find("#sig-reason")
-      .setValue(
-        "I authorize emergency treatment arm unblinding for acute clinical care"
-      );
     await wrapper.find("#btn-confirm-sig").trigger("click");
     await flushPromises();
 
@@ -744,12 +751,11 @@ describe("Clinical Canvas RTSM workflows", () => {
     await wrapper.find("#btn-change-state").trigger("click");
     await flushPromises();
 
+    expect(wrapper.find("#sig-meaning").element.value).toBe("Withdrawn");
+    expect(wrapper.find("#sig-change-reason").element.value).toBe(
+      withdrawalJustification
+    );
     await wrapper.find("#sig-password").setValue("Password123!"); // pragma: allowlist secret
-    await wrapper
-      .find("#sig-reason")
-      .setValue(
-        "I verify clinical justification and authorize participant withdrawal"
-      );
     await wrapper.find("#btn-confirm-sig").trigger("click");
     await flushPromises();
 

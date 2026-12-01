@@ -214,6 +214,8 @@
       username="participant.cadence101"
       signer-name="Participant Jane Doe"
       signer-role="Subject"
+      meaning="Consented"
+      :meanings="['Consented', 'Approved']"
       :action-url="captureConsentActionUrl"
       :semantic-action="ECONSENT_CAPTURE_SEMANTIC_ACTION"
       :on-sign="handleExecuteSignature"
@@ -341,11 +343,14 @@ const handleExecuteSignature = async (
   signingReason,
   metadata = {}
 ) => {
+  const cleanReason =
+    metadata.changeReason || signingReason || "I agree to participate";
   const record = {
     signerName: metadata.signerName || "Participant Jane Doe",
     signerRole: metadata.signerRole || "Subject",
-    meaningOfSigning: signingReason || "I agree to participate",
-    signingReason: signingReason || "I agree to participate",
+    meaningOfSigning: metadata.meaningOfSigning || "Consented",
+    changeReason: cleanReason,
+    signingReason: cleanReason,
     timestamp: new Date().toISOString(),
     sha256_hash:
       "a4f89d9e2b10a26d7c71e21b764c63286e9e4f215d2f6381014e7a83d7121289", // pragma: allowlist secret

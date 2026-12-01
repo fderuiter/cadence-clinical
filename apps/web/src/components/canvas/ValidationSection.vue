@@ -445,7 +445,7 @@
                 :data-testid="`btn-confirm-finding-${findingActionDraft.mode}`"
                 type="button"
                 class="btn btn-primary"
-                :disabled="busy || !findingActionText.trim()"
+                :disabled="busy || isFindingActionSubmitDisabled"
                 @click="submitFindingAction"
               >
                 {{
@@ -492,6 +492,8 @@
       :username="signerUsername"
       :signer-name="signerFullName"
       signer-role="Study Designer"
+      meaning="Approved"
+      :meanings="['Approved']"
       :reasons="APPROVE_REASONS"
       :action-url="rulePackApproveAction(approvingPack.ref)"
       :semantic-action="RULE_PACK_APPROVE_SEMANTIC_ACTION"
@@ -510,6 +512,13 @@
           ? 'Data Manager'
           : 'Clinical Research Associate'
       "
+      :meaning="
+        signingFindingOp.mode === 'accept' ? 'Responsibility' : 'Approved'
+      "
+      :meanings="[
+        signingFindingOp.mode === 'accept' ? 'Responsibility' : 'Approved',
+      ]"
+      :initial-change-reason="signingFindingOp.text"
       :reasons="
         signingFindingOp.mode === 'accept'
           ? ACCEPT_FINDING_REASONS
@@ -536,6 +545,7 @@
 import { computed, reactive, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { useInlineFocusHandoff } from "ui";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import {
   describeKernelError,
   FINDING_ACCEPT_SEMANTIC_ACTION,
@@ -639,19 +649,22 @@ const findingActionHandoff = useInlineFocusHandoff({
   scrollIfOffscreen: true,
 });
 
-const APPROVE_REASONS = [
-  "Rule pack governance approval",
-  "APPROVAL",
-  "CLINICAL_QC",
-];
+const APPROVE_REASONS = ["Rule pack governance approval", "CLINICAL_QC"];
 const ACCEPT_FINDING_REASONS = [
-  "Responsibility",
   "Data management acceptance of verified source value",
 ];
-const EXPLAIN_FINDING_REASONS = [
-  "Approved",
-  "Monitor verified source explanation",
-];
+const EXPLAIN_FINDING_REASONS = ["Monitor verified source explanation"];
+
+const isFindingActionSubmitDisabled = computed(() => {
+  const draft = findingActionDraft.value;
+  if (!draft) return true;
+  const trimmed = findingActionText.value.trim();
+  if (!trimmed) return true;
+  if (draft.mode === "accept" || draft.mode === "explain") {
+    return trimmed.length < MINIMUM_CHANGE_REASON_LENGTH;
+  }
+  return false;
+});
 
 const signerUsername = computed(
   () =>
@@ -898,17 +911,22 @@ async function runPackPreview(pack: KernelRulePack) {
   }
 }
 
-async function approveWithToken(sigToken: string, reason: string) {
+async function approveWithToken(
+  sigToken: string,
+  reason: string,
+  metadata?: { meaningOfSigning?: string; changeReason?: string }
+) {
   const target = approvingPack.value;
   if (!target) return;
   busy.value = true;
   errorMessage.value = "";
   try {
+    const cleanReason = metadata?.changeReason?.trim() || reason.trim();
     const approved = await kernelApi.approveLibraryItem({
       itemRef: target.ref,
       meaning: "Approved",
       sigToken,
-      reason,
+      reason: cleanReason,
       idempotencyKey: globalThis.crypto.randomUUID(),
     });
     actionMessage.value = `Approved rule pack ${approved.key} v${approved.version}.`;
@@ -1104,6 +1122,7 @@ async function submitFindingAction() {
   if (!draft || !text || busy.value) return;
 
   if (draft.mode === "accept" || draft.mode === "explain") {
+    if (text.length < MINIMUM_CHANGE_REASON_LENGTH) return;
     signingFindingOp.value = {
       finding: draft.finding,
       mode: draft.mode,
@@ -1153,13 +1172,27 @@ async function submitFindingAction() {
   }
 }
 
-async function signFindingWithToken(sigToken: string, signingReason: string) {
+async function signFindingWithToken(
+  sigToken: string,
+  signingReason: string,
+  metadata?: { meaningOfSigning?: string; changeReason?: string }
+) {
   const op = signingFindingOp.value;
   if (!op) return;
   busy.value = true;
   errorMessage.value = "";
   try {
-    const reasonHeader = signingReason.trim() || op.text;
+    const modalReason = metadata?.changeReason?.trim();
+    const fallbackReason = signingReason.trim();
+    const reasonHeader =
+      modalReason && modalReason.length >= MINIMUM_CHANGE_REASON_LENGTH
+        ? modalReason
+        : fallbackReason &&
+            fallbackReason.length >= MINIMUM_CHANGE_REASON_LENGTH &&
+            fallbackReason !== "Approved" &&
+            fallbackReason !== "Responsibility"
+          ? fallbackReason
+          : op.text.trim();
     if (op.mode === "accept") {
       await kernelApi.acceptValidationFinding({
         findingRef: op.finding.ref,

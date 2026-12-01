@@ -101,6 +101,20 @@ public static class KernelErrorEndpoints
         return TypedResults.Problem(title: error.Code, detail: detail, statusCode: error.HttpStatus, extensions: extensions);
     }
 
+    /// <summary>
+    /// Returns <see cref="KernelErrors.ReasonForChangeRequired"/> (HTTP 422) when the verified
+    /// <see cref="IKernelChangeReason"/> on <paramref name="context"/> is absent, blank, or shorter than
+    /// <see cref="IKernelChangeReason.MinimumLength"/> trimmed characters, or null when valid.
+    /// </summary>
+    public static IResult? ValidateSignedChangeReason(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var reason = context.RequestServices.GetService<IKernelChangeReason>()?.Read(context);
+        return string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < IKernelChangeReason.MinimumLength
+            ? Problem(KernelErrors.ReasonForChangeRequired)
+            : null;
+    }
+
     internal static async ValueTask MaskProblemResultAsync(
         object? endpointResult,
         TenantId tenant,

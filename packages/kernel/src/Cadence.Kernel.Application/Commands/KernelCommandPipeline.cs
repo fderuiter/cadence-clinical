@@ -170,7 +170,7 @@ public sealed class KernelCommandPipeline(
     }
 
     /// <summary>Minimum trimmed character length required for <see cref="ICommand.ReasonForChange"/> (PRD-CRF-010).</summary>
-    public const int MinimumReasonLength = 10;
+    public const int MinimumReasonLength = Cadence.Kernel.Modules.IKernelChangeReason.MinimumLength;
 
     private static KernelError? Validate(ICommand command)
     {

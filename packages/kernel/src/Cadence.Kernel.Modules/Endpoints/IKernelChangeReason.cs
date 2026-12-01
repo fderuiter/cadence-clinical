@@ -8,6 +8,9 @@ namespace Cadence.Kernel.Modules;
 /// </summary>
 public interface IKernelChangeReason
 {
+    /// <summary>Minimum trimmed character length required for a verified reason for change (PRD-CRF-010).</summary>
+    public const int MinimumLength = 10;
+
     /// <summary>The verified reason for change on the request, or null when it carries none.</summary>
     string? Read(HttpContext context);
 }

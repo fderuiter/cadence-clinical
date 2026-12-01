@@ -5,6 +5,7 @@
     @cancel="$emit('cancel', $event)"
     @success="$emit('success', $event)"
     @error="$emit('error', $event)"
+    @update:meaning="$emit('update:meaning', $event)"
   />
 </template>
 
@@ -40,7 +41,7 @@ provide("signatureService", {
 
 const innerRef = ref(null);
 
-defineEmits(["cancel", "success", "error"]);
+defineEmits(["cancel", "success", "error", "update:meaning"]);
 
 // Proxy exposed properties for testing backward compatibility
 const password = computed({
@@ -79,11 +80,29 @@ const signerRoleProxy = computed({
   },
 });
 
-const signingReason = computed({
-  get: () => innerRef.value?.signingReason || "",
+const meaningOfSigning = computed({
+  get: () => innerRef.value?.meaningOfSigning || "",
   set: (val) => {
     if (innerRef.value) {
-      innerRef.value.signingReason = val;
+      innerRef.value.meaningOfSigning = val;
+    }
+  },
+});
+
+const changeReason = computed({
+  get: () => innerRef.value?.changeReason || "",
+  set: (val) => {
+    if (innerRef.value) {
+      innerRef.value.changeReason = val;
+    }
+  },
+});
+
+const signingReason = computed({
+  get: () => innerRef.value?.changeReason || "",
+  set: (val) => {
+    if (innerRef.value) {
+      innerRef.value.changeReason = val;
     }
   },
 });
@@ -97,6 +116,8 @@ defineExpose({
   totp,
   signerName: signerNameProxy,
   signerRole: signerRoleProxy,
+  meaningOfSigning,
+  changeReason,
   signingReason,
   needsPasswordReentry,
 });

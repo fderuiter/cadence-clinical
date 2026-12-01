@@ -157,10 +157,13 @@
     :username="signerUsername"
     :signer-name="signerFullName"
     signer-role="Investigator"
+    :meaning="meaningLabel(signMeaning)"
+    :meanings="['Approved', 'Responsibility']"
     :reasons="ECRF_INVESTIGATOR_REASONS"
     :action-url="formSignatureAction(form.form_id)"
     :semantic-action="FORM_SIGN_SEMANTIC_ACTION"
     :on-sign="signWithToken"
+    @update:meaning="setSignMeaningFromModal"
     @cancel="showSignModal = false"
     @success="showSignModal = false"
   />
@@ -225,6 +228,7 @@ const signedValueColumns = [
 const {
   ECRF_INVESTIGATOR_REASONS,
   signMeaning,
+  setSignMeaningFromModal,
   showSignModal,
   hasSignAuthority,
   signerUsername,

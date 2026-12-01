@@ -15,8 +15,8 @@
     <div ref="bodyRootRef" class="signature-capture-fields">
       <p class="modal-desc">
         To comply with <strong>FDA 21 CFR Part 11 / EU Annex 11</strong>, you
-        must re-verify your credentials and select a controlled signing reason
-        to apply this digital signature.
+        must re-verify your credentials, select the legal meaning of signature,
+        and record a reason for change.
       </p>
 
       <!-- Signer Identity & Role Fields -->
@@ -71,19 +71,48 @@
         @keyup-enter="confirm"
         v-model:password="password"/><!-- pragma: allowlist secret -->
 
-      <div class="form-group last-group">
-        <label for="sig-reason">Meaning of Signing / Signing Reason</label>
+      <div class="form-group">
+        <label for="sig-meaning">Meaning of Signature</label>
         <select
-          id="sig-reason"
-          v-model="signingReason"
+          id="sig-meaning"
+          v-model="meaningOfSigning"
           data-testid="sig-meaning-select"
-          :disabled="busy"
+          :disabled="busy || lockMeaning"
         >
-          <option value="" disabled>-- Select Meaning / Reason --</option>
-          <option v-for="r in availableReasons" :key="r" :value="r">
-            {{ r }}
+          <option v-for="m in availableMeanings" :key="m" :value="m">
+            {{ m }}
           </option>
         </select>
+      </div>
+
+      <div class="form-group last-group">
+        <label for="sig-change-reason">Reason for Change</label>
+        <textarea
+          id="sig-change-reason"
+          v-model="changeReason"
+          data-testid="sig-change-reason-input"
+          rows="2"
+          class="form-control sig-change-reason-textarea"
+          placeholder="Document clinical or operational justification (minimum 10 characters)..."
+          :disabled="busy"
+          aria-describedby="sig-change-reason-hint sig-change-reason-count"
+        />
+        <div class="sig-reason-helper">
+          <span id="sig-change-reason-hint">
+            Minimum {{ MINIMUM_CHANGE_REASON_LENGTH }} characters required
+            before verification
+          </span>
+          <span
+            id="sig-change-reason-count"
+            class="sig-reason-counter tabular-nums"
+            data-testid="sig-change-reason-count"
+          >
+            {{ trimmedChangeReasonLength }} chars ({{
+              MINIMUM_CHANGE_REASON_LENGTH
+            }}
+            min)
+          </span>
+        </div>
       </div>
 
       <ModalErrorAlert
@@ -120,12 +149,44 @@
 </template>
 
 <script>
+export const CANONICAL_ATTESTATION_MEANINGS = [
+  "Authored",
+  "Reviewed",
+  "Approved",
+  "Verified",
+  "Responsibility",
+  "Consented",
+  "Withdrawn",
+];
+
+export const DEFAULT_MEANINGS = [
+  "Approved",
+  "Reviewed",
+  "Responsibility",
+  "Withdrawn",
+];
+
+export const DEFAULT_REASONS = [
+  "I agree to participate",
+  "Investigator Certification",
+  "I have read, understood, and agree to participate in this research study",
+  "SPONSOR_APPROVAL",
+  "INVESTIGATOR_SIGNATURE",
+  "TECHNICAL_QC",
+  "CLINICAL_QC",
+  "SYSTEM_SEAL",
+];
+
 export const SHARED_SIGNATURE_MODAL_PROPS = {
   username: { type: String, default: "" },
   signerName: { type: String, default: "" },
   signerRole: { type: String, default: "" },
   role: { type: String, default: "" },
   lockSignerRole: { type: Boolean, default: false },
+  meaning: { type: String, default: "Approved" },
+  meanings: { type: Array, default: null },
+  lockMeaning: { type: Boolean, default: false },
+  initialChangeReason: { type: String, default: "" },
   semanticAction: { type: String, default: "" },
   onSign: { type: Function, default: null },
   reasons: { type: Array, default: null },
@@ -133,8 +194,9 @@ export const SHARED_SIGNATURE_MODAL_PROPS = {
 </script>
 
 <script setup>
-import { computed, ref, watch, inject } from "vue";
+import { computed, nextTick, ref, watch, inject } from "vue";
 import { ClinicalModal, deriveSignerRoleFromClaims, ModalErrorAlert } from "ui";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../../api/changeReason";
 import { useAuthStore } from "../../../stores/auth.js";
 import GxpCredentialsInput from "./GxpCredentialsInput.vue";
 
@@ -150,9 +212,52 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(["cancel", "success", "error"]);
+const emit = defineEmits(["cancel", "success", "error", "update:meaning"]);
 
 const bodyRootRef = ref(null);
+
+function normalizeAttestationMeaning(raw) {
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  if (!trimmed) return "";
+  const found = CANONICAL_ATTESTATION_MEANINGS.find(
+    (candidate) => candidate.toLowerCase() === trimmed.toLowerCase()
+  );
+  return found || "";
+}
+
+const availableMeanings = computed(() => {
+  if (Array.isArray(props.meanings) && props.meanings.length > 0) {
+    const filtered = props.meanings
+      .map((item) => normalizeAttestationMeaning(item))
+      .filter(Boolean);
+    if (filtered.length > 0) {
+      return [...new Set(filtered)];
+    }
+  }
+  const explicitMeaning = normalizeAttestationMeaning(props.meaning);
+  if (explicitMeaning && !DEFAULT_MEANINGS.includes(explicitMeaning)) {
+    return [explicitMeaning, ...DEFAULT_MEANINGS];
+  }
+  return DEFAULT_MEANINGS;
+});
+
+function resolveDefaultMeaning() {
+  const explicit = normalizeAttestationMeaning(props.meaning);
+  if (explicit && availableMeanings.value.includes(explicit)) {
+    return explicit;
+  }
+  return availableMeanings.value[0] || "Approved";
+}
+
+function resolveInitialChangeReason() {
+  if (
+    typeof props.initialChangeReason === "string" &&
+    props.initialChangeReason.trim()
+  ) {
+    return props.initialChangeReason;
+  }
+  return "";
+}
 
 function resolveDefaultSignerRole() {
   const explicit = props.signerRole || props.role;
@@ -186,7 +291,8 @@ const signerNameVal = ref(props.signerName || props.username || "");
 const signerRoleVal = ref(resolveDefaultSignerRole());
 const password = ref("");
 const totp = ref("");
-const signingReason = ref("");
+const meaningOfSigning = ref(resolveDefaultMeaning());
+const changeReason = ref(resolveInitialChangeReason());
 const busy = ref(false);
 const error = ref("");
 const needsPasswordReentry = ref(false);
@@ -194,32 +300,54 @@ const needsPasswordReentry = ref(false);
 // Inject dynamic decoupled signature service
 const signatureService = inject("signatureService", null);
 
-const DEFAULT_REASONS = [
-  "I agree to participate",
-  "Investigator Certification",
-  "I have read, understood, and agree to participate in this research study",
-  "AUTHOR",
-  "REVIEW",
-  "APPROVAL",
-  "SPONSOR_APPROVAL",
-  "INVESTIGATOR_SIGNATURE",
-  "TECHNICAL_QC",
-  "CLINICAL_QC",
-  "DATA_LOCK",
-  "SYSTEM_SEAL",
-];
+const availableReasons = computed(() => {
+  const source =
+    Array.isArray(props.reasons) && props.reasons.length > 0
+      ? props.reasons
+      : DEFAULT_REASONS;
+  return source
+    .filter((item) => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length >= MINIMUM_CHANGE_REASON_LENGTH);
+});
 
-const availableReasons = computed(() =>
-  Array.isArray(props.reasons) && props.reasons.length > 0
-    ? props.reasons
-    : DEFAULT_REASONS
+const trimmedChangeReasonLength = computed(
+  () => changeReason.value.trim().length
 );
 
-watch(availableReasons, (nextReasons) => {
-  if (signingReason.value && !nextReasons.includes(signingReason.value)) {
-    signingReason.value = "";
+watch(meaningOfSigning, (nextMeaning) => {
+  if (nextMeaning) {
+    emit("update:meaning", nextMeaning);
   }
 });
+
+watch(
+  () => [props.meaning, props.meanings],
+  () => {
+    const resolved = resolveDefaultMeaning();
+    if (!availableMeanings.value.includes(meaningOfSigning.value)) {
+      meaningOfSigning.value = resolved;
+    } else if (
+      props.meaning &&
+      normalizeAttestationMeaning(props.meaning) === resolved
+    ) {
+      meaningOfSigning.value = resolved;
+    }
+  }
+);
+
+watch(
+  () => props.initialChangeReason,
+  (nextInitial) => {
+    if (
+      !changeReason.value &&
+      typeof nextInitial === "string" &&
+      nextInitial.trim()
+    ) {
+      changeReason.value = nextInitial;
+    }
+  }
+);
 
 watch(
   () => props.isOpen,
@@ -230,7 +358,8 @@ watch(
       signerRoleVal.value = resolveDefaultSignerRole();
       password.value = "";
       totp.value = "";
-      signingReason.value = "";
+      meaningOfSigning.value = resolveDefaultMeaning();
+      changeReason.value = resolveInitialChangeReason();
       busy.value = false;
       error.value = "";
       needsPasswordReentry.value = false;
@@ -242,6 +371,16 @@ watch(password, (nextPassword) => {
   if (nextPassword) {
     needsPasswordReentry.value = false;
   }
+});
+
+watch(error, (nextError) => {
+  if (!nextError) return;
+  void nextTick(() => {
+    const el = bodyRootRef.value?.querySelector("#sig-error-msg");
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ block: "nearest" });
+    }
+  });
 });
 
 watch(
@@ -296,7 +435,34 @@ async function handleRetry() {
     focusModalField("#sig-password");
     return;
   }
+  if (!normalizeAttestationMeaning(meaningOfSigning.value)) {
+    focusModalField("#sig-meaning");
+    return;
+  }
+  if (changeReason.value.trim().length < MINIMUM_CHANGE_REASON_LENGTH) {
+    focusModalField("#sig-change-reason");
+    return;
+  }
   await confirm();
+}
+
+function mapMeaningToEtmfSigningReason(meaning) {
+  switch (meaning) {
+    case "Reviewed":
+      return "REVIEW";
+    case "Authored":
+      return "AUTHOR";
+    case "Responsibility":
+      return "INVESTIGATOR_SIGNATURE";
+    case "Verified":
+      return "CLINICAL_QC";
+    case "Withdrawn":
+      return "DATA_LOCK";
+    case "Approved":
+    case "Consented":
+    default:
+      return "APPROVAL";
+  }
 }
 
 function isFailedSignoffOutcome(result) {
@@ -330,15 +496,24 @@ async function confirm() {
     error.value = "Password is required.";
     return;
   }
-  if (!signingReason.value) {
-    error.value = "Signing reason is required.";
+  const resolvedMeaning = normalizeAttestationMeaning(meaningOfSigning.value);
+  if (!resolvedMeaning) {
+    error.value = "Meaning of signature is required.";
+    return;
+  }
+  const cleanChangeReason = changeReason.value.trim();
+  if (!cleanChangeReason) {
+    error.value = `Reason for change is required (minimum ${MINIMUM_CHANGE_REASON_LENGTH} characters).`;
+    return;
+  }
+  if (cleanChangeReason.length < MINIMUM_CHANGE_REASON_LENGTH) {
+    error.value = `Reason for change must be at least ${MINIMUM_CHANGE_REASON_LENGTH} characters.`;
     return;
   }
 
   const u = usernameVal.value;
   const p = password.value;
   const t = totp.value || null;
-  const r = signingReason.value;
   const sName = signerNameVal.value || u;
   const sRole = signerRoleVal.value || resolveDefaultSignerRole();
 
@@ -375,12 +550,13 @@ async function confirm() {
     const metadata = {
       signerName: sName,
       signerRole: sRole,
-      meaningOfSigning: r,
-      signingReason: r,
+      meaningOfSigning: resolvedMeaning,
+      changeReason: cleanChangeReason,
+      signingReason: cleanChangeReason,
     };
 
     if (props.onSign) {
-      signoffResult = await props.onSign(sigToken, r, metadata);
+      signoffResult = await props.onSign(sigToken, cleanChangeReason, metadata);
       if (isFailedSignoffOutcome(signoffResult)) {
         const failureMsg =
           (signoffResult &&
@@ -400,9 +576,9 @@ async function confirm() {
       const documentId = docIdMatch[1];
       signoffResult = await service.signDocument(
         documentId,
-        { signingReason: r },
+        { signingReason: mapMeaningToEtmfSigningReason(resolvedMeaning) },
         {
-          changeReason: `Part 11 Document Sign-off: Reason - ${r}`,
+          changeReason: cleanChangeReason,
           sigToken,
         }
       );
@@ -461,7 +637,11 @@ defineExpose({
   totp,
   signerNameVal,
   signerRoleVal,
-  signingReason,
+  meaningOfSigning,
+  changeReason,
+  signingReason: changeReason,
+  availableReasons,
+  availableMeanings,
   needsPasswordReentry,
 });
 </script>
@@ -477,18 +657,19 @@ defineExpose({
 }
 
 .modal-desc {
-  margin: 0 0 16px 0;
+  margin: 0 0 10px 0;
   font-size: 13px;
   color: var(--semantic-color-text-body);
   line-height: 1.4;
 }
 
-.form-group {
-  margin-bottom: 12px;
+.form-group,
+:deep(.gxp-credentials-input .form-group) {
+  margin-bottom: 8px;
 }
 
 .form-group.last-group {
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 
 .verified-role-hint {
@@ -507,16 +688,40 @@ label {
 }
 
 .form-control,
-select {
+select,
+:deep(.gxp-credentials-input input) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 8px;
+  padding: 6px 10px;
   font-size: 13px;
   background: var(--semantic-color-surface);
   color: var(--semantic-color-text);
   border: 1px solid var(--semantic-color-border-control);
   border-radius: var(--radius-sm, 4px);
+}
+
+.sig-change-reason-textarea {
+  resize: vertical;
+  min-height: 48px;
+  font-family: inherit;
+  line-height: 1.4;
+}
+
+.sig-reason-helper {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-top: 4px;
+  font-size: var(--font-size-2xs);
+  color: var(--semantic-color-text-secondary);
+}
+
+.sig-reason-counter {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .btn {
@@ -547,12 +752,16 @@ select {
 }
 
 /* Accessible focus outline ring */
+.form-control:focus:not(:focus-visible),
 select:focus:not(:focus-visible),
+textarea:focus:not(:focus-visible),
 button:focus:not(:focus-visible) {
   outline: none;
 }
 
+.form-control:focus-visible,
 select:focus-visible,
+textarea:focus-visible,
 button:focus-visible {
   outline: var(--focus-ring-width, 3px) solid
     var(--focus-ring-color, var(--accent));
@@ -563,8 +772,11 @@ button:focus-visible {
 
 /* Touch Target Sizes for mobile and tablet devices */
 @media (max-width: 1024px) {
+  .form-control,
   select,
-  .btn {
+  textarea,
+  .btn,
+  :deep(.gxp-credentials-input input) {
     min-height: 48px;
     padding: 10px 14px;
     font-size: 16px;

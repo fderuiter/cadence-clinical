@@ -52,14 +52,36 @@ public sealed class ElectronicSignatureEndpointFilter(
             return ReauthenticationRequired();
         }
 
+        var verifier = httpContext.RequestServices.GetRequiredService<SigTokenVerifier>();
+        System.IdentityModel.Tokens.Jwt.JwtSecurityToken token;
         try
         {
-            var token = await httpContext.RequestServices.GetRequiredService<SigTokenVerifier>().VerifyAndConsumeAsync(
+            token = verifier.ValidateBound(
                 httpContext.Request.Headers[GatewayHeaders.SigToken].ToString(),
                 userId,
                 binding,
-                secretBytes,
-                httpContext.RequestAborted).ConfigureAwait(false);
+                secretBytes);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return ReauthenticationRequired();
+        }
+
+        var prechecks = httpContext.GetEndpoint()?.Metadata.GetOrderedMetadata<ISignaturePreConsumeCheck>();
+        if (prechecks is { Count: > 0 })
+        {
+            foreach (var precheck in prechecks)
+            {
+                if (await precheck.ValidateBeforeConsumeAsync(context).ConfigureAwait(false) is { } rejection)
+                {
+                    return rejection;
+                }
+            }
+        }
+
+        try
+        {
+            await verifier.ConsumeAsync(token, httpContext.RequestAborted).ConfigureAwait(false);
             httpContext.Items[VerifiedTokenItemKey] = token;
         }
         catch (UnauthorizedAccessException)
@@ -81,6 +103,23 @@ public sealed class ElectronicSignatureEndpointFilter(
                 ["error"] = SigTokenVerifier.ReauthenticationRequired,
                 ["message"] = "21 CFR Part 11 mandate: Re-authentication is required.",
             });
+}
+
+/// <summary>
+/// Endpoint metadata evaluated by <see cref="ElectronicSignatureEndpointFilter"/> after non-consuming
+/// <see cref="SigTokenVerifier.ValidateBound"/> succeeds and before durable <see cref="SigTokenVerifier.ConsumeAsync"/>
+/// records the token's <c>jti</c>, so recoverable request validation failures do not burn a rate-limited step-up token.
+/// </summary>
+public interface ISignaturePreConsumeCheck
+{
+    /// <summary>Returns a rejection <see cref="IResult"/> to short-circuit before consuming the token, or null to proceed.</summary>
+    ValueTask<IResult?> ValidateBeforeConsumeAsync(EndpointFilterInvocationContext context);
+}
+
+internal sealed class DelegateSignaturePreConsumeCheck(
+    Func<EndpointFilterInvocationContext, ValueTask<IResult?>> check) : ISignaturePreConsumeCheck
+{
+    public ValueTask<IResult?> ValidateBeforeConsumeAsync(EndpointFilterInvocationContext context) => check(context);
 }
 
 /// <summary>Endpoint metadata marking a route gated by <c>RequireElectronicSignature</c>.</summary>
@@ -175,6 +214,21 @@ public static class ElectronicSignatureEndpointExtensions
             context => new SigTokenBinding(
                 resolveAction(context.HttpContext),
                 resolveSemanticAction(context.HttpContext)));
+    }
+
+    /// <summary>
+    /// Registers a validation callback executed after <see cref="SigTokenVerifier.ValidateBound"/> succeeds and before
+    /// <see cref="SigTokenVerifier.ConsumeAsync"/> records the step-up token's <c>jti</c>.
+    /// </summary>
+    public static RouteHandlerBuilder AddSignaturePreConsumeCheck(
+        this RouteHandlerBuilder builder,
+        Func<HttpContext, IResult?> check)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(check);
+
+        return builder.WithMetadata(
+            new DelegateSignaturePreConsumeCheck(context => ValueTask.FromResult(check(context.HttpContext))));
     }
 
     /// <summary>The token the filter verified and consumed for this request, or null when no filter ran.</summary>

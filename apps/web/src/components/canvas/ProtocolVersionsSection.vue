@@ -964,6 +964,8 @@
       :username="signerUsername"
       :signer-name="signerFullName"
       signer-role="Sponsor Designer"
+      meaning="Approved"
+      :meanings="['Approved']"
       :reasons="PROTOCOL_APPROVE_REASONS"
       :action-url="protocolVersionApproveAction(approvingVersion.ref)"
       :semantic-action="PROTOCOL_APPROVE_SEMANTIC_ACTION"
@@ -978,6 +980,8 @@
       :username="signerUsername"
       :signer-name="signerFullName"
       signer-role="Sponsor Designer"
+      meaning="Withdrawn"
+      :meanings="['Withdrawn']"
       :reasons="PROTOCOL_WITHDRAW_REASONS"
       :action-url="protocolVersionWithdrawAction(withdrawingVersion.ref)"
       :semantic-action="PROTOCOL_WITHDRAW_SEMANTIC_ACTION"
@@ -1075,7 +1079,6 @@ const APPROVAL_EVIDENCE_KINDS = new Set([
 
 const PROTOCOL_APPROVE_REASONS = [
   "Approve frozen protocol version for clinical conduct",
-  "APPROVAL",
   "CLINICAL_QC",
 ];
 
@@ -1803,13 +1806,18 @@ function handleApprovalSigned() {
   );
 }
 
-async function approveProtocolWithToken(sigToken: string, reason: string) {
+async function approveProtocolWithToken(
+  sigToken: string,
+  reason: string,
+  metadata?: { meaningOfSigning?: string; changeReason?: string }
+) {
   const target = approvingVersion.value;
   if (!target?.ref) return;
   governanceBusy.value = true;
   governanceErrorMessage.value = "";
   governanceActionMessage.value = "";
   try {
+    const cleanReason = metadata?.changeReason?.trim() || reason.trim();
     const approved = await kernelGovernanceApi.approveProtocolVersion({
       versionRef: target.ref,
       meaning: "Approved",
@@ -1821,7 +1829,7 @@ async function approveProtocolWithToken(sigToken: string, reason: string) {
           }
         : {}),
       sigToken,
-      reason,
+      reason: cleanReason,
       idempotencyKey: nextIdempotencyKey(),
     });
     await refreshVersions();
@@ -1845,19 +1853,24 @@ function handleWithdrawalSigned() {
   });
 }
 
-async function withdrawProtocolWithToken(sigToken: string, reason: string) {
+async function withdrawProtocolWithToken(
+  sigToken: string,
+  reason: string,
+  metadata?: { meaningOfSigning?: string; changeReason?: string }
+) {
   const target = withdrawingVersion.value;
   if (!target?.ref) return;
   governanceBusy.value = true;
   governanceErrorMessage.value = "";
   governanceActionMessage.value = "";
   try {
+    const cleanReason = metadata?.changeReason?.trim() || reason.trim();
     const withdrawn = await kernelGovernanceApi.withdrawProtocolVersion({
       versionRef: target.ref,
       meaning: "Withdrawn",
       expectedContentHash: target.content_hash,
       sigToken,
-      reason,
+      reason: cleanReason,
       idempotencyKey: nextIdempotencyKey(),
     });
     await refreshVersions();

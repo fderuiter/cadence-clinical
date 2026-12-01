@@ -479,6 +479,8 @@
       :username="authStore.user?.username || ''"
       :signer-name="signerFullName"
       signer-role="Unblinded Statistician"
+      meaning="Approved"
+      :meanings="['Approved']"
       :reasons="SCHEME_APPROVAL_REASONS"
       :action-url="
         approvingScheme
@@ -512,6 +514,7 @@ import {
   useInlineFocusHandoff,
 } from "ui";
 import { ApiError } from "../../api/client";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import {
   executionApi,
   type CgtChainOfCustodyTrace,
@@ -629,7 +632,6 @@ const schemeColumns = computed(() => {
 
 const SCHEME_APPROVAL_REASONS = [
   "Independent second-person verification and approval of randomization scheme",
-  "APPROVAL",
 ];
 
 const subjectInput = ref("");
@@ -1044,16 +1046,23 @@ async function submitDraftScheme() {
 
 async function handleApproveSchemeSigned(
   sigToken: string,
-  signingReason: string
+  signingReason: string,
+  metadata?: { meaningOfSigning?: string; changeReason?: string }
 ) {
   const target = approvingScheme.value;
   if (!target) return { status: "FAILED", message: "No scheme selected." };
+  const cleanReason = (metadata?.changeReason ?? signingReason ?? "").trim();
+  if (cleanReason.length < MINIMUM_CHANGE_REASON_LENGTH) {
+    return {
+      status: "FAILED",
+      message: `Reason for change must be at least ${MINIMUM_CHANGE_REASON_LENGTH} characters.`,
+    };
+  }
   saving.value = true;
   try {
     const approved = await executionApi.approveRandomizationScheme(
       target.id,
-      signingReason ||
-        "Independent second-person verification of randomization scheme",
+      cleanReason,
       sigToken
     );
     approvingScheme.value = null;

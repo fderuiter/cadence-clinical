@@ -274,6 +274,86 @@ public sealed class KernelProtocolGovernanceEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task SignedKernelRoutes_ValidateSigTokenBeforeReason_AndPreserveUnspentTokenWhenReasonUnderMinimumLength()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var versionId = _store.SeedDraftProtocolVersion(ProtocolDesignSamples.Minimal);
+        var versionRef = NodeRef.For(versionId).ToString();
+        var approvePath = $"/api/v1/kernel/protocol-versions/{versionRef}/approve";
+
+        using var designer = CreateClient(DesignerIdentity);
+
+        string frozenHash;
+        using (var submitRes = await designer.SendAsync(
+            BuildPost($"/api/v1/kernel/protocol-versions/{versionRef}/submit-for-review", "precheck-submit-1", "Submit draft protocol for QA review", null),
+            ct))
+        {
+            submitRes.StatusCode.Should().Be(HttpStatusCode.OK, await submitRes.Content.ReadAsStringAsync(ct));
+            frozenHash = JsonDocument.Parse(await submitRes.Content.ReadAsStringAsync(ct)).RootElement.GetProperty("content_hash").GetString()!;
+        }
+
+        // 1. Missing or unbound X-Sig-Token returns 401 REAUTHENTICATION_REQUIRED even when X-Change-Reason is absent.
+        using (var missingSigAndReason = await designer.SendAsync(
+            BuildPost(approvePath, "precheck-missing-sig", null, null, new { meaning = "Approved" }),
+            ct))
+        {
+            missingSigAndReason.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            (await missingSigAndReason.Content.ReadAsStringAsync(ct)).Should().Contain(SigTokenVerifier.ReauthenticationRequired);
+        }
+
+        var wrongActionSig = TestSecurityContext.CreateSigToken(
+            DesignerIdentity.UserId,
+            KernelLockEndpoints.ApplyLockAction,
+            KernelLockEndpoints.ApplyLockSemanticAction,
+            issuedAt: _clock.UtcNow);
+        using (var unboundSigNoReason = await designer.SendAsync(
+            BuildPost(approvePath, "precheck-unbound-sig", null, wrongActionSig, new { meaning = "Approved" }),
+            ct))
+        {
+            unboundSigNoReason.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            (await unboundSigNoReason.Content.ReadAsStringAsync(ct)).Should().Contain(SigTokenVerifier.ReauthenticationRequired);
+        }
+
+        // 2. Valid X-Sig-Token + 9-character X-Change-Reason returns 422 K.Command.ReasonForChangeRequired without consuming jti.
+        var sigToken = TestSecurityContext.CreateSigToken(
+            DesignerIdentity.UserId,
+            approvePath,
+            KernelProtocolGovernanceEndpoints.ApproveProtocolVersionSemanticAction,
+            issuedAt: _clock.UtcNow);
+
+        using (var shortReasonRes = await designer.SendAsync(
+            BuildPost(approvePath, "precheck-short-reason", "9chars___", sigToken, new
+            {
+                meaning = "Approved",
+                expected_content_hash = frozenHash,
+            }),
+            ct))
+        {
+            shortReasonRes.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+            (await shortReasonRes.Content.ReadAsStringAsync(ct)).Should().Contain(KernelErrors.ReasonForChangeRequired.Code);
+        }
+
+        // 3. Retrying with the SAME X-Sig-Token and a >= 10 character X-Change-Reason succeeds and consumes jti.
+        using (var retryOkRes = await designer.SendAsync(
+            BuildPost(approvePath, "precheck-retry-ok", "Approve protocol v1 after supplying valid reason", sigToken, new
+            {
+                meaning = "Approved",
+                expected_content_hash = frozenHash,
+            }),
+            ct))
+        {
+            retryOkRes.StatusCode.Should().Be(HttpStatusCode.OK, await retryOkRes.Content.ReadAsStringAsync(ct));
+        }
+
+        // 4. Subsequent replay of the now-spent X-Sig-Token fails closed with 401 REAUTHENTICATION_REQUIRED.
+        using var replayRes = await designer.SendAsync(
+            BuildPost(approvePath, "precheck-replay-after-ok", "Replay spent token with valid reason", sigToken, new { meaning = "Approved" }),
+            ct);
+        replayRes.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await replayRes.Content.ReadAsStringAsync(ct)).Should().Contain(SigTokenVerifier.ReauthenticationRequired);
+    }
+
+    [Fact]
     public async Task EndToEndGovernanceLifecycle_ReviewReturnApproveArtifactEffectivityAndSiteActivation_UnblocksCollectionOpen()
     {
         var ct = TestContext.Current.CancellationToken;

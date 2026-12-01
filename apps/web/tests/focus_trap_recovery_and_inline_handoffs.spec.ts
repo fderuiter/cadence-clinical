@@ -72,12 +72,17 @@ vi.mock("../src/components/SignatureCaptureModal.vue", () => ({
       "username",
       "signerName",
       "signerRole",
+      "lockSignerRole",
+      "meaning",
+      "meanings",
+      "lockMeaning",
+      "initialChangeReason",
       "reasons",
       "actionUrl",
       "semanticAction",
       "onSign",
     ],
-    emits: ["cancel", "success"],
+    emits: ["cancel", "success", "update:meaning"],
     template: `
       <div v-if="isOpen" data-testid="mock-sig-modal">
         <button type="button" data-testid="confirm-step-up" @click="confirm">Confirm signature</button>
@@ -85,10 +90,24 @@ vi.mock("../src/components/SignatureCaptureModal.vue", () => ({
     `,
     methods: {
       async confirm(this: {
-        onSign: (tok: string, reason: string) => Promise<unknown>;
+        meaning?: string;
+        initialChangeReason?: string;
+        reasons?: string[];
+        onSign: (
+          tok: string,
+          reason: string,
+          metadata?: { meaningOfSigning?: string; changeReason?: string }
+        ) => Promise<unknown>;
         $emit: (e: string) => void;
       }) {
-        await this.onSign("sig-tok-verified", "Approved");
+        const resolvedReason =
+          this.initialChangeReason ||
+          this.reasons?.[0] ||
+          "Verified clinical reason for change";
+        await this.onSign("sig-tok-verified", resolvedReason, {
+          meaningOfSigning: this.meaning || "Approved",
+          changeReason: resolvedReason,
+        });
         this.$emit("success");
       },
     },

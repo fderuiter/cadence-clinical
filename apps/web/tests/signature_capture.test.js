@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import SignatureCaptureModal from "../src/components/SignatureCaptureModal.vue";
+import {
+  CANONICAL_ATTESTATION_MEANINGS,
+  DEFAULT_MEANINGS,
+  DEFAULT_REASONS,
+} from "../src/features/signatures/components/SignatureCaptureModal.vue";
 import { etmfService } from "../src/api/etmf";
 import { requestStepUpSignature } from "../src/api/signatureVerification";
 
@@ -64,12 +69,62 @@ describe("SignatureCaptureModal and eTMF Sign-off Flow", () => {
     expect(wrapper.find("#sig-role").element.value).toBe("PI");
     expect(wrapper.find("#sig-password").exists()).toBe(true);
     expect(wrapper.find("#sig-totp").exists()).toBe(true);
-    expect(wrapper.find("#sig-reason").exists()).toBe(true);
+    expect(wrapper.find("#sig-meaning").exists()).toBe(true);
+    expect(wrapper.find("#sig-change-reason").exists()).toBe(true);
+    expect(wrapper.find("#sig-reason").exists()).toBe(false);
+    expect(
+      wrapper.findAll("#sig-meaning option").map((o) => o.element.value)
+    ).toEqual(DEFAULT_MEANINGS);
+    expect(CANONICAL_ATTESTATION_MEANINGS).toEqual([
+      "Authored",
+      "Reviewed",
+      "Approved",
+      "Verified",
+      "Responsibility",
+      "Consented",
+      "Withdrawn",
+    ]);
+    for (const r of DEFAULT_REASONS) {
+      expect(r.trim().length).toBeGreaterThanOrEqual(10);
+    }
+    expect(DEFAULT_REASONS).not.toContain("AUTHOR");
+    expect(DEFAULT_REASONS).not.toContain("REVIEW");
+    expect(DEFAULT_REASONS).not.toContain("APPROVAL");
+    expect(DEFAULT_REASONS).not.toContain("DATA_LOCK");
     expect(wrapper.find("#btn-cancel-sig").exists()).toBe(true);
     expect(wrapper.find("#btn-confirm-sig").exists()).toBe(true);
   });
 
-  it("captures 21 CFR Part 11 signature with Signer Name, Role (Subject), and Meaning ('I agree to participate')", async () => {
+  it("validates #sig-change-reason minimum 10 characters before clearing password or calling step-up verification", async () => {
+    const wrapper = mount(SignatureCaptureModal, {
+      props: {
+        isOpen: true,
+        username: "fderuiter",
+        signerName: "Frederick de Ruiter", // deid-ignore
+        role: "PI",
+        actionUrl: "/api/v1/etmf/documents/doc-123/sign-off",
+      },
+      global: {
+        plugins: [pinia],
+      },
+    });
+
+    await wrapper.find("#sig-password").setValue("ValidPassword123!"); // pragma: allowlist secret
+    await wrapper.find("#sig-totp").setValue("654321");
+    await wrapper.find("#sig-change-reason").setValue("Too short");
+    await wrapper.find("#btn-confirm-sig").trigger("click");
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find("#sig-error-msg").exists()).toBe(true);
+    expect(wrapper.find("#sig-error-msg").text()).toContain(
+      "Reason for change must be at least 10 characters."
+    );
+    expect(wrapper.vm.password).toBe("ValidPassword123!");
+    expect(wrapper.vm.totp).toBe("654321");
+    expect(requestStepUpSignature).not.toHaveBeenCalled();
+  });
+
+  it("captures 21 CFR Part 11 signature with Signer Name, Role (Subject), Meaning ('Consented'), and Reason for Change ('I agree to participate')", async () => {
     requestStepUpSignature.mockResolvedValue({
       sig_token: "mock-econsent-token",
     });
@@ -84,8 +139,9 @@ describe("SignatureCaptureModal and eTMF Sign-off Flow", () => {
       props: {
         isOpen: true,
         username: "participant.cadence101",
-        signerName: "Jane Doe",
+        signerName: "Jane Doe", // deid-ignore
         role: "Subject",
+        meaning: "Consented",
         actionUrl: "/api/v1/econsent/templates/tpl-1/capture-consent",
         onSign: mockOnSign,
       },
@@ -94,10 +150,10 @@ describe("SignatureCaptureModal and eTMF Sign-off Flow", () => {
       },
     });
 
-    await wrapper.find("#sig-signer-name").setValue("Jane Doe, Subject");
+    await wrapper.find("#sig-signer-name").setValue("Jane Doe, Subject"); // deid-ignore
     await wrapper.find("#sig-role").setValue("Subject");
     await wrapper.find("#sig-password").setValue("ParticipantSecret123!"); // pragma: allowlist secret
-    await wrapper.find("#sig-reason").setValue("I agree to participate");
+    await wrapper.find("#sig-change-reason").setValue("I agree to participate");
     await wrapper.vm.$nextTick();
 
     await wrapper.find("#btn-confirm-sig").trigger("click");
@@ -109,9 +165,10 @@ describe("SignatureCaptureModal and eTMF Sign-off Flow", () => {
       "mock-econsent-token",
       "I agree to participate",
       expect.objectContaining({
-        signerName: "Jane Doe, Subject",
+        signerName: "Jane Doe, Subject", // deid-ignore
         signerRole: "Subject",
-        meaningOfSigning: "I agree to participate",
+        meaningOfSigning: "Consented",
+        changeReason: "I agree to participate",
       })
     );
     expect(wrapper.emitted("success")).toBeTruthy();
@@ -152,7 +209,10 @@ describe("SignatureCaptureModal and eTMF Sign-off Flow", () => {
     // Enter details
     await wrapper.find("#sig-password").setValue("valid_password"); // pragma: allowlist secret
     await wrapper.find("#sig-totp").setValue("123456");
-    await wrapper.find("#sig-reason").setValue("APPROVAL");
+    await wrapper.find("#sig-meaning").setValue("Approved");
+    await wrapper
+      .find("#sig-change-reason")
+      .setValue("Approved document for Trial Master File filing");
     await wrapper.vm.$nextTick();
 
     // Click confirm
@@ -175,7 +235,7 @@ describe("SignatureCaptureModal and eTMF Sign-off Flow", () => {
       "doc-123",
       { signingReason: "APPROVAL" },
       {
-        changeReason: "Part 11 Document Sign-off: Reason - APPROVAL",
+        changeReason: "Approved document for Trial Master File filing",
         sigToken: "mock-tmf-signature-token",
       }
     );
@@ -230,6 +290,7 @@ describe("SignatureCaptureModal and eTMF Sign-off Flow", () => {
       props: {
         isOpen: true,
         username: "fderuiter",
+        meanings: CANONICAL_ATTESTATION_MEANINGS,
         actionUrl: "/api/v1/etmf/documents/doc-123/sign-off",
       },
       global: {
@@ -239,7 +300,10 @@ describe("SignatureCaptureModal and eTMF Sign-off Flow", () => {
     await wrapper.vm.$nextTick();
 
     await wrapper.find("#sig-password").setValue("admin123"); // pragma: allowlist secret
-    await wrapper.find("#sig-reason").setValue("CLINICAL_QC");
+    await wrapper.find("#sig-meaning").setValue("Verified");
+    await wrapper
+      .find("#sig-change-reason")
+      .setValue("Clinical quality control verification complete");
     await wrapper.vm.$nextTick();
 
     await wrapper.find("#btn-confirm-sig").trigger("click");
@@ -284,7 +348,10 @@ describe("SignatureCaptureModal and eTMF Sign-off Flow", () => {
     await wrapper.vm.$nextTick();
 
     await wrapper.find("#sig-password").setValue("somepassword"); // pragma: allowlist secret
-    await wrapper.find("#sig-reason").setValue("REVIEW");
+    await wrapper.find("#sig-meaning").setValue("Reviewed");
+    await wrapper
+      .find("#sig-change-reason")
+      .setValue("Reviewed document prior to Trial Master File lock");
     await wrapper.vm.$nextTick();
 
     await wrapper.find("#btn-confirm-sig").trigger("click");
@@ -316,6 +383,7 @@ describe("SignatureCaptureModal and eTMF Sign-off Flow", () => {
       props: {
         isOpen: true,
         username: "fderuiter",
+        meanings: CANONICAL_ATTESTATION_MEANINGS,
         actionUrl: "/api/v1/etmf/documents/doc-123/sign-off",
       },
       global: {
@@ -325,7 +393,10 @@ describe("SignatureCaptureModal and eTMF Sign-off Flow", () => {
     await wrapper.vm.$nextTick();
 
     await wrapper.find("#sig-password").setValue("wrongpassword"); // pragma: allowlist secret
-    await wrapper.find("#sig-reason").setValue("AUTHOR");
+    await wrapper.find("#sig-meaning").setValue("Authored");
+    await wrapper
+      .find("#sig-change-reason")
+      .setValue("Authoring verification for clinical document");
     await wrapper.vm.$nextTick();
 
     await wrapper.find("#btn-confirm-sig").trigger("click");

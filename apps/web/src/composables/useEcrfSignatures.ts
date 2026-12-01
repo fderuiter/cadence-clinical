@@ -12,9 +12,7 @@ import { useAuthStore } from "../stores/auth.js";
 export const ECRF_INVESTIGATOR_REASONS = [
   "Investigator Certification",
   "INVESTIGATOR_SIGNATURE",
-  "APPROVAL",
   "CLINICAL_QC",
-  "REVIEW",
 ];
 
 const MEANING_LABELS: Record<string, string> = {
@@ -101,9 +99,33 @@ export function useEcrfSignatures(options: {
     return !current || Number(current.revision) !== Number(signed.revision);
   }
 
-  /** The signature dialog's callback: it has the step-up token and the signing reason the user chose. */
-  async function signWithToken(sigToken: string, signingReason: string) {
-    const result = await sign(signMeaning.value, sigToken, signingReason);
+  function setSignMeaningFromModal(rawMeaning: string) {
+    const normalized = String(rawMeaning ?? "")
+      .trim()
+      .toLowerCase();
+    if (normalized === "responsibility" || normalized === "approved") {
+      signMeaning.value = normalized;
+    }
+  }
+
+  /** The signature dialog's callback: it has the step-up token, the reason for change, and optional attestation metadata. */
+  async function signWithToken(
+    sigToken: string,
+    signingReason: string,
+    metadata?: { meaningOfSigning?: string; changeReason?: string }
+  ) {
+    const rawMeaning = metadata?.meaningOfSigning?.trim().toLowerCase();
+    const resolvedMeaning: EcrfSignatureMeaning =
+      rawMeaning === "responsibility"
+        ? "responsibility"
+        : rawMeaning === "approved"
+          ? "approved"
+          : signMeaning.value;
+    if (resolvedMeaning !== signMeaning.value) {
+      signMeaning.value = resolvedMeaning;
+    }
+    const cleanReason = metadata?.changeReason?.trim() || signingReason.trim();
+    const result = await sign(resolvedMeaning, sigToken, cleanReason);
     if (!result || result.kind !== "signed") {
       throw new Error(result?.message ?? "The form could not be signed.");
     }
@@ -113,6 +135,7 @@ export function useEcrfSignatures(options: {
   return {
     ECRF_INVESTIGATOR_REASONS,
     signMeaning,
+    setSignMeaningFromModal,
     showSignModal,
     hasSignAuthority,
     signerUsername,

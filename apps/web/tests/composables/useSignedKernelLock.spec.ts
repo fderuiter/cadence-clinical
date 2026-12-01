@@ -197,7 +197,18 @@ describe("useSignedKernelLock", () => {
     expect(lock.signatureModalProps.value.semanticAction).toBe(
       LOCK_APPLY_SEMANTIC_ACTION
     );
-    expect(lock.LOCK_SIGNING_REASONS).toEqual(["Approved", "Responsibility"]);
+    expect(lock.signatureModalProps.value.meaning).toBe("Approved");
+    expect(lock.signatureModalProps.value.meanings).toEqual([
+      "Approved",
+      "Responsibility",
+    ]);
+    expect(lock.signatureModalProps.value.initialChangeReason).toBe(
+      "Interim cut"
+    );
+    expect(lock.LOCK_SIGNING_REASONS).toEqual([
+      "Database lock readiness verified per data management plan",
+      "CLINICAL_QC",
+    ]);
 
     // Second attempt generates fresh keys
     lock.openApply({

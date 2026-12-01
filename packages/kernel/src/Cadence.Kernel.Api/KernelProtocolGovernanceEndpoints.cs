@@ -139,7 +139,8 @@ public static class KernelProtocolGovernanceEndpoints
             ])
             .RequireElectronicSignature(
                 ApproveProtocolVersionSemanticAction,
-                ctx => ApproveProtocolVersionAction(ctx.Request.RouteValues["versionRef"]?.ToString() ?? string.Empty));
+                ctx => ApproveProtocolVersionAction(ctx.Request.RouteValues["versionRef"]?.ToString() ?? string.Empty))
+            .AddSignaturePreConsumeCheck(KernelErrorEndpoints.ValidateSignedChangeReason);
 
         group.MapGet("/protocol-versions/{versionRef}/approval-readiness", GetProtocolApprovalReadinessAsync)
             .WithName("KernelGetProtocolApprovalReadiness")
@@ -163,7 +164,8 @@ public static class KernelProtocolGovernanceEndpoints
             ])
             .RequireElectronicSignature(
                 WithdrawProtocolVersionSemanticAction,
-                ctx => WithdrawProtocolVersionAction(ctx.Request.RouteValues["versionRef"]?.ToString() ?? string.Empty));
+                ctx => WithdrawProtocolVersionAction(ctx.Request.RouteValues["versionRef"]?.ToString() ?? string.Empty))
+            .AddSignaturePreConsumeCheck(KernelErrorEndpoints.ValidateSignedChangeReason);
 
         group.MapGet("/studies/{studyRef}/artifacts", ListStudyArtifactsAsync)
             .WithName("KernelListStudyArtifacts")
