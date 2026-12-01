@@ -1,11 +1,24 @@
 # ADR-067: Signed NCI Thesaurus CT Web Client
 
-- **Status:** Accepted
+- **ID:** ADR-067
 - **Date:** 2026-08-09
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2493
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2493](2026-09-30-keycloak-only-web-sign-in.md). Workspace uses OIDC and server-mediated authorization; the original signed browser client is historical.
 
 ## 1. Context & Problem Statement
 

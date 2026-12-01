@@ -1,7 +1,17 @@
 # ADR-2659: Centralize `ClinicalTabs` Visual Variants, Overflow Containment, Focus Scroll Alignment, and Scoped CSS AST Gates
 
-- **Status:** Accepted
+- **ID:** ADR-2659
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** packages/ui/tests/ClinicalTabs.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015 (WCAG 2.2 Level A & AA SC 1.4.3 Contrast Minimum, SC 1.4.10 Reflow, SC 1.4.11 Non-text Contrast, SC 2.1.1 Keyboard, SC 2.4.7 Focus Visible, SC 2.4.11 Focus Not Obscured Minimum, SC 2.5.8 Target Size Minimum, and SC 4.1.2 Name, Role, Value compliance)
@@ -61,3 +71,9 @@ Following the adoption of `ClinicalTabs` across seven operational workspaces in 
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `eslint.config.mjs`, `docs/components/index.md`, `packages/ui/README.md`, `docs/adr/index.md`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `pnpm --filter ui build`, `pnpm --filter ui test` (`ClinicalTabs.test.js` and `design_system_harmony.test.js`), `pnpm exec eslint --max-warnings 0 .`, `pnpm test`, `pnpm build`, `pnpm build:demo`, `pnpm docs:build`, `pnpm cadence check -- check adrs`, and `PLAYWRIGHT_CHROME_EXECUTABLE=/usr/bin/google-chrome pnpm --filter web exec playwright test --project=accessibility`.
+
+## Amendment (2026-12-01)
+
+Keep current shared Vue accessibility, density and layout controls. Phase 3 governs the Workspace frontend constitution and clinical primitives; Beacon consumes suitable primitives without inheriting staff routes or authority.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

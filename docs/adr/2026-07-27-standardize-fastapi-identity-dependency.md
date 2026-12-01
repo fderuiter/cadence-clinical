@@ -1,7 +1,21 @@
 # ADR-2291: Standardize FastAPI Identity Dependency and Site Access Migration
 
-- **Status:** Accepted
+- **ID:** ADR-2291
 - **Date:** 2026-07-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2661
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** CallerScope and ClinicalScopeGuard replace FastAPI dependency and site-access helpers. Current authority is recorded in [ADR-2661](2026-11-22-consolidate-standalone-caller-and-clinical-scope-guards.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

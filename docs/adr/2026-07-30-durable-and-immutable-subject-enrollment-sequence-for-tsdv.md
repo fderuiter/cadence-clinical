@@ -1,7 +1,21 @@
 # ADR-107: Durable and Immutable Subject Enrollment Sequence for TSDV
 
-- **Status:** Accepted
+- **ID:** ADR-107
 - **Date:** 2026-07-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core, Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2453
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Core owns enrollment, including immutable numbering and bitemporal enrollment history. See [ADR-2453](2026-09-30-participants-enrollment-lifecycle-and-gap-free-numbering.md).
+
 - **Authors:** Jules
 - **Deciders:** Jules
 

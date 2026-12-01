@@ -1,7 +1,17 @@
 # ADR-FRONTEND-20261130-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs: Upgrade Overlay Primitives, dvh Tiers, and Zero Raw Dialogs
 
-- **Status:** Accepted
+- **ID:** ADR-FRONTEND-20261130-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs
 - **Date:** 2026-11-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** frontend
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** scripts/eslint/rules/no-raw-overlays.mjs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-CRF-015, PRD-REG-011

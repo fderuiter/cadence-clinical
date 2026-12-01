@@ -1,7 +1,18 @@
 # ADR-2514: The Tenant Comes From Sign-In, With No Fallback
 
-- **Status:** Accepted
+- **ID:** ADR-2514
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Security/StandaloneServiceScopeAuthorizationTests.cs
+
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter (chose "Tenant from sign-in" on #5038)
 - **Requirements:** PRD-CRF-013 (site and tenant data isolation)

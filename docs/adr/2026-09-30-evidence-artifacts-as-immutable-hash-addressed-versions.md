@@ -1,7 +1,17 @@
 # ADR-2454: Evidence Artifacts as Immutable, Hash-Addressed Versions
 
-- **Status:** Accepted
+- **ID:** ADR-2454
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelArtifactPostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-DOC-002 (SHA-256 integrity of stored files), PRD-DOC-003 (signatures bound to the file's hash), PRD-SYS-001 (audit entries on every artifact change)

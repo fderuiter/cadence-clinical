@@ -7,15 +7,16 @@ Root-level `docs/*.md` guides and staged repository-root references. Part of the
 | Document | Status | What it is |
 | --- | --- | --- |
 | [AGENTS.md](../AGENTS.md) | Current | Coding rules for humans and AI agents |
-| [ARCHITECTURE.md](../ARCHITECTURE.md) | Current | Target architecture, key decisions, running services, security, persistence |
-| [CONTEXT.md](../CONTEXT.md) | Current | Domain glossary: kernel vocabulary and application terms |
+| [ARCHITECTURE.md](../ARCHITECTURE.md) | Historical | Runtime inventory and architecture narrative at migration start |
+| [CONTEXT.md](../CONTEXT.md) | Historical | Archived vocabulary and legacy service context |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Current | Setup, workflow, local checks, documentation rules |
 | [README](../README.md) | Current | What Cadence is, where the code is today, quickstart |
 | [Backlog insights archive](BACKLOG_INSIGHTS_ARCHIVE.md) | Historical | Source-to-owner provenance and constraints preserved during the November 2026 reset |
-| [Goals and priorities](GOALS_AND_PRIORITIES.md) | Current | Code-level objectives and measurable outcomes, in priority order |
+| [Goals and priorities](GOALS_AND_PRIORITIES.md) | Historical | Previous priority list and linked verification evidence |
 | [Issue management](ISSUE_MANAGEMENT.md) | Current | Canonical issue taxonomy, readiness, horizon caps, and maintenance cadence |
 | [Kernel specification v0.2](kernel/CLINICAL_KERNEL_SPECIFICATION.md) | Normative | Clinical Research OS: engines, kernel concepts, invariants (`K-…`), roadmap (§15) |
-| [Project plan](PROJECT_PLAN.md) | Current | Single-repository delivery scope, module ownership, milestones, and engineering practices |
+| [Product matrix](product-matrix.md) | Normative | Locked product ownership, tier, accent, schema, routes and migration map |
+| [Project plan](PROJECT_PLAN.md) | Historical | Previous delivery plan and linked evidence |
 
 ## Developing and running
 

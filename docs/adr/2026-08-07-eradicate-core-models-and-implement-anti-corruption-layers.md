@@ -1,7 +1,21 @@
 # ADR-2164: Eradicate Core Models and Implement Anti-Corruption Layers
 
-- **Status:** Accepted
+- **ID:** ADR-2164
 - **Date:** 2026-08-07
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2252
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Core provides versioned CDISC Biomedical Concept identities and public contracts for canonical concepts. See [ADR-2252](2026-09-29-concept-registry-cdisc-biomedical-concepts-as-semantic-key.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

@@ -1,8 +1,24 @@
 # ADR-2280: Unified USDM Dynamic Mapper and Terminology Cache
 
+- **ID:** ADR-2280
+- **Date:** 2026-07-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** ADR-2473
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Canonical study design and USDM v4 ingestion follow the typed, versioned protocol import boundary. See [ADR-2473](2026-09-30-usdm-4-import-into-the-protocol-design.md).
+
 ## Status
 
-Accepted
+Superseded.
 
 ## Context
 

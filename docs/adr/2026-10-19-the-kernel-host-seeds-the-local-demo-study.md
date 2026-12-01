@@ -1,14 +1,26 @@
 # ADR-2543: The Kernel Host Seeds the Local Demo Study
 
-- **Status:** Accepted
+- **ID:** ADR-2543
 - **Date:** 2026-10-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** ADR-2542
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelDevelopmentTenantPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Issue:** #5452
 - **Requirements:** PRD-CRF-013 (tenant data isolation: the seed writes only the development tenant), PRD-SYS-001
   (every seeded record has its audit entry)
-- **Amends:** [ADR-2542](2026-10-19-the-kernel-host-provisions-the-development-tenant.md) §4 ("Grants are not
-  provisioned")
 
 ---
 
@@ -100,3 +112,9 @@ import. No command could create a study, site or study site until #5485.
     the realm's subject ids plus the seeder. A second start adds no audit entry.
   - `KeycloakRealmTenantTests.EveryRealmUser_HasAFixedSubjectId` and `AppHostModelTests.Kernel_ProvisionsTheLocalRealmsTenant`
     cover the realm and the wiring.
+
+## Amendment (2026-12-01)
+
+Local demo seeding remains opt-in and development-only. Current host placement follows the roadmap.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

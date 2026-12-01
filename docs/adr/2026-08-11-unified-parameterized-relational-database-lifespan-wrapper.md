@@ -1,7 +1,21 @@
 # ADR-068: Unified Parameterized Relational Database Lifespan Wrapper
 
-- **Status:** Accepted
+- **ID:** ADR-068
 - **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2238
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** The shared EF Core PostgreSQL registration replaces Python service lifespan database wrappers. Current authority is recorded in [ADR-2238](2026-09-03-universal-postgresql-persistence-standard-and-hybrid-jsonb-record-projection.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @engineering_leads, @qa_lead
 

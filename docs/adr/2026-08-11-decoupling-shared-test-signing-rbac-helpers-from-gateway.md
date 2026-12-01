@@ -1,7 +1,21 @@
 # ADR-122: Decouple Shared Test Signing RBAC Helpers from Gateway
 
-- **Status:** Accepted
+- **ID:** ADR-122
 - **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2259
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Shared signature test fixtures govern the current token contract. Current authority is recorded in [ADR-2259](2026-09-29-electronic-signature-step-up-re-authentication.md).
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 

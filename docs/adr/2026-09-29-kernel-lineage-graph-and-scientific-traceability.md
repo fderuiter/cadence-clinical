@@ -1,7 +1,18 @@
 # ADR-2255: Kernel Lineage Graph and End-to-End Scientific Traceability (K009)
 
-- **Status:** Accepted
+- **ID:** ADR-2255
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/LineagePostgresTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

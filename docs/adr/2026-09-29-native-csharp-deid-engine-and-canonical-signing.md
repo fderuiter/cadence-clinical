@@ -1,9 +1,20 @@
 # ADR-2261: Native C# De-Identification Engine and Cryptographic Canonical Signing Foundation
 
+- **ID:** ADR-2261
+- **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** ADR-129, ADR-2316, ADR-2317, ADR-2371, ADR-2436, ADR-2437
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Validation/GxPComplianceSuiteTests.cs
+
 Also known as: ADR-20260929 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-09-29
 - **Authors:** @fderuiter
 - **Deciders:** Architecture Review Board
 

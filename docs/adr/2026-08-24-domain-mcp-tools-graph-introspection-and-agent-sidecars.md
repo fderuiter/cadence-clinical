@@ -1,9 +1,23 @@
 # ADR-2398: Domain-Specific MCP Tool Extensions, Graph Introspection, and Autonomous Agent Sidecars
 
+- **ID:** ADR-2398
+- **Date:** 2026-08-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2630
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Agent tool calls and mutations use the governed agent runtime, written proposals, citations and verified human approval. See [ADR-2630](2026-10-20-ai-agents-act-through-proposals-in-one-governed-runtime.md).
+
 Also known as: ADR-2193 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-24
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

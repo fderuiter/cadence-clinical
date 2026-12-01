@@ -1,7 +1,17 @@
 # ADR-TOOLING-20261201-port-secret-scans-to-c-and-slim-toolchains: Port secret scans to C# and slim toolchains
 
-- **Status:** Accepted
+- **ID:** ADR-TOOLING-20261201-port-secret-scans-to-c-and-slim-toolchains
 - **Date:** 2026-12-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** tooling
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/SecretScannerTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SYS-004

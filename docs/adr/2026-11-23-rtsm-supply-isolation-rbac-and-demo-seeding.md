@@ -1,7 +1,21 @@
 # ADR-2833: Isolate RTSM Supply Loads, Align Unblinded Statistician and Trial Coordinator RBAC, and Seed Demo Randomization
 
-- **Status:** Accepted
+- **ID:** ADR-2833
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Allocate
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SUB-001, PRD-SUB-003, PRD-SYS-004, PRD-SYS-192, ICH E6(R3) 4.2, 21 CFR 11.10(g)
@@ -67,3 +81,9 @@ In addition:
 - **Verification Plan:**
   - `SubjectRouteAuthorityTests`, `RandomizationPostgresTests`, and `ExecutionTenantIsolationPostgresTests` verify `unblinded_statistician` subject list/count/unblinded detail reads, blinded-role arm masking, `trial_coordinator` CGT custody reads, `unblinded_statistician` CGT `403` rejection, `cadence-local`-only scheme/kit seeding, Merkle audit chain integrity, and immediate participant randomization.
   - `StudyCanvasRtsmWorkflows.spec.js` and `contracts.spec.ts` verify permission-gated subpanel loading, role-accurate `403` API mocks, scoped subpanel error alerts, two-person scheme approval, and `/ctms` + `/ssu` persona routing.
+
+## Amendment (2026-12-01)
+
+Keep site read and custody guards in the frozen Allocate contract. The dedicated PostgreSQL Allocate role and row-level security enforce treatment-arm isolation; staff projections cannot bypass the barrier.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

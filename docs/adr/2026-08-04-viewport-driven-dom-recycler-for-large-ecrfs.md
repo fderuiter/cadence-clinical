@@ -1,9 +1,23 @@
 # ADR-2340: Viewport-Driven DOM Recycler for Large eCRFs
 
+- **ID:** ADR-2340
+- **Date:** 2026-08-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Folio, Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-256 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-04
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -73,3 +87,9 @@ This decision addresses the following requirements:
     - Dynamic height preservation and cached style assignments.
     - WCAG minimum 44px height enforcement.
     - User input persistence across recycler unmounts/remounts.
+
+## Amendment (2026-12-01)
+
+Preserve reusable Vue layout primitives for Folio and Blueprint in Workspace. Apply DESIGN.md and Phase 3 rules to component ownership, density, accessibility and localization.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

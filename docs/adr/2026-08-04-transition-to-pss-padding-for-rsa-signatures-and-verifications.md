@@ -1,9 +1,23 @@
 # ADR-2339: Transition to PSS Padding for RSA Signatures and Verifications
 
+- **ID:** ADR-2339
+- **Date:** 2026-08-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-2157 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-04
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 
@@ -54,3 +68,9 @@ In the Cadence Clinical platform, digital signatures must comply with strict GxP
 
 - **Affected Repositories / Services:** `packages/security/signing.py`
 - **Verification Plan:** Validated via automated tests under `tests/test_part11_compliance_engine.py` and `tests/test_etmf_compliance.py`, adhering to the rules of **PRD-SYS-003**.
+
+## Amendment (2026-12-01)
+
+Keep server-verified RSA-PSS where required by the signed-client contract. For clinical signatures verify the exact revision, intent, signer and timestamp through Core.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

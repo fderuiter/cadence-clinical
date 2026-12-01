@@ -1,7 +1,17 @@
 # ADR-138: Vue SPA Component Smoke Test and Vitest Pipeline Integration
 
-- **Status:** Accepted
+- **ID:** ADR-138
 - **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** apps/web/tests/accessibility.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

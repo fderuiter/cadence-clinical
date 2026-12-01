@@ -1,9 +1,23 @@
 # ADR-2371: Unified Cryptographic Fingerprint Verification API
 
+- **ID:** ADR-2371
+- **Date:** 2026-08-12
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2261
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** The native C# fingerprint and signing foundation replaces the Python verification API. Current authority is recorded in [ADR-2261](2026-09-29-native-csharp-deid-engine-and-canonical-signing.md).
+
 Also known as: ADR-2170 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-12
 - **Authors:** Jules
 - **Deciders:** @fderuiter
 

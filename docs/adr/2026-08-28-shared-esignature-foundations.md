@@ -1,11 +1,24 @@
 # ADR-129: Shared eSignature Foundations
 
-- **Status:** Accepted
+- **ID:** ADR-129
 - **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2261
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** Jules
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2261](2026-09-29-native-csharp-deid-engine-and-canonical-signing.md). Revision-bound signatures use the shared native signing foundation and audited Core command path.
 
 ## 1. Context & Problem Statement
 

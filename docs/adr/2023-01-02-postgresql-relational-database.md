@@ -1,6 +1,26 @@
 # ADR-2263: PostgreSQL Relational Database for Execution
 
+- **ID:** ADR-2263
+- **Date:** 2023-01-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2238
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** The SQLAlchemy execution persistence contract was replaced by PostgreSQL persistence through the .NET shared database package. Current authority is recorded in [ADR-2238](2026-09-03-universal-postgresql-persistence-standard-and-hybrid-jsonb-record-projection.md).
+
 ## Status
+
+Superseded
+
+Prior recorded stance
 
 Accepted
 

@@ -1,11 +1,24 @@
 # ADR-2810: ACH Auto-Reimbursement and Expense Claim Disbursement Reference
 
-- **Status:** Accepted
+- **ID:** ADR-2810
 - **Date:** 2026-10-06
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Deprecated on 2026-12-01. This capability belongs to the earlier prototype portfolio and has no delivery commitment in the locked 2+8 roadmap.
 
 ## 1. Context & Problem Statement
 

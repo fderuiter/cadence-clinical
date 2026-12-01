@@ -1,7 +1,21 @@
 # ADR-115: Durable Dictionary-Import Worker and Recovery Contract
 
-- **Status:** Proposed
+- **ID:** ADR-115
 - **Date:** 2026-08-26
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated on 2026-12-01.** This proposal was never accepted. It describes the former standalone dictionary worker and has no approved delivery slot.
+
 - **Authors:** @jules
 - **Deciders:** @architect, @sponsor_dm
 - **Requirement References:** PRD-SYS-001

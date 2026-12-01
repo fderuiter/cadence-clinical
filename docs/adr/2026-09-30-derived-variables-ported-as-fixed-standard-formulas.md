@@ -1,7 +1,17 @@
 # ADR-2522: Derived Variables Are Ported as Fixed Standard Formulas, and Custom Formulas Use the One Rule Language
 
-- **Status:** Accepted
+- **ID:** ADR-2522
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/Rules/RuleExpressionTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-LBM-001 (unit conversion between conventional and SI units), PRD-CRF-004 (range constraints)
@@ -100,3 +110,9 @@ Issue #5043 asks for custom formulas to be written in `Cadence.Rules`.
 - **Verification Plan:** `DerivedVariableEngineTests` pins every formula value, error message, plausibility
   message and checksum to the Python reference, run with the same inputs. It also pins each difference listed
   above.
+
+## Amendment (2026-12-01)
+
+Keep versioned standard formulas and the Core rule language for custom expressions. The Python reference was retired.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

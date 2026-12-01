@@ -1,7 +1,21 @@
 # ADR-065: Biomedical Concept Locks for Active-Recruiting Studies
 
-- **Status:** Accepted
+- **ID:** ADR-065
 - **Date:** 2026-08-08
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -51,3 +65,9 @@ Under regulatory compliance and GxP standards (PRD-MDR-002), a Biomedical Concep
 
 - **Affected Repositories / Services:** `apps/designer/`
 - **Verification Plan:** Verified using test cases in `tests/test_concept_locks.py`.
+
+## Amendment (2026-12-01)
+
+Keep terminology lookup cache semantics but obtain authoritative Biomedical Concept and code identities through Core, scoped by version.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

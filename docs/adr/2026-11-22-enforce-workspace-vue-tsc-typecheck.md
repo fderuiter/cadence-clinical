@@ -1,7 +1,17 @@
 # ADR-2539: Enforce Strict Workspace TypeScript and Vue SFC Typechecking
 
-- **Status:** Accepted
+- **ID:** ADR-2539
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** apps/web/tsconfig.json, .github/workflows/ci.yml
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-EDC-005

@@ -1,7 +1,21 @@
 # ADR-2624: Outbox Collection Edit Checks, Stateless Pre-Commit Form Preview, and ODM Rule Compilation
 
-- **Status:** Accepted
+- **ID:** ADR-2624
 - **Date:** 2026-11-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Folio, Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** ADR-2185
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Execution/ExecutionOutboxEditChecksPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (signed reason for change and per-tenant audit trail), PRD-SYS-192 (explicit route authorization), kernel spec K-RULE-3, K-FIND-1, K-FACT-1, K-XS-2
@@ -58,3 +72,9 @@
 
 - **Affected Packages / Services:** `packages/kernel`, `packages/ddf`, `apps/execution/module`, `apps/kernel-api`, `apps/web`, `packages/demo-fixtures`, `docs/openapi`, `docs/api`.
 - **Verification Plan:** Verified by `OdmRuleImportTests`, `ExecutionOutboxEditChecksPostgresTests`, `KernelErrorContractTests`, `RouteAuthorizationTests`, `Cadence.ArchitectureTests`, and `ValidationAndPreview.spec.ts`.
+
+## Amendment (2026-12-01)
+
+Folio uses the Core command for commit and side-effect-free preview. Blueprint owns compiler workflow and Core owns governed validation evidence.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

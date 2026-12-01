@@ -1,12 +1,28 @@
 # ADR-2310: Standalone Notifications Service Foundation
 
+- **ID:** ADR-2310
+- **Date:** 2026-08-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2610
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** The standalone deployment decision was replaced by module composition. See [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md).
+
+> Original header note: Status Superseded by [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md)
+
 Also known as: ADR-053 (former number)
 
 > [!NOTE]
 > Superseded by [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md). Notifications merges into the composition host and is no longer a standalone service (#5373).
 
-- **Status:** Superseded by [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md)
-- **Date:** 2026-08-02
 - **Authors:** @fpderutier
 - **Deciders:** @fpderutier
 

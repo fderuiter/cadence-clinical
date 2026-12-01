@@ -1,7 +1,21 @@
 # ADR-KERNEL-20261128-consolidate-delegation-of-authority-onto-kernel-grants-and-unify-protocol-training-in-knowledge: Consolidate Delegation of Authority onto Kernel Grants and Unify Protocol Training in Knowledge
 
-- **Status:** Accepted
+- **ID:** ADR-KERNEL-20261128-consolidate-delegation-of-authority-onto-kernel-grants-and-unify-protocol-training-in-knowledge
 - **Date:** 2026-11-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** kernel
+- **Scope:** Atlas
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** ADR-2251, ADR-2455
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Atlas and Blueprint use in-process public Core contracts for grants and qualifications in the platform host. The historical CtmsKernelTrustClient route and inter-service trust-client wiring are retired as target architecture. Verified backfill and retained archive evidence remain required for legacy migration. Current authority is recorded in [ADR-PLATFORM-20261201-product-taxonomy-and-branding](../platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SYS-192, PRD-TRN-001, PRD-TRN-002, PRD-TRN-003, PRD-TRN-004

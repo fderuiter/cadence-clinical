@@ -1,7 +1,21 @@
 # ADR-2181: Comprehensive Clinical Quality and RBQM eQMS Architecture
 
-- **Status:** Accepted
+- **ID:** ADR-2181
 - **Date:** 2026-08-15
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Assure
+- **GxP-Impact:** ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Assure owns quality and lock-readiness workflows within the platform. Core owns canonical locks and evidence. Current authority is recorded in [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

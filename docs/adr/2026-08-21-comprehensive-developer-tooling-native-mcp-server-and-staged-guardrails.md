@@ -1,13 +1,26 @@
 # ADR-2189: Comprehensive Developer Tooling Native MCP Server and Staged Guardrails
 
-- **Status:** Accepted
+- **ID:** ADR-2189
 - **Date:** 2026-08-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2444
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 * **Requirement ID:** PRD-SYS-049
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2444](2026-09-25-decommission-python-scripts-to-native-dotnet-10-tooling.md). Native Cadence CLI, .NET traceability and the current CI qualification workflow replace Python or dual-stack tooling.
 
 ## 1. Context & Problem Statement
 
