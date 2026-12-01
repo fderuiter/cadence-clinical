@@ -1,5 +1,6 @@
 using System;
 using System.Data;
+using System.Data.Common;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -216,54 +217,130 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
 
     public override void Dispose()
     {
-        if (_connectionLeased)
+        DbConnection? leasedConnection = null;
+        var leaseTeardownFailed = false;
+        try
         {
-            _connectionLeased = false;
-            try
+            if (_connectionLeased)
             {
-                Database.CloseConnection();
-                if (Database.IsRelational())
+                _connectionLeased = false;
+                try
                 {
-                    var conn = Database.GetDbConnection();
-                    if (conn.State == ConnectionState.Open)
+                    if (Database.IsRelational())
                     {
-                        KernelTenantConnectionInterceptor.ForceResetAndClose(conn);
+                        leasedConnection = Database.GetDbConnection();
+                    }
+
+                    Database.CloseConnection();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Context was already disposed before lease teardown.
+                }
+                catch
+                {
+                    leaseTeardownFailed = true;
+                    throw;
+                }
+                finally
+                {
+                    if (leasedConnection is not null && (leaseTeardownFailed || leasedConnection.State != ConnectionState.Closed))
+                    {
+                        KernelTenantConnectionInterceptor.ForceResetAndClose(leasedConnection);
                     }
                 }
             }
-            catch (ObjectDisposedException)
+        }
+        finally
+        {
+            try
             {
-                // Context was already disposed before lease teardown.
+                base.Dispose();
+            }
+            finally
+            {
+                if (leaseTeardownFailed && leasedConnection is not null)
+                {
+                    DisposeLeasedConnectionBestEffort(leasedConnection);
+                }
             }
         }
-
-        base.Dispose();
     }
 
     public override async ValueTask DisposeAsync()
     {
-        if (_connectionLeased)
+        DbConnection? leasedConnection = null;
+        var leaseTeardownFailed = false;
+        try
         {
-            _connectionLeased = false;
-            try
+            if (_connectionLeased)
             {
-                await Database.CloseConnectionAsync().ConfigureAwait(false);
-                if (Database.IsRelational())
+                _connectionLeased = false;
+                try
                 {
-                    var conn = Database.GetDbConnection();
-                    if (conn.State == ConnectionState.Open)
+                    if (Database.IsRelational())
                     {
-                        await KernelTenantConnectionInterceptor.ForceResetAndCloseAsync(conn).ConfigureAwait(false);
+                        leasedConnection = Database.GetDbConnection();
+                    }
+
+                    await Database.CloseConnectionAsync().ConfigureAwait(false);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Context was already disposed before lease teardown.
+                }
+                catch
+                {
+                    leaseTeardownFailed = true;
+                    throw;
+                }
+                finally
+                {
+                    if (leasedConnection is not null && (leaseTeardownFailed || leasedConnection.State != ConnectionState.Closed))
+                    {
+                        await KernelTenantConnectionInterceptor.ForceResetAndCloseAsync(leasedConnection).ConfigureAwait(false);
                     }
                 }
             }
-            catch (ObjectDisposedException)
+        }
+        finally
+        {
+            try
             {
-                // Context was already disposed before lease teardown.
+                await base.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                if (leaseTeardownFailed && leasedConnection is not null)
+                {
+                    await DisposeLeasedConnectionBestEffortAsync(leasedConnection).ConfigureAwait(false);
+                }
             }
         }
+    }
 
-        await base.DisposeAsync().ConfigureAwait(false);
+    private static void DisposeLeasedConnectionBestEffort(DbConnection connection)
+    {
+        try
+        {
+            connection.Dispose();
+        }
+        catch (Exception)
+        {
+            // Best-effort connection disposal after lease teardown failure.
+        }
+    }
+
+    private static async ValueTask DisposeLeasedConnectionBestEffortAsync(DbConnection connection)
+    {
+        try
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Best-effort connection disposal after lease teardown failure.
+        }
     }
 
     /// <summary>

@@ -1,4 +1,6 @@
 using System;
+using System.Data;
+using System.Data.Common;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,6 +16,7 @@ using Cadence.Testing;
 using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 using Npgsql;
 
@@ -265,6 +268,118 @@ public sealed class KernelTenantIsolationPostgresTests(KernelPostgresFixture fix
         (await db.AuditEntries.AsNoTracking().Select(e => e.TenantId).Distinct().ToListAsync(ct)).Should().Equal(a.TenantId);
         (await db.ProvenanceActivities.AsNoTracking().Select(e => e.TenantId).Distinct().ToListAsync(ct)).Should().Equal(a.TenantId);
         (await db.OutboxMessages.AsNoTracking().Select(e => e.TenantId).Distinct().ToListAsync(ct)).Should().Equal(a.TenantId);
+    }
+
+    /// <summary>
+    /// Validates that when a leased connection's tenant reset fails during teardown (e.g. an aborted transaction block
+    /// rejects <c>set_config</c> with <c>25P02</c> while leaving the physical session open), both synchronous
+    /// <see cref="KernelDbContext.Dispose"/> and asynchronous <see cref="KernelDbContext.DisposeAsync"/> still close
+    /// and dispose the connection, dispose the <see cref="KernelDbContext"/>, evict the dirty session from the pool,
+    /// and release the pool slot without leaking tenant state.
+    /// @req:PRD-CRF-013
+    /// </summary>
+    [Fact(DisplayName = "LeasedContext_WhenTenantResetFails_DisposesConnectionAndContext_AcrossSyncAndAsyncPaths")]
+    [GxPRequirement("PRD-CRF-013")]
+    [KernelRule("K-ID-2")]
+    public async Task LeasedContextWhenTenantResetFailsDisposesConnectionAndContextAcrossSyncAndAsyncPaths()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var a = KernelSchemaPostgresTests.NewGraph();
+        var b = KernelSchemaPostgresTests.NewGraph();
+        await fixture.SeedAsync(a.Tenant, a.Sponsor, b.Tenant, b.Sponsor);
+
+        var csb = new NpgsqlConnectionStringBuilder(fixture.ConnectionString)
+        {
+            ApplicationName = $"kernel-lease-reset-fail-{Guid.NewGuid():N}",
+            Pooling = true,
+            MinPoolSize = 0,
+            MaxPoolSize = 1,
+            Timeout = 5,
+        };
+        var isolatedConnString = csb.ConnectionString;
+
+        await using var services = new ServiceCollection()
+            .AddKernelPersistence(isolatedConnString)
+            .BuildServiceProvider();
+        var tenantContexts = services.GetRequiredService<KernelTenantDbContextFactory>();
+
+        // 1. Synchronous Dispose() path with a failing tenant reset on an open leased connection.
+        var syncDb = tenantContexts.Create(a.Tenant.Id);
+        (await syncDb.Organizations.AsNoTracking().Select(o => o.TenantId).Distinct().ToListAsync(ct))
+            .Should().Equal(a.Tenant.Id);
+        syncDb.IsConnectionLeased.Should().BeTrue();
+
+        var syncConn = syncDb.Database.GetDbConnection();
+        syncConn.State.Should().Be(ConnectionState.Open);
+        await AbortSessionTransactionBlockAsync(syncConn, ct);
+        syncConn.State.Should().Be(ConnectionState.Open, "SQL 22012 inside BEGIN leaves the Npgsql session open in aborted state");
+
+        var syncDispose = () => syncDb.Dispose();
+        syncDispose.Should().Throw<PostgresException>()
+            .Which.SqlState.Should().Be("25P02");
+
+        syncDb.IsConnectionLeased.Should().BeFalse();
+        syncConn.State.Should().Be(ConnectionState.Closed);
+        var syncPostDisposeAccess = () => _ = syncDb.Database.GetDbConnection();
+        syncPostDisposeAccess.Should().Throw<ObjectDisposedException>();
+
+        await AssertSingleSlotPoolRecoveredCleanlyAsync(isolatedConnString, ct);
+
+        // 2. Asynchronous DisposeAsync() path with a failing tenant reset on an open leased connection.
+        var asyncDb = await tenantContexts.CreateLeasedAsync(a.Tenant.Id, ct);
+        (await asyncDb.Organizations.AsNoTracking().Select(o => o.TenantId).Distinct().ToListAsync(ct))
+            .Should().Equal(a.Tenant.Id);
+
+        var asyncConn = asyncDb.Database.GetDbConnection();
+        asyncConn.State.Should().Be(ConnectionState.Open);
+        await AbortSessionTransactionBlockAsync(asyncConn, ct);
+        asyncConn.State.Should().Be(ConnectionState.Open);
+
+        var asyncDispose = async () => await asyncDb.DisposeAsync();
+        (await asyncDispose.Should().ThrowAsync<PostgresException>())
+            .Which.SqlState.Should().Be("25P02");
+
+        asyncDb.IsConnectionLeased.Should().BeFalse();
+        asyncConn.State.Should().Be(ConnectionState.Closed);
+        var asyncPostDisposeAccess = () => _ = asyncDb.Database.GetDbConnection();
+        asyncPostDisposeAccess.Should().Throw<ObjectDisposedException>();
+
+        await AssertSingleSlotPoolRecoveredCleanlyAsync(isolatedConnString, ct);
+
+        await using var tenantBDb = await tenantContexts.CreateLeasedAsync(b.Tenant.Id, ct);
+        (await tenantBDb.Organizations.AsNoTracking().Select(o => o.TenantId).Distinct().ToListAsync(ct))
+            .Should().Equal(b.Tenant.Id);
+    }
+
+    private static async Task AbortSessionTransactionBlockAsync(DbConnection connection, CancellationToken ct)
+    {
+        await using (var begin = connection.CreateCommand())
+        {
+            begin.CommandText = "BEGIN";
+            await begin.ExecuteNonQueryAsync(ct);
+        }
+
+        await using var fault = connection.CreateCommand();
+        fault.CommandText = "SELECT 1 / 0";
+        var act = () => fault.ExecuteScalarAsync(ct);
+        (await act.Should().ThrowAsync<PostgresException>())
+            .Which.SqlState.Should().Be(PostgresErrorCodes.DivisionByZero);
+    }
+
+    private static async Task AssertSingleSlotPoolRecoveredCleanlyAsync(string connectionString, CancellationToken ct)
+    {
+        await using var freshConn = new NpgsqlConnection(connectionString);
+        await freshConn.OpenAsync(ct);
+
+        await using (var settingCmd = new NpgsqlCommand($"SELECT coalesce(current_setting('{TenantIsolationSql.TenantSetting}', true), '')", freshConn))
+        {
+            ((string)(await settingCmd.ExecuteScalarAsync(ct))!).Should().BeEmpty(
+                "dirty pooled sessions must be evicted rather than reused with a stale tenant binding");
+        }
+
+        await using var countCmd = new NpgsqlCommand("SELECT count(*) FROM kernel.organizations", freshConn);
+        ((long)(await countCmd.ExecuteScalarAsync(ct))!).Should().Be(0);
     }
 
     private async Task<PostgresException> InsertAsTenantAsync(TenantId tenant, object entity, CancellationToken ct)

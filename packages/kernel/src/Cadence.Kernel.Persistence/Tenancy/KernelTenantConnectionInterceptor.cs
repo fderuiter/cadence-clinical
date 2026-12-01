@@ -173,35 +173,77 @@ internal sealed class KernelTenantConnectionInterceptor : DbConnectionIntercepto
 
     internal static void ForceResetAndClose(DbConnection connection)
     {
+        ArgumentNullException.ThrowIfNull(connection);
+        var resetFailed = false;
         try
         {
             if (connection.State == ConnectionState.Open)
             {
                 using var command = SetTenantCommand(connection, string.Empty);
                 command.ExecuteNonQuery();
-                connection.Close();
             }
         }
-        catch
+        catch (Exception)
         {
+            resetFailed = true;
             EvictDirtyPoolConnection(connection);
+        }
+        finally
+        {
+            try
+            {
+                if (connection.State != ConnectionState.Closed)
+                {
+                    connection.Close();
+                }
+            }
+            catch (Exception)
+            {
+                resetFailed = true;
+            }
+
+            if (resetFailed)
+            {
+                EvictDirtyPoolConnection(connection);
+            }
         }
     }
 
     internal static async ValueTask ForceResetAndCloseAsync(DbConnection connection)
     {
+        ArgumentNullException.ThrowIfNull(connection);
+        var resetFailed = false;
         try
         {
             if (connection.State == ConnectionState.Open)
             {
                 await using var command = SetTenantCommand(connection, string.Empty);
                 await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-                await connection.CloseAsync().ConfigureAwait(false);
             }
         }
-        catch
+        catch (Exception)
         {
+            resetFailed = true;
             EvictDirtyPoolConnection(connection);
+        }
+        finally
+        {
+            try
+            {
+                if (connection.State != ConnectionState.Closed)
+                {
+                    await connection.CloseAsync().ConfigureAwait(false);
+                }
+            }
+            catch (Exception)
+            {
+                resetFailed = true;
+            }
+
+            if (resetFailed)
+            {
+                EvictDirtyPoolConnection(connection);
+            }
         }
     }
 
