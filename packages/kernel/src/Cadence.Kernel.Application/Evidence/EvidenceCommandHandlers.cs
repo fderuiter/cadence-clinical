@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,6 +13,7 @@ using Cadence.Kernel.Lineage;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Simulation;
+using Cadence.Kernel.Standards;
 using Cadence.Kernel.Trust;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -179,7 +181,10 @@ internal sealed class ExportEnrollmentCasebookHandler : ICommandHandler<ExportEn
 }
 
 /// <summary>Handles <see cref="SaveSimulationReport"/> (ADR-2480, K-SIM-5).</summary>
-internal sealed class SaveSimulationReportHandler : ICommandHandler<SaveSimulationReport, ArtifactState>
+internal sealed class SaveSimulationReportHandler(
+    ISimulationEngine simulationEngine,
+    ICurrentActor? currentActor = null,
+    ServiceActorScope? serviceActorScope = null) : ICommandHandler<SaveSimulationReport, ArtifactState>
 {
     public async Task<CommandResult<ArtifactState>> HandleAsync(SaveSimulationReport command, ICommandContext context, CancellationToken cancellationToken)
     {
@@ -198,21 +203,61 @@ internal sealed class SaveSimulationReportHandler : ICommandHandler<SaveSimulati
             return EvidenceErrors.SimulationReportInvalid.WithMessage("A simulation result is required.");
         }
 
-        if (result.Scope != NodeRef.For(command.StudyId))
+        var expectedScope = NodeRef.For(command.StudyId);
+        if (result.Scope != expectedScope)
         {
             return EvidenceErrors.SimulationReportInvalid.WithMessage(
                 $"The simulation result is scoped to {result.Scope}, not study {command.StudyId}.");
         }
 
-        if (result.Masked.Count > 0)
+        if (result.Masked.Count > 0 || result.OperationalImpact is { Hidden.MoreExist: true })
         {
             return EvidenceErrors.SimulationReportInvalid.WithMessage(
                 "A masked simulation result cannot be saved as an attestable governance artifact (K-SIM-5).");
         }
 
-        if (SimulationArtifactBinding.ToArtifactContent(result) is not { } content)
+        if (SimulationArtifactBinding.ToArtifactContent(result) is null)
         {
             return EvidenceErrors.SimulationReportInvalid;
+        }
+
+        if (result.Candidate is null
+            || result.AsOf is null
+            || !TryBuildStoredCandidate(command.StudyId, result.Candidate, out var candidate))
+        {
+            return EvidenceErrors.SimulationReportInvalid.WithMessage(
+                "Only a stored candidate version simulation can be saved as an attestable governance artifact (K-SIM-5).");
+        }
+
+        var simulated = await SimulateAsCallerAsync(
+            command.TenantId,
+            context.Actor,
+            new SimulationRequest(candidate, result.AsOf.ValidAt, result.AsOf.KnownAt),
+            cancellationToken).ConfigureAwait(false);
+        if (!simulated.IsSuccess || simulated.Value is not { } recomputed)
+        {
+            return EvidenceErrors.SimulationReportInvalid.WithMessage(
+                "The simulation report could not be verified by server-side recomputation under the caller's authority (K-SIM-5).");
+        }
+
+        if (recomputed.Scope != expectedScope)
+        {
+            return EvidenceErrors.SimulationReportInvalid.WithMessage(
+                $"The recomputed simulation is scoped to {recomputed.Scope}, not study {command.StudyId}.");
+        }
+
+        if (recomputed.Masked.Count > 0 || recomputed.OperationalImpact is { Hidden.MoreExist: true })
+        {
+            return EvidenceErrors.SimulationReportInvalid.WithMessage(
+                "A masked simulation result cannot be saved as an attestable governance artifact (K-SIM-5).");
+        }
+
+        if (!string.Equals(recomputed.InputHash, result.InputHash, StringComparison.Ordinal)
+            || !string.Equals(recomputed.ResultHash, result.ResultHash, StringComparison.Ordinal)
+            || SimulationArtifactBinding.ToArtifactContent(recomputed) is not { } content)
+        {
+            return EvidenceErrors.SimulationReportInvalid.WithMessage(
+                "The simulation report hashes do not match the server-recomputed simulation result (K-SIM-5).");
         }
 
         var registered = Artifact.Register(
@@ -231,7 +276,7 @@ internal sealed class SaveSimulationReportHandler : ICommandHandler<SaveSimulati
 
         var version = artifact.LatestVersion;
         context.Work.Add(artifact);
-        if (result.Candidate.Version is { Version: not null } candidateRef)
+        if (recomputed.Candidate.Version is { Version: not null } candidateRef)
         {
             context.Work.LinkInput(candidateRef, LineageEdgeKind.DerivedFrom);
         }
@@ -239,6 +284,105 @@ internal sealed class SaveSimulationReportHandler : ICommandHandler<SaveSimulati
         context.Work.Raise(new ArtifactRegistered(
             artifact.TenantId, artifact.Id, version.Id, artifact.Kind, artifact.StudyId, version.ContentHash, version.MediaType, version.SizeBytes));
         return ArtifactStates.Of(artifact);
+    }
+
+    private static bool TryBuildStoredCandidate(
+        StudyId studyId,
+        CandidateSummary summary,
+        [NotNullWhen(true)] out SimulationCandidate? candidate)
+    {
+        candidate = null;
+        if (summary.Version is not { } versionRef)
+        {
+            return false;
+        }
+
+        switch (summary.Kind)
+        {
+            case CandidateKind.ProtocolVersion:
+                if (!versionRef.TryGetId<ProtocolVersionId>(out var protocolVersionId) || protocolVersionId.IsEmpty)
+                {
+                    return false;
+                }
+
+                if (summary.BaseVersion is { } protocolBaseRef
+                    && (!protocolBaseRef.TryGetId<ProtocolVersionId>(out var protocolBaseId) || protocolBaseId.IsEmpty))
+                {
+                    return false;
+                }
+
+                candidate = SimulationCandidate.StoredProtocolVersion(protocolVersionId, versionRef.Version);
+                return true;
+
+            case CandidateKind.MappingSpecification:
+                if (studyId.IsEmpty || !versionRef.TryGetId<LibraryItemId>(out var mappingItemId) || mappingItemId.IsEmpty)
+                {
+                    return false;
+                }
+
+                LibraryItemId? baseMappingItemId = null;
+                if (summary.BaseVersion is { } mappingBaseRef)
+                {
+                    if (!mappingBaseRef.TryGetId<LibraryItemId>(out var parsedMappingBase) || parsedMappingBase.IsEmpty)
+                    {
+                        return false;
+                    }
+
+                    baseMappingItemId = parsedMappingBase;
+                }
+
+                candidate = SimulationCandidate.StoredMappingSpecification(studyId, mappingItemId, baseMappingItemId);
+                return true;
+
+            case CandidateKind.RulePack:
+                if (studyId.IsEmpty || !versionRef.TryGetId<LibraryItemId>(out var rulePackItemId) || rulePackItemId.IsEmpty)
+                {
+                    return false;
+                }
+
+                LibraryItemId? baseRulePackItemId = null;
+                if (summary.BaseVersion is { } rulePackBaseRef)
+                {
+                    if (!rulePackBaseRef.TryGetId<LibraryItemId>(out var parsedRulePackBase) || parsedRulePackBase.IsEmpty)
+                    {
+                        return false;
+                    }
+
+                    baseRulePackItemId = parsedRulePackBase;
+                }
+
+                candidate = SimulationCandidate.StoredRulePack(studyId, rulePackItemId, baseRulePackItemId);
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    private async Task<CommandResult<SimulationResult>> SimulateAsCallerAsync(
+        TenantId tenantId,
+        Actor caller,
+        SimulationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var previousServiceActor = serviceActorScope?.Actor;
+        var bindServiceActor = serviceActorScope is not null && currentActor?.Actor != caller;
+        if (bindServiceActor)
+        {
+            serviceActorScope!.Actor = caller;
+        }
+
+        try
+        {
+            return await simulationEngine.SimulateAsync(tenantId, request, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (bindServiceActor)
+            {
+                serviceActorScope!.Actor = previousServiceActor;
+            }
+        }
     }
 }
 

@@ -15,6 +15,7 @@ using Cadence.Kernel.Api;
 using Cadence.Kernel.Application;
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Application.Events;
 using Cadence.Kernel.Application.Execution;
 using Cadence.Kernel.Application.Protocol;
 using Cadence.Kernel.Application.Simulation;
@@ -775,7 +776,7 @@ public sealed class KernelProtocolGovernanceEndpointsTests : IDisposable
 
         _store.ReadAll<Attestation>().Count(a => a.Target.Id == v2Id.Value).Should().Be(0, "gate checks before recording orphan Approved attestation");
 
-        // 6. Saving a masked SimulationResult is refused (K-SIM-5); saving the unmasked SimulationResult registers a SimulationReport artifact.
+        // 6. Saving a masked or client-forged SimulationResult is refused (K-SIM-5); saving the unmasked SimulationResult registers a SimulationReport artifact.
         var maskedSimulation = protocolSimulation with
         {
             Masked = [new KernelMaskedPartResponse(SimulationSnapshotMasking.SitesPart, MaskReason.NotPermitted.ToString())],
@@ -791,6 +792,40 @@ public sealed class KernelProtocolGovernanceEndpointsTests : IDisposable
             saveMaskedRes.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
             (await saveMaskedRes.Content.ReadAsStringAsync(ct)).Should().Contain(EvidenceErrors.SimulationReportInvalid.Code);
         }
+
+        var studyId = _store.StudyId;
+        var now = _clock.UtcNow;
+        var forgedDomainResult = new SimulationResult(
+            Scope: NodeRef.For(studyId),
+            AsOf: new SimulationAsOf(now, now),
+            Candidate: new CandidateSummary(CandidateKind.ProtocolVersion, NodeRef.For(v2Id, 1), NodeRef.For(v1Id, 1), v2Hash, v1Hash),
+            EngineVersions: [],
+            InputHash: "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            ResultHash: string.Empty,
+            StructuralDiff: [],
+            ScheduleChanges: [],
+            Masked: [],
+            Dependents: null,
+            MatrixGaps: [],
+            OperationalImpact: null,
+            ProjectionChanges: null,
+            ValidationDelta: null);
+        var forgedHash = ContentHash.Compute(SimulationResultHashing.ToCanonicalJson(forgedDomainResult));
+        var forgedSimulation = KernelSimulationResponse.From(forgedDomainResult with { ResultHash = forgedHash });
+        using (var saveForgedRes = await designer.SendAsync(
+            BuildPost($"/api/v1/kernel/studies/{studyRef}/simulation-reports", "fork-v2-save-forged", "Attempt to save client-forged simulation report", null, new
+            {
+                title = "Forged report",
+                result = forgedSimulation,
+            }, httpJsonOptions),
+            ct))
+        {
+            saveForgedRes.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+            (await saveForgedRes.Content.ReadAsStringAsync(ct)).Should().Contain(EvidenceErrors.SimulationReportInvalid.Code);
+        }
+
+        _store.ReadAll<Artifact>().Where(a => a.Kind == ArtifactKind.SimulationReport).Should().BeEmpty(
+            "forged and masked simulation reports must fail closed without persisting artifacts");
 
         string reportArtifactVersionRef;
         string reportContentHash;
@@ -1221,6 +1256,296 @@ public sealed class KernelProtocolGovernanceEndpointsTests : IDisposable
         doc.GetProperty("simulation_report_artifact_version_ref").GetString().Should().Be("masked:artifact_version:Blinded");
     }
 
+    [Fact]
+    public async Task SaveSimulationReport_RecomputesServerSide_RejectsUnsavedMaskedHiddenAndForgedCandidates_AndBindsCallerInCommandScope()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var maskedNodes = new Dictionary<NodeRef, MaskReason>();
+        var saveOnlyIdentity = TestSecurityContext.Identity("auditor.saveonly", "Save-Only Reviewer");
+        _store.GrantRole(
+            Actor.Person(saveOnlyIdentity.UserId),
+            "SAVE_REPORT_ONLY",
+            ["simulation.save_report"],
+            AuthorityScope.Study(_store.StudyId));
+
+        await using var factory = CreateFactory().WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<INodeVisibility>();
+                services.AddSingleton<INodeVisibility>(new SelectiveMaskNodeVisibility(maskedNodes));
+            }));
+
+        using var designer = factory.CreateSignedClient(DesignerIdentity);
+        using var saveOnlyClient = factory.CreateSignedClient(saveOnlyIdentity);
+
+        var sbpConcept = _store.SeedSbpConcept();
+        var studyId = _store.StudyId;
+        var studyRef = NodeRef.For(studyId).ToString();
+        var v1Id = _store.SeedDraftProtocolVersion(ProtocolDesignSamples.Minimal);
+        var v1Ref = NodeRef.For(v1Id).ToString();
+
+        using (var submitV1 = await designer.SendAsync(BuildPost($"/api/v1/kernel/protocol-versions/{v1Ref}/submit-for-review", "recomp-v1-sub", "Freeze protocol v1", null), ct))
+        {
+            submitV1.StatusCode.Should().Be(HttpStatusCode.OK, await submitV1.Content.ReadAsStringAsync(ct));
+        }
+
+        var httpJsonOptions = factory.Services.GetRequiredService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
+
+        // 1. Unsaved candidate (Candidate.Version == null) with valid self-hash is refused with 422 K.Evidence.SimulationReportInvalid.
+        var mapSpecJsonElement = MappingSpecificationJson.ToJson(
+            SampleMappingSpecifications.Specification(SampleMappingSpecifications.SystolicBloodPressure(sbpConcept)));
+        KernelSimulationResponse unsavedMapSimulation;
+        using (var unsavedSimRes = await designer.PostAsJsonAsync(
+            "/api/v1/kernel/simulation/simulate",
+            new { kind = "MappingSpecification", study_ref = studyRef, candidate_content = mapSpecJsonElement.GetRawText(), valid_at = T0, known_at = T0 },
+            ct))
+        {
+            unsavedSimRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            unsavedMapSimulation = (await unsavedSimRes.Content.ReadFromJsonAsync<KernelSimulationResponse>(httpJsonOptions, ct))!;
+            unsavedMapSimulation.Candidate.Version.Should().BeNull();
+        }
+
+        using (var saveUnsavedRes = await designer.SendAsync(
+            BuildPost($"/api/v1/kernel/studies/{studyRef}/simulation-reports", "recomp-save-unsaved", "Save unsaved mapping simulation", null, new
+            {
+                title = "Unsaved mapping report",
+                result = unsavedMapSimulation,
+            }, httpJsonOptions),
+            ct))
+        {
+            saveUnsavedRes.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+            (await saveUnsavedRes.Content.ReadAsStringAsync(ct)).Should().Contain(EvidenceErrors.SimulationReportInvalid.Code);
+        }
+
+        // 2. Stored MappingSpecification and RulePack simulations save when genuine, and fail with 422 when client-forged with matching self-hashes.
+        var mappingItemId = LibraryItemId.New();
+        var mappingHash = ContentHash.Compute(mapSpecJsonElement.GetRawText());
+        _store.SeedLibraryItem(new LibraryItemView(
+            mappingItemId,
+            LibraryItemKind.MappingSpecification,
+            "sdtm.vs",
+            1,
+            "Vital Signs Mapping",
+            mapSpecJsonElement.Clone(),
+            mappingHash,
+            GovernanceStatus.Approved,
+            [],
+            AttestationId.New(),
+            null)
+        {
+            VersionIndex = 1,
+        });
+
+        KernelSimulationResponse storedMapSimulation;
+        using (var simStoredMapRes = await designer.PostAsJsonAsync(
+            "/api/v1/kernel/simulation/simulate",
+            new
+            {
+                kind = "MappingSpecification",
+                study_ref = studyRef,
+                library_item_ref = NodeRef.For(mappingItemId).ToString(),
+                valid_at = T0,
+                known_at = T0,
+            },
+            ct))
+        {
+            simStoredMapRes.StatusCode.Should().Be(HttpStatusCode.OK, await simStoredMapRes.Content.ReadAsStringAsync(ct));
+            storedMapSimulation = (await simStoredMapRes.Content.ReadFromJsonAsync<KernelSimulationResponse>(httpJsonOptions, ct))!;
+        }
+
+        using (var saveMapRes = await designer.SendAsync(
+            BuildPost($"/api/v1/kernel/studies/{studyRef}/simulation-reports", "recomp-save-map-ok", "Save stored mapping simulation", null, new
+            {
+                title = "Vital Signs Mapping Report",
+                result = storedMapSimulation,
+            }, httpJsonOptions),
+            ct))
+        {
+            saveMapRes.StatusCode.Should().Be(HttpStatusCode.Created, await saveMapRes.Content.ReadAsStringAsync(ct));
+        }
+
+        var forgedMapDomain = new SimulationResult(
+            Scope: NodeRef.For(studyId),
+            AsOf: new SimulationAsOf(T0, T0),
+            Candidate: new CandidateSummary(CandidateKind.MappingSpecification, NodeRef.For(mappingItemId, 1), null, mappingHash, null),
+            EngineVersions: [],
+            InputHash: storedMapSimulation.InputHash,
+            ResultHash: string.Empty,
+            StructuralDiff: [],
+            ScheduleChanges: [],
+            Masked: [],
+            Dependents: null,
+            MatrixGaps: null,
+            OperationalImpact: null,
+            ProjectionChanges: [],
+            ValidationDelta: null);
+        var forgedMapHash = ContentHash.Compute(SimulationResultHashing.ToCanonicalJson(forgedMapDomain));
+        using (var saveForgedMapRes = await designer.SendAsync(
+            BuildPost($"/api/v1/kernel/studies/{studyRef}/simulation-reports", "recomp-save-map-forged", "Save forged mapping simulation", null, new
+            {
+                title = "Forged Mapping Report",
+                result = KernelSimulationResponse.From(forgedMapDomain with { ResultHash = forgedMapHash }),
+            }, httpJsonOptions),
+            ct))
+        {
+            saveForgedMapRes.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+            (await saveForgedMapRes.Content.ReadAsStringAsync(ct)).Should().Contain(EvidenceErrors.SimulationReportInvalid.Code);
+        }
+
+        var rulePackJsonElement = RulePackJson.ToJson(SampleRulePacks.Sample());
+        var rulePackItemId = LibraryItemId.New();
+        var rulePackHash = ContentHash.Compute(rulePackJsonElement.GetRawText());
+        _store.SeedLibraryItem(new LibraryItemView(
+            rulePackItemId,
+            LibraryItemKind.RulePack,
+            "rules.vs",
+            1,
+            "Vital Signs Rules",
+            rulePackJsonElement.Clone(),
+            rulePackHash,
+            GovernanceStatus.Approved,
+            [],
+            AttestationId.New(),
+            null)
+        {
+            VersionIndex = 1,
+        });
+
+        KernelSimulationResponse storedRuleSimulation;
+        using (var simStoredRuleRes = await designer.PostAsJsonAsync(
+            "/api/v1/kernel/simulation/simulate",
+            new
+            {
+                kind = "RulePack",
+                study_ref = studyRef,
+                library_item_ref = NodeRef.For(rulePackItemId).ToString(),
+                valid_at = T0,
+                known_at = T0,
+            },
+            ct))
+        {
+            simStoredRuleRes.StatusCode.Should().Be(HttpStatusCode.OK, await simStoredRuleRes.Content.ReadAsStringAsync(ct));
+            storedRuleSimulation = (await simStoredRuleRes.Content.ReadFromJsonAsync<KernelSimulationResponse>(httpJsonOptions, ct))!;
+        }
+
+        using (var saveRuleRes = await designer.SendAsync(
+            BuildPost($"/api/v1/kernel/studies/{studyRef}/simulation-reports", "recomp-save-rule-ok", "Save stored rule pack simulation", null, new
+            {
+                title = "Vital Signs RulePack Report",
+                result = storedRuleSimulation,
+            }, httpJsonOptions),
+            ct))
+        {
+            saveRuleRes.StatusCode.Should().Be(HttpStatusCode.Created, await saveRuleRes.Content.ReadAsStringAsync(ct));
+        }
+
+        // 3. Caller without simulation.run cannot save even a genuine unmasked SimulationResult captured by another actor.
+        KernelSimulationResponse v1Simulation;
+        using (var simV1Res = await designer.PostAsJsonAsync(
+            "/api/v1/kernel/simulation/simulate",
+            new { stored_version_ref = v1Ref, valid_at = T0, known_at = T0 },
+            ct))
+        {
+            simV1Res.StatusCode.Should().Be(HttpStatusCode.OK);
+            v1Simulation = (await simV1Res.Content.ReadFromJsonAsync<KernelSimulationResponse>(httpJsonOptions, ct))!;
+        }
+
+        using (var saveWithoutRunCapRes = await saveOnlyClient.SendAsync(
+            BuildPost($"/api/v1/kernel/studies/{studyRef}/simulation-reports", "recomp-save-no-run", "Save report without simulation.run", null, new
+            {
+                title = "Unauthorized simulation replay",
+                result = v1Simulation,
+            }, httpJsonOptions),
+            ct))
+        {
+            saveWithoutRunCapRes.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+            (await saveWithoutRunCapRes.Content.ReadAsStringAsync(ct)).Should().Contain(EvidenceErrors.SimulationReportInvalid.Code);
+        }
+
+        // 4. Hidden operational impact (OperationalImpact.Hidden.MoreExist == true) is refused even if client scrubs Hidden.MoreExist and re-hashes.
+        var hiddenSiteId = StudySiteId.New();
+        var hiddenEnrollmentId = EnrollmentId.New();
+        _store.SeededSites.Add(new SimulationSiteSnapshot(hiddenSiteId, SiteId.New(), "USA", "Active", IsActive: true, T0.AddDays(-5)));
+        _store.SeededEnrollments.Add(new SimulationEnrollmentSnapshot(hiddenEnrollmentId, hiddenSiteId, "SUBJ-001", EnrollmentStatus.Enrolled, new DateOnly(2026, 10, 1)));
+        maskedNodes[NodeRef.For(hiddenEnrollmentId)] = MaskReason.NotPermitted;
+
+        KernelSimulationResponse hiddenImpactSimulation;
+        using (var simHiddenRes = await designer.PostAsJsonAsync(
+            "/api/v1/kernel/simulation/simulate",
+            new { stored_version_ref = v1Ref, valid_at = T0, known_at = T0 },
+            ct))
+        {
+            simHiddenRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            hiddenImpactSimulation = (await simHiddenRes.Content.ReadFromJsonAsync<KernelSimulationResponse>(httpJsonOptions, ct))!;
+            hiddenImpactSimulation.OperationalImpact.Should().NotBeNull();
+            hiddenImpactSimulation.OperationalImpact!.Hidden.MoreExist.Should().BeTrue();
+        }
+
+        using (var saveHiddenDirectRes = await designer.SendAsync(
+            BuildPost($"/api/v1/kernel/studies/{studyRef}/simulation-reports", "recomp-save-hidden-direct", "Save report with hidden operational impact", null, new
+            {
+                title = "Hidden impact report",
+                result = hiddenImpactSimulation,
+            }, httpJsonOptions),
+            ct))
+        {
+            saveHiddenDirectRes.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+            (await saveHiddenDirectRes.Content.ReadAsStringAsync(ct)).Should().Contain(EvidenceErrors.SimulationReportInvalid.Code);
+        }
+
+        hiddenImpactSimulation.TryToDomain(out var hiddenDomain, out var domainErr).Should().BeTrue(domainErr);
+        var scrubbedDomain = hiddenDomain! with
+        {
+            OperationalImpact = hiddenDomain.OperationalImpact! with
+            {
+                Hidden = new HiddenObjects(MoreExist: false, Reasons: []),
+            },
+            ResultHash = string.Empty,
+        };
+        var scrubbedHash = ContentHash.Compute(SimulationResultHashing.ToCanonicalJson(scrubbedDomain));
+        using (var saveScrubbedHiddenRes = await designer.SendAsync(
+            BuildPost($"/api/v1/kernel/studies/{studyRef}/simulation-reports", "recomp-save-hidden-scrubbed", "Save report with scrubbed hidden impact", null, new
+            {
+                title = "Scrubbed hidden impact report",
+                result = KernelSimulationResponse.From(scrubbedDomain with { ResultHash = scrubbedHash }),
+            }, httpJsonOptions),
+            ct))
+        {
+            saveScrubbedHiddenRes.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+            (await saveScrubbedHiddenRes.Content.ReadAsStringAsync(ct)).Should().Contain(EvidenceErrors.SimulationReportInvalid.Code);
+        }
+
+        maskedNodes.Clear();
+        _store.SeededSites.Clear();
+        _store.SeededEnrollments.Clear();
+
+        // 5. Non-HTTP command scope (ConsumerActor set while ClaimsCurrentActor.Actor is null) binds ServiceActorScope from context.Actor and restores it.
+        v1Simulation.TryToDomain(out var genuineV1Domain, out var v1Err).Should().BeTrue(v1Err);
+        await using var commandScope = factory.Services.CreateAsyncScope();
+        var consumerActor = commandScope.ServiceProvider.GetRequiredService<ConsumerActor>();
+        var serviceActorScope = commandScope.ServiceProvider.GetRequiredService<ServiceActorScope>();
+        var currentActor = commandScope.ServiceProvider.GetRequiredService<ICurrentActor>();
+        var sender = commandScope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
+
+        consumerActor.Actor = Actor.Person(DesignerIdentity.UserId);
+        serviceActorScope.Actor.Should().BeNull();
+        currentActor.Actor.Should().BeNull("no HTTP request or ServiceActorScope is active before command dispatch");
+
+        var savedViaCommand = await sender.SendAsync(
+            new SaveSimulationReport(
+                Tenant,
+                studyId,
+                ArtifactId.New(),
+                ArtifactVersionId.New(),
+                "Scoped Command Simulation Report",
+                genuineV1Domain!,
+                "recomp-scoped-cmd-ok",
+                "Save genuine simulation report via non-HTTP command scope"),
+            cancellationToken: ct);
+        savedViaCommand.IsSuccess.Should().BeTrue(savedViaCommand.Error?.Message);
+        serviceActorScope.Actor.Should().BeNull("ServiceActorScope must be restored after server-side simulation recomputation");
+    }
+
     private sealed class SelectiveMaskNodeVisibility(IReadOnlyDictionary<NodeRef, MaskReason> masks) : INodeVisibility
     {
         public ValueTask<IReadOnlyDictionary<NodeRef, MaskReason>> MaskAsync(
@@ -1362,6 +1687,7 @@ public sealed class KernelProtocolGovernanceEndpointsTests : IDisposable
         private readonly TenantId _tenant;
         private readonly IClock _clock;
         private readonly Dictionary<(Type Type, object Id), AggregateRootBase> _entities = [];
+        private readonly Dictionary<LibraryItemId, LibraryItemView> _libraryItems = [];
         private readonly Dictionary<string, IdempotentOutcome> _idempotency = new(StringComparer.Ordinal);
 
         public InMemoryGovernanceStore(TenantId tenant, IClock clock)
@@ -1384,6 +1710,12 @@ public sealed class KernelProtocolGovernanceEndpointsTests : IDisposable
         public List<Role> DefinedRoles { get; } = [];
 
         public List<Grant> Grants { get; } = [];
+
+        public List<SimulationSiteSnapshot> SeededSites { get; } = [];
+
+        public List<SimulationEnrollmentSnapshot> SeededEnrollments { get; } = [];
+
+        public void SeedLibraryItem(LibraryItemView item) => _libraryItems[item.Id] = item;
 
         public void GrantRole(Actor grantee, string code, string[] capabilities, AuthorityScope scope)
         {
@@ -1680,6 +2012,9 @@ public sealed class KernelProtocolGovernanceEndpointsTests : IDisposable
         public Task<bool> StudyExistsAsync(TenantId tenant, StudyId studyId, CancellationToken cancellationToken) =>
             Task.FromResult(tenant == _tenant && studyId == StudyId);
 
+        public Task<LibraryItemView?> FindLibraryItemAsync(TenantId tenant, LibraryItemId id, CancellationToken cancellationToken) =>
+            Task.FromResult(tenant == _tenant && _libraryItems.TryGetValue(id, out var item) ? item : null);
+
         public Task<SimulationStudySnapshot> LoadStudySnapshotAsync(
             TenantId tenant,
             StudyId studyId,
@@ -1697,6 +2032,8 @@ public sealed class KernelProtocolGovernanceEndpointsTests : IDisposable
             return Task.FromResult(SimulationStudySnapshot.Empty with
             {
                 Loaded = true,
+                Sites = [.. SeededSites],
+                Enrollments = [.. SeededEnrollments],
                 ProtocolDesigns = designs,
             });
         }
