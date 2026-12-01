@@ -1626,6 +1626,18 @@ public sealed class PreCommitGuardrailsTests : IDisposable
             }
             """;
 
+        const string escapedDuplicateSlice =
+            """
+            export function createClinicalEcrfState() {
+              return {
+                ecrfFields: [
+                  { id: "vssbp", label: "Systolic BP", type: "number" },
+                  { id: "\x76ssbp", label: "Escaped Duplicate Systolic BP", type: "number" },
+                ],
+              };
+            }
+            """;
+
         string? originalPath = Environment.GetEnvironmentVariable("PATH");
         try
         {
@@ -1639,6 +1651,10 @@ public sealed class PreCommitGuardrailsTests : IDisposable
             RunGit("add", slicePath);
             // Even when the working tree looks clean, the staged git index duplicate must fail closed.
             Write(slicePath, cleanSlice);
+            FrontendQualityGateService.CheckEslint(_tempDir, targetFiles: null, preCommit: true).Should().Be(1);
+
+            Write(slicePath, escapedDuplicateSlice);
+            RunGit("add", slicePath);
             FrontendQualityGateService.CheckEslint(_tempDir, targetFiles: null, preCommit: true).Should().Be(1);
         }
         finally
