@@ -355,14 +355,35 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
       }
     },
 
-    /** Clears per-study cached schedules and kernel lookup caches across auth, tenant, account, or persona transitions. */
+    /** Clears the currently opened participant record state and cancels in-flight record loads. */
+    clearActiveRecord() {
+      recordRequest++;
+      this.record = {
+        subjectCode: "",
+        enrollmentId: null,
+        loading: false,
+        error: false,
+      };
+    },
+
+    /** Clears per-study cached schedules, participant maps, pulse, and kernel lookup caches across auth, tenant, account, or persona transitions. */
     clearSessionCaches() {
       this.clearParticipantAllocationCache();
+      participantsRequest++;
+      pulseRequest++;
+      recordRequest++;
       lookupEpoch++;
       inFlightPages.clear();
       inFlightById.clear();
       inFlightByEnrollmentId.clear();
       inFlightByCode.clear();
+      this.participants = [];
+      this.participantsTotal = 0;
+      this.participantsFilter = {};
+      this.participantsLoading = false;
+      this.participantsError = false;
+      this.knownParticipants = {};
+      this.knownParticipantsByEnrollmentId = {};
       this.participantLookups = {};
       this.enrollmentLookups = {};
       this.participantCodeLookups = {};
@@ -370,9 +391,21 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
       this.failedEnrollmentIds = {};
       palettePromise = null;
       palettePromiseKey = "";
+      this.paletteParticipants = [];
+      this.paletteTotal = 0;
+      this.unfilteredLoadedCount = 0;
       this.paletteLoaded = false;
       this.paletteLoading = false;
       this.paletteError = null;
+      this.pulse = null;
+      this.pulseLoading = false;
+      this.pulseError = false;
+      this.record = {
+        subjectCode: "",
+        enrollmentId: null,
+        loading: false,
+        error: false,
+      };
       scheduleRequest++;
       inFlightSchedules.delete(this);
       this.scheduleOptionsByStudy = {};
@@ -1409,7 +1442,16 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
   },
 });
 
-function resetMountedStudyCanvasStore(): void {
+interface SessionResetGrantContext {
+  reason?: string;
+  studyIds?: readonly string[];
+  assignedStudies?: readonly string[];
+  hasAllStudiesScope?: boolean;
+}
+
+function resetMountedStudyCanvasStore(
+  context?: SessionResetGrantContext
+): void {
   participantsRequest++;
   pulseRequest++;
   recordRequest++;
@@ -1417,17 +1459,43 @@ function resetMountedStudyCanvasStore(): void {
   lookupEpoch++;
   inFlightPages.clear();
   inFlightById.clear();
+  inFlightByEnrollmentId.clear();
   inFlightByCode.clear();
   palettePromise = null;
   palettePromiseKey = "";
   const pinia = getActivePinia();
   if (!pinia || !("studyCanvas" in pinia.state.value)) return;
   const store = useStudyCanvasStore(pinia);
+  if (context?.reason === "persona-switch" && store.studyCode) {
+    const allowedStudies = [
+      ...(context.studyIds || []),
+      ...(context.assignedStudies || []),
+    ]
+      .map((s) => (typeof s === "string" ? s.trim() : ""))
+      .filter((s) => s && s !== "*");
+    const allowAllStudies =
+      Boolean(context.hasAllStudiesScope) || allowedStudies.length === 0;
+    const preservedStudy = store.studyCode.trim();
+    const isAuthorizedStudy =
+      Boolean(preservedStudy) &&
+      (allowAllStudies ||
+        allowedStudies.some(
+          (s) => s.toUpperCase() === preservedStudy.toUpperCase()
+        ));
+    if (isAuthorizedStudy) {
+      store.clearSessionCaches();
+      store.studyCode = preservedStudy;
+      syncActiveStudyScope(preservedStudy, pinia);
+      return;
+    }
+  }
   store.$reset();
   store.clearSessionCaches();
 }
 
-registerSessionCacheClearHandler(() => {
+registerSessionCacheClearHandler((context?: SessionResetGrantContext) => {
+  resetMountedStudyCanvasStore(context);
+});
+registerLogoutCleanup(() => {
   resetMountedStudyCanvasStore();
 });
-registerLogoutCleanup(resetMountedStudyCanvasStore);

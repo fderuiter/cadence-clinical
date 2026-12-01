@@ -596,6 +596,82 @@ describe("Shared UI Vue Components Behavior & SSR Rendering", () => {
       expect(closedKeepMountedHtml).toContain("clinical-drawer-footer");
       expect(closedKeepMountedHtml).toContain("<svg");
       expect(closedKeepMountedHtml).not.toContain("clinical-drawer-subheader");
+
+      const closedKeepMountedModalHtml = await renderToString(
+        createSSRApp({
+          render: () =>
+            h(
+              ClinicalModal,
+              {
+                modelValue: false,
+                keepMounted: true,
+                teleport: false,
+                title: "Persistent Step-Up Modal",
+              },
+              {
+                default: () => h("div", "Retained modal state"),
+              }
+            ),
+        })
+      );
+      expect(closedKeepMountedModalHtml).toContain("Retained modal state");
+      expect(closedKeepMountedModalHtml).toContain('aria-hidden="true"');
+      expect(closedKeepMountedModalHtml).not.toContain('aria-modal="true"');
+
+      const prevWindow = globalThis.window;
+      globalThis.window = {
+        innerWidth: 1440,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        matchMedia: vi.fn(() => ({
+          get matches() {
+            return globalThis.window.innerWidth >= 1280;
+          },
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        })),
+      };
+      try {
+        const dockedHtml = await renderToString(
+          createSSRApp({
+            render: () =>
+              h(
+                ClinicalDrawer,
+                {
+                  isOpen: true,
+                  teleport: false,
+                  desktopMode: "docked",
+                  panelTag: "aside",
+                  title: "Contextual Help",
+                },
+                {
+                  default: () => h("p", "Guidance body"),
+                }
+              ),
+          })
+        );
+        expect(dockedHtml).toContain("is-docked");
+        expect(dockedHtml).toContain('role="complementary"');
+        expect(dockedHtml).not.toContain('aria-modal="true"');
+
+        const { state: dockedState } = await mountSetupSSR(ClinicalDrawer, {
+          isOpen: true,
+          teleport: false,
+          role: "dialog",
+          desktopMode: "docked",
+          title: "Docked Region Drawer",
+        });
+        expect(dockedState.isDesktopDocked.value).toBe(true);
+        expect(dockedState.modalStateAttrs.value.role).toBe("region");
+        expect(dockedState.modalStateAttrs.value["aria-modal"]).toBeUndefined();
+
+        globalThis.window.innerWidth = 1024;
+        dockedState.syncDesktopViewport();
+        expect(dockedState.isDesktopDocked.value).toBe(false);
+        expect(dockedState.modalStateAttrs.value).toEqual({});
+      } finally {
+        globalThis.window = prevWindow;
+      }
     });
   });
 

@@ -190,68 +190,17 @@ public sealed partial class DoaMutationService(
         CancellationToken ct,
         string? studyId = null)
     {
-        if (request is null || string.IsNullOrWhiteSpace(request.RecordId))
-        {
-            return TypedResults.Problem(
-                title: "Record ID required",
-                detail: "Delegation record ID is required.",
-                statusCode: StatusCodes.Status400BadRequest);
-        }
-
-        if (CtmsScopeGuard.RequireAnyScopeForLookup(httpContext) is { } missingScope)
-        {
-            return missingScope;
-        }
-
-        string? bodyStudy = request.Study?.TrimmedOrNull;
-        if (!string.IsNullOrWhiteSpace(bodyStudy)
-            && !string.IsNullOrWhiteSpace(studyId)
-            && !string.Equals(bodyStudy, studyId.Trim(), StringComparison.Ordinal))
-        {
-            return TypedResults.Problem(
-                title: "Conflicting study ID",
-                detail: "Study ID in request body conflicts with study_id query parameter.",
-                statusCode: StatusCodes.Status400BadRequest);
-        }
-
-        string? requestedStudyId = bodyStudy ?? studyId?.Trim();
-        if (!string.IsNullOrWhiteSpace(requestedStudyId)
-            && CtmsScopeGuard.RequireStudy(httpContext, requestedStudyId) is { } requestedStudyDenied)
-        {
-            return requestedStudyDenied;
-        }
-
-        string trimmedRecordId = request.RecordId.Trim();
-        Guid? parsedGrantId = TryParseGrantGuid(trimmedRecordId);
-        var endorsement = await db.CtmsDoaTaskEndorsements.FirstOrDefaultAsync(
-            d => !d.IsDeleted && (d.Id == trimmedRecordId || (parsedGrantId.HasValue && d.KernelGrantId == parsedGrantId.Value)),
+        var (endorsement, reason, lookupError) = await ResolveEndorsementForMutationAsync(
+            request?.RecordId,
+            request?.Study?.TrimmedOrNull,
+            studyId,
+            request?.ReasonForChange,
+            allowKernelGrantIdLookup: true,
+            httpContext,
             ct);
-
-        if (endorsement is null)
+        if (lookupError is not null || endorsement is null || request is null)
         {
-            return TypedResults.Problem(
-                title: "Delegation record not found",
-                detail: $"Delegation record '{request.RecordId}' does not exist.",
-                statusCode: StatusCodes.Status404NotFound);
-        }
-
-        if (CtmsScopeGuard.RequireStudyAndSite(httpContext, endorsement.StudyId.Raw, endorsement.SiteId.Raw) is { } scopeDenied)
-        {
-            return scopeDenied;
-        }
-
-        if (!string.IsNullOrWhiteSpace(requestedStudyId)
-            && !string.Equals(endorsement.StudyId.Raw, requestedStudyId, StringComparison.Ordinal))
-        {
-            return TypedResults.Problem(
-                title: "Delegation record not found",
-                detail: $"Delegation record '{request.RecordId}' does not exist in study '{requestedStudyId}'.",
-                statusCode: StatusCodes.Status404NotFound);
-        }
-
-        if (!MonitoringVisitEndpoints.TryExtractReasonForChange(httpContext, request.ReasonForChange, out string reason, out var problem))
-        {
-            return problem!;
+            return lookupError!;
         }
 
         if (!endorsement.IsActive)
