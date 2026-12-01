@@ -268,25 +268,22 @@ public sealed partial class AdrGovernanceTests
         {
             string fullPath = FullPath(corpus.Root, path);
             string directory = Path.GetDirectoryName(fullPath)!;
-            var lines = File.ReadLines(fullPath);
-            foreach (string line in MarkdownOutsideFences(lines))
+            string prose = string.Join('\n', MarkdownOutsideFences(File.ReadLines(fullPath)).Select(line => InlineCode().Replace(line, "")));
+            foreach (Match match in MarkdownLink().Matches(prose))
             {
-                string prose = InlineCode().Replace(line, "");
-                foreach (Match match in MarkdownLink().Matches(prose))
+                string target = match.Groups["destination"].Value.Trim('<', '>');
+                if (target.StartsWith('#') || target.StartsWith('/') || Uri.TryCreate(target, UriKind.Absolute, out _))
                 {
-                    string target = match.Groups["destination"].Value.Trim('<', '>');
-                    if (target.StartsWith('#') || target.StartsWith('/') || Uri.TryCreate(target, UriKind.Absolute, out _))
-                    {
-                        continue;
-                    }
+                    continue;
+                }
 
-                    string resource = Uri.UnescapeDataString(target.Split('#', '?')[0]);
-                    resource = resource.Replace(@"\(", "(", StringComparison.Ordinal)
-                        .Replace(@"\)", ")", StringComparison.Ordinal);
-                    if (!paths.Exists(Path.GetFullPath(resource, directory)))
-                    {
-                        violations.Add($"{path}: broken relative link to '{target}'.");
-                    }
+                int suffix = target.IndexOfAny(['#', '?']);
+                string resource = Uri.UnescapeDataString(suffix < 0 ? target : target[..suffix])
+                    .Replace(@"\(", "(", StringComparison.Ordinal).Replace(@"\)", ")", StringComparison.Ordinal);
+                string resolved = Path.GetFullPath(resource, directory);
+                if (!paths.Exists(resolved) || (resource.EndsWith('/') && !Directory.Exists(resolved)))
+                {
+                    violations.Add($"{path}: broken relative link to '{target}'.");
                 }
             }
         }
@@ -334,7 +331,7 @@ public sealed partial class AdrGovernanceTests
         foreach (string file in MarkdownFiles(corpus.Root, includeAdrTree: false))
         {
             if (LooseAdrFilename().IsMatch(Path.GetFileName(file)) ||
-                File.ReadLines(file).Take(40).Any(line => LooseAdrHeading().IsMatch(line)))
+                MarkdownOutsideFences(File.ReadLines(file).Take(40)).Any(line => LooseAdrHeading().IsMatch(line)))
             {
                 candidates.Add(RelativePath(corpus.Root, file));
             }
@@ -597,7 +594,7 @@ public sealed partial class AdrGovernanceTests
 
     [GeneratedRegex("""
         (?<!\\)\[[^\]\r\n]*\]\(\s*(?<destination><[^>\r\n]+>|(?:\\.|[^()\s\\]|\((?:\\.|[^()\s\\])*\))+)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^)\r\n]*\)))?\s*\)|^ {0,3}\[[^\]\r\n]+\]:[ \t]*(?<destination><[^>\r\n]+>|[^\s]+)
-        """, RegexOptions.CultureInvariant)]
+        """, RegexOptions.CultureInvariant | RegexOptions.Multiline)]
     private static partial Regex MarkdownLink();
 
     [GeneratedRegex(@"\bCadence\s+(?:Capture|Orbit|Engage)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -612,7 +609,7 @@ public sealed partial class AdrGovernanceTests
     [GeneratedRegex(@"^(?:\.(?:git|codex|cadence|vitepress|pnpm-store)|node_modules|bin|obj|dist|coverage|TestResults|CDISC|NCI)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SkipDirectory();
 
-    [GeneratedRegex(@"^(?:[0-9]{4}-[0-9]{2}-[0-9]{2}[-_])?adr[-_][a-z0-9]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:adr[-_](?:[0-9]{3,}|[a-z]+-[0-9]{8}-)|[0-9]{4}-[0-9]{2}-[0-9]{2}[-_]adr[-_][a-z0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LooseAdrFilename();
 
     [GeneratedRegex(@"^#\s+ADR-(?:[0-9]{3,}|[A-Za-z]+-[0-9]{8}-[A-Za-z0-9-]+)(?:\s|:|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
