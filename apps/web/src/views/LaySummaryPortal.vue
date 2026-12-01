@@ -660,8 +660,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
 import { ClinicalIconButton, ClinicalIcon } from "ui";
+import { paymentsApi } from "../api/paymentsApi";
 import { useToastStore } from "../stores/toasts.js";
-import { ensureOk } from "../utils/apiErrors.js";
 import { isDemoBuild } from "../utils/demoMode.js";
 
 const activeTab = ref("reader");
@@ -751,11 +751,13 @@ function prepareConfirmation(summary: any) {
 async function loadSummaries() {
   isLoading.value = true;
   try {
-    const res = await fetch("/api/v1/payments/lay-summaries");
     // #4827: outside demo builds a failed request is an error, never a sample summary or receipt.
-    if (!isDemoBuild()) await ensureOk(res);
-    if (res.ok) {
-      summaries.value = await res.json();
+    const demo = isDemoBuild();
+    const loadedSummaries = demo
+      ? await paymentsApi.listLaySummaries().catch(() => null)
+      : await paymentsApi.listLaySummaries();
+    if (loadedSummaries !== null) {
+      summaries.value = loadedSummaries;
     }
 
     if (isDemoBuild() && summaries.value.length === 0) {
@@ -797,12 +799,13 @@ async function loadSummaries() {
 
     // Load audit receipts
     if (selectedSummary.value) {
-      const rRes = await fetch(
-        `/api/v1/payments/lay-summaries/${selectedSummary.value.id}/receipts`
-      );
-      if (!isDemoBuild()) await ensureOk(rRes);
-      if (rRes.ok) {
-        auditReceipts.value = await rRes.json();
+      const loadedReceipts = demo
+        ? await paymentsApi
+            .listLaySummaryReceipts(selectedSummary.value.id)
+            .catch(() => null)
+        : await paymentsApi.listLaySummaryReceipts(selectedSummary.value.id);
+      if (loadedReceipts !== null) {
+        auditReceipts.value = loadedReceipts;
       }
     }
 
@@ -833,22 +836,16 @@ async function submitConfirmationReceipt() {
   if (!confirmForm.value.summary_id) return;
   isSubmitting.value = true;
   try {
-    const res = await fetch(
-      `/api/v1/payments/lay-summaries/${confirmForm.value.summary_id}/confirm-receipt`,
+    lastReceipt.value = await paymentsApi.confirmLaySummaryReceipt(
+      confirmForm.value.summary_id,
       {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          subject_id: confirmForm.value.subject_id,
-          study_id: confirmForm.value.study_id,
-          comprehension_score: confirmForm.value.comprehension_score,
-          comprehension_feedback: confirmForm.value.comprehension_feedback,
-          confirmation_statement: confirmForm.value.statement,
-        }),
+        subject_id: confirmForm.value.subject_id,
+        study_id: confirmForm.value.study_id,
+        comprehension_score: confirmForm.value.comprehension_score,
+        comprehension_feedback: confirmForm.value.comprehension_feedback,
+        confirmation_statement: confirmForm.value.statement,
       }
     );
-    await ensureOk(res);
-    lastReceipt.value = await res.json();
     auditReceipts.value.unshift(lastReceipt.value);
   } catch (e) {
     useToastStore().apiError(
@@ -864,26 +861,20 @@ async function publishStudioSummary() {
   isSubmitting.value = true;
   publishSuccess.value = "";
   try {
-    const res = await fetch("/api/v1/payments/lay-summaries", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        study_id: studioForm.value.study_id,
-        protocol_id: studioForm.value.protocol_id,
-        title: studioForm.value.title,
-        trial_phase: studioForm.value.trial_phase,
-        therapeutic_area: studioForm.value.therapeutic_area,
-        sponsor_name: studioForm.value.sponsor_name,
-        summary_text: studioForm.value.summary_text,
-        plain_language_sections: studioForm.value.sections,
-        irb_approval_number: studioForm.value.irb_approval_number,
-        irb_approval_date: studioForm.value.irb_approval_date,
-        language: studioForm.value.language,
-        status: "PUBLISHED",
-      }),
+    const saved: Record<string, any> = await paymentsApi.publishLaySummary({
+      study_id: studioForm.value.study_id,
+      protocol_id: studioForm.value.protocol_id,
+      title: studioForm.value.title,
+      trial_phase: studioForm.value.trial_phase,
+      therapeutic_area: studioForm.value.therapeutic_area,
+      sponsor_name: studioForm.value.sponsor_name,
+      summary_text: studioForm.value.summary_text,
+      plain_language_sections: studioForm.value.sections,
+      irb_approval_number: studioForm.value.irb_approval_number,
+      irb_approval_date: studioForm.value.irb_approval_date,
+      language: studioForm.value.language,
+      status: "PUBLISHED",
     });
-    await ensureOk(res);
-    const saved = await res.json();
     publishSuccess.value = `Published lay summary '${saved.title}'.`;
     await loadSummaries();
     selectedSummary.value = saved;

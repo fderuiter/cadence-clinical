@@ -1423,7 +1423,7 @@ import { ref, computed, onMounted } from "vue";
 import { ClinicalModal, SEMANTIC_ACTIONS, ClinicalIcon } from "ui";
 import { isDemoBuild } from "../../utils/demoMode.js";
 import { allowUnbackedAction } from "../../utils/unbackedActions.js";
-import { apiClient } from "../../api/apiClient";
+import { executionCecApi } from "../../api/execution/cec";
 import { requestStepUpSignature } from "../../api/signatureVerification";
 import { useErrorPresenter } from "../../composables/useErrorPresenter";
 import { useToastStore } from "../../stores/toasts";
@@ -1984,11 +1984,11 @@ async function submitChairAdjudication() {
       signature_meaning: chairForm.value.signature_meaning,
     };
 
-    const res = await apiClient.post(actionUrl, payload, {
-      headers: {
-        "X-Sig-Token": sigToken,
-      },
-    });
+    const res = await executionCecApi.chairAdjudicateDossier(
+      dossierId,
+      payload,
+      sigToken
+    );
 
     if (activeDossier.value) {
       activeDossier.value.workflow_status = "FINALIZED_BY_CHAIR";

@@ -1,4 +1,4 @@
-import { encodeChangeReason } from "./changeReason";
+import { buildMutationHeaders } from "ui";
 import { createOpenApiClient, unwrapResponse } from "./client";
 import { formErrorCode } from "./ecrfFormsApi";
 import type { components, paths } from "./generated/execution_forms";
@@ -177,12 +177,7 @@ interface TemporalQueryParams {
 
 const client = createOpenApiClient<paths>();
 
-function writeHeaders(reason: string, idempotencyKey: string) {
-  return {
-    "X-Change-Reason": encodeChangeReason(reason),
-    "Idempotency-Key": idempotencyKey,
-  };
-}
+const writeHeaders = buildMutationHeaders;
 
 function toTemporalQuery(
   temporal?: FormQueryTemporalFilters

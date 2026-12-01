@@ -793,7 +793,7 @@ import { useAuthStore } from "../stores/auth";
 import { useCodingStore } from "../stores/coding";
 import { useToastStore } from "../stores/toasts.js";
 import { useErrorPresenter } from "../composables/useErrorPresenter";
-import { apiClient } from "@/api/apiClient";
+import { rulesApi } from "@/api/rulesApi";
 import ReasonModal from "../components/ReasonModal.vue";
 import {
   allowUnbackedAction,
@@ -1156,9 +1156,7 @@ async function fetchRules() {
   loadingRules.value = true;
   connectionError.value = false;
   try {
-    const response = await apiClient.get(`/api/v1/studies/study_1/rules`, {
-      headers: changeReasonHeaders(),
-    });
+    const response = await rulesApi.listStudyRules("study_1");
     activeRules.value = response;
   } catch (err) {
     console.warn(
@@ -1226,20 +1224,20 @@ async function triggerPreview() {
   };
 
   try {
-    const signedHeaders = changeReasonHeaders("Rule compilation preview");
-
     try {
-      await apiClient.post(`/api/v1/studies/study_1/rules/validate`, payload, {
-        headers: signedHeaders,
-      });
+      await rulesApi.validateStudyRule(
+        "study_1",
+        payload,
+        "Rule compilation preview"
+      );
     } catch (vErr) {
       console.warn("Live-validation endpoint returned errors:", vErr);
     }
 
-    const data = await apiClient.post(
-      `/api/v1/studies/study_1/rules/preview`,
+    const data = await rulesApi.previewStudyRule(
+      "study_1",
       payload,
-      { headers: signedHeaders }
+      "Rule compilation preview"
     );
     previewXpath.value = data.xpath;
     previewFailures.value = data.failures || [];
@@ -1444,22 +1442,23 @@ async function confirmChangeReason(reasonText) {
   try {
     if (action.type === "save") {
       const isEdit = !!editingRuleId.value;
-      const url = isEdit
-        ? `/api/v1/studies/study_1/rules/${editingRuleId.value}`
-        : `/api/v1/studies/study_1/rules`;
-
       const signedHeaders = changeReasonHeaders(reasonText);
 
       let saved;
       try {
         if (isEdit) {
-          saved = await apiClient.put(url, action.payload, {
-            headers: signedHeaders,
-          });
+          saved = await rulesApi.updateStudyRule(
+            "study_1",
+            editingRuleId.value,
+            action.payload,
+            reasonText
+          );
         } else {
-          saved = await apiClient.post(url, action.payload, {
-            headers: signedHeaders,
-          });
+          saved = await rulesApi.createStudyRule(
+            "study_1",
+            action.payload,
+            reasonText
+          );
         }
       } catch (err) {
         // Never record a rule the backend did not store (#4523); the editor and dialog stay open for a retry.
@@ -1491,10 +1490,9 @@ async function confirmChangeReason(reasonText) {
         message: "Rule saved.",
       });
     } else if (action.type === "delete") {
-      const url = `/api/v1/studies/study_1/rules/${action.ruleId}`;
       const signedHeaders = changeReasonHeaders(reasonText);
       try {
-        await apiClient.delete(url, { headers: signedHeaders });
+        await rulesApi.deleteStudyRule("study_1", action.ruleId, reasonText);
       } catch (err) {
         // The rule was not deleted: no RULE_DELETE ledger block, no success toast (#4523).
         toasts.apiError("Rule deletion failed", err);

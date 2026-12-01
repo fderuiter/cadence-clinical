@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import CecAdjudicationConsole from "../src/components/clinical/CecAdjudicationConsole.vue";
-import { apiClient } from "../src/api/apiClient";
+import { executionCecApi } from "../src/api/execution/cec";
 import { requestStepUpSignature } from "../src/api/signatureVerification";
 import { useToastStore } from "../src/stores/toasts";
 
@@ -10,16 +10,11 @@ vi.mock("../src/api/signatureVerification", () => ({
   requestStepUpSignature: vi.fn(),
 }));
 
-vi.mock("../src/api/apiClient", () => {
-  return {
-    apiClient: {
-      get: vi.fn(),
-      post: vi.fn(),
-      put: vi.fn(),
-      delete: vi.fn(),
-    },
-  };
-});
+vi.mock("../src/api/execution/cec", () => ({
+  executionCecApi: {
+    chairAdjudicateDossier: vi.fn(),
+  },
+}));
 
 describe("CecAdjudicationConsole - Chair Adjudication 21 CFR Part 11 Sign-Off", () => {
   let pinia;
@@ -61,7 +56,7 @@ describe("CecAdjudicationConsole - Chair Adjudication 21 CFR Part 11 Sign-Off", 
       }),
     ]);
     expect(requestStepUpSignature).not.toHaveBeenCalled();
-    expect(apiClient.post).not.toHaveBeenCalled();
+    expect(executionCecApi.chairAdjudicateDossier).not.toHaveBeenCalled();
 
     alertSpy.mockRestore();
   });
@@ -71,33 +66,28 @@ describe("CecAdjudicationConsole - Chair Adjudication 21 CFR Part 11 Sign-Off", 
       sig_token: "test-sig-token-12345",
       expires_in: 60,
     });
-    apiClient.post.mockImplementation((url) => {
-      if (url.includes("/chair-adjudicate")) {
-        return Promise.resolve({
-          determination_id: "DET-98765",
-          dossier_id: "DOSSIER-MACE-001",
-          chair_id: "dr_chair",
-          chair_name: "Dr. Adjudication Chair",
-          final_classification: "ISCHEMIC_STROKE",
-          final_subtype: "THROMBOTIC",
-          final_adjudicated_onset_date: "2026-03-15",
-          binding_reader: "CHAIR_CUSTOM_DETERMINATION",
-          criteria_confirmed: ["CT_SCAN_CONFIRMED"],
-          adjudication_rationale:
-            "Definitive CT imaging confirms acute thrombotic infarction.",
-          electronic_signature: {
-            signer_id: "dr_chair",
-            signer_name: "Dr. Adjudication Chair",
-            signer_role: "CEC_CHAIR",
-            signing_reason:
-              "I confirm this clinical endpoint adjudication determination is final",
-            payload_hash: "abcd1234efgh5678",
-            signed_at: "2026-09-30T10:00:00Z",
-          },
-          finalized_at: "2026-09-30T10:00:00Z",
-        });
-      }
-      return Promise.resolve({});
+    executionCecApi.chairAdjudicateDossier.mockResolvedValue({
+      determination_id: "DET-98765",
+      dossier_id: "DOSSIER-MACE-001",
+      chair_id: "dr_chair",
+      chair_name: "Dr. Adjudication Chair",
+      final_classification: "ISCHEMIC_STROKE",
+      final_subtype: "THROMBOTIC",
+      final_adjudicated_onset_date: "2026-03-15",
+      binding_reader: "CHAIR_CUSTOM_DETERMINATION",
+      criteria_confirmed: ["CT_SCAN_CONFIRMED"],
+      adjudication_rationale:
+        "Definitive CT imaging confirms acute thrombotic infarction.",
+      electronic_signature: {
+        signer_id: "dr_chair",
+        signer_name: "Dr. Adjudication Chair",
+        signer_role: "CEC_CHAIR",
+        signing_reason:
+          "I confirm this clinical endpoint adjudication determination is final",
+        payload_hash: "abcd1234efgh5678",
+        signed_at: "2026-09-30T10:00:00Z",
+      },
+      finalized_at: "2026-09-30T10:00:00Z",
     });
 
     const wrapper = mount(CecAdjudicationConsole, {
@@ -135,17 +125,13 @@ describe("CecAdjudicationConsole - Chair Adjudication 21 CFR Part 11 Sign-Off", 
       })
     );
 
-    expect(apiClient.post).toHaveBeenCalledWith(
-      "/api/v1/execution/cec/dossiers/DOSSIER-MACE-001/chair-adjudicate", // pragma: allowlist secret
+    expect(executionCecApi.chairAdjudicateDossier).toHaveBeenCalledWith(
+      "DOSSIER-MACE-001",
       expect.objectContaining({
         final_classification: "ISCHEMIC_STROKE",
         signature_token: "test-sig-token-12345",
       }),
-      {
-        headers: {
-          "X-Sig-Token": "test-sig-token-12345",
-        },
-      }
+      "test-sig-token-12345"
     );
 
     expect(wrapper.vm.activeDossier.workflow_status).toBe("FINALIZED_BY_CHAIR");

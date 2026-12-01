@@ -2999,7 +2999,7 @@ import CellGeneTherapyCocConsole from "../../components/clinical/CellGeneTherapy
 import BulkIpKitReconciliationDrawer from "../../components/clinical/BulkIpKitReconciliationDrawer.vue";
 import { isDemoBuild } from "../../utils/demoMode.js";
 import { allowUnbackedAction } from "../../utils/unbackedActions.js";
-import { apiClient } from "../../api/apiClient";
+import { ctmsFinancialsApi } from "../../api/ctmsFinancialsApi";
 import { ctmsApi } from "../../api/ctmsApi";
 import { executionApi } from "../../api/executionApi";
 import { requestStepUpSignature } from "../../api/signatureVerification";
@@ -3544,10 +3544,11 @@ async function loadOperationsData() {
             site_id: currentSite,
             study_id: currentStudy,
           }),
-          apiClient.get(`/api/v1/ctms/cra-allocations/workload`),
-          apiClient.get(
-            `/api/v1/ctms/recruitment?site_id=${currentSite}&study_id=${currentStudy}`
-          ),
+          ctmsFinancialsApi.listWorkload(),
+          ctmsFinancialsApi.listRecruitment({
+            site_id: currentSite,
+            study_id: currentStudy,
+          }),
         ]);
       milestones.value = milestonesRes || [];
       visits.value = visitsRes || [];
@@ -4119,9 +4120,7 @@ async function confirmReallocate() {
       status: allocStatus.value,
       effective_start_date: new Date().toISOString(),
     };
-    await apiClient.post("/api/v1/ctms/cra-allocations", payload, {
-      changeReason: allocReason.value,
-    });
+    await ctmsFinancialsApi.reallocateCraWorkload(payload, allocReason.value);
     showReallocateModal.value = false;
     await loadOperationsData();
   } catch (err) {
@@ -4162,9 +4161,7 @@ async function confirmRecruitment() {
       target_count: parseInt(recTarget.value, 10),
       as_of_date: new Date().toISOString(),
     };
-    await apiClient.post("/api/v1/ctms/recruitment", payload, {
-      changeReason: recReason.value,
-    });
+    await ctmsFinancialsApi.logRecruitmentUpdate(payload, recReason.value);
     showRecruitmentModal.value = false;
     await loadOperationsData();
   } catch (err) {
@@ -4287,8 +4284,9 @@ async function exportDoaPdf() {
 async function loadFinancialData() {
   try {
     // 1. Fetch grant for site
-    const grantRes = await apiClient.get("/api/v1/ctms/grants", {
-      params: { study_id: studyId.value, site_id: siteId.value },
+    const grantRes = await ctmsFinancialsApi.listGrants({
+      study_id: studyId.value,
+      site_id: siteId.value,
     });
     if (grantRes && grantRes.length > 0) {
       investigatorGrant.value = grantRes[0];
@@ -4303,17 +4301,17 @@ async function loadFinancialData() {
     }
 
     // 2. Fetch templates
-    const tmplRes = await apiClient.get("/api/v1/ctms/financials/templates");
+    const tmplRes = await ctmsFinancialsApi.listFinancialTemplates();
     financialTemplates.value = tmplRes || [];
 
     // 3. Fetch adjustments
-    const adjRes = await apiClient.get("/api/v1/ctms/financials/adjustments", {
-      params: { study_id: studyId.value },
+    const adjRes = await ctmsFinancialsApi.listBudgetAdjustments({
+      study_id: studyId.value,
     });
     budgetAdjustments.value = adjRes || [];
 
     // 4. Fetch exchange rates
-    const fxRes = await apiClient.get("/api/v1/ctms/financials/exchange-rates");
+    const fxRes = await ctmsFinancialsApi.listExchangeRates();
     exchangeRates.value = fxRes || [];
   } catch (err) {
     console.error("Failed to load financial data:", err);
@@ -4327,9 +4325,7 @@ async function loadProcedureGrids() {
     if (filteredVersionIndex.value !== "ALL") {
       params.version_index = parseInt(filteredVersionIndex.value, 10);
     }
-    const res = await apiClient.get("/api/v1/ctms/financials/procedure-grids", {
-      params,
-    });
+    const res = await ctmsFinancialsApi.listProcedureGrids(params);
     procedureGrids.value = res || [];
   } catch (err) {
     console.error("Failed to load procedure grids:", err);
@@ -4339,8 +4335,8 @@ async function loadProcedureGrids() {
 async function loadContractAmendments() {
   if (!investigatorGrant.value) return;
   try {
-    const res = await apiClient.get(
-      `/api/v1/ctms/financials/grants/${investigatorGrant.value.id}/amendments`
+    const res = await ctmsFinancialsApi.listGrantAmendments(
+      investigatorGrant.value.id
     );
     contractAmendments.value = res || [];
   } catch (err) {
@@ -4359,9 +4355,9 @@ async function calculatePayables() {
     if (filteredVersionIndex.value !== "ALL") {
       params.version_index = parseInt(filteredVersionIndex.value, 10);
     }
-    const res = await apiClient.get(
-      `/api/v1/ctms/financials/grants/${investigatorGrant.value.id}/calculate-visit`,
-      { params }
+    const res = await ctmsFinancialsApi.calculateGrantVisitPayables(
+      investigatorGrant.value.id,
+      params
     );
     visitPayableCalc.value = res;
   } catch (err) {
@@ -4412,9 +4408,10 @@ async function confirmCreateTemplate() {
         },
       ],
     };
-    await apiClient.post("/api/v1/ctms/financials/templates", payload, {
-      changeReason: newTmplReason.value || "Created budget template",
-    });
+    await ctmsFinancialsApi.createFinancialTemplate(
+      payload,
+      newTmplReason.value || "Created budget template"
+    );
     showCreateTemplateModal.value = false;
     newTmplName.value = "";
     await loadFinancialData();
@@ -4427,13 +4424,10 @@ async function applyTemplate() {
   if (!allowUnbackedAction("Apply investigator grant budget template")) return;
   if (!selectedTemplateId.value || !investigatorGrant.value) return;
   try {
-    await apiClient.post(
-      `/api/v1/ctms/financials/grants/${investigatorGrant.value.id}/apply-template`,
-      { template_id: selectedTemplateId.value },
-      {
-        changeReason:
-          "Applied multi-tier budget template to investigator grant",
-      }
+    await ctmsFinancialsApi.applyGrantTemplate(
+      investigatorGrant.value.id,
+      selectedTemplateId.value,
+      "Applied multi-tier budget template to investigator grant"
     );
     await loadFinancialData();
   } catch (err) {
@@ -4481,9 +4475,10 @@ async function confirmAddProcedure() {
       patient_stipend: newProcStipend.value,
       travel_reimbursement: newProcTravel.value,
     };
-    await apiClient.post("/api/v1/ctms/financials/procedure-grids", payload, {
-      changeReason: newProcReason.value || "Added procedure payment grid item",
-    });
+    await ctmsFinancialsApi.createProcedureGridItem(
+      payload,
+      newProcReason.value || "Added procedure payment grid item"
+    );
     showAddProcedureModal.value = false;
     await loadProcedureGrids();
     await calculatePayables();
@@ -4517,16 +4512,11 @@ async function confirmExecuteAmendment() {
           meaning: "Contract Amendment Execution",
         },
       };
-      await apiClient.post(
-        `/api/v1/ctms/financials/grants/${investigatorGrant.value.id}/amend`,
+      await ctmsFinancialsApi.executeGrantAmendment(
+        investigatorGrant.value.id,
         payload,
-        {
-          headers: {
-            "X-Sig-Token": sigToken,
-          },
-          changeReason:
-            amendReason.value || reason || "Executed contract amendment",
-        }
+        amendReason.value || reason || "Executed contract amendment",
+        sigToken
       );
       showAmendmentModal.value = false;
       await loadFinancialData();
@@ -4549,9 +4539,10 @@ async function confirmCreateAdjustment() {
       amount: adjAmount.value,
       currency: adjCurrency.value || "USD",
     };
-    await apiClient.post("/api/v1/ctms/financials/adjustments", payload, {
-      changeReason: adjReason.value || "Created budget adjustment",
-    });
+    await ctmsFinancialsApi.createBudgetAdjustment(
+      payload,
+      adjReason.value || "Created budget adjustment"
+    );
     showAdjustmentModal.value = false;
     adjDescription.value = "";
     adjAmount.value = 0;
@@ -4563,18 +4554,12 @@ async function confirmCreateAdjustment() {
 
 async function approveAdjustment(adj) {
   if (!allowUnbackedAction("Approve grant budget adjustment")) return;
-  const appPath = `/api/v1/ctms/financials/adjustments/${adj.id}/approve`;
   promptSignature(async (sigToken, reason) => {
     try {
-      await apiClient.post(
-        appPath,
-        {},
-        {
-          headers: {
-            "X-Sig-Token": sigToken,
-          },
-          changeReason: reason || "Approved budget adjustment",
-        }
+      await ctmsFinancialsApi.approveBudgetAdjustment(
+        adj.id,
+        reason || "Approved budget adjustment",
+        sigToken
       );
       await loadFinancialData();
     } catch (err) {

@@ -1,16 +1,19 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import SynonymImportDrawer from "../../src/components/SynonymImportDrawer.vue";
 import { useCodingStore } from "../../src/stores/coding.js";
 import { useAuthStore } from "../../src/stores/auth.js";
-import { apiClient } from "../../src/api/apiClient.js";
+import { codingApi } from "../../src/api/codingApi";
 
-vi.mock("../../src/api/apiClient.js", () => ({
-  apiClient: {
-    get: vi.fn().mockResolvedValue([]),
-    post: vi.fn().mockResolvedValue({}),
-    delete: vi.fn().mockResolvedValue({}),
+vi.mock("../../src/api/codingApi", () => ({
+  codingApi: {
+    listAssignments: vi.fn().mockResolvedValue([]),
+    validateSynonymFile: vi.fn(),
+    importSynonymFile: vi.fn(),
+    listActiveSynonymRules: vi.fn().mockResolvedValue([]),
+    listSynonymImportJobs: vi.fn().mockResolvedValue([]),
+    deactivateSynonymRule: vi.fn().mockResolvedValue({}),
   },
 }));
 
@@ -125,7 +128,7 @@ describe("SynonymImportDrawer.vue Component", () => {
         scope: "STUDY",
       },
     ];
-    apiClient.get.mockResolvedValue(mockRules);
+    codingApi.listActiveSynonymRules.mockResolvedValue(mockRules);
 
     const wrapper = mount(SynonymImportDrawer);
 
@@ -133,7 +136,7 @@ describe("SynonymImportDrawer.vue Component", () => {
     const tabs = wrapper.findAll("button");
     const rulesTabBtn = tabs.find((b) => b.text().includes("Active Rules"));
     await rulesTabBtn.trigger("click");
-    await wrapper.vm.$nextTick();
+    await flushPromises();
 
     expect(wrapper.text()).toContain("Active Synonym Rules Store");
     expect(wrapper.text()).toContain("HEADACHE");
@@ -142,7 +145,7 @@ describe("SynonymImportDrawer.vue Component", () => {
     // Switch to Audit History tab
     const historyTabBtn = tabs.find((b) => b.text().includes("Audit History"));
     await historyTabBtn.trigger("click");
-    await wrapper.vm.$nextTick();
+    await flushPromises();
 
     expect(wrapper.text()).toContain("Bulk Synonym Import Job Ledger");
   });

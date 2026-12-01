@@ -1,8 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { encodeChangeReason } from "../../src/api/changeReason";
-import { apiClient } from "../../src/api/apiClient";
-import { createOpenApiClient } from "../../src/api/client";
+import { installAuthorizedFetch } from "../../src/api/authorization.js";
+import {
+  createOpenApiClient,
+  requestGatewayJson,
+  requestGatewayStream,
+} from "../../src/api/client";
 import { openApiClient } from "../../src/api/legacyClient";
 
 // The same values the .NET ChangeReasonHeader tests decode (ADR-2495, #4895).
@@ -62,17 +66,73 @@ describe("clients send an encoded reason for change (#4895)", () => {
     fetchSpy.mockRestore();
   });
 
-  it("apiClient encodes the changeReason option", async () => {
-    await apiClient.post(
-      "/api/v1/mutations",
-      {},
-      { changeReason: EM_DASH_AND_CJK }
-    );
+  it("requestGatewayJson and requestGatewayStream encode changeReason once without double-encoding", async () => {
+    await requestGatewayJson("/api/v1/mutations", {
+      method: "POST",
+      body: {},
+      changeReason: EM_DASH_AND_CJK,
+    });
 
-    const [, init] = fetchSpy.mock.calls[0];
-    expect(new Headers(init.headers).get("X-Change-Reason")).toBe(
+    const [, jsonInit] = fetchSpy.mock.calls[0];
+    expect(new Headers(jsonInit.headers).get("X-Change-Reason")).toBe(
       EM_DASH_AND_CJK_ENCODED
     );
+
+    await requestGatewayJson("/api/v1/mutations", {
+      method: "POST",
+      body: {},
+      headers: { "X-Change-Reason": EM_DASH_AND_CJK_ENCODED },
+    });
+    const [, preEncodedInit] = fetchSpy.mock.calls[1];
+    expect(new Headers(preEncodedInit.headers).get("X-Change-Reason")).toBe(
+      EM_DASH_AND_CJK_ENCODED
+    );
+
+    fetchSpy.mockImplementationOnce(
+      async () =>
+        new Response(new Uint8Array([1, 2, 3]), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/zip",
+            "Content-Disposition": 'attachment; filename="export.zip"',
+          },
+        })
+    );
+    await requestGatewayStream("/api/v1/etmf/export", "fallback.zip", {
+      method: "POST",
+      body: { documentIds: ["DOC-1"] },
+      changeReason: EM_DASH_AND_CJK,
+    });
+    const [, streamInit] = fetchSpy.mock.calls[2];
+    expect(new Headers(streamInit.headers).get("X-Change-Reason")).toBe(
+      EM_DASH_AND_CJK_ENCODED
+    );
+  });
+
+  it("installAuthorizedFetch encodes non-ASCII X-Change-Reason once on gateway requests", async () => {
+    const captured = [];
+    const fakeWindow = {
+      location: new URL("http://localhost:3000/"),
+      fetch: async (_input, init) => {
+        captured.push(new Headers(init?.headers).get("X-Change-Reason"));
+        return new Response("{}", { status: 200 });
+      },
+    };
+    installAuthorizedFetch(fakeWindow);
+
+    await fakeWindow.fetch("http://localhost:8000/api/v1/mutations", {
+      method: "POST",
+      headers: { "X-Change-Reason": EM_DASH_AND_CJK },
+    });
+    await fakeWindow.fetch("http://localhost:8000/api/v1/mutations", {
+      method: "POST",
+      headers: { "X-Change-Reason": EM_DASH_AND_CJK_ENCODED },
+    });
+
+    expect(captured).toEqual([
+      EM_DASH_AND_CJK_ENCODED,
+      EM_DASH_AND_CJK_ENCODED,
+    ]);
   });
 
   it("openApiClient's middleware encodes the changeReason option", async () => {

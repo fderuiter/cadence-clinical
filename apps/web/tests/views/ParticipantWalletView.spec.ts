@@ -33,10 +33,23 @@ describe("ParticipantWalletView Mutation Error Handling", () => {
     ) => Promise<Response> | null
   ) {
     return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === "string" ? input : input.toString();
+      const rawUrl = input instanceof Request ? input.url : String(input);
+      const parsed = new URL(rawUrl, "http://localhost");
+      const url = `${parsed.pathname}${parsed.search}`;
+      const normalizedInit: RequestInit | undefined =
+        input instanceof Request
+          ? {
+              method: input.method,
+              headers: input.headers,
+              body:
+                input.method !== "GET" && input.method !== "HEAD"
+                  ? await input.clone().text()
+                  : undefined,
+            }
+          : init;
 
       if (customHandler) {
-        const customRes = customHandler(url, init);
+        const customRes = customHandler(url, normalizedInit);
         if (customRes !== null) {
           return customRes;
         }

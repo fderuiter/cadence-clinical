@@ -10,7 +10,6 @@ import { createPinia, setActivePinia } from "pinia";
 import CrcFormRenderer from "../../src/components/persona/CrcFormRenderer.vue";
 import * as availability from "../../src/router/availability.js";
 import { useClinicalStore } from "../../src/stores/clinical";
-import { apiClient } from "../../src/api/apiClient";
 
 describe("CrcFormRenderer.vue", () => {
   let pinia: any;
@@ -35,11 +34,6 @@ describe("CrcFormRenderer.vue", () => {
         isGated: true,
       },
     ];
-
-    vi.spyOn(apiClient, "get").mockResolvedValue([]);
-    vi.spyOn(apiClient, "post").mockResolvedValue({});
-    vi.spyOn(apiClient, "put").mockResolvedValue({});
-    vi.spyOn(apiClient, "delete").mockResolvedValue({});
 
     vi.clearAllMocks();
   });

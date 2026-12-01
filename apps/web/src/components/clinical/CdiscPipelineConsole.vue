@@ -317,6 +317,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { ClinicalIcon } from "ui";
+import { statisticalComputingService } from "../../api/statisticalComputing";
 
 const props = defineProps({
   studyId: {
@@ -638,23 +639,17 @@ const defineXmlPreview = computed(() => {
 async function runContinuousPipeline() {
   isRunningPipeline.value = true;
   try {
-    const res = await fetch("/api/v1/interop/cdr/pipeline/execute", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Unblinded-Access": props.isUnblinded ? "true" : "false",
-      },
-      body: JSON.stringify({
-        study_id: props.studyId,
-        snapshot_id: props.snapshotId,
-        dataset_json_version: selectedDatasetJsonVersion.value,
-        reason_for_change: "Continuous automated SDTM/ADaM compilation trigger",
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      lastExecutionResult.value = data;
-    }
+    lastExecutionResult.value =
+      await statisticalComputingService.executeCdrPipeline(
+        {
+          study_id: props.studyId,
+          snapshot_id: props.snapshotId,
+          dataset_json_version: selectedDatasetJsonVersion.value,
+          reason_for_change:
+            "Continuous automated SDTM/ADaM compilation trigger",
+        },
+        props.isUnblinded
+      );
   } catch (e) {
     console.error("Failed to trigger CDR pipeline:", e);
   } finally {

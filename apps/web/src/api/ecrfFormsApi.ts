@@ -1,4 +1,9 @@
-import { encodeChangeReason } from "./changeReason";
+import {
+  buildMutationHeaders,
+  buildSignedMutationHeaders,
+  extractProblemErrorCode,
+  extractProblemFieldErrors,
+} from "ui";
 import { ApiError, createOpenApiClient, unwrapResponse } from "./client";
 import type { components, paths } from "./generated/execution_forms";
 
@@ -110,32 +115,16 @@ export interface SignEcrfForm {
 /** The kernel error code of a failed form call (`K.Collection.RevisionStale`, …), or null. */
 export function formErrorCode(error: unknown): string | null {
   if (!(error instanceof ApiError)) return null;
-  const code = (error.data as { code?: unknown } | null)?.code;
-  return typeof code === "string" ? code : null;
+  return extractProblemErrorCode(error);
 }
 
 /** The per-item messages of a 422 save, keyed by item id (or by the field the kernel named). */
 export function formFieldErrors(error: unknown): Record<string, string[]> {
   if (!(error instanceof ApiError)) return {};
-  const errors = (error.data as { errors?: unknown } | null)?.errors;
-  if (!errors || typeof errors !== "object") return {};
-  const out: Record<string, string[]> = {};
-  for (const [field, messages] of Object.entries(errors)) {
-    out[field] = Array.isArray(messages)
-      ? messages.map((m) => String(m))
-      : [String(messages)];
-  }
-  return out;
+  return extractProblemFieldErrors(error);
 }
 
 const client = createOpenApiClient<paths>();
-
-function writeHeaders(reason: string, idempotencyKey: string) {
-  return {
-    "X-Change-Reason": encodeChangeReason(reason),
-    "Idempotency-Key": idempotencyKey,
-  };
-}
 
 export const ecrfFormsApi = {
   /** Opens a form for a participant's visit under the protocol version in force (POST /api/v1/execution/forms). */
@@ -157,7 +146,7 @@ export const ecrfFormsApi = {
           planned_activity_id: plannedActivityId ?? null,
           collected_at: collectedAt,
         },
-        headers: writeHeaders(reason, idempotencyKey),
+        headers: buildMutationHeaders(reason, idempotencyKey),
       })
     );
   },
@@ -195,7 +184,7 @@ export const ecrfFormsApi = {
       client.PUT("/api/v1/execution/forms/{formId}/values", {
         params: { path: { formId } },
         body: { values },
-        headers: writeHeaders(reason, idempotencyKey),
+        headers: buildMutationHeaders(reason, idempotencyKey),
       })
     );
   },
@@ -240,10 +229,7 @@ export const ecrfFormsApi = {
           content_hash: contentHash,
           signature_id: signatureId ?? null,
         },
-        headers: {
-          ...writeHeaders(reason, idempotencyKey),
-          "X-Sig-Token": sigToken,
-        },
+        headers: buildSignedMutationHeaders(reason, idempotencyKey, sigToken),
       })
     );
   },

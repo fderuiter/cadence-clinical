@@ -1,18 +1,10 @@
+import { buildAuditHeaders, CHANGE_REASON_HEADER } from "ui";
 import {
-  applyDemoIdentityHeaders,
-  fetchWithSingleFlightRetry,
-  getBearerToken,
-  notifySubscriptionExpiredIfNeeded,
-} from "./authorization.js";
-import { encodeChangeReason } from "./changeReason";
-import {
-  ApiError,
   createOpenApiClient,
-  getBaseUrl,
+  requestGatewayStream,
   unwrapResponse,
 } from "./client";
 import type { components, paths } from "./generated/ctms";
-import { isDemoBuild } from "../utils/demoMode";
 
 /**
  * Typed client for the .NET CTMS service, generated from docs/openapi/ctms_openapi.json (ADR-2610, ADR-2642, ADR-2643).
@@ -79,55 +71,15 @@ export interface SignedMutationOptions {
   sigToken?: string;
 }
 
-function buildAuditHeaders(
-  options: SignedMutationOptions = {}
-): Record<string, string> {
-  const headers: Record<string, string> = {};
-  if (options.changeReason) {
-    headers["X-Change-Reason"] = encodeChangeReason(options.changeReason);
-  }
-  if (options.sigToken) {
-    headers["X-Sig-Token"] = options.sigToken;
-  }
-  return headers;
-}
-
 async function fetchAuthenticatedPdf(
   pathSuffix: string,
   extraHeaders: Record<string, string> = {}
 ): Promise<Blob> {
-  const token = await getBearerToken();
-  const baseUrl = getBaseUrl().replace(/\/+$/, "");
-  const url = `${baseUrl}${pathSuffix}`;
-  const headers: Record<string, string> = { ...extraHeaders };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  if (isDemoBuild()) {
-    applyDemoIdentityHeaders(headers);
-  }
-  const response = await fetchWithSingleFlightRetry(url, {
+  const { blob } = await requestGatewayStream(pathSuffix, "document.pdf", {
     method: "GET",
-    headers,
+    headers: extraHeaders,
   });
-  if (!response.ok) {
-    const errData = await response.json().catch(() => null);
-    const expiredGuidance = notifySubscriptionExpiredIfNeeded(
-      response.status,
-      errData
-    );
-    const detail =
-      expiredGuidance ||
-      (errData as Record<string, unknown> | null)?.detail ||
-      `Request failed with status ${response.status}`;
-    throw new ApiError(
-      String(detail),
-      response.status,
-      response.statusText,
-      errData
-    );
-  }
-  return response.blob();
+  return blob;
 }
 
 const client = createOpenApiClient<paths>();
@@ -160,7 +112,7 @@ export const ctmsApi = {
     countryCode?: string,
     sigToken?: string
   ): Promise<SiteGreenlightGate> {
-    const encodedReason = encodeChangeReason(changeReason);
+    const auditHeaders = buildAuditHeaders({ changeReason, sigToken });
     return unwrapResponse(
       client.POST("/api/v1/ctms/startup/sites/{siteId}/greenlight/certify", {
         params: {
@@ -169,9 +121,11 @@ export const ctmsApi = {
             study_id: studyId,
             country_code: countryCode || undefined,
           },
-          header: { "X-Change-Reason": encodedReason },
+          header: {
+            [CHANGE_REASON_HEADER]: auditHeaders[CHANGE_REASON_HEADER],
+          },
         },
-        headers: buildAuditHeaders({ changeReason, sigToken }),
+        headers: auditHeaders,
       })
     );
   },
@@ -207,14 +161,16 @@ export const ctmsApi = {
     changeReason: string,
     sigToken?: string
   ): Promise<BatchCertifyResponse> {
-    const encodedReason = encodeChangeReason(changeReason);
+    const auditHeaders = buildAuditHeaders({ changeReason, sigToken });
     return unwrapResponse(
       client.POST("/api/v1/ctms/startup/matrix/batch-certify", {
         params: {
-          header: { "X-Change-Reason": encodedReason },
+          header: {
+            [CHANGE_REASON_HEADER]: auditHeaders[CHANGE_REASON_HEADER],
+          },
         },
         body: payload,
-        headers: buildAuditHeaders({ changeReason, sigToken }),
+        headers: auditHeaders,
       })
     );
   },

@@ -6,10 +6,12 @@ import CodingQueueTable from "../../src/components/CodingQueueTable.vue";
 import { useCodingStore } from "../../src/stores/coding.js";
 import { useAuthStore } from "../../src/stores/auth.js";
 
-vi.mock("../../src/api/apiClient.js", () => ({
-  apiClient: {
-    get: vi.fn().mockResolvedValue([]),
-    post: vi.fn().mockResolvedValue({ status: "SUCCESS" }),
+vi.mock("../../src/api/codingApi", () => ({
+  codingApi: {
+    listAssignments: vi.fn().mockResolvedValue([]),
+    batchAssignCoding: vi.fn().mockResolvedValue({}),
+    listActiveSynonymRules: vi.fn().mockResolvedValue([]),
+    listSynonymImportJobs: vi.fn().mockResolvedValue([]),
   },
 }));
 

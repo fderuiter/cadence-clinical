@@ -12,7 +12,7 @@ import {
   installAuthorizedFetch,
   isGatewayRequest,
 } from "../src/api/authorization.js";
-import { apiClient } from "../src/api/apiClient";
+import { requestGatewayJson } from "../src/api/client";
 import { useAuthStore } from "../src/stores/auth";
 
 const PROD_ENV = {
@@ -267,7 +267,7 @@ describe("Bearer token attachment", () => {
     });
   });
 
-  it("apiClient refreshes the token before attaching it", async () => {
+  it("requestGatewayJson refreshes the token before attaching it", async () => {
     const keycloak = {
       authenticated: true,
       token: "old-token",
@@ -283,12 +283,12 @@ describe("Bearer token attachment", () => {
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(new Response("{}", { status: 200 }));
 
-    await apiClient.get("/api/v1/notifications");
+    await requestGatewayJson("/api/v1/notifications");
 
     expect(keycloak.updateToken).toHaveBeenCalledWith(30);
-    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe(
-      "Bearer fresh-token"
-    );
+    expect(
+      new Headers(fetchMock.mock.calls[0][1].headers).get("Authorization")
+    ).toBe("Bearer fresh-token");
     fetchMock.mockRestore();
   });
 });

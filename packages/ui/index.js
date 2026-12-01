@@ -122,6 +122,21 @@ export {
   interpretComprehensionResult,
 } from "./econsent.js";
 
+export {
+  CHANGE_REASON_HEADER,
+  IDEMPOTENCY_KEY_HEADER,
+  SIG_TOKEN_HEADER,
+  encodeChangeReason,
+  ensureEncodedChangeReasonHeader,
+  buildAuditHeaders,
+  buildMutationHeaders,
+  buildSignedMutationHeaders,
+  extractProblemErrorCode,
+  extractProblemFieldErrors,
+  extractProblemDetail,
+  parseContentDispositionFilename,
+} from "./transport.js";
+
 export * from "./src/index.js";
 
 /**

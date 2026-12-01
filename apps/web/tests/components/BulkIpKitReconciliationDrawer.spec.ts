@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import BulkIpKitReconciliationDrawer from "../../src/components/clinical/BulkIpKitReconciliationDrawer.vue";
+import { recordedRequest } from "../fetch_mock.js";
 
 describe("BulkIpKitReconciliationDrawer.vue", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Mock global fetch for inventory and batch reconciliation endpoints
     global.fetch = vi.fn((url: string | URL | Request) => {
-      const urlStr = url.toString();
+      const urlStr = url instanceof Request ? url.url : url.toString();
       if (urlStr.includes("/api/v1/execution/rtsm/kits/inventory/")) {
         return Promise.resolve({
           ok: true,
@@ -109,7 +110,7 @@ describe("BulkIpKitReconciliationDrawer.vue", () => {
 
   it("adds scanned barcode to reconciliation buffer", async () => {
     const wrapper = mountDrawer();
-    await wrapper.vm.$nextTick();
+    await flushPromises();
 
     const input = wrapper.find("#barcode-scanner-input");
     await input.setValue("KIT-1001");
@@ -141,7 +142,7 @@ describe("BulkIpKitReconciliationDrawer.vue", () => {
 
   it("detects lot mismatch and flags warning badge with QUARANTINED disposition", async () => {
     const wrapper = mountDrawer();
-    await wrapper.vm.$nextTick();
+    await flushPromises();
 
     // KIT-1001 expected lot in inventory is LOT-A100, scan with LOT-MISMATCH-99
     const input = wrapper.find("#barcode-scanner-input");
@@ -209,16 +210,19 @@ describe("BulkIpKitReconciliationDrawer.vue", () => {
     expect((submitBtn.element as HTMLButtonElement).disabled).toBe(false);
 
     await submitBtn.trigger("click");
-    await wrapper.vm.$nextTick();
+    await flushPromises();
 
-    expect(global.fetch).toHaveBeenCalledWith(
-      "/api/v1/execution/rtsm/kits/reconcile-batch",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({
-          "X-Change-Reason": "End of trial site return reconciliation",
-        }),
-      })
+    const mockFetch = vi.mocked(global.fetch);
+    const requests = await Promise.all(
+      mockFetch.mock.calls.map((_, i) => recordedRequest(mockFetch, i))
+    );
+    const reconcileReq = requests.find((r) =>
+      r.url.includes("/api/v1/execution/rtsm/kits/reconcile-batch")
+    );
+    expect(reconcileReq).toBeDefined();
+    expect(reconcileReq?.method).toBe("POST");
+    expect(reconcileReq?.headers.get("X-Change-Reason")).toBe(
+      "End of trial site return reconciliation"
     );
   });
 

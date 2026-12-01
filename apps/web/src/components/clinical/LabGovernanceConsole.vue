@@ -1656,6 +1656,7 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { ClinicalIconButton, useFocusTrap, ClinicalIcon } from "ui";
+import { executionLabsApi } from "../../api/execution/labs";
 import { useConfirmDialog } from "../../composables/useConfirmDialog.js";
 import { useErrorPresenter } from "../../composables/useErrorPresenter";
 import { useToastStore } from "../../stores/toasts.js";
@@ -2351,10 +2352,7 @@ const filteredRanges = computed(() => {
 // Data Fetching Methods
 async function fetchRanges() {
   try {
-    const res = await fetch("/api/v1/execution/lab-ranges");
-    if (res.ok) {
-      ranges.value = await res.json();
-    }
+    ranges.value = await executionLabsApi.listReferenceRanges();
   } catch (err) {
     console.error("Failed to load lab reference ranges", err);
   }
@@ -2362,11 +2360,9 @@ async function fetchRanges() {
 
 async function fetchStagedReviews() {
   try {
-    const url = `/api/v1/execution/labs/toxicity/review-queue?review_status=${reviewStatusFilter.value}`;
-    const res = await fetch(url);
-    if (res.ok) {
-      stagedReviews.value = await res.json();
-    }
+    stagedReviews.value = await executionLabsApi.listToxicityReviewQueue({
+      review_status: reviewStatusFilter.value,
+    });
   } catch (err) {
     console.error("Failed to load staged reviews", err);
   }
@@ -2374,10 +2370,7 @@ async function fetchStagedReviews() {
 
 async function fetchCertifications() {
   try {
-    const res = await fetch("/api/v1/execution/labs/certifications");
-    if (res.ok) {
-      certifications.value = await res.json();
-    }
+    certifications.value = await executionLabsApi.listLabCertifications();
   } catch (err) {
     console.error("Failed to load local lab certifications", err);
   }
@@ -2385,11 +2378,8 @@ async function fetchCertifications() {
 
 async function fetchBatchStatuses() {
   try {
-    const res = await fetch("/api/v1/execution/labs/batch-status");
-    if (res.ok) {
-      const data = await res.json();
-      batches.value = Array.isArray(data) ? data : [data];
-    }
+    const data = await executionLabsApi.listBatchStatuses();
+    batches.value = Array.isArray(data) ? data : [data];
   } catch (err) {
     console.error("Failed to load batch statuses", err);
   }
@@ -2397,11 +2387,8 @@ async function fetchBatchStatuses() {
 
 async function fetchLoincCatalog() {
   try {
-    const res = await fetch("/api/v1/execution/labs/loinc-catalog");
-    if (res.ok) {
-      const data = await res.json();
-      loincCatalog.value = data.items || [];
-    }
+    const data = await executionLabsApi.getLoincCatalog();
+    loincCatalog.value = data.items || [];
   } catch (err) {
     console.error("Failed to load LOINC catalog", err);
   }
@@ -2431,7 +2418,6 @@ function handleFileUpload(event) {
 async function executeDryRun() {
   isDryRunning.value = true;
   try {
-    let res;
     if (uploadedFile.value) {
       const formData = new FormData();
       formData.append("file", uploadedFile.value);
@@ -2441,12 +2427,9 @@ async function executeDryRun() {
       }
       formData.append("lab_source", bulkImportForm.value.lab_source);
 
-      res = await fetch("/api/v1/execution/labs/import/dry-run", {
-        method: "POST",
-        body: formData,
-      });
+      dryRunResult.value = await executionLabsApi.dryRunLabImport(formData);
     } else {
-      let rawContent = bulkImportForm.value.raw_content;
+      const rawContent = bulkImportForm.value.raw_content;
       if (!rawContent) {
         toastStore.push({
           tone: "warning",
@@ -2457,35 +2440,31 @@ async function executeDryRun() {
         return;
       }
 
-      res = await fetch("/api/v1/execution/labs/import/dry-run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          study_id: bulkImportForm.value.study_id,
-          site_id: bulkImportForm.value.site_id || null,
-          lab_source: bulkImportForm.value.lab_source,
-          file_name: "import.csv",
-          raw_file_content: rawContent,
-        }),
-      });
-    }
-
-    if (res.ok) {
-      dryRunResult.value = await res.json();
-    } else {
-      const err = await res.json();
-      toastStore.push({
-        tone: "error",
-        title: "Dry Run Validation Error",
-        message: sanitizeError(err?.detail || "", "Validation failed"),
+      dryRunResult.value = await executionLabsApi.dryRunLabImport({
+        study_id: bulkImportForm.value.study_id,
+        site_id: bulkImportForm.value.site_id || null,
+        lab_source: bulkImportForm.value.lab_source,
+        file_name: "import.csv",
+        raw_file_content: rawContent,
       });
     }
   } catch (err) {
-    toastStore.push({
-      tone: "error",
-      title: "Dry Run Request Failed",
-      message: presentError(err, "Dry run request failed."),
-    });
+    if (typeof err?.status === "number") {
+      toastStore.push({
+        tone: "error",
+        title: "Dry Run Validation Error",
+        message: sanitizeError(
+          err?.data?.detail || err?.message || "",
+          "Validation failed"
+        ),
+      });
+    } else {
+      toastStore.push({
+        tone: "error",
+        title: "Dry Run Request Failed",
+        message: presentError(err, "Dry run request failed."),
+      });
+    }
   } finally {
     isDryRunning.value = false;
   }
@@ -2503,8 +2482,8 @@ async function executeCommitImport() {
 
   isCommitting.value = true;
   try {
-    let res;
     const changeReason = bulkImportForm.value.reason_for_change;
+    let result;
 
     if (uploadedFile.value) {
       const formData = new FormData();
@@ -2519,21 +2498,10 @@ async function executeCommitImport() {
         formData.append("dry_run_id", dryRunResult.value.dry_run_id);
       }
 
-      res = await fetch("/api/v1/execution/labs/import/commit", {
-        method: "POST",
-        headers: {
-          "X-Change-Reason": changeReason,
-        },
-        body: formData,
-      });
+      result = await executionLabsApi.commitLabImport(formData, changeReason);
     } else {
-      res = await fetch("/api/v1/execution/labs/import/commit", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Change-Reason": changeReason,
-        },
-        body: JSON.stringify({
+      result = await executionLabsApi.commitLabImport(
+        {
           dry_run_id: dryRunResult.value?.dry_run_id || null,
           study_id: bulkImportForm.value.study_id,
           site_id: bulkImportForm.value.site_id || null,
@@ -2541,34 +2509,36 @@ async function executeCommitImport() {
           file_name: "import.csv",
           raw_file_content: bulkImportForm.value.raw_content,
           reason_for_change: changeReason,
-        }),
-      });
+        },
+        changeReason
+      );
     }
 
-    if (res.ok) {
-      const result = await res.json();
-      toastStore.push({
-        tone: "success",
-        title: "Bulk Reference Range Import Committed",
-        message: `Imported: ${result.imported_count}, Total Rows: ${result.total_rows}, Status: ${result.status}`,
-      });
-      closeBulkImportModal();
-      await fetchRanges();
-      await fetchBatchStatuses();
-    } else {
-      const err = await res.json();
+    toastStore.push({
+      tone: "success",
+      title: "Bulk Reference Range Import Committed",
+      message: `Imported: ${result.imported_count}, Total Rows: ${result.total_rows}, Status: ${result.status}`,
+    });
+    closeBulkImportModal();
+    await fetchRanges();
+    await fetchBatchStatuses();
+  } catch (err) {
+    if (typeof err?.status === "number") {
       toastStore.push({
         tone: "error",
         title: "Commit Import Error",
-        message: sanitizeError(err?.detail || "", "Import failed"),
+        message: sanitizeError(
+          err?.data?.detail || err?.message || "",
+          "Import failed"
+        ),
+      });
+    } else {
+      toastStore.push({
+        tone: "error",
+        title: "Commit Import Request Failed",
+        message: presentError(err, "Commit import request failed."),
       });
     }
-  } catch (err) {
-    toastStore.push({
-      tone: "error",
-      title: "Commit Import Request Failed",
-      message: presentError(err, "Commit import request failed."),
-    });
   } finally {
     isCommitting.value = false;
   }
@@ -2596,33 +2566,30 @@ async function deactivateRange(range) {
   if (!reason) return;
 
   try {
-    const res = await fetch(`/api/v1/execution/lab-ranges/${range.id}`, {
-      method: "DELETE",
-      headers: {
-        "X-Change-Reason": reason,
-      },
+    await executionLabsApi.deleteReferenceRange(range.id, reason);
+    toastStore.push({
+      tone: "success",
+      title: "Reference Range Deactivated",
+      message: `Reference range for ${range.test_code} deactivated.`,
     });
-    if (res.ok) {
-      toastStore.push({
-        tone: "success",
-        title: "Reference Range Deactivated",
-        message: `Reference range for ${range.test_code} deactivated.`,
-      });
-      await fetchRanges();
-    } else {
-      const err = await res.json();
+    await fetchRanges();
+  } catch (err) {
+    if (typeof err?.status === "number") {
       toastStore.push({
         tone: "error",
         title: "Deactivation Failed",
-        message: sanitizeError(err?.detail || "", "Error"),
+        message: sanitizeError(
+          err?.data?.detail || err?.message || "",
+          "Error"
+        ),
+      });
+    } else {
+      toastStore.push({
+        tone: "error",
+        title: "Deactivation Request Failed",
+        message: presentError(err, "Deactivation request failed."),
       });
     }
-  } catch (err) {
-    toastStore.push({
-      tone: "error",
-      title: "Deactivation Request Failed",
-      message: presentError(err, "Deactivation request failed."),
-    });
   }
 }
 
@@ -2686,35 +2653,34 @@ function openActionModal(review) {
 async function executeBatchIngest() {
   isIngesting.value = true;
   try {
-    const res = await fetch("/api/v1/execution/labs/ingest", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(ingestForm.value),
+    const result = await executionLabsApi.ingestLabBatch({
+      ...ingestForm.value,
     });
-    if (res.ok) {
-      const result = await res.json();
-      toastStore.push({
-        tone: "success",
-        title: "Batch Ingest Completed",
-        message: `Ingested: ${result.ingested_count}, Staged AEs: ${result.staged_aes_count}, Queries: ${result.queries_raised}`,
-      });
-      showIngestModal.value = false;
-      await fetchStagedReviews();
-      await fetchBatchStatuses();
-    } else {
-      const err = await res.json();
+    toastStore.push({
+      tone: "success",
+      title: "Batch Ingest Completed",
+      message: `Ingested: ${result.ingested_count}, Staged AEs: ${result.staged_aes_count}, Queries: ${result.queries_raised}`,
+    });
+    showIngestModal.value = false;
+    await fetchStagedReviews();
+    await fetchBatchStatuses();
+  } catch (err) {
+    if (typeof err?.status === "number") {
       toastStore.push({
         tone: "error",
         title: "Batch Ingest Error",
-        message: sanitizeError(err?.detail || "", "Ingestion failed"),
+        message: sanitizeError(
+          err?.data?.detail || err?.message || "",
+          "Ingestion failed"
+        ),
+      });
+    } else {
+      toastStore.push({
+        tone: "error",
+        title: "Ingest Request Failed",
+        message: presentError(err, "Ingest request failed."),
       });
     }
-  } catch (err) {
-    toastStore.push({
-      tone: "error",
-      title: "Ingest Request Failed",
-      message: presentError(err, "Ingest request failed."),
-    });
   } finally {
     isIngesting.value = false;
   }
@@ -2724,38 +2690,34 @@ async function executeReviewAction() {
   if (!selectedReview.value) return;
   isActioning.value = true;
   try {
-    const url = `/api/v1/execution/labs/toxicity/review/${selectedReview.value.id}/action`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(actionForm.value),
+    await executionLabsApi.actionToxicityReview(selectedReview.value.id, {
+      ...actionForm.value,
     });
-    if (res.ok) {
-      toastStore.push({
-        tone: "success",
-        title: "Investigator Action Recorded",
-        message:
-          "Investigator action successfully recorded with 21 CFR Part 11 audit trail.",
-      });
-      showActionModal.value = false;
-      await fetchStagedReviews();
-    } else {
-      const err = await res.json();
+    toastStore.push({
+      tone: "success",
+      title: "Investigator Action Recorded",
+      message:
+        "Investigator action successfully recorded with 21 CFR Part 11 audit trail.",
+    });
+    showActionModal.value = false;
+    await fetchStagedReviews();
+  } catch (err) {
+    if (typeof err?.status === "number") {
       toastStore.push({
         tone: "error",
         title: "Action Error",
         message: sanitizeError(
-          err?.detail || "",
+          err?.data?.detail || err?.message || "",
           "Failed to submit determination"
         ),
       });
+    } else {
+      toastStore.push({
+        tone: "error",
+        title: "Action Request Failed",
+        message: presentError(err, "Action request failed."),
+      });
     }
-  } catch (err) {
-    toastStore.push({
-      tone: "error",
-      title: "Action Request Failed",
-      message: presentError(err, "Action request failed."),
-    });
   } finally {
     isActioning.value = false;
   }
@@ -2764,14 +2726,9 @@ async function executeReviewAction() {
 async function runUnitConversion() {
   isConverting.value = true;
   try {
-    const res = await fetch("/api/v1/execution/labs/convert-unit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(conversionModel.value),
+    conversionResult.value = await executionLabsApi.convertLabUnit({
+      ...conversionModel.value,
     });
-    if (res.ok) {
-      conversionResult.value = await res.json();
-    }
   } catch (err) {
     console.error("Unit conversion failed", err);
   } finally {
@@ -2801,14 +2758,9 @@ function onConversionTestChange() {
 
 async function runToxicitySimulation() {
   try {
-    const res = await fetch("/api/v1/execution/labs/toxicity/evaluate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(simModel.value),
+    simResult.value = await executionLabsApi.evaluateLabToxicity({
+      ...simModel.value,
     });
-    if (res.ok) {
-      simResult.value = await res.json();
-    }
   } catch (err) {
     console.error("Toxicity simulation failed", err);
   }

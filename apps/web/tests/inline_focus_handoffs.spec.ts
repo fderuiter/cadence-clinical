@@ -783,7 +783,9 @@ describe("Web Inline Focus Handoffs & Keyboard Scrollable Cards (ADR-2593)", () 
     };
 
     global.fetch = vi.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === "string" ? input : input.toString();
+      const rawUrl = input instanceof Request ? input.url : String(input);
+      const parsed = new URL(rawUrl, "http://localhost");
+      const url = `${parsed.pathname}${parsed.search}`;
       if (url === "/api/v1/payments/participant/wallets") {
         return new Response(JSON.stringify([mockWallet]), {
           status: 200,
