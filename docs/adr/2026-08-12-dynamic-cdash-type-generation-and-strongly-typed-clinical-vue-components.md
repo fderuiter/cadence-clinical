@@ -1,7 +1,17 @@
 # ADR-192: Dynamic CDASH type generation and strongly-typed clinical Vue components
 
-- **Status:** Accepted
+- **ID:** ADR-192
 - **Date:** 2026-08-12
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** apps/web/tests/usdm_validation.test.js
 - **Authors:** @google-labs-jules[bot]
 - **Deciders:** @fderuiter
 

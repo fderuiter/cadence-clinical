@@ -1,12 +1,21 @@
 # ADR-2623: Observation Values Are Typed
 
-- **Status:** Accepted
+- **ID:** ADR-2623
 - **Date:** 2026-10-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** ADR-2463, ADR-2620
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter (accepted the recommended options on 2026-10-19)
 - **Issue:** #5363 (gate 3 of #5310, under #4719)
 - **Requirements:** PRD-SYS-001 (audit fields and audit entries), 21 CFR 11.10(e)
-- **Amends:** kernel specification §8.1 (`ObservationValue`, K-FACT-2, K-FACT-3) and §17 (K036); extends ADR-2620 and
   ADR-2463
 
 ---

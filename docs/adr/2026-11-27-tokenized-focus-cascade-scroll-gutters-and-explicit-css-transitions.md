@@ -1,7 +1,17 @@
 # ADR-2834: Tokenized Focus Cascade, Scroll Gutters, and Explicit CSS Transitions
 
-- **Status:** Accepted
+- **ID:** ADR-2834
 - **Date:** 2026-11-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** scripts/eslint/rules/no-transition-all.mjs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015, PRD-SYS-001
@@ -58,3 +68,9 @@ Across `packages/ui/tokens.css`, `packages/ui/src/components`, `apps/web`, and `
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`, `eslint.config.mjs`, `scripts/eslint/rules/no-transition-all.mjs`, `docs/adr/`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `pnpm format`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm --filter ui test`, `pnpm --filter web test`, `pnpm --filter subject-portal test`, Playwright accessibility E2E suites (`apps/web/tests/e2e/web-accessibility.spec.ts`, `apps/subject-portal/tests/e2e/portal-accessibility.spec.js`), and `pnpm cadence check --pre-commit`.
+
+## Amendment (2026-12-01)
+
+Keep current shared Vue accessibility, density and layout controls. Phase 3 governs the Workspace frontend constitution and clinical primitives; Beacon consumes suitable primitives without inheriting staff routes or authority.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

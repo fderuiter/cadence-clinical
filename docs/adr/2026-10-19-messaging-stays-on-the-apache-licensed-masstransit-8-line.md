@@ -1,7 +1,17 @@
 # ADR-2524: Messaging Stays on the Apache-Licensed MassTransit 8 Line
 
-- **Status:** Accepted
+- **ID:** ADR-2524
 - **Date:** 2026-10-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2814, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** .github/workflows/ci.yml
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053 (development guardrails: a dependency update must not change what the platform needs
@@ -69,3 +79,9 @@ them the OpenAPI export, the integration tests and local development. MassTransi
 - **Verification:** the `auto-stage-openapi` gate boots every bus host to export its OpenAPI document, and the
   integration and E2E tests start the execution host with its bus; under MassTransit 9 without a license all of them
   fail at bus configuration.
+
+## Amendment (2026-12-01)
+
+Keep the current licensed MassTransit pin for retained durable integrations. In-process product calls use typed Core contracts; transactional outbox entries remain necessary for registered durable messaging.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

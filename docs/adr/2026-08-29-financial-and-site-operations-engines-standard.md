@@ -1,12 +1,25 @@
 # ADR-2232: Financial and Site Operations Engines Standard
 
-- **Status:** Accepted
+- **ID:** ADR-2232
 - **Date:** 2026-08-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** `PRD-SYS-001`, `PRD-SYS-003`, `PRD-SYS-050`, `PRD-SYS-053`, `PRD-PAY-001`, `PRD-SSU-001`, `PRD-CTMS-004`
 
 ---
+
+> [!NOTE]
+> Deprecated on 2026-12-01. This capability belongs to the earlier prototype portfolio and has no delivery commitment in the locked 2+8 roadmap.
 
 ## 1. Context & Problem Statement
 

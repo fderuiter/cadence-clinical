@@ -1,7 +1,21 @@
 # ADR-SECURITY-20261130-persist-encrypted-data-protection-keys-on-volumes: Persist Encrypted Data Protection Keys on Volumes
 
-- **Status:** Accepted
+- **ID:** ADR-SECURITY-20261130-persist-encrypted-data-protection-keys-on-volumes
 - **Date:** 2026-11-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** security
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Security/DataProtectionPersistenceTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -62,3 +76,9 @@ ASP.NET Core registers the Data Protection subsystem automatically through `WebA
 
 - **Affected Repositories / Services:** `packages/security`, `packages/telemetry`, `packages/testing`, `packages/tooling_core`, `apps/gateway`, `apps/apphost`, `docker/Dockerfile.dotnet`, `docker/docker-compose.yml`, `scripts/local_stack_nodocker.sh`, `.env.example`, `docs/`, `tests/`.
 - **Verification Plan:** Verified via `DataProtectionPersistenceTests`, `AppHostModelTests`, `ContainerImagePinTests`, `ArchitectureSentinelTests`, `docker compose -f docker/docker-compose.yml config -q`, and `pnpm cadence check`.
+
+## Amendment (2026-12-01)
+
+Persist and protect each host's key ring. The public Beacon perimeter uses a separate identity and a separate key ring.
+
+See the [Product Taxonomy and Branding ADR](../platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

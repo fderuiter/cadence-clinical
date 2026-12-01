@@ -1,7 +1,17 @@
 # ADR-FRONTEND-20261130-share-transport-primitives-and-typed-api-slices: Share Transport Primitives and Adopt Typed API Slices
 
-- **Status:** Accepted
+- **ID:** ADR-FRONTEND-20261130-share-transport-primitives-and-typed-api-slices
 - **Date:** 2026-11-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** frontend
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** apps/web/tests/api/noRawGatewayFetchRule.spec.ts
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SEC-001

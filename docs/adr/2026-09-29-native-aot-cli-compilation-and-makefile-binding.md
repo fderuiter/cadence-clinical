@@ -1,11 +1,24 @@
 # ADR-2249: Native AOT CLI Compilation and Makefile Toolchain Binding
 
-- **Status:** Accepted
+- **ID:** ADR-2249
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2496
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @cadence-team
 - **Requirements:** PRD-SYS-053
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2496](2026-09-30-parse-the-cli-with-system-commandline-and-publish-aot-without-suppressions.md). The supported CLI is the suppression-free System.CommandLine Native AOT build.
 
 ## 1. Context & Problem Statement
 

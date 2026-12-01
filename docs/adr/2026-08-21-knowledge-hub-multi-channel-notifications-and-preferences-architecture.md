@@ -1,7 +1,21 @@
 # ADR-2187: Knowledge Hub Multi-Channel Notifications and Preferences Architecture
 
-- **Status:** Accepted
+- **ID:** ADR-2187
 - **Date:** 2026-08-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirement Reference:** PRD-KNB-002 | 21 CFR Part 11 | Trace-8
@@ -117,3 +131,9 @@ The system supports three delivery transports:
   - Unit and integration tests for multi-channel dispatch, webhook HMAC verification, and deduplication.
   - Verification of mandatory non-opt-out rules against user preferences.
   - Visual testing of top-bar notification drawer and `/notifications` view in `apps/web`.
+
+## Amendment (2026-12-01)
+
+Keep durable required and optional notifications under Workspace and typed platform event contracts. The source module and transport names are historical.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

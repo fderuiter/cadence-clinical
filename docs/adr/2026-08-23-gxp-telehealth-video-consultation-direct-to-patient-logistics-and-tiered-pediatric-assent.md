@@ -1,7 +1,21 @@
 # ADR-2207: GxP Telehealth Video Consultation, Direct-to-Patient Logistics, and Tiered Pediatric Assent
 
-- **Status:** Accepted
+- **ID:** ADR-2207
 - **Date:** 2026-08-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Beacon, Allocate
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** Cadence Clinical Architecture Board
 
@@ -76,3 +90,9 @@ Decentralized and hybrid clinical trials (DCT) require robust, patient-centric c
 - **Test Suite:**
   - `apps/interop/tests/test_dct_telehealth_dtp_logistics.py`
   - `tests/test_dct_telehealth_dtp_logistics.py`
+
+## Amendment (2026-12-01)
+
+Preserve existing participant safety, identity and assent protections. Experimental telehealth and logistics expansion requires a later roadmap decision.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

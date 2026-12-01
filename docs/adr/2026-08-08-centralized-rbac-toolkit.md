@@ -1,7 +1,21 @@
 # ADR-059: Centralized RBAC Toolkit, Permissions, Principals, and Field Masking
 
-- **Status:** Accepted
+- **ID:** ADR-059
 - **Date:** 2026-08-08
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2251
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Effective clinical authority derives from evidence. Product projections are scope-filtered and Allocate retains database-level blinding. Current authority is recorded in [ADR-2251](2026-09-29-kernel-authority-computed-from-evidence-policy-engine.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

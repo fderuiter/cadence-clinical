@@ -1,7 +1,17 @@
 # ADR-2821: Migrate Web Overlays to Clinical Primitives and Enforce AST Guardrails
 
-- **Status:** Accepted
+- **ID:** ADR-2821
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** scripts/eslint/rules/no-raw-overlays.mjs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015 (WCAG 2.1 / 2.2 AA keyboard focus containment, contrast, and reduced-motion compliance), PRD-SYS-001 (21 CFR Part 11 regulated submission and QC review dismissal locks)
@@ -52,3 +62,9 @@ Following the centralization of shared focus-containment primitives (`ClinicalMo
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `eslint.config.mjs`, `docs/components/modal.md`, `docs/adr/index.md`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `pnpm -r lint`, `pnpm --filter web typecheck`, `pnpm build`, `pnpm --filter web build:demo`, `pnpm -r test`, `pnpm --filter web test:e2e`, and `pnpm cadence check`.
+
+## Amendment (2026-12-01)
+
+Keep current shared Vue accessibility, density and layout controls. Phase 3 governs the Workspace frontend constitution and clinical primitives; Beacon consumes suitable primitives without inheriting staff routes or authority.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

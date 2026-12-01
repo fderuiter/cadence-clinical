@@ -1,7 +1,17 @@
 # ADR-2811: Bulk Synonym Import Service & Hierarchy Rule Store
 
-- **Status:** Accepted
+- **ID:** ADR-2811
 - **Date:** 2026-10-06
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/web/tests/components/SynonymImportDrawer.spec.js
 - **Authors:** @cadence-platform
 - **Deciders:** @data-management-lead, @architecture-board
 
@@ -55,3 +65,9 @@ In clinical trial medical coding (MedDRA and WHODrug), sponsors and data manager
 
 - **Affected Repositories / Services:** `Cadence.Apps.Execution`, `apps/web`.
 - **Verification Plan:** Verified with backend unit tests (`SynonymImportServiceTests`, `SynonymEndpointsTests`) and frontend Vitest suites (`coding_synonyms.spec.js`, `SynonymImportDrawer.spec.js`).
+
+## Amendment (2026-12-01)
+
+Keep bulk import with deterministic coding and audited correction semantics under scoped Core and Folio authority. Do not add a standalone product boundary for coding.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

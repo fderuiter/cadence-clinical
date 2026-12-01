@@ -1,7 +1,17 @@
 # ADR-2447: Module Schemas via Search Path and Migration Deployment Modes
 
-- **Status:** Accepted
+- **ID:** ADR-2447
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Database/StandaloneTenantIsolationPostgresTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Implements:** ADR-2247 (single database with schema-level isolation)
@@ -94,3 +104,9 @@ ADR-2247 decided that every module uses one PostgreSQL database (`cadence`) with
     - The migration flags register the runner.
   - Manual run against PostgreSQL 16, recorded in the PR: all 15 migrations into one database, then a second run as a no-op.
   - Operations runbook: [docs/OPERATIONAL_DATABASE.md](../OPERATIONAL_DATABASE.md).
+
+## Amendment (2026-12-01)
+
+Keep the single migration inventory and scoped database access. Resolve by canonical product schema, forbid cross-schema SQL joins, and use a dedicated PostgreSQL allocate role with RLS for blinded treatment data. Intermediate service schema names are migration inputs.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

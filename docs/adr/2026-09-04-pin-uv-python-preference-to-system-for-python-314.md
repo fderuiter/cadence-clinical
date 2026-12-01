@@ -1,11 +1,24 @@
 # ADR-2241: Pin `uv` Python Preference to System for Python 3.14
 
-- **Status:** Accepted
+- **ID:** ADR-2241
 - **Date:** 2026-09-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2509
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2509](2026-11-24-retire-remaining-python-references-and-scanner-residue.md). Python and Ruff tooling were retired in favor of the native .NET and frontend verification toolchain.
 
 ## 1. Context & Problem Statement
 

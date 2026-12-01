@@ -1,6 +1,6 @@
 # Frontend & Design System ADRs (`frontend`)
 
-Active Architectural Decision Records for **6. Frontend & Design System**.
+Architectural Decision Record inventory for **6. Frontend & Design System**. Use the [decision register](../README.md) for active decisions by product scope.
 
 - [ADR Hub](../index.md) · [ADR Template](../TEMPLATE.md) · [Frozen Legacy Decisions](../legacy-index.md#6-frontend--design-system)
 - Scaffold a new decision in this shard with `pnpm cadence scaffold adr --domain frontend "<title>"`.

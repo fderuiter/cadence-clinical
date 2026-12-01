@@ -1,12 +1,26 @@
 # ADR-054: Clinical Query Workflow and Role Authorization
 
+- **ID:** ADR-054
+- **Date:** 2026-07-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2622
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Operational query and correction evidence are governed by the canonical CollectionInstance and related FormQuery commands. Current authority is recorded in [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md).
+
 > [!NOTE]
 > Superseded by [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md). Execution's own `ClinicalQuery` stack was retired (#5461): a query is now a `FormQuery` in the
 > Execution module about one revision of a kernel value, stated as kernel `Queried` and `QueryAnswered` assertions, and
 > who may raise, answer and manage it comes from kernel grants (`execution.query.raise`, `.answer`, `.manage`).
 
-- **Status:** Superseded by [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md)
-- **Date:** 2026-07-24
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

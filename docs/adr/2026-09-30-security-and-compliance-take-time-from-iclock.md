@@ -1,7 +1,21 @@
 # ADR-2512: Security and Compliance Take Time From IClock
 
-- **Status:** Accepted
+- **ID:** ADR-2512
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** ADR-2184
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2246, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** BannedSymbols.txt, tests/Cadence.ArchitectureTests/Architecture/WallClockAssertionTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (audit entries carry a trustworthy timestamp), kernel spec K-TIME-3
@@ -69,3 +83,9 @@ A default of "now" on a record also hides a writer that forgot to supply the tim
   - `packages/compliance/src/GxPSigner.cs`, `Pkcs7Signer.cs`, `RtmGeneratorService.cs`, `ComplianceAuditLogRecord.cs`
 - **Verification:** `tests/Cadence.UnitTests/Packages/SecurityAndComplianceClockTests.cs` checks each entry point
   against a `FakeClock`; the build fails on a wall-clock read in either package.
+
+## Amendment (2026-12-01)
+
+Canonical wall-clock access is Cadence.Kernel.Time.IClock, registered at the composition root and injected into consuming code. Use FakeClock for deterministic tests. Event valid time remains a distinct input.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

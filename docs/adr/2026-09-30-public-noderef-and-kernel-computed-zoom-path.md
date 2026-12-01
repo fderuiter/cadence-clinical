@@ -1,7 +1,18 @@
 # ADR-2481: Public NodeRef and Kernel-Computed Zoom Path
 
-- **Status:** Accepted
+- **ID:** ADR-2481
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core, Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/NodeRefTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

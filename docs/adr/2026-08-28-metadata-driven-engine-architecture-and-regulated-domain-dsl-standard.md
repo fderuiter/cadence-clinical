@@ -1,7 +1,21 @@
 # ADR-2228: Metadata-Driven Engine Architecture and Regulated Domain DSL Standard
 
-- **Status:** Accepted
+- **ID:** ADR-2228
 - **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -87,3 +101,9 @@ All 7 clinical engine families (#4533 – #4539) must implement the standardized
   - Unit and property-based tests for all DSL evaluators.
   - In-memory repository doubles testing version pinning and historical retention.
   - GxP compliance synced via `uv run python scripts/sync_gxp.py` for `@req:PRD-SYS-001`.
+
+## Amendment (2026-12-01)
+
+Preserve deterministic versioned clinical rules and a single audited evaluator. Product adapters must use public Core contracts for canonical checks.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

@@ -1,7 +1,21 @@
 # ADR-2602: Multi-Repository Ownership and Kernel Package Boundaries
 
-- **Status:** Partially superseded by [ADR-2603](2026-11-19-keep-cadence-in-one-repository.md)
+- **ID:** ADR-2602
 - **Date:** 2026-10-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2600, ADR-2603, ADR-2610, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053
@@ -177,3 +191,9 @@ These decisions do not start extraction. The synchronization conditions in the m
 
 This ADR changes documentation only. Reverting its pull request restores the previous state. No runtime, database or
 package is affected.
+
+## Amendment (2026-12-01)
+
+The multi-repository plan and publishing instructions were superseded by ADR-2603. Retain a single repository, one platform composition authority, typed public SDK boundaries and the single audited clinical transaction. Use the product matrix for destination ownership and retire extraction schedules.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

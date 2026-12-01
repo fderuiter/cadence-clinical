@@ -1,9 +1,19 @@
 # ADR-2355: Browser-Native Layout-Skipping for eCRF Virtualization
 
-Also known as: ADR-2167 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2355
 - **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Scheduled: Phase 3
+  Also known as: ADR-2167 (former number)
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

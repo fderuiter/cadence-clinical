@@ -1,7 +1,17 @@
 # ADR-2456: Effectivity and Study-Site Activation
 
-- **Status:** Accepted
+- **ID:** ADR-2456
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelEffectivityPostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CTMS-005 (site activation gated on approvals), PRD-SYS-001 (audit entries for every

@@ -1,8 +1,24 @@
 # ADR-2273: Metadata-Driven Grid Layouts via Jinja2 Templating
 
+- **ID:** ADR-2273
+- **Date:** 2026-07-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Blueprint, Folio
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** ADR-2504
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** The earlier compiled form decomposition is replaced by kernel collection specifications, reusable form blocks and the DDF compiler. See [ADR-2504](2026-09-30-the-tripartite-form-definition-is-not-carried-forward.md).
+
 ## Status
 
-Accepted
+Superseded.
 
 ## Context
 

@@ -1,7 +1,21 @@
 # ADR-2217: Dynamic Consent Engine Re-Consent Gating and Lifecycle
 
-- **Status:** Accepted
+- **ID:** ADR-2217
 - **Date:** 2026-08-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Beacon
+- **GxP-Impact:** 21 CFR Part 11, ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** Architecture Governance Board, Clinical Operations, Regulatory Compliance
 
@@ -103,3 +117,9 @@ Requirements: `PRD-SYS-177`, `PRD-SYS-178`, `PRD-SYS-179`, `PRD-SUB-007`.
 - **Presentation Layer:** `apps/econsent/presentation/routers/reconsent.py`, `apps/econsent/presentation/dtos.py`
 - **Execution Integration:** `apps/execution/database/audit.py`
 - **Verification Suites:** Unit tests in `apps/econsent/tests/test_econsent.py`, `apps/econsent/tests/test_econsent_amendment_diff.py`, and integration tests in `apps/econsent/tests/test_econsent_api_endpoints.py`.
+
+## Amendment (2026-12-01)
+
+Keep consent and re-consent gates through canonical versioned consent evidence. On each submission Beacon verifies scope, consent applicability and signature state through Core contracts.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

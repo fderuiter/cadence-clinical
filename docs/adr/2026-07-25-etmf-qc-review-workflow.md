@@ -1,8 +1,24 @@
 # ADR-2289: eTMF Quality Control Review Lifecycle & Validated State Machine
 
+- **ID:** ADR-2289
+- **Date:** 2026-07-25
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** 21 CFR Part 11, ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Etmf/EtmfDocumentLifecycleTests.cs
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 ## Status
 
-Accepted
+Amended.
 
 ## Context
 
@@ -45,3 +61,9 @@ Persist document states in the database and write an append-only transaction his
 - ❌ Slightly higher database storage requirements due to the append-only transition history log. This is an expected and required trade-off for GxP compliance.
 
 This decision implements requirements under Trace-5.
+
+## Amendment (2026-12-01)
+
+Keep configurable expected-document lists, immutable quality review transitions and validated reference taxonomy. Atlas owns its workflows and audit metadata in its PostgreSQL schema.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

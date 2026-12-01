@@ -1,7 +1,17 @@
 # ADR-2508: Pin pnpm and Node with packageManager and engines
 
-- **Status:** Accepted
+- **ID:** ADR-2508
 - **Date:** 2026-10-16
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** .github/workflows/ci.yml
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter (backlog pass, 2026-10-16)
 - **Requirements:** PRD-SYS-053 (development environment and agent guardrails: every documented command must run on a fresh
@@ -63,3 +73,9 @@ disagreed: the workflows pinned pnpm 9 and Node 20, `docker-compose.yml` install
   `packages/cli/src/Commands/DoctorCommand.cs`, `packages/cli/src/Services/PnpmPin.cs`.
 - **Verification Plan:** `tests/Cadence.UnitTests/Packages/PnpmPinTests.cs` covers reading the pin and each comparison
   outcome, and asserts the repository pins pnpm 10.
+
+## Amendment (2026-12-01)
+
+Keep version cohort pinning and the pinned .NET, pnpm and Node workflow. Exact release versions follow the maintained repository manifest and lockfiles.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

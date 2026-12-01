@@ -1,11 +1,24 @@
 # ADR-2218: ClinicalIssueHub Module-Based Routing and Dual-Target SLAs
 
-- **Status:** Accepted
+- **ID:** ADR-2218
 - **Date:** 2026-08-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2641
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter, Architecture Governance Board, Clinical Operations
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2641](2026-11-20-contextual-sop-resolution-and-audited-ticket-escalation.md). Use the current governed ticket escalation and SOP resolution with explicit authorization and audit.
 
 ## 1. Context & Problem Statement
 

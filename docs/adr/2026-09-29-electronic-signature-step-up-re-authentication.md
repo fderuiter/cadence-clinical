@@ -1,7 +1,21 @@
 # ADR-2259: Electronic Signature Step-Up Re-Authentication
 
-- **Status:** Accepted
+- **ID:** ADR-2259
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** ADR-112, ADR-122, ADR-2168, ADR-2276, ADR-2312, ADR-2333, ADR-2357, ADR-2358, ADR-2369, ADR-2438, ADR-257
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/SignatureTokenTests.cs, tests/Cadence.IntegrationTests/Database/SignatureTokenSingleUsePostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -63,3 +77,9 @@ After ADR-2256 the gateway forwarded `X-Sig-Token` inside the signed identity, b
   - `tests/Cadence.UnitTests/Packages/SignatureTokenTests.cs`: contract claims and lifetime; auditors refused; single use; wrong signer, action, semantic action or batch rejected without consuming the token; expired, wrong-key, pre-v3, over-long and auditor tokens rejected.
   - `tests/Cadence.UnitTests/Gateway/SignatureTokenEndpointTests.cs`: sign-in required; right password issues a verifiable single-use token; wrong password, auditor, other username and unbound action are refused; rate limit; token endpoint derivation; the Keycloak grant, logout and error mapping.
   - `tests/Cadence.IntegrationTests/Execution/ExecutionWriteAuthorizationTests.cs` (PostgreSQL): approval without a token is 401 and changes nothing; tokens for another form, action or signer are 401; replay is 401 across route aliases.
+
+## Amendment (2026-12-01)
+
+Keep the scope-bound step-up contract and durable single-use verification. Any gateway path described below is historical pending migration. Scope and bind every e-signature to the actual signer, revision, intent and timestamp.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

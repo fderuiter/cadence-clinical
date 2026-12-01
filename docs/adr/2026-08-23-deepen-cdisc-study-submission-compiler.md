@@ -1,13 +1,26 @@
 # ADR-2216: Deepen CDISC Study Submission Compiler
 
-- **Status:** Accepted
+- **ID:** ADR-2216
 - **Date:** 2026-08-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Core, Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 * **Requirements:** PRD-CDR-002, PRD-CDR-003, ADR-2199, 21 CFR Part 11
 
 ---
+
+> [!NOTE]
+> Deprecated on 2026-12-01. This capability belongs to the earlier prototype portfolio and has no delivery commitment in the locked 2+8 roadmap.
 
 ## 1. Context & Problem Statement
 

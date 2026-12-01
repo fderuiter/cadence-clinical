@@ -1,8 +1,23 @@
 # ADR-2274: Modular pnpm Workspace for Frontend Development
 
+- **ID:** ADR-2274
+- **Date:** 2026-07-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
 ## Status
 
-Accepted
+Amended
+
+Historical status: Accepted
 
 ## Context
 
@@ -35,3 +50,9 @@ A component lives in one package. `SkeletonLoader.vue` had an unused copy in `pa
 from `packages/ui/src/index.js`, which the published library entry does not include) beside the copy
 `apps/web` imports. The `packages/ui` copy was removed so the two cannot drift apart under different
 lint rules; `apps/web/src/components/common/SkeletonLoader.vue` is the only one.
+
+## Amendment (2026-12-01)
+
+Keep the pnpm frontend workspace and source-linked shared primitives. Vue 3 and Vite serve the private Workspace, with Beacon on its separate public host.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

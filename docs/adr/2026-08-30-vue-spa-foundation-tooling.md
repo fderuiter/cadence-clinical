@@ -1,9 +1,19 @@
 # ADR-2424: Vue SPA Foundation and Tooling Setup
 
-Also known as: ADR-132 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2424
 - **Date:** 2026-08-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+  Also known as: ADR-132 (former number)
+
 - **Authors:** @jules
 - **Deciders:** @jules
 
@@ -63,3 +73,9 @@ Generate and render views on the server and use simple interactive islands.
 - **Verification Plan:**
   - Execute `pnpm --filter web build` to ensure error-free compilation and bundle optimization.
   - Ensure `pnpm -r lint` and `pnpm -r test` pass cleanly to verify correct ESLint parsing of single-file components and DOM environment test execution.
+
+## Amendment (2026-12-01)
+
+The Vue 3 and Vite decisions carry forward in Cadence Workspace. Authenticate at the governed staff edge, authorize clinical actions on the server, and keep participant capabilities on the isolated Cadence Beacon Portal.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

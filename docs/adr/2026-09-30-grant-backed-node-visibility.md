@@ -1,7 +1,17 @@
 # ADR-2457: Grant-Backed Node Visibility
 
-- **Status:** Accepted
+- **ID:** ADR-2457
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelGrantVisibilityPostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-004 (site users see only their own site's participants; kernel reads mask the rest)

@@ -1,7 +1,17 @@
 # ADR-052: Vue SPA, OIDC, RBAC, and Signing Boundaries
 
-- **Status:** Accepted
+- **ID:** ADR-052
 - **Date:** 2026-08-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/web/tests/router_rbac.test.js, tests/Cadence.UnitTests/Security/RouteAuthorizationTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -100,3 +110,9 @@ Replace `apps/web` with a Vue 3 SPA leveraging Vue Router for client-side routin
   1. Verify build pipeline correctness by compiling static assets with `pnpm --filter web build`.
   2. Verify routing configuration by loading the entry point and validating OIDC token parsing.
   3. Continuous Integration tests will execute automated Playwright or Vitest suites to verify that route guards block unauthenticated/unauthorized navigation.
+
+## Amendment (2026-12-01)
+
+The Vue 3 and Vite decisions carry forward in Cadence Workspace. Authenticate at the governed staff edge, authorize clinical actions on the server, and keep participant capabilities on the isolated Cadence Beacon Portal.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

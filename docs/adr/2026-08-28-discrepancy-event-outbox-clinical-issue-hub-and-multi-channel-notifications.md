@@ -1,7 +1,21 @@
 # ADR-2221: Discrepancy Event Outbox Clinical Issue Hub and Multi Channel Notifications
 
-- **Status:** Accepted
+- **ID:** ADR-2221
 - **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2625
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** The Folio query aggregate and durable events replace the former standalone clinical-issue bridge. Current authority is recorded in [ADR-2625](2026-11-22-bitemporal-form-query-aggregate-and-provenance.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** Engineering Architecture Board, Clinical Operations Working Group
 
@@ -58,7 +72,7 @@ The platform requires:
 
 ## 4. Decision Outcome
 
-**- **Chosen Option:** ** Option 1 because it guarantees transactional resilience, non-repudiable Part 11 audit trails, accurate monitor SLA tracking, and reliable safety notification delivery.
+**- **Chosen Option:\*\* \*\* Option 1 because it guarantees transactional resilience, non-repudiable Part 11 audit trails, accurate monitor SLA tracking, and reliable safety notification delivery.
 
 ## 5. Consequences & Trade-offs
 

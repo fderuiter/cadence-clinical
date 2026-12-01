@@ -1,7 +1,17 @@
 # ADR-2689: Centralize Floating Primitives and Top-Right Toast Stack
 
-- **Status:** Accepted
+- **ID:** ADR-2689
 - **Date:** 2026-11-25
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/web/tests/focus_containment_overlays.spec.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015, PRD-SYS-001
@@ -58,3 +68,9 @@ Across the Cadence Clinical web workspace (`apps/web`) and shared component libr
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`, `docs/components/index.md`, `docs/adr/`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `pnpm --filter ui build`, `pnpm --filter ui test` (`floating_primitives.test.js`, `design_system_harmony.test.js`, `ui_consumer_reachability.test.js`), `pnpm --filter ui lint`, `apps/web` Vitest suites (`toasts.spec.js`, `AppShell.spec.js`, `CommandPaletteOverlay.spec.js`, `IcfSectionEditor.spec.js`, `focus_containment_overlays.spec.ts`, `cold_boot_bundle.spec.ts`, `lazy_workspace_branch_splits.spec.ts`), `pnpm --filter subject-portal test`, `docs/.vitepress/navigation.test.mjs`, `.NET` `Cadence.ArchitectureTests`, `cadence check` governance gates, and headless Chrome viewport verification across `320x256`, `320x640`, `390x844`, `768x1024`, `1024x416`, and `1280x800`.
+
+## Amendment (2026-12-01)
+
+Keep current shared Vue accessibility, density and layout controls. Phase 3 governs the Workspace frontend constitution and clinical primitives; Beacon consumes suitable primitives without inheriting staff routes or authority.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

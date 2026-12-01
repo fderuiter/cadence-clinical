@@ -1,9 +1,23 @@
 # ADR-2314: Shared SDTM Foundation Models & Terminology
 
+- **ID:** ADR-2314
+- **Date:** 2026-08-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-053 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-02
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -55,3 +69,9 @@ This decision implements requirements under PRD-MDR-001.
 
 - **Affected Repositories / Services:** `packages/core-models/sdtm/`
 - **Verification Plan:** Verify compile and schema correctness with unit tests covering required/optional fields, SUPPQUAL, and terminology normalizations. Run `pytest` to verify automated checks pass.
+
+## Amendment (2026-12-01)
+
+Keep independently validated standards export DTOs and terminology within the authorized Core standards and interchange boundary. The product schema is accessed through its approved projection.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

@@ -1,6 +1,26 @@
 # ADR-2278: Background Translation Job and Layout Engine Data Contract
 
+- **ID:** ADR-2278
+- **Date:** 2026-07-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated on 2026-12-01.** The prototype translation worker and layout envelope are outside the approved pilot contract.
+
 ## Status
+
+Deprecated
+
+Prior recorded stance
 
 Accepted
 

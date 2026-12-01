@@ -1,18 +1,30 @@
 # ADR-2542: The Kernel Host Provisions the Development Tenant
 
+- **ID:** ADR-2542
+- **Date:** 2026-10-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** ADR-2540
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelDevelopmentTenantPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 > [!NOTE]
 > §4 "Grants are not provisioned" is amended by [ADR-2543](2026-10-19-the-kernel-host-seeds-the-local-demo-study.md):
 > with `Kernel:DevelopmentTenant:DemoData` on, the bootstrap seeds a demo study and grants the realm's users.
 
-- **Status:** Accepted
-- **Date:** 2026-10-19
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Issue:** #5430
 - **Requirements:** PRD-CRF-013 (tenant data isolation: unprovisioned tenant codes stay refused), PRD-SYS-001 (the
   provisioning writes its audit entry)
-- **Amends:** [ADR-2540](2026-09-30-kernel-api-host-and-read-endpoints-for-the-canvas.md) §4.4 ("the host never
-  provisions a tenant, so it names no platform operators")
 
 ---
 
@@ -88,3 +100,9 @@ A tenant must be created through the kernel command pipeline, as a platform oper
   application role: two starts provision the tenant once, with its audit entry by `svc:kernel-development-bootstrap`,
   and other codes stay 403. `KernelApiHostTests.DevelopmentTenantSetting_OutsideDevelopment_StopsTheHost` and
   `AppHostModelTests.Kernel_ProvisionsTheLocalRealmsTenant` cover the guard and the wiring.
+
+## Amendment (2026-12-01)
+
+Development-only provisioning follows the Core platform host as it moves. Production provisioning is governed separately.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

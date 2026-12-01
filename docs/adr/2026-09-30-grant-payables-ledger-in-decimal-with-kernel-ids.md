@@ -1,7 +1,21 @@
 # ADR-2521: The Grant Payables Ledger Is Ported to Payments in Decimal with Kernel IDs
 
-- **Status:** Accepted
+- **ID:** ADR-2521
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated on 2026-12-01.** Participant and site payment ledger work is outside the locked commercial and pilot scope.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-PAY-001 (fee matrix and overhead), PRD-PAY-002 (trigger-to-payable), PRD-PAY-003 (split payees and holdback)

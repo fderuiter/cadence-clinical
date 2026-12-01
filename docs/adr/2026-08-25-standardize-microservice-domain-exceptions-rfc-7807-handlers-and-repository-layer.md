@@ -1,13 +1,26 @@
 # ADR-2403: Standardize Microservice Domain Exceptions RFC 7807 Handlers and Repository Layer
 
-Also known as: ADR-2217 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2403
 - **Date:** 2026-08-25
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+  Also known as: ADR-2217 (former number)
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md). Use the canonical three-host topology, in-process Core contracts, 2+8 naming, and product schema boundaries.
 
 ## 1. Context & Problem Statement
 
