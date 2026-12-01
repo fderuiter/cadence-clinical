@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
@@ -43,8 +44,10 @@ internal sealed class DefineRoleHandler : ICommandHandler<DefineRole, RoleState>
 }
 
 /// <summary>Handles <see cref="IssueGrant"/>.</summary>
-internal sealed class IssueGrantHandler : ICommandHandler<IssueGrant, GrantState>
+internal sealed class IssueGrantHandler(KernelCommandCatalog? catalog = null) : ICommandHandler<IssueGrant, GrantState>
 {
+    private readonly KernelCommandCatalog _catalog = catalog ?? KernelCommandCatalog.Kernel;
+
     public async Task<CommandResult<GrantState>> HandleAsync(IssueGrant command, ICommandContext context, CancellationToken cancellationToken)
     {
         if (await context.Work.ExistsAsync<Grant>(command.GrantId, cancellationToken).ConfigureAwait(false))
@@ -54,7 +57,8 @@ internal sealed class IssueGrantHandler : ICommandHandler<IssueGrant, GrantState
 
         var issued = Grant.Issue(
             command.GrantId, command.TenantId, command.Grantee, command.Capability, command.RoleId, command.Scope,
-            command.ValidFrom, command.ValidTo, command.WithGrantOption, parentGrantId: null, context.Actor, context.RecordedAt);
+            command.ValidFrom, command.ValidTo, command.WithGrantOption, parentGrantId: null, context.Actor, context.RecordedAt,
+            _catalog.FindCapability);
         if (issued.Value is not { } grant)
         {
             return issued.Error!;
@@ -77,8 +81,10 @@ internal sealed class IssueGrantHandler : ICommandHandler<IssueGrant, GrantState
 /// Handles <see cref="DelegateGrant"/>: the actor holds the parent, in effect now and with the grant option, and the
 /// delegation's capabilities, scope and validity lie within it.
 /// </summary>
-internal sealed class DelegateGrantHandler : ICommandHandler<DelegateGrant, GrantState>
+internal sealed class DelegateGrantHandler(KernelCommandCatalog? catalog = null) : ICommandHandler<DelegateGrant, GrantState>
 {
+    private readonly KernelCommandCatalog _catalog = catalog ?? KernelCommandCatalog.Kernel;
+
     public async Task<CommandResult<GrantState>> HandleAsync(DelegateGrant command, ICommandContext context, CancellationToken cancellationToken)
     {
         if (await context.Work.ExistsAsync<Grant>(command.GrantId, cancellationToken).ConfigureAwait(false))
@@ -108,7 +114,8 @@ internal sealed class DelegateGrantHandler : ICommandHandler<DelegateGrant, Gran
 
         var issued = Grant.Issue(
             command.GrantId, command.TenantId, command.Grantee, command.Capability, command.RoleId, command.Scope,
-            command.ValidFrom, command.ValidTo, command.WithGrantOption, parent.Id, context.Actor, context.RecordedAt);
+            command.ValidFrom, command.ValidTo, command.WithGrantOption, parent.Id, context.Actor, context.RecordedAt,
+            _catalog.FindCapability);
         if (issued.Value is not { } grant)
         {
             return issued.Error!;

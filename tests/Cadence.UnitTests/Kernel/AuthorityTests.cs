@@ -1,17 +1,23 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Core.Domain;
 using Cadence.Kernel;
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Application.Trust;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Explanations;
+using Cadence.Kernel.Lineage;
+using Cadence.Kernel.Modules;
 using Cadence.Kernel.References;
+using Cadence.Kernel.Simulation;
 using Cadence.Kernel.Trust;
 using Cadence.Kernel.Validation;
 using Cadence.Testing;
@@ -44,6 +50,7 @@ public sealed class AuthorityTests
     private static readonly Actor Admin = Actor.Person("admin@sponsor.test");
     private static readonly Capability Record = new("observation.record", VerbClass.Execute);
     private static readonly NodeRef SiteA1Ref = NodeRef.For(SiteA1);
+    private static readonly KernelCommandCatalog OperationalCatalog = new([typeof(ICommand).Assembly, typeof(AuthorityTests).Assembly]);
 
     /// <summary>Scopes are well formed only with the object their level names, and each level covers what lies below it.</summary>
     [Fact(DisplayName = "AuthorityScope_ValidatesAndCoversThePathBelowIt")]
@@ -211,17 +218,22 @@ public sealed class AuthorityTests
     {
         var identity = new Actor(ActorKind.AutomationAgent, "agent:coder");
         var agent = identity.ActingFor(Crc);
-        var propose = new Capability("mapping.propose", VerbClass.Propose);
+        var propose = new Capability("concept.map", VerbClass.Propose);
+        var operationalExecute = new Capability("search.refresh_index", VerbClass.Execute, operational: true);
         var store = new Store(
-            Issue(grantee: identity, capability: "observation.record").Value!,
-            Issue(grantee: identity, capability: "mapping.propose").Value!,
+            Issue(grantee: identity, capability: operationalExecute.Token, resolveCapability: OperationalCatalog.FindCapability).Value!,
+            Issue(grantee: identity, capability: propose.Token).Value!,
             Issue(grantee: Crc, capability: "observation.record").Value!,
-            Issue(grantee: Crc, capability: "mapping.propose").Value!);
+            Issue(grantee: Crc, capability: operationalExecute.Token).Value!,
+            Issue(grantee: Crc, capability: propose.Token).Value!);
 
         var execute = await Evaluate(store, agent, Record, SiteA1Ref);
+        var operational = await Evaluate(store, agent, operationalExecute, SiteA1Ref);
 
         execute.Permitted.Should().BeFalse("a person holding the capability does not let the agent execute");
         execute.Conditions.Single().Code.Should().Be(AuthorityEvaluator.AgentVerbCondition);
+        operational.Permitted.Should().BeFalse("even an operational execute grant does not let an agent execute directly (K-AI-3)");
+        operational.Conditions.Single().Code.Should().Be(AuthorityEvaluator.AgentVerbCondition);
         (await Evaluate(store, agent, propose, SiteA1Ref)).Permitted.Should().BeTrue();
     }
 
@@ -234,17 +246,17 @@ public sealed class AuthorityTests
     public async Task EvaluateAutomationAgentIsBoundedByTheRequestingPerson()
     {
         var identity = new Actor(ActorKind.AutomationAgent, "agent:coder");
-        var propose = new Capability("mapping.propose", VerbClass.Propose);
+        var propose = new Capability("concept.map", VerbClass.Propose);
         var otherPerson = Actor.Person("monitor@sponsor.test");
         var store = new Store(
-            Issue(grantee: identity, capability: "mapping.propose").Value!,
-            Issue(grantee: Crc, capability: "mapping.propose").Value!,
+            Issue(grantee: identity, capability: propose.Token).Value!,
+            Issue(grantee: Crc, capability: propose.Token).Value!,
             Issue(grantee: otherPerson, capability: "observation.record").Value!);
 
         var alone = await Evaluate(store, identity, propose, SiteA1Ref);
         var forCrc = await Evaluate(store, identity.ActingFor(Crc), propose, SiteA1Ref);
         var forOther = await Evaluate(store, identity.ActingFor(otherPerson), propose, SiteA1Ref);
-        var unGranted = await Evaluate(new Store(Issue(grantee: Crc, capability: "mapping.propose").Value!), identity.ActingFor(Crc), propose, SiteA1Ref);
+        var unGranted = await Evaluate(new Store(Issue(grantee: Crc, capability: propose.Token).Value!), identity.ActingFor(Crc), propose, SiteA1Ref);
 
         alone.Permitted.Should().BeFalse();
         alone.Conditions.Single().Code.Should().Be(AuthorityEvaluator.RequesterCondition);
@@ -557,10 +569,11 @@ public sealed class AuthorityTests
         DateTimeOffset? validTo = null,
         bool withGrantOption = false,
         GrantId? parent = null,
-        DateTimeOffset? recordedAt = null) =>
+        DateTimeOffset? recordedAt = null,
+        Func<string, Capability?>? resolveCapability = null) =>
         Grant.Issue(
             GrantId.New(), Tenant, grantee ?? Crc, capability, role, scope ?? AuthorityScope.Study(StudyA),
-            validFrom ?? T0, validTo, withGrantOption, parent, Admin, recordedAt ?? T0);
+            validFrom ?? T0, validTo, withGrantOption, parent, Admin, recordedAt ?? T0, resolveCapability);
 
     private static CommandResult<Qualification> Qualify(
         QualificationKind kind = QualificationKind.Training,
@@ -734,28 +747,31 @@ public sealed class AuthorityTests
     }
 
     /// <summary>
-    /// Under <c>K-AI-6</c>, an automation agent probing or proposing on a blinded evidence node requires both the agent
-    /// and its requesting person to hold <c>enrollment.unblind</c> over the evidence scope, and the requesting person to
-    /// hold current <c>K-AUTH-5</c> unblinding qualifications.
+    /// Under <c>K-AI-7</c>, an automation agent cannot hold <c>enrollment.unblind</c> and never unblinds blinded evidence
+    /// even when acting for a qualified unblinded pharmacist, whereas a qualified person is permitted and a lapsed person
+    /// is denied (<c>K-AUTH-5</c>).
     /// </summary>
-    [Fact(DisplayName = "Evaluate_AutomationAgentOnBlindedEvidence_EnforcesKAI6IntersectionAndUnblindQualification")]
+    [Fact(DisplayName = "Evaluate_AutomationAgentOnBlindedEvidence_EnforcesKAI7Prohibition_WhileQualifiedPersonUnblinds")]
     [KernelRule("K-AUTH-4")]
     [KernelRule("K-AI-6")]
+    [KernelRule("K-AI-7")]
     [KernelRule("K-AUTH-5")]
     public async Task EvaluateAutomationAgentOnBlindedEvidenceEnforcesKai6IntersectionAndUnblindQualification()
     {
         var sitePath = new ScopePath(Sponsor, StudyA, "US", SiteA1);
         var blindedFinding = NodeRef.For(ValidationFindingId.New());
+        var unblindedFinding = NodeRef.For(ValidationFindingId.New());
         var readCapability = new Capability("simulation.run", VerbClass.Read);
-        var unblindedAgentId = Actor.AutomationAgent("triage");
-        var blindedAgentId = Actor.AutomationAgent("blinded-triage");
+        var unblindCapability = new Capability("enrollment.unblind", VerbClass.Read);
+        var triageAgent = Actor.AutomationAgent("triage");
         var qualifiedPharmacist = Actor.Person("pharmacist@site.test");
         var lapsedPharmacist = Actor.Person("pharmacist-lapsed@site.test");
 
+        Issue(grantee: triageAgent, capability: "enrollment.unblind", scope: AuthorityScope.Tenant())
+            .Error.Should().Be(AuthorityErrors.AgentGrantNotPermitted);
+
         var store = new Store(
-            Issue(grantee: unblindedAgentId, capability: readCapability.Token, scope: AuthorityScope.Tenant()).Value!,
-            Issue(grantee: unblindedAgentId, capability: "enrollment.unblind", scope: AuthorityScope.Tenant()).Value!,
-            Issue(grantee: blindedAgentId, capability: readCapability.Token, scope: AuthorityScope.Tenant()).Value!,
+            Issue(grantee: triageAgent, capability: readCapability.Token, scope: AuthorityScope.Tenant()).Value!,
             Issue(grantee: Crc, capability: readCapability.Token, scope: AuthorityScope.Tenant()).Value!,
             Issue(grantee: qualifiedPharmacist, capability: readCapability.Token, scope: AuthorityScope.StudySite(SiteA1)).Value!,
             Issue(grantee: qualifiedPharmacist, capability: "enrollment.unblind", scope: AuthorityScope.StudySite(SiteA1)).Value!,
@@ -775,17 +791,253 @@ public sealed class AuthorityTests
             Evidence = new Dictionary<NodeRef, EvidenceNodeClassification>
             {
                 [blindedFinding] = new(sitePath, IsBlinded: true),
+                [unblindedFinding] = new(sitePath, IsBlinded: false),
             },
         };
 
-        (await Evaluate(store, unblindedAgentId.ActingFor(Crc), readCapability, blindedFinding)).Permitted.Should().BeFalse();
-        (await Evaluate(store, unblindedAgentId.ActingFor(lapsedPharmacist), readCapability, blindedFinding)).Permitted.Should().BeFalse();
-        (await Evaluate(store, blindedAgentId.ActingFor(qualifiedPharmacist), readCapability, blindedFinding)).Permitted.Should().BeFalse();
-        (await Evaluate(store, unblindedAgentId.ActingFor(qualifiedPharmacist), readCapability, blindedFinding)).Permitted.Should().BeTrue();
+        (await Evaluate(store, triageAgent.ActingFor(Crc), readCapability, blindedFinding)).Permitted.Should().BeFalse();
+        (await Evaluate(store, triageAgent.ActingFor(lapsedPharmacist), readCapability, blindedFinding)).Permitted.Should().BeFalse();
+        (await Evaluate(store, triageAgent.ActingFor(qualifiedPharmacist), readCapability, blindedFinding)).Permitted.Should().BeFalse();
+        (await Evaluate(store, triageAgent.ActingFor(qualifiedPharmacist), readCapability, unblindedFinding)).Permitted.Should().BeTrue();
+        (await Evaluate(store, lapsedPharmacist, readCapability, blindedFinding)).Permitted.Should().BeFalse();
+        (await Evaluate(store, qualifiedPharmacist, readCapability, blindedFinding)).Permitted.Should().BeTrue();
+
+        var directUnblindDenied = await Evaluate(store, triageAgent.ActingFor(qualifiedPharmacist), unblindCapability, SiteA1Ref);
+        directUnblindDenied.Permitted.Should().BeFalse();
+        directUnblindDenied.Conditions.Should().Contain(c => !c.Met && c.Code == AuthorityEvaluator.AgentVerbCondition);
 
         var evaluator = new AuthorityEvaluator(store, new KernelAuthorityOptions(new HashSet<string>(["svc:platform"])));
-        (await evaluator.EvaluateManyAsync(unblindedAgentId.ActingFor(Crc), Tenant, readCapability, [blindedFinding], T0, T0, CancellationToken.None))[blindedFinding].Permitted.Should().BeFalse();
-        (await evaluator.EvaluateManyAsync(unblindedAgentId.ActingFor(qualifiedPharmacist), Tenant, readCapability, [blindedFinding], T0, T0, CancellationToken.None))[blindedFinding].Permitted.Should().BeTrue();
+        (await evaluator.EvaluateManyAsync(triageAgent.ActingFor(Crc), Tenant, readCapability, [blindedFinding], T0, T0, CancellationToken.None))[blindedFinding].Permitted.Should().BeFalse();
+        (await evaluator.EvaluateManyAsync(triageAgent.ActingFor(qualifiedPharmacist), Tenant, readCapability, [blindedFinding, unblindedFinding], T0, T0, CancellationToken.None))[blindedFinding].Permitted.Should().BeFalse();
+        (await evaluator.EvaluateManyAsync(triageAgent.ActingFor(qualifiedPharmacist), Tenant, readCapability, [blindedFinding, unblindedFinding], T0, T0, CancellationToken.None))[unblindedFinding].Permitted.Should().BeTrue();
+        (await evaluator.EvaluateManyAsync(triageAgent.ActingFor(qualifiedPharmacist), Tenant, unblindCapability, [SiteA1Ref], T0, T0, CancellationToken.None))[SiteA1Ref].Conditions
+            .Should().Contain(c => !c.Met && c.Code == AuthorityEvaluator.AgentVerbCondition);
+    }
+
+    /// <summary>
+    /// Validates <c>K-AI-7</c> operational capability metadata: only non-unblinding, non-attestation
+    /// <see cref="VerbClass.Execute"/> capabilities may be marked operational, and <see cref="KernelCommandCatalog"/>
+    /// preserves the flag.
+    /// </summary>
+    [Fact(DisplayName = "Capability_OperationalFlag_AllowsOnlyNonUnblindingNonAttestationExecute")]
+    [KernelRule("K-AI-7")]
+    public void CapabilityOperationalFlagAllowsOnlyNonUnblindingNonAttestationExecute()
+    {
+        var operational = new Capability("search.refresh_index", VerbClass.Execute, operational: true);
+        operational.Operational.Should().BeTrue();
+        operational.PermittedForAgent.Should().BeTrue();
+
+        var fromCatalog = OperationalCatalog.FindCapability("search.refresh_index");
+        fromCatalog.Should().NotBeNull();
+        fromCatalog!.Operational.Should().BeTrue();
+        fromCatalog.PermittedForAgent.Should().BeTrue();
+
+        SimulationCapabilities.Run.Operational.Should().BeFalse();
+        SimulationCapabilities.Run.PermittedForAgent.Should().BeTrue();
+        new Capability("proposal.create", VerbClass.Propose).PermittedForAgent.Should().BeTrue();
+        new Capability("observation.record", VerbClass.Execute).PermittedForAgent.Should().BeFalse();
+        new Capability("protocol.approve", VerbClass.Approve).PermittedForAgent.Should().BeFalse();
+        new Capability("enrollment.unblind", VerbClass.Read).PermittedForAgent.Should().BeFalse();
+        new Capability("attestation.sign", VerbClass.Propose).PermittedForAgent.Should().BeFalse();
+
+        FluentActions.Invoking(() => new Capability("simulation.run", VerbClass.Read, operational: true))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new Capability("proposal.create", VerbClass.Propose, operational: true))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new Capability("protocol.approve", VerbClass.Approve, operational: true))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new Capability("enrollment.unblind", VerbClass.Execute, operational: true))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new Capability("attestation.sign", VerbClass.Execute, operational: true))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new Capability("collection.sign", VerbClass.Execute, operational: true))
+            .Should().Throw<ArgumentException>();
+    }
+
+    /// <summary>
+    /// Validates <c>K-AI-7</c> on standing grants and delegations: an <see cref="ActorKind.AutomationAgent"/> may receive
+    /// only non-unblinding <c>Read</c>, <c>Propose</c>, or operational <c>Execute</c> capabilities, and is refused roles,
+    /// approvals, attestations, unblinding, clinical truth writes, and unknown tokens with
+    /// <see cref="AuthorityErrors.AgentGrantNotPermitted"/>.
+    /// </summary>
+    [Fact(DisplayName = "Grant_IssueAndDelegate_AutomationAgent_EnforcesKai7Bounds")]
+    [KernelRule("K-AI-7")]
+    public async Task GrantIssueAndDelegateAutomationAgentEnforcesKai7Bounds()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var agent = Actor.AutomationAgent("triage");
+        var service = Actor.ServiceAccount("relay");
+        var role = Role.Define(RoleId.New(), Tenant, "PROPOSER", "Proposer", ["proposal.create", "observation.record"]).Value!;
+
+        string[] forbiddenForAgent =
+        [
+            "protocol.approve",
+            "enrollment.unblind",
+            "attestation.sign",
+            "collection.sign",
+            "observation.record",
+            "observation.verify",
+            "identity.reveal.person",
+            "custom.unknown",
+        ];
+
+        foreach (var cap in forbiddenForAgent)
+        {
+            Issue(grantee: agent, capability: cap, scope: AuthorityScope.Tenant(), resolveCapability: OperationalCatalog.FindCapability)
+                .Error.Should().Be(AuthorityErrors.AgentGrantNotPermitted, $"agent grant for '{cap}' must be rejected under K-AI-7");
+        }
+
+        Issue(grantee: agent, capability: null, role: role.Id, scope: AuthorityScope.Tenant(), resolveCapability: OperationalCatalog.FindCapability)
+            .Error.Should().Be(AuthorityErrors.AgentGrantNotPermitted, "role grants cannot be issued to an automation agent under K-AI-7");
+
+        string[] permittedForAgent =
+        [
+            "simulation.run",
+            "proposal.create",
+            "concept.map",
+            "search.refresh_index",
+        ];
+
+        foreach (var cap in permittedForAgent)
+        {
+            Issue(grantee: agent, capability: cap, scope: AuthorityScope.Tenant(), resolveCapability: OperationalCatalog.FindCapability)
+                .Value.Should().NotBeNull($"'{cap}' is permitted for an automation agent under K-AI-7");
+        }
+
+        // Person and ServiceAccount grants remain unaffected by K-AI-7.
+        Issue(grantee: Crc, capability: null, role: role.Id, scope: AuthorityScope.Tenant()).Value.Should().NotBeNull();
+        Issue(grantee: Crc, capability: "enrollment.unblind", scope: AuthorityScope.Tenant()).Value.Should().NotBeNull();
+        Issue(grantee: service, capability: "observation.record", scope: AuthorityScope.Tenant()).Value.Should().NotBeNull();
+
+        // IssueGrantHandler and DelegateGrantHandler enforce the same K-AI-7 bounds via KernelCommandCatalog.
+        var issueHandler = new IssueGrantHandler(OperationalCatalog);
+        var delegateHandler = new DelegateGrantHandler(OperationalCatalog);
+        var work = new GrantHandlerWork(role);
+        var context = new GrantHandlerContext(Admin, Tenant, T0, work);
+
+        foreach (var cap in forbiddenForAgent)
+        {
+            var refusedIssue = await issueHandler.HandleAsync(
+                new IssueGrant(Tenant, GrantId.New(), agent, cap, null, AuthorityScope.Tenant(), T0, null, false, "idem", "Agent grant"),
+                context,
+                ct);
+            refusedIssue.Error.Should().Be(AuthorityErrors.AgentGrantNotPermitted);
+        }
+
+        var refusedRoleIssue = await issueHandler.HandleAsync(
+            new IssueGrant(Tenant, GrantId.New(), agent, null, role.Id, AuthorityScope.Tenant(), T0, null, false, "idem", "Role grant"),
+            context,
+            ct);
+        refusedRoleIssue.Error.Should().Be(AuthorityErrors.AgentGrantNotPermitted);
+
+        var permittedOperationalIssue = await issueHandler.HandleAsync(
+            new IssueGrant(Tenant, GrantId.New(), agent, "search.refresh_index", null, AuthorityScope.Tenant(), T0, null, false, "idem", "Operational grant"),
+            context,
+            ct);
+        permittedOperationalIssue.Value.Should().NotBeNull();
+        permittedOperationalIssue.Value!.Capability.Should().Be("search.refresh_index");
+
+        // Delegation from a delegable role parent to an agent rejects role delegation and non-permitted capabilities,
+        // while permitting proposing and operational execute capabilities held by the parent.
+        var parentRole = Role.Define(
+            RoleId.New(),
+            Tenant,
+            "DELEGATOR",
+            "Delegator",
+            ["proposal.create", "observation.record", "protocol.approve", "search.refresh_index"]).Value!;
+        var parentGrant = Grant.Issue(
+            GrantId.New(), Tenant, Admin, null, parentRole.Id, AuthorityScope.Tenant(), T0, null, withGrantOption: true, parentGrantId: null, Admin, T0).Value!;
+        var delegationWork = new GrantHandlerWork(parentRole, parentGrant);
+        var delegationContext = new GrantHandlerContext(Admin, Tenant, T0, delegationWork);
+
+        (await delegateHandler.HandleAsync(
+            new DelegateGrant(Tenant, GrantId.New(), parentGrant.Id, agent, null, parentRole.Id, AuthorityScope.Tenant(), T0, null, false, "idem", "Delegate role"),
+            delegationContext,
+            ct)).Error.Should().Be(AuthorityErrors.AgentGrantNotPermitted);
+
+        (await delegateHandler.HandleAsync(
+            new DelegateGrant(Tenant, GrantId.New(), parentGrant.Id, agent, "observation.record", null, AuthorityScope.Tenant(), T0, null, false, "idem", "Delegate write"),
+            delegationContext,
+            ct)).Error.Should().Be(AuthorityErrors.AgentGrantNotPermitted);
+
+        (await delegateHandler.HandleAsync(
+            new DelegateGrant(Tenant, GrantId.New(), parentGrant.Id, agent, "protocol.approve", null, AuthorityScope.Tenant(), T0, null, false, "idem", "Delegate approve"),
+            delegationContext,
+            ct)).Error.Should().Be(AuthorityErrors.AgentGrantNotPermitted);
+
+        (await delegateHandler.HandleAsync(
+            new DelegateGrant(Tenant, GrantId.New(), parentGrant.Id, agent, "proposal.create", null, AuthorityScope.Tenant(), T0, null, false, "idem", "Delegate propose"),
+            delegationContext,
+            ct)).Value.Should().NotBeNull();
+
+        (await delegateHandler.HandleAsync(
+            new DelegateGrant(Tenant, GrantId.New(), parentGrant.Id, agent, "search.refresh_index", null, AuthorityScope.Tenant(), T0, null, false, "idem", "Delegate operational"),
+            delegationContext,
+            ct)).Value.Should().NotBeNull();
+    }
+
+    [KernelCapability("search.refresh_index", VerbClass.Execute, Operational = true)]
+    private sealed record RefreshOperationalIndex(TenantId TenantId, string IdempotencyKey, string ReasonForChange) : ICommand<bool>;
+
+    private sealed record GrantHandlerContext(Actor Actor, TenantId TenantId, DateTimeOffset RecordedAt, IKernelUnitOfWork Work) : ICommandContext;
+
+    private sealed class GrantHandlerWork(params AggregateRootBase[] seeded) : IKernelUnitOfWork
+    {
+        private readonly List<AggregateRootBase> _aggregates = [.. seeded];
+
+        public Task<TAggregate?> FindAsync<TAggregate>(object id, CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            ReadAsync<TAggregate>(id, cancellationToken);
+
+        public Task<TAggregate?> ReadAsync<TAggregate>(object id, CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            Task.FromResult(_aggregates.OfType<TAggregate>().SingleOrDefault(a => MatchesId(a, id)));
+
+        public Task<IReadOnlyList<TAggregate>> ReadAllAsync<TAggregate>(
+            Expression<Func<TAggregate, bool>> filter,
+            CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            Task.FromResult<IReadOnlyList<TAggregate>>([.. _aggregates.OfType<TAggregate>().AsQueryable().Where(filter)]);
+
+        public Task<bool> ExistsAsync<TAggregate>(object id, CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            Task.FromResult(_aggregates.OfType<TAggregate>().Any(a => MatchesId(a, id)));
+
+        public Task LockAsync<TAggregate>(object id, CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            Task.CompletedTask;
+
+        public Task LockCollectionAsync(CollectionInstanceId instance, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task ShareScopesAsync(IReadOnlyList<NodeRef> scopes, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task LockScopeAsync(NodeRef scope, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public void Add(AggregateRootBase aggregate) => _aggregates.Add(aggregate);
+
+        public void Raise(object domainEvent, DateTimeOffset? occurredValid = null)
+        {
+        }
+
+        public void LinkInput(NodeRef input, LineageEdgeKind kind, DateTimeOffset? validFrom = null, NodeRef? target = null)
+        {
+        }
+
+        public void IncludePart(NodeRef part, bool newVersion)
+        {
+        }
+
+        public void LinkPart(NodeRef from, NodeRef to, LineageEdgeKind kind)
+        {
+        }
+
+        private static bool MatchesId(AggregateRootBase aggregate, object id) =>
+            aggregate switch
+            {
+                Grant g when id is GrantId gid => g.Id == gid,
+                Role r when id is RoleId rid => r.Id == rid,
+                _ => false,
+            };
     }
 
     private sealed class FixedActor(Actor? actor) : ICurrentActor

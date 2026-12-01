@@ -49,6 +49,7 @@ public sealed record DefineRole(
     typeof(AuthorityErrors),
     nameof(AuthorityErrors.GrantTargetInvalid),
     nameof(AuthorityErrors.CapabilityInvalid),
+    nameof(AuthorityErrors.AgentGrantNotPermitted),
     nameof(AuthorityErrors.ScopeInvalid),
     nameof(AuthorityErrors.ValidityInvalid),
     nameof(AuthorityErrors.RoleUnknown),
@@ -82,6 +83,7 @@ public sealed record IssueGrant(
     nameof(AuthorityErrors.SelfDelegation),
     nameof(AuthorityErrors.GrantTargetInvalid),
     nameof(AuthorityErrors.CapabilityInvalid),
+    nameof(AuthorityErrors.AgentGrantNotPermitted),
     nameof(AuthorityErrors.ScopeInvalid),
     nameof(AuthorityErrors.ValidityInvalid),
     nameof(AuthorityErrors.RoleUnknown),
@@ -153,6 +155,9 @@ public static class AuthorityErrors
 
     public static readonly KernelError UnblindingNotBundled =
         new("K.Authority.UnblindingNotBundled", 422, "Unblinding capabilities are granted one by one, never in a role (K-AUTH-4).");
+
+    public static readonly KernelError AgentGrantNotPermitted =
+        new("K.Authority.AgentGrantNotPermitted", 422, "A standing grant to an automation agent may name only read, propose, or operational execute capabilities, never a role, approval, attestation, clinical truth write, or unblinding (K-AI-7).");
 
     public static readonly KernelError RoleUnknown =
         new("K.Authority.RoleUnknown", 404, "The role does not exist.");
