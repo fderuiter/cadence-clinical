@@ -86,6 +86,7 @@
               v-else-if="parseNodeRef(item.enrollment)"
               :node-ref="item.enrollment"
               :fallback-title="item.subject_code || null"
+              :auto-link="false"
             />
             <code v-else>{{ item.subject_code || item.enrollment }}</code>
             <span class="simulation-meta">
@@ -112,6 +113,7 @@
                   "
                   :node-ref="shift.protocol_element"
                   :fallback-title="shift.activity_id"
+                  :auto-link="false"
                 />
                 <code v-else>{{ shift.activity_id }}</code>
                 <span v-if="formatShiftDates(shift)" class="simulation-meta">
@@ -223,6 +225,7 @@
                 <NodeRefChip
                   v-else-if="parseNodeRef(finding.subject)"
                   :node-ref="finding.subject"
+                  :auto-link="false"
                 />
                 <code v-else>{{ finding.subject }}</code>
               </template>

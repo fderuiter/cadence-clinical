@@ -327,6 +327,12 @@ describe("Clinical Canvas study directory, study creation, and ODM/USDM protocol
     expect(wrapper.find("#protocol-import-success").text()).toContain(
       "Imported Draft version 1"
     );
+    expect(
+      wrapper.find("#protocol-import-success-open-soa").attributes("href")
+    ).toContain(`version=${draftVersion.ref}`);
+    expect(
+      wrapper.find("#protocol-import-summary-open-soa").attributes("href")
+    ).toContain(`version=${draftVersion.ref}`);
     expect(wrapper.find("#protocol-import-notes").text()).toContain(
       "Unmapped terminology CodeList 'CL.POS'"
     );
