@@ -755,10 +755,10 @@
 
       <!-- Scoring Matrix Section -->
       <div class="scoring-box">
-        <h4 class="scoring-title">
+        <h3 class="scoring-title">
           TransCelerate 3-Factor Risk Scoring (Probability x Impact x
           Detectability)
-        </h4>
+        </h3>
         <div class="scoring-row">
           <div class="score-input-group">
             <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
@@ -988,7 +988,7 @@
 
         <div class="dossier-sections-grid">
           <div class="dossier-section-card">
-            <h5>TransCelerate RACT Executive Summary</h5>
+            <h4>TransCelerate RACT Executive Summary</h4>
             <p>
               Total Risk Factors:
               <strong>{{
@@ -1009,7 +1009,7 @@
           </div>
 
           <div class="dossier-section-card">
-            <h5>KRI Surveillance Summary</h5>
+            <h4>KRI Surveillance Summary</h4>
             <p>
               Active KRIs:
               <strong>{{
@@ -1028,7 +1028,7 @@
 
         <!-- Electronic Signature Certificate -->
         <div class="signature-cert-box">
-          <h5>21 CFR Part 11 Electronic Signature Certificate</h5>
+          <h4>21 CFR Part 11 Electronic Signature Certificate</h4>
           <div class="cert-grid">
             <div>
               Signer:
@@ -2480,6 +2480,7 @@ onMounted(() => {
   padding: var(--spacing-md);
 }
 
+.signature-cert-box h4,
 .signature-cert-box h5 {
   font-size: var(--font-size-xs);
   font-weight: 800;

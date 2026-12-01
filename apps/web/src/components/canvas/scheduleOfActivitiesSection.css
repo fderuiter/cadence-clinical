@@ -65,7 +65,39 @@
 .soa-parent-chip {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.soa-parent-chip .noderef-chip {
+  color: var(--accent, var(--semantic-color-interactive-primary));
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.soa-parent-peek-btn {
+  display: inline-flex;
+  align-items: center;
   gap: 4px;
+  min-height: 24px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--neutral-light);
+  color: var(--neutral-dark);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
 }
 
 .soa-hash-bar {

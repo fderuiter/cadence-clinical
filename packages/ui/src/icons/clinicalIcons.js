@@ -11,6 +11,11 @@ import {
 } from "./iconNames.js";
 import { CLINICAL_SHELL_ICONS } from "./shellIcons.js";
 import { CLINICAL_ROUTE_ICONS } from "./routeIcons.js";
+import { registerClinicalRouteIconResolver } from "./renderClinicalIconSvg.js";
+
+registerClinicalRouteIconResolver((name) =>
+  isClinicalRouteIconName(name) ? CLINICAL_ROUTE_ICONS[name] : undefined
+);
 
 export {
   CLINICAL_SHELL_ICONS,

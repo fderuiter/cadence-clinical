@@ -642,6 +642,7 @@ public static class KernelApplicationServiceCollectionExtensions
         services.TryAddScoped<IKernelExplanationMasker, KernelExplanationMasker>();
         services.TryAddScoped<ConsumerActor>();
         services.TryAddScoped<ModuleServiceActor>();
+        services.TryAddScoped<ServiceActorScope>();
         services.AddTransient<ICommandHandler<ProvisionTenant, TenantId>, ProvisionTenantHandler>();
         services.AddTransient<ICommandHandler<RegisterOrganization, OrganizationId>, RegisterOrganizationHandler>();
         services.AddTransient<ICommandHandler<RegisterPerson, PersonId>, RegisterPersonHandler>();
