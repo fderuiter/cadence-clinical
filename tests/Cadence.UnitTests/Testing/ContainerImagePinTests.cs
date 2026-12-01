@@ -173,7 +173,49 @@ public sealed partial class ContainerImagePinTests
                 finalStage.Should().Contain($"chown -R {activeUser}:{activeUser} /workspace",
                     $"{relativePath} must grant /workspace ownership to '{activeUser}'");
             }
+            else if (string.Equals(relativePath, "docker/Dockerfile.dotnet", StringComparison.Ordinal))
+            {
+                activeUser.Should().Be("app");
+                int dirProvisionIndex = finalStage.IndexOf("install -d -m 0700 -o app -g app /var/lib/cadence/dpkeys", StringComparison.Ordinal);
+                int userAppIndex = finalStage.LastIndexOf("USER app", StringComparison.Ordinal);
+                dirProvisionIndex.Should().BeGreaterThanOrEqualTo(0,
+                    "docker/Dockerfile.dotnet runtime stage must provision /var/lib/cadence/dpkeys owned by app:app with mode 0700");
+                dirProvisionIndex.Should().BeLessThan(userAppIndex,
+                    "docker/Dockerfile.dotnet must provision /var/lib/cadence/dpkeys before switching to USER app");
+                finalStage.Should().Contain("CADENCE_DATA_PROTECTION_KEYS_PATH=/var/lib/cadence/dpkeys"); // pragma: allowlist secret
+            }
         }
+    }
+
+    [Fact]
+    public void DotnetComposeStack_PersistsEncryptedDataProtectionKeysOnSharedVolume()
+    {
+        string compose = File.ReadAllText(Path.Combine(Root, "docker", "docker-compose.yml"));
+
+        compose.Should().Contain("dataprotection_keys:/var/lib/cadence/dpkeys")
+            .And.Contain("CADENCE_DATA_PROTECTION_KEY:")
+            .And.Contain("CADENCE_DATA_PROTECTION_KEYS_PATH: /var/lib/cadence/dpkeys")
+            .And.Contain("\n  dataprotection_keys:");
+
+        int etmfStart = compose.IndexOf("\n  etmf:\n", StringComparison.Ordinal);
+        int interopStart = compose.IndexOf("\n  interop:\n", StringComparison.Ordinal);
+        etmfStart.Should().BeGreaterThan(0);
+        interopStart.Should().BeGreaterThan(etmfStart);
+        string etmfBlock = compose[etmfStart..interopStart];
+        etmfBlock.Should().Contain("dataprotection_keys:/var/lib/cadence/dpkeys",
+            "etmf overrides volumes for etmf_storage and must retain the dataprotection_keys volume mount");
+
+        int gatewayStart = compose.IndexOf("\n  gateway:\n", StringComparison.Ordinal);
+        int designerStart = compose.IndexOf("\n  designer:\n", StringComparison.Ordinal);
+        int executionStart = compose.IndexOf("\n  execution:\n", StringComparison.Ordinal);
+        compose[gatewayStart..designerStart].Should().Contain("<<: *dotnet-service")
+            .And.Contain("<<: *dotnet-env")
+            .And.NotContain("*db-env")
+            .And.NotContain("*db-depends");
+        compose[designerStart..executionStart].Should().Contain("<<: *dotnet-service")
+            .And.Contain("<<: *dotnet-env")
+            .And.NotContain("*db-env")
+            .And.NotContain("*db-depends");
     }
 
     [Fact]
@@ -883,6 +925,378 @@ public sealed partial class ContainerImagePinTests
             dependabotContent.Replace("    open-pull-requests-limit: 2", "    open-pull-requests-limit: 7", StringComparison.Ordinal));
 
         VerifyPreCommitIndexValidation(buildPropsContent, packagesPropsContent, dependabotContent);
+    }
+
+    [Fact]
+    public void DependencyValidatorService_RejectsDeadNuGetPinsOrphanedTransitiveOverridesAndUnusedPackageReferences()
+    {
+        string buildPropsContent = File.ReadAllText(Path.Combine(Root, "Directory.Build.props"));
+
+        const string basePackagesProps = """
+            <Project>
+              <PropertyGroup>
+                <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+                <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageVersion Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="10.0.100" />
+                <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.6.0.109712" />
+                <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="3.11.0-beta1.24605.2" />
+                <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="$(DotNetServicingVersion)" />
+                <PackageVersion Include="Testcontainers.PostgreSql" Version="4.11.0" />
+                <PackageVersion Include="SSH.NET" Version="2025.1.0" />
+                <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+                <PackageVersion Include="xunit.v3" Version="4.0.3" />
+              </ItemGroup>
+            </Project>
+            """;
+
+        string tempDir = CreateTempDir();
+        try
+        {
+            File.WriteAllText(Path.Combine(tempDir, "Directory.Build.props"), buildPropsContent);
+            File.WriteAllText(Path.Combine(tempDir, "Directory.Packages.props"), basePackagesProps);
+
+            Directory.CreateDirectory(Path.Combine(tempDir, "apps/sample/src"));
+            File.WriteAllText(
+                Path.Combine(tempDir, "apps/sample/src/Sample.csproj"),
+                """
+                <Project Sdk="Microsoft.NET.Sdk.Web">
+                  <ItemGroup>
+                    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+                  </ItemGroup>
+                </Project>
+                """);
+            File.WriteAllText(
+                Path.Combine(tempDir, "apps/sample/src/Program.cs"),
+                """
+                using Microsoft.AspNetCore.Builder;
+                var app = WebApplication.CreateBuilder(args).Build();
+                app.MapGet("/api/items", () => "ok");
+                app.Run();
+                """);
+
+            Directory.CreateDirectory(Path.Combine(tempDir, "tests/Sample.Tests"));
+            File.WriteAllText(
+                Path.Combine(tempDir, "tests/Sample.Tests/Sample.Tests.csproj"),
+                """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <IsTestProject>true</IsTestProject>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+                    <PackageReference Include="Testcontainers.PostgreSql" />
+                    <PackageReference Include="xunit.v3" />
+                  </ItemGroup>
+                </Project>
+                """);
+            File.WriteAllText(
+                Path.Combine(tempDir, "tests/Sample.Tests/PostgresTests.cs"),
+                """
+                using Testcontainers.PostgreSql;
+                using Xunit;
+                namespace Sample.Tests;
+                public sealed class PostgresTests
+                {
+                    [Fact]
+                    public void BuildsContainer() => _ = new PostgreSqlBuilder();
+                }
+                """);
+
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(0,
+                "active PackageVersion pins, parent-backed SSH.NET transitive override, Minimal API OpenApi host, and test SDK references must pass");
+
+            // 1. Dead central NuGet pin (e.g., nClam) with zero PackageReference consumers must fail closed.
+            File.WriteAllText(
+                Path.Combine(tempDir, "Directory.Packages.props"),
+                basePackagesProps.Replace(
+                    """<PackageVersion Include="xunit.v3" Version="4.0.3" />""",
+                    """
+                    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+                    <PackageVersion Include="nClam" Version="9.0.0" />
+                    """,
+                    StringComparison.Ordinal));
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
+                "unreferenced NuGet PackageVersion pins in Directory.Packages.props must fail closed");
+            File.WriteAllText(Path.Combine(tempDir, "Directory.Packages.props"), basePackagesProps);
+
+            // 2. Orphaned preserved transitive pin (SSH.NET when Testcontainers.PostgreSql has no consumer) must fail closed.
+            File.WriteAllText(
+                Path.Combine(tempDir, "Directory.Packages.props"),
+                basePackagesProps.Replace(
+                    """<PackageVersion Include="Testcontainers.PostgreSql" Version="4.11.0" />""",
+                    string.Empty,
+                    StringComparison.Ordinal));
+            File.WriteAllText(
+                Path.Combine(tempDir, "tests/Sample.Tests/Sample.Tests.csproj"),
+                """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+                    <PackageReference Include="xunit.v3" />
+                  </ItemGroup>
+                </Project>
+                """);
+            File.WriteAllText(
+                Path.Combine(tempDir, "tests/Sample.Tests/PostgresTests.cs"),
+                """
+                using Xunit;
+                namespace Sample.Tests;
+                public sealed class PostgresTests { [Fact] public void Runs() { } }
+                """);
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
+                "preserved transitive override SSH.NET without an active Testcontainers.PostgreSql consumer must fail closed");
+
+            // Restore clean baseline before testing unused PackageReference detection.
+            File.WriteAllText(Path.Combine(tempDir, "Directory.Packages.props"), basePackagesProps);
+            File.WriteAllText(
+                Path.Combine(tempDir, "tests/Sample.Tests/Sample.Tests.csproj"),
+                """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+                    <PackageReference Include="Testcontainers.PostgreSql" />
+                    <PackageReference Include="xunit.v3" />
+                  </ItemGroup>
+                </Project>
+                """);
+
+            // 3. Package name / API tokens mentioned ONLY inside C# comments and string literals must still fail closed!
+            File.WriteAllText(
+                Path.Combine(tempDir, "tests/Sample.Tests/PostgresTests.cs"),
+                """
+                // using Testcontainers.PostgreSql; PostgreSqlBuilder
+                /* PostgreSqlContainer */
+                using Xunit;
+                namespace Sample.Tests;
+                public sealed class PostgresTests
+                {
+                    [Fact]
+                    public void OnlyInLiterals() => _ = "Testcontainers.PostgreSql PostgreSqlBuilder";
+                }
+                """);
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
+                "unused PackageReference items mentioned only in C# comments or string literals must fail closed");
+
+            File.WriteAllText(
+                Path.Combine(tempDir, "tests/Sample.Tests/PostgresTests.cs"),
+                """
+                using Testcontainers.PostgreSql;
+                using Xunit;
+                namespace Sample.Tests;
+                public sealed class PostgresTests
+                {
+                    [Fact]
+                    public void BuildsContainer() => _ = new PostgreSqlBuilder();
+                }
+                """);
+
+            // 4. Health-probe-only host retaining Microsoft.AspNetCore.OpenApi without endpoints or OpenAPI registration must fail closed.
+            File.WriteAllText(
+                Path.Combine(tempDir, "apps/sample/src/Program.cs"),
+                """
+                using Microsoft.AspNetCore.Builder;
+                var app = WebApplication.CreateBuilder(args).Build();
+                // app.MapGet("/commented-out", () => "ignored");
+                const string note = "MapOpenApi AddOpenApi";
+                app.MapCadenceHealthAndStatusEndpoints("Sample", "sample", note, "ok");
+                app.Run();
+                """);
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
+                "health-probe-only hosts without OpenAPI registration or Minimal API endpoints must reject Microsoft.AspNetCore.OpenApi");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DependencyValidatorService_RejectsUnusedNpmDependenciesLockfilePeerSplitsAndUnratchetedMultiVersionFamilies()
+    {
+        const string workspaceYaml = """
+            packages:
+              - "apps/*"
+            catalog:
+              typescript: ^6.0.3
+              vite: ^8.0.0
+            """;
+
+        const string rootPackageJson = """
+            {
+              "name": "fixture-root",
+              "private": true,
+              "scripts": {
+                "build": "vite build"
+              },
+              "devDependencies": {
+                "typescript": "catalog:",
+                "vite": "catalog:"
+              },
+              "pnpm": {
+                "overrides": {
+                  "vitepress>vite": "^6.4.6"
+                }
+              }
+            }
+            """;
+
+        const string cleanLockfile = """
+            lockfileVersion: '9.0'
+
+            catalogs:
+              default:
+                typescript:
+                  specifier: ^6.0.3
+                  version: 6.0.3
+                vite:
+                  specifier: ^8.0.0
+                  version: 8.0.8
+
+            overrides:
+              vitepress>vite: ^6.4.6
+
+            importers:
+
+              .:
+                devDependencies:
+                  typescript:
+                    specifier: catalog:
+                    version: 6.0.3
+                  vite:
+                    specifier: catalog:
+                    version: 8.0.8
+
+            packages:
+
+              '@typescript-eslint/parser@8.73.0':
+                resolution: {integrity: sha512-stub}
+
+              typescript@6.0.3:
+                resolution: {integrity: sha512-stub}
+
+              vite@6.4.6:
+                resolution: {integrity: sha512-stub}
+
+              vite@8.0.8:
+                resolution: {integrity: sha512-stub}
+
+              vitepress@1.6.4:
+                resolution: {integrity: sha512-stub}
+
+            snapshots:
+
+              '@typescript-eslint/parser@8.73.0(typescript@6.0.3)':
+                dependencies:
+                  typescript: 6.0.3
+
+              typescript@6.0.3: {}
+
+              vite@6.4.6: {}
+
+              vite@8.0.8: {}
+
+              vitepress@1.6.4(vite@6.4.6):
+                dependencies:
+                  vite: 6.4.6
+            """;
+
+        string tempGit = CreateTempDir();
+        try
+        {
+            RunGit(tempGit, "init", "-q", "-b", "main");
+            RunGit(tempGit, "config", "user.email", "fixture@example.invalid");
+            RunGit(tempGit, "config", "user.name", "Fixture");
+            RunGit(tempGit, "config", "commit.gpgsign", "false");
+
+            File.WriteAllText(Path.Combine(tempGit, "pnpm-workspace.yaml"), workspaceYaml);
+            File.WriteAllText(Path.Combine(tempGit, "package.json"), rootPackageJson);
+            File.WriteAllText(Path.Combine(tempGit, "tsconfig.json"), """{ "compilerOptions": { "strict": true } }""");
+            File.WriteAllText(Path.Combine(tempGit, "pnpm-lock.yaml"), cleanLockfile);
+            Directory.CreateDirectory(Path.Combine(tempGit, "baselines/dependencies"));
+            File.WriteAllText(Path.Combine(tempGit, "baselines/dependencies/pnpm-multi-version-families.baseline.txt"), "vite\n");
+            Directory.CreateDirectory(Path.Combine(tempGit, "apps/web/src"));
+            File.WriteAllText(Path.Combine(tempGit, "apps/web/src/main.ts"), "export const ready = true;\n");
+
+            DependencyValidatorService.ValidateDependencies(tempGit).Should().Be(0,
+                "active npm dependencies, aligned catalog peers, scoped overrides, and ratcheted multi-version families must pass");
+
+            // 1. Unused npm package mentioned ONLY in JS comments or prose string literals must fail closed.
+            File.WriteAllText(
+                Path.Combine(tempGit, "package.json"),
+                rootPackageJson.Replace(
+                    "\"vite\": \"catalog:\"",
+                    "\"vite\": \"catalog:\",\n    \"concurrently\": \"^9.1.2\"",
+                    StringComparison.Ordinal));
+            File.WriteAllText(
+                Path.Combine(tempGit, "apps/web/src/main.ts"),
+                """
+                // import "concurrently";
+                export const note = "processes tasks concurrently without importing the package";
+                """);
+            DependencyValidatorService.ValidateDependencies(tempGit).Should().Be(1,
+                "unused package.json dependencies mentioned only in comments or prose strings must fail closed");
+
+            // Restore clean package.json.
+            File.WriteAllText(Path.Combine(tempGit, "package.json"), rootPackageJson);
+
+            // 2. Catalog peer split (typescript@7.0.2 alongside catalog typescript@6.0.3) must fail closed.
+            string peerSplitLockfile = cleanLockfile
+                .Replace(
+                    "'@typescript-eslint/parser@8.73.0(typescript@6.0.3)':",
+                    "'@typescript-eslint/parser@8.73.0(typescript@7.0.2)':",
+                    StringComparison.Ordinal)
+                .Replace(
+                    "    dependencies:\n      typescript: 6.0.3",
+                    "    dependencies:\n      typescript: 7.0.2",
+                    StringComparison.Ordinal);
+            File.WriteAllText(Path.Combine(tempGit, "pnpm-lock.yaml"), peerSplitLockfile);
+            DependencyValidatorService.ValidateDependencies(tempGit).Should().Be(1,
+                "pnpm-lock.yaml peer snapshots drifting from catalog versions without a scoped override must fail closed");
+
+            // 3. Unratcheted multi-version family in pnpm-lock.yaml must fail closed.
+            string unratchetedFamilyLockfile = cleanLockfile.Replace(
+                "  vitepress@1.6.4:\n    resolution: {integrity: sha512-stub}",
+                "  magic-string@0.30.1:\n    resolution: {integrity: sha512-stub}\n\n  magic-string@0.30.2:\n    resolution: {integrity: sha512-stub}\n\n  vitepress@1.6.4:\n    resolution: {integrity: sha512-stub}",
+                StringComparison.Ordinal);
+            File.WriteAllText(Path.Combine(tempGit, "pnpm-lock.yaml"), unratchetedFamilyLockfile);
+            DependencyValidatorService.ValidateDependencies(tempGit).Should().Be(1,
+                "introducing a new multi-version package family in pnpm-lock.yaml outside the ratchet baseline must fail closed");
+
+            // 4. Stale resolved entry left in pnpm-multi-version-families.baseline.txt must fail closed (enforcing shrink-only updates).
+            File.WriteAllText(Path.Combine(tempGit, "pnpm-lock.yaml"), cleanLockfile);
+            File.WriteAllText(
+                Path.Combine(tempGit, "baselines/dependencies/pnpm-multi-version-families.baseline.txt"),
+                "typescript\nvite\n");
+            DependencyValidatorService.ValidateDependencies(tempGit).Should().Be(1,
+                "stale single-version entries in pnpm-multi-version-families.baseline.txt must fail closed so resolved families are pruned");
+
+            // 5. Pre-commit validation must catch staged pnpm-lock.yaml peer drift even when the working tree is clean.
+            File.WriteAllText(Path.Combine(tempGit, "baselines/dependencies/pnpm-multi-version-families.baseline.txt"), "vite\n");
+            RunGit(tempGit, "add", ".");
+            RunGit(tempGit, "commit", "-q", "-m", "clean npm baseline");
+
+            File.WriteAllText(Path.Combine(tempGit, "pnpm-lock.yaml"), peerSplitLockfile);
+            RunGit(tempGit, "add", "pnpm-lock.yaml");
+            File.WriteAllText(Path.Combine(tempGit, "pnpm-lock.yaml"), cleanLockfile);
+
+            using var indexReader = GitIndexReader.TryOpen(tempGit)!;
+            indexReader.Should().NotBeNull();
+            DependencyValidatorService.ValidateDependencies(tempGit, preCommit: true, indexReader: indexReader).Should().Be(1,
+                "pre-commit mode must inspect staged pnpm-lock.yaml blobs via GitIndexReader");
+        }
+        finally
+        {
+            foreach (var file in new DirectoryInfo(tempGit).EnumerateFiles("*", SearchOption.AllDirectories))
+            {
+                file.Attributes = FileAttributes.Normal;
+            }
+
+            Directory.Delete(tempGit, recursive: true);
+        }
     }
 
     private static void AssertMsBuildCohortMutationFails(string buildPropsContent, string mutatedPackagesPropsContent)

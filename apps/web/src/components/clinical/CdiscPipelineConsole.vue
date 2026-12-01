@@ -241,7 +241,12 @@
         </div>
       </div>
 
-      <pre class="code-viewer"><code>{{ datasetJsonPreview }}</code></pre>
+      <pre
+        class="code-viewer"
+        tabindex="0"
+        role="region"
+        aria-label="Dataset-JSON preview"
+      ><code>{{ datasetJsonPreview }}</code></pre>
     </div>
 
     <!-- SUB-TAB 3: Define-XML 2.1 Compiler & VLM -->
@@ -275,9 +280,9 @@
 
       <!-- VLM & WhereClauses Summary Card -->
       <div class="vlm-summary-card">
-        <h4 class="vlm-title">
+        <h3 class="vlm-title">
           Value Level Metadata (VLM) &amp; WhereClause Summary
-        </h4>
+        </h3>
         <div class="vlm-grid">
           <div class="vlm-item">
             <span class="vlm-label">LB.LBORRES:</span>
@@ -309,6 +314,9 @@
 
       <pre
         class="code-viewer xml-viewer"
+        tabindex="0"
+        role="region"
+        aria-label="Define-XML 2.1 preview"
       ><code>{{ defineXmlPreview }}</code></pre>
     </div>
   </div>
