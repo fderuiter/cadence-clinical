@@ -1026,4 +1026,190 @@ public sealed class LockReadinessEvaluatorTests
         finalReady.Blockers.Should().BeEmpty();
         finalReady.Explanation.Conditions.Should().HaveCount(8).And.OnlyContain(c => c.Met);
     }
+
+    [Fact]
+    public void BuildSnapshot_WhenDozensOfBlockersSpanGates_BoundsExplanationConditionsAndPreservesSixGateOrdering()
+    {
+        var rawSiteId = SiteId.New();
+        var studySiteId = StudySiteId.New();
+        var site = new Site(rawSiteId, Tenant, OrganizationId.New(), "SITE-SCALE", "Scale Clinic", "US", "admin", "seed");
+        var studySite = new StudySite(studySiteId, Tenant, Study, rawSiteId, "Active", "admin", "seed");
+
+        var design = ProtocolDesignSamples.MinimalDesign() with
+        {
+            Epochs = [new Epoch("ep.treat", "Treatment", 1)],
+            CollectionSpecs =
+            [
+                new CollectionSpec(
+                    "cs.vitals",
+                    "Vital Signs",
+                    [
+                        new CollectionItem("item.sbp", Systolic, "mm[Hg]", Prompt: "Systolic BP", Required: true),
+                        new CollectionItem("item.dbp", Diastolic, "mm[Hg]", Prompt: "Diastolic BP", Required: true),
+                    ]),
+            ],
+            PlannedActivities =
+            [
+                new PlannedActivity("act.day1", "Day 1", "ep.treat", [ActivityLocation.Site], ["cs.vitals"], new ActivityTiming(1, 0, 1)),
+                new PlannedActivity("act.day7", "Day 7", "ep.treat", [ActivityLocation.Site], ["cs.vitals"], new ActivityTiming(7, 1, 1)),
+            ],
+        };
+
+        var version = ProtocolVersion.CreateFirst(
+            ProtocolVersionId.New(),
+            Tenant,
+            Study,
+            ProtocolDesignDocument.Write(design)).Value!;
+
+        var effectivity = Effectivity.Declare(
+            EffectivityId.New(),
+            Tenant,
+            Study,
+            version.Id,
+            EffectivityScope.Study(),
+            BaseInstant.AddDays(-5),
+            BaseInstant.AddDays(-5)).Value!;
+        effectivity.ChangeStatus(EffectivityStatus.Effective, [ArtifactVersionId.New()], BaseInstant.AddDays(-4), BaseInstant.AddDays(-4)).Should().BeNull();
+
+        var enrollmentsById = new Dictionary<EnrollmentId, Enrollment>();
+        var observationsById = new Dictionary<ObservationId, Observation>();
+        var instances = new List<CollectionInstance>();
+        var openQueries = new List<Assertion>();
+        var formSignatures = new Dictionary<CollectionInstanceId, IReadOnlyList<Attestation>>();
+
+        for (var idx = 1; idx <= 6; idx++)
+        {
+            var enrollment = Enrollment.Screen(
+                EnrollmentId.New(),
+                Tenant,
+                ParticipantId.New(),
+                Study,
+                studySiteId,
+                SubjectCode.From($"SUBJ-{idx:D3}"),
+                BaseInstant,
+                BaseInstant).Value!;
+            enrollment.ChangeStatus(
+                EnrollmentStatus.Enrolled,
+                BaseInstant.AddHours(1),
+                BaseInstant.AddHours(1),
+                enrollmentNumber: idx).Should().BeNull();
+            enrollmentsById[enrollment.Id] = enrollment;
+
+            var form = CollectionInstance.Open(
+                CollectionInstanceId.New(),
+                enrollment,
+                version.Id,
+                "cs.vitals",
+                "act.day1",
+                BaseInstant.AddHours(2),
+                "crc@test.org",
+                BaseInstant.AddHours(2));
+            var sbp = Observation.Record(
+                ObservationId.New(),
+                Tenant,
+                enrollment.Id,
+                enrollment.ParticipantId,
+                Study,
+                Systolic,
+                new QuantityValue(120m + idx, "mm[Hg]"),
+                BaseInstant.AddHours(2),
+                "Entry",
+                "crc@test.org",
+                BaseInstant.AddHours(2)).Value!;
+            form.Join("item.sbp", sbp.Id, BaseInstant.AddHours(2));
+
+            if (idx == 1)
+            {
+                var rev1Hash = CollectionInstance.ContentHashOf([new CollectionContentEntry(sbp.Id, 1, sbp.Value)]);
+                var priorSig = Attestation.Sign(
+                    AttestationId.New(),
+                    Tenant,
+                    Actor.Person("pi@test.org"),
+                    AttestationMeaning.Approved,
+                    new AttestationTarget(NodeKinds.CollectionInstance, form.Id.Value, rev1Hash),
+                    BaseInstant.AddHours(3),
+                    "password",
+                    BaseInstant.AddHours(3).AddMinutes(1),
+                    "Sign rev 1").Value!;
+                sbp.Correct(
+                    new QuantityValue(125m, "mm[Hg]"),
+                    "Source chart recheck correction",
+                    "crc@test.org",
+                    BaseInstant.AddHours(4)).Should().BeNull();
+                formSignatures[form.Id] = [priorSig];
+            }
+
+            observationsById[sbp.Id] = sbp;
+            instances.Add(form);
+            openQueries.Add(Assertion.Query(
+                AssertionId.New(),
+                sbp,
+                $"Confirm reading {idx}",
+                "cra@test.org",
+                BaseInstant.AddHours(5).AddMinutes(idx)).Value!);
+        }
+
+        var finding = new ValidationFindingView(
+            ValidationFindingId.New(),
+            Study,
+            ValidationStage.Collection,
+            "pack.vitals",
+            LibraryItemId.New(),
+            "SBP_RANGE",
+            1,
+            ValidationSeverity.Error,
+            new FindingTarget(FindingTargetKind.DatasetRecord, "cs.vitals", instances[0].Id.Value.ToString("D"), "item.sbp"),
+            "Systolic out of range",
+            "<= 120",
+            [new ObservedVariable("item.sbp", "125")],
+            null,
+            null,
+            null,
+            FindingStatus.Open,
+            ValidationRunId.New(),
+            ValidationRunId.New(),
+            null,
+            null,
+            null);
+
+        var snapshot = LockReadinessEvaluator.BuildSnapshot(
+            Study,
+            StudyCode,
+            NodeRef.For(Study),
+            instances,
+            observationsById,
+            enrollmentsById,
+            new Dictionary<ProtocolVersionId, ProtocolVersion> { [version.Id] = version },
+            openQueries,
+            answeredQueryIds: new HashSet<AssertionId>(),
+            blindedObservationIds: new HashSet<ObservationId>(),
+            activeErrorFindings: [finding],
+            verifiedRevisions: new HashSet<(ObservationId, int)>(),
+            formSignaturesByInstance: formSignatures,
+            evaluatedAt: BaseInstant.AddDays(10),
+            studySitesById: new Dictionary<StudySiteId, StudySite> { [studySiteId] = studySite },
+            sitesById: new Dictionary<SiteId, Site> { [rawSiteId] = site },
+            studyEffectivities: [effectivity]);
+
+        snapshot.Blockers.Should().HaveCount(31);
+        snapshot.Explanation.Conditions.Should().HaveCount(6, "ADR-2482 bounds explanation conditions to summary gate conditions rather than O(B) per-blocker entries");
+        snapshot.Explanation.Conditions.Should().OnlyContain(c => !c.Met && c.Evidence.Count == 1 && c.Evidence[0] == NodeRef.For(Study));
+        snapshot.Explanation.Steps.Should().HaveCount(6);
+        snapshot.Explanation.NextActions.Should().HaveCount(6);
+
+        var gateOrder = snapshot.Blockers.Select(b => b.Kind).ToList();
+        var distinctGateAppearance = gateOrder.Distinct().ToList();
+        distinctGateAppearance.Should().Equal(
+            LockBlockerKind.OpenQuery,
+            LockBlockerKind.MissingRequiredItem,
+            LockBlockerKind.UnverifiedValue,
+            LockBlockerKind.UnsignedForm,
+            LockBlockerKind.UnopenedVisit,
+            LockBlockerKind.ErrorFinding);
+
+        var unsignedForms = snapshot.Blockers.Where(b => b.Kind == LockBlockerKind.UnsignedForm).ToList();
+        unsignedForms.Should().HaveCount(6);
+        unsignedForms.Count(b => b.SignatureSuperseded).Should().Be(1);
+        unsignedForms.Count(b => !b.SignatureSuperseded).Should().Be(5);
+    }
 }

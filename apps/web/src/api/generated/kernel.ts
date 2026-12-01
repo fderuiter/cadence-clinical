@@ -7997,6 +7997,8 @@ export interface operations {
       query?: {
         scope_ref?: string;
         milestone?: string;
+        limit?: number | string;
+        offset?: number | string;
       };
       header?: never;
       path: {

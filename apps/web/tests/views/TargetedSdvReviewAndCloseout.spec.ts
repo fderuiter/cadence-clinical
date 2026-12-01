@@ -1504,7 +1504,13 @@ describe("Targeted SDV flags, medical review (SDR), open-query exclusion, and cr
       await locksUi
         .find('[data-testid="study-locks-review-blockers"]')
         .trigger("click");
-      await flushPromises();
+      await vi.waitFor(() => {
+        expect(
+          locksUi
+            .find('[data-testid="study-locks-readiness-blockers"]')
+            .exists()
+        ).toBe(true);
+      });
       const drawerText = locksUi
         .find('[data-testid="study-locks-readiness-blockers"]')
         .text();

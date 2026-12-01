@@ -50,6 +50,8 @@ using Cadence.TestSupport.Kernel.Rules;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -2955,6 +2957,282 @@ public sealed class KernelLockAndExportHostPostgresTests(ExecutionFormModulePost
 
         sink.Applied.Should().Contain(e => e.LockId == rawLockId && e.Certificate != null && e.Certificate.CertificateId == expectedCertId);
         sink.Released.Should().Contain(e => e.LockId == rawLockId && e.RevokedCertificateId == expectedCertId && e.ReleasedBy == SponsorAdmin);
+    }
+
+    /// <summary>
+    /// Verifies on PostgreSQL that current-state readiness and node summary endpoints execute zero joins/selects against
+    /// <c>kernel.observation_revisions</c>, send zero full-study <c>target_id = ANY(...)</c> observation arrays on
+    /// <c>kernel.assertions</c>, support <c>limit=0</c> and paged slices with identical <c>Blinded</c>/<c>NotPermitted</c>
+    /// masks, and evaluate readiness only once when <c>POST /api/v1/kernel/locks</c> fails with <c>409 ScopeNotReady</c>.
+    /// </summary>
+    [Fact]
+    [GxPRequirement("PRD-SYS-001")]
+    public async Task HostLockReadiness_QueriesHeadRows_PaginatesWithIdenticalMasks_AndReusesScopeNotReadySnapshot()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, code, study, _, siteA, siteB, enrollmentA, enrollmentB, _, sbpObsA) = await SeedStudyAsync(ct);
+        var studyRef = NodeRef.For(study).ToString();
+        var siteARef = NodeRef.For(siteA).ToString();
+
+        // Add a second revision on sbpObsA so kernel.observation_revisions holds historical revision rows,
+        // plus an open query on Site A, an incomplete form on Site B, and a blinded treatment observation + query on Site A.
+        await _scenario.Protocol.OkAsync(
+            new CorrectObservation(
+                tenant,
+                sbpObsA,
+                enrollmentA,
+                Mmhg(126),
+                1,
+                KernelProtocolScenario.Key(),
+                "Rechecked sitting systolic BP"),
+            ct);
+        await _scenario.Protocol.OkAsync(
+            new RaiseQuery(
+                tenant,
+                AssertionId.New(),
+                enrollmentA,
+                sbpObsA,
+                "Confirm cuff size used during repeat measurement",
+                KernelProtocolScenario.Key(),
+                "Monitor query on Site A"),
+            ct);
+
+        var subjB = new KernelObservationScenario.Subject(tenant, study, siteB, enrollmentB);
+        var versionId = await LatestProtocolVersionIdAsync(tenant, study, ct);
+        var incompleteFormB = await _scenario.Protocol.OkAsync(Open(subjB, CollectionInstanceId.New(), Tick()), ct);
+        await _scenario.Protocol.OkAsync(
+            Save(new Form(subjB, versionId, incompleteFormB.CollectionInstanceId), Value(Systolic, Mmhg(134))),
+            ct);
+
+        var treatmentConcept = await DefineConceptWithCodeAsync(tenant, "randomization_treatment_assignment", "Randomized treatment arm", ct);
+        var blindedObsId = ObservationId.New();
+        await _scenario.Protocol.OkAsync(
+            new RecordObservation(
+                tenant,
+                blindedObsId,
+                enrollmentA,
+                treatmentConcept,
+                new TextValue("Investigational Arm A"),
+                Tick().AddMinutes(-1),
+                KernelProtocolScenario.Key(),
+                "Blinded randomization"),
+            ct);
+        await _scenario.Protocol.OkAsync(
+            new RaiseQuery(
+                tenant,
+                AssertionId.New(),
+                enrollmentA,
+                blindedObsId,
+                "Verify kit accountability log",
+                KernelProtocolScenario.Key(),
+                "Blinded pharmacy query"),
+            ct);
+
+        var sqlRecorder = new ReadinessSqlRecorder();
+        using var instrumentedHost = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
+            .UseTestGatewaySecret()
+            .UseTestBiometricLivenessKey()
+            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
+            .ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IHostedService>();
+                services.AddDeclaredKernelErrorsCheck();
+                services.AddSingleton<IStartupFilter>(new ReadinessRequestSqlScopeStartupFilter(sqlRecorder));
+                ServiceCollectionDescriptorExtensions.Replace(
+                    services,
+                    ServiceDescriptor.Singleton(TestSecurityContext.TestLockCertificateSigner));
+                ServiceCollectionDescriptorExtensions.Replace(
+                    services,
+                    ServiceDescriptor.Singleton<ILockCertificateSigner>(TestSecurityContext.TestLockCertificateSigner));
+                var connectionString = fixture.ConnectionString ?? throw new InvalidOperationException("PostgreSQL connection unavailable.");
+                var interceptedFactory = new ReadinessInterceptedDbContextFactory(connectionString, sqlRecorder);
+                ServiceCollectionDescriptorExtensions.Replace(
+                    services,
+                    ServiceDescriptor.Singleton<IDbContextFactory<KernelDbContext>>(interceptedFactory));
+                ServiceCollectionDescriptorExtensions.Replace(
+                    services,
+                    ServiceDescriptor.Singleton(new KernelTenantDbContextFactory(interceptedFactory)));
+            }));
+
+        using var dm = instrumentedHost.CreateSignedClient(new GatewayIdentity(DataManager, [], [], TenantId: code));
+        using var siteACrc = instrumentedHost.CreateSignedClient(new GatewayIdentity(SiteACoordinator, [], [], TenantId: code));
+
+        // 1. Study-scope readiness with limit=0 reads zero observation_revisions, sends zero targetGuids ANY arrays on assertions,
+        //    skips per-observation InspectEvidenceNodesAsync SQL, and returns exact full-scope counts with empty blockers[].
+        sqlRecorder.Reset();
+        var crcSummary = await SendAsync<KernelLockReadinessResponse>(
+            siteACrc,
+            BuildRequest(HttpMethod.Get, $"studies/{studyRef}/locks/readiness?scope_ref={Uri.EscapeDataString(studyRef)}&limit=0", null, null, null, null),
+            HttpStatusCode.OK,
+            ct);
+        var summarySql = sqlRecorder.Commands;
+
+        summarySql.Should().NotContain(c => c.Sql.Contains("observation_revisions", StringComparison.OrdinalIgnoreCase));
+        summarySql.Should().NotContain(c =>
+            c.Sql.Contains("FROM kernel.assertions", StringComparison.OrdinalIgnoreCase)
+            && c.Sql.Contains("target_kind = 'observation'", StringComparison.OrdinalIgnoreCase)
+            && c.Sql.Contains("target_id = ANY", StringComparison.OrdinalIgnoreCase));
+        summarySql.Should().NotContain(c => c.Sql.Contains("matched_observations", StringComparison.OrdinalIgnoreCase));
+        summarySql.Count(c => c.Sql.Contains("FROM kernel.protocol_versions", StringComparison.OrdinalIgnoreCase)).Should().BeLessThanOrEqualTo(1);
+
+        crcSummary.ReadyForLock.Should().BeFalse();
+        crcSummary.Blockers.Should().BeEmpty();
+        crcSummary.BlockerCount.Should().BeGreaterThanOrEqualTo(7);
+        crcSummary.OpenQueryCount.Should().Be(2);
+        crcSummary.MissingRequiredItemCount.Should().Be(1);
+        crcSummary.Explanation.Conditions.Should().HaveCount(6);
+
+        // 2. Full unpaged vs concatenated pages (limit=3) for both Site A coordinator and DataManager match 1-to-1,
+        //    preserving identical Blinded and NotPermitted masks.
+        var crcFull = await SendAsync<KernelLockReadinessResponse>(
+            siteACrc,
+            BuildRequest(HttpMethod.Get, $"studies/{studyRef}/locks/readiness?scope_ref={Uri.EscapeDataString(studyRef)}", null, null, null, null),
+            HttpStatusCode.OK,
+            ct);
+        crcFull.BlockerCount.Should().Be(crcSummary.BlockerCount);
+        crcFull.Blockers.Should().HaveCount(crcSummary.BlockerCount);
+        crcFull.Blockers.Count(b => b.Masked && b.Mask == "NotPermitted").Should().Be(3);
+        crcFull.Blockers.Count(b => b.Masked && b.Mask == "Blinded").Should().Be(2);
+
+        var pagedItems = new List<KernelLockBlockerResponse>();
+        for (var offset = 0; offset < crcSummary.BlockerCount; offset += 3)
+        {
+            var page = await SendAsync<KernelLockReadinessResponse>(
+                siteACrc,
+                BuildRequest(HttpMethod.Get, $"studies/{studyRef}/locks/readiness?scope_ref={Uri.EscapeDataString(studyRef)}&limit=3&offset={offset}", null, null, null, null),
+                HttpStatusCode.OK,
+                ct);
+            page.BlockerCount.Should().Be(crcSummary.BlockerCount);
+            page.OpenQueryCount.Should().Be(crcSummary.OpenQueryCount);
+            page.MissingRequiredItemCount.Should().Be(crcSummary.MissingRequiredItemCount);
+            page.UnverifiedValueCount.Should().Be(crcSummary.UnverifiedValueCount);
+            page.UnsignedFormCount.Should().Be(crcSummary.UnsignedFormCount);
+            pagedItems.AddRange(page.Blockers);
+        }
+
+        pagedItems.Should().BeEquivalentTo(crcFull.Blockers, opts => opts.WithStrictOrdering());
+
+        // 3. Site-scoped readiness and /nodes summary lookup also read zero observation_revisions rows.
+        sqlRecorder.Reset();
+        var siteAReadiness = await SendAsync<KernelLockReadinessResponse>(
+            dm,
+            BuildRequest(HttpMethod.Get, $"studies/{studyRef}/locks/readiness?scope_ref={Uri.EscapeDataString(siteARef)}", null, null, null, null),
+            HttpStatusCode.OK,
+            ct);
+        siteAReadiness.Blockers.Should().NotContain(b => b.TargetRef == NodeRef.For(incompleteFormB.CollectionInstanceId).ToString());
+        using (var nodesRes = await dm.GetAsync(new Uri($"/api/v1/kernel/nodes?refs={Uri.EscapeDataString(NodeRef.For(sbpObsA).ToString())}", UriKind.Relative), ct))
+        {
+            nodesRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        sqlRecorder.Commands.Should().NotContain(c => c.Sql.Contains("observation_revisions", StringComparison.OrdinalIgnoreCase));
+
+        // 4. POST /api/v1/kernel/locks on an unready scope evaluates readiness ONCE (not twice) and returns masked 409 ScopeNotReady!
+        sqlRecorder.Reset();
+        using (var refusedLock = await dm.SendAsync(
+            BuildRequest(HttpMethod.Post, "locks", LockReason, ApplyToken(DataManager), KernelProtocolScenario.Key(), new
+            {
+                study_ref = studyRef,
+                scope_ref = studyRef,
+                kind = "Locked",
+                meaning = "Approved",
+            }),
+            ct))
+        {
+            refusedLock.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            var body = await refusedLock.Content.ReadAsStringAsync(ct);
+            body.Should().NotContain(blindedObsId.Value.ToString("D"));
+            using var doc = JsonDocument.Parse(body);
+            doc.RootElement.GetProperty("code").GetString().Should().Be(AssertionErrors.ScopeNotReady.Code);
+            doc.RootElement.GetProperty("explanation").GetProperty("conditions").EnumerateArray().Should().HaveCount(6);
+            doc.RootElement.GetProperty("explanation").GetProperty("steps").EnumerateArray()
+                .Select(s => s.GetProperty("claim").GetString())
+                .Should().Contain(claim => claim != null && claim.Contains("masked (Blinded)", StringComparison.Ordinal));
+        }
+
+        var postLockSql = sqlRecorder.Commands;
+        postLockSql.Should().NotContain(c => c.Sql.Contains("observation_revisions", StringComparison.OrdinalIgnoreCase));
+        postLockSql.Count(c =>
+            c.Sql.Contains("FROM kernel.observations", StringComparison.OrdinalIgnoreCase)
+            && !c.Sql.Contains("EXISTS", StringComparison.OrdinalIgnoreCase))
+            .Should().Be(1, "ApplyLockHandler readiness check must be reused by MaskScopeNotReadyErrorAsync without a second readiness pass");
+    }
+
+    private async Task<ProtocolVersionId> LatestProtocolVersionIdAsync(TenantId tenant, StudyId study, CancellationToken ct)
+    {
+        await using var db = fixture.CreateContext(tenant);
+        return await db.ProtocolVersions.AsNoTracking()
+            .Where(v => v.StudyId == study)
+            .OrderByDescending(v => v.Number)
+            .Select(v => v.Id)
+            .FirstAsync(ct);
+    }
+
+    private sealed class ReadinessInterceptedDbContextFactory(string connectionString, IDbCommandInterceptor interceptor)
+        : IDbContextFactory<KernelDbContext>
+    {
+        public KernelDbContext CreateDbContext()
+        {
+            var options = new DbContextOptionsBuilder<KernelDbContext>();
+            KernelDatabase.UseKernelNpgsql(options, connectionString);
+            options.AddInterceptors(new KernelTenantConnectionInterceptor(), interceptor);
+            return new KernelDbContext(options.Options);
+        }
+    }
+
+    private sealed class ReadinessRequestSqlScopeStartupFilter(ReadinessSqlRecorder recorder) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) =>
+            app =>
+            {
+                app.Use(async (_, nextMiddleware) =>
+                {
+                    using (recorder.EnterRequestScope())
+                    {
+                        await nextMiddleware().ConfigureAwait(false);
+                    }
+                });
+                next(app);
+            };
+    }
+
+    private sealed record RecordedSqlCommand(string Sql, int ParameterCount);
+
+    private sealed class ReadinessSqlRecorder : DbCommandInterceptor
+    {
+        private readonly AsyncLocal<bool> _inRequestScope = new();
+        private readonly ConcurrentQueue<RecordedSqlCommand> _commands = new();
+
+        public IReadOnlyList<RecordedSqlCommand> Commands => [.. _commands];
+
+        public void Reset() => _commands.Clear();
+
+        public IDisposable EnterRequestScope()
+        {
+            var prior = _inRequestScope.Value;
+            _inRequestScope.Value = true;
+            return new RequestScopeToken(_inRequestScope, prior);
+        }
+
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (_inRequestScope.Value)
+            {
+                _commands.Enqueue(new RecordedSqlCommand(command.CommandText, command.Parameters.Count));
+            }
+
+            return base.ReaderExecutedAsync(command, eventData, result, cancellationToken);
+        }
+
+        private sealed class RequestScopeToken(AsyncLocal<bool> slot, bool prior) : IDisposable
+        {
+            public void Dispose() => slot.Value = prior;
+        }
     }
 
     /// <summary>

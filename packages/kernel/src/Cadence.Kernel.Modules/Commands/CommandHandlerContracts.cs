@@ -62,6 +62,23 @@ public interface IKernelUnitOfWork
         where TAggregate : AggregateRootBase;
 
     /// <summary>
+    /// Reads an aggregate's head row without tracking, claiming, or auto-including child collections (such as historical
+    /// <c>Observation.Revisions</c> per ADR-2621). Defaults to <see cref="ReadAsync{TAggregate}"/> for custom test doubles.
+    /// </summary>
+    Task<TAggregate?> ReadHeadAsync<TAggregate>(object id, CancellationToken cancellationToken)
+        where TAggregate : AggregateRootBase =>
+        ReadAsync<TAggregate>(id, cancellationToken);
+
+    /// <summary>
+    /// Reads head rows of every aggregate matching <paramref name="filter"/> without tracking, claiming, or auto-including
+    /// child collections (such as historical <c>Observation.Revisions</c> per ADR-2621). Defaults to <see cref="ReadAllAsync{TAggregate}"/>.
+    /// </summary>
+    Task<IReadOnlyList<TAggregate>> ReadAllHeadAsync<TAggregate>(
+        Expression<Func<TAggregate, bool>> filter, CancellationToken cancellationToken)
+        where TAggregate : AggregateRootBase =>
+        ReadAllAsync(filter, cancellationToken);
+
+    /// <summary>
     /// Takes the advisory lock of the aggregate <typeparamref name="TAggregate"/> <paramref name="id"/> and holds it until
     /// the command has committed or failed (K-TX-4). Commands that decide from the same aggregate's state, such as
     /// numbering within a study, take its lock first and then read, so they run one after another. The lock neither

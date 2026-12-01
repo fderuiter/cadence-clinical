@@ -136,7 +136,12 @@ export function createLocksAndEntitlementsDomain(ctx) {
     };
   }
 
-  function getLockReadiness(studyRef, rawScopeRef, rawMilestone) {
+  function getLockReadiness(
+    studyRef,
+    rawScopeRef,
+    rawMilestone,
+    pagination = {}
+  ) {
     const milestone =
       rawMilestone === "FinalDatabaseLock" ? "FinalDatabaseLock" : "InterimCut";
     const study = ctx.getStudyByRefOrCode(studyRef);
@@ -658,7 +663,21 @@ export function createLocksAndEntitlementsDomain(ctx) {
       }
     }
 
-    const readyForLock = blockers.length === 0;
+    const totalBlockers = blockers.length;
+    const readyForLock = totalBlockers === 0;
+    const hasOffset = pagination?.offset !== undefined;
+    const hasLimit = pagination?.limit !== undefined;
+    const safeOffset = hasOffset
+      ? Math.max(0, Math.trunc(Number(pagination.offset) || 0))
+      : 0;
+    const pagedBlockers = hasLimit
+      ? blockers.slice(
+          safeOffset,
+          safeOffset + Math.max(0, Math.trunc(Number(pagination.limit) || 0))
+        )
+      : hasOffset
+        ? blockers.slice(safeOffset)
+        : blockers;
     const claim = readyForLock
       ? `Scope ${cleanScopeRef} satisfies all lock readiness gates and is ready for Locked.`
       : `Scope ${cleanScopeRef} cannot be committed as Locked because ${openQueryCount} open ${openQueryCount === 1 ? "query" : "queries"}, ${missingRequiredItemCount} missing required ${missingRequiredItemCount === 1 ? "item" : "items"}, ${unverifiedValueCount} unverified ${unverifiedValueCount === 1 ? "value" : "values"}, ${unreviewedValueCount} unreviewed ${unreviewedValueCount === 1 ? "value" : "values"}, and ${unsignedFormCount} unsigned ${unsignedFormCount === 1 ? "form" : "forms"} remain unresolved (Frozen remains available).`;
@@ -680,8 +699,8 @@ export function createLocksAndEntitlementsDomain(ctx) {
       screening_enrollment_count: screeningEnrollmentCount,
       pending_scheduled_visit_count: 0,
       open_error_finding_count: 0,
-      blocker_count: blockers.length,
-      blockers,
+      blocker_count: totalBlockers,
+      blockers: pagedBlockers,
       explanation: {
         subject: cleanScopeRef,
         claim,

@@ -7,6 +7,7 @@ import {
   observationNodeRef,
   parseNodeRef,
 } from "./nodeRef";
+import { seedNodeSummary } from "./nodeResolver";
 import {
   buildScopedStudyLocation,
   type WorkspaceScopeSnapshot,
@@ -34,7 +35,11 @@ export function getLockBlockerChips(
     });
   }
   if (blocker.query_ref && blocker.query_ref !== blocker.target_ref) {
-    chips.push({ key: `q-${blocker.query_ref}`, ref: blocker.query_ref });
+    chips.push({
+      key: `q-${blocker.query_ref}`,
+      ref: blocker.query_ref,
+      fallback: blocker.query_text ?? undefined,
+    });
   }
   if (blocker.finding_ref && blocker.finding_ref !== blocker.target_ref) {
     chips.push({
@@ -44,6 +49,64 @@ export function getLockBlockerChips(
     });
   }
   return chips;
+}
+
+export function seedLockBlockerNodeSummaries(
+  items: ReadonlyArray<Partial<KernelLockBlocker>>
+): void {
+  for (const blocker of items) {
+    if (!blocker || blocker.masked) continue;
+    if (blocker.target_ref) {
+      const targetKind = (
+        blocker.target_kind ||
+        blocker.target_ref.split(":", 1)[0] ||
+        ""
+      )
+        .trim()
+        .toLowerCase();
+      if (targetKind === "enrollment") {
+        seedNodeSummary(blocker.target_ref, {
+          kind: "enrollment",
+          code: blocker.subject_code ?? null,
+        });
+      } else if (targetKind === "collection_instance") {
+        seedNodeSummary(blocker.target_ref, {
+          kind: "collection_instance",
+          code: blocker.collection_spec_id ?? null,
+          title:
+            blocker.collection_title ??
+            formatLockBlockerFallbackTitle(blocker) ??
+            null,
+        });
+      } else if (targetKind === "observation") {
+        seedNodeSummary(blocker.target_ref, {
+          kind: "observation",
+          code: blocker.item_id ?? null,
+          title:
+            blocker.item_label ??
+            blocker.collection_title ??
+            formatLockBlockerFallbackTitle(blocker) ??
+            null,
+        });
+      } else {
+        seedNodeSummary(blocker.target_ref, {
+          code: blocker.subject_code ?? null,
+          title: formatLockBlockerFallbackTitle(blocker) ?? null,
+        });
+      }
+    }
+    if (blocker.query_ref && blocker.query_ref !== blocker.target_ref) {
+      seedNodeSummary(blocker.query_ref, {
+        title: blocker.query_text ?? blocker.item_label ?? "Open query",
+      });
+    }
+    if (blocker.finding_ref && blocker.finding_ref !== blocker.target_ref) {
+      seedNodeSummary(blocker.finding_ref, {
+        code: blocker.rule_id ?? null,
+        title: blocker.item_label ?? blocker.collection_title ?? null,
+      });
+    }
+  }
 }
 
 export type LockBlockerRoleFilter = "all" | "monitor" | "medical" | "site";

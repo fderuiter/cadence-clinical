@@ -182,13 +182,32 @@
                 {{ readinessGates.map((gate) => gate.label).join(", ") }}.
               </template>
             </p>
+            <p
+              v-if="
+                !readiness.ready_for_lock &&
+                blockersLoading &&
+                pagedBlockers.length === 0
+              "
+              class="scope-lock-drawer-readiness-text"
+              role="status"
+            >
+              Loading readiness blockers…
+            </p>
             <LockBlockerList
-              v-if="!readiness.ready_for_lock && readiness.blockers.length > 0"
-              :blockers="readiness.blockers"
+              v-if="
+                !readiness.ready_for_lock &&
+                (pagedBlockers.length > 0 || hasMoreBlockers)
+              "
+              :blockers="pagedBlockers"
               :study-code="resolvedStudyCode"
+              :total-count="blockerCount"
+              :loading="blockersLoading"
+              :has-more="hasMoreBlockers"
               list-class="scope-lock-blocker-list"
               :list-test-id="`${prefix}-readiness-blockers`"
+              :load-more-test-id="`${prefix}-load-more-blockers`"
               :open-link-test-id-prefix="`${prefix}-blocker-open-`"
+              @load-more="loadMoreBlockers"
               @navigate="close"
             />
           </div>
@@ -307,12 +326,18 @@ const {
   canRelease,
   readiness,
   readinessGates,
+  blockerCount,
+  pagedBlockers,
+  blockersLoading,
+  hasMoreBlockers,
   isLockBlockedByReadiness,
   busy,
   outcome,
   modalOp,
   signatureModalProps,
   reloadReadiness,
+  ensureBlockersLoaded,
+  loadMoreBlockers,
   openApply: openSignedApply,
   openRelease: openSignedRelease,
   closeModal,
@@ -364,13 +389,13 @@ const showReadinessSummary = computed(
     !hasDirectLocked.value &&
     readiness.value !== null &&
     (canApply.value ||
-      (!readiness.value.ready_for_lock && readiness.value.blockers.length > 0))
+      (!readiness.value.ready_for_lock && blockerCount.value > 0))
 );
 
 const activeBlockerCount = computed(() => {
   if (hasDirectLocked.value || !readiness.value) return 0;
   if (readiness.value.ready_for_lock) return 0;
-  return readiness.value.blockers.length;
+  return blockerCount.value;
 });
 
 const bannerStatus = computed(() => {
@@ -435,6 +460,21 @@ watch(
   () => {
     void reloadReadiness();
   }
+);
+
+watch(
+  [activeSheet, readiness],
+  ([sheet]) => {
+    if (
+      (sheet === "blockers" || sheet === "locks") &&
+      !hasDirectLocked.value &&
+      readiness.value &&
+      !readiness.value.ready_for_lock
+    ) {
+      void ensureBlockersLoaded();
+    }
+  },
+  { immediate: true }
 );
 
 function openApply(lockKind: KernelLockKind) {

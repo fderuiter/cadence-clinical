@@ -258,6 +258,7 @@
 
     <ClinicalGovernanceBanner
       v-if="readinessLoading || readiness"
+      v-model="activeGovernanceSheet"
       data-testid="study-locks-readiness"
       class="study-locks-governance-banner"
       :status="readinessBannerStatus"
@@ -265,20 +266,29 @@
       status-test-id="study-locks-readiness-status"
       :gates="mappedReadinessGates"
       gates-test-id="study-locks-readiness-counts"
-      :blocker-count="readiness?.blockers.length ?? 0"
+      :blocker-count="resolvedBlockerCount"
       blocker-action-id="btn-review-study-lock-blockers"
       blocker-action-test-id="study-locks-review-blockers"
       blocker-drawer-title="Study lock readiness blockers"
       :blocker-drawer-subtitle="studyCode"
       :teleport="false"
       aria-label="Study lock readiness"
+      @open-sheet="handleOpenGovernanceSheet"
     >
       <template #blockers="{ close }">
         <LocksCloseoutReadinessCard
-          v-if="readiness && readiness.blockers.length > 0"
+          v-if="
+            readiness &&
+            (resolvedBlockerCount > 0 || resolvedBlockers.length > 0)
+          "
           :study-code="studyCode"
           :apply-scope-ref="applyScopeRef"
           :readiness="readiness"
+          :blockers="resolvedBlockers"
+          :total-count="resolvedBlockerCount"
+          :loading="blockerPage?.loading ?? false"
+          :has-more="blockerPage?.hasMore ?? false"
+          @load-more="blockerPage?.loadMore()"
           @navigate="close"
         />
       </template>
@@ -332,14 +342,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { ClinicalGovernanceBanner, ClinicalInput } from "ui";
 import type {
   KernelLockKind,
   KernelLockMilestone,
   KernelLockReadiness,
 } from "../../api/kernelApi";
-import type { useSignedKernelLock } from "../../composables/useSignedKernelLock";
+import {
+  resolveReadinessBlockerCount,
+  type LockBlockerPageState,
+  type useSignedKernelLock,
+} from "../../composables/useSignedKernelLock";
 import LocksCloseoutReadinessCard from "./LocksCloseoutReadinessCard.vue";
 import NodeRefChip from "./NodeRefChip.vue";
 import type { PickerOption } from "./useLockHierarchyPickers";
@@ -375,6 +389,7 @@ const props = withDefaults(
     readinessGates: ReturnType<
       typeof useSignedKernelLock
     >["readinessGates"]["value"];
+    blockerPage?: LockBlockerPageState;
     isApplyDisabled: boolean;
     busy: boolean;
     canFreezeByReadiness: boolean;
@@ -403,6 +418,34 @@ const emit = defineEmits<{
   (e: "submit"): void;
   (e: "quickApply", kind: KernelLockKind): void;
 }>();
+
+const activeGovernanceSheet = ref<string | null>(null);
+
+const resolvedBlockerCount = computed(() => {
+  if (!props.readiness || props.readiness.ready_for_lock) return 0;
+  if (props.blockerPage) return props.blockerPage.totalCount;
+  return resolveReadinessBlockerCount(props.readiness, props.selectedMilestone);
+});
+
+const resolvedBlockers = computed(
+  () => props.blockerPage?.blockers ?? props.readiness?.blockers ?? []
+);
+
+function handleOpenGovernanceSheet(sheet: string | null) {
+  if (sheet === "blockers") {
+    void props.blockerPage?.ensureLoaded();
+  }
+}
+
+watch([activeGovernanceSheet, () => props.readiness], ([sheet]) => {
+  if (
+    sheet === "blockers" &&
+    props.readiness &&
+    !props.readiness.ready_for_lock
+  ) {
+    void props.blockerPage?.ensureLoaded();
+  }
+});
 const readinessBannerStatus = computed(() => {
   if (props.readinessLoading) return "loading";
   return props.readiness?.ready_for_lock ? "ready" : "blocked";

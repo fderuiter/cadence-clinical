@@ -6,7 +6,7 @@
   >
     <li
       v-for="(blocker, bIdx) in blockers"
-      :key="`${blocker.kind}-${blocker.target_ref ?? blocker.finding_ref ?? blocker.query_ref ?? bIdx}`"
+      :key="`${blocker.kind}-${blocker.target_ref ?? blocker.finding_ref ?? blocker.query_ref ?? bIdx}-${bIdx}`"
       class="readiness-blocker-item"
       :data-blocker-kind="normalizeLockBlockerKind(blocker.kind)"
     >
@@ -51,6 +51,7 @@
               :node-ref="chip.ref"
               :fallback-title="chip.fallback"
               :to="blockerLocation(blocker)"
+              :resolve-remotely="false"
               include-kind
             />
             <span
@@ -104,12 +105,14 @@
 </template>
 
 <script setup lang="ts">
+import { watch } from "vue";
 import type { KernelLockBlocker } from "../../api/kernelApi";
 import {
   getLockBlockerBadgeModifier,
   getLockBlockerChips,
   resolveLockBlockerActionLabel,
   resolveLockBlockerLocation,
+  seedLockBlockerNodeSummaries,
   useOptionalBlockerRouter,
 } from "../../canvas/lockBlockerRoutes";
 import {
@@ -142,6 +145,14 @@ const {
   routerLinkComponent,
   handleWorkspaceNavigate: onWorkspaceNavigate,
 } = useOptionalBlockerRouter(() => emit("navigate"));
+
+watch(
+  () => props.blockers,
+  (items) => {
+    seedLockBlockerNodeSummaries(items);
+  },
+  { immediate: true }
+);
 
 function blockerLocation(blocker: KernelLockBlocker) {
   return resolveLockBlockerLocation(props.studyCode, blocker);
