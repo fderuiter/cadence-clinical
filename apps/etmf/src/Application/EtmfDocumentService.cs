@@ -267,9 +267,12 @@ public sealed partial class EtmfDocumentService(
         verifiedSha256 ??= EtmfClassificationEngine.ComputeSha256(bytes);
         httpContext.Response.Headers["X-Content-SHA256"] = verifiedSha256;
         httpContext.Response.Headers.CacheControl = "no-store";
+        httpContext.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        httpContext.Response.Headers["Content-Security-Policy"] = "sandbox";
 
-        var mimeType = string.IsNullOrWhiteSpace(doc.MimeType) ? "application/pdf" : doc.MimeType;
-        return TypedResults.File(bytes, mimeType);
+        var safeMimeType = EtmfClassificationEngine.ResolveSafeDownloadMimeType(doc.MimeType, bytes);
+        var safeFilename = TmfDocument.SanitizePathSegment(doc.Filename, "document.bin");
+        return TypedResults.File(bytes, safeMimeType, safeFilename);
     }
 
     public async Task<IResult> SubmitDocumentForQcAsync(

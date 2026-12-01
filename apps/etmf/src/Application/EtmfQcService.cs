@@ -104,9 +104,22 @@ public sealed class EtmfQcService(
             return TypedResults.BadRequest(new { error = payloadError });
         }
 
+        if (!EtmfClassificationEngine.TryValidateAndCanonicalizeUploadMimeType(
+            filename: request.Filename,
+            rawMimeType: request.MimeType,
+            payloadBytes: payloadBytes,
+            rawContentText: request.Content,
+            hasBinaryBase64: !string.IsNullOrWhiteSpace(request.ContentBase64),
+            allowPlainTextFallbackForTextOnlyPdfFixture: true,
+            out var mimeType,
+            out var mimeStatusCode,
+            out var mimeError))
+        {
+            return TypedResults.Json(new { error = mimeError }, statusCode: mimeStatusCode);
+        }
+
         var now = clock.UtcNow;
         var docId = "DOC-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
-        var mimeType = request.MimeType ?? "application/pdf";
         var (objectKey, contentChecksum) = await EtmfClassificationEngine.PersistBinaryPayloadAsync(
             storage,
             request.StudyId,

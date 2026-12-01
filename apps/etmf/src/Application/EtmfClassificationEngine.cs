@@ -18,7 +18,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace Cadence.Apps.Etmf.Application;
 
-public static class EtmfClassificationEngine
+public static partial class EtmfClassificationEngine
 {
     private const int MaxStoredExcerptChars = 8192;
 

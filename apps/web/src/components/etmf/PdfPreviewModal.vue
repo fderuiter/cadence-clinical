@@ -253,6 +253,8 @@
             v-else-if="isPdfStream && blobUrl"
             id="pdf-preview-iframe"
             :src="blobUrl"
+            credentialless=""
+            referrerpolicy="no-referrer"
             class="pdf-stream-frame"
             :title="`Stored PDF preview for ${document.filename}`"
           />
@@ -275,7 +277,7 @@
             </p>
             <a
               :href="blobUrl"
-              :download="document.filename"
+              :download="safeDownloadFilename"
               class="btn-retry-stream"
             >
               Download Stored Artifact
@@ -310,8 +312,63 @@ const isLoadingContent = ref(false);
 const contentError = ref("");
 const blobUrl = ref("");
 const streamMimeType = ref("");
+const hasVerifiedPdfMagic = ref(false);
 const verifiedSha256 = ref("");
 const decodedTextPreview = ref(null);
+
+const ALLOWED_BINARY_MIMES = new Set([
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/octet-stream",
+]);
+
+function normalizeMimeType(rawMime) {
+  return String(rawMime || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+}
+
+function hasPdfMagicHeader(bytes) {
+  return (
+    bytes instanceof Uint8Array &&
+    bytes.length >= 5 &&
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d
+  );
+}
+
+function tryDecodeSafeUtf8Text(bytes) {
+  if (!(bytes instanceof Uint8Array)) {
+    return null;
+  }
+  for (let i = 0; i < bytes.length; i += 1) {
+    if (bytes[i] === 0x00) {
+      return null;
+    }
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+async function readBlobBytes(blob) {
+  if (typeof blob.arrayBuffer === "function") {
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+  if (typeof blob.text === "function") {
+    return new TextEncoder().encode(await blob.text());
+  }
+  if (typeof Response === "function" && blob instanceof Blob) {
+    return new Uint8Array(await new Response(blob).arrayBuffer());
+  }
+  return new Uint8Array();
+}
 
 function revokeCurrentBlobUrl() {
   if (
@@ -322,6 +379,7 @@ function revokeCurrentBlobUrl() {
     URL.revokeObjectURL(blobUrl.value);
   }
   blobUrl.value = "";
+  hasVerifiedPdfMagic.value = false;
 }
 
 const effectiveSha256 = computed(() => {
@@ -333,23 +391,34 @@ const effectiveSha256 = computed(() => {
   );
 });
 
+const safeDownloadFilename = computed(() => {
+  const raw = String(props.document?.filename || "").trim();
+  const sanitized = Array.from(raw)
+    .map((ch) =>
+      ch.charCodeAt(0) < 0x20 ||
+      ch.charCodeAt(0) === 0x7f ||
+      ch === "/" ||
+      ch === "\\"
+        ? "_"
+        : ch
+    )
+    .join("")
+    .replace(/\.\.+/g, "_")
+    .replace(/^\.+|\.+$/g, "");
+  return sanitized.replace(/[_ ]/g, "").length > 0 ? sanitized : "document.bin";
+});
+
 const isPdfStream = computed(() => {
-  const mime = (
-    streamMimeType.value ||
-    props.document?.mime_type ||
-    ""
-  ).toLowerCase();
   return (
-    mime.includes("pdf") ||
-    String(props.document?.filename || "")
-      .toLowerCase()
-      .endsWith(".pdf")
+    normalizeMimeType(streamMimeType.value) === "application/pdf" &&
+    hasVerifiedPdfMagic.value
   );
 });
 
 async function loadDocumentStream() {
   revokeCurrentBlobUrl();
   contentError.value = "";
+  streamMimeType.value = "";
   verifiedSha256.value = "";
   decodedTextPreview.value = null;
 
@@ -361,42 +430,78 @@ async function loadDocumentStream() {
   isLoadingContent.value = true;
   try {
     const result = await etmfStore.fetchDocumentContent(props.document);
-    const mime =
-      result?.mimeType || props.document?.mime_type || "application/pdf";
-    streamMimeType.value = mime;
+    const mime = normalizeMimeType(
+      result?.mimeType || props.document?.mime_type || "application/pdf"
+    );
+    streamMimeType.value = mime || "application/octet-stream";
     const blob = result?.blob;
     if (!blob) {
       throw new Error("Empty document stream returned by storage service.");
     }
 
+    const bytes = await readBlobBytes(blob);
+
     if (result?.sha256) {
       verifiedSha256.value = result.sha256;
-    } else if (
-      typeof blob.arrayBuffer === "function" &&
-      globalThis.crypto?.subtle?.digest
-    ) {
+    } else if (bytes.byteLength > 0 && globalThis.crypto?.subtle?.digest) {
       const digestBuffer = await globalThis.crypto.subtle.digest(
         "SHA-256",
-        await blob.arrayBuffer()
+        bytes
       );
       verifiedSha256.value = Array.from(new Uint8Array(digestBuffer))
         .map((b) => b.toString(16).padStart(2, "0"))
         .join("");
     }
 
-    if (
+    const pdfMagic = hasPdfMagicHeader(bytes);
+    if (mime === "application/pdf" && pdfMagic) {
+      hasVerifiedPdfMagic.value = true;
+      streamMimeType.value = "application/pdf";
+      if (
+        typeof URL !== "undefined" &&
+        typeof URL.createObjectURL === "function"
+      ) {
+        blobUrl.value = URL.createObjectURL(
+          new Blob([bytes], { type: "application/pdf" })
+        );
+      }
+    } else if (
       mime.startsWith("text/") ||
       mime.includes("json") ||
       mime.includes("xml") ||
       mime.includes("csv")
     ) {
       decodedTextPreview.value =
-        typeof blob.text === "function" ? await blob.text() : "";
-    } else if (
-      typeof URL !== "undefined" &&
-      typeof URL.createObjectURL === "function"
-    ) {
-      blobUrl.value = URL.createObjectURL(blob);
+        typeof blob.text === "function"
+          ? await blob.text()
+          : new TextDecoder("utf-8").decode(bytes);
+    } else if (mime === "application/pdf") {
+      const fallbackText = tryDecodeSafeUtf8Text(bytes);
+      if (fallbackText !== null) {
+        decodedTextPreview.value = fallbackText;
+      } else {
+        streamMimeType.value = "application/octet-stream";
+        if (
+          typeof URL !== "undefined" &&
+          typeof URL.createObjectURL === "function"
+        ) {
+          blobUrl.value = URL.createObjectURL(
+            new Blob([bytes], { type: "application/octet-stream" })
+          );
+        }
+      }
+    } else {
+      streamMimeType.value = ALLOWED_BINARY_MIMES.has(mime)
+        ? mime
+        : "application/octet-stream";
+      if (
+        typeof URL !== "undefined" &&
+        typeof URL.createObjectURL === "function"
+      ) {
+        blobUrl.value = URL.createObjectURL(
+          new Blob([bytes], { type: "application/octet-stream" })
+        );
+      }
     }
   } catch (err) {
     contentError.value =
