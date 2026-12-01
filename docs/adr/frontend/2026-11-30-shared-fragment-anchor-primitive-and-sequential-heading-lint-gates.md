@@ -28,7 +28,7 @@ Interactive static demo deployments co-hosted under GitHub Pages subpaths (`ADR-
   - Eliminates hash-route ejection in `createWebHashHistory` builds while keeping native `<a href="#...">` semantics and `ADR-2162` skip-link DOM contracts intact.
   - Centralizes `--sticky-chrome-offset` and `prefers-reduced-motion` focus handoff through `handoffFocus`.
   - Gives screen-reader users a single accurate `<main>` `<h1>` and sequential heading hierarchy across every staff route, drawer/modal, and participant view.
-  - Blocks future raw `#fragment` anchors, shell header `<h1>` tags, nested `<main>` landmarks, and skipped heading levels statically in ESLint and dynamically in Playwright CI.
+  - Blocks future raw `#fragment` anchors, shell header `<h1>` tags, nested `<main>` landmarks, and skipped heading levels (including across mutually exclusive `v-if`/`v-else-if`/`v-else` chains, optional `v-if`/`v-show` branches, `v-for` loops, and shared modal/drawer/table primitives when optional intermediate branches are absent) statically in ESLint and dynamically in Playwright CI.
 - **Cons:**
   - Updates `packages/ui` sentinel counts (`EXPECTED_SHARED_COMPONENTS` from 28 to 29) and requires dual-mounted views (`DocumentManagerView`, `StudyTrainingView`) to switch between `<h1>` (standalone route) and `<h2>` (embedded `StudyCanvasView` section).
 

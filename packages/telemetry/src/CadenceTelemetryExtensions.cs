@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -205,6 +206,10 @@ public static partial class CadenceTelemetryExtensions
 
         builder.AddCadenceLogging();
         builder.AddCadenceTelemetry();
+        if (!string.IsNullOrWhiteSpace(builder.Environment.ApplicationName))
+        {
+            builder.Services.AddDataProtection().SetApplicationName(builder.Environment.ApplicationName.Trim());
+        }
 
         // Don't advertise the server software, honour X-Forwarded-* only from the configured proxies, validate
         // forwarded host allowlists and HTTPS redirect settings eagerly, and tell browsers to stay on HTTPS.

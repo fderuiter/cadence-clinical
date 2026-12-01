@@ -20,11 +20,11 @@ Study design service. Today it exposes a CDISC USDM compile endpoint backed by `
 
 ## Security
 
-`Program.cs` calls `AddCadenceSecurity()` and `UseCadenceSecurity()` from [packages/security](../../packages/security/README.md). Every route except the health probes requires the gateway-signed caller identity. `POST /api/v1/protocols/compile` and `/api/v1/studies/{id}/rules/*` require `study_design:create` from the permission matrix (sponsor designers and system administrators) and answer `403` to anyone else (`.RequirePermission`, [ADR-2510](../../docs/adr/2026-09-30-endpoint-permissions-from-the-permission-matrix.md), #4958). `GATEWAY_SECRET` (at least 32 characters) is required at startup; see [ADR-2256](../../docs/adr/2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md).
+`Program.cs` calls `AddCadenceSecurity()` and `UseCadenceSecurity()` from [packages/security](../../packages/security/README.md). Every route except the health probes requires the gateway-signed caller identity. `POST /api/v1/protocols/compile` and `/api/v1/studies/{id}/rules/*` require `study_design:create` from the permission matrix (sponsor designers and system administrators) and answer `403` to anyone else (`.RequirePermission`, [ADR-2510](../../docs/adr/2026-09-30-endpoint-permissions-from-the-permission-matrix.md), #4958). `GATEWAY_SECRET` (at least 32 characters), `AUDIT_LOG_SECRET_KEY` (at least 16 characters), and `CADENCE_DATA_PROTECTION_KEY` (base64 of 32 bytes) are required at startup; see [ADR-2256](../../docs/adr/2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md).
 
 ## Persistence
 
-None. Neo4j is retired ([ADR-2245](../../docs/adr/2026-09-29-native-postgresql-protocolversion-snapshots-and-neo4j-retirement.md)): the service no longer references a Neo4j driver, and protocol versions are to be stored as PostgreSQL snapshots in the kernel.
+None for domain data: Neo4j is retired ([ADR-2245](../../docs/adr/2026-09-29-native-postgresql-protocolversion-snapshots-and-neo4j-retirement.md)), the service references neither Neo4j nor PostgreSQL, and protocol versions are stored as PostgreSQL snapshots in the kernel. ASP.NET Core Data Protection keys are persisted as AES-256-GCM encrypted XML files under `CADENCE_DATA_PROTECTION_KEYS_PATH` (`Cadence.Apps.Designer`) without touching any database.
 
 ## Key dependencies
 
@@ -39,7 +39,9 @@ None. Neo4j is retired ([ADR-2245](../../docs/adr/2026-09-29-native-postgresql-p
 ## Run locally
 
 ```bash
-export GATEWAY_SECRET="<at least 32 characters>"
+export GATEWAY_SECRET="<at least 32 characters>" # pragma: allowlist secret
+export AUDIT_LOG_SECRET_KEY="<at least 16 characters>" # pragma: allowlist secret
+export CADENCE_DATA_PROTECTION_KEY="$(openssl rand -base64 32)"
 dotnet run --project apps/designer/src/Cadence.Apps.Designer.csproj
 ```
 

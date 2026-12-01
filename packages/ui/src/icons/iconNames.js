@@ -120,7 +120,7 @@ export function shouldThrowOnUnknownIcon() {
   if (typeof nodeEnv === "string" && nodeEnv.length > 0) {
     return nodeEnv !== "production";
   }
-  return true;
+  return false;
 }
 
 /**

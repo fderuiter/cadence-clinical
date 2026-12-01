@@ -7,6 +7,7 @@ using Cadence.Apps.Gateway;
 using Cadence.Apps.Gateway.Signatures;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
+using Cadence.Security.DataProtection;
 using Cadence.Telemetry;
 using Cadence.Topology;
 
@@ -24,6 +25,7 @@ using Yarp.ReverseProxy.Configuration;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddCadenceWebDefaults();
+builder.AddCadenceDataProtection();
 builder.AddGatewayDevelopmentOpenApi();
 
 // Callers authenticate with a Keycloak-issued bearer token. OIDC_AUTHORITY (the issuer browsers see) is

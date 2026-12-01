@@ -209,8 +209,26 @@ export function mermaidFencePlugin(md) {
     const info = token.info ? md.utils.unescapeAll(token.info).trim() : "";
     const lang = info.split(/\s+/)[0]?.toLowerCase();
     if (lang === "mermaid" || lang === "mmd") {
-      const svg = compileMermaidToSvg(token.content);
-      return `<div class="mermaid" v-pre>${svg}</div>\n`;
+      let diagramIndex = idx;
+      if (env && typeof env === "object") {
+        env.__mermaidDiagramCount = (env.__mermaidDiagramCount ?? 0) + 1;
+        diagramIndex = env.__mermaidDiagramCount;
+      }
+      const sourceId = env?.relativePath ?? env?.path ?? "";
+      try {
+        const svg = compileMermaidToSvg(token.content, {
+          sourceId,
+          diagramIndex,
+        });
+        return `<div class="mermaid" v-pre>${svg}</div>\n`;
+      } catch (err) {
+        const lineNo = Array.isArray(token.map) ? token.map[0] + 1 : 1;
+        const loc = sourceId ? `${sourceId}:${lineNo}` : `line ${lineNo}`;
+        throw new Error(
+          `Mermaid compilation failed at ${loc}: ${err?.message ?? String(err)}`,
+          { cause: err }
+        );
+      }
     }
     return defaultFence(tokens, idx, options, env, self);
   };

@@ -306,6 +306,73 @@ public sealed class PublicBundleValidatorServiceTests : IDisposable
             "Unicode emoji glyphs in built application bundles must fail public-bundle");
     }
 
+    [Fact]
+    public void ValidatePublicBundles_EnforcesStandaloneWebAndSubjectPortalColdBootBudgets()
+    {
+        // 1. Standalone apps/web/dist transitive static ESM import closure exceeding MaxWebColdBootRawBytes fails closed.
+        SeedCleanBundles();
+        Write(
+            "apps/web/dist/index.html",
+            $"<!doctype html><html><head>{ValidCsp}</head><body><script type=\"module\" src=\"/assets/entry.js\"></script></body></html>\n");
+        Write("apps/web/dist/assets/entry.js", "import './shared-chunk.js';\nconsole.log('web boot');\n");
+        Write("apps/web/dist/assets/shared-chunk.js", "export const payload = '" + new string('x', (int)PublicBundleValidatorService.MaxWebColdBootRawBytes) + "';\n");
+        PublicBundleValidatorService.ValidatePublicBundles(_dir).Should().Be(1,
+            "standalone apps/web/dist cold-boot raw bytes over MaxWebColdBootRawBytes across transitive static imports must fail closed");
+
+        // Lazy non-imported chunks in apps/web/dist do not inflate cold-boot closure when cold-boot entry is small.
+        Write("apps/web/dist/assets/shared-chunk.js", "export const payload = 'small';\n");
+        Write("apps/web/dist/assets/lazy-route.js", "export const lazyView = '" + new string('y', (int)PublicBundleValidatorService.MaxWebColdBootRawBytes) + "';\n");
+        PublicBundleValidatorService.ValidatePublicBundles(_dir).Should().Be(0,
+            "lazy route chunks outside the static cold-boot closure must not trip the cold-boot budget");
+
+        // 2. Standalone apps/web/dist incompressible payload under raw cap but exceeding MaxWebColdBootGzipBytes fails closed.
+        string incompressibleWebJs = BuildIncompressibleJsPayload((int)PublicBundleValidatorService.MaxWebColdBootGzipBytes + 16_384);
+        incompressibleWebJs.Length.Should().BeLessThan((int)PublicBundleValidatorService.MaxWebColdBootRawBytes);
+        Write("apps/web/dist/assets/shared-chunk.js", incompressibleWebJs);
+        PublicBundleValidatorService.ValidatePublicBundles(_dir).Should().Be(1,
+            "standalone apps/web/dist cold-boot gzip bytes over MaxWebColdBootGzipBytes must fail closed");
+
+        // Reset apps/web/dist to clean budget.
+        Write("apps/web/dist/assets/shared-chunk.js", "export const payload = 'ok';\n");
+        PublicBundleValidatorService.ValidatePublicBundles(_dir).Should().Be(0);
+
+        // 3. Standalone apps/subject-portal/dist (/subject-portal/assets/...) exceeding MaxSubjectPortalColdBootRawBytes fails closed.
+        Write(
+            "apps/subject-portal/dist/index.html",
+            $"<!doctype html><html><head>{ValidCsp}<link rel=\"stylesheet\" href=\"/subject-portal/assets/portal.css\"></head><body><script type=\"module\" src=\"/subject-portal/assets/index.js\"></script></body></html>\n");
+        Write("apps/subject-portal/dist/assets/portal.css", "body { margin: 0; }\n");
+        Write("apps/subject-portal/dist/assets/index.js", "export const boot = '" + new string('z', (int)PublicBundleValidatorService.MaxSubjectPortalColdBootRawBytes) + "';\n");
+        PublicBundleValidatorService.ValidatePublicBundles(_dir).Should().Be(1,
+            "standalone apps/subject-portal/dist cold-boot raw bytes over MaxSubjectPortalColdBootRawBytes must fail closed");
+
+        // 4. Standalone apps/subject-portal/dist under raw cap but exceeding MaxSubjectPortalColdBootGzipBytes fails closed.
+        string incompressiblePortalJs = BuildIncompressibleJsPayload((int)PublicBundleValidatorService.MaxSubjectPortalColdBootGzipBytes + 16_384);
+        incompressiblePortalJs.Length.Should().BeLessThan((int)PublicBundleValidatorService.MaxSubjectPortalColdBootRawBytes);
+        Write("apps/subject-portal/dist/assets/index.js", incompressiblePortalJs);
+        PublicBundleValidatorService.ValidatePublicBundles(_dir).Should().Be(1,
+            "standalone apps/subject-portal/dist cold-boot gzip bytes over MaxSubjectPortalColdBootGzipBytes must fail closed");
+    }
+
+    private static string BuildIncompressibleJsPayload(int targetEntropyBytes)
+    {
+        byte[] raw = new byte[targetEntropyBytes];
+        Span<byte> counter = stackalloc byte[4];
+        int offset = 0;
+        int blockIndex = 0;
+        while (offset < raw.Length)
+        {
+            BitConverter.TryWriteBytes(counter, blockIndex++);
+            byte[] digest = SHA256.HashData(counter);
+            int toCopy = Math.Min(digest.Length, raw.Length - offset);
+            Buffer.BlockCopy(digest, 0, raw, offset, toCopy);
+            offset += toCopy;
+        }
+
+        // Replace '+' and '/' with '_' and '-' so the deterministic high-entropy stream cannot synthesize email-like '@' or URL patterns.
+        string token = Convert.ToBase64String(raw).Replace('+', '_').Replace('/', '-').TrimEnd('=');
+        return $"export const entropy = '{token}';\n";
+    }
+
     private void SeedCleanBundles()
     {
         Write("docs/.vitepress/dist/index.html", CleanHtml());
