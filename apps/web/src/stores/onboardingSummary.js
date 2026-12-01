@@ -8,7 +8,7 @@ import {
   buildScopedWorkflowPath,
   buildStudiesWorkspacePath,
   resolveSiteReadinessPath,
-} from "../canvas/palette";
+} from "../canvas/paletteScope";
 import { DEMO_MODULE_CATALOG, isScreenAvailable } from "../router/availability";
 import { isDemoBuild } from "../utils/demoMode";
 import { PERSONA_PRESETS, ROLE_ALIASES, useAuthStore } from "./auth";

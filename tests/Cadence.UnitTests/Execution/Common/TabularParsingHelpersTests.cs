@@ -58,7 +58,7 @@ public sealed class TabularParsingHelpersTests
     [InlineData("XFD1048576", 16_383)]
     public void ColumnNameToIndex_CalculatesExpectedIndex(string cellRef, int expectedIndex)
     {
-        int index = TabularParsingHelpers.ColumnNameToIndex(cellRef);
+        int index = TabularParsingHelpers.ColumnNameToIndex(cellRef, TabularParsingHelpers.MaxColumnIndex);
         index.Should().Be(expectedIndex);
     }
 
@@ -78,7 +78,7 @@ public sealed class TabularParsingHelpersTests
     [InlineData("ZZZZZZZZZZ1")]
     public void ColumnNameToIndex_InvalidCoordinatesOrExceedingCeiling_ThrowsInvalidOperationException(string? cellRef)
     {
-        var act = () => TabularParsingHelpers.ColumnNameToIndex(cellRef!);
+        var act = () => TabularParsingHelpers.ColumnNameToIndex(cellRef!, TabularParsingHelpers.MaxColumnIndex);
         act.Should().Throw<InvalidOperationException>();
     }
 
@@ -133,7 +133,7 @@ public sealed class TabularParsingHelpersTests
             new XElement(ns + "c", new XAttribute("r", "C1"), new XAttribute("t", "s"), new XElement(ns + "v", "1"))
         );
 
-        var values = TabularParsingHelpers.ExtractRowValues(rowXml, sharedStrings);
+        var values = TabularParsingHelpers.ExtractRowValues(rowXml, sharedStrings, TabularParsingHelpers.MaxColumnIndex);
 
         values.Should().HaveCount(3);
         values[0].Should().Be("HeaderA");
@@ -160,7 +160,7 @@ public sealed class TabularParsingHelpersTests
             )
         );
 
-        var values = TabularParsingHelpers.ExtractRowValues(rowXml, sharedStrings);
+        var values = TabularParsingHelpers.ExtractRowValues(rowXml, sharedStrings, TabularParsingHelpers.MaxColumnIndex);
 
         values.Should().HaveCount(2);
         values[0].Should().Be("Inline Value");
@@ -170,7 +170,7 @@ public sealed class TabularParsingHelpersTests
     [Fact]
     public void ExtractRowValues_NullRow_ReturnsEmptyList()
     {
-        var values = TabularParsingHelpers.ExtractRowValues(null!, new List<string>());
+        var values = TabularParsingHelpers.ExtractRowValues(null!, new List<string>(), TabularParsingHelpers.MaxColumnIndex);
         values.Should().BeEmpty();
     }
 
@@ -222,10 +222,10 @@ public sealed class TabularParsingHelpersTests
         var rows = TabularParsingHelpers.LoadWorksheetRows(readArchive);
         rows.Should().HaveCount(2);
 
-        var row1Values = TabularParsingHelpers.ExtractRowValues(rows[0], sharedStrings);
+        var row1Values = TabularParsingHelpers.ExtractRowValues(rows[0], sharedStrings, TabularParsingHelpers.MaxColumnIndex);
         row1Values.Should().Equal("Alpha", "Beta");
 
-        var row2Values = TabularParsingHelpers.ExtractRowValues(rows[1], sharedStrings);
+        var row2Values = TabularParsingHelpers.ExtractRowValues(rows[1], sharedStrings, TabularParsingHelpers.MaxColumnIndex);
         row2Values.Should().Equal("100", "200");
     }
 
@@ -306,11 +306,11 @@ public sealed class TabularParsingHelpersTests
             new XAttribute("r", "1"),
             new XElement(ns + "c", new XAttribute("r", "E1"), new XElement(ns + "v", "1")));
 
-        FluentActions.Invoking(() => TabularParsingHelpers.ExtractRowValues(extremeRow, []))
+        FluentActions.Invoking(() => TabularParsingHelpers.ExtractRowValues(extremeRow, [], TabularParsingHelpers.MaxColumnIndex))
             .Should().Throw<InvalidOperationException>();
-        FluentActions.Invoking(() => TabularParsingHelpers.ExtractRowValues(missingCoordinateRow, []))
+        FluentActions.Invoking(() => TabularParsingHelpers.ExtractRowValues(missingCoordinateRow, [], TabularParsingHelpers.MaxColumnIndex))
             .Should().Throw<InvalidOperationException>();
-        FluentActions.Invoking(() => TabularParsingHelpers.ExtractRowValues(duplicateCoordinateRow, []))
+        FluentActions.Invoking(() => TabularParsingHelpers.ExtractRowValues(duplicateCoordinateRow, [], TabularParsingHelpers.MaxColumnIndex))
             .Should().Throw<InvalidOperationException>();
         FluentActions.Invoking(() => TabularParsingHelpers.ExtractRowValues(cappedRow, [], maxColumnIndex: 3))
             .Should().Throw<InvalidOperationException>();

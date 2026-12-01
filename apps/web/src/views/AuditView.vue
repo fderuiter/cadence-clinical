@@ -2,7 +2,7 @@
   <div id="section-audit" class="dashboard-section active">
     <!-- View Header -->
     <div class="section-header">
-      <h2>Regulatory Auditor &amp; Inspection Portal</h2>
+      <h1>Regulatory Auditor &amp; Inspection Portal</h1>
       <p>
         Unified compliance dashboard. Inspect immutable eTMF audit logs, verify
         real-time cryptographic execution ledger integrity, download watermarked

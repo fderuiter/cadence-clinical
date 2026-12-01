@@ -5,7 +5,7 @@
         {{ PRE_RELEASE_ENVIRONMENT_NOTICE }}
       </div>
 
-      <h2>{{ heading }}</h2>
+      <h1>{{ heading }}</h1>
       <p class="unavailable-summary">{{ metadata.summary }}</p>
 
       <div class="unavailable-cards-grid">
@@ -15,7 +15,7 @@
           aria-labelledby="heading-unavailable-family"
         >
           <span class="info-card-label">Product Family &amp; Entitlement</span>
-          <h3 id="heading-unavailable-family">{{ metadata.family }}</h3>
+          <h2 id="heading-unavailable-family">{{ metadata.family }}</h2>
           <p v-if="metadata.isBaselineCapability" class="entitlement-status ok">
             Included in Cadence Core baseline — never gated behind paid add-ons
           </p>
@@ -38,7 +38,7 @@
           aria-labelledby="heading-unavailable-roadmap"
         >
           <span class="info-card-label">Pre-release Delivery Status</span>
-          <h3 id="heading-unavailable-roadmap">Roadmap Status</h3>
+          <h2 id="heading-unavailable-roadmap">Roadmap Status</h2>
           <p class="roadmap-stage">{{ metadata.roadmapStage }}</p>
           <p class="info-card-note">
             Core study design, visit eCRF capture, source verification, and site
@@ -138,8 +138,10 @@ const heading = computed(() =>
   margin-bottom: 18px;
 }
 
+.unavailable-card h1,
 .unavailable-card h2 {
   margin: 0 0 8px;
+  font-size: 1.5rem;
 }
 
 .unavailable-summary {
@@ -173,6 +175,7 @@ const heading = computed(() =>
   margin-bottom: 6px;
 }
 
+.unavailable-info-card h2,
 .unavailable-info-card h3 {
   font-size: 1.05rem;
   margin: 0 0 8px;

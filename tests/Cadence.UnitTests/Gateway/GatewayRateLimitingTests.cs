@@ -1,11 +1,15 @@
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 
 using Cadence.Apps.Gateway;
+using Cadence.Telemetry;
 using Cadence.Testing;
 
 using FluentAssertions;
+
+using Microsoft.AspNetCore.Http;
 
 using Xunit;
 
@@ -36,8 +40,51 @@ public sealed class GatewayRateLimitingTests
 
         limited.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
         limited.Headers.TryGetValues("Retry-After", out var retryAfter).Should().BeTrue();
-        int.Parse(retryAfter!.Single(), System.Globalization.CultureInfo.InvariantCulture).Should().BePositive();
+        int.Parse(retryAfter!.Single(), CultureInfo.InvariantCulture).Should().BePositive();
         (await second.GetAsync(StatusPath, ct)).StatusCode.Should().Be(HttpStatusCode.OK, "each caller has its own limit");
+    }
+
+    [Fact]
+    public async Task UnauthenticatedClientsBehindTrustedProxy_GetIsolatedIpBuckets_WhileUntrustedSpoofingSharesOneBucket()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var gateway = GatewayResilienceTests.CreateGateway(
+            "http://127.0.0.1:1",
+            (CadenceHttpHardening.TrustedProxiesKey, "10.0.0.0/8"),
+            (GatewayRateLimiting.PermitsPerMinuteKey, "2"));
+
+        static Task<HttpContext> SendStatusAsync(
+            Microsoft.AspNetCore.TestHost.TestServer server,
+            string remoteIp,
+            string forwardedFor,
+            System.Threading.CancellationToken cancellationToken) =>
+            server.SendAsync(http =>
+            {
+                http.Connection.RemoteIpAddress = IPAddress.Parse(remoteIp);
+                http.Request.Method = HttpMethods.Get;
+                http.Request.Scheme = "http";
+                http.Request.Host = new HostString("localhost:8000");
+                http.Request.Path = StatusPath;
+                http.Request.Headers["X-Forwarded-For"] = forwardedFor;
+            }, cancellationToken);
+
+        (await SendStatusAsync(gateway.Server, "10.0.1.10", "203.0.113.11", ct)).Response.StatusCode.Should().Be(StatusCodes.Status200OK);
+        (await SendStatusAsync(gateway.Server, "10.0.1.10", "203.0.113.11", ct)).Response.StatusCode.Should().Be(StatusCodes.Status200OK);
+        var limitedFirstClient = await SendStatusAsync(gateway.Server, "10.0.1.10", "203.0.113.11", ct);
+        limitedFirstClient.Response.StatusCode.Should().Be(StatusCodes.Status429TooManyRequests);
+        int.Parse(limitedFirstClient.Response.Headers["Retry-After"].ToString(), CultureInfo.InvariantCulture).Should().BePositive();
+
+        var secondClientBehindSameProxy = await SendStatusAsync(gateway.Server, "10.0.1.10", "203.0.113.22", ct);
+        secondClientBehindSameProxy.Response.StatusCode.Should().Be(
+            StatusCodes.Status200OK,
+            "distinct X-Forwarded-For client IPs behind a trusted proxy must get isolated rate-limit buckets");
+
+        (await SendStatusAsync(gateway.Server, "198.51.100.88", "192.0.2.1", ct)).Response.StatusCode.Should().Be(StatusCodes.Status200OK);
+        (await SendStatusAsync(gateway.Server, "198.51.100.88", "192.0.2.2", ct)).Response.StatusCode.Should().Be(StatusCodes.Status200OK);
+        var untrustedSpoofAttempt = await SendStatusAsync(gateway.Server, "198.51.100.88", "192.0.2.3", ct);
+        untrustedSpoofAttempt.Response.StatusCode.Should().Be(
+            StatusCodes.Status429TooManyRequests,
+            "untrusted senders must not escape their IP rate-limit bucket by rotating X-Forwarded-For");
     }
 
     [Fact]

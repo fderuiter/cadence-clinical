@@ -5,7 +5,7 @@ import {
   createWebHistory,
 } from "vue-router";
 import { TOKEN_MIN_VALIDITY_SECONDS } from "../api/authorization.js";
-import { resolveActiveWorkspaceScope } from "../canvas/palette";
+import { resolveActiveWorkspaceScope } from "../canvas/paletteScope";
 import { getRegisteredI18nApp } from "../i18n/runtime.js";
 import { useAuthStore, ROLE_ALIASES } from "../stores/auth";
 import { readPassiveOnboardingBypassOverview } from "../stores/onboardingSummary.js";
@@ -149,6 +149,21 @@ const DATA_GOVERNANCE_ROLES = [
   "sponsor_designer",
   "sponsor_admin",
   "super_admin",
+];
+
+const STUDY_CLOSEOUT_READ_ROLES = [
+  ...CLINICAL_OPERATIONS_ROLES,
+  "principal_investigator",
+  "trial_coordinator",
+  "safety_reviewer",
+  "safety_officer",
+  "sponsor_mm",
+  "medical_monitor",
+  "unblinded_statistician",
+  "sponsor_statistician",
+  "pharmacist",
+  "auditor",
+  "tmf_auditor",
 ];
 
 const routes = [
@@ -300,6 +315,10 @@ const routes = [
         "data_manager",
         "cra",
         "monitor",
+        "sponsor_mm",
+        "medical_monitor",
+        "safety_reviewer",
+        "safety_officer",
         "auditor",
         "tmf_auditor",
         "sponsor_admin",
@@ -463,7 +482,7 @@ const routes = [
     beforeEnter: redirectToCanvasSection("data", "locks"),
     meta: {
       requiresAuth: true,
-      requiresRole: DATA_GOVERNANCE_ROLES,
+      requiresRole: STUDY_CLOSEOUT_READ_ROLES,
     },
   },
   {

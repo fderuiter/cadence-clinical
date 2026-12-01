@@ -16,6 +16,8 @@ using Cadence.Kernel.Validation;
 using Cadence.Rules.Evaluation;
 using Cadence.Rules.Expressions;
 using Cadence.Rules.Packs;
+using Cadence.Testing;
+using Cadence.TestSupport.Kernel.Protocol;
 
 using FluentAssertions;
 
@@ -365,6 +367,180 @@ public sealed class CollectionValidationServiceTests
         prehydratedPreview.Should().BeEquivalentTo(storeFetchedPreview);
     }
 
+    [Fact(DisplayName = "CollectionValidationService_NarrowPreviewFormAsync_AvoidsFindAsync_MatchesRecordParity_AndResolvesReferencedConceptsOnly")]
+    [Trait("Category", "Unit")]
+    [KernelRule("K-AUTH-4")]
+    public async Task CollectionValidationServiceNarrowPreviewFormAsyncAvoidsFindAsyncMatchesRecordParityAndResolvesReferencedConceptsOnly()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var enrollment = EnrollmentId.New();
+        var participant = ParticipantId.New();
+
+        var sbpConcept = new ConceptRef(ConceptId.New(), 1);
+        var dbpConcept = new ConceptRef(ConceptId.New(), 1);
+        var armConcept = new ConceptRef(ConceptId.New(), 1);
+        var unreferencedBiomarkerConcept = new ConceptRef(ConceptId.New(), 1);
+        var designStageOnlyConcept = new ConceptRef(ConceptId.New(), 1);
+
+        var vitals = new CollectionInstanceRecord(
+            CollectionInstanceId.New(),
+            enrollment,
+            participant,
+            Study,
+            Site,
+            ProtocolVersion,
+            "vitals",
+            PlannedActivityId: "visit.1",
+            CollectedAt: BaseTime.AddMinutes(2),
+            OpenedBy: "coord@cadence.test",
+            OpenedAt: BaseTime.AddMinutes(2),
+            Version: 1,
+            Items:
+            [
+                new CollectionItem("sbp", sbpConcept, "mm[Hg]", Required: true),
+                new CollectionItem("dbp", dbpConcept, "mm[Hg]", Required: true),
+            ],
+            Values:
+            [
+                new CollectedValueView("sbp", ObservationId.New(), sbpConcept, new QuantityValue(130m, "mm[Hg]"), BaseTime.AddMinutes(2), 1, "coord@cadence.test", BaseTime.AddMinutes(2)),
+                new CollectedValueView("dbp", ObservationId.New(), dbpConcept, new QuantityValue(85m, "mm[Hg]"), BaseTime.AddMinutes(2), 1, "coord@cadence.test", BaseTime.AddMinutes(2)),
+            ],
+            Locks: [],
+            Assertions: [],
+            Attestations: [],
+            ContentHash: "sha256:vitals");
+
+        var dispense = new CollectionInstanceRecord(
+            CollectionInstanceId.New(),
+            enrollment,
+            participant,
+            Study,
+            Site,
+            ProtocolVersion,
+            "dispense",
+            PlannedActivityId: "visit.1",
+            CollectedAt: BaseTime.AddMinutes(1),
+            OpenedBy: "pharmacist@cadence.test",
+            OpenedAt: BaseTime.AddMinutes(1),
+            Version: 1,
+            Items: [new CollectionItem("arm_code", armConcept, ValueKind: ObservationValueKind.Text, Required: true)],
+            Values:
+            [
+                new CollectedValueView("arm_code", ObservationId.New(), armConcept, new TextValue("ACTIVE"), BaseTime.AddMinutes(1), 1, "pharmacist@cadence.test", BaseTime.AddMinutes(1)),
+            ],
+            Locks: [],
+            Assertions: [],
+            Attestations: [],
+            ContentHash: "sha256:dispense");
+
+        var design = ProtocolDesignSamples.MinimalDesign() with
+        {
+            CollectionSpecs =
+            [
+                new CollectionSpec("vitals", "Vital Signs", vitals.Items),
+                new CollectionSpec("dispense", "Drug Dispense", dispense.Items),
+                new CollectionSpec(
+                    "oncology_panel",
+                    "Unreferenced Panel",
+                    [
+                        new CollectionItem("biomarker_secret", unreferencedBiomarkerConcept, ValueKind: ObservationValueKind.Text),
+                        new CollectionItem("design_only_item", designStageOnlyConcept, ValueKind: ObservationValueKind.Text),
+                    ]),
+            ],
+        };
+
+        var designOnlyRule = new Rule(
+            "DESIGN-STAGE-ONLY",
+            1,
+            RuleAuthority.Sponsor,
+            new SourceCitation("Protocol Design Spec", "§2", null),
+            new RuleApplicability(ValidationStage.Design, null, null, null, "oncology_panel"),
+            ValidationSeverity.Warning,
+            IsNotEmpty(Var("oncology_panel.design_only_item")),
+            "Design-stage rule only.",
+            null,
+            EffectivePeriod.Always);
+
+        var pack = new RulePack(
+            RuleAuthority.Sponsor,
+            "Narrow preview parity pack",
+            [
+                MakeRule("SINGLE-FORM-SBP", "vitals", Eq(Var("sbp"), Num(215m))),
+                MakeRule(
+                    "CROSS-FORM-BLINDED-ARM",
+                    "vitals",
+                    And(Eq(Var("sbp"), Num(215m)), Eq(Var("dispense.arm_code"), Txt("ACTIVE")))),
+                designOnlyRule,
+            ]);
+
+        var packId = LibraryItemId.New();
+        var registry = new StubStandardsRegistry(Study, packId, "sponsor.narrow.preview", pack);
+        var collectionStore = new StubCollectionRecords([dispense, vitals]);
+        var findingStore = new StubValidationFindings();
+        var protocolReader = new CountingProtocolVersionReader(ProtocolVersion, design);
+        var conceptRegistry = new CountingConceptRegistry(new Dictionary<ConceptRef, ConceptTextMetadata>
+        {
+            [sbpConcept] = new(null, "Systolic Blood Pressure", "Brachial systolic BP."),
+            [dbpConcept] = new(null, "Diastolic Blood Pressure", "Brachial diastolic BP."),
+            [armConcept] = new(null, "Investigational Arm Assignment", "Randomization treatment assignment."),
+            [unreferencedBiomarkerConcept] = new(null, "Unreferenced Biomarker", "Never opened on enrollment."),
+            [designStageOnlyConcept] = new(null, "Design Only Item", "Referenced only by Design-stage rule."),
+        });
+
+        var service = new CollectionValidationService(
+            new RulePackLoader(registry),
+            registry,
+            new DotNetRuleEvaluator(),
+            collectionStore,
+            findingStore,
+            protocols: protocolReader,
+            concepts: conceptRegistry);
+
+        var overlay = new Dictionary<string, ObservationValue?>(StringComparer.Ordinal)
+        {
+            ["sbp"] = new QuantityValue(215m, "mm[Hg]"),
+        };
+
+        var header = new CollectionInstanceHeader(
+            vitals.CollectionInstanceId,
+            vitals.EnrollmentId,
+            vitals.ParticipantId,
+            vitals.StudyId,
+            vitals.StudySiteId,
+            vitals.ProtocolVersionId,
+            vitals.CollectionSpecId,
+            vitals.PlannedActivityId,
+            vitals.CollectedAt,
+            vitals.OpenedAt,
+            vitals.Version);
+
+        var blindedHeaderWarnings = await service.PreviewFormAsync(Tenant, header, overlay, AsOf, unblinded: false, ct);
+        collectionStore.FindCalls.Should().Be(0, "narrow header PreviewFormAsync must not hydrate CollectionInstanceRecord via FindAsync");
+        collectionStore.FindHeaderCalls.Should().Be(0, "caller already supplied CollectionInstanceHeader");
+        collectionStore.ListRuleInputsCalls.Should().Be(1);
+        findingStore.ListCalls.Should().Be(0);
+        conceptRegistry.ResolveTextMetadataManyCalls.Should().Be(1);
+        conceptRegistry.LastRequestedRefs.Should().BeEquivalentTo([sbpConcept, dbpConcept, armConcept]);
+        conceptRegistry.LastRequestedRefs.Should().NotContain(unreferencedBiomarkerConcept);
+        conceptRegistry.LastRequestedRefs.Should().NotContain(designStageOnlyConcept);
+        blindedHeaderWarnings.Select(w => w.RuleId).Should().Equal("SINGLE-FORM-SBP");
+
+        var blindedByIdWarnings = await service.PreviewFormAsync(Tenant, vitals.CollectionInstanceId, overlay, AsOf, unblinded: false, ct);
+        collectionStore.FindCalls.Should().Be(0, "ID overload must resolve FindHeaderAsync instead of FindAsync");
+        collectionStore.FindHeaderCalls.Should().Be(1);
+        blindedByIdWarnings.Should().BeEquivalentTo(blindedHeaderWarnings);
+
+        var blindedRecordBaseline = await service.PreviewFormAsync(Tenant, vitals, overlay, AsOf, unblinded: false, ct);
+        blindedHeaderWarnings.Should().BeEquivalentTo(blindedRecordBaseline);
+
+        conceptRegistry.ResetCounts();
+        var unblindedHeaderWarnings = await service.PreviewFormAsync(Tenant, header, overlay, AsOf, unblinded: true, ct);
+        conceptRegistry.ResolveTextMetadataManyCalls.Should().Be(0, "unblinded preview needs no blinded concept lookup");
+        var unblindedRecordBaseline = await service.PreviewFormAsync(Tenant, vitals, overlay, AsOf, unblinded: true, ct);
+        unblindedHeaderWarnings.Select(w => w.RuleId).Should().Equal("SINGLE-FORM-SBP", "CROSS-FORM-BLINDED-ARM");
+        unblindedHeaderWarnings.Should().BeEquivalentTo(unblindedRecordBaseline);
+    }
+
     [Fact(DisplayName = "CollectionValidationService_ScalesLinearlyWithFormsPerEnrollment")]
     [Trait("Category", "Unit")]
     public async Task CollectionValidationServiceScalesLinearlyWithFormsPerEnrollment()
@@ -567,10 +743,42 @@ public sealed class CollectionValidationServiceTests
 
     private sealed class StubCollectionRecords(IReadOnlyList<CollectionInstanceRecord> records) : ICollectionInstanceRecords
     {
+        public int FindCalls { get; private set; }
+        public int FindHeaderCalls { get; private set; }
+        public int ListRuleInputsCalls { get; private set; }
         public int ListForStudyCalls { get; private set; }
 
-        public Task<CollectionInstanceRecord?> FindAsync(TenantId tenant, CollectionInstanceId instance, CancellationToken cancellationToken) =>
-            Task.FromResult(records.FirstOrDefault(r => r.CollectionInstanceId == instance));
+        public Task<CollectionInstanceRecord?> FindAsync(TenantId tenant, CollectionInstanceId instance, CancellationToken cancellationToken)
+        {
+            FindCalls++;
+            return Task.FromResult(records.FirstOrDefault(r => r.CollectionInstanceId == instance));
+        }
+
+        public Task<CollectionInstanceHeader?> FindHeaderAsync(TenantId tenant, CollectionInstanceId instance, CancellationToken cancellationToken = default)
+        {
+            FindHeaderCalls++;
+            var r = records.FirstOrDefault(x => x.CollectionInstanceId == instance);
+            return Task.FromResult(r is null
+                ? null
+                : new CollectionInstanceHeader(
+                    r.CollectionInstanceId,
+                    r.EnrollmentId,
+                    r.ParticipantId,
+                    r.StudyId,
+                    r.StudySiteId,
+                    r.ProtocolVersionId,
+                    r.CollectionSpecId,
+                    r.PlannedActivityId,
+                    r.CollectedAt,
+                    r.OpenedAt,
+                    r.Version));
+        }
+
+        public Task<IReadOnlyList<CollectionRuleInput>> ListRuleInputsForEnrollmentAsync(TenantId tenant, EnrollmentId enrollment, CancellationToken cancellationToken = default)
+        {
+            ListRuleInputsCalls++;
+            return Task.FromResult<IReadOnlyList<CollectionRuleInput>>([.. records.Where(r => r.EnrollmentId == enrollment).Select(CollectionRuleInput.From)]);
+        }
 
         public Task<IReadOnlyList<CollectionInstanceSummary>> ListForEnrollmentAsync(TenantId tenant, EnrollmentId enrollment, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<CollectionInstanceSummary>>([]);
@@ -608,14 +816,85 @@ public sealed class CollectionValidationServiceTests
 
     private sealed class StubValidationFindings : IValidationFindings
     {
+        public int ListCalls { get; private set; }
+
         public Task<ValidationFindingView?> FindAsync(TenantId tenant, ValidationFindingId finding, CancellationToken cancellationToken) =>
             Task.FromResult<ValidationFindingView?>(null);
 
-        public Task<FindingPage> ListAsync(TenantId tenant, FindingQuery query, CancellationToken cancellationToken) =>
-            Task.FromResult(new FindingPage([], 0));
+        public Task<FindingPage> ListAsync(TenantId tenant, FindingQuery query, CancellationToken cancellationToken)
+        {
+            ListCalls++;
+            return Task.FromResult(new FindingPage([], 0));
+        }
 
         public Task<ValidationRunSummary?> FindRunAsync(TenantId tenant, ValidationRunId run, CancellationToken cancellationToken) =>
             Task.FromResult<ValidationRunSummary?>(null);
+    }
+
+    private sealed class CountingProtocolVersionReader(ProtocolVersionId versionId, ProtocolDesign design)
+        : Cadence.Kernel.Protocol.IProtocolVersionReader
+    {
+        public Task<IReadOnlyList<Cadence.Kernel.Protocol.ProtocolVersionSummary>> ListForStudyAsync(TenantId tenant, StudyId study, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Cadence.Kernel.Protocol.ProtocolVersionSummary>>([]);
+
+        public Task<Cadence.Kernel.Protocol.ProtocolVersionSummary?> GetAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken) =>
+            Task.FromResult<Cadence.Kernel.Protocol.ProtocolVersionSummary?>(null);
+
+        public Task<SoaMatrix?> GetScheduleOfActivitiesAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken) =>
+            Task.FromResult<SoaMatrix?>(null);
+
+        public Task<ProtocolDesign?> GetDesignAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken) =>
+            Task.FromResult(version == versionId ? design : null);
+
+        public Task<IReadOnlyDictionary<ProtocolVersionId, ProtocolDesign>> GetDesignsForStudyAsync(
+            TenantId tenant, StudyId study, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<ProtocolVersionId, ProtocolDesign>>(
+                new Dictionary<ProtocolVersionId, ProtocolDesign> { [versionId] = design });
+    }
+
+    private sealed class CountingConceptRegistry(IReadOnlyDictionary<ConceptRef, ConceptTextMetadata> metadata) : IConceptRegistry
+    {
+        public int ResolveTextMetadataManyCalls { get; private set; }
+        public IReadOnlyCollection<ConceptRef> LastRequestedRefs { get; private set; } = [];
+
+        public void ResetCounts()
+        {
+            ResolveTextMetadataManyCalls = 0;
+            LastRequestedRefs = [];
+        }
+
+        public Task<IReadOnlyDictionary<ConceptId, ConceptTextMetadata>> ResolveTextMetadataManyAsync(
+            TenantId tenant, IReadOnlyCollection<ConceptRef> concepts, CancellationToken cancellationToken = default)
+        {
+            ResolveTextMetadataManyCalls++;
+            LastRequestedRefs = [.. concepts];
+            var found = concepts.Distinct().Where(metadata.ContainsKey).ToDictionary(r => r.ConceptId, r => metadata[r]);
+            return Task.FromResult<IReadOnlyDictionary<ConceptId, ConceptTextMetadata>>(found);
+        }
+
+        public Task<ConceptVersionView?> ResolveAsync(TenantId tenant, ConceptRef concept, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Preview blinding should use batched ResolveTextMetadataManyAsync, never ResolveAsync.");
+
+        public Task<ConceptVersionView?> GetCurrentAsync(TenantId tenant, ConceptId concept, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Preview blinding should use batched ResolveTextMetadataManyAsync, never GetCurrentAsync.");
+
+        public Task<ConceptVersionView?> FindBiomedicalConceptAsync(TenantId tenant, string cdiscConceptCode, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ConceptVersionView?>(null);
+
+        public Task<CodeSystemVersionView?> FindCodeSystemVersionAsync(TenantId tenant, string codeSystemUri, string version, CancellationToken cancellationToken = default) =>
+            Task.FromResult<CodeSystemVersionView?>(null);
+
+        public Task<IReadOnlyList<CodeSystemEntryView>> LookupAsync(TenantId tenant, Coding coding, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CodeSystemEntryView>>([]);
+
+        public Task<IReadOnlyList<CodeSystemEntryView>> GetGroupAsync(TenantId tenant, CodeSystemVersionId version, string groupCode, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CodeSystemEntryView>>([]);
+
+        public Task<IReadOnlyList<ConceptMappingView>> ResolveCodingAsync(TenantId tenant, Coding coding, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ConceptMappingView>>([]);
+
+        public Task<IReadOnlyList<ConceptMappingView>> GetMappingsAsync(TenantId tenant, ConceptId concept, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ConceptMappingView>>([]);
     }
 
     private sealed class CapturingCommandSender : IKernelCommandSender
