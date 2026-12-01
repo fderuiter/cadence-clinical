@@ -11,7 +11,7 @@
     tabindex="0"
   >
     <div class="view-header">
-      <h2 id="compliance-view-heading" tabindex="-1">My Compliance Overview</h2>
+      <h1 id="compliance-view-heading" tabindex="-1">My Compliance Overview</h1>
       <p>
         Track your scheduled survey progress and overall trial participation
         history.
@@ -85,7 +85,9 @@
 
       <!-- History Card -->
       <div class="card history-card">
-        <h3 id="compliance-history-heading">My Survey History</h3>
+        <h2 id="compliance-history-heading" style="font-size: 18px">
+          My Survey History
+        </h2>
         <ClinicalDataTable
           title="My Survey History"
           labelled-by="compliance-history-heading"

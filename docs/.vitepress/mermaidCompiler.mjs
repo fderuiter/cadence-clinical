@@ -38,18 +38,39 @@ function escapeXml(text) {
     .replace(/'/g, "&#39;");
 }
 
+function decodeValidatedCodePoint(code, fallback) {
+  if (
+    !Number.isInteger(code) ||
+    code < 32 ||
+    (code >= 0x7f && code <= 0x9f) ||
+    (code >= 0xd800 && code <= 0xdfff) ||
+    code > 0x10ffff
+  ) {
+    return fallback;
+  }
+  const ch = String.fromCodePoint(code);
+  return /\p{Extended_Pictographic}/u.test(ch) ? fallback : ch;
+}
+
 function decodeMermaidEntities(text) {
   return String(text ?? "")
-    .replace(/#59;/g, ";")
-    .replace(/#35;/g, "#")
+    .replace(/&#x([0-9a-fA-F]+);/g, (match, hex) =>
+      decodeValidatedCodePoint(Number.parseInt(hex, 16), match)
+    )
+    .replace(/&?#(\d+);/g, (match, dec) =>
+      decodeValidatedCodePoint(Number.parseInt(dec, 10), match)
+    )
     .replace(/#quot;/gi, '"')
     .replace(/#amp;/gi, "&")
     .replace(/#lt;/gi, "<")
     .replace(/#gt;/gi, ">")
+    .replace(/#colon;/gi, ":")
+    .replace(/#semi;/gi, ";")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"');
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
 }
 
 function splitLabelLines(rawLabel, maxChars = 40) {
@@ -743,7 +764,7 @@ function parseSequenceDiagram(lines) {
     if (msgMatch) {
       const [, from, arrow, to, rawMessage] = msgMatch;
       // Reject unescaped raw semicolons in sequenceDiagram message text
-      if (/(?<!#[A-Za-z0-9]+);/.test(rawMessage)) {
+      if (/(?<!(?:#|&)[A-Za-z0-9#]+);/.test(rawMessage)) {
         throw new Error(
           `Parse error on line ${lineNo}: Unescaped ';' in sequenceDiagram message '${rawMessage.trim()}'`
         );
@@ -1263,6 +1284,8 @@ export function validateMermaidDiagram(source) {
   parseMermaidDiagram(source);
   return true;
 }
+
+export const validateMermaidSyntax = validateMermaidDiagram;
 
 /* ============================================================================
  * LAYERED DAG LAYOUT ENGINE (USED BY FLOWCHART, STATE, CLASS, AND ER)

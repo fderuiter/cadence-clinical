@@ -18,7 +18,7 @@
             :stroke-width="1.75"
             focusable="false"
           />
-          <h3 class="drawer-title">Regulatory Quiz Template Library</h3>
+          <h2 class="drawer-title">Regulatory Quiz Template Library</h2>
         </div>
         <button
           type="button"
@@ -177,9 +177,9 @@
           </div>
 
           <div class="template-card-body">
-            <h4 class="template-question-text">
+            <h3 class="template-question-text">
               {{ tmpl.text }}
-            </h4>
+            </h3>
 
             <div class="template-options-preview">
               <div

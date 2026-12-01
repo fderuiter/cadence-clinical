@@ -365,6 +365,9 @@ export function createKernelGraphDomain(ctx) {
       const obs =
         state.observations.get(nodeRef) || state.observations.get(unpinned);
       if (obs) {
+        const obsSubj = obs.enrollment_ref
+          ? resolveEnrollmentByIdOrCode(obs.enrollment_ref)
+          : null;
         return applyNodeVisibilityMask(
           {
             ref: obs.ref,
@@ -374,7 +377,8 @@ export function createKernelGraphDomain(ctx) {
             status: "RECORDED",
             mask: null,
           },
-          caller
+          caller,
+          { siteCode: obsSubj?.site_id || null }
         );
       }
       for (const form of state.forms.values()) {
@@ -1622,6 +1626,28 @@ export function createKernelGraphDomain(ctx) {
             ];
           }
         }
+        const standaloneObs =
+          state.observations.get(nodeRef) || state.observations.get(unpinned);
+        if (standaloneObs) {
+          const subj = standaloneObs.enrollment_ref
+            ? resolveEnrollmentByIdOrCode(standaloneObs.enrollment_ref)
+            : null;
+          const study = subj
+            ? ctx.getStudyByRefOrCode(subj.study_id)
+            : state.studies.get("DEMO-01");
+          const siteCode = subj?.site_id || "SITE-101";
+          return [
+            buildStudyStep(study),
+            buildStudySiteStep(study.code, siteCode),
+            buildEnrollmentStep(subj, standaloneObs.enrollment_ref),
+            {
+              level: "observation",
+              label: node.mask ? null : node.code || node.title,
+              ref: nodeRef,
+              mask: node.mask ?? null,
+            },
+          ];
+        }
       }
       if (refStr.startsWith("form_query:") || refStr.startsWith("query:")) {
         const rawQueryId = unpinned.replace(/^(form_query|query):/, "");
@@ -1974,6 +2000,61 @@ export function createKernelGraphDomain(ctx) {
             ),
             child_count: 0,
             group: "allocation",
+          });
+        }
+        const allFormObservationRefs = new Set();
+        for (const form of state.forms.values()) {
+          for (const item of form.items || []) {
+            if (item?.observation_id) {
+              allFormObservationRefs.add(`observation:${item.observation_id}`);
+            }
+          }
+        }
+        for (const [obsKey, obs] of state.observations.entries()) {
+          const unpinnedObsRef = String(obsKey || "").split("@")[0];
+          if (!unpinnedObsRef || allFormObservationRefs.has(unpinnedObsRef)) {
+            continue;
+          }
+          const obsEnrollmentUuid = String(obs?.enrollment_ref || "")
+            .split("@")[0]
+            .replace(/^enrollment:/, "");
+          const matchesEnrollment =
+            obsEnrollmentUuid === enrollmentId ||
+            obsEnrollmentUuid === canonicalEnrollmentUuid ||
+            Boolean(subj && obsEnrollmentUuid === subj.id);
+          if (!matchesEnrollment) {
+            continue;
+          }
+          const rev = Math.max(
+            1,
+            Number(
+              obs?.revisions?.[obs.revisions.length - 1]?.number ??
+                obs?.version ??
+                1
+            )
+          );
+          const conceptCode = obs?.concept || unpinnedObsRef.slice(-6);
+          const conceptLabel = CONCEPT_LABELS[conceptCode] || conceptCode;
+          const valObj = obs?.value;
+          const valSuffix =
+            valObj?.value !== undefined && valObj?.value !== null
+              ? `: ${valObj.value}${valObj.unit ? ` ${valObj.unit}` : ""}`
+              : "";
+          formChildren.push({
+            node: applyNodeVisibilityMask(
+              {
+                ref: `${unpinnedObsRef}@${rev}`,
+                kind: "observation",
+                title: `${conceptLabel}${valSuffix}`,
+                code: conceptCode,
+                status: `r${rev}`,
+                mask: null,
+              },
+              caller,
+              { siteCode }
+            ),
+            child_count: 0,
+            group: null,
           });
         }
         return formChildren;

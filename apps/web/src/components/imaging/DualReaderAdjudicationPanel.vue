@@ -3,9 +3,9 @@
     <!-- Panel Header & IRC Persona Selector -->
     <div class="panel-header">
       <div class="header-titles">
-        <h3 class="panel-title">
+        <h2 class="panel-title">
           Blinded Dual-Reader Charter &amp; Tie-Breaker Adjudication
-        </h3>
+        </h2>
         <span class="badge badge-gxp">21 CFR Part 11 &bull; IRC Protocol</span>
       </div>
 
@@ -497,9 +497,9 @@
     >
       <div class="modal-card">
         <div class="modal-header">
-          <h4 class="modal-title">
+          <h2 class="modal-title">
             21 CFR Part 11 Adjudication Chair Sign-off
-          </h4>
+          </h2>
           <ClinicalIconButton
             class="btn-close"
             label="Close adjudication chair sign-off dialog"
@@ -584,9 +584,9 @@
     >
       <div class="modal-card modal-large">
         <div class="modal-header">
-          <h4 class="modal-title">
+          <h2 class="modal-title">
             Direct EDC eCRF Binding (Form: eCRF_TUMOR_ASSESSMENT)
-          </h4>
+          </h2>
           <ClinicalIconButton
             class="btn-close"
             label="Close direct EDC eCRF binding dialog"
@@ -626,7 +626,7 @@
     >
       <div class="modal-card modal-large">
         <div class="modal-header">
-          <h4 class="modal-title">CDISC SDTM Dataset Package (TU, TR, RS)</h4>
+          <h2 class="modal-title">CDISC SDTM Dataset Package (TU, TR, RS)</h2>
           <ClinicalIconButton
             class="btn-close"
             label="Close CDISC SDTM dataset export dialog"

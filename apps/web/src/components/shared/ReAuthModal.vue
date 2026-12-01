@@ -16,12 +16,12 @@
       @contextmenu.prevent
     >
       <div class="modal-header">
-        <h3 id="reauth-modal-title">
+        <h2 id="reauth-modal-title">
           <span class="lock-icon" aria-hidden="true"
             ><ClinicalIcon name="lock" :size="16"
           /></span>
           {{ title }}
-        </h3>
+        </h2>
         <button
           class="close-btn"
           aria-label="Close modal"
@@ -282,6 +282,7 @@ defineExpose({
   background: var(--semantic-color-surface-muted);
 }
 
+.modal-header h2,
 .modal-header h3 {
   margin: 0;
   font-size: 1.1rem;

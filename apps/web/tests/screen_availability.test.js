@@ -124,7 +124,7 @@ describe("Screen availability", () => {
     const wrapper = mount(UnavailableView, { global: { plugins: [router] } });
 
     expect(router.currentRoute.value.path).toBe("/unavailable");
-    expect(wrapper.find("h2").text()).toBe(
+    expect(wrapper.find("h1").text()).toBe(
       "Quality & RBQM Cockpit isn't available yet"
     );
     expect(screenMetadata("quality").family).toBe("Assure");
@@ -150,7 +150,7 @@ describe("Screen availability", () => {
 
     const wrapper = mount(UnavailableView, { global: { plugins: [router] } });
 
-    expect(wrapper.find("h2").text()).toBe("This screen isn't available yet");
+    expect(wrapper.find("h1").text()).toBe("This screen isn't available yet");
     expect(wrapper.find("#btn-unavailable-study").text()).toBe(
       "Open study workspace"
     );

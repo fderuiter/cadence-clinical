@@ -954,6 +954,7 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
       expect(svg).not.toMatch(/\b(?:fill|stroke|color|stop-color)\s*=\s*"#/i);
       if (sample.name === "sequenceDiagram") {
         expect(svg).not.toContain(">K-<");
+        expect(svg).toContain("200 OK; revision 2");
         expect(svg).toContain(
           'aria-label="Sequence diagram: Web Client, Kernel API"'
         );
@@ -963,5 +964,102 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     expect(() =>
       compileMermaidToSvg('pie title Enrollment\n  "Active" : 42\n')
     ).toThrow(/Unsupported or malformed Mermaid diagram header/i);
+  });
+
+  it("compiles real portal diagrams across all 7 grammars and safely preserves out-of-range numeric entities as literal text", () => {
+    const architectureMd = fs.readFileSync(
+      path.join(repoRoot, "ARCHITECTURE.md"),
+      "utf-8"
+    );
+    const archBlocks = extractMermaidBlocks(architectureMd, "ARCHITECTURE.md");
+    expect(archBlocks).toHaveLength(2);
+
+    const archFlowSvg = compileMermaidToSvg(archBlocks[0].code);
+    expect(archFlowSvg).toContain('role="img"');
+    expect(archFlowSvg).toContain("mermaid-svg--flowchart");
+    expect(archFlowSvg).toContain("Applications (Cadence.Modules.*)");
+
+    const archSeqSvg = compileMermaidToSvg(archBlocks[1].code);
+    expect(archSeqSvg).toContain("mermaid-svg--sequence");
+    expect(archSeqSvg).toContain("stale; 403 if role not allowed");
+    expect(archSeqSvg).toContain(">Service<");
+    expect(archSeqSvg).not.toContain(">S-<");
+    expect(archSeqSvg).not.toContain("#59;");
+
+    const lifecycleBlocks = extractMermaidBlocks(
+      fs.readFileSync(path.join(docsDir, "DATA_LIFECYCLE.md"), "utf-8"),
+      "docs/DATA_LIFECYCLE.md"
+    );
+    const redactSvg = compileMermaidToSvg(lifecycleBlocks[0].code);
+    expect(redactSvg).toContain("mermaid-node--error");
+    expect(redactSvg).toContain("mermaid-node--success");
+    expect(redactSvg).toContain("mermaid-node--indigo");
+    expect(redactSvg).not.toMatch(
+      /\b(?:fill|stroke|color|stop-color)\s*=\s*"#/i
+    );
+
+    const fpsBlocks = extractMermaidBlocks(
+      fs.readFileSync(
+        path.join(docsDir, "FUNCTIONAL_PRODUCT_SPECIFICATION.md"),
+        "utf-8"
+      ),
+      "docs/FUNCTIONAL_PRODUCT_SPECIFICATION.md"
+    );
+    const stateSvg = compileMermaidToSvg(fpsBlocks[0].code);
+    expect(stateSvg).toContain("mermaid-svg--state");
+    expect(stateSvg).toContain("mermaid-state-start");
+    expect(stateSvg).toContain("mermaid-state-end-outer");
+
+    const tddBlocks = extractMermaidBlocks(
+      fs.readFileSync(
+        path.join(docsDir, "SDLC", "02_Technical_Design_Document_TDD.md"),
+        "utf-8"
+      ),
+      "docs/SDLC/02_Technical_Design_Document_TDD.md"
+    );
+    const classBlock = tddBlocks.find((b) =>
+      b.code.trimStart().startsWith("classDiagram")
+    );
+    const classSvg = compileMermaidToSvg(classBlock.code);
+    expect(classSvg).toContain("mermaid-svg--class");
+    expect(classSvg).toContain("HAS_VERSION");
+    expect(classSvg).toContain("PREVIOUS_VERSION");
+
+    const roadmapBlocks = extractMermaidBlocks(
+      fs.readFileSync(
+        path.join(docsDir, "SDLC", "08_Implementation_Roadmap.md"),
+        "utf-8"
+      ),
+      "docs/SDLC/08_Implementation_Roadmap.md"
+    );
+    const ganttSvg = compileMermaidToSvg(roadmapBlocks[0].code);
+    expect(ganttSvg).toContain("mermaid-svg--gantt");
+    expect(ganttSvg).toContain("mermaid-gantt-bar--active");
+    expect(ganttSvg).toContain("Cadence Clinical Enterprise Delivery Waves");
+
+    const topologyBlocks = extractMermaidBlocks(
+      fs.readFileSync(
+        path.join(docsDir, "migration", "SYSTEM_TOPOLOGY_AUDIT.md"),
+        "utf-8"
+      ),
+      "docs/migration/SYSTEM_TOPOLOGY_AUDIT.md"
+    );
+    const erBlock = topologyBlocks.find((b) =>
+      b.code.trimStart().startsWith("erDiagram")
+    );
+    const erSvg = compileMermaidToSvg(erBlock.code);
+    expect(erSvg).toContain("mermaid-svg--er");
+    expect(erSvg).toContain("mermaid-er-marker");
+    expect(erSvg).toContain("POSTGRES_EDC");
+
+    // Out-of-range, surrogate, and control numeric entities must never throw RangeError
+    const outOfRangeSvg = compileMermaidToSvg(
+      "sequenceDiagram\n  participant A as Client\n  participant B as Gateway\n  A->>B: Payload #9999999; surrogate #55296; ctrl #0; hex &#x110000; ok#59;done"
+    );
+    expect(outOfRangeSvg).toContain("#9999999;");
+    expect(outOfRangeSvg).toContain("#55296;");
+    expect(outOfRangeSvg).toContain("#0;");
+    expect(outOfRangeSvg).toContain("&amp;#x110000;");
+    expect(outOfRangeSvg).toContain("ok;done");
   });
 });

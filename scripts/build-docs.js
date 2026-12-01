@@ -533,7 +533,7 @@ function extractMermaidBlocks(markdown, fileLabel) {
   return blocks;
 }
 
-let cachedMermaidValidatorPromise = null;
+const cachedMermaidValidators = new Map();
 
 function resolveMermaidCompilerPath(docsDir, workspaceRoot) {
   const candidates = [
@@ -569,13 +569,15 @@ function resolveMermaidCompilerPath(docsDir, workspaceRoot) {
 }
 
 async function getMermaidValidator(docsDir, workspaceRoot) {
-  if (!cachedMermaidValidatorPromise) {
-    const compilerPath = resolveMermaidCompilerPath(docsDir, workspaceRoot);
-    cachedMermaidValidatorPromise = import(
-      pathToFileURL(compilerPath).href
-    ).then((mod) => mod.validateMermaidDiagram);
+  const compilerPath = resolveMermaidCompilerPath(docsDir, workspaceRoot);
+  let validatorPromise = cachedMermaidValidators.get(compilerPath);
+  if (!validatorPromise) {
+    validatorPromise = import(pathToFileURL(compilerPath).href).then(
+      (mod) => mod.validateMermaidDiagram ?? mod.validateMermaidSyntax
+    );
+    cachedMermaidValidators.set(compilerPath, validatorPromise);
   }
-  return cachedMermaidValidatorPromise;
+  return validatorPromise;
 }
 
 /**
