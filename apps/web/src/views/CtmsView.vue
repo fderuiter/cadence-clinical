@@ -1,7 +1,8 @@
 <template>
   <div id="section-ctms" class="dashboard-section active">
     <div v-if="!sectionMode" class="section-header">
-      <h2>Site readiness</h2>
+      <h1 v-if="!studyCode">Site readiness</h1>
+      <h2 v-else>Site readiness</h2>
       <p>
         Monitor operational site status, track site lifecycle milestones, and
         coordinate site readiness workflows.

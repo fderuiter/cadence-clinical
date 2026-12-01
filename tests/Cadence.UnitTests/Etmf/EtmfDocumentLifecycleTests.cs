@@ -31,6 +31,9 @@ public class EtmfDocumentLifecycleTests
     private IEtmfQcService CreateQcService(EtmfDbContext dbContext) =>
         new EtmfQcService(dbContext, new EtmfUnitOfWork(dbContext), _clock);
 
+    private IEtmfDocumentService CreateDocumentService(EtmfDbContext dbContext) =>
+        new EtmfDocumentService(dbContext, new EtmfUnitOfWork(dbContext), _clock);
+
     private static DefaultHttpContext CreateHttpContext(
         string userId = "cra.alice",
         string roles = "CRA,QualityReviewer",
@@ -376,5 +379,238 @@ public class EtmfDocumentLifecycleTests
         var doc = ((Ok<TmfDocument>)result).Value!;
         doc.Status.Should().Be(TmfDocumentLifecycleState.Rejected);
         doc.ApprovalStatus.Should().Be(TmfDocumentLifecycleState.Rejected);
+    }
+
+    [Fact(DisplayName = "OverrideTaxonomy_AllowedOnlyInDraftAndTechnicalQc_ThrowsInPostApprovalAndTerminalStates")]
+    public void OverrideTaxonomy_AllowedOnlyInDraftAndTechnicalQc_ThrowsInPostApprovalAndTerminalStates()
+    {
+        var doc = TmfDocument.CreateDraft(
+            id: "DOC-TAX-GUARD-1",
+            studyId: "STUDY-001",
+            filename: "investigator_cv.pdf",
+            createdBy: "crc.uploader",
+            createdAt: _clock.UtcNow.UtcDateTime,
+            reasonForChange: "Initial investigator CV upload",
+            zone: 5,
+            section: "05.02",
+            artifactCode: "05.02.03",
+            artifactType: "Investigator CV");
+
+        // Allowed in DRAFT
+        doc.OverrideTaxonomy(5, "05.02", "Financial Disclosure", "05.02.02");
+        doc.ArtifactCode.Should().Be("05.02.02");
+
+        // Allowed in TECHNICAL_QC
+        doc.StageForQc("crc.uploader", "CRC", "Submitting document to technical QC", _clock.UtcNow);
+        doc.OverrideTaxonomy(5, "05.02", "Investigator CV", "05.02.03");
+        doc.ArtifactCode.Should().Be("05.02.03");
+
+        // Blocked in APPROVED
+        doc.Approve("cra.reviewer", "CRA", "Independent CRA clinical QC approval", _clock.UtcNow);
+        var actApproved = () => doc.OverrideTaxonomy(5, "05.02", "FDA Form 1572", "05.02.01");
+        actApproved.Should().Throw<InvalidStateTransitionException>();
+        doc.ArtifactCode.Should().Be("05.02.03");
+
+        // Blocked in FILED
+        doc.File("tmf.lead", "TMFLead", "Filing approved CV in permanent binder", _clock.UtcNow);
+        var actFiled = () => doc.OverrideTaxonomy(5, "05.02", "FDA Form 1572", "05.02.01");
+        actFiled.Should().Throw<InvalidStateTransitionException>();
+
+        // Blocked in ARCHIVED
+        doc.Archive("archivist", "Archivist", "Archiving filed study artifact at closeout", _clock.UtcNow);
+        var actArchived = () => doc.OverrideTaxonomy(5, "05.02", "FDA Form 1572", "05.02.01");
+        actArchived.Should().Throw<InvalidStateTransitionException>();
+
+        // Blocked in REJECTED
+        var rejectedDoc = TmfDocument.CreateForTechnicalQc(
+            id: "DOC-TAX-REJECTED-1",
+            studyId: "STUDY-001",
+            filename: "expired_cv.pdf",
+            createdBy: "crc.uploader",
+            actorRole: "CRC",
+            timestamp: _clock.UtcNow,
+            reasonForChange: "Staging CV for QC");
+        rejectedDoc.Reject("cra.reviewer", "CRA", "Signature date missing on CV", _clock.UtcNow);
+        var actRejected = () => rejectedDoc.OverrideTaxonomy(5, "05.02", "FDA Form 1572", "05.02.01");
+        actRejected.Should().Throw<InvalidStateTransitionException>();
+    }
+
+    [Fact(DisplayName = "UpdateDocumentTaxonomy_EnforcesPreApprovalStatusAndClinicalQcPermission")]
+    public async Task UpdateDocumentTaxonomy_EnforcesPreApprovalStatusAndClinicalQcPermission()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var options = new DbContextOptionsBuilder<EtmfDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        await using var dbContext = new EtmfDbContext(options);
+
+        var draftDoc = TmfDocument.CreateDraft(
+            "DOC-PATCH-DRAFT", "STUDY-001", "draft_cv.pdf", "crc.one", _clock.UtcNow.UtcDateTime, "Initial draft", siteId: "SITE-001");
+        var qcDoc = TmfDocument.CreateForTechnicalQc(
+            "DOC-PATCH-QC", "STUDY-001", "qc_cv.pdf", "crc.one", "CRC", _clock.UtcNow, "Staged for QC", siteId: "SITE-001");
+        var approvedDoc = TmfDocument.CreateApproved(
+            "DOC-PATCH-APPROVED", "STUDY-001", "approved_cv.pdf", "crc.one", _clock.UtcNow.UtcDateTime, "Approved CV", siteId: "SITE-001");
+        var filedDoc = TmfDocument.CreateFiled(
+            "DOC-PATCH-FILED", "STUDY-001", "filed_cv.pdf", "crc.one", _clock.UtcNow.UtcDateTime, "Filed CV", siteId: "SITE-001");
+        var rejectedDoc = TmfDocument.CreateForTechnicalQc(
+            "DOC-PATCH-REJECTED", "STUDY-001", "rejected_cv.pdf", "crc.one", "CRC", _clock.UtcNow, "Staged for QC", siteId: "SITE-001");
+        rejectedDoc.Reject("cra.one", "CRA", "Rejected during QC review", _clock.UtcNow);
+        var archivedDoc = TmfDocument.CreateFiled(
+            "DOC-PATCH-ARCHIVED", "STUDY-001", "archived_cv.pdf", "crc.one", _clock.UtcNow.UtcDateTime, "Filed CV", siteId: "SITE-001");
+        archivedDoc.Archive("cra.one", "CRA", "Archived after trial closeout", _clock.UtcNow);
+
+        dbContext.TmfDocuments.AddRange(draftDoc, qcDoc, approvedDoc, filedDoc, rejectedDoc, archivedDoc);
+        await dbContext.SaveChangesAsync(ct);
+
+        var crcContext = CreateHttpContext("crc.one", "CRC", "STUDY-001", "SITE-001");
+        var craContext = CreateHttpContext("cra.one", "CRA", "STUDY-001", "SITE-001");
+        var retagReq = new UpdateDocumentTaxonomyRequest(
+            Zone: 5,
+            Section: "05.02",
+            ArtifactCode: "05.02.01",
+            ArtifactType: "FDA Form 1572",
+            ReasonForChange: "Reclassifying document taxonomy");
+
+        // CRC can tag DRAFT documents
+        var crcDraftRes = await EtmfDocumentEndpoints.UpdateDocumentTaxonomy(
+            "DOC-PATCH-DRAFT", retagReq, CreateDocumentService(dbContext), crcContext, ct);
+        crcDraftRes.Should().BeOfType<Ok<TmfDocument>>();
+
+        // CRC lacks etmf_document:transition_clinical_qc -> 403 Forbidden on TECHNICAL_QC
+        var crcQcRes = await EtmfDocumentEndpoints.UpdateDocumentTaxonomy(
+            "DOC-PATCH-QC", retagReq, CreateDocumentService(dbContext), crcContext, ct);
+        crcQcRes.Should().BeOfType<ProblemHttpResult>()
+            .Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+
+        // CRA holds etmf_document:transition_clinical_qc -> 200 OK on TECHNICAL_QC
+        var craQcRes = await EtmfDocumentEndpoints.UpdateDocumentTaxonomy(
+            "DOC-PATCH-QC", retagReq, CreateDocumentService(dbContext), craContext, ct);
+        craQcRes.Should().BeOfType<Ok<TmfDocument>>();
+
+        // APPROVED, FILED, REJECTED, and ARCHIVED all return 409 Conflict even for CRA
+        foreach (string lockedDocId in new[] { "DOC-PATCH-APPROVED", "DOC-PATCH-FILED", "DOC-PATCH-REJECTED", "DOC-PATCH-ARCHIVED" })
+        {
+            var lockedRes = await EtmfDocumentEndpoints.UpdateDocumentTaxonomy(
+                lockedDocId, retagReq, CreateDocumentService(dbContext), craContext, ct);
+            lockedRes.Should().BeOfType<ProblemHttpResult>()
+                .Which.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        }
+    }
+
+    [Fact(DisplayName = "CanApproveAndReviewQc_EnforceTwoPersonSeparationOfDuties_IncludingReactivatedResubmission_AndAllowSelfReject")]
+    public async Task CanApproveAndReviewQc_EnforceTwoPersonSeparationOfDuties_IncludingReactivatedResubmission_AndAllowSelfReject()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var options = new DbContextOptionsBuilder<EtmfDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        await using var dbContext = new EtmfDbContext(options);
+
+        // 1. Monitor stages own upload -> self-ACCEPT and self-OVERRIDE return 403 Forbidden ProblemDetails, while self-REJECT succeeds.
+        var selfStagedDoc = TmfDocument.CreateForTechnicalQc(
+            id: "DOC-SELF-QC-1",
+            studyId: "STUDY-001",
+            filename: "FDA_Form_1572_Signed.pdf",
+            createdBy: "cra.self",
+            actorRole: "CRA",
+            timestamp: _clock.UtcNow,
+            reasonForChange: "Staging signed 1572 for clinical QC",
+            siteId: "SITE-001",
+            zone: 5,
+            section: "05.02",
+            artifactCode: "05.02.01",
+            artifactType: "FDA Form 1572");
+        dbContext.TmfDocuments.Add(selfStagedDoc);
+        dbContext.TmfDocumentQcTransitions.AddRange(selfStagedDoc.Transitions);
+        await dbContext.SaveChangesAsync(ct);
+
+        selfStagedDoc.CanApprove("CRA.SELF").IsFailure.Should().BeTrue();
+        selfStagedDoc.CanApprove("CRA.SELF").Error!.Code.Should().Be(TmfDocument.SelfApprovalErrorCode);
+
+        var selfCraContext = CreateHttpContext("cra.self", "CRA", "STUDY-001", "SITE-001");
+
+        var selfAcceptResult = await EtmfIntelligenceEndpoints.ReviewQcDocument(
+            "DOC-SELF-QC-1",
+            new CraqcReviewRequest("ACCEPT", "Single-actor self-approval verification marker"),
+            CreateQcService(dbContext),
+            selfCraContext,
+            ct);
+        var selfAcceptProblem = selfAcceptResult.Should().BeOfType<ProblemHttpResult>().Subject;
+        selfAcceptProblem.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        selfAcceptProblem.ProblemDetails.Extensions["code"].Should().Be(TmfDocument.SelfApprovalErrorCode);
+
+        var selfOverrideResult = await EtmfIntelligenceEndpoints.ReviewQcDocument(
+            "DOC-SELF-QC-1",
+            new CraqcReviewRequest("OVERRIDE", "Attempting self-approval via taxonomy override", OverrideArtifactCode: "01.01.01"),
+            CreateQcService(dbContext),
+            selfCraContext,
+            ct);
+        selfOverrideResult.Should().BeOfType<ProblemHttpResult>()
+            .Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        (await dbContext.TmfDocuments.SingleAsync(d => d.Id == "DOC-SELF-QC-1", ct)).ArtifactCode.Should().Be("05.02.01");
+
+        // Monitor rejecting their own upload remains permitted (200 OK -> REJECTED).
+        var selfRejectResult = await EtmfIntelligenceEndpoints.ReviewQcDocument(
+            "DOC-SELF-QC-1",
+            new CraqcReviewRequest("REJECT", "Withdrawing own upload due to missing wet-ink date"),
+            CreateQcService(dbContext),
+            selfCraContext,
+            ct);
+        selfRejectResult.Should().BeOfType<Ok<TmfDocument>>()
+            .Which.Value!.Status.Should().Be(TmfDocumentLifecycleState.Rejected);
+
+        // 2. Reactivate REJECTED -> DRAFT (by QA) and resubmit DRAFT -> TECHNICAL_QC (by cra.resubmitter):
+        // Neither original CreatedBy ('cra.self') nor latest stager ('cra.resubmitter') may approve; independent 'cra.peer' succeeds.
+        var trackedDoc = await dbContext.TmfDocuments.SingleAsync(d => d.Id == "DOC-SELF-QC-1", ct);
+        var reactivateTr = trackedDoc.Reactivate(
+            TmfDocumentLifecycleState.Draft,
+            "qa.lead",
+            "QAManager",
+            "Reactivating rejected 1572 to draft for resubmission",
+            _clock.UtcNow,
+            sequenceNumber: 3);
+        dbContext.TmfDocumentQcTransitions.Add(reactivateTr);
+        await dbContext.SaveChangesAsync(ct);
+
+        var resubmitterContext = CreateHttpContext("cra.resubmitter", "CRA", "STUDY-001", "SITE-001");
+        var submitRes = await EtmfDocumentEndpoints.SubmitDocumentForQc(
+            "DOC-SELF-QC-1",
+            new SubmitDocumentForQcRequest("Resubmitting corrected 1572 to technical QC"),
+            CreateDocumentService(dbContext),
+            resubmitterContext,
+            ct);
+        submitRes.Should().BeOfType<Ok<TmfDocument>>()
+            .Which.Value!.Status.Should().Be(TmfDocumentLifecycleState.TechnicalQc);
+
+        // Original uploader ('cra.self') still blocked
+        var creatorApproveAfterResubmit = await EtmfIntelligenceEndpoints.ReviewQcDocument(
+            "DOC-SELF-QC-1",
+            new CraqcReviewRequest("ACCEPT", "Original uploader attempting approval after resubmission"),
+            CreateQcService(dbContext),
+            selfCraContext,
+            ct);
+        creatorApproveAfterResubmit.Should().BeOfType<ProblemHttpResult>()
+            .Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+
+        // Latest DRAFT -> TECHNICAL_QC stager ('cra.resubmitter') also blocked
+        var resubmitterSelfApprove = await EtmfIntelligenceEndpoints.ReviewQcDocument(
+            "DOC-SELF-QC-1",
+            new CraqcReviewRequest("ACCEPT", "Resubmitter attempting self-approval on reactivated document"),
+            CreateQcService(dbContext),
+            resubmitterContext,
+            ct);
+        resubmitterSelfApprove.Should().BeOfType<ProblemHttpResult>()
+            .Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+
+        // Independent reviewer ('cra.peer') approves successfully
+        var peerContext = CreateHttpContext("cra.peer", "CRA", "STUDY-001", "SITE-001");
+        var peerApprove = await EtmfIntelligenceEndpoints.ReviewQcDocument(
+            "DOC-SELF-QC-1",
+            new CraqcReviewRequest("ACCEPT", "Independent second-person clinical QC verification passed"),
+            CreateQcService(dbContext),
+            peerContext,
+            ct);
+        peerApprove.Should().BeOfType<Ok<TmfDocument>>()
+            .Which.Value!.Status.Should().Be(TmfDocumentLifecycleState.Approved);
     }
 }

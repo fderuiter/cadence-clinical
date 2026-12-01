@@ -49,6 +49,14 @@ public sealed class EconsentApplicationService(
     ISigTokenUseStore sigTokenUseStore,
     IClock clock) : IEconsentApplicationService
 {
+    private static readonly HashSet<string> InvestigatorCallerRoles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        RoleNormalization.ROLE_INVESTIGATOR,
+        RoleNormalization.ROLE_PRINCIPAL_INVESTIGATOR,
+        RoleNormalization.ROLE_LEAD_INVESTIGATOR,
+        RoleNormalization.ROLE_AUTHORIZED_ER_PHYSICIAN,
+    };
+
     public async Task<IResult> ProcessCaptureConsentAsync(
         string templateId,
         int versionIndex,
@@ -65,6 +73,11 @@ public sealed class EconsentApplicationService(
             {
                 ["request"] = ["Request body is required."]
             });
+        }
+
+        if (ClinicalScopeGuard.RequireTenant(httpContext, out string callerTenantId) is { } tenantDenied)
+        {
+            return tenantDenied;
         }
 
         if (ClinicalScopeGuard.RequireAnyStudyAndSiteScope(httpContext) is { } callerScopeDenied)
@@ -111,6 +124,11 @@ public sealed class EconsentApplicationService(
             errors["signature_data"] = ["SignatureData is required."];
         }
 
+        if (!TryResolveConsentSignerRole(request.SignerRole, out string signerRole))
+        {
+            errors["signer_role"] = ["SignerRole must be one of: Subject, LAR, Witness, Investigator."];
+        }
+
         DateTimeOffset now = clock.UtcNow;
         byte[] livenessSecret = livenessOptions.Value.DecodeKey();
 
@@ -124,9 +142,12 @@ public sealed class EconsentApplicationService(
             request.SubjectPseudonym,
             out livenessData,
             secret: livenessSecret,
-            now: now))
+            now: now,
+            expectedTenantId: callerTenantId,
+            expectedStudyId: request.StudyId,
+            expectedSiteId: request.SiteId))
         {
-            errors["liveness_token"] = ["Liveness token is invalid or expired."];
+            errors["liveness_token"] = ["Liveness token is invalid, expired, or out of scope."];
         }
 
         if (errors.Count > 0)
@@ -139,14 +160,54 @@ public sealed class EconsentApplicationService(
             return denied;
         }
 
+        var principal = ClinicalScopeGuard.ResolvePrincipal(httpContext);
+        var normalizedCallerRoles = RoleNormalization.GetNormalizedRoles(
+            (principal?.Roles ?? []).Concat(principal?.RawRoles ?? []));
+
+        if (string.Equals(signerRole, "Investigator", StringComparison.Ordinal)
+            && !normalizedCallerRoles.Any(InvestigatorCallerRoles.Contains))
+        {
+            return ClinicalScopeGuard.Forbidden("Only an investigator may capture an Investigator consent signature.");
+        }
+
+        string requestedStudyId = request.StudyId!.Trim();
+        var template = await dbContext.ConsentTemplates
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                t => t.TemplateId == templateId && t.VersionIndex == versionIndex,
+                cancellationToken);
+
+        if (template is not null
+            && (!ClinicalScopeGuard.CanAccessStudy(httpContext, template.StudyId)
+                || !string.Equals(template.StudyId.Trim(), requestedStudyId, StringComparison.Ordinal)))
+        {
+            return ClinicalScopeGuard.OutsideStudy();
+        }
+
         var coveringLock = await FindCoveringActiveLockAsync(
-            request.StudyId!,
+            requestedStudyId,
             request.SiteId!,
             request.SubjectPseudonym!,
             cancellationToken);
         if (coveringLock is not null)
         {
             return LockedScopeProblem(coveringLock, "capture participant consent");
+        }
+
+        if (template is null)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["template_id"] = [$"Consent template '{templateId}' version {versionIndex} does not exist."]
+            });
+        }
+
+        if (!template.IsPublished)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["template_id"] = [$"Consent template '{templateId}' version {versionIndex} is not published."]
+            });
         }
 
         DateTimeOffset retainUntil = DateTimeOffset.FromUnixTimeSeconds(livenessData!.ExpiresAtUnix) + BiometricLivenessTokenService.ClockSkew;
@@ -163,15 +224,15 @@ public sealed class EconsentApplicationService(
         string capturedBy = CallerScope.RequiredUserId(httpContext, "An admitted eConsent request has no signed caller.");
 
         string subjectPseudonym = request.SubjectPseudonym!;
-        string studyId = request.StudyId!;
+        string studyId = template.StudyId.Trim();
         string siteId = request.SiteId!;
         string digestHash = request.DigestSha256!;
         string signatureData = request.SignatureData!;
         string livenessToken = request.LivenessToken!;
         string livenessTokenHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(livenessToken)));
 
-        string signerName = !string.IsNullOrWhiteSpace(request.SignerName) ? request.SignerName : subjectPseudonym;
-        string signerRole = !string.IsNullOrWhiteSpace(request.SignerRole) ? request.SignerRole : "Subject";
+        string signerName = ResolveConsentSignerName(signerRole, request.SignerName, subjectPseudonym, capturedBy, httpContext);
+        string actorRole = ResolveVerifiedActorRole(normalizedCallerRoles);
 
         string meaning;
         if (!string.IsNullOrWhiteSpace(request.Meaning))
@@ -187,7 +248,19 @@ public sealed class EconsentApplicationService(
             meaning = "I agree to participate";
         }
 
-        string protocolVersion = !string.IsNullOrWhiteSpace(request.ProtocolVersion) ? request.ProtocolVersion : "v1.0";
+        string protocolVersion;
+        if (!string.IsNullOrWhiteSpace(request.ProtocolVersion))
+        {
+            protocolVersion = request.ProtocolVersion;
+        }
+        else if (!string.IsNullOrWhiteSpace(template.ProtocolVersion))
+        {
+            protocolVersion = template.ProtocolVersion;
+        }
+        else
+        {
+            protocolVersion = "v1.0";
+        }
 
         var bindingSha256 = ConsentSignatureBinding.Compute(digestHash, signatureData, livenessTokenHash);
 
@@ -257,12 +330,12 @@ public sealed class EconsentApplicationService(
             Id = Guid.NewGuid().ToString(),
             Timestamp = now,
             ActorId = capturedBy,
-            ActorRole = signerRole,
+            ActorRole = actorRole,
             Action = "BIOMETRIC_LIVENESS_VERIFIED",
             DocumentId = consentRecord.Id,
             Details = $"Biometric liveness verified with anti-spoof score {livenessRecord.AntiSpoofScore} for subject {subjectPseudonym}",
             ReasonForChange = "Liveness verification for consent capture",
-            TenantId = ClinicalScopeGuard.ResolvePrincipal(httpContext)?.TenantId ?? CallerScope.TenantId(httpContext) ?? string.Empty,
+            TenantId = principal?.TenantId ?? CallerScope.TenantId(httpContext) ?? string.Empty,
             Sha256Digest = livenessTokenHash
         };
 
@@ -285,6 +358,73 @@ public sealed class EconsentApplicationService(
             Sha256Hash: digestHash);
 
         return TypedResults.Ok(response);
+    }
+
+    private static bool TryResolveConsentSignerRole(string? rawSignerRole, out string signerRole)
+    {
+        if (string.IsNullOrWhiteSpace(rawSignerRole))
+        {
+            signerRole = "Subject";
+            return true;
+        }
+
+        switch (rawSignerRole.Trim().ToUpperInvariant())
+        {
+            case "SUBJECT":
+                signerRole = "Subject";
+                return true;
+            case "LAR":
+                signerRole = "LAR";
+                return true;
+            case "WITNESS":
+                signerRole = "Witness";
+                return true;
+            case "INVESTIGATOR":
+                signerRole = "Investigator";
+                return true;
+            default:
+                signerRole = string.Empty;
+                return false;
+        }
+    }
+
+    private static string ResolveConsentSignerName(
+        string signerRole,
+        string? requestedSignerName,
+        string subjectPseudonym,
+        string capturedBy,
+        HttpContext httpContext)
+    {
+        if (string.Equals(signerRole, "Investigator", StringComparison.Ordinal))
+        {
+            string? verifiedSigUsername = httpContext.VerifiedSigToken()?.Claims
+                .FirstOrDefault(c => string.Equals(c.Type, SigTokenClaims.Username, StringComparison.Ordinal))
+                ?.Value;
+            if (!string.IsNullOrWhiteSpace(verifiedSigUsername))
+            {
+                return verifiedSigUsername.Trim();
+            }
+
+            return capturedBy;
+        }
+
+        if (!string.IsNullOrWhiteSpace(requestedSignerName))
+        {
+            return requestedSignerName;
+        }
+
+        return subjectPseudonym;
+    }
+
+    private static string ResolveVerifiedActorRole(IReadOnlyList<string> normalizedCallerRoles)
+    {
+        string joined = string.Join(',', normalizedCallerRoles);
+        if (string.IsNullOrWhiteSpace(joined))
+        {
+            return "unknown";
+        }
+
+        return joined.Length <= 255 ? joined : joined[..255];
     }
 
     public async Task<IResult> ProcessPublishTemplateAsync(

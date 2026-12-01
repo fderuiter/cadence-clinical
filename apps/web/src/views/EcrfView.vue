@@ -1,7 +1,7 @@
 <template>
   <div id="section-ecrf" class="dashboard-section active">
     <div class="section-header">
-      <h2>{{ $t("ecrf.title") }}</h2>
+      <h1>{{ $t("ecrf.title") }}</h1>
       <p>
         {{ $t("ecrf.description") }}
       </p>

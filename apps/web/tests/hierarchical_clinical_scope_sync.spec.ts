@@ -410,7 +410,7 @@ describe("Hierarchical clinical scope & support context synchronization", () => 
     vi.spyOn(ctmsApi, "listMonitoringVisits").mockResolvedValue([]);
     vi.spyOn(trainingApi, "listCurricula").mockResolvedValue([]);
     vi.spyOn(trainingApi, "listAssignments").mockResolvedValue([]);
-    vi.spyOn(trainingApi, "listDelegations").mockResolvedValue([]);
+    vi.spyOn(trainingApi, "listStudyStaff").mockResolvedValue([]);
 
     const ScopedSectionProbe = defineComponent({
       props: { studyCode: { type: String, default: "" } },

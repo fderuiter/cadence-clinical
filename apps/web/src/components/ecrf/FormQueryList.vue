@@ -103,6 +103,7 @@ import {
   type ReassignQueryOptions,
   type TransitionQueryOptions,
 } from "../../composables/useFormQueries";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../composables/useEcrfForm";
 import { useAuthStore } from "../../stores/auth";
 import QueryBulkToolbar from "./QueryBulkToolbar.vue";
 import QueryThreadCard from "./QueryThreadCard.vue";
@@ -393,7 +394,7 @@ async function confirm(query: FormQueryResponse) {
   const text = actionText.value.trim();
   const assignee = actionAssignee.value.trim();
   const reason = actionReason.value.trim();
-  if (!current || !reason) return;
+  if (!current || reason.length < MINIMUM_CHANGE_REASON_LENGTH) return;
   if (actionTakesText(current.action) && !text) return;
   const options =
     (current.action === "answer" || current.action === "reopen") && assignee
@@ -433,7 +434,7 @@ function dismissReassign() {
 async function confirmReassign(query: FormQueryResponse) {
   if (!props.reassign || pendingReassignId.value !== query.query_id) return;
   const reason = reassignReason.value.trim();
-  if (!reason) return;
+  if (reason.length < MINIMUM_CHANGE_REASON_LENGTH) return;
   const nextAssignee = reassignAssignee.value.trim() || null;
   const currentRole =
     (query.owner_role as FormQueryOwnerRole | undefined) ?? "site";
@@ -460,7 +461,9 @@ async function confirmBulk() {
   const text = bulkNote.value.trim();
   const reason = bulkReason.value.trim();
   const targets = selectedEligibleQueries.value;
-  if (!reason || targets.length === 0) return;
+  if (reason.length < MINIMUM_CHANGE_REASON_LENGTH || targets.length === 0) {
+    return;
+  }
   if (actionTakesText(bulkAction.value) && !text) return;
   const results = await props.actMany(targets, bulkAction.value, text, reason);
   bulkResults.value = results;

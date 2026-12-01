@@ -188,6 +188,21 @@
             :generic-display="genericDisplay"
             :generic-node-loading="genericNodeLoading"
           />
+          <component
+            :is="routerLinkComponent"
+            v-if="
+              hasRouter &&
+              routerLinkComponent &&
+              genericWorkspaceLink &&
+              !recordLocation
+            "
+            id="inspector-open-workspace"
+            data-testid="inspector-open-workspace"
+            class="inspector-link"
+            :to="genericWorkspaceLink.to"
+          >
+            {{ genericWorkspaceLink.label }}
+          </component>
           <router-link
             v-if="recordLocation"
             id="inspector-open-record"
@@ -251,7 +266,7 @@
       </template>
 
       <template v-else-if="missing">
-        <h2 id="canvas-inspector-title" class="inspector-title">
+        <h2 id="canvas-inspector-title" class="inspector-title" tabindex="-1">
           Participant not loaded
         </h2>
         <p class="inspector-empty">
@@ -261,7 +276,9 @@
       </template>
 
       <template v-else>
-        <h2 id="canvas-inspector-title" class="inspector-title">Inspector</h2>
+        <h2 id="canvas-inspector-title" class="inspector-title" tabindex="-1">
+          Inspector
+        </h2>
         <p class="inspector-empty">
           Select a participant or study record to see its details here.
         </p>
@@ -295,6 +312,7 @@
 </template>
 
 <script setup lang="ts">
+import { getCurrentInstance } from "vue";
 import { formatCommandTitle } from "../../canvas/nodeResolver";
 import { isDemoBuild } from "../../utils/demoMode";
 import { defineLazyOverlay } from "../../utils/lazyOverlay";
@@ -322,6 +340,10 @@ const emit = defineEmits<{
   (e: "update:collapsed", collapsed: boolean): void;
 }>();
 
+const instance = getCurrentInstance();
+const hasRouter = Boolean(instance?.appContext.config.globalProperties.$router);
+const routerLinkComponent = instance?.appContext.components.RouterLink ?? null;
+
 const {
   activeNodeRef,
   aiEnabled,
@@ -335,6 +357,7 @@ const {
   explained,
   forceExplainOpen,
   genericDisplay,
+  genericWorkspaceLink,
   getTabIndex,
   hasSelection,
   headerKind,

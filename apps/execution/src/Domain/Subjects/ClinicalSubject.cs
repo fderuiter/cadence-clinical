@@ -102,14 +102,6 @@ public sealed class ClinicalSubject : AggregateRoot<SubjectId>
         return true;
     }
 
-    public void SetActiveProtocolVersion(string protocolVersion)
-    {
-        if (!string.IsNullOrWhiteSpace(protocolVersion))
-        {
-            ActiveProtocolVersion = protocolVersion.Trim();
-        }
-    }
-
     /// <summary>
     /// Assigns the clinical site for a siteless participant prior to randomization so screening enrollment can be
     /// synchronized with the kernel. Idempotent when <paramref name="siteCode"/> matches the existing site; rejects

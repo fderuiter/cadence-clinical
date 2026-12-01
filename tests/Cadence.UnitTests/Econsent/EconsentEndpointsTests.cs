@@ -10,6 +10,7 @@ using Cadence.Apps.Econsent.Endpoints;
 using Cadence.Apps.Econsent.Infrastructure.Persistence;
 using Cadence.Contracts;
 using Cadence.Kernel.Time;
+using Cadence.Modules.Intelligence.Endpoints;
 using Cadence.Security.Authentication;
 using Cadence.Security.Rbac;
 using Cadence.Testing;
@@ -38,6 +39,8 @@ public sealed class EconsentEndpointsTests : IDisposable
 {
     private const string ActionUrl = "/api/v1/econsent/templates/icf-001/versions/1/capture-consent";
     private const string SemanticAction = "econsent.consent.capture";
+    private const string DefaultTenant = "tenant-alpha";
+    private const string DefaultIssuer = "crc-1";
     private static readonly byte[] Secret = Encoding.UTF8.GetBytes("test-econsent-secret-key-32-bytes-long!!");
 
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
@@ -126,7 +129,13 @@ public sealed class EconsentEndpointsTests : IDisposable
         {
             string tokenSubject = string.IsNullOrWhiteSpace(subjectPseudonym) ? "SUBJ-1" : subjectPseudonym;
             livenessToken = BiometricLivenessTokenService.IssueToken(
-                tokenSubject, 0.95m, true, secret: TestSecurityContext.BiometricLivenessKeyBytes, now: clock.UtcNow);
+                tokenSubject,
+                0.95m,
+                true,
+                secret: TestSecurityContext.BiometricLivenessKeyBytes,
+                now: clock.UtcNow,
+                tenantId: DefaultTenant,
+                issuerId: DefaultIssuer);
         }
 
         var request = new CaptureConsentRequest(
@@ -161,10 +170,17 @@ public sealed class EconsentEndpointsTests : IDisposable
     {
         using var context = CreateContext();
         var clock = new FakeClock();
+        await SeedTemplateAsync(context, "tpl-001", 2, "STUDY-100", clock.UtcNow, TestContext.Current.CancellationToken, isPublished: true, protocolVersion: "v2.0");
         string signerName = "Jane \"The Doctor\" O'Connor\tSpecialist";
         string meaning = "Reason with \"quotes\", newlines:\nLine 2\ttab and \\backslash.";
         string livenessToken = BiometricLivenessTokenService.IssueToken(
-            "SUBJ-999", 0.98m, true, secret: TestSecurityContext.BiometricLivenessKeyBytes, now: clock.UtcNow);
+            "SUBJ-999",
+            0.98m,
+            true,
+            secret: TestSecurityContext.BiometricLivenessKeyBytes,
+            now: clock.UtcNow,
+            tenantId: DefaultTenant,
+            issuerId: DefaultIssuer);
 
         var request = new CaptureConsentRequest(
             SubjectPseudonym: "SUBJ-999",
@@ -205,8 +221,15 @@ public sealed class EconsentEndpointsTests : IDisposable
     {
         using var context = CreateContext();
         var clock = new FakeClock();
+        await SeedTemplateAsync(context, "tpl-001", 1, "STUDY-101", clock.UtcNow, TestContext.Current.CancellationToken);
         string livenessToken = BiometricLivenessTokenService.IssueToken(
-            "SUBJ-123", 0.98m, true, secret: TestSecurityContext.BiometricLivenessKeyBytes, now: clock.UtcNow);
+            "SUBJ-123",
+            0.98m,
+            true,
+            secret: TestSecurityContext.BiometricLivenessKeyBytes,
+            now: clock.UtcNow,
+            tenantId: DefaultTenant,
+            issuerId: DefaultIssuer);
         var request = new CaptureConsentRequest(
             SubjectPseudonym: "SUBJ-123",
             StudyId: "STUDY-101",
@@ -249,9 +272,16 @@ public sealed class EconsentEndpointsTests : IDisposable
     {
         using var context = CreateContext();
         var clock = new FakeClock();
+        await SeedTemplateAsync(context, "tpl-001", 1, "STUDY-101", clock.UtcNow, TestContext.Current.CancellationToken);
         var past = clock.UtcNow.AddMinutes(-30);
         string expiredToken = BiometricLivenessTokenService.IssueToken(
-            "SUBJ-EXP", 0.95m, true, secret: TestSecurityContext.BiometricLivenessKeyBytes, now: past);
+            "SUBJ-EXP",
+            0.95m,
+            true,
+            secret: TestSecurityContext.BiometricLivenessKeyBytes,
+            now: past,
+            tenantId: DefaultTenant,
+            issuerId: DefaultIssuer);
 
         var request = new CaptureConsentRequest(
             SubjectPseudonym: "SUBJ-EXP",
@@ -353,9 +383,16 @@ public sealed class EconsentEndpointsTests : IDisposable
     {
         using var context = CreateContext();
         var clock = new FakeClock();
+        await SeedTemplateAsync(context, "tpl-001", 1, "STUDY-1", clock.UtcNow, TestContext.Current.CancellationToken);
         var useStore = new ReplayCache(clock);
         string livenessToken = BiometricLivenessTokenService.IssueToken(
-            "SUBJ-1", 0.95m, true, secret: TestSecurityContext.BiometricLivenessKeyBytes, now: clock.UtcNow);
+            "SUBJ-1",
+            0.95m,
+            true,
+            secret: TestSecurityContext.BiometricLivenessKeyBytes,
+            now: clock.UtcNow,
+            tenantId: DefaultTenant,
+            issuerId: DefaultIssuer);
         var request = new CaptureConsentRequest(
             "SUBJ-1", "STUDY-1", "SITE-1", "Signer", null, "Subject", "I agree", null, "v1.0", "digest123", "sigdata123", livenessToken, clock.UtcNow);
 
@@ -380,9 +417,17 @@ public sealed class EconsentEndpointsTests : IDisposable
     {
         using var context = CreateContext();
         var clock = new FakeClock();
+        await SeedTemplateAsync(context, "tpl-verify-01", 1, "STUDY-101", clock.UtcNow, TestContext.Current.CancellationToken);
 
         Action unkeyedMint = () => BiometricLivenessTokenService.IssueToken(
-            "SUBJ-VERIFY-01", 0.99m, true, "camera", secret: null, lifetime: TimeSpan.FromDays(3650));
+            "SUBJ-VERIFY-01",
+            0.99m,
+            true,
+            "camera",
+            secret: null,
+            lifetime: TimeSpan.FromDays(3650),
+            tenantId: DefaultTenant,
+            issuerId: DefaultIssuer);
         unkeyedMint.Should().Throw<ArgumentException>();
 
         string oversizedTtlToken = BiometricLivenessTokenService.IssueToken(
@@ -392,7 +437,9 @@ public sealed class EconsentEndpointsTests : IDisposable
             "camera",
             secret: TestSecurityContext.BiometricLivenessKeyBytes,
             now: clock.UtcNow,
-            lifetime: TimeSpan.FromDays(3650));
+            lifetime: TimeSpan.FromDays(3650),
+            tenantId: DefaultTenant,
+            issuerId: DefaultIssuer);
 
         var request = new CaptureConsentRequest(
             SubjectPseudonym: "SUBJ-VERIFY-01",
@@ -431,6 +478,8 @@ public sealed class EconsentEndpointsTests : IDisposable
     {
         using var context = CreateContext();
         var clock = new FakeClock();
+        await SeedTemplateAsync(context, "tpl-verify-01", 1, "STUDY-101", clock.UtcNow, TestContext.Current.CancellationToken);
+        await SeedTemplateAsync(context, "tpl-verify-01", 2, "STUDY-101", clock.UtcNow, TestContext.Current.CancellationToken, isPublished: true, protocolVersion: "v2.0");
         var sharedUseStore = new ReplayCache(clock);
         string livenessToken = BiometricLivenessTokenService.IssueToken(
             "SUBJ-VERIFY-01",
@@ -438,7 +487,9 @@ public sealed class EconsentEndpointsTests : IDisposable
             true,
             "camera",
             secret: TestSecurityContext.BiometricLivenessKeyBytes,
-            now: clock.UtcNow);
+            now: clock.UtcNow,
+            tenantId: DefaultTenant,
+            issuerId: DefaultIssuer);
 
         var firstRequest = new CaptureConsentRequest(
             SubjectPseudonym: "SUBJ-VERIFY-01",
@@ -490,6 +541,7 @@ public sealed class EconsentEndpointsTests : IDisposable
     {
         using var context = CreateContext();
         var clock = new FakeClock();
+        await SeedTemplateAsync(context, "tpl-retry-01", 1, "STUDY-101", clock.UtcNow, TestContext.Current.CancellationToken);
         var sharedUseStore = new ReplayCache(clock);
         string livenessToken = BiometricLivenessTokenService.IssueToken(
             "SUBJ-RETRY-01",
@@ -497,7 +549,9 @@ public sealed class EconsentEndpointsTests : IDisposable
             true,
             "camera",
             secret: TestSecurityContext.BiometricLivenessKeyBytes,
-            now: clock.UtcNow);
+            now: clock.UtcNow,
+            tenantId: DefaultTenant,
+            issuerId: DefaultIssuer);
 
         var incompleteRequest = new CaptureConsentRequest(
             SubjectPseudonym: "SUBJ-RETRY-01",
@@ -595,6 +649,151 @@ public sealed class EconsentEndpointsTests : IDisposable
         await publishEndpoint.DidNotReceiveWithAnyArgs().Publish(default(EconsentReconsentRequired)!, TestContext.Current.CancellationToken);
     }
 
+    [Theory]
+    [InlineData("crc")]
+    [InlineData("investigator")]
+    public async Task ProcessCaptureConsentAsync_AuthorizedCoordinatorFallbackToken_SucceedsInMatchingTenantStudyAndSite(string role)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var context = CreateContext();
+        var clock = new FakeClock();
+        var useStore = new ReplayCache(clock);
+        await SeedTemplateAsync(context, "tpl-canary-01", 1, "STUDY-ALPHA", clock.UtcNow, ct);
+        var caller = ScopedCaller(userId: $"{role}-alpha-1", role: role, tenantId: "tenant-alpha", studies: ["STUDY-ALPHA"], sites: ["SITE-ALPHA"]);
+
+        var livenessResult = await BiometricEndpoints.VerifyLivenessAsync(
+            new VerifyLivenessRequest(
+                SubjectPseudonym: "SUBJ-CANARY-ALPHA",
+                VideoFrames: [],
+                ChallengeId: "ch-fallback-alpha",
+                FallbackMode: true,
+                StudyId: "STUDY-ALPHA",
+                SiteId: "SITE-ALPHA"),
+            caller,
+            TestSecurityContext.BiometricLivenessOptions,
+            clock,
+            TestContext.Current.CancellationToken);
+
+        var minted = livenessResult.Should().BeOfType<Ok<VerifyLivenessResponse>>().Which.Value!;
+        var captureRequest = new CaptureConsentRequest(
+            SubjectPseudonym: "SUBJ-CANARY-ALPHA",
+            StudyId: "STUDY-ALPHA",
+            SiteId: "SITE-ALPHA",
+            SignerName: "Participant Alpha",
+            SignerEmail: null,
+            SignerRole: "Subject",
+            Meaning: "I agree to participate",
+            SigningReason: null,
+            ProtocolVersion: "v1.0",
+            DigestSha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", // pragma: allowlist secret
+            SignatureData: "SYNTHETIC-PART11-CANARY-SIG",
+            LivenessToken: minted.LivenessToken,
+            DeviceTimestamp: clock.UtcNow);
+
+        var captureResult = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "tpl-canary-01",
+            1,
+            captureRequest,
+            CreateService(context, clock, useStore),
+            caller,
+            TestContext.Current.CancellationToken);
+
+        captureResult.Should().BeOfType<Ok<CaptureConsentResponse>>();
+    }
+
+    [Fact]
+    public async Task ProcessCaptureConsentAsync_CrossTenantOrMismatchedScopeToken_RejectedWithValidationProblemBeforeConsumingJti()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var context = CreateContext();
+        var clock = new FakeClock();
+        var sharedUseStore = new ReplayCache(clock);
+        var service = CreateService(context, clock, sharedUseStore);
+        await SeedTemplateAsync(context, "tpl-canary-01", 1, "STUDY-ALPHA", clock.UtcNow, ct);
+        await SeedTemplateAsync(context, "tpl-canary-other", 1, "STUDY-OTHER", clock.UtcNow, ct);
+
+        string betaToken = BiometricLivenessTokenService.IssueToken(
+            "SUBJ-CANARY-ALPHA",
+            0.98m,
+            true,
+            "camera",
+            secret: TestSecurityContext.BiometricLivenessKeyBytes,
+            now: clock.UtcNow,
+            tenantId: "tenant-beta",
+            issuerId: "SUBJ-CANARY-ALPHA",
+            studyId: "STUDY-ALPHA",
+            siteId: "SITE-ALPHA");
+
+        var alphaRequest = new CaptureConsentRequest(
+            SubjectPseudonym: "SUBJ-CANARY-ALPHA",
+            StudyId: "STUDY-ALPHA",
+            SiteId: "SITE-ALPHA",
+            SignerName: "Participant Alpha",
+            SignerEmail: null,
+            SignerRole: "Subject",
+            Meaning: "I agree to participate",
+            SigningReason: null,
+            ProtocolVersion: "v1.0",
+            DigestSha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", // pragma: allowlist secret
+            SignatureData: "SYNTHETIC-PART11-CANARY-SIG",
+            LivenessToken: betaToken,
+            DeviceTimestamp: clock.UtcNow);
+
+        var alphaCaller = ScopedCaller("crc-alpha", "crc", "tenant-alpha", ["STUDY-ALPHA"], ["SITE-ALPHA"]);
+        var crossTenantResult = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "tpl-canary-01", 1, alphaRequest, service, alphaCaller, TestContext.Current.CancellationToken);
+
+        var crossTenantProblem = crossTenantResult.Should().BeOfType<ValidationProblem>().Which;
+        crossTenantProblem.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+        crossTenantProblem.ProblemDetails.Errors.Should().ContainKey("liveness_token");
+        (await context.SubjectConsents.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+
+        // Rejected tenant check must not consume liveness:{jti}; valid tenant-beta submission still succeeds once.
+        var betaCaller = ScopedCaller("crc-beta", "crc", "tenant-beta", ["STUDY-ALPHA"], ["SITE-ALPHA"]);
+        var validBetaResult = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "tpl-canary-01", 1, alphaRequest, service, betaCaller, TestContext.Current.CancellationToken);
+        validBetaResult.Should().BeOfType<Ok<CaptureConsentResponse>>();
+
+        // Study/site scope mismatch in same tenant also fails closed with ValidationProblem before consuming JTI.
+        string studyBoundToken = BiometricLivenessTokenService.IssueToken(
+            "SUBJ-SCOPE-02",
+            0.92m,
+            true,
+            "coordinator_fallback",
+            secret: TestSecurityContext.BiometricLivenessKeyBytes,
+            now: clock.UtcNow,
+            tenantId: "tenant-alpha",
+            issuerId: "crc-alpha",
+            studyId: "STUDY-OTHER",
+            siteId: "SITE-OTHER");
+
+        var multiScopeCaller = ScopedCaller("crc-alpha", "crc", "tenant-alpha", ["STUDY-ALPHA", "STUDY-OTHER"], ["SITE-ALPHA", "SITE-OTHER"]);
+        var wrongStudyResult = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "tpl-canary-01",
+            1,
+            alphaRequest with { SubjectPseudonym = "SUBJ-SCOPE-02", LivenessToken = studyBoundToken },
+            service,
+            multiScopeCaller,
+            TestContext.Current.CancellationToken);
+        wrongStudyResult.Should().BeOfType<ValidationProblem>()
+            .Which.ProblemDetails.Errors.Should().ContainKey("liveness_token");
+
+        var matchingScopeRetry = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "tpl-canary-other",
+            1,
+            alphaRequest with
+            {
+                SubjectPseudonym = "SUBJ-SCOPE-02",
+                StudyId = "STUDY-OTHER",
+                SiteId = "SITE-OTHER",
+                LivenessToken = studyBoundToken,
+            },
+            service,
+            multiScopeCaller,
+            TestContext.Current.CancellationToken);
+        matchingScopeRetry.Should().BeOfType<Ok<CaptureConsentResponse>>();
+    }
+
     [Fact]
     [GxPRequirement("PRD-CDR-006")]
     public async Task ReplicatedScopeLocks_RejectConsentCaptureAndTemplatePublishWith423_WithoutSpendingBiometricLivenessToken()
@@ -616,7 +815,7 @@ public sealed class EconsentEndpointsTests : IDisposable
         appliedContext.CancellationToken.Returns(ct);
         appliedContext.Message.Returns(new KernelScopeLockApplied
         {
-            TenantCode = "demo",
+            TenantCode = DefaultTenant,
             LockId = $"assertion:{studyLockId}",
             StudyRef = studyNodeRef,
             StudyCode = "STUDY-LOCK-1",
@@ -645,7 +844,11 @@ public sealed class EconsentEndpointsTests : IDisposable
             true,
             "camera",
             secret: TestSecurityContext.BiometricLivenessKeyBytes,
-            now: clock.UtcNow);
+            now: clock.UtcNow,
+            tenantId: DefaultTenant,
+            issuerId: DefaultIssuer,
+            studyId: "STUDY-LOCK-1",
+            siteId: "SITE-01");
         var captureRequest = new CaptureConsentRequest(
             SubjectPseudonym: "SUBJ-LOCKED-01",
             StudyId: "STUDY-LOCK-1",
@@ -671,7 +874,7 @@ public sealed class EconsentEndpointsTests : IDisposable
         releasedContext.CancellationToken.Returns(ct);
         var releasedMsg = new KernelScopeLockReleased
         {
-            TenantCode = "demo",
+            TenantCode = DefaultTenant,
             ReleaseAssertionId = Guid.NewGuid().ToString("D"),
             LockId = $"assertion:{studyLockId}",
             StudyRef = studyNodeRef,
@@ -697,17 +900,238 @@ public sealed class EconsentEndpointsTests : IDisposable
         (await context.SubjectConsents.CountAsync(ct)).Should().Be(1);
     }
 
-    private static DefaultHttpContext Caller(params string[] studies)
+    [Fact]
+    public async Task ProcessCaptureConsentAsync_CrossStudyDraftAndMissingTemplates_AreRejectedWithoutBurningLivenessToken()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var context = CreateContext();
+        var clock = new FakeClock();
+        var sharedUseStore = new ReplayCache(clock);
+        var service = CreateService(context, clock, sharedUseStore);
+
+        await SeedTemplateAsync(context, "tpl-study-b-published", 1, "STUDY-B", clock.UtcNow, ct, isPublished: true);
+        await SeedTemplateAsync(context, "tpl-study-a-draft", 2, "STUDY-A", clock.UtcNow, ct, isPublished: false, protocolVersion: "v2.0");
+        await SeedTemplateAsync(context, "tpl-study-a-published", 1, "STUDY-A", clock.UtcNow, ct, isPublished: true);
+
+        string livenessToken = BiometricLivenessTokenService.IssueToken(
+            "SUBJ-SCOPE-01",
+            0.99m,
+            true,
+            "camera",
+            secret: TestSecurityContext.BiometricLivenessKeyBytes,
+            now: clock.UtcNow,
+            tenantId: DefaultTenant,
+            issuerId: "crc-study-a");
+        var request = new CaptureConsentRequest(
+            SubjectPseudonym: "SUBJ-SCOPE-01",
+            StudyId: "STUDY-A",
+            SiteId: "SITE-01",
+            SignerName: "Participant One",
+            SignerEmail: null,
+            SignerRole: "Subject",
+            Meaning: "I agree to participate",
+            SigningReason: null,
+            ProtocolVersion: "v1.0",
+            DigestSha256: "a4f89d9e2b10a26d7c71e21b764c63286e9e4f215d2f6381014e7a83d7121289", // pragma: allowlist secret
+            SignatureData: "SIG-SCOPE-01",
+            LivenessToken: livenessToken,
+            DeviceTimestamp: clock.UtcNow);
+
+        var crcStudyA = CallerWithRole("crc-study-a", "crc", "STUDY-A");
+
+        var crossStudyResult = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "tpl-study-b-published", 1, request, service, crcStudyA, ct);
+        crossStudyResult.Should().BeOfType<ProblemHttpResult>().Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+
+        var mismatchedStudyResult = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "tpl-study-b-published", 1, request, service, CallerWithRole("crc-both", "crc", "STUDY-A", "STUDY-B"), ct);
+        mismatchedStudyResult.Should().BeOfType<ProblemHttpResult>().Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+
+        var draftResult = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "tpl-study-a-draft", 2, request, service, crcStudyA, ct);
+        draftResult.Should().BeOfType<ValidationProblem>().Which.ProblemDetails.Errors.Should().ContainKey("template_id");
+
+        var missingResult = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "tpl-does-not-exist", 1, request, service, crcStudyA, ct);
+        missingResult.Should().BeOfType<ValidationProblem>().Which.ProblemDetails.Errors.Should().ContainKey("template_id");
+
+        (await context.SubjectConsents.CountAsync(ct)).Should().Be(0);
+
+        var validResult = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "tpl-study-a-published", 1, request, service, crcStudyA, ct);
+        validResult.Should().BeOfType<Ok<CaptureConsentResponse>>();
+        (await context.SubjectConsents.CountAsync(ct)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ProcessCaptureConsentAsync_ValidatesSignerRolesAndRecordsVerifiedCallerActorRole()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var context = CreateContext();
+        var clock = new FakeClock();
+        var sharedUseStore = new ReplayCache(clock);
+        var service = CreateService(context, clock, sharedUseStore);
+
+        await SeedTemplateAsync(context, "tpl-study-a-published", 1, "STUDY-A", clock.UtcNow, ct, isPublished: true);
+
+        string livenessToken = BiometricLivenessTokenService.IssueToken(
+            "SUBJ-ROLE-01",
+            0.99m,
+            true,
+            "camera",
+            secret: TestSecurityContext.BiometricLivenessKeyBytes,
+            now: clock.UtcNow,
+            tenantId: DefaultTenant,
+            issuerId: "crc-study-a");
+        var baseRequest = new CaptureConsentRequest(
+            SubjectPseudonym: "SUBJ-ROLE-01",
+            StudyId: "STUDY-A",
+            SiteId: "SITE-01",
+            SignerName: "Participant Role",
+            SignerEmail: null,
+            SignerRole: "PRINCIPAL_INVESTIGATOR",
+            Meaning: "I agree to participate",
+            SigningReason: null,
+            ProtocolVersion: "v1.0",
+            DigestSha256: "a4f89d9e2b10a26d7c71e21b764c63286e9e4f215d2f6381014e7a83d7121289", // pragma: allowlist secret
+            SignatureData: "SIG-ROLE-01",
+            LivenessToken: livenessToken,
+            DeviceTimestamp: clock.UtcNow);
+
+        var crcCaller = CallerWithRole("crc-study-a", "crc", "STUDY-A");
+
+        var unknownRoleResult = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "tpl-study-a-published", 1, baseRequest, service, crcCaller, ct);
+        unknownRoleResult.Should().BeOfType<ValidationProblem>().Which.ProblemDetails.Errors.Should().ContainKey("signer_role");
+
+        var unauthorizedInvestigatorResult = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "tpl-study-a-published", 1, baseRequest with { SignerRole = "Investigator" }, service, crcCaller, ct);
+        unauthorizedInvestigatorResult.Should().BeOfType<ProblemHttpResult>().Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+
+        (await context.SubjectConsents.CountAsync(ct)).Should().Be(0);
+
+        var validSubjectResult = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "tpl-study-a-published", 1, baseRequest with { SignerRole = "Subject" }, service, crcCaller, ct);
+        validSubjectResult.Should().BeOfType<Ok<CaptureConsentResponse>>();
+
+        var auditLog = await context.ConsentAuditLogs.SingleAsync(l => l.ActorId == "crc-study-a", ct);
+        auditLog.ActorRole.Should().Be("crc");
+    }
+
+    [Fact]
+    public async Task ProcessCaptureConsentAsync_InvestigatorSignerRole_DerivesSignerNameFromVerifiedSigToken()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var context = CreateContext();
+        var clock = new FakeClock();
+        var service = CreateService(context, clock, new ReplayCache(clock));
+
+        await SeedTemplateAsync(context, "icf-001", 1, "STUDY-A", clock.UtcNow, ct, isPublished: true);
+
+        var verifier = new SigTokenVerifier();
+        string rawSigToken = SigTokenIssuer.Issue(
+            new SigTokenGrant("inv-01", "dr.elena.vance", [RoleNormalization.ROLE_INVESTIGATOR], ActionUrl, SemanticAction),
+            SystemClock.Instance.UtcNow,
+            Secret);
+        var verifiedJwt = await verifier.VerifyAndConsumeAsync(
+            rawSigToken, "inv-01", new SigTokenBinding(ActionUrl, SemanticAction), Secret, ct);
+
+        var invContext = CallerWithRole("inv-01", RoleNormalization.ROLE_INVESTIGATOR, "STUDY-A");
+        invContext.Items[ElectronicSignatureEndpointFilter.VerifiedTokenItemKey] = verifiedJwt;
+
+        string livenessToken = BiometricLivenessTokenService.IssueToken(
+            "SUBJ-INV-01",
+            0.99m,
+            true,
+            "camera",
+            secret: TestSecurityContext.BiometricLivenessKeyBytes,
+            now: clock.UtcNow,
+            tenantId: DefaultTenant,
+            issuerId: "inv-01");
+        var request = new CaptureConsentRequest(
+            SubjectPseudonym: "SUBJ-INV-01",
+            StudyId: "STUDY-A",
+            SiteId: "SITE-01",
+            SignerName: "Untrusted Spoofed Name",
+            SignerEmail: null,
+            SignerRole: "Investigator",
+            Meaning: "Conducted informed consent discussion",
+            SigningReason: null,
+            ProtocolVersion: "v1.0",
+            DigestSha256: "a4f89d9e2b10a26d7c71e21b764c63286e9e4f215d2f6381014e7a83d7121289", // pragma: allowlist secret
+            SignatureData: "SIG-INV-01",
+            LivenessToken: livenessToken,
+            DeviceTimestamp: clock.UtcNow);
+
+        var result = await EconsentEndpoints.ProcessCaptureConsentAsync(
+            "icf-001", 1, request, service, invContext, ct);
+        var ok = result.Should().BeOfType<Ok<CaptureConsentResponse>>().Subject;
+        ok.Value!.SignerName.Should().Be("dr.elena.vance");
+        ok.Value.SignerRole.Should().Be("Investigator");
+
+        var signature = await context.ConsentSignatures.SingleAsync(s => s.SubjectPseudonym == "SUBJ-INV-01", ct);
+        signature.Role.Should().Be("INVESTIGATOR");
+        signature.SignerName.Should().Be("dr.elena.vance");
+
+        var auditLog = await context.ConsentAuditLogs.SingleAsync(l => l.ActorId == "inv-01", ct);
+        auditLog.ActorRole.Should().Be(RoleNormalization.ROLE_INVESTIGATOR);
+    }
+
+    private static DefaultHttpContext Caller(params string[] studies) =>
+        CallerWithRole(DefaultIssuer, "crc", studies);
+
+    private static DefaultHttpContext CallerWithRole(string userId, string role, params string[] studies) =>
+        ScopedCaller(
+            userId: userId,
+            role: role,
+            tenantId: DefaultTenant,
+            studies: studies.Length == 0 ? ["*"] : studies,
+            sites: ["SITE-01", "SITE-05", "SITE-1"]);
+
+    private static DefaultHttpContext ScopedCaller(
+        string userId,
+        string role,
+        string? tenantId,
+        string[] studies,
+        string[] sites)
     {
         var httpContext = new DefaultHttpContext();
         httpContext.Items[GatewayAuthenticationHandler.PrincipalItemKey] = new Principal
         {
-            UserId = "crc-1",
-            Roles = ["crc"],
-            AssignedStudies = studies.Length == 0 ? ["*"] : studies,
-            AssignedSites = ["SITE-01", "SITE-05", "SITE-1"],
+            UserId = userId,
+            TenantId = tenantId,
+            Roles = [role],
+            AssignedStudies = studies,
+            AssignedSites = sites,
         };
         return httpContext;
+    }
+
+    private static async Task SeedTemplateAsync(
+        EconsentDbContext context,
+        string templateId,
+        int versionIndex,
+        string studyId,
+        DateTimeOffset createdAt,
+        CancellationToken cancellationToken,
+        bool isPublished = true,
+        string protocolVersion = "v1.0")
+    {
+        context.ConsentTemplates.Add(new ConsentTemplate
+        {
+            Id = Guid.NewGuid().ToString(),
+            TemplateId = templateId,
+            VersionIndex = versionIndex,
+            StudyId = studyId,
+            TemplateName = $"Template {templateId}",
+            ProtocolVersion = protocolVersion,
+            IsPublished = isPublished,
+            RequiresReconsent = false,
+            CreatedAt = createdAt,
+            CreatedBy = "sponsor-dm-1",
+            ReasonForChange = "Seed test template",
+        });
+        await context.SaveChangesAsync(cancellationToken);
     }
 
     private EconsentDbContext CreateContext() =>

@@ -10,7 +10,7 @@ import { hasActiveModalFocusTrap, useEscapeClose } from "ui";
 import {
   buildScopedWorkflowPath,
   resolveWorkspaceNavigationScope,
-} from "../../canvas/palette";
+} from "../../canvas/paletteScope";
 import { useActiveStudyScope } from "../../composables/useActiveStudyScope";
 import { isScreenAvailable } from "../../router/availability.js";
 import {

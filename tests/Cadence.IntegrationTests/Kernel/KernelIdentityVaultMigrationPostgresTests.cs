@@ -152,12 +152,7 @@ public sealed class KernelIdentityVaultMigrationPostgresTests
             await _host.DisposeAsync();
         }
 
-        private static async Task ExecuteOnAsync(string connectionString, string sql, CancellationToken ct)
-        {
-            await using var connection = new NpgsqlConnection(connectionString);
-            await connection.OpenAsync(ct);
-            await using var command = new NpgsqlCommand(sql, connection);
-            await command.ExecuteNonQueryAsync(ct);
-        }
+        private static Task ExecuteOnAsync(string connectionString, string sql, CancellationToken ct) =>
+            PostgresTestServer.ExecuteAdminDdlAsync(connectionString, sql, ct);
     }
 }

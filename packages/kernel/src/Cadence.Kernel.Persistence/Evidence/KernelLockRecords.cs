@@ -1082,19 +1082,14 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
             }
         }
 
-        var unverifiedObservationIds = coveredObservations
-            .Where(o => o.Value is not MissingValue { Reason: NullFlavor.NotAsked } && !verifiedRevisions.Contains((o.Id, o.Revision)))
+        var pendingAssertionObservationIds = coveredObservations
+            .Where(o => o.Value is not MissingValue { Reason: NullFlavor.NotAsked }
+                && (!verifiedRevisions.Contains((o.Id, o.Revision)) || !reviewedRevisions.Contains((o.Id, o.Revision))))
             .Select(o => o.Id);
-        var unreviewedObservationIds = milestone == LockMilestone.FinalDatabaseLock
-            ? coveredObservations
-                .Where(o => o.Value is not MissingValue { Reason: NullFlavor.NotAsked } && !reviewedRevisions.Contains((o.Id, o.Revision)))
-                .Select(o => o.Id)
-            : [];
 
         var candidateBlindedObservations = openQueries
             .Select(q => ObservationId.FromGuid(q.TargetId))
-            .Concat(unverifiedObservationIds)
-            .Concat(unreviewedObservationIds)
+            .Concat(pendingAssertionObservationIds)
             .Concat(activeErrorFindings
                 .Select(f => f.Target.Node is { Kind: NodeKinds.Observation } obsNode ? ObservationId.FromGuid(obsNode.Id) : ObservationId.Empty)
                 .Where(id => !id.IsEmpty))

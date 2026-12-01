@@ -114,6 +114,7 @@
           </p>
         </section>
 
+        <h2 class="sr-only">Participant casebook and data collection</h2>
         <!-- Participant's casebook organized by protocol visits outside demo mode when no single form is open -->
         <ParticipantFormsPanel
           v-if="!hasOpenForm && resolvedEnrollmentId"

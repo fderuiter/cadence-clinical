@@ -234,7 +234,7 @@
     >
       <div class="modal-card upload-modal">
         <div class="modal-header">
-          <h3>FDA 21 CFR Part 11 Compliant Document Ingestion</h3>
+          <h2>FDA 21 CFR Part 11 Compliant Document Ingestion</h2>
           <button
             type="button"
             class="close-modal-btn"

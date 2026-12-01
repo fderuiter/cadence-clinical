@@ -10,19 +10,30 @@ import {
   registerLogoutCleanup,
   registerSessionCacheClearHandler,
 } from "../auth/sessionCoordinator.js";
+import {
+  buildStudiesWorkspacePath,
+  readInstantiatedClinicalScope,
+  resolveSiteReadinessPath,
+} from "../canvas/paletteScope";
+import { isScreenAvailable } from "../router/availability.js";
+import { isDemoBuild } from "../utils/demoMode.js";
 import { shouldUseDemoDefaults, useClinicalScopeStore } from "./clinicalScope";
 import { useStudyCanvasStore } from "./studyCanvas";
 import {
   clearActiveStudyScope,
+  getExistingBridgedStudyScope,
   getExplicitWorkspaceScopeFlags,
   getOrCreateExplicitWorkspaceScopeFlags,
+  getPiniaStudyScopeRef,
   getSyncedStudyScope,
-  intersectWorkspaceScopeWithGrants,
+  normalizeStudyCode,
+  runWithBridgeSyncLock,
   syncActiveStudyScope,
+  type ExplicitWorkspaceScopeFlags,
   type PersonaScopeGrantContext,
 } from "./studyScopeBridge";
 
-export { intersectWorkspaceScopeWithGrants, type PersonaScopeGrantContext };
+export { type PersonaScopeGrantContext };
 
 function cleanScopeString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -422,53 +433,56 @@ export function resolveHydratedSubjectScope(
   return rawSubject;
 }
 
-function findKnownSubjectSiteInStores(
+function getPiniaRegistry(
+  pinia: Pinia
+): Map<string, Record<string, unknown>> | undefined {
+  return (pinia as Pinia & { _s?: Map<string, Record<string, unknown>> })._s;
+}
+
+export function findSubjectSiteInMountedStores(
   pinia: Pinia,
   studyCode: string,
   subjectCode: string
 ): string {
   if (!studyCode || !subjectCode) return "";
-  const scopeStore = useClinicalScopeStore(pinia);
-  const matchedClinical = scopeStore.subjects?.find(
-    (item) => item?.id === subjectCode
-  );
-  const clinicalSite = cleanScopeString(
-    matchedClinical?.siteId ?? matchedClinical?.site_id
-  );
-  if (clinicalSite) return clinicalSite;
-
-  const existingCanvas = (
-    pinia as Pinia & {
-      _s?: Map<
-        string,
-        {
-          studyCode?: string;
-          knownParticipants?: Record<
-            string,
-            { subject_id?: string; site_id?: string | null }
-          >;
+  const reg = getPiniaRegistry(pinia);
+  const subjects = (
+    (reg?.get("clinicalScope") ?? reg?.get("clinical")) as
+      | {
+          subjects?: ReadonlyArray<{
+            id?: string;
+            siteId?: string;
+            site_id?: string;
+          }>;
         }
-      >;
-    }
-  )._s?.get("studyCanvas");
-  if (
-    existingCanvas?.studyCode === studyCode &&
-    existingCanvas.knownParticipants
-  ) {
-    const knownList: Array<{ subject_id?: string; site_id?: string | null }> =
-      Object.values(existingCanvas.knownParticipants);
-    const matchedCanvas = knownList.find(
-      (item) => item?.subject_id === subjectCode
+      | undefined
+  )?.subjects;
+  const hit = subjects?.find((s) => s?.id === subjectCode);
+  const cSite = normalizeStudyCode(hit?.siteId ?? hit?.site_id);
+  if (cSite) return cSite;
+
+  const canvas = reg?.get("studyCanvas") as
+    | {
+        studyCode?: string;
+        knownParticipants?: Record<
+          string,
+          { subject_id?: string; site_id?: string | null }
+        >;
+      }
+    | undefined;
+  if (canvas?.studyCode === studyCode && canvas.knownParticipants) {
+    const kSite = normalizeStudyCode(
+      Object.values(canvas.knownParticipants).find(
+        (p) => p?.subject_id === subjectCode
+      )?.site_id
     );
-    const canvasSite = cleanScopeString(matchedCanvas?.site_id);
-    if (canvasSite) return canvasSite;
+    if (kSite) return kSite;
   }
 
-  if (shouldUseDemoDefaults(pinia) && studyCode === DEMO_STUDY.code) {
-    const demoMatch = DEMO_PARTICIPANTS.find(
-      (item) => item.subjectCode === subjectCode
+  if (isDemoBuild() && studyCode === DEMO_STUDY.code) {
+    return normalizeStudyCode(
+      DEMO_PARTICIPANTS.find((p) => p.subjectCode === subjectCode)?.siteCode
     );
-    if (demoMatch?.siteCode) return cleanScopeString(demoMatch.siteCode);
   }
   return "";
 }
@@ -488,7 +502,7 @@ export function isSubjectCompatibleWithSite(
     cleanScopeString(useClinicalScopeStore(pinia).activeStudyId) ||
     cleanScopeString(getSyncedStudyScope(pinia));
   if (!cleanStudy) return true;
-  const knownSite = findKnownSubjectSiteInStores(
+  const knownSite = findSubjectSiteInMountedStores(
     pinia,
     cleanStudy,
     cleanSubject
@@ -613,10 +627,420 @@ export function clearSynchronizedWorkspaceScope(): void {
   }
 }
 
+const eqIgnoreCase = (a: string, b: string): boolean =>
+  a.toUpperCase() === b.toUpperCase();
+
+function normalizeGrantList(
+  primary?: readonly string[],
+  secondary?: readonly string[]
+): string[] {
+  return [...(primary || []), ...(secondary || [])]
+    .map(normalizeStudyCode)
+    .filter((v) => v && v !== "*");
+}
+
+export function intersectWorkspaceScopeWithGrants(
+  context: PersonaScopeGrantContext,
+  explicitPinia?: Pinia
+): { studyId: string; siteId: string; subjectId: string } {
+  const pinia = explicitPinia ?? getActivePinia();
+  if (!pinia) return { studyId: "", siteId: "", subjectId: "" };
+
+  const reg = getPiniaRegistry(pinia);
+  const clinicalStores = ["clinicalScope", "clinical"]
+    .map((id) => reg?.get(id))
+    .filter(Boolean) as Array<{
+    activeStudyId?: string;
+    activeSiteId?: string;
+    activeSubjectId?: string;
+    $reset?: () => void;
+  }>;
+  const primaryStore = clinicalStores[0];
+  const canvas = reg?.get("studyCanvas") as
+    | { studyCode?: string; participantsFilter?: { siteId?: string } }
+    | undefined;
+  const etmf = reg?.get("etmf") as
+    { currentStudyId?: string; currentSiteId?: string } | undefined;
+  const existingFlags =
+    context.explicitFlagsSnapshot ?? getExplicitWorkspaceScopeFlags(pinia);
+
+  const routeStudy = normalizeStudyCode(context.routeScope?.studyId);
+  const canvasStudy = normalizeStudyCode(canvas?.studyCode);
+  const bridgedStudy = getExistingBridgedStudyScope(pinia);
+  const storeStudy = normalizeStudyCode(
+    context.fallbackClinical?.activeStudyId ?? primaryStore?.activeStudyId
+  );
+
+  if (!(
+    routeStudy ||
+    canvasStudy ||
+    bridgedStudy ||
+    existingFlags?.studyExplicit ||
+    (!isDemoBuild() && storeStudy)
+  )) {
+    const liveFlags = getExplicitWorkspaceScopeFlags(pinia);
+    if (liveFlags) {
+      liveFlags.studyExplicit = false;
+      liveFlags.siteExplicit = false;
+    }
+    const scopeRef = getPiniaStudyScopeRef(pinia);
+    if (scopeRef) scopeRef.value = "";
+    clinicalStores.forEach((s) => s.$reset?.());
+    if (etmf) etmf.currentStudyId = etmf.currentSiteId = "";
+    return { studyId: "", siteId: "", subjectId: "" };
+  }
+
+  const allowedStudies = normalizeGrantList(
+    context.studyIds,
+    context.assignedStudies
+  );
+  const allowAllStudies =
+    Boolean(context.hasAllStudiesScope) || !allowedStudies.length;
+  const allowedSites = normalizeGrantList(
+    context.siteIds,
+    context.assignedSites
+  );
+  const allowAllSites = !allowedSites.length;
+
+  const prevStudy = routeStudy || storeStudy || canvasStudy || bridgedStudy;
+  const canReadStoreSite =
+    !isDemoBuild() || Boolean(existingFlags?.siteExplicit);
+  const prevSite =
+    context.routeScope?.siteId !== undefined
+      ? normalizeStudyCode(context.routeScope.siteId)
+      : (canReadStoreSite
+          ? normalizeStudyCode(
+              context.fallbackClinical?.activeSiteId ??
+                primaryStore?.activeSiteId
+            )
+          : "") || normalizeStudyCode(canvas?.participantsFilter?.siteId);
+  const prevSubject =
+    context.routeScope?.subjectId !== undefined
+      ? normalizeStudyCode(context.routeScope.subjectId)
+      : canReadStoreSite || Boolean(existingFlags?.studyExplicit)
+        ? normalizeStudyCode(
+            context.fallbackClinical?.activeSubjectId ??
+              primaryStore?.activeSubjectId
+          )
+        : "";
+
+  const studyId =
+    prevStudy &&
+    (allowAllStudies || allowedStudies.some((s) => eqIgnoreCase(s, prevStudy)))
+      ? prevStudy
+      : "";
+  const siteId =
+    studyId &&
+    prevSite &&
+    (allowAllSites || allowedSites.some((s) => eqIgnoreCase(s, prevSite)))
+      ? prevSite
+      : "";
+
+  let subjectId = "";
+  if (studyId && prevSubject && !(prevSite && !siteId)) {
+    const subjSite = findSubjectSiteInMountedStores(
+      pinia,
+      studyId,
+      prevSubject
+    );
+    if (
+      !subjSite ||
+      ((allowAllSites || allowedSites.some((s) => eqIgnoreCase(s, subjSite))) &&
+        (!siteId || eqIgnoreCase(siteId, subjSite)))
+    ) {
+      subjectId = prevSubject;
+    }
+  }
+
+  const flags = getOrCreateExplicitWorkspaceScopeFlags(pinia);
+  flags.studyExplicit = Boolean(studyId);
+  flags.siteExplicit = Boolean(siteId);
+  const scopeRef = getPiniaStudyScopeRef(pinia);
+  if (scopeRef) scopeRef.value = studyId;
+
+  runWithBridgeSyncLock(() => {
+    for (const s of clinicalStores) {
+      s.activeStudyId = studyId;
+      s.activeSiteId = siteId;
+      s.activeSubjectId = subjectId;
+    }
+    if (etmf) {
+      etmf.currentStudyId = studyId;
+      etmf.currentSiteId = siteId;
+    }
+  });
+
+  return { studyId, siteId, subjectId };
+}
+
 registerSessionCacheClearHandler((context?: PersonaScopeGrantContext) => {
   if (context?.reason === "persona-switch") {
+    intersectWorkspaceScopeWithGrants(context);
     return;
   }
   clearSynchronizedWorkspaceScope();
 });
 registerLogoutCleanup(clearSynchronizedWorkspaceScope);
+
+function readRouteScopeFromQuery(query?: Record<string, unknown> | null): {
+  studyId: string;
+  siteId: string;
+  subjectId: string;
+} {
+  return {
+    studyId:
+      cleanScopeString(query?.studyId) ||
+      cleanScopeString(query?.study_id) ||
+      cleanScopeString(query?.study),
+    siteId:
+      cleanScopeString(query?.siteId) ||
+      cleanScopeString(query?.site_id) ||
+      cleanScopeString(query?.site),
+    subjectId:
+      cleanScopeString(query?.subjectId) ||
+      cleanScopeString(query?.subject_id) ||
+      cleanScopeString(query?.subject) ||
+      cleanScopeString(query?.participant),
+  };
+}
+
+export function resolveRoleSplitEquivalent(options: {
+  pinia?: Pinia;
+  route?: {
+    name?: unknown;
+    path?: string;
+    query?: Record<string, unknown>;
+  } | null;
+  normalizedRoles: string[];
+  intersectedScope?: {
+    studyId?: string;
+    siteId?: string;
+    subjectId?: string;
+  } | null;
+}): string | null {
+  const { pinia, route, normalizedRoles, intersectedScope } = options;
+  const routeName = String(route?.name || "");
+  const routePath = String(route?.path || "");
+  const explicitFlags = getExplicitWorkspaceScopeFlags(pinia);
+  const demo = isDemoBuild();
+  const allowFallbackStudy = !demo || Boolean(explicitFlags?.studyExplicit);
+  const allowFallbackSite = !demo || Boolean(explicitFlags?.siteExplicit);
+  const fallbackClinical = readInstantiatedClinicalScope();
+  const routeScope = readRouteScopeFromQuery(route?.query);
+  const scope = {
+    studyCode:
+      intersectedScope?.studyId ??
+      (routeScope.studyId ||
+        (allowFallbackStudy ? fallbackClinical?.activeStudyId : "") ||
+        ""),
+    siteId:
+      intersectedScope?.siteId ??
+      (routeScope.siteId ||
+        (allowFallbackSite ? fallbackClinical?.activeSiteId : "") ||
+        ""),
+    subjectCode:
+      intersectedScope?.subjectId ??
+      (routeScope.subjectId ||
+        (allowFallbackStudy ? fallbackClinical?.activeSubjectId : "") ||
+        ""),
+  };
+  if (
+    routeName === "ctms" ||
+    routePath === "/ctms" ||
+    routeName === "ssu" ||
+    routePath === "/ssu"
+  ) {
+    const mapped = resolveSiteReadinessPath(normalizedRoles, scope);
+    if (mapped && mapped.split("?")[0] !== routePath) {
+      const rawTab = cleanScopeString(route?.query?.tab);
+      if (rawTab) {
+        const separator = mapped.includes("?") ? "&" : "?";
+        return `${mapped}${separator}tab=${encodeURIComponent(rawTab)}`;
+      }
+      return mapped;
+    }
+  }
+  if (
+    (routeName === "ecrf" || routePath === "/ecrf") &&
+    isScreenAvailable("study") &&
+    scope.studyCode
+  ) {
+    return buildStudiesWorkspacePath(scope);
+  }
+  return null;
+}
+
+export async function reconcileShellRouteAfterPersonaSwitch(options: {
+  pinia?: Pinia;
+  route?: {
+    name?: unknown;
+    path?: string;
+    query?: Record<string, unknown>;
+  } | null;
+  router?: {
+    replace?: (to: unknown) => Promise<unknown> | unknown;
+  } | null;
+  normalizedRoles: string[];
+  authorized: boolean;
+  capturedRouteScope: {
+    studyId: string;
+    siteId: string;
+    subjectId: string;
+  };
+  intersected: {
+    studyId: string;
+    siteId: string;
+    subjectId: string;
+  };
+}): Promise<void> {
+  const {
+    pinia,
+    route,
+    router,
+    normalizedRoles,
+    authorized,
+    capturedRouteScope,
+    intersected,
+  } = options;
+  if (!authorized) {
+    const mapped = resolveRoleSplitEquivalent({
+      pinia,
+      route,
+      normalizedRoles,
+      intersectedScope: intersected,
+    });
+    await router?.replace?.(mapped || "/forbidden");
+    return;
+  }
+  const isCanvasRoute =
+    route?.name === "study" ||
+    Boolean(route?.path && route.path.startsWith("/studies"));
+  if (isCanvasRoute || typeof router?.replace !== "function") return;
+  const scopeDropped =
+    (capturedRouteScope.studyId &&
+      capturedRouteScope.studyId !== intersected.studyId) ||
+    (capturedRouteScope.siteId &&
+      capturedRouteScope.siteId !== intersected.siteId) ||
+    (capturedRouteScope.subjectId &&
+      capturedRouteScope.subjectId !== intersected.subjectId);
+  if (!scopeDropped) return;
+  const nextQuery: Record<string, unknown> = { ...(route?.query || {}) };
+  for (const k of [
+    "studyId",
+    "study_id",
+    "study",
+    "siteId",
+    "site_id",
+    "site",
+    "subjectId",
+    "subject_id",
+    "subject",
+    "participant",
+  ]) {
+    delete nextQuery[k];
+  }
+  if (intersected.studyId) nextQuery.studyId = intersected.studyId;
+  if (intersected.siteId) nextQuery.siteId = intersected.siteId;
+  if (intersected.subjectId) {
+    nextQuery.subjectId = intersected.subjectId;
+  } else {
+    delete nextQuery.enrollmentId;
+  }
+  await router.replace({ query: nextQuery });
+}
+
+export async function completeShellPersonaSwitch(options: {
+  nextPersona: string;
+  authStore: {
+    studyIds?: readonly string[];
+    assignedStudies?: readonly string[];
+    hasAllStudiesScope?: boolean;
+    siteIds?: readonly string[];
+    assignedSites?: readonly string[];
+  };
+  pinia?: Pinia;
+  route?: {
+    name?: unknown;
+    path?: string;
+    params?: Record<string, unknown>;
+    query?: Record<string, unknown>;
+  } | null;
+  router?: {
+    replace?: (to: unknown) => Promise<unknown> | unknown;
+  } | null;
+  normalizedRoles: string[];
+  authorized: boolean;
+  preQuery?: Record<string, unknown> | null;
+  preStudyParam?: string;
+  preClinical?: {
+    activeStudyId?: string;
+    activeSiteId?: string;
+    activeSubjectId?: string;
+  } | null;
+  preFlags?: Partial<ExplicitWorkspaceScopeFlags> | null;
+}): Promise<void> {
+  const {
+    nextPersona,
+    authStore,
+    pinia,
+    route,
+    router,
+    normalizedRoles,
+    authorized,
+    preQuery,
+    preStudyParam = "",
+    preClinical,
+    preFlags,
+  } = options;
+  const capturedRouteScope = readRouteScopeFromQuery(preQuery ?? route?.query);
+  const demo = isDemoBuild();
+  const allowFallbackStudy = !demo || Boolean(preFlags?.studyExplicit);
+  const allowFallbackSite = !demo || Boolean(preFlags?.siteExplicit);
+  const hasStandaloneScopeQuery = Boolean(
+    capturedRouteScope.studyId ||
+    capturedRouteScope.siteId ||
+    capturedRouteScope.subjectId
+  );
+  const intersected = intersectWorkspaceScopeWithGrants(
+    {
+      reason: "persona-switch",
+      personaKey: nextPersona,
+      studyIds: authStore.studyIds,
+      assignedStudies: authStore.assignedStudies,
+      hasAllStudiesScope: authStore.hasAllStudiesScope,
+      siteIds: authStore.siteIds,
+      assignedSites: authStore.assignedSites,
+      fallbackClinical: preClinical,
+      explicitFlagsSnapshot: preFlags,
+      routeScope: {
+        studyId:
+          preStudyParam ||
+          capturedRouteScope.studyId ||
+          (allowFallbackStudy ? preClinical?.activeStudyId : "") ||
+          "",
+        siteId: hasStandaloneScopeQuery
+          ? capturedRouteScope.siteId
+          : capturedRouteScope.siteId ||
+            (allowFallbackSite ? preClinical?.activeSiteId : "") ||
+            "",
+        subjectId: hasStandaloneScopeQuery
+          ? capturedRouteScope.subjectId
+          : capturedRouteScope.subjectId ||
+            (allowFallbackStudy ? preClinical?.activeSubjectId : "") ||
+            "",
+      },
+    },
+    pinia
+  );
+  if (!authorized || hasStandaloneScopeQuery) {
+    await reconcileShellRouteAfterPersonaSwitch({
+      pinia,
+      route,
+      router,
+      normalizedRoles,
+      authorized,
+      capturedRouteScope,
+      intersected,
+    });
+  }
+}

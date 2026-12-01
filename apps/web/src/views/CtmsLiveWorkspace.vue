@@ -10,6 +10,9 @@
       id-prefix="ctms-live"
     />
 
+    <h2 v-if="!sectionMode && !hasFixedStudyProp" class="sr-only">
+      Site readiness workspace
+    </h2>
     <div
       :id="!sectionMode ? `ctms-panel-${activeSection}` : undefined"
       :role="!sectionMode ? 'tabpanel' : undefined"

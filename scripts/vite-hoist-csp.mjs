@@ -248,6 +248,7 @@ export function createViteGatewayProxy(gatewayUrl) {
       target: gatewayUrl,
       changeOrigin: true,
       secure: false,
+      xfwd: true,
     },
   };
 }

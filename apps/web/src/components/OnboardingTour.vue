@@ -32,9 +32,9 @@
     >
       <!-- Popover Header -->
       <div class="onboarding-popover-header">
-        <h4 id="onboarding-tour-title" class="onboarding-popover-title">
+        <h2 id="onboarding-tour-title" class="onboarding-popover-title">
           {{ stepTitle }}
-        </h4>
+        </h2>
         <span class="onboarding-step-counter">
           Step {{ currentStep }} of {{ totalSteps }}
         </span>

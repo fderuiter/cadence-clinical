@@ -256,7 +256,7 @@
         v-if="isResolveModalOpen && canMutateTicket && !isSigned"
         class="resolve-panel"
       >
-        <h4 class="card-title">Document Root Cause &amp; Resolution</h4>
+        <h3 class="card-title">Document Root Cause &amp; Resolution</h3>
         <div class="resolve-grid">
           <div class="resolve-field">
             <ClinicalInput
@@ -367,14 +367,14 @@
         class="tab-pane"
       >
         <div class="section-card">
-          <h4 class="card-title">Clinical Narrative</h4>
+          <h3 class="card-title">Clinical Narrative</h3>
           <p class="narrative-text">
             {{ ticket.description }}
           </p>
         </div>
 
         <div class="section-card">
-          <h4 class="card-title">Trial &amp; Site Context</h4>
+          <h3 class="card-title">Trial &amp; Site Context</h3>
           <div class="meta-grid">
             <div class="meta-item">
               <span class="meta-label">Study ID</span>
@@ -443,7 +443,7 @@
                 :stroke-width="1.75"
                 focusable="false"
               />
-              <h4 class="card-title ai-title">Grounded Protocol RAG Triage</h4>
+              <h3 class="card-title ai-title">Grounded Protocol RAG Triage</h3>
             </div>
             <span
               class="badge"
@@ -544,7 +544,7 @@
         </div>
 
         <div v-if="relatedEntityType" class="section-card">
-          <h4 class="card-title">Cross-App Entity Linkage</h4>
+          <h3 class="card-title">Cross-App Entity Linkage</h3>
           <div class="entity-badge-box">
             <span class="entity-type-badge">{{ relatedEntityType }}</span>
             <span class="entity-id-value">{{ relatedEntityId }}</span>
@@ -555,7 +555,7 @@
           v-if="ticket.root_cause_category || ticket.root_cause_summary"
           class="section-card rca-card"
         >
-          <h4 class="card-title">Root Cause Analysis (5-Whys)</h4>
+          <h3 class="card-title">Root Cause Analysis (5-Whys)</h3>
           <div class="rca-category-pill">
             Category: {{ formatRCA(ticket.root_cause_category) }}
           </div>
@@ -574,7 +574,7 @@
           "
           class="section-card"
         >
-          <h4 class="card-title">Structured Ingestion Payload</h4>
+          <h3 class="card-title">Structured Ingestion Payload</h3>
           <pre class="json-viewer">{{
             JSON.stringify(ticket.context_payload, null, 2)
           }}</pre>
@@ -772,7 +772,7 @@
         class="tab-pane"
       >
         <div class="attachment-upload-box">
-          <h4 class="card-title">Upload Audited Evidence Blob</h4>
+          <h3 class="card-title">Upload Audited Evidence Blob</h3>
           <p class="upload-hint">
             Upload logs, temperature traces, source certificates, or PDFs (21
             CFR Part 11 &amp; DEID scanned).
@@ -879,9 +879,9 @@
               focusable="false"
             />
             <div>
-              <h4 class="sig-card-title">
+              <h3 class="sig-card-title">
                 Authoritative 21 CFR Part 11 Electronic Signature
-              </h4>
+              </h3>
               <p class="sig-card-subtitle">
                 Legally binding sign-off recorded in tamper-evident ledger
               </p>

@@ -68,7 +68,7 @@
             :stroke-width="1.75"
             focusable="false"
           />
-          <h4 class="error-alert-title">Unable to Refresh Ticket Details</h4>
+          <h3 class="error-alert-title">Unable to Refresh Ticket Details</h3>
         </div>
         <p class="error-alert-message">
           {{ knowledgeStore.ticketDetailError }}
@@ -99,9 +99,9 @@
         </span>
       </div>
 
-      <h4 class="ticket-detail-title">
+      <h3 class="ticket-detail-title">
         {{ knowledgeStore.selectedTicket.title }}
-      </h4>
+      </h3>
 
       <p
         v-if="knowledgeStore.selectedTicket.description"
@@ -217,7 +217,7 @@
           :stroke-width="1.75"
           focusable="false"
         />
-        <h4 class="error-alert-title">Unable to Load Support Tickets</h4>
+        <h3 class="error-alert-title">Unable to Load Support Tickets</h3>
       </div>
       <p class="error-alert-message">{{ knowledgeStore.ticketsError }}</p>
       <div class="error-alert-actions">
@@ -250,7 +250,7 @@
         :stroke-width="1.75"
         focusable="false"
       />
-      <h4>No Support Tickets in Scope</h4>
+      <h3>No Support Tickets in Scope</h3>
       <p>
         No persisted support tickets currently match
         <strong>{{ activeScopeSummary }}</strong>.
