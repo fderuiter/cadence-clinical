@@ -27,7 +27,7 @@ Following the transition to the Native AOT `packages/cli` orchestrator ([ADR-237
 
 ### Option 1: Prune Unused Manifest Edges, Migrate AST Callers to `typescript` with Escape-Decoding Fallback, and Deduplicate `pnpm-lock.yaml` (Selected)
 
-- **Overview:** Remove `concurrently`, `vitepress-plugin-mermaid`, `@babel/parser`, `@typescript-eslint/eslint-plugin`, and `@typescript-eslint/parser` from root `package.json`; remove `@typescript-eslint/*` catalog keys and redundant `js-yaml` / `undici` overrides from `pnpm-workspace.yaml`; remove unused `pinia` from `packages/ui/package.json` and unused `eslint-plugin-vue` / `fake-indexeddb` from `apps/web/package.json`; migrate `scripts/check_duplicate_identifiers.js` to `typescript` `ts.createSourceFile` with ECMAScript string-escape decoding in its `tokenizeJsModule` fallback; migrate native dialog AST scanning in `packages/ui/tests/design_system_harmony.test.js` to `ts.createSourceFile` (`ts.ScriptKind.TSX`); add `"rollup>@types/estree": "^1.0.10"` so `pnpm dedupe` collapses `@types/estree` to `1.0.10`; and update `ContainerImagePinTests.cs`.
+- **Overview:** Remove `concurrently`, `vitepress-plugin-mermaid`, `@babel/parser`, `@typescript-eslint/eslint-plugin`, and `@typescript-eslint/parser` from root `package.json`; remove `@typescript-eslint/*` catalog keys and redundant `js-yaml` / `undici` overrides from `pnpm-workspace.yaml`; remove unused `pinia` from `packages/ui/package.json` and unused `eslint-plugin-vue` / `fake-indexeddb` from `apps/web/package.json`; migrate `scripts/check_duplicate_identifiers.js` to `typescript` `ts.createSourceFile` with ECMAScript string-escape decoding in its `tokenizeJsModule` fallback; migrate native dialog AST scanning in `packages/ui/tests/design_system_harmony.test.js` to `ts.createSourceFile` (`ts.ScriptKind.TSX`); add `"rollup>@types/estree": "^1.0.10"` so `pnpm dedupe` collapses `@types/estree` to `1.0.10` and `cross-spawn: ">=7.1.0"` to satisfy `pnpm audit`; and update `ContainerImagePinTests.cs`.
 - **Pros:**
   - Drops 5 unused root declarations, 3 unused member edges, 2 duplicate catalog entries, 2 redundant overrides, and 12 exclusive transitive packages while collapsing all 8 stale patch splits in `pnpm-lock.yaml`.
   - Eliminates undeclared `@babel/parser` usage in `packages/ui` tests in favor of declared `typescript` compiler AST APIs with accurate line mapping and local binding tracking.
@@ -51,7 +51,7 @@ Following the transition to the Native AOT `packages/cli` orchestrator ([ADR-237
 ## 5. Consequences & Trade-offs
 
 - **Positive Impact:** Smaller, deterministic `pnpm-lock.yaml` graph with a single resolved version per shared `@vue/*`, `source-map-js`, and `@types/estree` package, aligned `pnpm-workspace.yaml` catalog keys, and syntax-aware eCRF duplicate-field scanning including escaped string literals.
-- **Negative Impact / Technical Debt:** `"rollup>@types/estree": "^1.0.10"` remains in `pnpm-workspace.yaml` `overrides:` while `rollup@4.62.3` specifies exact `1.0.9`.
+- **Negative Impact / Technical Debt:** `"rollup>@types/estree": "^1.0.10"` and `cross-spawn: ">=7.1.0"` remain in `pnpm-workspace.yaml` `overrides:` while `rollup@4.62.3` specifies exact `1.0.9` and transitive CLI dependencies specify `<7.1.0`.
 - **Mitigation Strategy:** Verified continuously by `ContainerImagePinTests`, `DependencyValidatorService` (`pnpm cadence check dependencies`), `design_system_harmony.test.js`, `pnpm lint`, and `pnpm -r typecheck`.
 
 ## 6. Implementation & Verification

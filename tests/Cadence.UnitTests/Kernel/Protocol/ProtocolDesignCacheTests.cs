@@ -180,6 +180,7 @@ public sealed class ProtocolDesignCacheTests
         var readerOptions1 = new DbContextOptionsBuilder<KernelDbContext>()
             .UseInMemoryDatabase(dbName1, dbRoot1)
             .AddInterceptors(interceptor1)
+            .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
             .Options;
         var reader1 = new KernelProtocolVersionReader(new KernelTenantDbContextFactory(new FixedOptionsContextFactory(readerOptions1)), cache1);
 
@@ -221,6 +222,7 @@ public sealed class ProtocolDesignCacheTests
         var readerOptions2 = new DbContextOptionsBuilder<KernelDbContext>()
             .UseInMemoryDatabase(dbName2, dbRoot2)
             .AddInterceptors(interceptor2)
+            .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
             .Options;
         var reader2 = new KernelProtocolVersionReader(new KernelTenantDbContextFactory(new FixedOptionsContextFactory(readerOptions2)), cache2);
 

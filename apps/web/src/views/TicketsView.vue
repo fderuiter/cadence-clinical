@@ -1093,6 +1093,12 @@ watch(
       siteId: effectiveSite || null,
       subjectId: effectiveSubject || null,
     });
+    if (
+      filterSiteId.value === effectiveSite &&
+      filterSubjectId.value === effectiveSubject
+    ) {
+      void fetchTicketsFromApi();
+    }
   }
 );
 

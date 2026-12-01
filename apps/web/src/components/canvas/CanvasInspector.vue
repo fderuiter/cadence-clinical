@@ -326,7 +326,6 @@ import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import AssistPanel from "../ai/AssistPanel.vue";
 import CanvasErrorAlert from "./CanvasErrorAlert.vue";
 import InspectorParticipantDetails from "./InspectorParticipantDetails.vue";
-import InspectorRecordDetails from "./InspectorRecordDetails.vue";
 import KernelActPanel from "./KernelActPanel.vue";
 import KernelExplanation from "./KernelExplanation.vue";
 import {
@@ -334,6 +333,9 @@ import {
   type CanvasInspectorProps,
 } from "./useCanvasInspectorController";
 
+const InspectorRecordDetails = defineLazyOverlay(
+  () => import("./InspectorRecordDetails.vue")
+);
 const InspectorSimulatePanel = defineLazyOverlay(
   () => import("./InspectorSimulatePanel.vue")
 );

@@ -553,9 +553,21 @@ public sealed class ExecutionFormProjectionDedupeTests
             [],
             AttestationId.New(),
             null);
+        var packHeader = new LibraryItemHeader(
+            packView.Id,
+            packView.Kind,
+            packView.Key,
+            packView.Version,
+            packView.Title,
+            packView.ContentHash,
+            packView.Status);
         var standards = Substitute.For<IStandardsRegistry>();
         standards.FindStudyStandardsAsync(tenant, studyId, Arg.Any<CancellationToken>())
             .Returns(new StudyStandardsProfileView(StudyStandardsProfileId.New(), studyId, 1, [], [], [packId]));
+        standards.FindLibraryItemHeaderAsync(tenant, packId, Arg.Any<CancellationToken>())
+            .Returns(packHeader);
+        standards.FindLibraryItemHeadersAsync(tenant, Arg.Any<IReadOnlyCollection<LibraryItemId>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<LibraryItemId, LibraryItemHeader> { [packId] = packHeader });
         standards.FindLibraryItemAsync(tenant, packId, Arg.Any<CancellationToken>())
             .Returns(packView);
         standards.FindLibraryItemsAsync(tenant, Arg.Any<IReadOnlyCollection<LibraryItemId>>(), Arg.Any<CancellationToken>())
