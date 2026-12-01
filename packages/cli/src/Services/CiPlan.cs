@@ -329,22 +329,53 @@ public static class CiPlan
     private static CiCommand NodeCli(params string[] args) =>
         new("node", ["scripts/run-cli.js", .. args]);
 
+    private static CiStep EnableCorepack(string job) =>
+        new(job, "Enable Corepack")
+        {
+            NotRunLocally = "enables the Node 22 Corepack pnpm shim on the GitHub Actions runner (ADR-2508)",
+        };
+
+    private static CiStep ProvisionCliLinters(string job) =>
+        new(job, "Provision CLI linters")
+        {
+            NotRunLocally = "provisions SHA-256 verified CLI linters on the GitHub Actions runner (locally run 'pnpm cadence doctor --auto-fix --linters-only')",
+        };
+
     private static List<CiJob> BuildJobs()
     {
-        var actionlint = new CiJob("actionlint", "Workflow Action Pinning & Actionlint Gate",
+        var nativeAotBuild = new CiJob("native-aot-build", "Native AOT Compilation",
         [
-            new("actionlint", "Run actionlint")
+            new("native-aot-build", "Publish the CLI as Native AOT")
             {
-                RequiredTool = "actionlint",
-                ToolHint = "provision actionlint 1.7.12 into .cadence/bin via 'pnpm cadence doctor --auto-fix'",
-                Commands = [new CiCommand("actionlint", [])],
+                Commands =
+                [
+                    Dotnet("publish", Cli, "-c", "Release", "-r", AotRuntimeIdentifier, "-o", "./bin")
+                        with { CiText = $"dotnet publish {Cli} -c Release -r linux-x64 -o ./bin" },
+                ],
             },
         ]);
 
+        var actionlint = new CiJob("actionlint", "Workflow Action Pinning & Actionlint Gate",
+        [
+            ProvisionCliLinters("actionlint"),
+            new("actionlint", "Run actionlint")
+            {
+                RequiredTool = "actionlint",
+                ToolHint = $"provision actionlint {CliLinterGateService.ActionlintVersion} into .cadence/bin via 'pnpm cadence doctor --auto-fix'",
+                EnvironmentIfPassed = NativeAotCacheHit,
+                Commands = [NodeCli("check", "actionlint")],
+            },
+        ])
+        {
+            Needs = ["native-aot-build"],
+        };
+
         var lintAndStatic = new CiJob("lint-and-static", "Lint and Static Verification",
         [
+            EnableCorepack("lint-and-static"),
             new("lint-and-static", "Install Node dependencies") { Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("lint-and-static", "Build frontend workspace") { Commands = [Pnpm("build")] },
+            ProvisionCliLinters("lint-and-static"),
             new("lint-and-static", "Run frontend style and lint")
             {
                 EnvironmentIfPassed = NativeAotCacheHit,
@@ -359,16 +390,16 @@ public static class CiPlan
             new("lint-and-static", "Run Hadolint on Dockerfiles")
             {
                 RequiredTool = "hadolint",
-                ToolHint = "provision hadolint 2.15.1 into .cadence/bin via 'pnpm cadence doctor --auto-fix'",
-                Files = CiFileSource.Dockerfiles,
-                Commands = [new CiCommand("hadolint", ["--failure-threshold", "warning"])],
+                ToolHint = $"provision hadolint {CliLinterGateService.HadolintVersion} into .cadence/bin via 'pnpm cadence doctor --auto-fix'",
+                EnvironmentIfPassed = NativeAotCacheHit,
+                Commands = [NodeCli("check", "hadolint")],
             },
             new("lint-and-static", "Run ShellCheck on shell scripts")
             {
                 RequiredTool = "shellcheck",
                 ToolHint = $"provision shellcheck {CliLinterGateService.ShellcheckVersion} into .cadence/bin via 'pnpm cadence doctor --auto-fix' (or pass --allow-missing-tools to skip)",
-                Files = CiFileSource.ShellScripts,
-                Commands = [new CiCommand("shellcheck", ["-x"])],
+                EnvironmentIfPassed = NativeAotCacheHit,
+                Commands = [NodeCli("check", "shellcheck")],
             },
             new("lint-and-static", "Run installer checksum tests")
             {
@@ -396,7 +427,7 @@ public static class CiPlan
             new("dotnet-quality", "Build .NET solution") { Commands = [Dotnet("build", "Cadence.sln")] },
             new("dotnet-quality", "Run Cadence quality sentinels")
             {
-                Commands = [CadenceCliNoBuild("check", "--exclude", "prettier", "--exclude", "eslint", "--exclude", "typecheck", "--exclude", "actionlint", "--exclude", "hadolint", "--exclude", "shellcheck", "--exclude", "detect-secrets", "--exclude", "api-clients", "--exclude", "vulnerabilities", "--exclude", "public-bundle", "--exclude", "architecture-tests", "--exclude", "unit-tests")],
+                Commands = [CadenceCliNoBuild("check", "--exclude", "prettier", "--exclude", "eslint", "--exclude", "typecheck", "--exclude", "actionlint", "--exclude", "hadolint", "--exclude", "shellcheck", "--exclude", "api-clients", "--exclude", "vulnerabilities", "--exclude", "public-bundle", "--exclude", "architecture-tests", "--exclude", "unit-tests")],
             },
             new("dotnet-quality", "Run architecture tests")
             {
@@ -404,20 +435,9 @@ public static class CiPlan
             },
         ]);
 
-        var nativeAotBuild = new CiJob("native-aot-build", "Native AOT Compilation",
-        [
-            new("native-aot-build", "Publish the CLI as Native AOT")
-            {
-                Commands =
-                [
-                    Dotnet("publish", Cli, "-c", "Release", "-r", AotRuntimeIdentifier, "-o", "./bin")
-                        with { CiText = $"dotnet publish {Cli} -c Release -r linux-x64 -o ./bin" },
-                ],
-            },
-        ]);
-
         var docsBuild = new CiJob("docs-build", "Documentation Compilation",
         [
+            EnableCorepack("docs-build"),
             new("docs-build", "Install Node dependencies") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("docs-build", "Build UI package") { CoveredBy = StyleFrontendBuild, Commands = [Pnpm("--filter", "ui", "build")] },
             new("docs-build", "Run documentation compilation") { Commands = [Pnpm("docs:build")] },
@@ -434,13 +454,7 @@ public static class CiPlan
 
         var security = new CiJob("security", "Security and Vulnerability Audit",
         [
-            new("security", "Run static analysis")
-            {
-                Always = true,
-                CoveredBy = QualitySentinels,
-                EnvironmentIfPassed = NativeAotCacheHit,
-                Commands = [NodeCli("check", "audit-security")],
-            },
+            EnableCorepack("security"),
             new("security", "Run dependency audit")
             {
                 Always = true,
@@ -455,16 +469,8 @@ public static class CiPlan
                 Commands =
                 [
                     NodeCli("check", "clean-secrets"),
-                    NodeCli("check", "security"),
+                    NodeCli("check", "security") with { ForwardsBaseRef = true },
                 ],
-            },
-            new("security", "Run detect-secrets against the baseline")
-            {
-                Always = true,
-                RequiredTool = "detect-secrets-hook",
-                ToolHint = $"run 'pnpm cadence doctor --auto-fix' or 'python3 -m venv .cadence/venv && .cadence/venv/bin/python -m pip install --upgrade pip detect-secrets=={DetectSecretsGateService.PinnedVersion}'",
-                EnvironmentIfPassed = NativeAotCacheHit,
-                Commands = [NodeCli("check", "detect-secrets") with { ForwardsBaseRef = true }],
             },
             new("security", "Run DEID compliance scan")
             {
@@ -524,6 +530,7 @@ public static class CiPlan
 
         var frontend = new CiJob("unit-tests", "Frontend Unit Tests",
         [
+            EnableCorepack("unit-tests"),
             new("unit-tests", "Install Node dependencies") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("unit-tests", "Build UI package") { CoveredBy = StyleFrontendBuild, Commands = [Pnpm("--filter", "ui", "build")] },
             new("unit-tests", "Run frontend unit tests")
@@ -588,6 +595,7 @@ public static class CiPlan
 
         var e2e = new CiJob(E2eJob, "Parallel E2E Accessibility Testing",
         [
+            EnableCorepack(E2eJob),
             new(E2eJob, "Install Node dependencies") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new(E2eJob, "Install Playwright Browsers")
             {
@@ -654,6 +662,7 @@ public static class CiPlan
 
         var compliance = new CiJob("compliance", "GxP Compliance & Qualification Reporting",
         [
+            EnableCorepack("compliance"),
             new("compliance", "Install Node dependencies") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("compliance", "Generate Compliance Reports")
             {
@@ -724,7 +733,7 @@ public static class CiPlan
             },
         };
 
-        return [actionlint, nativeAotBuild, lintAndStatic, dotnetQuality, docsBuild, security, containerSecurity, frontend, dotnetTests, e2e, compliance];
+        return [nativeAotBuild, actionlint, lintAndStatic, dotnetQuality, docsBuild, security, containerSecurity, frontend, dotnetTests, e2e, compliance];
     }
 
     /// <summary>

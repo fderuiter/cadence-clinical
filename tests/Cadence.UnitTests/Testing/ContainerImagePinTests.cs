@@ -1191,6 +1191,50 @@ public sealed partial class ContainerImagePinTests
         return result;
     }
 
+    [Fact]
+    public void SlimmedDockerfiles_ExcludePythonInDotnetDevcontainer_CompilersAndPipInScePython_AndDevHeadersInSceR()
+    {
+        string dotnetDockerfile = File.ReadAllText(Path.Combine(Root, "docker", "Dockerfile.dotnet"));
+        dotnetDockerfile.Should().NotContain("python3")
+            .And.NotContain("python3-venv");
+
+        string pythonDockerfile = File.ReadAllText(Path.Combine(Root, "docker", "sce", "python", "Dockerfile"));
+        int lastFromIndex = pythonDockerfile.LastIndexOf("\nFROM ", StringComparison.Ordinal);
+        lastFromIndex.Should().BeGreaterThan(0, "docker/sce/python/Dockerfile must use a multi-stage build");
+
+        string builderStage = pythonDockerfile[..lastFromIndex];
+        string runtimeStage = pythonDockerfile[(lastFromIndex + 1)..];
+
+        foreach (string pkg in new[]
+        {
+            "pandas==3.1.1",
+            "numpy==2.5.5",
+            "scipy==1.18.1",
+            "polars==2.1.0",
+            "scikit-learn==1.9.1",
+            "statsmodels==0.15.0",
+            "matplotlib==3.11.2",
+            "seaborn==0.13.2",
+        })
+        {
+            builderStage.Should().Contain(pkg, $"SCE Python builder stage must pre-install {pkg}");
+        }
+
+        runtimeStage.Should().Contain("COPY --from=builder")
+            .And.Contain("python3 -m pip uninstall -y pip")
+            .And.Contain("USER sce")
+            .And.NotContain("build-essential")
+            .And.NotContain("pip install")
+            .And.NotContain("urllib3")
+            .And.NotContain("msgpack");
+
+        string rDockerfile = File.ReadAllText(Path.Combine(Root, "docker", "sce", "r", "Dockerfile"));
+        rDockerfile.Should().NotContain("libcurl4-openssl-dev")
+            .And.NotContain("libssl-dev")
+            .And.NotContain("libxml2-dev")
+            .And.Contain("USER sce");
+    }
+
     [GeneratedRegex(@"<TargetFramework>net(\d+)\.\d+</TargetFramework>")]
     private static partial Regex TargetFrameworkMajor();
 
@@ -1203,7 +1247,7 @@ public sealed partial class ContainerImagePinTests
     [GeneratedRegex(@"dotnet-ef --version (?<version>\d+\.\d+\.\d+)\b")]
     private static partial Regex DotnetEfExactVersion();
 
-    [GeneratedRegex(@"^FROM python:(?<version>\d+\.\d+)-slim@sha256:[0-9a-f]{64}\s*$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^FROM python:(?<version>\d+\.\d+)-slim@sha256:[0-9a-f]{64}(?:\s+AS\s+[A-Za-z0-9_-]+)?\s*$", RegexOptions.Multiline)]
     private static partial Regex ScePythonBaseImage();
 
     [GeneratedRegex(@"^FROM r-base:(?<version>\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}\s*$", RegexOptions.Multiline)]

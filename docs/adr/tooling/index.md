@@ -7,3 +7,5 @@ Active Architectural Decision Records for **7. DevOps, Tooling & CI/CD**.
 - Entries below use `# ADR-TOOLING-YYYYMMDD-<slug>: <title>` and are sorted alphabetically by filename.
 
 ## Decisions
+
+- [ADR-TOOLING-20261201-port-secret-scans-to-c-and-slim-toolchains: Port secret scans to C# and slim toolchains](2026-12-01-port-secret-scans-to-c-and-slim-toolchains.md) (2026-12-01)

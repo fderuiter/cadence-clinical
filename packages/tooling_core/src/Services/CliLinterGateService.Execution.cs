@@ -178,7 +178,7 @@ public static partial class CliLinterGateService
             return new ResolvedLinterTool(cadenceBinCandidate, ".cadence/bin", binVersion);
         }
 
-        string? pathTool = DetectSecretsGateService.FindExecutableOnPath(toolName, getEnvironmentVariable("PATH"));
+        string? pathTool = ProcessPrimitives.FindExecutableOnPath(toolName, getEnvironmentVariable("PATH"));
         if (pathTool is not null && TryProbeVersion(repoRoot, pathTool, versionFlag, out string pathVersion))
         {
             return new ResolvedLinterTool(pathTool, "PATH", pathVersion);

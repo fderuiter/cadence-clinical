@@ -31,6 +31,7 @@ permissions:
 jobs:
   actionlint:
     name: Workflow Action Pinning & Actionlint Gate
+    needs: [native-aot-build]
     if: >-
       github.event_name != 'workflow_dispatch' ||
       github.ref == 'refs/heads/main' ||
@@ -46,8 +47,22 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "22"
+
+      - name: Download Cadence CLI Artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ./bin
+
+      - name: Provision CLI linters
+        run: node scripts/run-cli.js doctor --auto-fix --linters-only
+
       - name: Run actionlint
-        uses: rhysd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
+        run: node scripts/run-cli.js check actionlint
 
   lint-and-static:
     name: Lint and Static Verification
@@ -68,8 +83,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Enable Corepack
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          corepack enable --install-directory "$HOME/.local/bin"
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -94,6 +112,9 @@ jobs:
           name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}
           path: ./bin
 
+      - name: Provision CLI linters
+        run: node scripts/run-cli.js doctor --auto-fix --linters-only
+
       - name: Run frontend style and lint
         run: |
           pnpm exec prettier --check --ignore-path .prettierignore "**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,json,css,md,yaml,yml}"
@@ -101,70 +122,10 @@ jobs:
           pnpm -r typecheck
 
       - name: Run Hadolint on Dockerfiles
-        run: |
-          if ! command -v hadolint >/dev/null 2>&1; then
-            echo "Installing hadolint..."
-            EXPECTED_CHECKSUM="c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507"
-            TMP_HADOLINT=$(mktemp)
-            for i in {1..5}; do
-              if sudo curl --connect-timeout 15 --retry 5 --retry-delay 5 -sSfL -o "$TMP_HADOLINT" https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-Linux-x86_64; then
-                ACTUAL_CHECKSUM=$(sha256sum "$TMP_HADOLINT" | awk '{print $1}')
-                if [ "$ACTUAL_CHECKSUM" != "$EXPECTED_CHECKSUM" ]; then
-                  echo "::error::Hadolint SHA256 checksum mismatch! Expected: $EXPECTED_CHECKSUM, Got: $ACTUAL_CHECKSUM"
-                  rm -f "$TMP_HADOLINT"
-                  exit 1
-                fi
-                echo "Hadolint SHA256 checksum verified successfully."
-                sudo mv "$TMP_HADOLINT" /usr/local/bin/hadolint
-                sudo chmod +x /usr/local/bin/hadolint
-                break
-              else
-                if [ "$i" -eq 5 ]; then
-                  echo "::error::Failed to install hadolint after 5 attempts."
-                  rm -f "$TMP_HADOLINT"
-                  exit 1
-                fi
-                echo "Download failed, retrying in 5 seconds... (Attempt $i/5)"
-                sleep 5
-              fi
-            done
-          fi
-          if command -v hadolint >/dev/null 2>&1; then
-            mapfile -t DOCKERFILES < <(find . -type f -name "Dockerfile*" -not -path "*/.venv/*" -not -path "*/.cadence/*" -not -path "*/node_modules/*")
-            if [ ${#DOCKERFILES[@]} -gt 0 ] && [ -n "${DOCKERFILES[0]}" ]; then
-              echo "Linting Dockerfiles:"
-              printf '%s\n' "${DOCKERFILES[@]}"
-              hadolint --failure-threshold warning "${DOCKERFILES[@]}"
-            else
-              echo "No Dockerfiles found to lint."
-            fi
-          else
-            echo "::error::Hadolint is not installed or unavailable."
-            exit 1
-          fi
+        run: node scripts/run-cli.js check hadolint
 
       - name: Run ShellCheck on shell scripts
-        run: |
-          if ! command -v shellcheck >/dev/null 2>&1; then
-            echo "Installing shellcheck..."
-            if ! (sudo apt-get update && sudo apt-get install -y shellcheck); then
-              echo "::error::Failed to install shellcheck."
-              exit 1
-            fi
-          fi
-          if command -v shellcheck >/dev/null 2>&1; then
-            mapfile -t SHELL_SCRIPTS < <(find . -type f \( -name "*.sh" -o -path "./.githooks/*" \) -not -path "*/.git/*" -not -path "*/.venv/*" -not -path "*/.cadence/*" -not -path "*/node_modules/*" | sort)
-            if [ ${#SHELL_SCRIPTS[@]} -gt 0 ] && [ -n "${SHELL_SCRIPTS[0]}" ]; then
-              echo "Linting shell scripts:"
-              printf '%s\n' "${SHELL_SCRIPTS[@]}"
-              shellcheck -x "${SHELL_SCRIPTS[@]}"
-            else
-              echo "No shell scripts found to lint."
-            fi
-          else
-            echo "::error::ShellCheck is not installed or unavailable."
-            exit 1
-          fi
+        run: node scripts/run-cli.js check shellcheck
 
       - name: Run installer checksum tests
         run: bash scripts/test_installer_checksums.sh
@@ -257,7 +218,7 @@ jobs:
               echo "CADENCE_GXP_SNAPSHOT=1" >> "$GITHUB_ENV"
             fi
           fi
-          dotnet run --no-build --project packages/cli/src/Cadence.Cli.csproj -- check --exclude prettier --exclude eslint --exclude typecheck --exclude actionlint --exclude hadolint --exclude shellcheck --exclude detect-secrets --exclude api-clients --exclude vulnerabilities --exclude public-bundle --exclude architecture-tests --exclude unit-tests "${SCOPE_ARGS[@]}"
+          dotnet run --no-build --project packages/cli/src/Cadence.Cli.csproj -- check --exclude prettier --exclude eslint --exclude typecheck --exclude actionlint --exclude hadolint --exclude shellcheck --exclude api-clients --exclude vulnerabilities --exclude public-bundle --exclude architecture-tests --exclude unit-tests "${SCOPE_ARGS[@]}"
 
       - name: Run architecture tests
         run: dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --no-build
@@ -341,8 +302,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Enable Corepack
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          corepack enable --install-directory "$HOME/.local/bin"
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -394,15 +358,11 @@ jobs:
       startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      UV_NO_SYNC: "1"
     permissions:
       contents: read
     outputs:
       audit_outcome: ${{ steps.run_audit.outcome }}
-      static_outcome: ${{ steps.run_static.outcome }}
       secrets_outcome: ${{ steps.run_secrets.outcome }}
-      detect_secrets_outcome: ${{ steps.run_detect_secrets.outcome }}
       deid_outcome: ${{ steps.run_deid_scan.outcome }}
     steps:
       - name: Check out repository
@@ -430,18 +390,16 @@ jobs:
           name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}
           path: ./bin
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Enable Corepack
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          corepack enable --install-directory "$HOME/.local/bin"
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-
-      - name: Run static analysis
-        id: run_static
-        if: always()
-        run: node scripts/run-cli.js check audit-security
 
       - name: Run dependency audit
         id: run_audit
@@ -453,24 +411,14 @@ jobs:
       - name: Run secret detection
         id: run_secrets
         if: always()
-        run: |
-          node scripts/run-cli.js check clean-secrets
-          node scripts/run-cli.js check security
-
-      - name: Run detect-secrets against the baseline
-        id: run_detect_secrets
-        if: always()
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref }}
           BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref || 'main' }}
           BEFORE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
-        run: | # pragma: allowlist secret
-          echo "Scoping detect-secrets scan at ${HEAD_SHA} (event=${EVENT_NAME}, ref=${REF_NAME})"
-          python3 -m venv "$RUNNER_TEMP/detect-secrets-venv"
-          "$RUNNER_TEMP/detect-secrets-venv/bin/python" -m pip install --quiet --upgrade pip detect-secrets==1.5.0
-          export PATH="$RUNNER_TEMP/detect-secrets-venv/bin:$PATH"
+        run: |
+          echo "Scoping secret scan at ${HEAD_SHA} (event=${EVENT_NAME}, ref=${REF_NAME})"
           if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
             BASE_BRANCH="${BASE_REF#refs/heads/}"
             git fetch --no-tags origin "$BASE_BRANCH"
@@ -483,7 +431,8 @@ jobs:
           else
             SCOPE_ARGS=()
           fi
-          node scripts/run-cli.js check detect-secrets "${SCOPE_ARGS[@]}"
+          node scripts/run-cli.js check clean-secrets
+          node scripts/run-cli.js check security "${SCOPE_ARGS[@]}"
 
       - name: Run DEID compliance scan
         id: run_deid_scan
@@ -706,8 +655,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Enable Corepack
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          corepack enable --install-directory "$HOME/.local/bin"
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -876,8 +828,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Enable Corepack
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          corepack enable --install-directory "$HOME/.local/bin"
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -1016,8 +971,11 @@ jobs:
           name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}
           path: ./bin
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Enable Corepack
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          corepack enable --install-directory "$HOME/.local/bin"
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7

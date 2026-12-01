@@ -21,7 +21,7 @@ public partial class LocalCiPlanTests
 {
     private static readonly IReadOnlyDictionary<string, string> UsesCommands = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["rhysd/actionlint"] = "actionlint",
+        // Container build and Trivy scan actions map directly to local CLI commands.
         ["docker/build-push-action"] = "docker build",
         ["aquasecurity/trivy-action"] = "trivy image",
     };
@@ -31,7 +31,7 @@ public partial class LocalCiPlanTests
         "actions/checkout",
         "actions/setup-dotnet",
         "actions/setup-node",
-        "pnpm/action-setup",
+        // pnpm is activated via Corepack per ADR-2508 rather than pnpm/action-setup.
         "actions/cache",
         "actions/upload-artifact",
         "actions/download-artifact",
@@ -302,7 +302,9 @@ public partial class LocalCiPlanTests
             step.NotRunLocally.Should().NotBeNullOrWhiteSpace();
             bool pushOnly = RulesetService.RequiresPushEvent(WorkflowJobFor(job).If ?? "")
                 || RulesetService.RequiresPushEvent(workflowStep.If ?? "");
-            bool runnerProvisioning = (workflowStep.Run ?? "").Contains("steps.playwright-cache.outputs.cache-hit", StringComparison.Ordinal);
+            bool runnerProvisioning = (workflowStep.Run ?? "").Contains("steps.playwright-cache.outputs.cache-hit", StringComparison.Ordinal)
+                || (workflowStep.Run ?? "").Contains("corepack enable --install-directory", StringComparison.Ordinal)
+                || (workflowStep.Run ?? "").Contains("node scripts/run-cli.js doctor --auto-fix --linters-only", StringComparison.Ordinal);
             bool githubSarifUpload = workflowStep.Uses == "github/codeql-action/upload-sarif";
             (pushOnly || runnerProvisioning || githubSarifUpload).Should().BeTrue($"'{job.Key} / {step.Name}' is never run locally");
         }
@@ -584,8 +586,8 @@ public partial class LocalCiPlanTests
     public void Select_WithoutJobs_RunsEveryJobThatIsNotOnRequestOnly()
     {
         CiPlan.Select([]).Select(j => j.Key).Should().Equal(
-            "actionlint",
             "native-aot-build",
+            "actionlint",
             "lint-and-static",
             "dotnet-quality",
             "docs-build",
@@ -658,7 +660,7 @@ public partial class LocalCiPlanTests
             "    name: Sample",
             "    steps:",
             "      - name: Run actionlint",
-            "        uses: rhysd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12",
+            "        run: node scripts/run-cli.js check actionlint",
             "      - name: Check",
             $"        run: {driftedCommand}",
         ]);
@@ -666,7 +668,7 @@ public partial class LocalCiPlanTests
         {
             new CiJob("sample", "Sample",
             [
-                new CiStep("sample", "Run actionlint") { Commands = [new CiCommand("actionlint", [])] },
+                new CiStep("sample", "Run actionlint") { Commands = [new CiCommand("node", ["scripts/run-cli.js", "check", "actionlint"])] },
                 new CiStep("sample", "Check") { Commands = [new CiCommand("dotnet", ["build", "Cadence.sln"])] },
             ]),
         };
@@ -879,6 +881,7 @@ public partial class LocalCiPlanTests
     public void Select_AddsTheJobsANamedJobNeeds_InPlanOrder()
     {
         CiPlan.Select(["container-security"]).Select(j => j.Key).Should().Equal("container-security");
+        CiPlan.Select(["actionlint"]).Select(j => j.Key).Should().Equal("native-aot-build", "actionlint");
         CiPlan.Select(["compliance"]).Select(j => j.Key).Should().Equal("native-aot-build", "unit-tests", "dotnet-tests", "accessibility-e2e", "compliance");
         CiPlan.Select(["lint-and-static"]).Select(j => j.Key).Should().Equal("native-aot-build", "lint-and-static");
         CiPlan.Select(["docs-build"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build");
@@ -1114,7 +1117,7 @@ public partial class LocalCiPlanTests
     public void NativeAotBuild_CachesPublishesAndSharesSingleCliArtifactAcrossDownstreamCliJobs()
     {
         string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
-        string[] expectedDownstreamJobs = ["lint-and-static", "docs-build", "security", "compliance"];
+        string[] expectedDownstreamJobs = ["actionlint", "lint-and-static", "docs-build", "security", "compliance"];
 
         var jobsCachingCli = Workflow
             .Where(j => ExtractJobStepBlocks(lines, j.Key).Any(b => b.Contains("path: ./bin/cadence", StringComparison.Ordinal) && b.Contains("actions/cache@", StringComparison.Ordinal)))
@@ -1165,13 +1168,13 @@ public partial class LocalCiPlanTests
             "native-aot-build/Publish the CLI as Native AOT",
             "CADENCE_CLI_CACHE_HIT",
             "true");
-        string[] nodeCliDownstreamJobs = ["lint-and-static", "docs-build", "security"];
+        string[] nodeCliDownstreamJobs = ["actionlint", "lint-and-static", "docs-build", "security"];
         var nodeCliSteps = CiPlan.Jobs
             .Where(j => nodeCliDownstreamJobs.Contains(j.Key, StringComparer.Ordinal))
             .SelectMany(j => j.Steps)
             .Where(s => s.Commands.Any(c => c.FileName == "node" && c.Arguments.FirstOrDefault() == "scripts/run-cli.js"))
             .ToList();
-        nodeCliSteps.Should().HaveCount(9);
+        nodeCliSteps.Should().HaveCount(10);
         foreach (var step in nodeCliSteps)
         {
             step.EnvironmentIfPassed.Should().Contain(expectedCacheHit, $"{step.Job}/{step.Name} must reuse <worktreeRoot>/bin/cadence");
@@ -1288,6 +1291,35 @@ public partial class LocalCiPlanTests
         secretStep.Commands.Select(c => c.Display).Should().Equal(
             "node scripts/run-cli.js check clean-secrets",
             "node scripts/run-cli.js check security");
+    }
+
+    [Fact]
+    public void Workflows_UseCorepackActivationCliLinterGatesAndDirectGhApiWithoutRetiredThirdPartyActions()
+    {
+        string workflowsDir = Path.Combine(RepoRoot(), ".github", "workflows");
+        var workflowContents = Directory.EnumerateFiles(workflowsDir, "*.yml")
+            .ToDictionary(p => Path.GetFileName(p), File.ReadAllText, StringComparer.Ordinal);
+
+        foreach (var (file, content) in workflowContents)
+        {
+            content.Should().NotContain("pnpm/action-setup", $"{file} must activate pnpm via Corepack per ADR-2508");
+            content.Should().NotContain("rhysd/actionlint", $"{file} must run actionlint via Cadence CLI linter provisioning");
+            content.Should().NotContain("actions/github-script", $"{file} must avoid actions/github-script");
+            content.Should().NotContain("UV_NO_SYNC", $"{file} must not retain retired UV_NO_SYNC residue");
+            content.Should().NotContain("pip install detect-secrets", $"{file} must not install PyPI detect-secrets");
+        }
+
+        Regex.Matches(workflowContents["ci.yml"], @"corepack enable --install-directory ""\$HOME/\.local/bin""")
+            .Should().HaveCount(6);
+        Regex.Matches(workflowContents["deploy-docs.yml"], @"corepack enable --install-directory ""\$HOME/\.local/bin""")
+            .Should().HaveCount(1);
+        Regex.Matches(workflowContents["production-pipeline.yml"], @"corepack enable --install-directory ""\$HOME/\.local/bin""")
+            .Should().HaveCount(1);
+
+        workflowContents["sanitize-bot-comment.yml"]
+            .Should().Contain("gh api")
+            .And.Contain("--method PATCH")
+            .And.Contain("repos/${REPO_FULL_NAME}/issues/comments/${COMMENT_ID}");
     }
 
     [Fact]

@@ -40,7 +40,7 @@ Some checks record pre-existing debt in checked-in per-owner baseline shards or 
 (`tests/Cadence.ArchitectureTests/ArchitectureBaselines/permission-matrix.baseline.txt`), the cross-service isolation sentinel
 (`tests/Cadence.ArchitectureTests/ArchitectureBaselines/cross-service-isolation.baseline.txt`), the canonical PRD requirement coverage sentinel
 (`tests/Cadence.ArchitectureTests/ArchitectureBaselines/prd-requirement-coverage.baseline.txt`), the `deid` gate
-(`baselines/deid/<unit>.baseline.txt`), and the detect-secrets allowlist (`baselines/secrets/config.json` plus
+(`baselines/deid/<unit>.baseline.txt`), and the secret scanner allowlist (`baselines/secrets/config.json` plus
 `baselines/secrets/<unit>.secrets.baseline.json`). Any other `*.baseline.txt` or `*-baseline.txt` file is treated the same way.
 Empty shards are deleted automatically, and each baseline gate may only shrink:
 

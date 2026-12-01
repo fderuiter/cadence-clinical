@@ -293,7 +293,7 @@ public static partial class GitRevisionScopeService
     }
 
     /// <summary>
-    /// Resolves the candidate files to scan for file-based quality gates (<c>detect-secrets</c>, <c>deid</c>, <c>openapi</c>).
+    /// Resolves the candidate files to scan for file-based quality gates (<c>security</c>, <c>deid</c>, <c>openapi</c>).
     /// Falls back to <c>git ls-files -z</c> when <c>HEAD</c> equals the compare base with a clean working tree, when
     /// <paramref name="baseRef"/> is missing, or when <paramref name="pushBefore"/> is all zeros, a tag, equal to
     /// <c>HEAD</c>, or not an ancestor of <c>HEAD</c>.

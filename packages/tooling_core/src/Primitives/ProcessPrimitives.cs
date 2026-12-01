@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -14,9 +15,32 @@ internal readonly record struct ProcessOutput(int ExitCode, string Stdout, strin
 /// <summary>
 /// Shared AOT-safe subprocess execution helpers built over <see cref="PosixProcessLauncher"/>.
 /// </summary>
-internal static class ProcessPrimitives
+public static class ProcessPrimitives
 {
-    public static ProcessStartInfo CreateStartInfo(
+    public static string? FindExecutableOnPath(string toolName, string? pathEnv)
+    {
+        if (string.IsNullOrEmpty(pathEnv))
+        {
+            return null;
+        }
+
+        string[] suffixes = OperatingSystem.IsWindows() ? [".exe", ".cmd", ".bat", ""] : [""];
+        foreach (string dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            foreach (string suffix in suffixes)
+            {
+                string candidate = Path.Combine(dir, toolName + suffix);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    internal static ProcessStartInfo CreateStartInfo(
         string fileName,
         string? workingDirectory = null,
         IEnumerable<string>? arguments = null,
@@ -54,7 +78,7 @@ internal static class ProcessPrimitives
         return psi;
     }
 
-    public static ProcessOutput RunCaptured(
+    internal static ProcessOutput RunCaptured(
         ProcessStartInfo startInfo,
         string? standardInput = null,
         int? timeoutMilliseconds = null)
@@ -111,7 +135,7 @@ internal static class ProcessPrimitives
         return new ProcessOutput(proc.ExitCode, stdoutTask.GetAwaiter().GetResult(), stderrTask.GetAwaiter().GetResult());
     }
 
-    public static bool TryRunCaptured(
+    internal static bool TryRunCaptured(
         string fileName,
         string? workingDirectory,
         IEnumerable<string> arguments,
