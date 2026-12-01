@@ -11,9 +11,9 @@
     tabindex="0"
   >
     <div class="view-header">
-      <h2 id="wallet-view-heading" tabindex="-1">
+      <h1 id="wallet-view-heading" tabindex="-1">
         Participant Financial Wallet &amp; Stipends
-      </h2>
+      </h1>
       <p>
         Track your study stipends, upload travel or meal receipts for
         reimbursement, and transfer your available balance to your linked payout
@@ -38,9 +38,9 @@
       role="status"
       aria-live="polite"
     >
-      <h3 class="wallet-card-heading">
+      <h2 class="wallet-card-heading">
         Sign In Required for Participant Wallet
-      </h3>
+      </h2>
       <p class="wallet-muted-copy">
         Direct participant stipend balances, payout cards, and receipt
         reimbursements require an active authenticated participant session.
@@ -172,14 +172,14 @@
         role="status"
         aria-live="polite"
       >
-        <h3
+        <h2
           id="wallet-disbursement-heading"
           tabindex="-1"
           class="wallet-disbursement-title"
         >
           <ClinicalIcon name="check" :size="16" />
           <span>Balance Payout Dispatched</span>
-        </h3>
+        </h2>
         <p class="wallet-disbursement-copy">
           Transferred
           <strong class="tabular-nums">{{
@@ -205,7 +205,7 @@
         id="wallet-payout-methods-card"
         class="card wallet-section-card"
       >
-        <h3 class="wallet-card-heading">Linked Payout Methods (Masked)</h3>
+        <h2 class="wallet-card-heading">Linked Payout Methods (Masked)</h2>
         <div class="wallet-payout-grid">
           <div v-if="wallet.achAccountMask" class="wallet-payout-tile">
             <strong>Direct ACH Bank Account</strong>
@@ -279,7 +279,7 @@
         id="wallet-recent-transactions"
         class="card wallet-section-card--spaced"
       >
-        <h3 class="wallet-card-heading">Recent Wallet Activity</h3>
+        <h2 class="wallet-card-heading">Recent Wallet Activity</h2>
         <ul class="wallet-ledger-list">
           <li
             v-for="tx in wallet.recentTransactions"

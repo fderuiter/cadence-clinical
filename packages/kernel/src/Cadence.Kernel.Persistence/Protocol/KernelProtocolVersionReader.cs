@@ -19,8 +19,12 @@ namespace Cadence.Kernel.Persistence.Protocol;
 /// <summary>
 /// Reads protocol versions through a context bound to the caller's tenant (ADR-2250). Read-only: no tracking.
 /// </summary>
-internal sealed class KernelProtocolVersionReader(KernelTenantDbContextFactory contexts) : IProtocolVersionReader
+internal sealed class KernelProtocolVersionReader(
+    KernelTenantDbContextFactory contexts,
+    ProtocolDesignCache? designCache = null) : IProtocolVersionReader
 {
+    private readonly ProtocolDesignCache _designCache = designCache ?? ProtocolDesignCache.Shared;
+
     public async Task<IReadOnlyList<ProtocolVersionSummary>> ListForStudyAsync(TenantId tenant, StudyId study, CancellationToken cancellationToken)
     {
         await using var db = contexts.Create(tenant);
@@ -47,8 +51,26 @@ internal sealed class KernelProtocolVersionReader(KernelTenantDbContextFactory c
 
     public async Task<ProtocolDesign?> GetDesignAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken)
     {
-        var content = await GetContentAsync(tenant, version, cancellationToken).ConfigureAwait(false);
-        return content is not null ? ProtocolDesignDocument.Read(content).Design : null;
+        await using var db = contexts.Create(tenant);
+        var header = await db.ProtocolVersions.AsNoTracking()
+            .Where(v => v.TenantId == tenant && v.Id == version)
+            .Select(v => new { v.Id, v.ContentHash })
+            .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (header is null)
+        {
+            return null;
+        }
+
+        if (_designCache.TryGetFrozen(tenant, header.Id, header.ContentHash, out var cached))
+        {
+            return cached;
+        }
+
+        var content = await db.ProtocolVersions.AsNoTracking()
+            .Where(v => v.TenantId == tenant && v.Id == version)
+            .Select(v => v.Content)
+            .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return content is not null ? _designCache.GetOrParse(tenant, header.Id, header.ContentHash, content) : null;
     }
 
     public async Task<string?> GetContentAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken)
@@ -147,18 +169,57 @@ internal sealed class KernelProtocolVersionReader(KernelTenantDbContextFactory c
         CancellationToken cancellationToken)
     {
         await using var db = contexts.Create(tenant);
-        var versions = await db.ProtocolVersions.AsNoTracking()
+        var headers = await db.ProtocolVersions.AsNoTracking()
             .Where(v => v.TenantId == tenant && v.StudyId == study)
             .OrderByDescending(v => v.Number)
-            .Select(v => new { v.Id, v.Content })
+            .Select(v => new { v.Id, v.ContentHash })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        var designs = new Dictionary<ProtocolVersionId, ProtocolDesign>(versions.Count);
-        foreach (var version in versions)
+        if (headers.Count == 0)
         {
-            if (ProtocolDesignDocument.Read(version.Content).Design is { } design)
+            return new Dictionary<ProtocolVersionId, ProtocolDesign>(0);
+        }
+
+        var resolvedById = new Dictionary<ProtocolVersionId, ProtocolDesign>(headers.Count);
+        List<ProtocolVersionId>? uncachedIds = null;
+        foreach (var header in headers)
+        {
+            if (_designCache.TryGetFrozen(tenant, header.Id, header.ContentHash, out var cached))
             {
-                designs[version.Id] = design;
+                if (cached is not null)
+                {
+                    resolvedById[header.Id] = cached;
+                }
+            }
+            else
+            {
+                uncachedIds ??= [];
+                uncachedIds.Add(header.Id);
+            }
+        }
+
+        if (uncachedIds is not null)
+        {
+            var uncachedRows = await db.ProtocolVersions.AsNoTracking()
+                .Where(v => v.TenantId == tenant && uncachedIds.Contains(v.Id))
+                .Select(v => new { v.Id, v.ContentHash, v.Content })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var row in uncachedRows)
+            {
+                if (_designCache.GetOrParse(tenant, row.Id, row.ContentHash, row.Content) is { } parsed)
+                {
+                    resolvedById[row.Id] = parsed;
+                }
+            }
+        }
+
+        var designs = new Dictionary<ProtocolVersionId, ProtocolDesign>(resolvedById.Count);
+        foreach (var header in headers)
+        {
+            if (resolvedById.TryGetValue(header.Id, out var design))
+            {
+                designs[header.Id] = design;
             }
         }
 

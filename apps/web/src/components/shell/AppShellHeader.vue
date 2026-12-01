@@ -7,7 +7,7 @@
       >
         <span class="brand-mark" aria-hidden="true">◆</span>
         <div class="header-title-area">
-          <h1>Cadence Clinical</h1>
+          <span class="brand-title">Cadence Clinical</span>
         </div>
       </router-link>
 
@@ -271,7 +271,7 @@ import {
   canAccessKnowledgeHub,
   canAccessSupportHub,
   resolveSiteReadinessPath,
-} from "../../canvas/palette";
+} from "../../canvas/paletteScope";
 import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../../catalog/environmentNotice.js";
 import { useHeaderMenuCoordination } from "../../composables/useHeaderMenuCoordination.js";
 import { isScreenAvailable } from "../../router/availability";

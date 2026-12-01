@@ -125,8 +125,7 @@ builder.Services.AddOptions<CgtBarcodeProtectionOptions>()
 
 // IClock / IDemographicsEncryptionService / IDemographicsNormalizationService -- all three Singleton per
 // `02_technical_design.md` §2's DI-lifetime table ("stateless, holds [at most] configured key material").
-// DemographicsNormalizationService itself depends on IDemographicsEncryptionService + IClock, both already
-// Singleton, so this is not a captive-dependency risk.
+// DemographicsNormalizationService is stateless (NormalizeGender + CalculateAge only; #6340).
 // IClock/SystemClock are the shared kernel ones (Cadence.Kernel.Time, #4784 K-TIME-3).
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddSingleton<IDemographicsEncryptionService, AesGcmDemographicsEncryptionService>();

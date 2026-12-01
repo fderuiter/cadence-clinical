@@ -10,10 +10,15 @@ import path from "path";
  */
 export function createStripMockWorkerInProdPlugin(appDir) {
   let shouldStripMsw = false;
+  let resolvedOutDir = path.resolve(appDir, "dist");
   return {
     name: "strip-mock-worker-in-prod",
     apply: "build",
     configResolved(resolved) {
+      resolvedOutDir = path.resolve(
+        resolved.root || appDir,
+        resolved.build?.outDir || "dist"
+      );
       shouldStripMsw =
         resolved.mode === "production" &&
         resolved.build?.write !== false &&
@@ -22,7 +27,7 @@ export function createStripMockWorkerInProdPlugin(appDir) {
     },
     closeBundle() {
       if (!shouldStripMsw) return;
-      const workerFile = path.resolve(appDir, "dist/mockServiceWorker.js");
+      const workerFile = path.join(resolvedOutDir, "mockServiceWorker.js");
       if (fs.existsSync(workerFile)) {
         fs.unlinkSync(workerFile);
       }

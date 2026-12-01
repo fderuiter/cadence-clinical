@@ -42,9 +42,11 @@ internal sealed class KernelObservationRecords(
                 o.observed_at,
                 o.revision
             FROM kernel.observations AS o
-            WHERE o.tenant_id = @tenant
-              AND o.id = ANY(@ids)
-              AND NOT (o.value ->> 'type' = 'missing' AND o.value ->> 'reason' = 'NotAsked')
+            JOIN (SELECT @tenant AS tenant_id OFFSET 0) AS tc
+                ON o.tenant_id = tc.tenant_id
+            JOIN (SELECT DISTINCT req.id FROM unnest(@ids) AS req(id)) AS req
+                ON o.id = req.id
+            WHERE NOT (o.value ->> 'type' = 'missing' AND o.value ->> 'reason' = 'NotAsked')
               AND NOT EXISTS (
                   SELECT 1
                   FROM kernel.assertions AS va
@@ -528,7 +530,9 @@ internal sealed class KernelObservationRecords(
                 specItem?.Terminology?.CodeSystemVersionId,
                 expectedCodelist,
                 expectedCodelistOptions,
-                isBlindedTreatment);
+                isBlindedTreatment,
+                specItem?.SdvRequired ?? true,
+                specItem?.MedicalReviewRequired ?? false);
         }
         finally
         {

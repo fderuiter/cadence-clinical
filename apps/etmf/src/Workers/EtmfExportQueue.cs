@@ -12,25 +12,13 @@ public sealed class EtmfExportQueue
             FullMode = BoundedChannelFullMode.Wait,
         });
 
-    public ValueTask EnqueueAsync(string jobId, CancellationToken ct = default) =>
-        EnqueueAsync(jobId, tenantCode: null, ct);
-
     public async ValueTask EnqueueAsync(string jobId, string? tenantCode, CancellationToken ct = default)
     {
         await _channel.Writer.WriteAsync((jobId, tenantCode), ct);
     }
 
-    public async ValueTask<string> DequeueAsync(CancellationToken ct = default)
-    {
-        var item = await _channel.Reader.ReadAsync(ct);
-        return item.JobId;
-    }
-
     public ValueTask<(string JobId, string? TenantCode)> DequeueWithTenantAsync(CancellationToken ct = default) =>
         _channel.Reader.ReadAsync(ct);
-
-    public bool TryDequeue(out string jobId) =>
-        TryDequeue(out jobId, out _);
 
     public bool TryDequeue(out string jobId, out string? tenantCode)
     {

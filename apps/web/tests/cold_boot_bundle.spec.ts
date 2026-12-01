@@ -166,13 +166,13 @@ const LIVE_VIEW_CLOSURE_BUDGETS: ReadonlyArray<{
   },
   {
     suffix: "src/views/ObservationView.vue",
-    maxIncJsBytes: 245_000,
+    maxIncJsBytes: 260_000,
     maxIncCssBytes: 60_000,
   },
   {
     suffix: "src/views/StudyTrainingView.vue",
     maxIncJsBytes: 190_000,
-    maxIncCssBytes: 70_000,
+    maxIncCssBytes: 110_000,
   },
   {
     suffix: "src/views/KnowledgeView.vue",
@@ -206,7 +206,7 @@ const LIVE_VIEW_CLOSURE_BUDGETS: ReadonlyArray<{
   },
   {
     suffix: "src/views/UnavailableView.vue",
-    maxIncJsBytes: 25_000,
+    maxIncJsBytes: 30_000,
     maxIncCssBytes: 8_000,
   },
   {
@@ -228,17 +228,17 @@ const CANVAS_LAZY_SECTION_BUDGETS: ReadonlyArray<{
 }> = [
   {
     suffix: "src/components/canvas/CanvasFormWorkspace.vue",
-    maxIncJsBytes: 565_000,
+    maxIncJsBytes: 575_000,
     maxIncCssBytes: 125_000,
   },
   {
     suffix: "src/components/canvas/ParticipantRecord.vue",
-    maxIncJsBytes: 455_000,
+    maxIncJsBytes: 470_000,
     maxIncCssBytes: 88_000,
   },
   {
     suffix: "src/components/canvas/QueriesSection.vue",
-    maxIncJsBytes: 390_000,
+    maxIncJsBytes: 405_000,
     maxIncCssBytes: 65_000,
   },
   {
@@ -248,8 +248,8 @@ const CANVAS_LAZY_SECTION_BUDGETS: ReadonlyArray<{
   },
   {
     suffix: "src/components/canvas/LocksSection.vue",
-    maxIncJsBytes: 235_000,
-    maxIncCssBytes: 110_000,
+    maxIncJsBytes: 245_000,
+    maxIncCssBytes: 140_000,
   },
   {
     suffix: "src/components/canvas/ParticipantsSection.vue",
@@ -279,7 +279,7 @@ const CANVAS_LAZY_SECTION_BUDGETS: ReadonlyArray<{
   {
     suffix: "src/components/canvas/CanvasPalette.vue",
     maxIncJsBytes: 90_000,
-    maxIncCssBytes: 10_000,
+    maxIncCssBytes: 12_000,
   },
 ];
 

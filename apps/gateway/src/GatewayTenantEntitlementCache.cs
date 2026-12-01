@@ -50,9 +50,6 @@ public interface ITenantEntitlementCache
     /// <summary>Resolves the current workspace commercial posture for <paramref name="tenantCode"/>, failing closed on upstream error.</summary>
     ValueTask<TenantPosture> GetPostureAsync(string tenantCode, CancellationToken cancellationToken = default);
 
-    /// <summary>Returns <c>true</c> when <paramref name="tenantCode"/> currently has an expired trial or subscription.</summary>
-    ValueTask<bool> IsTenantReadOnlyAsync(string tenantCode, CancellationToken cancellationToken = default);
-
     /// <summary>Evicts any cached entitlement state for <paramref name="tenantCode"/> immediately.</summary>
     void Evict(string tenantCode);
 
@@ -83,12 +80,6 @@ public sealed class GatewayTenantEntitlementCache(
     private static readonly IReadOnlyList<string> ProbeRoles = ["service"];
 
     private readonly ConcurrentDictionary<string, CacheEntry> _entries = new(StringComparer.Ordinal);
-
-    public async ValueTask<bool> IsTenantReadOnlyAsync(string tenantCode, CancellationToken cancellationToken = default)
-    {
-        var posture = await GetPostureAsync(tenantCode, cancellationToken).ConfigureAwait(false);
-        return posture.IsReadOnly;
-    }
 
     public async ValueTask<TenantPosture> GetPostureAsync(string tenantCode, CancellationToken cancellationToken = default)
     {

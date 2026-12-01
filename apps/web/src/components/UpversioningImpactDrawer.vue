@@ -20,9 +20,9 @@
             :stroke-width="1.75"
             focusable="false"
           />
-          <h3 id="upversioning-impact-title">
+          <h2 id="upversioning-impact-title">
             Dictionary Up-Versioning Impact Analysis
-          </h3>
+          </h2>
         </div>
         <button
           type="button"
@@ -48,7 +48,7 @@
 
     <!-- Configuration Card -->
     <div class="config-card">
-      <h4>Analysis Target Parameters</h4>
+      <h3>Analysis Target Parameters</h3>
       <div class="config-grid">
         <div class="drawer-input-block">
           <label for="impact-dict-type" class="drawer-input-label"
@@ -118,7 +118,7 @@
       class="analysis-loading-state"
     >
       <div class="spinner" />
-      <h4>Running Up-Versioning Delta Engine...</h4>
+      <h3>Running Up-Versioning Delta Engine...</h3>
       <p>
         Scanning all active coded assignments against target dictionary version
         <strong>{{ targetVersion }}</strong>.
@@ -131,7 +131,7 @@
       class="results-container"
     >
       <div class="results-summary-header">
-        <h4>Impact Summary Report</h4>
+        <h3>Impact Summary Report</h3>
         <span class="badge badge-accent">
           {{ dictType }} v{{ targetVersion }}
         </span>
@@ -182,7 +182,7 @@
 
       <!-- Total Delta Ratio Bar -->
       <div class="delta-bar-card">
-        <h5>Structural Migration Delta Ratio</h5>
+        <h4>Structural Migration Delta Ratio</h4>
         <div class="delta-bar">
           <div
             class="delta-seg seg-unchanged"
@@ -218,7 +218,7 @@
 
       <!-- Recommendations Checklist -->
       <div class="recommendations-card">
-        <h5>Regulatory &amp; SDTM Compliance Recommendations</h5>
+        <h4>Regulatory &amp; SDTM Compliance Recommendations</h4>
         <ul class="rec-list">
           <li>
             <strong>Part 11 Audit Trail:</strong> All recoded items will
@@ -247,7 +247,7 @@
           focusable="false"
         />
       </div>
-      <h4>Ready for Impact Analysis</h4>
+      <h3>Ready for Impact Analysis</h3>
       <p>
         Select a target dictionary and version above and click "Run Impact
         Analysis" to calculate affected term metrics.
@@ -359,6 +359,7 @@ function close() {
   color: var(--accent);
 }
 
+.header-titles h2,
 .header-titles h3 {
   margin: 0;
   font-size: 1rem;
@@ -411,6 +412,8 @@ function close() {
   gap: 12px;
 }
 
+.config-card h2,
+.config-card h3,
 .config-card h4 {
   margin: 0;
   font-size: 0.95rem;
@@ -452,6 +455,8 @@ function close() {
   align-items: center;
 }
 
+.results-summary-header h2,
+.results-summary-header h3,
 .results-summary-header h4 {
   margin: 0;
   font-size: 1.05rem;
@@ -519,7 +524,11 @@ function close() {
   gap: 10px;
 }
 
+.delta-bar-card h3,
+.delta-bar-card h4,
 .delta-bar-card h5,
+.recommendations-card h3,
+.recommendations-card h4,
 .recommendations-card h5 {
   margin: 0;
   font-size: 0.9rem;

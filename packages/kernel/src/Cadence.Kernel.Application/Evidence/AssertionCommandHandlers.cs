@@ -291,8 +291,8 @@ internal sealed class VerifyObservationHandler : ICommandHandler<VerifyObservati
 }
 
 /// <summary>
-/// Handles <see cref="ReviewObservation"/>: records an <see cref="AssertionKind.Reviewed"/> source data review assertion
-/// against the current revision of an observation when no open query or active review already holds.
+/// Handles <see cref="ReviewObservation"/>: records an <see cref="AssertionKind.Reviewed"/> medical or source data review
+/// assertion against the current revision of an observation when no lock, open query, or active review already holds (spec §8.2, ADR-2621).
 /// </summary>
 internal sealed class ReviewObservationHandler : ICommandHandler<ReviewObservation, AssertionState>
 {
@@ -382,7 +382,7 @@ internal sealed class AnswerQueryHandler : ICommandHandler<AnswerQuery, Assertio
 }
 
 /// <summary>
-/// Handles <see cref="RetractAssertion"/>: withdraws a verification or an answer, or closes a query, once. Locks are
+/// Handles <see cref="RetractAssertion"/>: withdraws a verification, review or answer, or closes a query, once. Locks are
 /// released with <see cref="ReleaseLock"/>, which needs a signature.
 /// </summary>
 internal sealed class RetractAssertionHandler : ICommandHandler<RetractAssertion, AssertionState>

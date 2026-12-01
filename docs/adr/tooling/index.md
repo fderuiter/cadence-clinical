@@ -8,4 +8,5 @@ Active Architectural Decision Records for **7. DevOps, Tooling & CI/CD**.
 
 ## Decisions
 
+- [ADR-TOOLING-20261130-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2: Compile portal SVGs internally and upgrade VitePress to v2](2026-11-30-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2.md) (2026-11-30)
 - [ADR-TOOLING-20261130-extend-static-dependency-usage-lockfile-ratchet-and-bundle-budget-sentinels: Extend Static Dependency Usage, Lockfile Ratchet, and Bundle Budget Sentinels](2026-11-30-extend-static-dependency-usage-lockfile-ratchet-and-bundle-budget-sentinels.md) (2026-11-30)

@@ -523,12 +523,6 @@ public static class TabularParsingHelpers
     }
 
     /// <summary>
-    /// Extracts column cell values from an OpenXML row element, padding sparse columns with empty strings.
-    /// </summary>
-    public static List<string> ExtractRowValues(XElement xmlRow, XNamespace sns, List<string> sharedStrings) =>
-        ExtractRowValues(xmlRow, sns, sharedStrings, MaxColumnIndex);
-
-    /// <summary>
     /// Extracts column cell values from an OpenXML row element up to <paramref name="maxColumnIndex"/>, padding sparse columns with empty strings.
     /// </summary>
     public static List<string> ExtractRowValues(XElement xmlRow, XNamespace sns, List<string> sharedStrings, int maxColumnIndex)
@@ -577,22 +571,10 @@ public static class TabularParsingHelpers
     }
 
     /// <summary>
-    /// Extracts column cell values from an OpenXML row element using the default SpreadsheetML namespace.
-    /// </summary>
-    public static List<string> ExtractRowValues(XElement xmlRow, List<string> sharedStrings) =>
-        ExtractRowValues(xmlRow, SpreadsheetNamespace, sharedStrings, MaxColumnIndex);
-
-    /// <summary>
     /// Extracts column cell values from an OpenXML row element using the default SpreadsheetML namespace up to <paramref name="maxColumnIndex"/>.
     /// </summary>
     public static List<string> ExtractRowValues(XElement xmlRow, List<string> sharedStrings, int maxColumnIndex) =>
         ExtractRowValues(xmlRow, SpreadsheetNamespace, sharedStrings, maxColumnIndex);
-
-    /// <summary>
-    /// Converts an Excel column name or cell reference (e.g., "A", "C12", "AA3") to a 0-based column index.
-    /// </summary>
-    public static int ColumnNameToIndex(string cellRef) =>
-        ColumnNameToIndex(cellRef, MaxColumnIndex);
 
     /// <summary>
     /// Converts an Excel column name or cell reference (e.g., "A", "C12", "AA3") to a 0-based column index bounded by <paramref name="maxColumnIndex"/> (at most OpenXML <c>XFD</c>, 16,383).

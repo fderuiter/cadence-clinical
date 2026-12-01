@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 
 using Cadence.Core.Domain;
@@ -100,16 +99,6 @@ public static class TicketTransitionGraph
                 TicketStatus.REOPENED
             }
         };
-
-    public static bool CanTransition(TicketStatus current, TicketStatus target)
-    {
-        if (current == target)
-        {
-            return true;
-        }
-
-        return AllowedTransitions.TryGetValue(current, out var targets) && targets.Contains(target);
-    }
 
     public static Result<TicketStatus> Guard(TicketStatus current, TicketStatus target)
     {
