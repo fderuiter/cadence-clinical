@@ -1332,7 +1332,6 @@ function formatResolutionAction(act?: string | null): string {
 /* 100% Vanilla CSS Tokens Architecture — Zero Tailwind Classes */
 :deep(.drawer-backdrop) {
   overscroll-behavior: contain;
-  touch-action: pan-y;
 }
 
 :global(
@@ -1344,7 +1343,6 @@ function formatResolutionAction(act?: string | null): string {
   );
   max-width: 100vw;
   overscroll-behavior: contain;
-  touch-action: pan-y;
 }
 
 :global(
@@ -1385,7 +1383,6 @@ function formatResolutionAction(act?: string | null): string {
   gap: 14px;
   min-width: 0;
   overscroll-behavior: contain;
-  touch-action: pan-y;
   font-variant-numeric: tabular-nums;
 }
 

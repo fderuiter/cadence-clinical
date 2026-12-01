@@ -96,6 +96,22 @@ export function createEconsentLabsDctAndTrainingHandlers() {
           approval_status: "APPROVED",
           version_number: 1,
         },
+        {
+          id: "file-demo-03",
+          filename: "DEMO-01-Baseline-Echocardiogram.png",
+          content_type: "image/png",
+          mime_type: "image/png",
+          download_url:
+            "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22640%22%20height%3D%22420%22%20viewBox%3D%220%200%20640%20420%22%3E%3Crect%20fill%3D%22%230f172a%22%20width%3D%22640%22%20height%3D%22420%22%2F%3E%3Cpath%20d%3D%22M40%20220%20L140%20220%20L170%20130%20L205%20300%20L240%20190%20L280%20220%20L380%20220%20L410%20120%20L445%20310%20L480%20185%20L520%20220%20L600%20220%22%20fill%3D%22none%22%20stroke%3D%22%2338bdf8%22%20stroke-width%3D%223%22%2F%3E%3Ctext%20fill%3D%22%23e2e8f0%22%20font-family%3D%22monospace%22%20font-size%3D%2214%22%20x%3D%2224%22%20y%3D%2236%22%3EDEMO-01%20%7C%20LVEF%2062%25%20%7C%20SINUS%20RHYTHM%3C%2Ftext%3E%3C%2Fsvg%3E",
+          size_bytes: 184320,
+          study_id: "DEMO-01",
+          site_id: "SITE-101",
+          uploaded_by: "pi_demo",
+          created_at: "2026-07-03T09:15:00Z", // deid-ignore
+          is_on_hold: false,
+          approval_status: "APPROVED",
+          version_number: 1,
+        },
       ]);
     }),
     http.get(

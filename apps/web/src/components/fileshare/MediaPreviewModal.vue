@@ -431,11 +431,12 @@
               v-else-if="mediaType === 'image'"
               class="media-player-container image-container"
             >
-              <img
-                :src="mediaSourceUrl || defaultPlaceholderImage"
-                :alt="fileRecord?.filename || 'Clinical Image'"
-                class="preview-image-element"
-                @error="onImageError"
+              <MediaPlayer
+                :src="resolvedImageSrc"
+                :mime-type="resolvedImageMime"
+                :title="fileRecord?.filename || 'Clinical Image'"
+                image-class="preview-image-element"
+                @error="onMediaPlayerImageError"
               />
             </div>
 
@@ -724,10 +725,26 @@ const defaultPlaceholderImage = computed(() => {
   return "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22600%22%20height%3D%22400%22%20viewBox%3D%220%200%20600%20400%22%3E%3Crect%20fill%3D%22%23f1f5f9%22%20width%3D%22600%22%20height%3D%22400%22%2F%3E%3Ctext%20fill%3D%22%2364748b%22%20font-family%3D%22sans-serif%22%20font-size%3D%2218%22%20x%3D%2250%25%22%20y%3D%2250%25%22%20text-anchor%3D%22middle%22%3EClinical%20Source%20Image%20Preview%3C%2Ftext%3E%3C%2Fsvg%3E";
 });
 
-function onImageError(e) {
-  if (e.target) {
-    e.target.src = defaultPlaceholderImage.value;
+const imageLoadFailed = ref(false);
+
+const resolvedImageMime = computed(() => {
+  const mime = (
+    props.fileRecord?.mime_type ||
+    props.fileRecord?.content_type ||
+    ""
+  ).toLowerCase();
+  return mime.startsWith("image/") ? mime : "image/png";
+});
+
+const resolvedImageSrc = computed(() => {
+  if (imageLoadFailed.value || !mediaSourceUrl.value) {
+    return defaultPlaceholderImage.value;
   }
+  return mediaSourceUrl.value;
+});
+
+function onMediaPlayerImageError() {
+  imageLoadFailed.value = true;
 }
 
 // Dynamic real-time GxP diagonal watermark string
@@ -1000,8 +1017,9 @@ onUnmounted(() => {
 });
 
 watch(
-  () => props.fileRecord?.id,
-  (newId, oldId) => {
+  () => [props.fileRecord?.id, mediaSourceUrl.value],
+  ([newId], [oldId] = []) => {
+    imageLoadFailed.value = false;
     if (newId !== oldId) {
       reportedCheckpoints.value.clear();
       pendingAuditEvents.value.clear();
@@ -1486,6 +1504,8 @@ function getStatusClass(status) {
 
 /* Image specific */
 .image-container {
+  width: 100%;
+  box-sizing: border-box;
   background-color: var(--semantic-color-surface);
   padding: 16px;
   border-radius: 8px;
@@ -1493,11 +1513,54 @@ function getStatusClass(status) {
   box-shadow: var(--shadow-md);
 }
 
-.preview-image-element {
+:deep(.preview-image-element) {
   max-width: 100%;
   max-height: 600px;
   object-fit: contain;
   border-radius: 4px;
+}
+
+@media (max-width: 767px) {
+  .media-preview-modal {
+    width: 100% !important;
+    height: 94vh;
+  }
+
+  .modal-header {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+
+  .header-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .modal-body-layout {
+    position: relative;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .viewer-workspace {
+    order: 1;
+    flex: 1 0 auto;
+    width: 100%;
+    min-height: 320px;
+    padding: 12px;
+    overflow-y: visible;
+    box-sizing: border-box;
+  }
+
+  .metadata-sidebar {
+    order: 2;
+    width: 100%;
+    border-right: none;
+    border-top: 1px solid var(--border);
+    overflow-y: visible;
+    flex-shrink: 0;
+  }
 }
 
 /* PDF document sheet */

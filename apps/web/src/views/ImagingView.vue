@@ -214,6 +214,7 @@
           :series-uid="activeSeriesUid"
           :active-annotations="currentAnnotations"
           :active-tool="activeCaliperTool"
+          @crosshair-change="activeCrosshair = $event"
           @caliper-created="handleCaliperCreated($event, 'single')"
         />
 
@@ -228,6 +229,7 @@
             :synced-state="sharedSyncState"
             @update:synced-state="onSyncStateUpdate"
             @update:is-synced="isViewportSynced = $event"
+            @crosshair-change="activeCrosshair = $event"
             @caliper-created="handleCaliperCreated($event, 'A')"
           />
 
@@ -241,6 +243,7 @@
             :synced-state="sharedSyncState"
             @update:synced-state="onSyncStateUpdate"
             @update:is-synced="isViewportSynced = $event"
+            @crosshair-change="activeCrosshair = $event"
             @caliper-created="handleCaliperCreated($event, 'B')"
           />
         </div>
@@ -251,8 +254,10 @@
         <OncologyCalipers
           :annotations="currentAnnotations"
           :criteria="selectedCriteria"
+          :crosshair="activeCrosshair"
           :derived-response="derivedResponse"
           @tool-selected="activeCaliperTool = $event"
+          @place-at-crosshair="handleCaliperCreated($event, 'single')"
           @delete-annotation="handleDeleteAnnotation"
           @clear-all-annotations="currentAnnotations = []"
           @assessment-signed="handleAssessmentSigned"
@@ -368,6 +373,13 @@ const selectedTimepoint = ref("CYCLE_2_DAY_1");
 const selectedCriteria = ref("RECIST_1_1");
 const activeSeriesUid = ref("1.2.840.113619.2.55.3.200.1");
 const activeCaliperTool = ref("CALIPER_1D");
+const activeCrosshair = ref({
+  x: 190,
+  y: 190,
+  axialSlice: 24,
+  sagittalSlice: 256,
+  coronalSlice: 256,
+});
 
 const viewMode = ref("single"); // 'single' | 'dual'
 const timepointA = ref("BASELINE");

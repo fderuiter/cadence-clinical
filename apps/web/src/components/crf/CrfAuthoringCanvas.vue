@@ -324,6 +324,7 @@
                 <option value="select">Dropdown Select</option>
                 <option value="radio">Radio Buttons</option>
                 <option value="grid">Grid Layout</option>
+                <option value="body_map">Body Map Coordinates</option>
                 <option value="file">File Upload</option>
               </select>
             </div>
@@ -821,7 +822,12 @@ const simulationFormDefinition = computed(() => {
   const variables = allFields.value.map((f) => ({
     id: f.id,
     name: f.label || f.id,
-    data_type: f.type === "numeric" ? "number" : "text",
+    data_type:
+      f.type === "numeric"
+        ? "number"
+        : f.type === "body_map" || f.type === "body_map_coordinate"
+          ? "body_map"
+          : "text",
     constraints: { required: f.required },
     relevant: f.relevant || null,
   }));
@@ -832,7 +838,12 @@ const simulationFormDefinition = computed(() => {
     columns: 12,
     widgets: (sec.items || []).map((item) => ({
       variable_id: item.id,
-      widget: item.type === "numeric" ? "number_input" : "text_input",
+      widget:
+        item.type === "numeric"
+          ? "number_input"
+          : item.type === "body_map" || item.type === "body_map_coordinate"
+            ? "body_map_coordinate"
+            : "text_input",
       grid_column_span: item.gridSpan || 12,
       placeholder: `Enter ${item.label || item.id}...`,
     })),

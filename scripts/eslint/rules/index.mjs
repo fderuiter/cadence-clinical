@@ -3,6 +3,7 @@ import { noCustomFontStackRule } from "./no-custom-font-stack.mjs";
 import { noEmojiGlyphsRule } from "./no-emoji-glyphs.mjs";
 import { noInlineHexRule } from "./no-inline-hex.mjs";
 import { noMisusedAiTokensRule } from "./no-misused-ai-tokens.mjs";
+import { noPointerScrollTrapsRule } from "./no-pointer-scroll-traps.mjs";
 import { noRawClinicalTableRule } from "./no-raw-clinical-table.mjs";
 import { noRawOverlaysRule } from "./no-raw-overlays.mjs";
 import { noSub12pxFontSizeRule } from "./no-sub12px-font-size.mjs";
@@ -41,5 +42,6 @@ export const customVuePlugin = {
     "no-unguarded-button-state": noUnguardedButtonStateRule,
     "require-inline-focus-handoff": requireInlineFocusHandoffRule,
     "no-unscoped-navigation": noUnscopedNavigationRule,
+    "no-pointer-scroll-traps": noPointerScrollTrapsRule,
   },
 };

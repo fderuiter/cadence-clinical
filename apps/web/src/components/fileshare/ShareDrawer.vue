@@ -749,7 +749,6 @@ onUnmounted(() => {
 <style scoped>
 :global(.share-drawer-overlay) {
   overscroll-behavior: contain;
-  touch-action: pan-y;
 }
 
 :global(.share-drawer) {
@@ -759,7 +758,6 @@ onUnmounted(() => {
   );
   max-width: 100vw;
   overscroll-behavior: contain;
-  touch-action: pan-y;
 }
 
 .drawer-header {
@@ -837,7 +835,6 @@ onUnmounted(() => {
   gap: 14px;
   min-width: 0;
   overscroll-behavior: contain;
-  touch-action: pan-y;
   font-variant-numeric: tabular-nums;
 }
 

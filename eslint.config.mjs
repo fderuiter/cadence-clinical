@@ -82,6 +82,7 @@ export default [
       "custom-vue/require-scroll-wrapper-relative": "error",
       "custom-vue/no-unicode-sort-glyphs": "error",
       "custom-vue/no-unscoped-navigation": "error",
+      "custom-vue/no-pointer-scroll-traps": "error",
       "vue/max-attributes-per-line": "off",
       "vue/singleline-html-element-content-newline": "off",
       "vue/multiline-html-element-content-newline": "off",
@@ -119,6 +120,7 @@ export default [
       "custom-vue/no-sub12px-font-size": "error",
       "custom-vue/no-custom-font-stack": "error",
       "custom-vue/require-scroll-wrapper-relative": "error",
+      "custom-vue/no-pointer-scroll-traps": "error",
     },
   },
   {

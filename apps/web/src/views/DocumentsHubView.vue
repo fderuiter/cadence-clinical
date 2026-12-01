@@ -1169,4 +1169,36 @@ async function handleDeleteFile(file) {
   color: var(--semantic-color-text-on-accent);
   border-color: var(--accent);
 }
+
+@media (max-width: 767px) {
+  .documents-hub-layout {
+    flex-direction: column;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+  }
+
+  .hub-sidebar {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+
+  .hub-content-area {
+    height: auto;
+    overflow: visible;
+  }
+
+  .hub-header-bar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+  }
+
+  .search-input-wrapper {
+    width: 100%;
+  }
+}
 </style>

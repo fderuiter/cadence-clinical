@@ -553,9 +553,12 @@
           class="section-card"
         >
           <h4 class="card-title">Structured Ingestion Payload</h4>
-          <pre class="json-viewer">{{
-            JSON.stringify(ticket.context_payload, null, 2)
-          }}</pre>
+          <pre
+            class="json-viewer"
+            tabindex="0"
+            role="region"
+            aria-label="Structured Ingestion Payload"
+            >{{ JSON.stringify(ticket.context_payload, null, 2) }}</pre>
         </div>
       </div>
 
@@ -1573,7 +1576,6 @@ const onTicketSigned = (sigPayload) => {
 <style scoped>
 :deep(.drawer-backdrop) {
   overscroll-behavior: contain;
-  touch-action: pan-y;
 }
 
 :global(.ticket-detail-drawer-panel) {
@@ -1583,7 +1585,6 @@ const onTicketSigned = (sigPayload) => {
   );
   max-width: 100vw;
   overscroll-behavior: contain;
-  touch-action: pan-y;
 }
 
 .drawer-header {
@@ -1674,7 +1675,6 @@ const onTicketSigned = (sigPayload) => {
   gap: 12px;
   min-width: 0;
   overscroll-behavior: contain;
-  touch-action: pan-y;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1942,6 +1942,12 @@ const onTicketSigned = (sigPayload) => {
   position: relative;
   overflow-x: auto;
   max-width: 100%;
+}
+
+.json-viewer:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid
+    var(--focus-ring-color, var(--semantic-color-accent));
+  outline-offset: 2px;
 }
 
 /* Discussion tab */

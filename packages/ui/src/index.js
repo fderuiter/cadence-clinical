@@ -28,6 +28,7 @@ import MediaPlayer from "./components/MediaPlayer.vue";
 import ModalErrorAlert from "./components/ModalErrorAlert.vue";
 import { use2DGrid } from "./composables/use2DGrid.js";
 import { useEscapeClose } from "./composables/useEscapeClose.js";
+import { usePointerSurface } from "./composables/usePointerSurface.js";
 import {
   useFloatingPosition,
   useViewportMaxHeight,
@@ -135,6 +136,7 @@ export {
   useFloatingPosition,
   useFocusTrap,
   useInlineFocusHandoff,
+  usePointerSurface,
   useRetryFocusHandoff,
   useSignOutGuard,
   useTheme,

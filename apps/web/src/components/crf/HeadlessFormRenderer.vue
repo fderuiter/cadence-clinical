@@ -176,7 +176,8 @@ function initFormData() {
     if (props.initialValues && props.initialValues[v.id] !== undefined) {
       formData[v.id] = props.initialValues[v.id];
     } else {
-      formData[v.id] = v.data_type === "repeat_log" ? [] : "";
+      formData[v.id] =
+        v.data_type === "repeat_log" || v.data_type === "body_map" ? [] : "";
     }
   });
 }

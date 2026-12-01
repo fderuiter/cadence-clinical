@@ -420,7 +420,10 @@ describe("eTMF binary storage, scope propagation, role gates, and mapped contrac
     );
     expect(gridRoleNote).not.toContain("etmf_document:create");
     expect(gridRoleNote).not.toContain("etmf_document:tag");
-    await piGrid.find('td[data-row="0"][data-col="1"]').trigger("dblclick");
+    expect(piGrid.find("button.btn-edit-taxonomy").exists()).toBe(false);
+    await piGrid
+      .find('td[data-row="0"][data-col="1"]')
+      .trigger("keydown", { key: "Enter" });
     expect(piGrid.find("select.inline-select").exists()).toBe(false);
     expect(tagSpy).not.toHaveBeenCalled();
     piView.unmount();
@@ -478,7 +481,9 @@ describe("eTMF binary storage, scope propagation, role gates, and mapped contrac
     // Inline taxonomy edit persists through PATCH /api/v1/etmf/documents/{document_id}/taxonomy
     const grid = crcView.findComponent(DocumentGrid);
     const taxonomyCell = grid.find('td[data-row="0"][data-col="1"]');
-    await taxonomyCell.trigger("dblclick");
+    const editTaxonomyBtn = taxonomyCell.find("button.btn-edit-taxonomy");
+    expect(editTaxonomyBtn.exists()).toBe(true);
+    await editTaxonomyBtn.trigger("click");
     expect(grid.find("select.inline-select").exists()).toBe(true);
     await grid.find("select.inline-select").setValue("01.01.02");
     await flushPromises();

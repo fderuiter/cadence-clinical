@@ -128,9 +128,14 @@
           <span class="plane-badge axial-badge"
             >AXIAL (Z: {{ axialSlice + 1 }} / {{ maxSlices }})</span
           >
-          <span class="slice-loc-label"
-            >Loc: {{ (axialSlice * 2.5).toFixed(1) }} mm</span
-          >
+          <div class="viewport-meta-group">
+            <span class="viewport-gesture-caption"
+              >Scroll-safe pan · Two-tap or drag</span
+            >
+            <span class="slice-loc-label tabular-nums"
+              >Loc: {{ (axialSlice * 2.5).toFixed(1) }} mm</span
+            >
+          </div>
         </div>
         <div class="canvas-wrapper">
           <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
@@ -139,12 +144,17 @@
             class="mpr-canvas"
             width="380"
             height="380"
-            @mousedown="startPanOrMeasure($event, 'AXIAL')"
-            @mousemove="onCanvasMouseMove($event, 'AXIAL')"
-            @mouseup="stopPanOrMeasure"
-            @touchstart.prevent="startPanOrMeasure($event, 'AXIAL')"
-            @touchmove.prevent="onCanvasMouseMove($event, 'AXIAL')"
-            @touchend.prevent="stopPanOrMeasure"
+            :style="canvasSurfaceStyle"
+            @pointerdown="handleCanvasPointerDown($event, 'AXIAL')"
+            @pointermove="handleCanvasPointerMove($event, 'AXIAL')"
+            @pointerup="handleCanvasPointerUp($event, 'AXIAL')"
+            @pointercancel="handleCanvasPointerCancel"
+            @mousedown="handleLegacyMouseDown($event, 'AXIAL')"
+            @mousemove="handleLegacyMouseMove($event, 'AXIAL')"
+            @mouseup="handleLegacyMouseUp($event, 'AXIAL')"
+            @touchstart.passive="handleLegacyTouchStart($event, 'AXIAL')"
+            @touchmove.passive="handleLegacyTouchMove($event, 'AXIAL')"
+            @touchend.passive="handleLegacyTouchEnd($event, 'AXIAL')"
             @wheel.prevent="onWheelScroll($event, 'AXIAL')"
           />
         </div>
@@ -169,7 +179,12 @@
           <span class="plane-badge sagittal-badge"
             >SAGITTAL (X: {{ sagittalSlice + 1 }} / 512)</span
           >
-          <span class="slice-loc-label">Reconstructed</span>
+          <div class="viewport-meta-group">
+            <span class="viewport-gesture-caption"
+              >Scroll-safe pan · Two-tap or drag</span
+            >
+            <span class="slice-loc-label">Reconstructed</span>
+          </div>
         </div>
         <div class="canvas-wrapper">
           <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
@@ -178,12 +193,17 @@
             class="mpr-canvas"
             width="380"
             height="380"
-            @mousedown="startPanOrMeasure($event, 'SAGITTAL')"
-            @mousemove="onCanvasMouseMove($event, 'SAGITTAL')"
-            @mouseup="stopPanOrMeasure"
-            @touchstart.prevent="startPanOrMeasure($event, 'SAGITTAL')"
-            @touchmove.prevent="onCanvasMouseMove($event, 'SAGITTAL')"
-            @touchend.prevent="stopPanOrMeasure"
+            :style="canvasSurfaceStyle"
+            @pointerdown="handleCanvasPointerDown($event, 'SAGITTAL')"
+            @pointermove="handleCanvasPointerMove($event, 'SAGITTAL')"
+            @pointerup="handleCanvasPointerUp($event, 'SAGITTAL')"
+            @pointercancel="handleCanvasPointerCancel"
+            @mousedown="handleLegacyMouseDown($event, 'SAGITTAL')"
+            @mousemove="handleLegacyMouseMove($event, 'SAGITTAL')"
+            @mouseup="handleLegacyMouseUp($event, 'SAGITTAL')"
+            @touchstart.passive="handleLegacyTouchStart($event, 'SAGITTAL')"
+            @touchmove.passive="handleLegacyTouchMove($event, 'SAGITTAL')"
+            @touchend.passive="handleLegacyTouchEnd($event, 'SAGITTAL')"
             @wheel.prevent="onWheelScroll($event, 'SAGITTAL')"
           />
         </div>
@@ -208,7 +228,12 @@
           <span class="plane-badge coronal-badge"
             >CORONAL (Y: {{ coronalSlice + 1 }} / 512)</span
           >
-          <span class="slice-loc-label">Reconstructed</span>
+          <div class="viewport-meta-group">
+            <span class="viewport-gesture-caption"
+              >Scroll-safe pan · Two-tap or drag</span
+            >
+            <span class="slice-loc-label">Reconstructed</span>
+          </div>
         </div>
         <div class="canvas-wrapper">
           <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
@@ -217,12 +242,17 @@
             class="mpr-canvas"
             width="380"
             height="380"
-            @mousedown="startPanOrMeasure($event, 'CORONAL')"
-            @mousemove="onCanvasMouseMove($event, 'CORONAL')"
-            @mouseup="stopPanOrMeasure"
-            @touchstart.prevent="startPanOrMeasure($event, 'CORONAL')"
-            @touchmove.prevent="onCanvasMouseMove($event, 'CORONAL')"
-            @touchend.prevent="stopPanOrMeasure"
+            :style="canvasSurfaceStyle"
+            @pointerdown="handleCanvasPointerDown($event, 'CORONAL')"
+            @pointermove="handleCanvasPointerMove($event, 'CORONAL')"
+            @pointerup="handleCanvasPointerUp($event, 'CORONAL')"
+            @pointercancel="handleCanvasPointerCancel"
+            @mousedown="handleLegacyMouseDown($event, 'CORONAL')"
+            @mousemove="handleLegacyMouseMove($event, 'CORONAL')"
+            @mouseup="handleLegacyMouseUp($event, 'CORONAL')"
+            @touchstart.passive="handleLegacyTouchStart($event, 'CORONAL')"
+            @touchmove.passive="handleLegacyTouchMove($event, 'CORONAL')"
+            @touchend.passive="handleLegacyTouchEnd($event, 'CORONAL')"
             @wheel.prevent="onWheelScroll($event, 'CORONAL')"
           />
         </div>
@@ -242,8 +272,8 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
-import { ref, onMounted, onUnmounted, watch } from "vue";
+import { ClinicalIcon, usePointerSurface } from "ui";
+import { computed, ref, onMounted, onUnmounted, watch } from "vue";
 import {
   observeActiveThemeChanges,
   resolveThemeToken,
@@ -283,6 +313,7 @@ const props = defineProps({
 const emit = defineEmits([
   "caliperCreated",
   "coordinateSelected",
+  "crosshairChange",
   "update:syncedState",
   "syncStateChange",
   "update:isSynced",
@@ -305,9 +336,182 @@ const sagittalCanvasRef = ref(null);
 const coronalCanvasRef = ref(null);
 
 let cineInterval = null;
-const isDrawing = ref(false);
 const drawStart = ref(null);
+const activePlane = ref("AXIAL");
+const activeCanvasEl = ref(null);
 let isUpdatingFromProp = false;
+
+const isCaliperMode = computed(() =>
+  Boolean(props.activeTool && props.activeTool.startsWith("CALIPER_"))
+);
+
+function emitCrosshairState() {
+  const w = axialCanvasRef.value?.width || 380;
+  const h = axialCanvasRef.value?.height || 380;
+  emit("crosshairChange", {
+    x: Number(((sagittalSlice.value / 512) * w).toFixed(2)),
+    y: Number(((coronalSlice.value / 512) * h).toFixed(2)),
+    axialSlice: axialSlice.value,
+    sagittalSlice: sagittalSlice.value,
+    coronalSlice: coronalSlice.value,
+  });
+}
+
+function resolveCanvasForPlane(plane, fallbackTarget = null) {
+  if (
+    fallbackTarget &&
+    typeof fallbackTarget.getBoundingClientRect === "function"
+  ) {
+    return fallbackTarget;
+  }
+  if (plane === "SAGITTAL") return sagittalCanvasRef.value;
+  if (plane === "CORONAL") return coronalCanvasRef.value;
+  return axialCanvasRef.value;
+}
+
+function syncAxialCrosshairFromPoint(x, y, canvas) {
+  if (!canvas) return;
+  sagittalSlice.value = Math.max(
+    0,
+    Math.min(511, Math.floor((x / canvas.width) * 512))
+  );
+  coronalSlice.value = Math.max(
+    0,
+    Math.min(511, Math.floor((y / canvas.height) * 512))
+  );
+  notifySyncStateChange();
+  emitCrosshairState();
+}
+
+const pointerSurface = usePointerSurface({
+  mode: () => (isCaliperMode.value ? "caliper" : "pan"),
+  idleTouchAction: (currentMode) =>
+    currentMode === "caliper" ? "none" : "pan-y",
+  activeTouchAction: (currentMode) =>
+    currentMode === "caliper" ? "none" : "pan-y",
+  dragThresholdPx: 5,
+  capturePointer: (event, state) =>
+    state.mode === "caliper" || event?.pointerType === "mouse",
+  preventDefaultOnDrag: false,
+  onDragStart: (_payload, event) => {
+    const plane = activePlane.value;
+    const canvas = resolveCanvasForPlane(
+      plane,
+      activeCanvasEl.value || event?.target
+    );
+    const { x, y } = getCanvasCoordinates(event, canvas);
+    drawStart.value = { x, y, plane };
+
+    if (props.activeTool === "POINTER" && plane === "AXIAL") {
+      syncAxialCrosshairFromPoint(x, y, canvas);
+    }
+  },
+  onDragMove: (_payload, event) => {
+    const plane = activePlane.value;
+    const canvas = resolveCanvasForPlane(
+      plane,
+      activeCanvasEl.value || event?.target
+    );
+    const { x, y } = getCanvasCoordinates(event, canvas);
+
+    if (
+      props.activeTool === "POINTER" &&
+      plane === "AXIAL" &&
+      event?.pointerType !== "touch"
+    ) {
+      syncAxialCrosshairFromPoint(x, y, canvas);
+    }
+  },
+  onDragEnd: (payload, event) => {
+    if (!payload.cancelled && drawStart.value && isCaliperMode.value) {
+      const plane = drawStart.value.plane;
+      const canvas = resolveCanvasForPlane(
+        plane,
+        activeCanvasEl.value || event?.target
+      );
+      const { x: endX, y: endY } = getCanvasCoordinates(event, canvas);
+      const dx = endX - drawStart.value.x;
+      const dy = endY - drawStart.value.y;
+      const pixelDistance = Math.hypot(dx, dy);
+      const lengthMm = Number((pixelDistance * 0.75).toFixed(2));
+
+      if (lengthMm > 2.0) {
+        pointerSurface.clearAnchor();
+        emit("caliperCreated", {
+          plane,
+          tool: props.activeTool,
+          lengthMm,
+          points: [
+            { x: drawStart.value.x, y: drawStart.value.y },
+            { x: endX, y: endY },
+          ],
+          sliceIndex: axialSlice.value,
+          timepoint: props.timepoint || "",
+          viewportLabel: props.viewportLabel || "",
+        });
+      }
+    }
+    drawStart.value = null;
+    renderAllViewports();
+  },
+  onTap: (_tapInfo, event) => {
+    const plane = activePlane.value;
+    const canvas = resolveCanvasForPlane(
+      plane,
+      activeCanvasEl.value || event?.target
+    );
+    const { x, y } = getCanvasCoordinates(event, canvas);
+
+    if (props.activeTool === "POINTER") {
+      if (plane === "AXIAL") {
+        syncAxialCrosshairFromPoint(x, y, canvas);
+      }
+      return;
+    }
+
+    if (isCaliperMode.value) {
+      if (
+        pointerSurface.pendingAnchor.value &&
+        pointerSurface.pendingAnchor.value.plane !== plane
+      ) {
+        pointerSurface.clearAnchor();
+      }
+      const step = pointerSurface.selectTwoTapPoint({ x, y, plane });
+      if (step.completed && step.start && step.end) {
+        const pixelDistance = Math.hypot(
+          step.end.x - step.start.x,
+          step.end.y - step.start.y
+        );
+        const lengthMm = Number((pixelDistance * 0.75).toFixed(2));
+        if (lengthMm > 2.0) {
+          emit("caliperCreated", {
+            plane,
+            tool: props.activeTool,
+            lengthMm,
+            points: [
+              { x: step.start.x, y: step.start.y },
+              { x: step.end.x, y: step.end.y },
+            ],
+            sliceIndex: axialSlice.value,
+            timepoint: props.timepoint || "",
+            viewportLabel: props.viewportLabel || "",
+          });
+        }
+      }
+      renderAllViewports();
+    }
+  },
+});
+
+const canvasSurfaceStyle = pointerSurface.surfaceStyle;
+
+watch(
+  () => props.activeTool,
+  () => {
+    pointerSurface.clearAnchor();
+    renderAllViewports();
+  }
+);
 
 const PRESET_MAP = {
   SOFT_TISSUE: { center: 40, width: 350 },
@@ -455,74 +659,84 @@ function getCanvasCoordinates(event, canvas) {
   };
 }
 
-function startPanOrMeasure(event, plane) {
-  const canvas = event.target;
-  const { x, y } = getCanvasCoordinates(event, canvas);
+let pointerStreamActive = false;
+let suppressLegacyUntil = 0;
 
-  isDrawing.value = true;
-  drawStart.value = { x, y, plane };
-
-  if (props.activeTool === "POINTER") {
-    // Crosshair sync
-    if (plane === "AXIAL") {
-      sagittalSlice.value = Math.floor((x / canvas.width) * 512);
-      coronalSlice.value = Math.floor((y / canvas.height) * 512);
-      notifySyncStateChange();
-    }
-  }
+function isLegacyEventSuppressed() {
+  return pointerStreamActive || Date.now() < suppressLegacyUntil;
 }
 
-function onCanvasMouseMove(event, plane) {
-  if (!isDrawing.value) return;
-  const canvas = event.target;
-  const { x: currentX, y: currentY } = getCanvasCoordinates(event, canvas);
-
-  if (props.activeTool === "POINTER") {
-    if (plane === "AXIAL") {
-      sagittalSlice.value = Math.max(
-        0,
-        Math.min(511, Math.floor((currentX / canvas.width) * 512))
-      );
-      coronalSlice.value = Math.max(
-        0,
-        Math.min(511, Math.floor((currentY / canvas.height) * 512))
-      );
-      notifySyncStateChange();
-    }
-  }
+function handleCanvasPointerDown(event, plane) {
+  pointerStreamActive = true;
+  suppressLegacyUntil = Date.now() + 400;
+  activePlane.value = plane;
+  activeCanvasEl.value = event?.currentTarget || event?.target || null;
+  pointerSurface.onPointerDown(event);
 }
 
-function stopPanOrMeasure(event) {
-  if (!isDrawing.value) return;
-  isDrawing.value = false;
-
-  if (drawStart.value && props.activeTool.startsWith("CALIPER_")) {
-    const canvas = event.target;
-    const { x: endX, y: endY } = getCanvasCoordinates(event, canvas);
-
-    const dx = endX - drawStart.value.x;
-    const dy = endY - drawStart.value.y;
-    const pixelDistance = Math.sqrt(dx * dx + dy * dy);
-    // Assuming 0.75 mm/pixel scaling
-    const lengthMm = Number((pixelDistance * 0.75).toFixed(2));
-
-    if (lengthMm > 2.0) {
-      emit("caliperCreated", {
-        plane: drawStart.value.plane,
-        tool: props.activeTool,
-        lengthMm,
-        points: [
-          { x: drawStart.value.x, y: drawStart.value.y },
-          { x: endX, y: endY },
-        ],
-        sliceIndex: axialSlice.value,
-        timepoint: props.timepoint || "",
-        viewportLabel: props.viewportLabel || "",
-      });
-    }
+function handleCanvasPointerMove(event, plane) {
+  if (pointerStreamActive) {
+    suppressLegacyUntil = Date.now() + 400;
   }
-  drawStart.value = null;
-  renderAllViewports();
+  activePlane.value = plane;
+  activeCanvasEl.value = event?.currentTarget || event?.target || null;
+  pointerSurface.onPointerMove(event);
+}
+
+function handleCanvasPointerUp(event, plane) {
+  activePlane.value = plane;
+  activeCanvasEl.value = event?.currentTarget || event?.target || null;
+  pointerSurface.onPointerUp(event);
+  pointerStreamActive = false;
+  suppressLegacyUntil = event?.isTrusted ? Date.now() + 400 : 0;
+}
+
+function handleCanvasPointerCancel(event) {
+  pointerSurface.onPointerCancel(event);
+  pointerStreamActive = false;
+  suppressLegacyUntil = event?.isTrusted ? Date.now() + 400 : 0;
+}
+
+function handleLegacyMouseDown(event, plane) {
+  if (isLegacyEventSuppressed()) return;
+  activePlane.value = plane;
+  activeCanvasEl.value = event?.currentTarget || event?.target || null;
+  pointerSurface.onPointerDown(event);
+}
+
+function handleLegacyMouseMove(event, plane) {
+  if (isLegacyEventSuppressed()) return;
+  activePlane.value = plane;
+  activeCanvasEl.value = event?.currentTarget || event?.target || null;
+  pointerSurface.onPointerMove(event);
+}
+
+function handleLegacyMouseUp(event, plane) {
+  if (isLegacyEventSuppressed()) return;
+  activePlane.value = plane;
+  activeCanvasEl.value = event?.currentTarget || event?.target || null;
+  pointerSurface.onPointerUp(event);
+}
+
+function handleLegacyTouchStart(event, plane) {
+  if (isLegacyEventSuppressed()) return;
+  activePlane.value = plane;
+  activeCanvasEl.value = event?.currentTarget || event?.target || null;
+  pointerSurface.onPointerDown(event);
+}
+
+function handleLegacyTouchMove(event, plane) {
+  if (isLegacyEventSuppressed()) return;
+  activePlane.value = plane;
+  activeCanvasEl.value = event?.currentTarget || event?.target || null;
+  pointerSurface.onPointerMove(event);
+}
+
+function handleLegacyTouchEnd(event, plane) {
+  if (isLegacyEventSuppressed()) return;
+  activePlane.value = plane;
+  activeCanvasEl.value = event?.currentTarget || event?.target || null;
+  pointerSurface.onPointerUp(event);
 }
 
 function renderViewport(canvas, plane, sliceVal) {
@@ -651,6 +865,23 @@ function renderViewport(canvas, plane, sliceVal) {
     ctx.restore();
   }
 
+  // Render pending two-tap caliper start endpoint if placed on this plane
+  if (
+    pointerSurface.pendingAnchor.value &&
+    pointerSurface.pendingAnchor.value.plane === plane
+  ) {
+    const anchor = pointerSurface.pendingAnchor.value;
+    ctx.save();
+    ctx.strokeStyle = accentOverlayColor;
+    ctx.fillStyle = inverseTextColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(anchor.x, anchor.y, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Render active annotations for this slice
   props.activeAnnotations.forEach((annot, idx) => {
     if (annot.points && annot.points.length > 2) {
@@ -769,6 +1000,7 @@ let stopThemeObserver = null;
 
 onMounted(() => {
   renderAllViewports();
+  emitCrosshairState();
   stopThemeObserver = observeActiveThemeChanges(() => {
     renderAllViewports();
   });
@@ -982,9 +1214,25 @@ onUnmounted(() => {
   border: 1px solid var(--semantic-badge-queried-border);
 }
 
+.viewport-meta-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.viewport-gesture-caption {
+  font-size: var(--font-size-2xs);
+  color: var(--semantic-color-text-inverse-muted);
+}
+
 .slice-loc-label {
   font-size: var(--font-size-2xs);
   color: var(--semantic-color-text-inverse-muted);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 .canvas-wrapper {

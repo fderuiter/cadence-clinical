@@ -42,6 +42,7 @@ const EXPECTED_SHARED_COMPONENTS = [
 
 const EXPECTED_KEYBOARD_HELPERS = [
   "use2DGrid",
+  "usePointerSurface",
   "useFocusTrap",
   "hasActiveModalFocusTrap",
   "getTopActiveModalContainer",
@@ -245,7 +246,7 @@ describe("Design System Harmony, Exports, Token Resolution & WCAG AA Contrast", 
     });
 
     it("exposes all 6 keyboard interaction helpers, floating position helpers, theme controller helpers, and createSrOnlyActionButton from root index.js", () => {
-      expect(EXPECTED_KEYBOARD_HELPERS).toHaveLength(6);
+      expect(EXPECTED_KEYBOARD_HELPERS).toHaveLength(7);
       expect(EXPECTED_FLOATING_HELPERS).toHaveLength(5);
       expect(EXPECTED_THEME_FUNCTIONS).toHaveLength(10);
       expect(EXPECTED_THEME_CONSTANTS).toHaveLength(4);
@@ -3717,5 +3718,69 @@ describe("Slot-projected ClinicalRecordCard, shared use2DGrid & scroll-wrapper /
         (m) => m.ruleId === "custom-vue/no-unicode-sort-glyphs"
       )
     ).toHaveLength(1);
+  });
+
+  it("enforces custom-vue/no-pointer-scroll-traps against unguarded @dblclick, @touch*.prevent, and ancestor touch-action: pan-y while preserving drag-handle boundaries", async () => {
+    const { ESLint } = await import("eslint");
+    const eslint = new ESLint({
+      cwd: repoRoot,
+      overrideConfigFile: path.join(repoRoot, "eslint.config.mjs"),
+    });
+
+    const [badDblclick] = await eslint.lintText(
+      `<template>\n  <td @dblclick="editCell">Cell</td>\n</template>\n`,
+      { filePath: path.join(webSrcDir, "views/__BadDblclick.vue") }
+    );
+    expect(
+      badDblclick.messages.filter(
+        (m) => m.ruleId === "custom-vue/no-pointer-scroll-traps"
+      )
+    ).toHaveLength(1);
+
+    const [badTouchPrevent] = await eslint.lintText(
+      `<template>\n  <canvas @touchmove.prevent="draw" />\n</template>\n`,
+      { filePath: path.join(webSrcDir, "views/__BadTouchPrevent.vue") }
+    );
+    expect(
+      badTouchPrevent.messages.filter(
+        (m) => m.ruleId === "custom-vue/no-pointer-scroll-traps"
+      )
+    ).toHaveLength(1);
+
+    const [badPanY] = await eslint.lintText(
+      `<template>\n  <div class="drawer-body">Body</div>\n</template>\n<style scoped>\n.drawer-body {\n  touch-action: pan-y;\n}\n</style>\n`,
+      { filePath: path.join(webSrcDir, "views/__BadDrawerPanY.vue") }
+    );
+    expect(
+      badPanY.messages.filter(
+        (m) => m.ruleId === "custom-vue/no-pointer-scroll-traps"
+      )
+    ).toHaveLength(1);
+
+    const [goodDragHandle] = await eslint.lintText(
+      `.field-drag-handle {\n  touch-action: none;\n}\n`,
+      { filePath: path.join(webSrcDir, "components/__GoodDragHandle.css") }
+    );
+    expect(
+      goodDragHandle.messages.filter(
+        (m) => m.ruleId === "custom-vue/no-pointer-scroll-traps"
+      )
+    ).toEqual([]);
+
+    const clinicalFieldsJs = fs.readFileSync(
+      path.join(portalSrcDir, "widgets/clinical-fields.js"),
+      "utf-8"
+    );
+    expect(clinicalFieldsJs).toContain("bindDelegatedClinicalWidgets");
+    expect(clinicalFieldsJs).toContain("SLIDER_INTERACTION_KEYS");
+    expect(clinicalFieldsJs).toContain("markClinicalSliderTouched");
+
+    const canvasFieldWidget = fs.readFileSync(
+      path.join(webSrcDir, "components/crf/CanvasFieldWidget.vue"),
+      "utf-8"
+    );
+    expect(canvasFieldWidget).toContain("field-drag-handle");
+    expect(canvasFieldWidget).toContain("move-up");
+    expect(canvasFieldWidget).toContain("move-down");
   });
 });

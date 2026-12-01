@@ -11,11 +11,36 @@
         <span class="stat-badge highlight"
           ><strong>{{ totalAssignedCells }}</strong> Scheduled Activities</span
         >
-        <span v-if="selectedRangeCellCount > 0" class="stat-badge range-badge">
+        <span
+          v-if="selectedRangeCellCount > 0"
+          class="stat-badge range-badge tabular-nums"
+        >
           <strong>{{ selectedRangeCellCount }}</strong> Cells Selected
+        </span>
+        <span
+          v-else-if="isPaintRangeMode"
+          class="stat-badge range-badge tabular-nums"
+          data-testid="paint-range-status"
+        >
+          {{
+            pointerSurface.pendingAnchor.value
+              ? `Anchor (${pointerSurface.pendingAnchor.value.rIdx + 1}, ${pointerSurface.pendingAnchor.value.cIdx + 1}) — tap end cell`
+              : "Paint Range: drag or tap two cells"
+          }}
         </span>
       </div>
       <div class="toolbar-actions">
+        <button
+          type="button"
+          class="btn btn-paint-range"
+          :class="isPaintRangeMode ? 'btn-primary' : 'btn-secondary'"
+          :aria-pressed="isPaintRangeMode"
+          data-testid="btn-paint-range"
+          @click="togglePaintRangeMode"
+        >
+          <ClinicalIcon name="edit" :size="16" />
+          <span>Paint Range</span>
+        </button>
         <button
           type="button"
           class="btn btn-secondary btn-sm"
@@ -292,18 +317,20 @@
               class="cell-toggle focus-ring-inset"
               :class="{
                 active: isAssigned(act, visit.visit_name),
-                'in-range': isCellInSelectedRange(rIdx, cIdx),
+                'in-range':
+                  isCellInSelectedRange(rIdx, cIdx) || isAnchorCell(rIdx, cIdx),
               }"
+              :style="pointerSurface.surfaceStyle.value"
               :data-r-idx="rIdx"
               :data-c-idx="cIdx"
               :data-row="rIdx"
               :data-col="cIdx"
               :tabindex="getCellTabindex(rIdx, cIdx)"
-              @pointerdown.prevent="handleCellPointerDown(rIdx, cIdx, $event)"
+              @pointerdown="handleCellPointerDown(rIdx, cIdx, $event)"
               @pointermove="handleCellPointerMove($event)"
               @pointerup="handleCellPointerUp(rIdx, cIdx, $event)"
               @pointercancel="handleCellPointerCancel($event)"
-              @mousedown="handleCellPointerDown(rIdx, cIdx, $event)"
+              @mousedown="handleCellMouseDownFallback(rIdx, cIdx, $event)"
               @mouseenter="handleCellMouseEnter(rIdx, cIdx)"
               @mouseup="handleCellPointerUp(rIdx, cIdx, $event)"
               @keydown="handleCellKeyDown($event, rIdx, cIdx)"
@@ -331,7 +358,7 @@
 
 <script setup>
 import { computed, ref, watch, onUnmounted } from "vue";
-import { use2DGrid } from "ui";
+import { ClinicalIcon, use2DGrid, usePointerSurface } from "ui";
 
 const props = defineProps({
   activities: {
@@ -374,11 +401,46 @@ const cloneSourceDomain = ref("VS");
 const cloneNameSuffix = ref("(Cohort B)");
 
 // Selection & Drag State
+const isPaintRangeMode = ref(false);
 const lastClickedCell = ref(null); // { rIdx, cIdx }
 const dragStartCell = ref(null); // { rIdx, cIdx }
 const dragCurrentCell = ref(null); // { rIdx, cIdx }
-const isDragging = ref(false);
 const selectedRangeBounds = ref(null); // { minRow, maxRow, minCol, maxCol }
+let suppressNextRangeClick = false;
+let lastPointerStreamTime = 0;
+
+const pointerSurface = usePointerSurface({
+  mode: () => (isPaintRangeMode.value ? "paint" : "scroll"),
+  idleTouchAction: (m) => (m === "paint" ? "none" : "manipulation"),
+  activeTouchAction: "none",
+  canStartDrag: (event) =>
+    isPaintRangeMode.value || event?.pointerType !== "touch",
+  preventDefaultOnDrag: (event) =>
+    Boolean(isPaintRangeMode.value && event?.pointerType === "touch"),
+  capturePointer: (event) =>
+    Boolean(isPaintRangeMode.value || event?.pointerType !== "touch"),
+  onRangeComplete: ({ start, end }) => {
+    selectedRangeBounds.value = {
+      minRow: Math.min(start.rIdx, end.rIdx),
+      maxRow: Math.max(start.rIdx, end.rIdx),
+      minCol: Math.min(start.cIdx, end.cIdx),
+      maxCol: Math.max(start.cIdx, end.cIdx),
+    };
+  },
+});
+
+const { isDragging } = pointerSurface;
+
+const togglePaintRangeMode = () => {
+  isPaintRangeMode.value = !isPaintRangeMode.value;
+  pointerSurface.clearAnchor();
+  pointerSurface.cancelDrag();
+};
+
+const isAnchorCell = (rIdx, cIdx) => {
+  const anchor = pointerSurface.pendingAnchor.value;
+  return Boolean(anchor && anchor.rIdx === rIdx && anchor.cIdx === cIdx);
+};
 
 watch(
   () => props.activities,
@@ -489,7 +551,13 @@ const toggleGrandMaster = () => {
 // Range Selection Handlers
 const computedRangeBounds = computed(() => {
   if (selectedRangeBounds.value) return selectedRangeBounds.value;
-  if (isDragging.value && dragStartCell.value && dragCurrentCell.value) {
+  if (
+    isDragging.value &&
+    dragStartCell.value &&
+    dragCurrentCell.value &&
+    (dragStartCell.value.rIdx !== dragCurrentCell.value.rIdx ||
+      dragStartCell.value.cIdx !== dragCurrentCell.value.cIdx)
+  ) {
     return {
       minRow: Math.min(dragStartCell.value.rIdx, dragCurrentCell.value.rIdx),
       maxRow: Math.max(dragStartCell.value.rIdx, dragCurrentCell.value.rIdx),
@@ -520,7 +588,13 @@ const selectedRangeCellCount = computed(() => {
 });
 
 const handleCellPointerDown = (rIdx, cIdx, event) => {
-  if (event.shiftKey && lastClickedCell.value) {
+  if (
+    typeof event?.pointerType === "string" ||
+    String(event?.type || "").startsWith("pointer")
+  ) {
+    lastPointerStreamTime = Date.now();
+  }
+  if (event?.shiftKey && lastClickedCell.value) {
     // Shift+Click range selection
     selectedRangeBounds.value = {
       minRow: Math.min(lastClickedCell.value.rIdx, rIdx),
@@ -528,24 +602,32 @@ const handleCellPointerDown = (rIdx, cIdx, event) => {
       minCol: Math.min(lastClickedCell.value.cIdx, cIdx),
       maxCol: Math.max(lastClickedCell.value.cIdx, cIdx),
     };
-  } else {
-    isDragging.value = true;
-    dragStartCell.value = { rIdx, cIdx };
-    dragCurrentCell.value = { rIdx, cIdx };
-    selectedRangeBounds.value = null;
-    if (event.target && typeof event.target.setPointerCapture === "function") {
-      try {
-        event.target.setPointerCapture(event.pointerId);
-      } catch {
-        // ignore
-      }
-    }
-    window.addEventListener("pointerup", handleGlobalPointerUpOnce);
-    window.addEventListener("pointercancel", handleGlobalPointerCancelOnce);
+    return;
   }
+
+  pointerSurface.onPointerDown(event);
+  if (!isDragging.value) {
+    return;
+  }
+
+  dragStartCell.value = { rIdx, cIdx };
+  dragCurrentCell.value = { rIdx, cIdx };
+  if (!isPaintRangeMode.value || !pointerSurface.pendingAnchor.value) {
+    selectedRangeBounds.value = null;
+  }
+  window.addEventListener("pointerup", handleGlobalPointerUpOnce);
+  window.addEventListener("mouseup", handleGlobalPointerUpOnce);
+  window.addEventListener("pointercancel", handleGlobalPointerCancelOnce);
+};
+
+const handleCellMouseDownFallback = (rIdx, cIdx, event) => {
+  if (isDragging.value) return;
+  if (Date.now() - lastPointerStreamTime < 800) return;
+  handleCellPointerDown(rIdx, cIdx, event);
 };
 
 const handleCellPointerMove = (event) => {
+  pointerSurface.onPointerMove(event);
   if (isDragging.value) {
     const el = document.elementFromPoint(event.clientX, event.clientY);
     const cellEl = el?.closest(".cell-toggle");
@@ -583,36 +665,24 @@ const finishPointerDrag = (event) => {
         minCol: Math.min(dragStartCell.value.cIdx, dragCurrentCell.value.cIdx),
         maxCol: Math.max(dragStartCell.value.cIdx, dragCurrentCell.value.cIdx),
       };
+      pointerSurface.clearAnchor();
+      suppressNextRangeClick = true;
     }
-    isDragging.value = false;
-  }
-  if (
-    event &&
-    event.target &&
-    typeof event.target.releasePointerCapture === "function"
-  ) {
-    try {
-      if (
-        event.target.hasPointerCapture &&
-        event.target.hasPointerCapture(event.pointerId)
-      ) {
-        event.target.releasePointerCapture(event.pointerId);
-      }
-    } catch {
-      // ignore
-    }
+    pointerSurface.onPointerUp(event);
   }
 };
 
 const handleGlobalPointerUpOnce = (event) => {
   finishPointerDrag(event);
   window.removeEventListener("pointerup", handleGlobalPointerUpOnce);
+  window.removeEventListener("mouseup", handleGlobalPointerUpOnce);
   window.removeEventListener("pointercancel", handleGlobalPointerCancelOnce);
 };
 
 const handleGlobalPointerCancelOnce = (event) => {
-  finishPointerDrag(event);
+  pointerSurface.onPointerCancel(event);
   window.removeEventListener("pointerup", handleGlobalPointerUpOnce);
+  window.removeEventListener("mouseup", handleGlobalPointerUpOnce);
   window.removeEventListener("pointercancel", handleGlobalPointerCancelOnce);
 };
 
@@ -628,25 +698,39 @@ const handleCellPointerUp = (rIdx, cIdx, event) => {
         minCol: Math.min(dragStartCell.value.cIdx, cIdx),
         maxCol: Math.max(dragStartCell.value.cIdx, cIdx),
       };
+      pointerSurface.clearAnchor();
+      suppressNextRangeClick = true;
     }
-    isDragging.value = false;
+    pointerSurface.onPointerUp(event);
   }
   finishPointerDrag(event);
 };
 
 const handleCellPointerCancel = (event) => {
-  finishPointerDrag(event);
+  pointerSurface.onPointerCancel(event);
 };
 
 const handleCellClick = (act, visitName, rIdx, cIdx, event) => {
-  if (event.shiftKey && lastClickedCell.value) {
+  if (suppressNextRangeClick) {
+    suppressNextRangeClick = false;
+    return;
+  }
+  if (event?.shiftKey && lastClickedCell.value) {
     selectedRangeBounds.value = {
       minRow: Math.min(lastClickedCell.value.rIdx, rIdx),
       maxRow: Math.max(lastClickedCell.value.rIdx, rIdx),
       minCol: Math.min(lastClickedCell.value.cIdx, cIdx),
       maxCol: Math.max(lastClickedCell.value.cIdx, cIdx),
     };
-  } else if (
+    return;
+  }
+  if (isPaintRangeMode.value) {
+    selectedRangeBounds.value = null;
+    pointerSurface.selectTwoTapPoint({ rIdx, cIdx });
+    lastClickedCell.value = { rIdx, cIdx };
+    return;
+  }
+  if (
     !selectedRangeBounds.value ||
     (selectedRangeBounds.value && selectedRangeCellCount.value <= 1)
   ) {
@@ -684,7 +768,8 @@ const clearRangeSelection = () => {
   selectedRangeBounds.value = null;
   dragStartCell.value = null;
   dragCurrentCell.value = null;
-  isDragging.value = false;
+  pointerSurface.clearAnchor();
+  pointerSurface.cancelDrag();
 };
 
 // Procedure Group Batch Cloning
@@ -749,6 +834,7 @@ const addCustomVisit = () => {
 
 onUnmounted(() => {
   window.removeEventListener("pointerup", handleGlobalPointerUpOnce);
+  window.removeEventListener("mouseup", handleGlobalPointerUpOnce);
   window.removeEventListener("pointercancel", handleGlobalPointerCancelOnce);
 });
 </script>
@@ -870,9 +956,11 @@ onUnmounted(() => {
 .matrix-table-container {
   position: relative;
   overflow-x: auto;
+  overflow-y: auto;
+  max-height: min(68dvh, 620px);
   border: 1px solid var(--border);
   border-radius: 6px;
-  touch-action: none;
+  touch-action: auto;
 }
 
 .soa-interactive-table {
@@ -880,7 +968,6 @@ onUnmounted(() => {
   border-collapse: collapse;
   font-size: 0.85rem;
   text-align: left;
-  touch-action: none;
 }
 
 .soa-interactive-table th,
@@ -1026,9 +1113,12 @@ onUnmounted(() => {
   cursor: pointer;
   transition: background-color 0.12s ease;
   position: relative;
-  touch-action: none;
   min-width: 44px;
   min-height: 44px;
+}
+
+.btn-paint-range {
+  gap: 6px;
 }
 
 .cell-toggle.active {

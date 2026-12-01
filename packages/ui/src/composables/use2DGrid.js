@@ -299,7 +299,9 @@ export function use2DGrid(rowCount, colCount, options = {}) {
     if (handled) {
       event.preventDefault();
       clampCoordinates();
-      void focusActiveCell();
+      if (!isEditing.value) {
+        void focusActiveCell();
+      }
     }
   };
 

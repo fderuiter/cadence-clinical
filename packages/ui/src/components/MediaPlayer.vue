@@ -1,6 +1,10 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Pause,
   Play,
   RotateCw,
@@ -9,6 +13,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-vue-next";
+import { usePointerSurface } from "../composables/usePointerSurface.js";
 
 const props = defineProps({
   src: {
@@ -39,6 +44,10 @@ const props = defineProps({
     type: Number,
     default: 1,
   },
+  imageClass: {
+    type: String,
+    default: "",
+  },
 });
 
 const emit = defineEmits(["play", "pause", "ended", "zoom-change", "error"]);
@@ -67,9 +76,28 @@ const mediaCategory = computed(() => {
 const zoomLevel = ref(props.initialZoom || 1);
 const rotation = ref(0);
 const panOffset = ref({ x: 0, y: 0 });
-const isDragging = ref(false);
-const dragStart = ref({ x: 0, y: 0 });
+const panDragOrigin = ref({ x: 0, y: 0 });
 const imageViewportRef = ref(null);
+
+const imagePointerSurface = usePointerSurface({
+  mode: () => (zoomLevel.value > 1 ? "pan" : "scroll"),
+  idleTouchAction: (m) => (m === "pan" ? "none" : "manipulation"),
+  activeTouchAction: "none",
+  canStartDrag: (event) =>
+    mediaCategory.value === "image" &&
+    (event?.pointerType !== "touch" || zoomLevel.value > 1),
+  onDragStart: () => {
+    panDragOrigin.value = { ...panOffset.value };
+  },
+  onDragMove: (payload) => {
+    panOffset.value = {
+      x: panDragOrigin.value.x + payload.totalDx,
+      y: panDragOrigin.value.y + payload.totalDy,
+    };
+  },
+});
+
+const { isDragging } = imagePointerSurface;
 
 const zoomIn = () => {
   zoomLevel.value = Math.min(zoomLevel.value + 0.25, 4.0);
@@ -86,6 +114,7 @@ const rotateClockwise = () => {
 };
 
 const resetTransform = () => {
+  imagePointerSurface.cancelDrag();
   zoomLevel.value = 1;
   rotation.value = 0;
   panOffset.value = { x: 0, y: 0 };
@@ -93,43 +122,61 @@ const resetTransform = () => {
 };
 
 const handleMouseDown = (e) => {
-  if (mediaCategory.value !== "image") return;
-  isDragging.value = true;
-  dragStart.value = {
-    x: e.clientX - panOffset.value.x,
-    y: e.clientY - panOffset.value.y,
-  };
+  imagePointerSurface.onPointerDown(e);
 };
 
 const handleMouseMove = (e) => {
-  if (!isDragging.value) return;
-  panOffset.value = {
-    x: e.clientX - dragStart.value.x,
-    y: e.clientY - dragStart.value.y,
-  };
+  imagePointerSurface.onPointerMove(e);
 };
 
-const handleMouseUp = () => {
-  isDragging.value = false;
+const handleMouseUp = (e) => {
+  imagePointerSurface.onPointerUp(
+    e || {
+      clientX: imagePointerSurface.lastPoint.value?.x ?? 0,
+      clientY: imagePointerSurface.lastPoint.value?.y ?? 0,
+    }
+  );
 };
+
+defineExpose({
+  handleMouseDown,
+  handleMouseMove,
+  handleMouseUp,
+});
 
 const panBy = (dx, dy) => {
   panOffset.value = {
-    x: panOffset.value.x + dx,
-    y: panOffset.value.y + dy,
+    x: imagePointerSurface.stepValue(panOffset.value.x, dx, {
+      min: -2400,
+      max: 2400,
+    }),
+    y: imagePointerSurface.stepValue(panOffset.value.y, dy, {
+      min: -2400,
+      max: 2400,
+    }),
   };
 };
 
-watch(imageViewportRef, (el, prevEl) => {
-  if (prevEl && typeof prevEl.removeEventListener === "function") {
-    prevEl.removeEventListener("mousedown", handleMouseDown);
-    prevEl.removeEventListener("mousemove", handleMouseMove);
-  }
-  if (el && typeof el.addEventListener === "function") {
-    el.addEventListener("mousedown", handleMouseDown);
-    el.addEventListener("mousemove", handleMouseMove);
-  }
-});
+const handleImageViewportKeydown = (event) => {
+  if (mediaCategory.value !== "image") return;
+  const delta = imagePointerSurface.mapArrowKeyToDelta(event?.key, 24);
+  if (!delta) return;
+  event.preventDefault?.();
+  panBy(delta.dx, delta.dy);
+};
+
+watch(
+  imageViewportRef,
+  (nextEl, prevEl) => {
+    prevEl?.removeEventListener?.("keydown", handleImageViewportKeydown);
+    nextEl?.addEventListener?.("keydown", handleImageViewportKeydown);
+  },
+  { immediate: true }
+);
+
+const onImageElementError = (event) => {
+  emit("error", event);
+};
 
 // Audio & Video player states
 const audioRef = ref(null);
@@ -373,7 +420,6 @@ watch(
 
 onMounted(() => {
   isComponentMounted = true;
-  window.addEventListener("mouseup", handleMouseUp);
   if (mediaCategory.value === "pdf" && !pdfFrameSrc.value) {
     void syncPdfBlobSource();
   }
@@ -381,7 +427,11 @@ onMounted(() => {
 
 onUnmounted(() => {
   isComponentMounted = false;
-  window.removeEventListener("mouseup", handleMouseUp);
+  imageViewportRef.value?.removeEventListener?.(
+    "keydown",
+    handleImageViewportKeydown
+  );
+  imagePointerSurface.cancelDrag();
   abortPendingPdfFetch();
   revokeOwnedPdfUrl();
 });
@@ -461,9 +511,50 @@ onUnmounted(() => {
             class="control-btn"
             aria-label="Pan image left"
             title="Pan Left"
+            data-testid="pan-left-btn"
             @click="panBy(-24, 0)"
           >
-            <span aria-hidden="true">&larr;</span>
+            <ArrowLeft
+              :size="16"
+              :stroke-width="1.75"
+              aria-hidden="true"
+              focusable="false"
+              class="clinical-icon"
+            />
+          </button>
+          <button
+            v-if="mediaCategory === 'image'"
+            type="button"
+            class="control-btn"
+            aria-label="Pan image up"
+            title="Pan Up"
+            data-testid="pan-up-btn"
+            @click="panBy(0, -24)"
+          >
+            <ArrowUp
+              :size="16"
+              :stroke-width="1.75"
+              aria-hidden="true"
+              focusable="false"
+              class="clinical-icon"
+            />
+          </button>
+          <button
+            v-if="mediaCategory === 'image'"
+            type="button"
+            class="control-btn"
+            aria-label="Pan image down"
+            title="Pan Down"
+            data-testid="pan-down-btn"
+            @click="panBy(0, 24)"
+          >
+            <ArrowDown
+              :size="16"
+              :stroke-width="1.75"
+              aria-hidden="true"
+              focusable="false"
+              class="clinical-icon"
+            />
           </button>
           <button
             v-if="mediaCategory === 'image'"
@@ -471,9 +562,16 @@ onUnmounted(() => {
             class="control-btn"
             aria-label="Pan image right"
             title="Pan Right"
+            data-testid="pan-right-btn"
             @click="panBy(24, 0)"
           >
-            <span aria-hidden="true">&rarr;</span>
+            <ArrowRight
+              :size="16"
+              :stroke-width="1.75"
+              aria-hidden="true"
+              focusable="false"
+              class="clinical-icon"
+            />
           </button>
           <button
             type="button"
@@ -554,13 +652,21 @@ onUnmounted(() => {
       <div
         v-else-if="mediaCategory === 'image'"
         ref="imageViewportRef"
-        class="image-viewer-container"
+        class="image-viewer-container focus-ring-inset"
         data-testid="image-viewer"
+        role="region"
+        aria-label="Zoomable image viewport"
+        tabindex="0"
+        :style="imagePointerSurface.surfaceStyle.value"
+        @pointerdown="imagePointerSurface.onPointerDown"
+        @pointermove="imagePointerSurface.onPointerMove"
+        @pointerup="imagePointerSurface.onPointerUp"
+        @pointercancel="imagePointerSurface.onPointerCancel"
       >
         <img
           :src="src"
           :alt="title"
-          class="pannable-image"
+          :class="['pannable-image', imageClass]"
           data-testid="pannable-image"
           :style="{
             transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${zoomLevel}) rotate(${rotation}deg)`,
@@ -568,6 +674,7 @@ onUnmounted(() => {
               zoomLevel > 1 ? (isDragging ? 'grabbing' : 'grab') : 'default',
           }"
           draggable="false"
+          @error="onImageElementError"
         />
       </div>
 
@@ -735,8 +842,10 @@ onUnmounted(() => {
 
 .player-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   padding: 12px 16px;
   background: var(--semantic-color-surface-muted);
   border-bottom: 1px solid var(--semantic-color-border);
@@ -785,11 +894,17 @@ onUnmounted(() => {
 
 .header-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .control-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
   background: var(--semantic-color-surface);
   border: 1px solid var(--semantic-color-border-control);
   border-radius: 4px;
@@ -797,6 +912,7 @@ onUnmounted(() => {
   font-size: 13px;
   cursor: pointer;
   color: var(--semantic-color-text);
+  box-sizing: border-box;
   transition: background 0.15s ease;
 }
 
@@ -815,6 +931,7 @@ onUnmounted(() => {
   color: var(--semantic-color-text-muted);
   min-width: 42px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .player-viewport {

@@ -103,7 +103,6 @@
                 role="gridcell"
                 v-bind="gridCellBind(rIndex, 1)"
                 @click="selectCell(rIndex, 1)"
-                @dblclick="startEditing(rIndex, doc)"
                 @keydown="handleCellKeyDown($event, rIndex, 1, doc)"
               >
                 <div
@@ -131,9 +130,26 @@
                     </option>
                   </select>
                 </div>
-                <span v-else class="taxonomy-pill">
-                  Z{{ doc.zone }} - S{{ doc.section }} [{{ doc.artifact_code }}]
-                </span>
+                <div v-else class="taxonomy-cell-content">
+                  <span class="taxonomy-pill">
+                    Z{{ doc.zone }} - S{{ doc.section }} [{{
+                      doc.artifact_code
+                    }}]
+                  </span>
+                  <button
+                    v-if="canTag"
+                    type="button"
+                    class="btn btn-outline-secondary btn-edit-taxonomy"
+                    :data-edit-taxonomy-row="rIndex"
+                    @click.stop="startEditing(rIndex, doc, 'button')"
+                  >
+                    <span aria-hidden="true"
+                      ><ClinicalIcon name="edit" :size="16"
+                    /></span>
+                    <span>Edit taxonomy</span>
+                    <span class="sr-only"> for {{ doc.filename }}</span>
+                  </button>
+                </div>
               </td>
               <td
                 role="gridcell"
@@ -329,8 +345,8 @@ const DocumentUploadFields = defineLazyOverlay(
 </script>
 
 <script setup>
-import { nextTick, ref } from "vue";
-import { ClinicalIcon, useFocusTrap } from "ui";
+import { ref } from "vue";
+import { ClinicalIcon, handoffFocus, useFocusTrap } from "ui";
 import {
   ETMF_EXPORT_ROLE_REASON,
   ETMF_STAGE_ROLE_REASON,
@@ -402,7 +418,10 @@ const {
   totalPages,
   uploadError,
   uploadModalRef,
-} = useDocumentGridState(props, (rIndex, doc) => startEditing(rIndex, doc));
+  rememberTaxonomyTrigger,
+} = useDocumentGridState(props, (rIndex, doc) =>
+  startEditing(rIndex, doc, "cell")
+);
 
 useFocusTrap(uploadModalRef, {
   isOpen: showUploadModal,
@@ -421,7 +440,7 @@ function openBatchDrawer() {
   isBatchDrawerOpen.value = true;
 }
 
-async function startEditing(rIndex, doc) {
+async function startEditing(rIndex, doc, triggerSource = "cell") {
   if (!canTag.value) {
     useToastStore().push({
       title: "Taxonomy Editing Restricted",
@@ -430,17 +449,16 @@ async function startEditing(rIndex, doc) {
     });
     return;
   }
+  rememberTaxonomyTrigger(rIndex, triggerSource);
   grid.startEditing(rIndex, 1);
   tempTaxonomyCode.value = doc.artifact_code;
-  await nextTick();
-  if (inlineSelectRef.value) {
-    const el = Array.isArray(inlineSelectRef.value)
-      ? inlineSelectRef.value[0]
-      : inlineSelectRef.value;
-    if (el && typeof el.focus === "function") {
-      el.focus();
-    }
-  }
+  await handoffFocus(
+    () =>
+      Array.isArray(inlineSelectRef.value)
+        ? inlineSelectRef.value[0]
+        : inlineSelectRef.value,
+    { container: containerRef }
+  );
 }
 
 async function handleExportSelected() {

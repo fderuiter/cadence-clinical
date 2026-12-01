@@ -129,6 +129,83 @@
       </div>
     </div>
 
+    <!-- Non-Drag Placement & 1 mm Endpoint Nudge Controls -->
+    <div class="non-drag-caliper-card" data-testid="non-drag-caliper-controls">
+      <div class="non-drag-header">
+        <span class="non-drag-title"
+          >Non-Drag Placement &amp; Nudge (1 mm)</span
+        >
+        <span class="non-drag-badge tabular-nums">Calibrated 1.0mm</span>
+      </div>
+
+      <button
+        type="button"
+        class="btn-place-crosshair"
+        data-testid="btn-place-at-crosshair"
+        @click="placeCaliperAtCrosshair"
+      >
+        <Crosshair :size="16" :stroke-width="1.75" aria-hidden="true" />
+        <span>Place at Crosshair ({{ newLesionForm.lesionId || "TL1" }})</span>
+      </button>
+
+      <div class="nudge-controls-row">
+        <div
+          class="endpoint-toggle-group"
+          role="group"
+          aria-label="Active caliper endpoint"
+        >
+          <span class="endpoint-label">Endpoint:</span>
+          <div class="endpoint-segmented">
+            <button
+              type="button"
+              class="endpoint-btn"
+              :class="{ active: activeEndpoint === 'start' }"
+              :aria-pressed="activeEndpoint === 'start'"
+              @click="activeEndpoint = 'start'"
+            >
+              Start
+            </button>
+            <button
+              type="button"
+              class="endpoint-btn"
+              :class="{ active: activeEndpoint === 'end' }"
+              :aria-pressed="activeEndpoint === 'end'"
+              @click="activeEndpoint = 'end'"
+            >
+              End
+            </button>
+          </div>
+        </div>
+
+        <div
+          class="nudge-pad"
+          role="group"
+          aria-label="1 millimeter endpoint nudge controls"
+        >
+          <button
+            v-for="dir in nudgeDirections"
+            :key="dir.key"
+            type="button"
+            class="nudge-btn"
+            :data-testid="`btn-nudge-${dir.id}`"
+            :title="`Nudge ${activeEndpoint} endpoint ${dir.label} 1 mm`"
+            :disabled="!activeNudgeAnnotation"
+            @click="nudgeEndpoint(dir.key)"
+          >
+            <component
+              :is="dir.icon"
+              :size="16"
+              :stroke-width="1.75"
+              aria-hidden="true"
+            />
+            <span class="sr-only"
+              >Nudge {{ activeEndpoint }} endpoint {{ dir.label }} 1 mm</span
+            >
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Active Annotations List -->
     <div class="annotations-list-section">
       <div class="section-header-row">
@@ -175,6 +252,7 @@
                 'row-new-lesion': a.lesion_type === 'NEW_LESION',
                 'row-ai-assisted':
                   a.measurement_type === 'AI_AUTO_CONTOUR' || a.is_ai_assisted,
+                'row-selected-annot': activeNudgeAnnotation?.id === a.id,
               }"
             >
               <td
@@ -182,7 +260,7 @@
                 :data-row="rIdx"
                 :data-col="0"
                 :tabindex="getCellTabindex(rIdx, 0)"
-                @click="selectCell(rIdx, 0, false)"
+                @click="selectAnnotationCell(rIdx, 0)"
                 @keydown="handleCellKeyDown($event, rIdx, 0)"
               >
                 {{ a.lesion_id }}
@@ -474,7 +552,20 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { ClinicalIconButton, useFocusTrap, ClinicalIcon, use2DGrid } from "ui";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Crosshair,
+} from "lucide-vue-next";
+import {
+  ClinicalIconButton,
+  useFocusTrap,
+  ClinicalIcon,
+  use2DGrid,
+  usePointerSurface,
+} from "ui";
 
 const props = defineProps({
   annotations: {
@@ -484,6 +575,10 @@ const props = defineProps({
   criteria: {
     type: String,
     default: "RECIST_1_1",
+  },
+  crosshair: {
+    type: Object,
+    default: () => ({ x: 190, y: 190, axialSlice: 24 }),
   },
   derivedResponse: {
     type: Object,
@@ -505,6 +600,7 @@ const emit = defineEmits([
   "clearAllAnnotations",
   "assessmentSigned",
   "annotationUpdated",
+  "placeAtCrosshair",
 ]);
 
 const currentTool = ref("CALIPER_1D");
@@ -515,6 +611,7 @@ const { getCellTabindex, selectCell, handleCellKeyDown } = use2DGrid(
   {
     containerRef: annotationsContainerRef,
     onCellAction: (rIdx, cIdx) => {
+      selectedAnnotationId.value = props.annotations[rIdx]?.id ?? null;
       const control = annotationsContainerRef.value?.querySelector(
         `[data-row="${rIdx}"][data-col="${cIdx}"] input, [data-row="${rIdx}"][data-col="${cIdx}"] button`
       );
@@ -523,6 +620,11 @@ const { getCellTabindex, selectCell, handleCellKeyDown } = use2DGrid(
     },
   }
 );
+
+function selectAnnotationCell(rIdx, cIdx) {
+  selectedAnnotationId.value = props.annotations[rIdx]?.id ?? null;
+  selectCell(rIdx, cIdx, false);
+}
 const isModalOpen = ref(false);
 const signoffModalRef = ref(null);
 const signoffReason = ref("Routine Oncologic Caliper Response Evaluation");
@@ -543,6 +645,134 @@ const newLesionForm = ref({
   organSite: "LIVER",
   deauvilleScore: null,
 });
+
+const ONE_MM_CANVAS_PX = 1 / 0.75;
+const activeEndpoint = ref("end");
+const selectedAnnotationId = ref(null);
+const caliperNudgeSurface = usePointerSurface({ mode: "nudge" });
+
+const nudgeDirections = [
+  { id: "left", key: "ArrowLeft", label: "left", icon: ArrowLeft },
+  { id: "up", key: "ArrowUp", label: "up", icon: ArrowUp },
+  { id: "down", key: "ArrowDown", label: "down", icon: ArrowDown },
+  { id: "right", key: "ArrowRight", label: "right", icon: ArrowRight },
+];
+
+const activeNudgeAnnotation = computed(() => {
+  if (!Array.isArray(props.annotations) || props.annotations.length === 0) {
+    return null;
+  }
+  if (selectedAnnotationId.value) {
+    const matched = props.annotations.find(
+      (item) => item.id === selectedAnnotationId.value
+    );
+    if (matched) return matched;
+  }
+  return props.annotations[props.annotations.length - 1];
+});
+
+function placeCaliperAtCrosshair() {
+  const center = caliperNudgeSurface.stepPoint2D(
+    {
+      x: props.crosshair?.x ?? 190,
+      y: props.crosshair?.y ?? 190,
+    },
+    { dx: 0, dy: 0 },
+    {
+      minX: 24,
+      maxX: 356,
+      minY: 24,
+      maxY: 356,
+      fallbackX: 190,
+      fallbackY: 190,
+      precision: 2,
+    }
+  );
+  const halfSpanPx = Number((16 / (2 * 0.75)).toFixed(2));
+  const lesionId =
+    (newLesionForm.value.lesionId || "").trim() ||
+    `TL${props.annotations.length + 1}`;
+  const activeTool = currentTool.value.startsWith("CALIPER_")
+    ? currentTool.value
+    : "CALIPER_1D";
+
+  emit("placeAtCrosshair", {
+    plane: "AXIAL",
+    tool: activeTool,
+    lengthMm: 16.0,
+    longestDiameterMm: 16.0,
+    perpendicularDiameterMm: activeTool === "CALIPER_2D" ? 12.0 : null,
+    lesion_id: lesionId,
+    lesion_type: newLesionForm.value.lesionType || "TARGET",
+    organ_site: newLesionForm.value.organSite || "LIVER",
+    deauville_score: newLesionForm.value.deauvilleScore,
+    points: [
+      { x: Number((center.x - halfSpanPx).toFixed(2)), y: center.y },
+      { x: Number((center.x + halfSpanPx).toFixed(2)), y: center.y },
+    ],
+    sliceIndex: props.crosshair?.axialSlice ?? 24,
+  });
+
+  selectedAnnotationId.value = null;
+  const nextIdx = props.annotations.length + 2;
+  newLesionForm.value.lesionId = `TL${nextIdx}`;
+}
+
+function resolveEditableEndpoints(annotation) {
+  if (Array.isArray(annotation?.points) && annotation.points.length >= 2) {
+    const start = annotation.points[0];
+    const end =
+      annotation.points.length === 2
+        ? annotation.points[1]
+        : annotation.points[Math.floor(annotation.points.length / 2)];
+    return [
+      { x: Number(start.x) || 174, y: Number(start.y) || 190 },
+      { x: Number(end.x) || 206, y: Number(end.y) || 190 },
+    ];
+  }
+  const halfPx = ((annotation?.longest_diameter_mm || 24) / 0.75) * 0.5;
+  return [
+    { x: Number((190 - halfPx).toFixed(2)), y: 190 },
+    { x: Number((190 + halfPx).toFixed(2)), y: 190 },
+  ];
+}
+
+function nudgeEndpoint(directionKey) {
+  const target = activeNudgeAnnotation.value;
+  if (!target) return;
+  selectedAnnotationId.value = target.id;
+  const endpoints = resolveEditableEndpoints(target);
+  const idx = activeEndpoint.value === "start" ? 0 : 1;
+  endpoints[idx] = caliperNudgeSurface.stepPoint2D(
+    endpoints[idx],
+    directionKey,
+    {
+      step: ONE_MM_CANVAS_PX,
+      minX: 4,
+      maxX: 376,
+      minY: 4,
+      maxY: 376,
+      fallbackX: 190,
+      fallbackY: 190,
+      precision: 2,
+    }
+  );
+  const distPx = Math.hypot(
+    endpoints[1].x - endpoints[0].x,
+    endpoints[1].y - endpoints[0].y
+  );
+  const nextLongestMm = Math.max(1.0, Number((distPx * 0.75).toFixed(1)));
+  const updated = {
+    ...target,
+    points: endpoints,
+    longest_diameter_mm: nextLongestMm,
+    measurement_type:
+      target.measurement_type === "AI_AUTO_CONTOUR"
+        ? "MANUAL_EDITED"
+        : target.measurement_type || "1D_RECIST",
+  };
+  emit("annotationUpdated", updated);
+}
 
 function selectTool(toolKey) {
   currentTool.value = toolKey;
@@ -655,6 +885,8 @@ function getTimepointClass(tp) {
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 4px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .section-subtitle {
@@ -673,6 +905,7 @@ function getTimepointClass(tp) {
 }
 
 .tool-select-btn {
+  min-height: 44px;
   background-color: var(--semantic-color-surface-elevated);
   color: var(--semantic-color-text-inverse-muted);
   border: 1px solid var(--semantic-color-border-inverse);
@@ -684,6 +917,7 @@ function getTimepointClass(tp) {
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
+  box-sizing: border-box;
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,
@@ -733,14 +967,175 @@ function getTimepointClass(tp) {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  min-height: var(--semantic-control-target-min, 24px);
+  min-height: 44px;
   background-color: var(--semantic-color-surface-elevated);
   color: var(--semantic-color-text-inverse);
   border: 1px solid var(--semantic-color-border-inverse);
   border-radius: 4px;
   padding: 6px 8px;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   box-sizing: border-box;
+}
+
+.non-drag-caliper-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background-color: var(--semantic-color-surface-sunken);
+  border: 1px solid var(--semantic-color-border-inverse);
+  border-radius: 8px;
+}
+
+.non-drag-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.non-drag-title {
+  font-size: var(--font-size-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--semantic-color-accent-inverse);
+}
+
+.non-drag-badge {
+  font-family: var(--semantic-font-mono);
+  font-size: var(--font-size-2xs);
+  color: var(--semantic-color-text-inverse-muted);
+}
+
+.btn-place-crosshair {
+  min-height: 44px;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background-color: var(--semantic-color-primary);
+  color: var(--semantic-color-text-on-primary);
+  border: 1px solid var(--semantic-color-accent-inverse);
+  border-radius: 6px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.btn-place-crosshair:hover {
+  background-color: var(--semantic-color-interactive-primary);
+}
+
+.nudge-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.endpoint-toggle-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.endpoint-label {
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+  color: var(--semantic-color-text-inverse-muted);
+}
+
+.endpoint-segmented {
+  display: inline-flex;
+  background-color: var(--semantic-color-surface-elevated);
+  border: 1px solid var(--semantic-color-border-inverse);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.endpoint-btn {
+  min-height: 44px;
+  min-width: 48px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--semantic-color-text-inverse-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.endpoint-btn.active {
+  background-color: var(--semantic-color-primary);
+  color: var(--semantic-color-text-on-primary);
+}
+
+.nudge-pad {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nudge-btn {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background-color: var(--semantic-color-surface-elevated);
+  color: var(--semantic-color-text-inverse);
+  border: 1px solid var(--semantic-color-border-inverse);
+  border-radius: 6px;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.nudge-btn:hover:not(:disabled) {
+  background-color: var(--semantic-color-border-inverse);
+  border-color: var(--semantic-color-accent-inverse);
+}
+
+.nudge-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.row-selected-annot td {
+  background-color: var(--semantic-color-surface-elevated);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .section-header-row {

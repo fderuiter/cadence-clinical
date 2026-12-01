@@ -3426,7 +3426,6 @@ function navigateToSoa() {
 }
 
 .crf-canvas-touch-container {
-  touch-action: pan-y;
   width: 100%;
 }
 

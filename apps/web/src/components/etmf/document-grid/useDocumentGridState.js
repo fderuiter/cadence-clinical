@@ -4,7 +4,7 @@ import {
   canStageEtmfQc,
   canTagEtmf,
 } from "../../../canvas/authority/etmfTraining";
-import { use2DGrid } from "ui";
+import { handoffFocus, use2DGrid } from "ui";
 import { useAuthStore } from "../../../stores/auth";
 import { useEtmfStore } from "../../../stores/etmf";
 import { formatDate } from "../../../utils/formatDate";
@@ -62,6 +62,22 @@ export function useDocumentGridState(props, onStartEditing) {
   const containerRef = ref(null);
   const tempTaxonomyCode = ref("");
   const inlineSelectRef = ref(null);
+  const taxonomyTriggerRow = ref(0);
+  const taxonomyTriggerSource = ref("cell");
+  let pendingBlurCancelTimer = null;
+
+  function clearPendingBlurCancel() {
+    if (pendingBlurCancelTimer !== null) {
+      clearTimeout(pendingBlurCancelTimer);
+      pendingBlurCancelTimer = null;
+    }
+  }
+
+  function rememberTaxonomyTrigger(rIndex, source = "cell") {
+    clearPendingBlurCancel();
+    taxonomyTriggerRow.value = rIndex;
+    taxonomyTriggerSource.value = source;
+  }
 
   const currentPage = ref(1);
   const itemsPerPage = 20;
@@ -154,9 +170,52 @@ export function useDocumentGridState(props, onStartEditing) {
     return options;
   });
 
-  function cancelEditing() {
-    setTimeout(() => {
-      if (isEditing.value) exitEditing();
+  function restoreTaxonomyTriggerFocus(rowIndex) {
+    const row = Number.isInteger(rowIndex) && rowIndex >= 0 ? rowIndex : 0;
+    const candidates =
+      taxonomyTriggerSource.value === "button"
+        ? [
+            `[data-edit-taxonomy-row="${row}"]`,
+            `td[data-row="${row}"][data-col="1"]`,
+          ]
+        : [
+            `td[data-row="${row}"][data-col="1"]`,
+            `[data-edit-taxonomy-row="${row}"]`,
+          ];
+    void handoffFocus(candidates, { container: containerRef });
+  }
+
+  function exitTaxonomyEditingWithRestore() {
+    clearPendingBlurCancel();
+    const row = taxonomyTriggerRow.value ?? activeRowIndex.value;
+    exitEditing();
+    restoreTaxonomyTriggerFocus(row);
+  }
+
+  function cancelEditing(options = {}) {
+    const immediate = Boolean(options && options.immediate === true);
+    if (immediate) {
+      clearPendingBlurCancel();
+      if (isEditing.value) {
+        exitTaxonomyEditingWithRestore();
+      }
+      return;
+    }
+    if (!isEditing.value) {
+      return;
+    }
+    clearPendingBlurCancel();
+    pendingBlurCancelTimer = setTimeout(() => {
+      pendingBlurCancelTimer = null;
+      if (!isEditing.value) return;
+      const row = taxonomyTriggerRow.value ?? activeRowIndex.value;
+      exitEditing();
+      if (
+        typeof document !== "undefined" &&
+        (!document.activeElement || document.activeElement === document.body)
+      ) {
+        restoreTaxonomyTriggerFocus(row);
+      }
     }, 150);
   }
 
@@ -169,8 +228,8 @@ export function useDocumentGridState(props, onStartEditing) {
       targetCode,
       etmfStore,
       getZoneAndSectionFromCode,
-      cancelEditing,
-      exitEditing,
+      cancelEditing: () => cancelEditing({ immediate: true }),
+      exitEditing: exitTaxonomyEditingWithRestore,
     });
   }
 
@@ -189,7 +248,7 @@ export function useDocumentGridState(props, onStartEditing) {
     } else if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      cancelEditing();
+      cancelEditing({ immediate: true });
     }
   }
 
@@ -360,5 +419,6 @@ export function useDocumentGridState(props, onStartEditing) {
     closeUploadModal,
     onRegulatedFileSelected,
     submitUpload,
+    rememberTaxonomyTrigger,
   };
 }

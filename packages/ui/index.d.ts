@@ -649,6 +649,7 @@ export const MediaPlayer: DefineComponent<
     watermarkText?: string;
     autoplay?: boolean;
     initialZoom?: number;
+    imageClass?: string;
   },
   {},
   any
@@ -1052,6 +1053,150 @@ export function useEscapeClose(
 ): {
   stop: () => void;
 };
+
+export interface PointerSurfacePoint {
+  x: number;
+  y: number;
+}
+
+export interface PointerSurfacePayload {
+  x: number;
+  y: number;
+  startPoint: PointerSurfacePoint;
+  lastPoint: PointerSurfacePoint;
+  dx: number;
+  dy: number;
+  totalDx: number;
+  totalDy: number;
+  hasMoved: boolean;
+  pointerId: number | null;
+  pointerType: string | null;
+  mode: string;
+  cancelled?: boolean;
+}
+
+export interface UsePointerSurfaceOptions<TAnchor = any> {
+  mode?:
+    | import("vue").Ref<string>
+    | import("vue").ComputedRef<string>
+    | (() => string)
+    | string;
+  idleTouchAction?: string | ((mode: string) => string);
+  activeTouchAction?: string | ((mode: string) => string);
+  dragThresholdPx?: number;
+  capturePointer?:
+    | boolean
+    | ((
+        event: any,
+        state: {
+          mode: string;
+          pointerType: string;
+          pointerId: number | null;
+          point: PointerSurfacePoint;
+        }
+      ) => boolean);
+  canStartDrag?: (
+    event: any,
+    state: {
+      mode: string;
+      pointerType: string;
+      pointerId: number | null;
+      point: PointerSurfacePoint;
+    }
+  ) => boolean;
+  preventDefaultOnDrag?:
+    | boolean
+    | ((
+        event: any,
+        state: {
+          mode: string;
+          pointerType: string;
+          pointerId: number | null;
+          point: PointerSurfacePoint;
+        }
+      ) => boolean);
+  onDragStart?: (payload: PointerSurfacePayload, event: any) => void;
+  onDragMove?: (payload: PointerSurfacePayload, event: any) => void;
+  onDragEnd?: (payload: PointerSurfacePayload, event: any) => void;
+  onTap?: (
+    payload: {
+      x: number;
+      y: number;
+      pointerId: number | null;
+      pointerType: string;
+      mode: string;
+    },
+    event: any
+  ) => void;
+  onAnchorSet?: (anchor: TAnchor) => void;
+  onRangeComplete?: (range: { start: TAnchor; end: TAnchor }) => void;
+}
+
+export interface UsePointerSurfaceReturn<TAnchor = any> {
+  isDragging: import("vue").Ref<boolean>;
+  activePointerId: import("vue").Ref<number | null>;
+  pointerType: import("vue").Ref<string | null>;
+  startPoint: import("vue").Ref<PointerSurfacePoint | null>;
+  lastPoint: import("vue").Ref<PointerSurfacePoint | null>;
+  delta: import("vue").Ref<{ dx: number; dy: number }>;
+  totalDelta: import("vue").Ref<{ dx: number; dy: number }>;
+  hasMoved: import("vue").Ref<boolean>;
+  pendingAnchor: import("vue").Ref<TAnchor | null>;
+  resolvedMode: import("vue").ComputedRef<string>;
+  touchAction: import("vue").ComputedRef<string>;
+  surfaceStyle: import("vue").ComputedRef<{ touchAction: string }>;
+  onPointerDown: (event: any) => void;
+  onPointerMove: (event: any) => void;
+  onPointerUp: (event?: any) => void;
+  onPointerCancel: (event?: any) => void;
+  cancelDrag: () => void;
+  selectTwoTapPoint: (point: TAnchor) => {
+    completed: boolean;
+    start: TAnchor;
+    end: TAnchor | null;
+  };
+  clearAnchor: () => void;
+  stepValue: (
+    current: unknown,
+    stepDelta: unknown,
+    bounds?: {
+      min?: number;
+      max?: number;
+      fallback?: number;
+      precision?: number;
+    }
+  ) => number;
+  mapArrowKeyToDelta: (
+    key: string,
+    step?: number,
+    keyOptions?: { invertY?: boolean }
+  ) => { dx: number; dy: number } | null;
+  stepPoint2D: (
+    point: { x?: unknown; y?: unknown } | null | undefined,
+    deltaOrDirection: string | { dx?: unknown; dy?: unknown },
+    bounds?: {
+      step?: number;
+      minX?: number;
+      maxX?: number;
+      minY?: number;
+      maxY?: number;
+      fallbackX?: number;
+      fallbackY?: number;
+      precision?: number;
+      invertY?: boolean;
+    }
+  ) => PointerSurfacePoint;
+  pointerListeners: {
+    pointerdown: (event: any) => void;
+    pointermove: (event: any) => void;
+    pointerup: (event?: any) => void;
+    pointercancel: (event?: any) => void;
+  };
+}
+
+export function usePointerSurface<TAnchor = any>(
+  options?: UsePointerSurfaceOptions<TAnchor>
+): UsePointerSurfaceReturn<TAnchor>;
 
 // Utility functions
 export type DebouncedFunction<T extends (...args: any[]) => any> = ((

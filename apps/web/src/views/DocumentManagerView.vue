@@ -1293,7 +1293,6 @@ defineExpose({
   display: flex;
   justify-content: flex-end;
   overscroll-behavior: contain;
-  touch-action: pan-y;
 }
 
 .metadata-drawer {
@@ -1308,7 +1307,6 @@ defineExpose({
   flex-direction: column;
   box-shadow: var(--shadow-drawer-left);
   overscroll-behavior: contain;
-  touch-action: pan-y;
 }
 
 .drawer-header {
@@ -1327,7 +1325,6 @@ defineExpose({
   flex-direction: column;
   gap: 20px;
   overscroll-behavior: contain;
-  touch-action: pan-y;
 }
 
 .btn-close-drawer {

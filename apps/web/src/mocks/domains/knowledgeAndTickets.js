@@ -49,6 +49,13 @@ export function createKnowledgeAndTicketsDomain(ctx) {
         sla_amber_warned: false,
         escalation_count: 0,
         reason_for_change: "Initial cold-chain deviation triage",
+        context_payload: {
+          sensor_serial: "TEMP-LOG-101-A9",
+          excursion_peak_celsius: 9.4,
+          threshold_max_celsius: 8.0,
+          telemetry_manifest_uri:
+            "urn:cadence:cold-chain:site-101:kit-9941:continuous-temperature-manifest-2026-08-04",
+        },
         created_at: "2026-08-04T09:30:00Z",
         version_index: 1,
       },
