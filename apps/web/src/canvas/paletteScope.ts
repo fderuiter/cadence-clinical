@@ -14,11 +14,11 @@ import {
 import { isDemoBuild } from "../utils/demoMode.js";
 
 export function hasRequiredRole(
-  userRoles: readonly string[],
+  userRoles: readonly string[] | null | undefined,
   requiredRoles: readonly string[]
 ): boolean {
   const aliasesMap = ROLE_ALIASES as Record<string, readonly string[]>;
-  return userRoles.some((uRole) => {
+  return (userRoles || []).some((uRole) => {
     if (requiredRoles.includes(uRole)) return true;
     const aliases = aliasesMap[uRole] || [];
     return aliases.some((alias) => requiredRoles.includes(alias));
@@ -74,33 +74,11 @@ export function syncInstantiatedClinicalScope(next: {
   activeSiteId: string;
   activeSubjectId: string;
 }): void {
-  const stateRoot = getActivePinia()?.state.value as
-    | {
-        clinicalScope?: {
-          activeStudyId?: string;
-          activeSiteId?: string;
-          activeSubjectId?: string;
-        };
-      }
-    | undefined;
-  const scopeState = stateRoot?.clinicalScope;
-  if (scopeState) {
-    scopeState.activeStudyId = next.activeStudyId;
-    scopeState.activeSiteId = next.activeSiteId;
-    scopeState.activeSubjectId = next.activeSubjectId;
-  }
+  const scopeState = readPiniaClinicalRoot()?.clinicalScope;
+  if (scopeState) Object.assign(scopeState, next);
   const pinia = getActivePinia() as
     | (ReturnType<typeof getActivePinia> & {
-        _s?: Map<
-          string,
-          {
-            activeStudyId?: string;
-            activeSiteId?: string;
-            activeSubjectId?: string;
-            currentStudyId?: string;
-            currentSiteId?: string;
-          }
-        >;
+        _s?: Map<string, Record<string, string>>;
       })
     | undefined;
   if (pinia) {
@@ -109,11 +87,7 @@ export function syncInstantiatedClinicalScope(next: {
     flags.siteExplicit = Boolean(next.activeSiteId);
   }
   const clinicalInstance = pinia?._s?.get("clinical");
-  if (clinicalInstance) {
-    clinicalInstance.activeStudyId = next.activeStudyId;
-    clinicalInstance.activeSiteId = next.activeSiteId;
-    clinicalInstance.activeSubjectId = next.activeSubjectId;
-  }
+  if (clinicalInstance) Object.assign(clinicalInstance, next);
   const etmfInstance = pinia?._s?.get("etmf");
   if (etmfInstance) {
     etmfInstance.currentStudyId = next.activeStudyId;
@@ -281,12 +255,11 @@ export function buildScopedWorkflowPath(
     cleanQueryString(fallbackClinical?.activeStudyId) === studyCode
       ? cleanQueryString(fallbackClinical?.activeSubjectId)
       : "");
-  if (!studyCode && !siteId && !subjectCode) return basePath;
-  const params = new URLSearchParams();
-  if (studyCode) params.set("studyId", studyCode);
-  if (siteId) params.set("siteId", siteId);
-  if (subjectCode) params.set("subjectId", subjectCode);
-  return `${basePath}?${params.toString()}`;
+  return appendQueryEntries(basePath, [
+    ["studyId", studyCode],
+    ["siteId", siteId],
+    ["subjectId", subjectCode],
+  ]);
 }
 
 export function buildScopedWorkflowLocation(
@@ -312,6 +285,29 @@ export interface ScopedStudyLocationOptions {
   targetParticipant?: SubjectSummary | null;
 }
 
+const isParticipantKind = (
+  kind?: string
+): kind is "enrollment" | "participant" =>
+  kind === "enrollment" || kind === "participant";
+
+const toParticipantNode = (
+  parsed: { kind: string; id: string } | null | undefined
+): { kind: "enrollment" | "participant"; id: string } | null =>
+  parsed && isParticipantKind(parsed.kind)
+    ? { kind: parsed.kind, id: parsed.id }
+    : null;
+
+function appendQueryEntries(
+  basePath: string,
+  entries: ReadonlyArray<readonly [string, string]>
+): string {
+  const active = entries.filter(([, val]) => Boolean(val));
+  if (!active.length) return basePath;
+  const params = new URLSearchParams();
+  for (const [k, v] of active) params.set(k, v);
+  return `${basePath}?${params.toString()}`;
+}
+
 export function promoteParticipantInspectorNode(
   inspectorNode: string | undefined,
   nextExplicitNode: string | undefined
@@ -322,21 +318,11 @@ export function promoteParticipantInspectorNode(
       ? cleanQueryString(nextExplicitNode)
       : undefined;
   if (!cleanInspector || !cleanNext) return "";
-  const parsedInspector = parseNodeRef(cleanInspector);
-  if (
-    parsedInspector?.kind !== "enrollment" &&
-    parsedInspector?.kind !== "participant"
-  ) {
+  const parsedInspector = toParticipantNode(parseNodeRef(cleanInspector));
+  if (!parsedInspector || toParticipantNode(parseNodeRef(cleanNext))) {
     return "";
   }
-  const parsedNext = parseNodeRef(cleanNext);
-  if (parsedNext?.kind === "enrollment" || parsedNext?.kind === "participant") {
-    return "";
-  }
-  return formatNodeRef({
-    kind: parsedInspector.kind,
-    id: parsedInspector.id,
-  });
+  return formatNodeRef(parsedInspector);
 }
 
 export function buildScopedStudyLocation(
@@ -429,12 +415,16 @@ export function buildScopedStudyLocation(
     if (options.node) query.node = cleanQueryString(options.node);
   }
 
-  if (options.subject) query.subject = options.subject;
-  if (options.form) query.form = options.form;
-  if (options.item) query.item = options.item;
-  if (options.observation) query.observation = options.observation;
-  if (options.proposal) query.proposal = options.proposal;
-  if (options.ask) query.ask = options.ask;
+  for (const key of [
+    "subject",
+    "form",
+    "item",
+    "observation",
+    "proposal",
+    "ask",
+  ] as const) {
+    if (options[key]) query[key] = options[key];
+  }
 
   return {
     name: "study",
@@ -451,15 +441,13 @@ export function buildStudiesWorkspacePath(scope?: {
 }): string {
   const studyCode = scope?.studyCode?.trim() || "";
   if (!studyCode) return "/studies";
-  const basePath = `/studies/${encodeURIComponent(studyCode)}`;
-  const siteId = scope?.siteId?.trim() || "";
-  const participant =
-    scope?.participantRef?.trim() || scope?.subjectCode?.trim() || "";
-  if (!siteId && !participant) return basePath;
-  const params = new URLSearchParams();
-  if (siteId) params.set("site", siteId);
-  if (participant) params.set("participant", participant);
-  return `${basePath}?${params.toString()}`;
+  return appendQueryEntries(`/studies/${encodeURIComponent(studyCode)}`, [
+    ["site", scope?.siteId?.trim() || ""],
+    [
+      "participant",
+      scope?.participantRef?.trim() || scope?.subjectCode?.trim() || "",
+    ],
+  ]);
 }
 
 export function canAccessDataCollection(normalizedRoles: string[]): boolean {
@@ -488,15 +476,16 @@ export function canAccessKnowledgeHub(normalizedRoles: string[]): boolean {
 function extractParticipantNodeFromQueryValue(
   value: unknown
 ): { kind: "enrollment" | "participant"; id: string } | null {
-  const parsed = parseNodeRef(value);
-  if (parsed?.kind === "enrollment" || parsed?.kind === "participant") {
-    return { kind: parsed.kind, id: parsed.id };
-  }
+  const parsed = toParticipantNode(parseNodeRef(value));
+  if (parsed) return parsed;
   if (typeof value === "string") {
     for (const kind of ["enrollment", "participant"] as const) {
-      const prefix = `${kind}:`;
-      if (value.startsWith(prefix)) {
-        const rawId = value.slice(prefix.length).split("@")[0]?.trim() || "";
+      if (value.startsWith(`${kind}:`)) {
+        const rawId =
+          value
+            .slice(kind.length + 1)
+            .split("@")[0]
+            ?.trim() || "";
         if (rawId) return { kind, id: rawId };
       }
     }
@@ -508,12 +497,10 @@ function canonicalParticipantNodeFromSummary(
   item: SubjectSummary | undefined
 ): { kind: "enrollment" | "participant"; id: string } | null {
   if (!item) return null;
-  const enrollment = parseNodeRef(item.enrollment_ref);
-  if (enrollment?.kind === "enrollment") {
-    return { kind: "enrollment", id: enrollment.id };
-  }
-  const fallback = tryNodeRef("participant", item.id);
-  return fallback ? { kind: "participant", id: fallback.id } : null;
+  return (
+    toParticipantNode(parseNodeRef(item.enrollment_ref)) ??
+    toParticipantNode(tryNodeRef("participant", item.id))
+  );
 }
 
 function findCanvasParticipantBySubject(
@@ -625,12 +612,9 @@ export function resolveCanvasParticipantContext(
     cleanQueryString(routeQuery?.site) ||
     cleanQueryString(routeQuery?.siteId) ||
     cleanQueryString(canvasStore.participantsFilter?.siteId);
-  const parsedRef =
-    parseNodeRef(routeQuery?.participant) ?? parseNodeRef(routeQuery?.node);
-  const participantNode =
-    parsedRef?.kind === "enrollment" || parsedRef?.kind === "participant"
-      ? { kind: parsedRef.kind, id: parsedRef.id }
-      : null;
+  const participantNode = toParticipantNode(
+    parseNodeRef(routeQuery?.participant) ?? parseNodeRef(routeQuery?.node)
+  );
   const extractedNode =
     participantNode ??
     extractParticipantNodeFromQueryValue(routeQuery?.participant) ??
@@ -798,6 +782,7 @@ export function resolveActiveWorkspaceScope(
   const parsedVersionParam = parseNodeRef(rawVersionParam);
   const routeSubject =
     cleanQueryString(route?.query?.subjectId) ||
+    cleanQueryString(route?.query?.subject_id) ||
     cleanQueryString(route?.query?.subject) ||
     (!parsedParticipantParam && !rawParticipantParam.includes(":")
       ? rawParticipantParam
@@ -855,6 +840,7 @@ export function resolveActiveWorkspaceScope(
     ? candidateSubjectCode
     : "";
 
+  const parsedParticipantNode = toParticipantNode(parsedParticipantParam);
   let participantRef = !participantMatchesExplicitSite
     ? ""
     : routeSubject && routeSubject !== canvasParticipant.subjectCode
@@ -863,13 +849,9 @@ export function resolveActiveWorkspaceScope(
   if (
     participantMatchesExplicitSite &&
     !participantRef &&
-    (parsedParticipantParam?.kind === "enrollment" ||
-      parsedParticipantParam?.kind === "participant")
+    parsedParticipantNode
   ) {
-    participantRef = formatNodeRef({
-      kind: parsedParticipantParam.kind,
-      id: parsedParticipantParam.id,
-    });
+    participantRef = formatNodeRef(parsedParticipantNode);
   }
   if (
     participantMatchesExplicitSite &&
@@ -892,20 +874,16 @@ export function resolveActiveWorkspaceScope(
 
   const recordParticipantParam =
     routeParamStudy && participantMatchesExplicitSite
-      ? parsedParticipantParam?.kind === "enrollment" ||
-        parsedParticipantParam?.kind === "participant"
-        ? formatNodeRef({
-            kind: parsedParticipantParam.kind,
-            id: parsedParticipantParam.id,
-          })
+      ? parsedParticipantNode
+        ? formatNodeRef(parsedParticipantNode)
         : !rawParticipantParam.includes(":")
           ? rawParticipantParam
           : ""
       : "";
-  const isParticipantInspectorNode =
-    parsedNodeParam?.kind === "enrollment" ||
-    parsedNodeParam?.kind === "participant" ||
-    Boolean(extractParticipantNodeFromQueryValue(rawNodeParam));
+  const isParticipantInspectorNode = Boolean(
+    toParticipantNode(parsedNodeParam) ||
+    extractParticipantNodeFromQueryValue(rawNodeParam)
+  );
   const inspectorNodeParam =
     !participantMatchesExplicitSite && isParticipantInspectorNode
       ? ""
@@ -981,50 +959,30 @@ export function buildDataCollectionPath(context: {
   const studyCode = context.studyCode?.trim() || "";
   const siteId = context.siteId?.trim() || "";
   if (isDemoBuild()) {
-    const subjectCode = context.subjectCode?.trim() || "";
-    const enrollmentId = context.enrollmentId?.trim() || "";
-    if (!studyCode && !siteId && !subjectCode && !enrollmentId) return "/ecrf";
-    const params = new URLSearchParams();
-    if (studyCode) {
-      params.set("studyId", studyCode);
-    }
-    if (siteId) {
-      params.set("siteId", siteId);
-    }
-    if (subjectCode) {
-      params.set("subjectId", subjectCode);
-    }
-    if (enrollmentId) {
-      params.set("enrollmentId", enrollmentId);
-    }
-    return `/ecrf?${params.toString()}`;
+    return appendQueryEntries("/ecrf", [
+      ["studyId", studyCode],
+      ["siteId", siteId],
+      ["subjectId", context.subjectCode?.trim() || ""],
+      ["enrollmentId", context.enrollmentId?.trim() || ""],
+    ]);
   }
 
   if (!studyCode) {
     return "/studies?stage=conduct&section=participants";
   }
 
-  const params = new URLSearchParams();
-  params.set("stage", "conduct");
-  if (siteId) {
-    params.set("site", siteId);
-  }
   const participantRef = context.participantRef?.trim() || "";
   const subjectCode = context.subjectCode?.trim() || "";
-  const parsedParticipant =
-    parseNodeRef(participantRef) ?? tryNodeRef("participant", participantRef);
-  if (
-    parsedParticipant?.kind === "enrollment" ||
-    parsedParticipant?.kind === "participant"
-  ) {
-    params.set(
-      "participant",
-      formatNodeRef({ kind: parsedParticipant.kind, id: parsedParticipant.id })
-    );
-  } else if (subjectCode) {
-    params.set("subject", subjectCode);
-  } else {
-    params.set("section", "participants");
-  }
-  return `/studies/${encodeURIComponent(studyCode)}?${params.toString()}`;
+  const parsedParticipant = toParticipantNode(
+    parseNodeRef(participantRef) ?? tryNodeRef("participant", participantRef)
+  );
+  return appendQueryEntries(`/studies/${encodeURIComponent(studyCode)}`, [
+    ["stage", "conduct"],
+    ["site", siteId],
+    parsedParticipant
+      ? ["participant", formatNodeRef(parsedParticipant)]
+      : subjectCode
+        ? ["subject", subjectCode]
+        : ["section", "participants"],
+  ]);
 }
