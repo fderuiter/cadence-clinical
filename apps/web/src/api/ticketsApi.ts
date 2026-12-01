@@ -34,6 +34,7 @@ export interface ListTicketsQuery {
   assigned_queue?: string;
   study_id?: string;
   site_id?: string;
+  subject_id?: string;
   search?: string;
   limit?: number;
   offset?: number;
@@ -50,6 +51,66 @@ const PHONE_PATTERN =
 const DOB_PATTERN = /\b(?:dob|date\s+of\s+birth|born\s+on)\s*[:=-]?\s*\S+/i;
 const SUBJECT_CODE_PATTERN =
   /^[A-Za-z]{2,12}[-_][A-Za-z0-9][A-Za-z0-9_-]{0,24}$/;
+const CANONICAL_UUID_PATTERN =
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+
+export const ALLOWED_INTERNAL_TICKET_ROUTE_SEGMENTS = new Set(
+  [
+    "overview plans onboarding login forbidden unavailable studies mdr designer protocol",
+    "digitization icf-builder econsent-authoring econsent amendment-diff observations ecrf",
+    "imaging devices device-investigation adjudication cec ctms ssu rtsm supply audit auditor",
+    "rules coding data-lock lakehouse analytics reports payments sce sensors labs dct safety",
+    "exports etmf eisf quality notifications tickets documents knowledge training",
+    "participant-wallet lay-summaries admin users org settings",
+  ]
+    .join(" ")
+    .split(" ")
+);
+
+export function validateTicketSourceRouteAllowlist(
+  sourceRoute?: string | null
+): string | null {
+  const trimmed = typeof sourceRoute === "string" ? sourceRoute.trim() : "";
+  if (!trimmed) {
+    return null;
+  }
+  if (trimmed.length > 1024) {
+    return "Ticket source_route must not exceed 1024 characters.";
+  }
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("://") ||
+    trimmed.includes("\\") ||
+    trimmed.includes("..") ||
+    /\s/.test(trimmed)
+  ) {
+    return "Ticket source_route must be an internal relative workspace path starting with '/'.";
+  }
+  const pathPortion = trimmed.split(/[?#]/)[0] || "";
+  if (pathPortion !== "/") {
+    const firstSegment = pathPortion
+      .replace(/^\/+/, "")
+      .split("/")[0]
+      ?.toLowerCase();
+    if (
+      !firstSegment ||
+      !ALLOWED_INTERNAL_TICKET_ROUTE_SEGMENTS.has(firstSegment)
+    ) {
+      return `Ticket source_route path '/${firstSegment || ""}' is not an allowed internal clinical workspace route.`;
+    }
+  }
+  const scrubbed = trimmed.replace(CANONICAL_UUID_PATTERN, "NODEREF");
+  if (
+    EMAIL_PATTERN.test(scrubbed) ||
+    SSN_PATTERN.test(scrubbed) ||
+    PHONE_PATTERN.test(scrubbed) ||
+    DOB_PATTERN.test(scrubbed)
+  ) {
+    return "Direct participant PII is prohibited in ticket source_route.";
+  }
+  return null;
+}
 
 function normalizeTicketRoute(rawRoute?: string | null): string {
   const raw = (rawRoute || "").trim();
@@ -220,6 +281,10 @@ export function validateDemoTicketNoDirectPii(
   ) {
     return "Linked SUBJECT entity ID must be a pseudonymous clinical subject code (for example SUBJ-8812).";
   }
+  const routeError = validateTicketSourceRouteAllowlist(payload.source_route);
+  if (routeError) {
+    return routeError;
+  }
   return null;
 }
 
@@ -367,6 +432,7 @@ export const ticketsApi = {
             assigned_queue: query.assigned_queue,
             study_id: query.study_id,
             site_id: query.site_id,
+            subject_id: query.subject_id,
             search: query.search,
             limit: query.limit,
             offset: query.offset,
