@@ -563,7 +563,7 @@
   >
     <template #header>
       <div class="modal-header">
-        <h3 id="reject-modal-title">Reject EHR Candidate Data</h3>
+        <h2 id="reject-modal-title">Reject EHR Candidate Data</h2>
         <button
           type="button"
           class="btn-close"
@@ -643,7 +643,7 @@
   >
     <template #header>
       <div class="modal-header">
-        <h3 id="query-modal-title">Raise GxP Discrepancy Query</h3>
+        <h2 id="query-modal-title">Raise GxP Discrepancy Query</h2>
         <button
           type="button"
           class="btn-close"
@@ -722,9 +722,9 @@
   >
     <template #header>
       <div class="modal-header">
-        <h3 id="prov-modal-title">
+        <h2 id="prov-modal-title">
           FHIR Resource Provenance &amp; Audit Trail
-        </h3>
+        </h2>
         <button
           type="button"
           class="btn-close"
@@ -770,7 +770,7 @@
       </div>
 
       <div class="raw-fhir-container">
-        <h4 class="section-subheading">Raw FHIR JSON Payload:</h4>
+        <h3 class="section-subheading">Raw FHIR JSON Payload:</h3>
         <pre
           class="json-code"
         ><code>{{ JSON.stringify(activeItem?.raw_fhir_resource, null, 2) }}</code></pre>
@@ -804,7 +804,7 @@
   >
     <template #header>
       <div class="modal-header">
-        <h3 id="batch-reject-modal-title">Batch Reject EHR Candidate Data</h3>
+        <h2 id="batch-reject-modal-title">Batch Reject EHR Candidate Data</h2>
         <button
           type="button"
           class="btn-close"
@@ -2051,6 +2051,7 @@ function formatResolutionAction(act?: string | null): string {
   min-width: 0;
 }
 
+.modal-header h2,
 .modal-header h3 {
   font-size: 1rem;
   font-weight: 700;

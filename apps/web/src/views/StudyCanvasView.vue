@@ -461,7 +461,7 @@
             v-else-if="section?.id === 'protocol-versions'"
             :key="studyCode"
             :study-code="studyCode"
-            :selected-ref="selectedVersionText"
+            :selected-ref="selectedVersionText || versionScopeText"
             @select="selectVersion"
           />
 
@@ -469,8 +469,17 @@
             v-else-if="section?.id === 'schedule-of-activities'"
             :key="`soa-${studyCode}`"
             :study-code="studyCode"
-            :selected-ref="selectedVersionText"
-            @select-node="selectSoaNode"
+            :version-ref="versionScopeText"
+            :selected-ref="inspectedNodeText"
+            :selected-visit-id="effectiveSoaVisitId"
+            :selected-spec-id="effectiveSoaSpecId"
+            :participant-label="soaParticipantLabel"
+            :new-form-cell-location-for="
+              hasSoaParticipantScope ? soaNewFormCellLocationFor : null
+            "
+            @select="selectSoa"
+            @focus-cell="onSoaFocusCell"
+            @context-change="onSoaContextChange"
           />
 
           <SiteActivationPanel
@@ -622,6 +631,7 @@
           :participant="inspectedParticipant"
           :node-ref="inspectedNodeText"
           :missing="isSelectedParticipantMissing"
+          :soa-context="soaInspectorContext"
           :protocol-version="inspectedVersion"
           :protocol-version-error="inspectedVersionError"
           :generic-node-ref="selectedGenericNodeRef"
@@ -1025,6 +1035,10 @@
       @confirm="confirmCanvasSignOut"
       @cancel="cancelCanvasSignOut"
     />
+
+    <Teleport v-if="!inAppShell && peekDrawerState.open" to="body">
+      <EntityPeekDrawerHost />
+    </Teleport>
   </div>
 </template>
 
@@ -1036,6 +1050,9 @@ const CanvasFormWorkspace = defineLazyOverlay(
 );
 const CanvasPalette = defineLazyOverlay(
   () => import("../components/canvas/CanvasPalette.vue")
+);
+const EntityPeekDrawerHost = defineLazyOverlay(
+  () => import("../components/canvas/EntityPeekDrawerHost.vue")
 );
 const SignOutConfirmModal = defineLazyOverlay(
   () => import("../components/shell/LazySignOutConfirmModal.js")
@@ -1124,12 +1141,15 @@ import {
   type KernelNode,
   type KernelObservation,
   type KernelOrganizationSummary,
+  type KernelProtocolDraftSummary,
   type KernelProtocolVersion,
   type KernelSiteSummary,
   type KernelStudySummary,
 } from "../api/kernelApi";
 import {
   canResolveNodesRemotely,
+  ensureNodesResolved,
+  getNodeDisplay,
   resolveNode,
   seedNodeSummary,
 } from "../canvas/nodeResolver";
@@ -1172,6 +1192,7 @@ import {
 } from "ui";
 import { useAuthStore } from "../stores/auth";
 import { useCanvasSelection } from "../composables/useCanvasSelection";
+import { useEntityPeekDrawer } from "../composables/useEntityPeekDrawer";
 import { useKnowledgeStore } from "../stores/knowledge.js";
 import { useUnsavedNavigationGuard } from "../composables/useUnsavedNavigationGuard";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
@@ -1187,6 +1208,11 @@ import {
 } from "../stores/studyCanvas";
 import { hasUserScopedDrafts } from "../utils/userScopedStorage.js";
 import CanvasInspector from "../components/canvas/CanvasInspector.vue";
+import {
+  buildSoaInspectorContext,
+  type SoaContextSnapshot,
+  type SoaSelectionPayload,
+} from "../components/canvas/soaInspectorContext";
 import type { StudyQueriesFilterState } from "../components/canvas/QueriesSection.vue";
 import StudyActivity from "../components/canvas/StudyActivity.vue";
 import StudyPulse from "../components/canvas/StudyPulse.vue";
@@ -1228,6 +1254,7 @@ interface StudyQuery {
   q?: string;
   subject?: string;
   changed?: string;
+  version?: string;
   node?: string;
   participant?: string;
   form?: string;
@@ -1246,6 +1273,7 @@ const knowledgeStore = useKnowledgeStore();
 const canvas = useStudyCanvasStore();
 const { setActiveStudyCode } = useActiveStudyScope();
 const inAppShell = inject<boolean>("inAppShell", false);
+const { state: peekDrawerState } = useEntityPeekDrawer();
 
 const { enabled: aiEnabled, setEnabled: setAiEnabled } = useAiAssistance();
 
@@ -1963,6 +1991,7 @@ const {
   selectedNode,
   selectedParticipant,
   isSelectedParticipantLoading,
+  versionScopeText,
   selectedVersionText,
   selectedGenericNodeRef,
   inspectedParticipant: selectionInspectedParticipant,
@@ -2018,6 +2047,7 @@ const inspectedParticipant = computed<SubjectSummary | null>(
   () =>
     selectionInspectedParticipant.value ??
     (!explicitNode.value &&
+    !selectedVersionText.value &&
     !openObservationRef.value &&
     !openFormId.value &&
     !proposalRef.value
@@ -2046,6 +2076,144 @@ const hasOpenForm = computed(
   () => isNewForm.value || Boolean(openFormId.value)
 );
 const askText = computed(() => single(route.query.ask).trim());
+
+const soaSnapshot = ref<SoaContextSnapshot>({
+  versionRef: "",
+  version: null,
+  soa: null,
+});
+const soaDraftSummary = ref<KernelProtocolDraftSummary | null>(null);
+let soaDraftSummaryReq = 0;
+const focusedSoaCell = ref<{
+  visitId: string | null;
+  specId: string | null;
+} | null>(null);
+
+watch(
+  [
+    studyCode,
+    () => section.value?.id,
+    versionScopeText,
+    initialVisitId,
+    initialSpecId,
+  ],
+  ([nextStudy, nextSection], [prevStudy]) => {
+    focusedSoaCell.value = null;
+    if (nextStudy !== prevStudy || nextSection !== "schedule-of-activities") {
+      soaSnapshot.value = { versionRef: "", version: null, soa: null };
+    }
+  }
+);
+
+watch(
+  [() => section.value?.id, () => soaSnapshot.value.versionRef],
+  async ([secId, verRef]) => {
+    const req = ++soaDraftSummaryReq;
+    soaDraftSummary.value = null;
+    if (
+      secId !== "schedule-of-activities" ||
+      !verRef ||
+      typeof kernelApi.getProtocolDesignSummary !== "function"
+    ) {
+      return;
+    }
+    try {
+      const summary = await kernelApi.getProtocolDesignSummary(verRef);
+      if (req === soaDraftSummaryReq) {
+        soaDraftSummary.value = summary;
+      }
+    } catch {
+      // Optional draft summary when protocol content exists.
+    }
+  },
+  { immediate: true }
+);
+
+const effectiveSoaVisitId = computed(() =>
+  focusedSoaCell.value
+    ? (focusedSoaCell.value.visitId ?? "")
+    : initialVisitId.value
+);
+const effectiveSoaSpecId = computed(() =>
+  focusedSoaCell.value
+    ? (focusedSoaCell.value.specId ?? "")
+    : initialSpecId.value
+);
+
+const soaActiveParticipant = computed<SubjectSummary | null>(() => {
+  if (activeFormParticipant.value) return activeFormParticipant.value;
+  if (hasRecordScope.value && zoomParticipant.value) {
+    return zoomParticipant.value;
+  }
+  return null;
+});
+
+const hasSoaParticipantScope = computed(() =>
+  Boolean(soaActiveParticipant.value || activeParticipantScopeParam.value)
+);
+
+watch(
+  [() => section.value?.id, recordRef],
+  ([secId, ref]) => {
+    if (
+      secId === "schedule-of-activities" &&
+      ref &&
+      !activeFormParticipant.value &&
+      canResolveNodesRemotely()
+    ) {
+      ensureNodesResolved([formatNodeRef(ref)]);
+    }
+  },
+  { immediate: true }
+);
+
+const soaParticipantLabel = computed<string | null>(() => {
+  if (soaActiveParticipant.value?.subject_id) {
+    return soaActiveParticipant.value.subject_id;
+  }
+  if (participantCodeQuery.value) {
+    return participantCodeQuery.value;
+  }
+  if (recordRef.value) {
+    return getNodeDisplay(formatNodeRef(recordRef.value)).label;
+  }
+  return null;
+});
+
+function soaNewFormCellLocationFor(specId: string, visitId?: string | null) {
+  if (soaActiveParticipant.value) {
+    return newFormCellLocationFor(soaActiveParticipant.value, specId, visitId);
+  }
+  if (!activeParticipantScopeParam.value) return null;
+  return studyLocation({
+    stage: "conduct",
+    participant: activeParticipantScopeParam.value,
+    form: "new",
+    spec: specId || undefined,
+    visit: visitId || undefined,
+  });
+}
+
+const soaInspectorContext = computed(() => {
+  if (section.value?.id !== "schedule-of-activities") return null;
+  return buildSoaInspectorContext({
+    soa: soaSnapshot.value.soa,
+    snapshotVersionRef: soaSnapshot.value.versionRef,
+    version: soaSnapshot.value.version,
+    fallbackVersion: inspectedVersion.value,
+    versionRef:
+      versionScopeText.value ||
+      soaSnapshot.value.versionRef ||
+      selectedVersionText.value,
+    visitId: effectiveSoaVisitId.value,
+    specId: effectiveSoaSpecId.value,
+    draftSummary: soaDraftSummary.value,
+    participantLabel: soaParticipantLabel.value,
+    newFormCellLocationFor: hasSoaParticipantScope.value
+      ? soaNewFormCellLocationFor
+      : undefined,
+  });
+});
 
 const isRecordParticipantLoading = computed(() =>
   recordRef.value
@@ -2340,6 +2508,7 @@ function scopedStudyLocation(query: StudyQuery = {}, code = studyCode.value) {
   const preservedSite = siteFilter.value || zoomSite.value || undefined;
   const preservedParticipant = activeParticipantScopeParam.value || undefined;
   const preservedNode = activeInspectorParticipantNodeParam.value || undefined;
+  const preservedVersion = versionScopeText.value || undefined;
   const promotedParticipant = promoteParticipantInspectorNode(
     preservedNode,
     query.node
@@ -2348,6 +2517,7 @@ function scopedStudyLocation(query: StudyQuery = {}, code = studyCode.value) {
     {
       site: preservedSite,
       participant: preservedParticipant || promotedParticipant || undefined,
+      version: preservedVersion,
       node: promotedParticipant ? undefined : preservedNode,
       ...query,
     },
@@ -2777,6 +2947,7 @@ async function selectVersion(
     scopedStudyLocation({
       stage: "design",
       section: "protocol-versions",
+      version: version.ref,
       node: version.ref,
     })
   );
@@ -2796,22 +2967,40 @@ async function selectVersion(
   });
 }
 
-async function selectSoaNode(nodeRef: string) {
-  if (!nodeRef || !parseNodeRef(nodeRef)) return;
+function onSoaContextChange(snapshot: SoaContextSnapshot) {
+  soaSnapshot.value = snapshot;
+}
+
+function onSoaFocusCell(payload: {
+  visitId: string | null;
+  specId: string | null;
+}) {
+  focusedSoaCell.value = payload;
+  inspectorRef.value?.expand();
+}
+
+async function selectSoa(payload: SoaSelectionPayload) {
+  const nextVersion = payload.versionRef || versionScopeText.value;
+  const nextNode = payload.nodeRef;
+  if (!nextVersion && (!nextNode || !parseNodeRef(nextNode))) return;
+  focusedSoaCell.value = null;
   await router.push(
     scopedStudyLocation({
       stage: "design",
       section: "schedule-of-activities",
-      node: nodeRef,
+      version: nextVersion || undefined,
+      node: nextNode && parseNodeRef(nextNode) ? nextNode : undefined,
+      visit: payload.visitId || undefined,
+      spec: payload.specId || undefined,
     })
   );
   await nextTick();
-  if (parseNodeRef(nodeRef)?.kind === "protocol_version") {
+  if (nextNode && parseNodeRef(nextNode)?.kind === "protocol_version") {
     await activeVersionLoadPromise;
   }
   await nextTick();
   await canvas.requestInspectorFocus({
-    nodeRef,
+    nodeRef: nextNode || nextVersion || null,
     scrollIntoView: true,
   });
 }
@@ -2916,6 +3105,7 @@ async function goToPaletteTarget(target: PaletteTarget) {
       explicitSiteId: siteFilter.value,
       recordParticipantParam: single(route.query.participant).trim(),
       inspectorNodeParam: single(route.query.node).trim(),
+      versionParam: versionScopeText.value || undefined,
     },
     onFocusInspector: async (nodeRef) => {
       if (target.participant) {
@@ -2953,6 +3143,9 @@ watch(
     observationWorkspaceDirty.value = false;
     loadedForm.value = null;
     loadedObservation.value = null;
+    soaSnapshot.value = { versionRef: "", version: null, soa: null };
+    soaDraftSummary.value = null;
+    focusedSoaCell.value = null;
     resolvedLineage.value = null;
     resolvedParticipantId.value = "";
     lineageRequest++;

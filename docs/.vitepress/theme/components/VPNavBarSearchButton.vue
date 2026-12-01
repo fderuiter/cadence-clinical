@@ -1,7 +1,7 @@
 <script setup>
 import { createSearchTranslate } from "vitepress/dist/client/theme-default/support/translation";
 
-defineProps({
+const props = defineProps({
   text: {
     type: String,
     default: "",
@@ -24,14 +24,17 @@ const translate = createSearchTranslate(defaultTranslations);
 <template>
   <button type="button" class="DocSearch DocSearch-Button">
     <span class="DocSearch-Button-Container">
-      <span class="vp-icon DocSearch-Search-Icon" aria-hidden="true" />
+      <span
+        class="vpi-search vp-icon DocSearch-Search-Icon"
+        aria-hidden="true"
+      />
       <span class="DocSearch-Button-Placeholder">{{
-        text || translate("button.buttonText")
+        props.text || translate("button.buttonText")
       }}</span>
     </span>
     <span class="DocSearch-Button-Keys" aria-hidden="true">
       <kbd class="DocSearch-Button-Key" />
-      <kbd class="DocSearch-Button-Key">K</kbd>
+      <kbd class="DocSearch-Button-Key" />
     </span>
   </button>
 </template>

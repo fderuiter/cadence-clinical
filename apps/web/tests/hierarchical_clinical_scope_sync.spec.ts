@@ -21,6 +21,7 @@ import SiteActivationPanel from "../src/components/clinical/SiteActivationPanel.
 import SsuGreenlightConsole from "../src/components/clinical/SsuGreenlightConsole.vue";
 import StudySubjectsBar from "../src/components/clinical/StudySubjectsBar.vue";
 import { useScopedWorkspaceSection } from "../src/composables/useScopedWorkspaceSection";
+import { readRouteScopeQuery } from "../src/composables/useRouteScopeSync";
 import { useAuthStore } from "../src/stores/auth.js";
 import { useClinicalScopeStore } from "../src/stores/clinicalScope";
 import {
@@ -31,7 +32,11 @@ import {
   useStudyCanvasStore,
   type CanvasParticipant,
 } from "../src/stores/studyCanvas";
-import { syncWorkspaceScope } from "../src/stores/workspaceScope";
+import {
+  resolveHydratedSubjectScope,
+  resolveHydratedWorkspaceScope,
+  syncWorkspaceScope,
+} from "../src/stores/workspaceScope";
 import CtmsLiveWorkspace from "../src/views/CtmsLiveWorkspace.vue";
 import CtmsView from "../src/views/CtmsView.vue";
 import EcrfView from "../src/views/EcrfView.vue";
@@ -926,5 +931,204 @@ describe("Hierarchical clinical scope & support context synchronization", () => 
       callsBeforeSwitch
     );
     canvasShellWrapper.unmount();
+  });
+
+  it("removes legacy participant-bearing URL aliases on an explicit subject clear when study and site stay unchanged so re-reading the URL does not restore the selection", async () => {
+    const scopeStore = useClinicalScopeStore();
+    const canvasStore = useStudyCanvasStore();
+    const knowledgeStore = useKnowledgeStore();
+
+    canvasStore.openStudy("CADENCE-101");
+    canvasStore.knownParticipants[PARTICIPANT_101] = SUBJECT_101_SUMMARY;
+    canvasStore.knownParticipantsByEnrollmentId[ENROLLMENT_101] =
+      SUBJECT_101_SUMMARY;
+    canvasStore.record.subjectCode = "SUBJ-101-001";
+    canvasStore.record.enrollmentId = ENROLLMENT_101;
+
+    const localRouter = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          path: "/tickets",
+          name: "tickets",
+          component: { template: "<div />" },
+        },
+        {
+          path: "/studies/:studyCode?",
+          name: "study",
+          component: { template: "<div />" },
+        },
+      ],
+    });
+
+    // 1. Standalone route where canonical `subjectId` is already absent, study/site stay unchanged,
+    //    and legacy aliases (`subject`, `subject_id`, `participant`, `enrollmentId`, `node=enrollment:...`) exist.
+    await localRouter.push({
+      path: "/tickets",
+      query: {
+        studyId: "CADENCE-101",
+        siteId: "SITE-101",
+        subject: "SUBJ-101-001",
+        subject_id: "SUBJ-101-001",
+        participant: "SUBJ-101-001",
+        enrollmentId: ENROLLMENT_101,
+        node: `enrollment:${ENROLLMENT_101}`,
+        tab: "triage",
+      },
+    });
+    await localRouter.isReady();
+
+    syncWorkspaceScope({
+      studyId: "CADENCE-101",
+      siteId: "SITE-101",
+      subjectId: "SUBJ-101-001",
+    });
+    expect(readRouteScopeQuery(localRouter.currentRoute.value).subjectId).toBe(
+      "SUBJ-101-001"
+    );
+
+    syncWorkspaceScope({
+      studyId: "CADENCE-101",
+      siteId: "SITE-101",
+      subjectId: "",
+      router: localRouter,
+      route: localRouter.currentRoute.value,
+      syncRouteQuery: true,
+    });
+    await flushPromises();
+
+    expect(localRouter.currentRoute.value.query).toEqual({
+      studyId: "CADENCE-101",
+      siteId: "SITE-101",
+      tab: "triage",
+    });
+    expect(scopeStore.activeSubjectId).toBe("");
+    expect(canvasStore.record.subjectCode).toBe("");
+
+    // Re-reading the URL across all scope readers does not restore the cleared participant
+    const rereadStandaloneQuery = readRouteScopeQuery(
+      localRouter.currentRoute.value
+    );
+    expect(rereadStandaloneQuery).toMatchObject({
+      studyId: "CADENCE-101",
+      siteId: "SITE-101",
+      subjectId: "",
+    });
+    const hydratedStandalone = resolveHydratedWorkspaceScope(
+      localRouter.currentRoute.value
+    );
+    expect(
+      resolveHydratedSubjectScope(
+        localRouter.currentRoute.value,
+        hydratedStandalone
+      )
+    ).toBe("");
+    const standaloneNavScope = resolveWorkspaceNavigationScope(
+      localRouter.currentRoute.value,
+      canvasStore,
+      scopeStore
+    );
+    expect(standaloneNavScope.subjectCode).toBe("");
+    expect(standaloneNavScope.participantRef).toBe("");
+    expect(standaloneNavScope.enrollmentId).toBe("");
+
+    knowledgeStore.rawRoute = localRouter.currentRoute.value.fullPath;
+    expect(knowledgeStore.activeRouteScope.subject_id).toBe("");
+
+    // 2. Clinical Canvas route where canonical `participant` is already absent, study/site stay unchanged,
+    //    and `subject` / `subjectId` / `subject_id` / `enrollmentId` / `node=participant:<uuid>` are present.
+    await localRouter.push({
+      name: "study",
+      params: { studyCode: "CADENCE-101" },
+      query: {
+        stage: "conduct",
+        section: "participants",
+        site: "SITE-101",
+        subject: "SUBJ-101-001",
+        subjectId: "SUBJ-101-001",
+        subject_id: "SUBJ-101-001",
+        enrollmentId: ENROLLMENT_101,
+        node: `participant:${PARTICIPANT_101}`,
+      },
+    });
+
+    syncWorkspaceScope({
+      studyId: "CADENCE-101",
+      siteId: "SITE-101",
+      subjectId: "SUBJ-101-001",
+    });
+    expect(
+      resolveWorkspaceNavigationScope(
+        localRouter.currentRoute.value,
+        canvasStore,
+        scopeStore
+      ).subjectCode
+    ).toBe("SUBJ-101-001");
+
+    syncWorkspaceScope({
+      studyId: "CADENCE-101",
+      siteId: "SITE-101",
+      subjectId: "",
+      router: localRouter,
+      route: localRouter.currentRoute.value,
+      syncRouteQuery: true,
+    });
+    await flushPromises();
+
+    expect(localRouter.currentRoute.value.query).toEqual({
+      stage: "conduct",
+      section: "participants",
+      site: "SITE-101",
+    });
+
+    const canvasNavScope = resolveWorkspaceNavigationScope(
+      localRouter.currentRoute.value,
+      canvasStore,
+      scopeStore
+    );
+    expect(canvasNavScope.studyCode).toBe("CADENCE-101");
+    expect(canvasNavScope.siteId).toBe("SITE-101");
+    expect(canvasNavScope.subjectCode).toBe("");
+    expect(canvasNavScope.participantRef).toBe("");
+    expect(canvasNavScope.enrollmentId).toBe("");
+    expect(readRouteScopeQuery(localRouter.currentRoute.value).subjectId).toBe(
+      ""
+    );
+    expect(
+      resolveHydratedSubjectScope(
+        localRouter.currentRoute.value,
+        resolveHydratedWorkspaceScope(localRouter.currentRoute.value)
+      )
+    ).toBe("");
+    knowledgeStore.rawRoute = localRouter.currentRoute.value.fullPath;
+    expect(knowledgeStore.activeRouteScope.subject_id).toBe("");
+
+    // Non-participant `node` values (e.g. `site:SITE-101`) remain intact when clearing participant aliases
+    await localRouter.push({
+      name: "study",
+      params: { studyCode: "CADENCE-101" },
+      query: {
+        stage: "startup",
+        section: "sites",
+        site: "SITE-101",
+        subject: "SUBJ-101-001",
+        node: "site:SITE-101",
+      },
+    });
+    syncWorkspaceScope({
+      studyId: "CADENCE-101",
+      siteId: "SITE-101",
+      subjectId: "",
+      router: localRouter,
+      route: localRouter.currentRoute.value,
+      syncRouteQuery: true,
+    });
+    await flushPromises();
+    expect(localRouter.currentRoute.value.query).toEqual({
+      stage: "startup",
+      section: "sites",
+      site: "SITE-101",
+      node: "site:SITE-101",
+    });
   });
 });

@@ -166,9 +166,7 @@
       id-prefix="ctms-demo"
     />
 
-    <h2 v-if="!sectionMode && !props.studyCode" class="sr-only">
-      Site readiness workspace
-    </h2>
+    <h2 v-if="!sectionMode" class="sr-only">Site readiness workspace</h2>
 
     <!-- Active Filter/Scope Info -->
     <div
@@ -2930,6 +2928,7 @@
       aria-labelledby="tab-rtsm"
       style="margin-top: 20px; display: flex; flex-direction: column; gap: 24px"
     >
+      <h2 class="sr-only">RTSM &amp; Dose Escalation</h2>
       <div
         class="rtsm-action-bar"
         style="

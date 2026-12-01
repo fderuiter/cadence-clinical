@@ -143,15 +143,17 @@ RUN set -eu; \
 # ------------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS runtime
 
-# Install curl for container health check parity
+# Install curl for container health check parity and provision non-root Data Protection key directory
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl=8.5.0-2ubuntu10.16 \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -m 0700 -o app -g app /var/lib/cadence/dpkeys
 
 ARG APP_NAME=gateway
 ARG VERSION=dev
 ARG VCS_REF=unknown
-ENV APP_NAME=${APP_NAME}
+ENV APP_NAME=${APP_NAME} \
+    CADENCE_DATA_PROTECTION_KEYS_PATH=/var/lib/cadence/dpkeys
 
 LABEL org.opencontainers.image.title="cadence-${APP_NAME}" \
       org.opencontainers.image.version="${VERSION}" \

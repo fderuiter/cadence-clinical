@@ -1016,7 +1016,7 @@
               >Page {{ activeCitation.page_number }}</span
             >
           </div>
-          <h3 id="citation-viewer-title" class="citation-modal-title">
+          <h2 id="citation-viewer-title" class="citation-modal-title">
             <BookOpen
               :size="16"
               aria-hidden="true"
@@ -1026,7 +1026,7 @@
             <span>{{
               activeCitation?.section_title || "Study Protocol Reference"
             }}</span>
-          </h3>
+          </h2>
         </div>
         <button
           type="button"
@@ -1069,9 +1069,9 @@
         </div>
       </div>
       <div class="citation-excerpt-card">
-        <h4 class="excerpt-heading">
+        <h3 class="excerpt-heading">
           Page {{ activeCitation.page_number }} Protocol Excerpt
-        </h4>
+        </h3>
         <div class="excerpt-body">
           {{
             activeCitation.chunk_text ||

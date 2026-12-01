@@ -598,6 +598,778 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
         return found;
     }
 
+    public async Task<IReadOnlyDictionary<NodeRef, ScopeParent>> FindParentsManyAsync(
+        TenantId tenant,
+        IReadOnlyCollection<NodeRef> nodes,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(nodes);
+        var byKind = new Dictionary<string, List<Guid>>(StringComparer.Ordinal);
+        var seen = new HashSet<NodeRef>();
+        foreach (var node in nodes)
+        {
+            var key = node.Unversioned();
+            if (!seen.Add(key))
+            {
+                continue;
+            }
+
+            if (!byKind.TryGetValue(key.Kind, out var ids))
+            {
+                ids = [];
+                byKind[key.Kind] = ids;
+            }
+
+            ids.Add(key.Id);
+        }
+
+        if (seen.Count == 0)
+        {
+            return new Dictionary<NodeRef, ScopeParent>();
+        }
+
+        if (contexts.TryGetLeasedContext(tenant, out var leasedDb))
+        {
+            return await PopulateScopeParentsAsync(leasedDb, tenant, seen.Count, byKind, cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var ownedDb = contexts.Create(tenant);
+        await ownedDb.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await PopulateScopeParentsAsync(ownedDb, tenant, seen.Count, byKind, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await ownedDb.Database.CloseConnectionAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<Dictionary<NodeRef, ScopeParent>> PopulateScopeParentsAsync(
+        KernelDbContext db,
+        TenantId tenant,
+        int capacity,
+        Dictionary<string, List<Guid>> byKind,
+        CancellationToken cancellationToken)
+    {
+        var tenantRef = NodeRef.For(tenant);
+        var found = new Dictionary<NodeRef, ScopeParent>(capacity);
+        await PopulateCoreScopeParentsAsync(db, tenant, tenantRef, byKind, found, cancellationToken).ConfigureAwait(false);
+        await PopulateProtocolAndExecutionParentsAsync(db, tenant, byKind, found, cancellationToken).ConfigureAwait(false);
+        await PopulateAuthorityAndTerminologyParentsAsync(db, tenant, tenantRef, byKind, found, cancellationToken).ConfigureAwait(false);
+        await PopulateGovernanceAndValidationParentsAsync(db, tenant, tenantRef, byKind, found, cancellationToken).ConfigureAwait(false);
+        return found;
+    }
+
+    private static async Task PopulateCoreScopeParentsAsync(
+        KernelDbContext db,
+        TenantId tenant,
+        NodeRef tenantRef,
+        Dictionary<string, List<Guid>> byKind,
+        Dictionary<NodeRef, ScopeParent> found,
+        CancellationToken cancellationToken)
+    {
+        if (byKind.TryGetValue(NodeKinds.Tenant, out var tenantGuids) && tenantGuids.Contains(tenant.Value))
+        {
+            var tenantExists = await db.Tenants.AsNoTracking().IgnoreAutoIncludes()
+                .AnyAsync(t => t.Id == tenant, cancellationToken)
+                .ConfigureAwait(false);
+            if (tenantExists)
+            {
+                found[tenantRef] = new ScopeParent(ZoomParent: null);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Organization, out var orgGuids))
+        {
+            var organizationIds = orgGuids.Select(OrganizationId.FromGuid).ToList();
+            var matched = await db.Organizations.AsNoTracking().IgnoreAutoIncludes()
+                .Where(o => o.TenantId == tenant && organizationIds.Contains(o.Id))
+                .Select(o => o.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Person, out var personGuids))
+        {
+            var personIds = personGuids.Select(PersonId.FromGuid).ToList();
+            var matched = await (
+                    from p in db.People.AsNoTracking().IgnoreAutoIncludes()
+                    where personIds.Contains(p.Id)
+                        && db.TenantMemberships.IgnoreAutoIncludes().Any(m => m.TenantId == tenant && m.PersonId == p.Id && m.IsActive)
+                    select p.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.TenantMembership, out var membershipGuids))
+        {
+            var membershipIds = membershipGuids.Select(TenantMembershipId.FromGuid).ToList();
+            var matched = await db.TenantMemberships.AsNoTracking().IgnoreAutoIncludes()
+                .Where(m => m.TenantId == tenant && membershipIds.Contains(m.Id))
+                .Select(m => m.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Site, out var siteGuids))
+        {
+            var siteIds = siteGuids.Select(SiteId.FromGuid).ToList();
+            var sites = await db.Sites.AsNoTracking().IgnoreAutoIncludes()
+                .Where(s => s.TenantId == tenant && siteIds.Contains(s.Id))
+                .Select(s => new { s.Id, s.InstitutionId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var site in sites)
+            {
+                found[NodeRef.For(site.Id)] = new ScopeParent(NodeRef.For(site.InstitutionId), FallbackParent: tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Study, out var studyGuids))
+        {
+            var studyIds = studyGuids.Select(StudyId.FromGuid).ToList();
+            var matched = await db.Studies.AsNoTracking().IgnoreAutoIncludes()
+                .Where(s => s.TenantId == tenant && studyIds.Contains(s.Id))
+                .Select(s => s.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.StudySite, out var studySiteGuids))
+        {
+            var studySiteIds = studySiteGuids.Select(StudySiteId.FromGuid).ToList();
+            var studySites = await db.StudySites.AsNoTracking().IgnoreAutoIncludes()
+                .Where(ss => ss.TenantId == tenant && studySiteIds.Contains(ss.Id))
+                .Select(ss => new { ss.Id, ss.StudyId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var studySite in studySites)
+            {
+                found[NodeRef.For(studySite.Id)] = new ScopeParent(NodeRef.For(studySite.StudyId), FallbackParent: tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Participant, out var participantGuids))
+        {
+            var participantIds = participantGuids.Select(ParticipantId.FromGuid).ToList();
+            var matched = await db.Participants.AsNoTracking().IgnoreAutoIncludes()
+                .Where(p => p.TenantId == tenant && participantIds.Contains(p.Id))
+                .Select(p => p.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Enrollment, out var enrollmentGuids))
+        {
+            var enrollmentIds = enrollmentGuids.Select(EnrollmentId.FromGuid).ToList();
+            var enrollments = await db.Enrollments.AsNoTracking().IgnoreAutoIncludes()
+                .Where(e => e.TenantId == tenant && enrollmentIds.Contains(e.Id))
+                .Select(e => new { e.Id, e.StudyId, e.StudySiteId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var enrollment in enrollments)
+            {
+                found[NodeRef.For(enrollment.Id)] = new ScopeParent(
+                    ZoomRules.EnrollmentParent(enrollment.StudyId, enrollment.StudySiteId),
+                    FallbackParent: NodeRef.For(enrollment.StudyId));
+            }
+        }
+    }
+
+    private static async Task PopulateProtocolAndExecutionParentsAsync(
+        KernelDbContext db,
+        TenantId tenant,
+        Dictionary<string, List<Guid>> byKind,
+        Dictionary<NodeRef, ScopeParent> found,
+        CancellationToken cancellationToken)
+    {
+        if (byKind.TryGetValue(NodeKinds.CollectionInstance, out var instanceGuids))
+        {
+            var instanceIds = instanceGuids.Select(CollectionInstanceId.FromGuid).ToList();
+            var instances = await db.CollectionInstances.AsNoTracking().IgnoreAutoIncludes()
+                .Where(c => c.TenantId == tenant && instanceIds.Contains(c.Id))
+                .Select(c => new { c.Id, c.EnrollmentId, c.StudyId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var instance in instances)
+            {
+                found[NodeRef.For(instance.Id)] = new ScopeParent(
+                    NodeRef.For(instance.EnrollmentId),
+                    FallbackParent: NodeRef.For(instance.StudyId));
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Observation, out var observationGuids))
+        {
+            var observationIds = observationGuids.Select(ObservationId.FromGuid).ToList();
+            var observations = await db.Observations.AsNoTracking().IgnoreAutoIncludes()
+                .Where(o => o.TenantId == tenant && observationIds.Contains(o.Id))
+                .Select(o => new { o.Id, o.EnrollmentId, o.StudyId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (observations.Count > 0)
+            {
+                var matchedIds = observations.Select(o => o.Id).ToList();
+                var members = await db.Set<CollectionInstanceMember>().AsNoTracking().IgnoreAutoIncludes()
+                    .Where(m => m.TenantId == tenant && matchedIds.Contains(m.ObservationId))
+                    .Select(m => new { m.ObservationId, m.CollectionInstanceId })
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                var instanceByObservation = new Dictionary<ObservationId, CollectionInstanceId>(members.Count);
+                foreach (var member in members)
+                {
+                    instanceByObservation.TryAdd(member.ObservationId, member.CollectionInstanceId);
+                }
+
+                foreach (var observation in observations)
+                {
+                    var parentRef = instanceByObservation.TryGetValue(observation.Id, out var instanceId)
+                        ? NodeRef.For(instanceId)
+                        : NodeRef.For(observation.EnrollmentId);
+                    found[NodeRef.For(observation.Id)] = new ScopeParent(
+                        parentRef,
+                        FallbackParent: NodeRef.For(observation.StudyId));
+                }
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.ProtocolVersion, out var protocolVersionGuids))
+        {
+            var protocolVersionIds = protocolVersionGuids.Select(ProtocolVersionId.FromGuid).ToList();
+            var protocolVersions = await db.ProtocolVersions.AsNoTracking().IgnoreAutoIncludes()
+                .Where(p => p.TenantId == tenant && protocolVersionIds.Contains(p.Id))
+                .Select(p => new { p.Id, p.StudyId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var pv in protocolVersions)
+            {
+                found[NodeRef.For(pv.Id)] = new ScopeParent(NodeRef.For(pv.StudyId));
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.FormVersionSnapshot, out var snapshotGuids))
+        {
+            var snapshotIds = snapshotGuids.Select(FormVersionSnapshotId.FromGuid).ToList();
+            var snapshots = await db.FormVersionSnapshots.AsNoTracking().IgnoreAutoIncludes()
+                .Where(s => s.TenantId == tenant && snapshotIds.Contains(s.Id))
+                .Select(s => new { s.Id, s.ProtocolVersionId, s.StudyId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var snapshot in snapshots)
+            {
+                found[NodeRef.For(snapshot.Id)] = new ScopeParent(
+                    NodeRef.For(snapshot.ProtocolVersionId),
+                    FallbackParent: NodeRef.For(snapshot.StudyId));
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.ProtocolElement, out var elementGuids))
+        {
+            var edges = await db.LineageEdges.AsNoTracking().IgnoreAutoIncludes()
+                .Where(e => e.TenantId == tenant
+                    && e.ToKind == NodeKinds.ProtocolElement
+                    && elementGuids.Contains(e.ToId)
+                    && e.FromKind == NodeKinds.ProtocolVersion
+                    && e.Kind == LineageEdgeKind.GovernedBy)
+                .OrderByDescending(e => e.RecordedAt)
+                .ThenByDescending(e => e.Id)
+                .Select(e => new { e.ToId, e.FromId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (edges.Count > 0)
+            {
+                var governingByElement = new Dictionary<Guid, ProtocolVersionId>();
+                foreach (var edge in edges)
+                {
+                    governingByElement.TryAdd(edge.ToId, ProtocolVersionId.FromGuid(edge.FromId));
+                }
+
+                var versionIds = governingByElement.Values.Distinct().ToList();
+                var studyByVersion = await db.ProtocolVersions.AsNoTracking().IgnoreAutoIncludes()
+                    .Where(p => p.TenantId == tenant && versionIds.Contains(p.Id))
+                    .Select(p => new { p.Id, p.StudyId })
+                    .ToDictionaryAsync(p => p.Id, p => p.StudyId, cancellationToken)
+                    .ConfigureAwait(false);
+                var governedGuids = governingByElement.Keys.ToList();
+                var recordedNodes = (await db.LineageNodes.AsNoTracking().IgnoreAutoIncludes()
+                        .Where(n => n.TenantId == tenant && n.Kind == NodeKinds.ProtocolElement && governedGuids.Contains(n.NodeId))
+                        .Select(n => n.NodeId)
+                        .Distinct()
+                        .ToListAsync(cancellationToken)
+                        .ConfigureAwait(false))
+                    .ToHashSet();
+
+                foreach (var (elementGuid, versionId) in governingByElement)
+                {
+                    if (studyByVersion.TryGetValue(versionId, out var studyId) && recordedNodes.Contains(elementGuid))
+                    {
+                        found[NodeRef.For(ProtocolElementId.FromGuid(elementGuid))] = new ScopeParent(
+                            NodeRef.For(versionId),
+                            FallbackParent: NodeRef.For(studyId));
+                    }
+                }
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.FormQuery, out var queryGuids))
+        {
+            var edges = await db.LineageEdges.AsNoTracking().IgnoreAutoIncludes()
+                .Where(e => e.TenantId == tenant
+                    && e.ToKind == NodeKinds.FormQuery
+                    && queryGuids.Contains(e.ToId)
+                    && e.FromKind == NodeKinds.Enrollment
+                    && e.Kind == LineageEdgeKind.GovernedBy)
+                .OrderByDescending(e => e.RecordedAt)
+                .ThenByDescending(e => e.Id)
+                .Select(e => new { e.ToId, e.FromId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (edges.Count > 0)
+            {
+                var governingByQuery = new Dictionary<Guid, Guid>();
+                foreach (var edge in edges)
+                {
+                    governingByQuery.TryAdd(edge.ToId, edge.FromId);
+                }
+
+                var governedGuids = governingByQuery.Keys.ToList();
+                var recordedNodes = (await db.LineageNodes.AsNoTracking().IgnoreAutoIncludes()
+                        .Where(n => n.TenantId == tenant && n.Kind == NodeKinds.FormQuery && governedGuids.Contains(n.NodeId))
+                        .Select(n => n.NodeId)
+                        .Distinct()
+                        .ToListAsync(cancellationToken)
+                        .ConfigureAwait(false))
+                    .ToHashSet();
+
+                foreach (var (queryGuid, enrollmentGuid) in governingByQuery)
+                {
+                    if (recordedNodes.Contains(queryGuid))
+                    {
+                        found[NodeRef.For(FormQueryId.FromGuid(queryGuid))] = new ScopeParent(
+                            NodeRef.For(EnrollmentId.FromGuid(enrollmentGuid)));
+                    }
+                }
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.StudyStandardsProfile, out var profileGuids))
+        {
+            var profileIds = profileGuids.Select(StudyStandardsProfileId.FromGuid).ToList();
+            var profiles = await db.Set<StudyStandardsProfile>().AsNoTracking().IgnoreAutoIncludes()
+                .Where(p => p.TenantId == tenant && profileIds.Contains(p.Id))
+                .Select(p => new { p.Id, p.StudyId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var profile in profiles)
+            {
+                found[NodeRef.For(profile.Id)] = new ScopeParent(NodeRef.For(profile.StudyId));
+            }
+        }
+    }
+
+    private static async Task PopulateAuthorityAndTerminologyParentsAsync(
+        KernelDbContext db,
+        TenantId tenant,
+        NodeRef tenantRef,
+        Dictionary<string, List<Guid>> byKind,
+        Dictionary<NodeRef, ScopeParent> found,
+        CancellationToken cancellationToken)
+    {
+        if (byKind.TryGetValue(NodeKinds.Role, out var roleGuids))
+        {
+            var roleIds = roleGuids.Select(RoleId.FromGuid).ToList();
+            var matched = await db.Roles.AsNoTracking().IgnoreAutoIncludes()
+                .Where(r => r.TenantId == tenant && roleIds.Contains(r.Id))
+                .Select(r => r.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Grant, out var grantGuids))
+        {
+            var grantIds = grantGuids.Select(GrantId.FromGuid).ToList();
+            var grants = await db.Grants.AsNoTracking().IgnoreAutoIncludes()
+                .Where(g => g.TenantId == tenant && grantIds.Contains(g.Id))
+                .Select(g => new { g.Id, g.ScopeLevel, g.ScopeTargetId, g.ScopeCountry })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var grant in grants)
+            {
+                var (parent, _, fallback) = ScopedAuthorityParent(tenant, grant.ScopeLevel, grant.ScopeTargetId, grant.ScopeCountry);
+                found[NodeRef.For(grant.Id)] = new ScopeParent(parent, fallback);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Qualification, out var qualificationGuids))
+        {
+            var qualificationIds = qualificationGuids.Select(QualificationId.FromGuid).ToList();
+            var matched = await db.Qualifications.AsNoTracking().IgnoreAutoIncludes()
+                .Where(q => q.TenantId == tenant && qualificationIds.Contains(q.Id))
+                .Select(q => q.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.QualificationRequirement, out var requirementGuids))
+        {
+            var requirementIds = requirementGuids.Select(QualificationRequirementId.FromGuid).ToList();
+            var requirements = await db.QualificationRequirements.AsNoTracking().IgnoreAutoIncludes()
+                .Where(r => r.TenantId == tenant && requirementIds.Contains(r.Id))
+                .Select(r => new { r.Id, r.ScopeLevel, r.ScopeTargetId, r.ScopeCountry })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var requirement in requirements)
+            {
+                var (parent, _, fallback) = ScopedAuthorityParent(tenant, requirement.ScopeLevel, requirement.ScopeTargetId, requirement.ScopeCountry);
+                found[NodeRef.For(requirement.Id)] = new ScopeParent(parent, fallback);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Effectivity, out var effectivityGuids))
+        {
+            var effectivityIds = effectivityGuids.Select(EffectivityId.FromGuid).ToList();
+            var effectivities = await db.Effectivities.AsNoTracking().IgnoreAutoIncludes()
+                .Where(e => e.TenantId == tenant && effectivityIds.Contains(e.Id))
+                .Select(e => new { e.Id, e.StudyId, e.ScopeLevel, e.ScopeStudySiteId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var eff in effectivities)
+            {
+                var parent = eff.ScopeLevel == EffectivityLevel.StudySite && eff.ScopeStudySiteId is { IsEmpty: false } effSiteId
+                    ? NodeRef.For(effSiteId)
+                    : NodeRef.For(eff.StudyId);
+                found[NodeRef.For(eff.Id)] = new ScopeParent(parent, FallbackParent: NodeRef.For(eff.StudyId));
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.CodeSystem, out var codeSystemGuids))
+        {
+            var codeSystemIds = codeSystemGuids.Select(CodeSystemId.FromGuid).ToList();
+            var matched = await db.CodeSystems.AsNoTracking().IgnoreAutoIncludes()
+                .Where(cs => cs.TenantId == tenant && codeSystemIds.Contains(cs.Id))
+                .Select(cs => cs.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.CodeSystemVersion, out var csvGuids))
+        {
+            var csvIds = csvGuids.Select(CodeSystemVersionId.FromGuid).ToList();
+            var versions = await db.CodeSystemVersions.AsNoTracking().IgnoreAutoIncludes()
+                .Where(v => v.TenantId == tenant && csvIds.Contains(v.Id))
+                .Select(v => new { v.Id, v.CodeSystemId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var csv in versions)
+            {
+                found[NodeRef.For(csv.Id)] = new ScopeParent(NodeRef.For(csv.CodeSystemId), FallbackParent: tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Concept, out var conceptGuids))
+        {
+            var conceptIds = conceptGuids.Select(ConceptId.FromGuid).ToList();
+            var matched = await db.Concepts.AsNoTracking().IgnoreAutoIncludes()
+                .Where(c => c.TenantId == tenant && conceptIds.Contains(c.Id))
+                .Select(c => c.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.ConceptMapping, out var mappingGuids))
+        {
+            var mappingIds = mappingGuids.Select(ConceptMappingId.FromGuid).ToList();
+            var mappings = await db.ConceptMappings.AsNoTracking().IgnoreAutoIncludes()
+                .Where(m => m.TenantId == tenant && mappingIds.Contains(m.Id))
+                .Select(m => new { m.Id, m.ConceptId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var mapping in mappings)
+            {
+                found[NodeRef.For(mapping.Id)] = new ScopeParent(NodeRef.For(mapping.ConceptId), FallbackParent: tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.WorkQueueDefinition, out var workQueueGuids))
+        {
+            var workQueueIds = workQueueGuids.Select(WorkQueueDefinitionId.FromGuid).ToList();
+            var matched = await db.WorkQueueDefinitions.AsNoTracking().IgnoreAutoIncludes()
+                .Where(q => q.TenantId == tenant && workQueueIds.Contains(q.Id))
+                .Select(q => q.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.LibraryItem, out var libraryItemGuids))
+        {
+            var libraryItemIds = libraryItemGuids.Select(LibraryItemId.FromGuid).ToList();
+            var matched = await db.Set<LibraryItem>().AsNoTracking().IgnoreAutoIncludes()
+                .Where(i => i.TenantId == tenant && libraryItemIds.Contains(i.Id))
+                .Select(i => i.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.StandardVersion, out var standardVersionGuids))
+        {
+            var standardVersionIds = standardVersionGuids.Select(StandardVersionId.FromGuid).ToList();
+            var matched = await db.Set<StandardVersion>().AsNoTracking().IgnoreAutoIncludes()
+                .Where(s => s.TenantId == tenant && standardVersionIds.Contains(s.Id))
+                .Select(s => s.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Subscription, out var subscriptionGuids))
+        {
+            var subscriptionIds = subscriptionGuids.Select(SubscriptionId.FromGuid).ToList();
+            var matched = await db.Subscriptions.AsNoTracking().IgnoreAutoIncludes()
+                .Where(s => s.TenantId == tenant && subscriptionIds.Contains(s.Id))
+                .Select(s => s.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.ProductEntitlement, out var entitlementGuids))
+        {
+            var entitlementIds = entitlementGuids.Select(ProductEntitlementId.FromGuid).ToList();
+            var entitlements = await db.ProductEntitlements.AsNoTracking().IgnoreAutoIncludes()
+                .Where(e => e.TenantId == tenant && entitlementIds.Contains(e.Id))
+                .Select(e => new { e.Id, e.SubscriptionId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var entitlement in entitlements)
+            {
+                found[NodeRef.For(entitlement.Id)] = new ScopeParent(
+                    NodeRef.For(entitlement.SubscriptionId),
+                    FallbackParent: tenantRef);
+            }
+        }
+    }
+
+    private static async Task PopulateGovernanceAndValidationParentsAsync(
+        KernelDbContext db,
+        TenantId tenant,
+        NodeRef tenantRef,
+        Dictionary<string, List<Guid>> byKind,
+        Dictionary<NodeRef, ScopeParent> found,
+        CancellationToken cancellationToken)
+    {
+        if (byKind.TryGetValue(NodeKinds.Attestation, out var attestationGuids))
+        {
+            var attestationIds = attestationGuids.Select(AttestationId.FromGuid).ToList();
+            var attestations = await db.Attestations.AsNoTracking().IgnoreAutoIncludes()
+                .Where(a => a.TenantId == tenant && attestationIds.Contains(a.Id))
+                .Select(a => new { a.Id, a.TargetKind, a.TargetId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            var assertionTargetIds = attestations
+                .Where(a => a.TargetKind == NodeKinds.Assertion)
+                .Select(a => AssertionId.FromGuid(a.TargetId))
+                .Distinct()
+                .ToList();
+            var recordedAssertions = assertionTargetIds.Count == 0
+                ? []
+                : (await db.Assertions.AsNoTracking().IgnoreAutoIncludes()
+                    .Where(a => a.TenantId == tenant && assertionTargetIds.Contains(a.Id))
+                    .Select(a => a.Id)
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false)).ToHashSet();
+            foreach (var attestation in attestations)
+            {
+                var parent = attestation.TargetKind == NodeKinds.Assertion
+                    && !recordedAssertions.Contains(AssertionId.FromGuid(attestation.TargetId))
+                    ? tenantRef
+                    : new NodeRef(attestation.TargetKind, attestation.TargetId);
+                found[NodeRef.For(attestation.Id)] = new ScopeParent(parent, FallbackParent: tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Assertion, out var assertionGuids))
+        {
+            var assertionIds = assertionGuids.Select(AssertionId.FromGuid).ToList();
+            var assertions = await db.Assertions.AsNoTracking().IgnoreAutoIncludes()
+                .Where(a => a.TenantId == tenant && assertionIds.Contains(a.Id))
+                .Select(a => new { a.Id, a.StudyId, a.TargetKind, a.TargetId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var assertion in assertions)
+            {
+                found[NodeRef.For(assertion.Id)] = new ScopeParent(
+                    new NodeRef(assertion.TargetKind, assertion.TargetId),
+                    FallbackParent: NodeRef.For(assertion.StudyId));
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Artifact, out var artifactGuids))
+        {
+            var artifactIds = artifactGuids.Select(ArtifactId.FromGuid).ToList();
+            var artifacts = await db.Artifacts.AsNoTracking().IgnoreAutoIncludes()
+                .Where(a => a.TenantId == tenant && artifactIds.Contains(a.Id))
+                .Select(a => new { a.Id, a.StudyId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var artifact in artifacts)
+            {
+                var parent = artifact.StudyId is { } artifactStudyId ? NodeRef.For(artifactStudyId) : tenantRef;
+                found[NodeRef.For(artifact.Id)] = new ScopeParent(parent);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.ArtifactVersion, out var avGuids))
+        {
+            var artifactVersionIds = avGuids.Select(ArtifactVersionId.FromGuid).ToList();
+            var rows = await (
+                    from v in db.ArtifactVersions.AsNoTracking().IgnoreAutoIncludes()
+                    join a in db.Artifacts.AsNoTracking().IgnoreAutoIncludes()
+                        on new { v.TenantId, Id = v.ArtifactId } equals new { a.TenantId, a.Id } into artifactGroup
+                    from a in artifactGroup.DefaultIfEmpty()
+                    where v.TenantId == tenant && artifactVersionIds.Contains(v.Id)
+                    select new { v.Id, v.ArtifactId, StudyId = a != null ? a.StudyId : null })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var av in rows)
+            {
+                var fallback = av.StudyId is { } avStudyId ? NodeRef.For(avStudyId) : tenantRef;
+                found[NodeRef.For(av.Id)] = new ScopeParent(NodeRef.For(av.ArtifactId), FallbackParent: fallback);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.TaskConfiguration, out var taskConfigGuids))
+        {
+            var attestedTaskConfigs = await db.Attestations.AsNoTracking().IgnoreAutoIncludes()
+                .Where(a => a.TenantId == tenant && a.TargetKind == NodeKinds.TaskConfiguration && taskConfigGuids.Contains(a.TargetId))
+                .Select(a => a.TargetId)
+                .Distinct()
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var configGuid in attestedTaskConfigs)
+            {
+                found[NodeRef.For(TaskConfigurationId.FromGuid(configGuid))] = new ScopeParent(tenantRef);
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.ValidationRun, out var runGuids))
+        {
+            var runIds = runGuids.Select(ValidationRunId.FromGuid).ToList();
+            var runs = await db.Set<ValidationRun>().AsNoTracking().IgnoreAutoIncludes()
+                .Where(r => r.TenantId == tenant && runIds.Contains(r.Id))
+                .Select(r => new { r.Id, r.StudyId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var run in runs)
+            {
+                found[NodeRef.For(run.Id)] = new ScopeParent(NodeRef.For(run.StudyId));
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.Proposal, out var proposalGuids))
+        {
+            var proposalIds = proposalGuids.Select(ProposalId.FromGuid).ToList();
+            var proposals = await db.Proposals.AsNoTracking().IgnoreAutoIncludes()
+                .Where(p => p.TenantId == tenant && proposalIds.Contains(p.Id))
+                .Select(p => new { p.Id, p.StudyId })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var proposal in proposals)
+            {
+                found[NodeRef.For(proposal.Id)] = new ScopeParent(NodeRef.For(proposal.StudyId));
+            }
+        }
+
+        if (byKind.TryGetValue(NodeKinds.ValidationFinding, out var findingGuids))
+        {
+            var findingIds = findingGuids.Select(ValidationFindingId.FromGuid).ToList();
+            var detections = await (
+                    from d in db.Set<ValidationDetectionRecord>().AsNoTracking().IgnoreAutoIncludes()
+                    join r in db.Set<ValidationRun>().AsNoTracking().IgnoreAutoIncludes()
+                        on new { d.TenantId, Id = d.RunId } equals new { r.TenantId, r.Id }
+                    where d.TenantId == tenant && findingIds.Contains(d.FindingId)
+                    orderby r.VersionIndex descending, r.Id descending
+                    select new { d.FindingId, d.StudyId, d.RuleId, d.TargetKind, d.Dataset, d.TargetKey })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            var detectionsByFinding = new Dictionary<ValidationFindingId, DetectionRow>();
+            foreach (var d in detections)
+            {
+                detectionsByFinding.TryAdd(d.FindingId, new DetectionRow(d.StudyId, d.RuleId, d.TargetKind, d.Dataset, d.TargetKey));
+            }
+
+            var decisions = await db.Set<ValidationFinding>().AsNoTracking().IgnoreAutoIncludes()
+                .Where(f => f.TenantId == tenant && findingIds.Contains(f.Id))
+                .Select(f => new { f.Id, f.StudyId })
+                .ToDictionaryAsync(f => f.Id, f => f.StudyId, cancellationToken)
+                .ConfigureAwait(false);
+            var parents = await ResolveValidationFindingParentsAsync(db, tenant, detectionsByFinding, cancellationToken)
+                .ConfigureAwait(false);
+
+            foreach (var findingId in findingIds)
+            {
+                if (detectionsByFinding.TryGetValue(findingId, out var detection))
+                {
+                    found[NodeRef.For(findingId)] = new ScopeParent(parents[findingId], FallbackParent: NodeRef.For(detection.StudyId));
+                }
+                else if (decisions.TryGetValue(findingId, out var studyId))
+                {
+                    found[NodeRef.For(findingId)] = new ScopeParent(NodeRef.For(studyId));
+                }
+            }
+        }
+    }
+
     private static async Task PopulateCoreScopeNodesAsync(
         KernelDbContext db,
         TenantId tenant,
@@ -1653,7 +2425,7 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
         if (datasetGuids.Count > 0)
         {
             var candidateFormIds = datasetGuids.Select(c => CollectionInstanceId.FromGuid(c.RecordGuid)).Distinct().ToList();
-            var existingForms = (await db.CollectionInstances.AsNoTracking()
+            var existingForms = (await db.CollectionInstances.AsNoTracking().IgnoreAutoIncludes()
                     .Where(c => c.TenantId == tenant && candidateFormIds.Contains(c.Id))
                     .Select(c => c.Id)
                     .ToListAsync(cancellationToken).ConfigureAwait(false))
@@ -1676,7 +2448,7 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
             if (remainingForEnrollment.Count > 0)
             {
                 var candidateEnrollmentIds = remainingForEnrollment.Select(c => EnrollmentId.FromGuid(c.RecordGuid)).Distinct().ToList();
-                var existingEnrollments = (await db.Enrollments.AsNoTracking()
+                var existingEnrollments = (await db.Enrollments.AsNoTracking().IgnoreAutoIncludes()
                         .Where(e => e.TenantId == tenant && candidateEnrollmentIds.Contains(e.Id))
                         .Select(e => new { e.StudyId, e.Id })
                         .ToListAsync(cancellationToken).ConfigureAwait(false))
@@ -1696,7 +2468,7 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
         {
             var studyIds = subjectCodeLookups.Select(c => c.StudyId).Distinct().ToList();
             var codes = subjectCodeLookups.Select(c => c.SubjectCode).Distinct().ToList();
-            var matchedEnrollments = await db.Enrollments.AsNoTracking()
+            var matchedEnrollments = await db.Enrollments.AsNoTracking().IgnoreAutoIncludes()
                 .Where(e => e.TenantId == tenant && studyIds.Contains(e.StudyId) && codes.Contains(e.SubjectCode))
                 .Select(e => new { e.StudyId, e.SubjectCode, e.Id })
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
