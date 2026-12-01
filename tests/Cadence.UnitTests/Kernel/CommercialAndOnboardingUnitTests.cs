@@ -716,6 +716,14 @@ public sealed class CommercialAndOnboardingUnitTests
         var issuedGrants = sender.Commands.OfType<IssueGrant>().ToList();
         issuedGrants.Should().ContainSingle(g => g.Grantee == Actor.ServiceAccount("execution-forms"));
         issuedGrants.Should().ContainSingle(g =>
+            g.Grantee == Actor.AutomationAgent("mcp")
+            && g.Capability == SimulationCapabilities.Run.Token
+            && g.RoleId == null
+            && g.Scope == AuthorityScope.Tenant()
+            && !g.WithGrantOption);
+        issuedGrants.Where(g => g.Grantee == Actor.AutomationAgent("mcp"))
+            .Should().NotContain(g => g.Capability == "enrollment.unblind");
+        issuedGrants.Should().ContainSingle(g =>
             g.Grantee == Actor.Person(subjectId) && g.Capability == SimulationCapabilities.Run.Token);
         issuedGrants.Should().ContainSingle(g =>
             g.Grantee == Actor.Person(subjectId)
@@ -814,19 +822,33 @@ public sealed class CommercialAndOnboardingUnitTests
             && g.Capability == SimulationCapabilities.Run.Token
             && g.RoleId == null
             && g.IdempotencyKey.EndsWith(":grant:simulation-run", StringComparison.Ordinal));
+        conflictingOnboardingSender.Commands.OfType<IssueGrant>().Should().ContainSingle(g =>
+            g.Grantee == Actor.AutomationAgent("mcp")
+            && g.Capability == SimulationCapabilities.Run.Token
+            && g.RoleId == null
+            && g.Scope == AuthorityScope.Tenant()
+            && !g.WithGrantOption);
 
         // 2. Existing demo tenant where DEMO_DESIGNER and DEMO_DATA_MANAGER conflict with prior DefineRole hashes
-        //    receives idempotent direct simulation.run grants for those users, while fresh demo tenants issue none.
+        //    receives idempotent direct simulation.run grants for those users, while fresh demo tenants issue none for people
+        //    (both seed the tenant-wide simulation.run read grant for agent:mcp without enrollment.unblind).
         var freshDemoSender = new RecordingDemoSeedSender(conflictRoleCodes: []);
         await RunDemoSeedAsync(freshDemoSender, ct);
         freshDemoSender.Commands.OfType<IssueGrant>()
-            .Where(g => g.Capability == SimulationCapabilities.Run.Token)
+            .Where(g => g.Grantee.Kind == ActorKind.Person && g.Capability == SimulationCapabilities.Run.Token)
             .Should().BeEmpty("fresh demo roles already include simulation.run");
+        freshDemoSender.Commands.OfType<IssueGrant>().Should().ContainSingle(g =>
+            g.Grantee == Actor.AutomationAgent("mcp")
+            && g.Capability == SimulationCapabilities.Run.Token
+            && g.RoleId == null
+            && g.Scope == AuthorityScope.Tenant()
+            && !g.WithGrantOption
+            && g.IdempotencyKey == "development-demo:grant:agent:mcp");
 
         var legacyDemoSender = new RecordingDemoSeedSender(conflictRoleCodes: ["DEMO_DESIGNER", "DEMO_DATA_MANAGER"]);
         await RunDemoSeedAsync(legacyDemoSender, ct);
         var backfilledGrants = legacyDemoSender.Commands.OfType<IssueGrant>()
-            .Where(g => g.Capability == SimulationCapabilities.Run.Token)
+            .Where(g => g.Grantee.Kind == ActorKind.Person && g.Capability == SimulationCapabilities.Run.Token)
             .ToList();
         backfilledGrants.Should().HaveCount(3);
         backfilledGrants.Select(g => g.IdempotencyKey).Should().BeEquivalentTo(

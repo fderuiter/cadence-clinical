@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 using Cadence.Kernel;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Tenancy;
+using Cadence.Modules.Intelligence.Application;
+using Cadence.Modules.Intelligence.Domain;
 using Cadence.Modules.Intelligence.Tools;
 using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
@@ -68,7 +70,7 @@ public static class IntelligenceMcp
     public static IEndpointConventionBuilder MapIntelligenceMcp(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        return endpoints.MapMcp(Route).RequireSignedInCaller(SignedInCallerReason);
+        return endpoints.MapMcp(Route).RequireSignedInCaller(SignedInCallerReason).AllowReadOnlyPost();
     }
 
     internal static ValueTask<ListToolsResult> ListToolsAsync(RequestContext<ListToolsRequestParams> request, CancellationToken cancellationToken)
@@ -95,6 +97,17 @@ public static class IntelligenceMcp
         if (await PrincipalAsync(request.User, services, cancellationToken).ConfigureAwait(false) is not { } principal)
         {
             return Result(ToolResultEnvelope.WrapAsElement(name, ToolOutcome.Failure(ToolErrors.NotFoundOrNotVisible, "Your sign-in names no active tenant.")));
+        }
+
+        if (services.GetService<IAgentLedger>() is { } ledger)
+        {
+            var controls = await ledger.ControlsAsync(principal.Tenant, cancellationToken).ConfigureAwait(false);
+            if (controls.Any(c => !c.Enabled && (c.Scope == AgentControl.AllTasks || c.Scope == AgentName)))
+            {
+                return Result(ToolResultEnvelope.WrapAsElement(
+                    name,
+                    ToolOutcome.Failure(IntelligenceErrors.AgentDisabled.Code, IntelligenceErrors.AgentDisabled.Message)));
+            }
         }
 
         var catalog = services.GetRequiredService<AgentToolCatalog>();

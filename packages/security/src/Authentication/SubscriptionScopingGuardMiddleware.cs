@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Explanations;
+using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Authorization;
@@ -110,6 +111,11 @@ public sealed class SubscriptionScopingGuardMiddleware : IMiddleware
         Endpoint? endpoint = context.GetEndpoint();
         if (endpoint is not null)
         {
+            if (HttpMethods.IsPost(method) && endpoint.Metadata.GetMetadata<AllowReadOnlyPostMetadata>() is not null)
+            {
+                return true;
+            }
+
             if (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null
                 || endpoint.Metadata.GetMetadata<AllowBaselineProductFamilyMetadata>() is not null
                 || endpoint.Metadata.GetMetadata<AllowExpiredTenantWriteMetadata>() is not null)

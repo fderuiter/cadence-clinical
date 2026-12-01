@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Cadence.Database;
 using Cadence.Database.Tenancy;
 using Cadence.Security.Authentication;
+using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 using Cadence.Testing.Security;
 
@@ -107,7 +108,10 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
             };
 
             bool isRegulatedExport = string.Equals(permission, "etmf_document:export", StringComparison.Ordinal);
-            bool isExplicitAllow = endpoint.Metadata.GetMetadata<AllowExpiredTenantWriteMetadata>() is not null;
+            bool isReadOnlyPost = HttpMethods.IsPost(method)
+                && endpoint.Metadata.GetMetadata<AllowReadOnlyPostMetadata>() is not null;
+            bool isExplicitAllow = endpoint.Metadata.GetMetadata<AllowExpiredTenantWriteMetadata>() is not null
+                || isReadOnlyPost;
 
             using var request = new HttpRequestMessage(new HttpMethod(method), url);
             request.Headers.Add(ProbeHeader, "1");
@@ -472,6 +476,7 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
                 bool isMutating = !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method);
                 bool isScopingExempt = endpoint.Metadata.GetMetadata<AllowBaselineProductFamilyMetadata>() is not null
                     || endpoint.Metadata.GetMetadata<AllowExpiredTenantWriteMetadata>() is not null
+                    || (HttpMethods.IsPost(method) && endpoint.Metadata.GetMetadata<AllowReadOnlyPostMetadata>() is not null)
                     || string.Equals(permission, "etmf_document:export", StringComparison.Ordinal)
                     || url.StartsWith("/api/v1/kernel/entitlements", StringComparison.OrdinalIgnoreCase)
                     || url.StartsWith("/api/v1/kernel/locks", StringComparison.OrdinalIgnoreCase);

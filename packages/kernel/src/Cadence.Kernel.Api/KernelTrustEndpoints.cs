@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
@@ -8,6 +9,7 @@ using System.Threading.Tasks;
 
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Application.Intelligence;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Execution;
@@ -38,6 +40,9 @@ public static class KernelTrustEndpoints
 {
     private const string IdempotencyKeyHeader = "Idempotency-Key";
     private const int MaxIdempotencyKeyLength = 255;
+
+    private static readonly FrozenSet<string> ReservedActorIds = FrozenSet.Create(
+        StringComparer.OrdinalIgnoreCase, "system", "anonymous", "unknown", "admin", "root", "svc:", "agent:");
 
     /// <summary>Maps Kernel authority and qualification command and bitemporal read routes.</summary>
     public static RouteGroupBuilder MapKernelTrust(this RouteGroupBuilder kernel)
@@ -269,6 +274,12 @@ public static class KernelTrustEndpoints
             return KernelErrorEndpoints.Problem(roleError);
         }
 
+        string? trimmedCapability = string.IsNullOrWhiteSpace(request.Capability) ? null : request.Capability.Trim();
+        if (!IsValidGrantForActor(grantee, trimmedCapability, resolvedRole.RoleId, resolvedRole.Capabilities, request.WithGrantOption, context))
+        {
+            return KernelErrorEndpoints.Problem(AuthorityErrors.GrantTargetInvalid);
+        }
+
         var resolvedScope = await ResolveScopeAsync(
             tenant,
             request.ScopeLevel,
@@ -294,7 +305,7 @@ public static class KernelTrustEndpoints
                 tenant,
                 grantId,
                 grantee,
-                string.IsNullOrWhiteSpace(request.Capability) ? null : request.Capability.Trim(),
+                trimmedCapability,
                 resolvedRole.RoleId,
                 resolvedScope.Scope!,
                 request.ValidFrom ?? now,
@@ -349,6 +360,12 @@ public static class KernelTrustEndpoints
             return KernelErrorEndpoints.Problem(roleError);
         }
 
+        string? trimmedCapability = string.IsNullOrWhiteSpace(request.Capability) ? null : request.Capability.Trim();
+        if (!IsValidGrantForActor(grantee, trimmedCapability, resolvedRole.RoleId, resolvedRole.Capabilities, request.WithGrantOption, context))
+        {
+            return KernelErrorEndpoints.Problem(AuthorityErrors.GrantTargetInvalid);
+        }
+
         var resolvedScope = await ResolveScopeAsync(
             tenant,
             request.ScopeLevel,
@@ -375,7 +392,7 @@ public static class KernelTrustEndpoints
                 grantId,
                 parentGrantId,
                 grantee,
-                string.IsNullOrWhiteSpace(request.Capability) ? null : request.Capability.Trim(),
+                trimmedCapability,
                 resolvedRole.RoleId,
                 resolvedScope.Scope!,
                 request.ValidFrom ?? now,
@@ -805,6 +822,39 @@ public static class KernelTrustEndpoints
         return (key, reason, null);
     }
 
+    private static bool IsValidGrantForActor(
+        Actor grantee,
+        string? capability,
+        RoleId? roleId,
+        IReadOnlyList<string>? roleCapabilities,
+        bool withGrantOption,
+        HttpContext context)
+    {
+        if (grantee.Kind != ActorKind.AutomationAgent)
+        {
+            return true;
+        }
+
+        if (withGrantOption)
+        {
+            return false;
+        }
+
+        var catalog = context.RequestServices.GetService<KernelCommandCatalog>();
+        if (capability is not null && ProposalCapabilities.IsExecutable(capability, catalog))
+        {
+            return false;
+        }
+
+        if (roleId is not null
+            && (roleCapabilities is null || roleCapabilities.Any(c => ProposalCapabilities.IsExecutable(c, catalog))))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     private static bool TryParseActor(string? id, string? kindRaw, out Actor actor)
     {
         actor = default!;
@@ -813,39 +863,81 @@ public static class KernelTrustEndpoints
             return false;
         }
 
+        ActorKind? explicitKind = null;
+        if (!string.IsNullOrWhiteSpace(kindRaw))
+        {
+            if (!Enum.TryParse<ActorKind>(kindRaw.Trim(), ignoreCase: true, out var parsedKind) || !Enum.IsDefined(parsedKind))
+            {
+                return false;
+            }
+
+            explicitKind = parsedKind;
+        }
+
         var trimmed = id.Trim();
         if (trimmed.StartsWith("person:", StringComparison.Ordinal))
         {
-            var raw = trimmed["person:".Length..];
-            if (string.IsNullOrWhiteSpace(raw))
+            if (explicitKind is not null and not ActorKind.Person)
             {
                 return false;
             }
 
-            actor = Actor.Person(raw);
-            return true;
+            return TryCreateActor(ActorKind.Person, trimmed["person:".Length..], out actor);
         }
 
-        if (trimmed.StartsWith("svc:", StringComparison.Ordinal))
+        if (trimmed.StartsWith(Actor.ServiceAccountPrefix, StringComparison.Ordinal))
         {
-            var raw = trimmed["svc:".Length..];
-            if (string.IsNullOrWhiteSpace(raw))
+            if (explicitKind is not null and not ActorKind.ServiceAccount)
             {
                 return false;
             }
 
-            actor = Actor.ServiceAccount(raw);
-            return true;
+            var raw = trimmed[Actor.ServiceAccountPrefix.Length..];
+            return !string.IsNullOrWhiteSpace(raw)
+                && TryCreateActor(ActorKind.ServiceAccount, Actor.ServiceAccountPrefix + raw, out actor);
         }
 
-        var kind = ActorKind.Person;
-        if (!string.IsNullOrWhiteSpace(kindRaw)
-            && (!Enum.TryParse(kindRaw.Trim(), ignoreCase: true, out kind) || !Enum.IsDefined(kind) || kind == ActorKind.AutomationAgent))
+        if (trimmed.StartsWith(Actor.AutomationAgentPrefix, StringComparison.Ordinal))
+        {
+            if (explicitKind is not null and not ActorKind.AutomationAgent)
+            {
+                return false;
+            }
+
+            var raw = trimmed[Actor.AutomationAgentPrefix.Length..];
+            return !string.IsNullOrWhiteSpace(raw)
+                && TryCreateActor(ActorKind.AutomationAgent, Actor.AutomationAgentPrefix + raw, out actor);
+        }
+
+        return TryCreateActor(explicitKind ?? ActorKind.Person, trimmed, out actor);
+    }
+
+    private static bool TryCreateActor(ActorKind kind, string candidateId, out Actor actor)
+    {
+        actor = default!;
+        if (string.IsNullOrWhiteSpace(candidateId) || ReservedActorIds.Contains(candidateId.Trim()))
         {
             return false;
         }
 
-        actor = new Actor(kind, trimmed);
+        if (kind == ActorKind.ServiceAccount && !candidateId.StartsWith(Actor.ServiceAccountPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (kind == ActorKind.AutomationAgent && !candidateId.StartsWith(Actor.AutomationAgentPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (kind == ActorKind.Person
+            && (candidateId.StartsWith(Actor.ServiceAccountPrefix, StringComparison.Ordinal)
+                || candidateId.StartsWith(Actor.AutomationAgentPrefix, StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        actor = new Actor(kind, candidateId);
         return true;
     }
 

@@ -294,6 +294,16 @@ public static class CadenceSecurityServiceCollectionExtensions
         return builder.WithMetadata(AllowExpiredTenantWriteMetadata.Instance);
     }
 
+    /// <summary>
+    /// Marks a deterministic or governed read-only <c>POST</c> route so auditor and expired-subscription write guards
+    /// permit <c>POST</c> calls without relaxing <c>PUT</c>, <c>PATCH</c>, or <c>DELETE</c> enforcement.
+    /// </summary>
+    public static TBuilder AllowReadOnlyPost<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.WithMetadata(AllowReadOnlyPostMetadata.Instance);
+    }
+
     private static bool TryGetConfiguredValue(IConfiguration? configuration, string key, out string? value)
     {
         if (configuration is IConfigurationRoot root)
@@ -331,4 +341,19 @@ public static class CadenceSecurityServiceCollectionExtensions
         provider is ChainedConfigurationProvider chained
             ? TryGetConfiguredValue(chained.Configuration, key, out value)
             : provider.TryGet(key, out value);
+}
+
+/// <summary>
+/// Endpoint metadata marking non-mutating <c>POST</c> routes (such as deterministic navigation routing or governed
+/// read-only MCP tool invocations) so auditor and expired-subscription write guards permit <c>POST</c> calls without
+/// relaxing <c>PUT</c>, <c>PATCH</c>, or <c>DELETE</c> enforcement.
+/// </summary>
+public sealed class AllowReadOnlyPostMetadata
+{
+    /// <summary>The shared singleton instance.</summary>
+    public static AllowReadOnlyPostMetadata Instance { get; } = new();
+
+    private AllowReadOnlyPostMetadata()
+    {
+    }
 }

@@ -34,6 +34,15 @@ public static class ProposalCapabilities
 
     /// <summary>True when <paramref name="token"/> is the capability of a kernel Execute or Approve command.</summary>
     public static bool IsExecutable(string token) => token is not null && Executable.Contains(token);
+
+    /// <summary>
+    /// True when <paramref name="token"/> is an Execute or Approve command capability in
+    /// <see cref="KernelCommandCatalog.Kernel"/> or in <paramref name="catalog"/> when supplied.
+    /// </summary>
+    public static bool IsExecutable(string? token, KernelCommandCatalog? catalog) =>
+        !string.IsNullOrEmpty(token)
+        && (Executable.Contains(token)
+            || catalog?.FindCapability(token) is { VerbClass: VerbClass.Execute or VerbClass.Approve });
 }
 
 /// <summary>

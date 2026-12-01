@@ -43,6 +43,10 @@ using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
 using Cadence.Kernel.Validation;
 using Cadence.Kernel.WorkQueues;
+using Cadence.Modules.Intelligence.Application;
+using Cadence.Modules.Intelligence.Domain;
+using Cadence.Modules.Intelligence.Mcp;
+using Cadence.Modules.Intelligence.Tools;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
@@ -141,6 +145,7 @@ public sealed class KernelApiHostTests : IDisposable
     private readonly FakeWorkItemTargetResolver _workItemTargets = new();
     private readonly FakeLockRecords _locks = new();
     private readonly FakeStudySdvAlerts _sdvAlerts = new();
+    private readonly FakeHostAgentLedger _agentLedger = new(Tenant);
     private readonly List<WebApplicationFactory<Cadence.Kernel.Host.Program>> _factories = [];
 
     public void Dispose()
@@ -1866,6 +1871,217 @@ public sealed class KernelApiHostTests : IDisposable
     }
 
     [Fact]
+    public async Task TrustGrantsAndMcpEndpoints_GovernAutomationAgentGrants_EnforceReadOnlyPostGuards_AndHonorKillSwitches()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fixture = SeedLockVisibilityScenario();
+        var visibleStudyNode = NodeRef.For(fixture.VisibleStudyId);
+        var confidentialStudyNode = NodeRef.For(fixture.ConfidentialStudyId);
+        _navigator.Nodes[visibleStudyNode] = new NodeSummary(visibleStudyNode, "Visible Oncology Trial", "STD-VISIBLE-MARKER");
+        _navigator.Nodes[confidentialStudyNode] = new NodeSummary(confidentialStudyNode, "Confidential Trial", "STD-CONFIDENTIAL-MARKER");
+
+        var auditorActor = Actor.Person("qa.auditor@sponsor.test");
+        _authority.Grants.Add(Grant.Issue(
+            GrantId.New(), Tenant, auditorActor, SimulationCapabilities.Run.Token, null, AuthorityScope.Study(fixture.VisibleStudyId),
+            GrantedFrom, null, withGrantOption: false, parentGrantId: null, Actor.Person("study-admin"), GrantedFrom).Value!);
+
+        var adminActor = Actor.Person("sponsor.admin@sponsor.test");
+        var delegableReadGrant = Grant.Issue(
+            GrantId.New(), Tenant, adminActor, SimulationCapabilities.Run.Token, null, AuthorityScope.Tenant(),
+            GrantedFrom, null, withGrantOption: true, parentGrantId: null, adminActor, GrantedFrom).Value!;
+        _authority.Grants.Add(delegableReadGrant);
+
+        var executableRole = Role.Define(
+            RoleId.New(), Tenant, "EXEC_ROLE", "Executable Role", [SimulationCapabilities.Run.Token, "observation.record"]).Value!;
+        var readOnlyRole = Role.Define(
+            RoleId.New(), Tenant, "MCP_READ_ROLE", "MCP Read Role", [SimulationCapabilities.Run.Token]).Value!;
+
+        var trustReader = new FakeHostTrustReader([executableRole, readOnlyRole]);
+        var commandSender = new GrantRecordingCommandSender(_authority, adminActor);
+        var agentLedger = new FakeHostAgentLedger(Tenant);
+
+        _directory.Tenants[TestSecurityContext.TenantCode] = Tenant;
+        var factory = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseTestGatewaySecret().UseTestBiometricLivenessKey().UseTestPostgresConnectionString();
+            builder.ConfigureServices(services =>
+            {
+                ConfigureFakeServices(services, hostVisibility: true, dropClaim: null);
+                services.RemoveAll<IKernelTrustReader>();
+                services.AddSingleton<IKernelTrustReader>(trustReader);
+                services.RemoveAll<IKernelCommandSender>();
+                services.AddSingleton<IKernelCommandSender>(commandSender);
+                services.RemoveAll<IAgentLedger>();
+                services.AddSingleton<IAgentLedger>(agentLedger);
+            });
+        });
+        _factories.Add(factory);
+
+        using var adminClient = factory.CreateSignedClient(
+            TestSecurityContext.Identity(adminActor.Id, "Sponsor Admin") with { ChangeReason = "Govern agent:mcp access" });
+        using var coordinatorClient = factory.CreateSignedClient(
+            TestSecurityContext.Identity(fixture.Site01Coordinator.Id, "Coordinator"));
+        using var auditorClient = factory.CreateSignedClient(
+            TestSecurityContext.Identity(auditorActor.Id, "Auditor"));
+        using var expiredCoordinatorClient = factory.CreateSignedClient(
+            TestSecurityContext.Identity(fixture.Site01Coordinator.Id, "Coordinator") with { TenantReadOnly = true });
+
+        // 1. Before agent:mcp has any grant in the tenant, MCP fails closed for every caller.
+        var unseededMcp = await CallMcpToolAsync(coordinatorClient, KernelToolNames.GetNode, new { node = visibleStudyNode.ToString() }, ct);
+        unseededMcp.GetProperty("isError").GetBoolean().Should().BeTrue();
+        unseededMcp.GetProperty("structuredContent").GetProperty("error").GetProperty("code").GetString()
+            .Should().Be(ToolErrors.NotFoundOrNotVisible);
+
+        // 2. Malformed, reserved, or mismatched actor targets return 422 K.Authority.GrantTargetInvalid (never 500 ArgumentException).
+        foreach (var (badId, badKind) in new (string?, string?)[]
+        {
+            ("agent:", null),
+            ("agent:   ", null),
+            ("system", null),
+            ("person:system", null),
+            ("person:agent:mcp", null),
+            ("mcp", "AutomationAgent"),
+            ("etl", "ServiceAccount"),
+            ("agent:mcp", "Person"),
+            ("svc:etl", "AutomationAgent"),
+        })
+        {
+            using var badRes = await PostGrantAsync(adminClient, new
+            {
+                grantee_id = badId,
+                grantee_kind = badKind,
+                capability = SimulationCapabilities.Run.Token,
+                scope_level = "Tenant",
+            }, ct);
+            badRes.StatusCode.Should().Be((HttpStatusCode)422, $"'{badId}' ({badKind ?? "null"}) must return 422 rather than throwing");
+            using var badDoc = JsonDocument.Parse(await badRes.Content.ReadAsStringAsync(ct));
+            badDoc.RootElement.GetProperty("code").GetString().Should().Be(AuthorityErrors.GrantTargetInvalid.Code);
+        }
+
+        // 3. AutomationAgent grants with with_grant_option or executable capabilities/roles (kernel or module) are rejected with 422.
+        foreach (object disallowedPayload in new object[]
+        {
+            new { grantee_id = "agent:mcp", capability = SimulationCapabilities.Run.Token, scope_level = "Tenant", with_grant_option = true },
+            new { grantee_id = "agent:mcp", capability = "observation.record", scope_level = "Tenant" },
+            new { grantee_id = "agent:mcp", capability = "protocol.approve", scope_level = "Tenant" },
+            new { grantee_id = "agent:mcp", capability = "agent_control.set", scope_level = "Tenant" },
+            new { grantee_id = "agent:mcp", role_code = "EXEC_ROLE", scope_level = "Tenant" },
+        })
+        {
+            using var rejected = await PostGrantAsync(adminClient, disallowedPayload, ct);
+            rejected.StatusCode.Should().Be((HttpStatusCode)422);
+            using var rejectedDoc = JsonDocument.Parse(await rejected.Content.ReadAsStringAsync(ct));
+            rejectedDoc.RootElement.GetProperty("code").GetString().Should().Be(AuthorityErrors.GrantTargetInvalid.Code);
+        }
+
+        using var rejectedDelegation = await PostJsonWithIdempotencyAsync(
+            adminClient,
+            $"/api/v1/kernel/grants/{NodeRef.For(delegableReadGrant.Id)}/delegate",
+            new { grantee_id = "agent:mcp", capability = "observation.record", scope_level = "Tenant" },
+            ct);
+        rejectedDelegation.StatusCode.Should().Be((HttpStatusCode)422);
+
+        // 4. Issuing simulation.run (and optional enrollment.unblind) to agent:mcp succeeds (201 Created) and unlocks MCP reads
+        //    bounded by each caller's visibility — including Auditor and Expired-Subscription personas under UseCadenceSecurity!
+        using var issuedRes = await PostGrantAsync(adminClient, new
+        {
+            grantee_id = "agent:mcp",
+            capability = SimulationCapabilities.Run.Token,
+            scope_level = "Tenant",
+        }, ct);
+        issuedRes.StatusCode.Should().Be(HttpStatusCode.Created, await issuedRes.Content.ReadAsStringAsync(ct));
+        using (var issuedDoc = JsonDocument.Parse(await issuedRes.Content.ReadAsStringAsync(ct)))
+        {
+            issuedDoc.RootElement.GetProperty("grantee_id").GetString().Should().Be("agent:mcp");
+            issuedDoc.RootElement.GetProperty("grantee_kind").GetString().Should().Be(nameof(ActorKind.AutomationAgent));
+        }
+
+        using var unblindGrantRes = await PostGrantAsync(adminClient, new
+        {
+            grantee_id = "agent:mcp",
+            grantee_kind = "AutomationAgent",
+            capability = "enrollment.unblind",
+            scope_level = "Tenant",
+        }, ct);
+        unblindGrantRes.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        foreach (var callerClient in new[] { coordinatorClient, auditorClient, expiredCoordinatorClient })
+        {
+            var visibleCall = await CallMcpToolAsync(callerClient, KernelToolNames.GetNode, new { node = visibleStudyNode.ToString() }, ct);
+            visibleCall.GetProperty("isError").GetBoolean().Should().BeFalse();
+            visibleCall.GetProperty("structuredContent").GetProperty("data").GetProperty("code").GetString()
+                .Should().Be("STD-VISIBLE-MARKER");
+
+            var confidentialCall = await CallMcpToolAsync(callerClient, KernelToolNames.GetNode, new { node = confidentialStudyNode.ToString() }, ct);
+            confidentialCall.GetProperty("isError").GetBoolean().Should().BeTrue();
+            confidentialCall.GetProperty("structuredContent").GetProperty("error").GetProperty("code").GetString()
+                .Should().Be(ToolErrors.NotFoundOrNotVisible);
+
+            using var intentRes = await callerClient.PostAsJsonAsync("/api/v1/ai/intent/route", new { query = "protocol" }, ct);
+            intentRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        // Mutating routes still reject Auditor and Expired-Subscription callers with 403.
+        using var auditorMutation = await PostGrantAsync(auditorClient, new
+        {
+            grantee_id = "agent:mcp",
+            capability = SimulationCapabilities.Run.Token,
+            scope_level = "Tenant",
+        }, ct);
+        auditorMutation.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var expiredMutation = await PostGrantAsync(expiredCoordinatorClient, new
+        {
+            grantee_id = "agent:mcp",
+            capability = SimulationCapabilities.Run.Token,
+            scope_level = "Tenant",
+        }, ct);
+        expiredMutation.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // 5. Kill switch ('mcp' scope disabled) stops MCP tool calls immediately with M.Intelligence.Agent.Disabled.
+        agentLedger.SetControl(IntelligenceMcp.AgentName, enabled: false);
+        var killedCall = await CallMcpToolAsync(auditorClient, KernelToolNames.GetNode, new { node = visibleStudyNode.ToString() }, ct);
+        killedCall.GetProperty("isError").GetBoolean().Should().BeTrue();
+        killedCall.GetProperty("structuredContent").GetProperty("error").GetProperty("code").GetString()
+            .Should().Be(IntelligenceErrors.AgentDisabled.Code);
+    }
+
+    private static Task<HttpResponseMessage> PostGrantAsync(HttpClient client, object payload, CancellationToken ct) =>
+        PostJsonWithIdempotencyAsync(client, "/api/v1/kernel/grants", payload, ct);
+
+    private static Task<HttpResponseMessage> PostJsonWithIdempotencyAsync(HttpClient client, string path, object payload, CancellationToken ct)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = JsonContent.Create(payload),
+        };
+        req.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("N"));
+        return client.SendAsync(req, ct);
+    }
+
+    private static async Task<JsonElement> CallMcpToolAsync(HttpClient client, string toolName, object arguments, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, IntelligenceMcp.Route)
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name = toolName, arguments } }),
+                System.Text.Encoding.UTF8,
+                "application/json"),
+        };
+        req.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
+        req.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("text/event-stream"));
+        req.Headers.Add("MCP-Protocol-Version", "2025-06-18");
+        using var res = await client.SendAsync(req, ct);
+        res.StatusCode.Should().Be(HttpStatusCode.OK, await res.Content.ReadAsStringAsync(ct));
+        string body = await res.Content.ReadAsStringAsync(ct);
+        string json = res.Content.Headers.ContentType?.MediaType == "text/event-stream"
+            ? body.Split('\n').Last(l => l.StartsWith("data:", StringComparison.Ordinal))["data:".Length..]
+            : body;
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.GetProperty("result").Clone();
+    }
+
+    [Fact]
     [GxPRequirement("PRD-SYS-001")]
     public async Task BatchInForceLockEndpoint_EnforcesNonConfirming404OnHiddenSitesAndEvaluatesBatchLocksForSystemService()
     {
@@ -2135,6 +2351,8 @@ public sealed class KernelApiHostTests : IDisposable
         services.AddSingleton<ILockRecords>(_locks);
         services.RemoveAll<IStudySdvAlertReader>();
         services.AddSingleton<IStudySdvAlertReader>(_sdvAlerts);
+        services.RemoveAll<IAgentLedger>();
+        services.AddSingleton<IAgentLedger>(_agentLedger);
 
         // Background jobs read the database the host is configured with, which these tests never open.
         services.RemoveBackgroundHostedServices();
@@ -2395,6 +2613,8 @@ public sealed class KernelApiHostTests : IDisposable
         private static readonly NodeSummary ActivityEnrollmentSummary = new(FakeActivityStore.VisibleSubject, "017-010", "017-010", "Enrolled");
         private static readonly NodeSummary FirstVersionSummary = new(NodeRef.For(FirstVersion.Id, 3), "Protocol version 1", "v1", "Approved");
 
+        public Dictionary<NodeRef, NodeSummary> Nodes { get; } = [];
+
         public List<TenantId> Tenants { get; } = [];
 
         public Task<NodeSummary?> ResolveAsync(TenantId tenant, NodeRef node, CancellationToken cancellationToken = default)
@@ -2451,9 +2671,14 @@ public sealed class KernelApiHostTests : IDisposable
             return Task.FromResult(children);
         }
 
-        private static NodeSummary? Find(NodeRef node)
+        private NodeSummary? Find(NodeRef node)
         {
             var unversioned = node.Unversioned();
+            if (Nodes.TryGetValue(unversioned, out var custom))
+            {
+                return custom;
+            }
+
             if (unversioned == Study)
             {
                 return StudySummary;
@@ -2975,5 +3200,95 @@ public sealed class KernelApiHostTests : IDisposable
                     "Previously verified field modified on Subject 017-010 - Visit visit.screening (sbp)"),
             ]);
         }
+    }
+
+    private sealed class GrantRecordingCommandSender(FakeAuthorityStore store, Actor issuer) : IKernelCommandSender
+    {
+        public Task<CommandResult<TResult>> SendAsync<TResult>(
+            ICommand<TResult> command,
+            CommandMetadata? metadata = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (command is IssueGrant issue)
+            {
+                var created = Grant.Issue(
+                    issue.GrantId, issue.TenantId, issue.Grantee, issue.Capability, issue.RoleId, issue.Scope,
+                    issue.ValidFrom, issue.ValidTo, issue.WithGrantOption, null, issuer, issue.ValidFrom);
+                if (!created.IsSuccess)
+                {
+                    return Task.FromResult(CommandResult<TResult>.Failure(created.Error!));
+                }
+
+                store.Grants.Add(created.Value!);
+                return Task.FromResult(CommandResult<TResult>.Success((TResult)(object)created.Value!.State()));
+            }
+
+            if (command is DelegateGrant del)
+            {
+                var created = Grant.Issue(
+                    del.GrantId, del.TenantId, del.Grantee, del.Capability, del.RoleId, del.Scope,
+                    del.ValidFrom, del.ValidTo, del.WithGrantOption, del.ParentGrantId, issuer, del.ValidFrom);
+                if (!created.IsSuccess)
+                {
+                    return Task.FromResult(CommandResult<TResult>.Failure(created.Error!));
+                }
+
+                store.Grants.Add(created.Value!);
+                return Task.FromResult(CommandResult<TResult>.Success((TResult)(object)created.Value!.State()));
+            }
+
+            throw new NotSupportedException($"Unexpected command {command.GetType().Name}.");
+        }
+    }
+
+    private sealed class FakeHostTrustReader(IReadOnlyList<Role> roles) : IKernelTrustReader
+    {
+        public Task<IReadOnlyList<KernelRoleReadModel>> ListRolesAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<KernelRoleReadModel>>([.. roles.Select(ToReadModel)]);
+
+        public Task<KernelRoleReadModel?> FindRoleByCodeAsync(TenantId tenant, string code, CancellationToken cancellationToken = default) =>
+            Task.FromResult(roles.FirstOrDefault(r => string.Equals(r.Code, code, StringComparison.OrdinalIgnoreCase)) is { } r ? ToReadModel(r) : null);
+
+        public Task<IReadOnlyList<KernelGrantReadModel>> ListGrantsAsync(
+            TenantId tenant, KernelGrantQuery query, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<KernelGrantReadModel>>([]);
+
+        public Task<IReadOnlyList<KernelQualificationReadModel>> ListQualificationsAsync(
+            TenantId tenant, KernelQualificationQuery query, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<KernelQualificationReadModel>>([]);
+
+        public Task<IReadOnlyList<KernelQualificationRequirementReadModel>> ListQualificationRequirementsAsync(
+            TenantId tenant, KernelQualificationRequirementQuery query, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<KernelQualificationRequirementReadModel>>([]);
+
+        private static KernelRoleReadModel ToReadModel(Role role) =>
+            new(role.Id, 1, role.Code, role.Name, [.. role.Capabilities]);
+    }
+
+    private sealed class FakeHostAgentLedger(TenantId expectedTenant) : IAgentLedger
+    {
+        private readonly Dictionary<string, AgentControl> controls = new(StringComparer.Ordinal);
+
+        public void SetControl(string scope, bool enabled)
+        {
+            var control = AgentControl.For(expectedTenant, scope);
+            control.Set(enabled, null);
+            controls[scope] = control;
+        }
+
+        public Task<IReadOnlyList<AgentControl>> ControlsAsync(TenantId tenant, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AgentControl>>(tenant == expectedTenant ? [.. controls.Values] : []);
+
+        public Task<long> TokensUsedAsync(TenantId tenant, string? taskKey, DateTimeOffset since, CancellationToken cancellationToken) =>
+            Task.FromResult(0L);
+
+        public Task<IReadOnlyList<AgentRun>> RunsAsync(TenantId tenant, string requestedBy, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AgentRun>>([]);
+
+        public Task<AgentRun?> FindRunAsync(TenantId tenant, Guid runId, CancellationToken cancellationToken) =>
+            Task.FromResult<AgentRun?>(null);
+
+        public Task<IReadOnlyList<TaskQualification>> QualificationsAsync(TenantId tenant, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<TaskQualification>>([]);
     }
 }

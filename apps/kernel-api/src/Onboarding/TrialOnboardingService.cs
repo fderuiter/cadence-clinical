@@ -579,6 +579,21 @@ public sealed partial class TrialOnboardingService(
             }
         }
 
+        if (await EnsureCapabilityGrantAsync(
+                tenant,
+                ids.Grant("agent:mcp"),
+                Actor.AutomationAgent("mcp"),
+                SimulationCapabilities.Run.Token,
+                AuthorityScope.Tenant(),
+                GrantEpoch,
+                ids,
+                "agent:mcp",
+                reason,
+                cancellationToken).ConfigureAwait(false) is { } mcpErr)
+        {
+            return mcpErr;
+        }
+
         var currentEntitlements = await entitlementReader.GetEntitlementsAsync(tenant, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         SubscriptionId subscriptionId = currentEntitlements.SubscriptionId ?? ids.Subscription;
         if (currentEntitlements.SubscriptionId is null)

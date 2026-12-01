@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Explanations;
+using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Http;
@@ -11,8 +12,9 @@ using Microsoft.AspNetCore.Http;
 namespace Cadence.Security.Authentication;
 
 /// <summary>
-/// Rejects any write (POST, PUT, PATCH, DELETE) from an authenticated auditor persona with 403. Runs after
-/// authentication, so the roles it inspects are the signed ones, never raw request headers.
+/// Rejects any write (POST, PUT, PATCH, DELETE) from an authenticated auditor persona with 403, except read-only
+/// <c>POST</c> endpoints marked with <see cref="AllowReadOnlyPostMetadata"/>. Runs after authentication, so the roles
+/// it inspects are the signed ones, never raw request headers.
 /// @req:PRD-SYS-053
 /// </summary>
 public sealed class AuditorWriteGuardMiddleware : IMiddleware
@@ -22,7 +24,9 @@ public sealed class AuditorWriteGuardMiddleware : IMiddleware
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
     {
         string method = context.Request.Method;
-        bool isWrite = HttpMethods.IsPost(method) || HttpMethods.IsPut(method)
+        bool isReadOnlyPost = HttpMethods.IsPost(method)
+            && context.GetEndpoint()?.Metadata.GetMetadata<AllowReadOnlyPostMetadata>() is not null;
+        bool isWrite = (!isReadOnlyPost && HttpMethods.IsPost(method)) || HttpMethods.IsPut(method)
             || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method);
 
         if (isWrite && context.Items[GatewayAuthenticationHandler.PrincipalItemKey] is Principal principal

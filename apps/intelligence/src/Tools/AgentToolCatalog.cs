@@ -4,6 +4,9 @@ using System.Linq;
 
 using Cadence.Kernel.Time;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace Cadence.Modules.Intelligence.Tools;
 
 /// <summary>
@@ -14,12 +17,14 @@ public sealed class AgentToolCatalog
 {
     private readonly FrozenDictionary<string, IAgentTool> tools;
     private readonly IClock clock;
+    private readonly ILogger<AgentToolSession> logger;
 
     /// <summary>Creates the catalogue from the registered tools.</summary>
     /// <param name="tools">Every registered tool.</param>
     /// <param name="clock">Times each tool call.</param>
-    /// <exception cref="ArgumentException">Two tools share a name.</exception>
-    public AgentToolCatalog(IEnumerable<IAgentTool> tools, IClock clock)
+    /// <param name="logger">Optional structured logger for tool-call accountability.</param>
+    /// <exception cref="InvalidOperationException">Two tools share a name.</exception>
+    public AgentToolCatalog(IEnumerable<IAgentTool> tools, IClock clock, ILogger<AgentToolSession>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(tools);
         var list = tools.ToList();
@@ -31,6 +36,7 @@ public sealed class AgentToolCatalog
 
         this.tools = list.ToFrozenDictionary(t => t.Name, StringComparer.Ordinal);
         this.clock = clock;
+        this.logger = logger ?? NullLogger<AgentToolSession>.Instance;
     }
 
     /// <summary>The registered tool names.</summary>
@@ -51,6 +57,6 @@ public sealed class AgentToolCatalog
     {
         ArgumentNullException.ThrowIfNull(principal);
         ArgumentNullException.ThrowIfNull(allowList);
-        return new AgentToolSession(principal, ToolsFor(allowList), clock);
+        return new AgentToolSession(principal, ToolsFor(allowList), clock, logger);
     }
 }

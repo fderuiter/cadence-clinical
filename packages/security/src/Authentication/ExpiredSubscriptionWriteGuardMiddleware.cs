@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Explanations;
+using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Authorization;
@@ -29,7 +30,8 @@ public sealed class AllowExpiredTenantWriteMetadata
 /// <summary>
 /// Rejects mutating HTTP requests (<c>POST</c>, <c>PUT</c>, <c>PATCH</c>, <c>DELETE</c>) from a signed read-only
 /// (expired-subscription) tenant with RFC 9457 <c>403 K.Subscription.Expired</c>, while preserving regulated
-/// read access (<c>GET</c>, <c>HEAD</c>), regulated eTMF exports (<c>etmf_document:export</c>), and explicit
+/// read access (<c>GET</c>, <c>HEAD</c>), read-only <c>POST</c> routes marked with
+/// <see cref="AllowReadOnlyPostMetadata"/>, regulated eTMF exports (<c>etmf_document:export</c>), and explicit
 /// closeout/commercial endpoints marked with <see cref="AllowExpiredTenantWriteMetadata"/>.
 /// @req:PRD-SYS-053
 /// </summary>
@@ -51,7 +53,7 @@ public sealed class ExpiredSubscriptionWriteGuardMiddleware : IMiddleware
 
         if (isWrite
             && context.Items[GatewayAuthenticationHandler.PrincipalItemKey] is Principal { TenantReadOnly: true }
-            && !IsExemptEndpoint(context.GetEndpoint()))
+            && !IsExemptEndpoint(context.GetEndpoint(), method))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             context.Response.ContentType = "application/problem+json";
@@ -63,11 +65,16 @@ public sealed class ExpiredSubscriptionWriteGuardMiddleware : IMiddleware
         await next(context).ConfigureAwait(false);
     }
 
-    private static bool IsExemptEndpoint(Endpoint? endpoint)
+    private static bool IsExemptEndpoint(Endpoint? endpoint, string method)
     {
         if (endpoint is null)
         {
             return false;
+        }
+
+        if (HttpMethods.IsPost(method) && endpoint.Metadata.GetMetadata<AllowReadOnlyPostMetadata>() is not null)
+        {
+            return true;
         }
 
         if (endpoint.Metadata.GetMetadata<AllowExpiredTenantWriteMetadata>() is not null)

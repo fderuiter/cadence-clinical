@@ -33,6 +33,8 @@ using Cadence.Kernel.Trust;
 using Cadence.Kernel.Validation;
 using Cadence.Modules.Execution.Domain;
 using Cadence.Modules.Execution.Infrastructure;
+using Cadence.Modules.Intelligence.Application;
+using Cadence.Modules.Intelligence.Domain;
 using Cadence.Modules.Intelligence.Mcp;
 using Cadence.Modules.Intelligence.Tools;
 using Cadence.Rules.Expressions;
@@ -991,6 +993,9 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
 
                 services.RemoveAll<IModuleTenantContextFactory<ExecutionModuleDbContext>>();
                 services.AddSingleton<IModuleTenantContextFactory<ExecutionModuleDbContext>>(state);
+
+                services.RemoveAll<IAgentLedger>();
+                services.AddSingleton<IAgentLedger>(state);
             });
         }
 
@@ -1013,7 +1018,8 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
         IStandardsRegistry,
         IValidationFindings,
         IKernelCommandSender,
-        IModuleTenantContextFactory<ExecutionModuleDbContext>
+        IModuleTenantContextFactory<ExecutionModuleDbContext>,
+        IAgentLedger
     {
         private readonly string _inMemoryDbName;
         private readonly ConcurrentDictionary<string, DateTimeOffset> _usedSigTokens = new(StringComparer.Ordinal);
@@ -2255,5 +2261,20 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
             _blindedFinding = updated;
             return Task.FromResult(CommandResult<TResult>.Success((TResult)(object)BlindedFindingId));
         }
+
+        public Task<IReadOnlyList<AgentControl>> ControlsAsync(TenantId tenant, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AgentControl>>([]);
+
+        public Task<long> TokensUsedAsync(TenantId tenant, string? taskKey, DateTimeOffset since, CancellationToken cancellationToken) =>
+            Task.FromResult(0L);
+
+        public Task<IReadOnlyList<AgentRun>> RunsAsync(TenantId tenant, string requestedBy, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AgentRun>>([]);
+
+        public Task<AgentRun?> FindRunAsync(TenantId tenant, Guid runId, CancellationToken cancellationToken) =>
+            Task.FromResult<AgentRun?>(null);
+
+        public Task<IReadOnlyList<TaskQualification>> QualificationsAsync(TenantId tenant, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<TaskQualification>>([]);
     }
 }

@@ -34,6 +34,7 @@ public static class IntentEndpoints
             .RequireSignedInCaller("Matches fixed patterns, reads and writes no record, and filters recommendations by the caller's signed roles.");
 
         group.MapPost("/route", RouteIntentAsync)
+            .AllowReadOnlyPost()
             .WithName("RouteAiIntent")
             .WithSummary("Match a command-palette query against fixed patterns and return the navigation targets the caller's roles allow.")
             .Produces<IntentRouteResponse>(StatusCodes.Status200OK)

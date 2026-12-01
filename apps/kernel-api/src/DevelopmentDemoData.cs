@@ -187,6 +187,21 @@ internal static partial class DevelopmentDemoData
                 cancellationToken).ConfigureAwait(false);
         }
 
+        await seeder.EnsureGrantAsync(
+            new IssueGrant(
+                tenant,
+                ids.Grant("agent:mcp"),
+                Actor.AutomationAgent("mcp"),
+                SimulationCapabilities.Run.Token,
+                null,
+                AuthorityScope.Tenant(),
+                Epoch,
+                null,
+                false,
+                Key("grant:agent:mcp"),
+                Reason),
+            cancellationToken).ConfigureAwait(false);
+
         foreach (var userSeed in Seed.Users)
         {
             var personId = ids.Person(userSeed.Subject);
