@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Core, Workspace
 - **GxP-Impact:** None
-- **Supersedes:** None
+- **Supersedes:** ADR-067
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding

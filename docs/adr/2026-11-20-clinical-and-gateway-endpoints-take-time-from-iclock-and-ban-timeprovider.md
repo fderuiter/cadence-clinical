@@ -10,7 +10,7 @@
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** None
+- **Related-ADRs:** ADR-2512, ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** BannedSymbols.txt, tests/Cadence.ArchitectureTests/Architecture/WallClockAssertionTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter

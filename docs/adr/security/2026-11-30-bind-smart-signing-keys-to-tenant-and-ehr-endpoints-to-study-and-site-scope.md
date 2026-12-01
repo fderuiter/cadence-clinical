@@ -9,7 +9,7 @@
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None
 - **Superseded-By:** None
-- **Amends:** None
+- **Amends:** ADR-2517
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** Scheduled: Phase 5
 

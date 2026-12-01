@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** 21 CFR Part 11
-- **Supersedes:** None
+- **Supersedes:** ADR-014, ADR-097, ADR-117, ADR-2277, ADR-2296, ADR-2365, ADR-2384, ADR-2387
 - **Superseded-By:** None
 - **Amends:** ADR-2523
 - **Related-ADRs:** ADR-2449, ADR-PLATFORM-20261201-product-taxonomy-and-branding

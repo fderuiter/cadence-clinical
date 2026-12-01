@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Core, Folio, Blueprint
 - **GxP-Impact:** USDM/DDF
-- **Supersedes:** None
+- **Supersedes:** ADR-2185
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding

@@ -7,10 +7,10 @@
 - **Category:** legacy
 - **Scope:** Workspace, Beacon
 - **GxP-Impact:** None
-- **Supersedes:** None
+- **Supersedes:** ADR-2544
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Related-ADRs:** ADR-2658, ADR-FRONTEND-20261130-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs, ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** packages/ui/tests/useFocusTrap.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter

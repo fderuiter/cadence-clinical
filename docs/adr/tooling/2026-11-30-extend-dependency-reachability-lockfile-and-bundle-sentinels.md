@@ -9,7 +9,7 @@
 - **GxP-Impact:** None
 - **Supersedes:** None
 - **Superseded-By:** None
-- **Amends:** ADR-2527, ADR-2537, ADR-2692
+- **Amends:** ADR-2527, ADR-2537, ADR-2679, ADR-2692
 - **Related-ADRs:** None
 - **Enforced-By:** tests/Cadence.UnitTests/Packages/PublicBundleValidatorServiceTests.cs, apps/web/tests/cold_boot_bundle.spec.ts
 - **Authors:** @fderuiter

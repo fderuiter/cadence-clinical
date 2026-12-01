@@ -7,7 +7,7 @@
 - **Category:** platform
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** 21 CFR Part 11, ICH E6(R3), USDM/DDF, Blinding/RLS, Data Integrity
-- **Supersedes:** None
+- **Supersedes:** ADR-016, ADR-046, ADR-051, ADR-053, ADR-055, ADR-060, ADR-100, ADR-2161, ADR-2169, ADR-2171, ADR-2177, ADR-2179, ADR-2180, ADR-2181, ADR-2182, ADR-2183, ADR-2191, ADR-2199, ADR-2213, ADR-2219, ADR-2227, ADR-2239, ADR-2271, ADR-2286, ADR-2318, ADR-2345, ADR-2346, ADR-2347, ADR-2350, ADR-2362, ADR-2370, ADR-2403, ADR-2407, ADR-2412, ADR-2426, ADR-2448, ADR-2451, ADR-2642, ADR-2643, ADR-KERNEL-20261128-consolidate-delegation-of-authority-onto-kernel-grants-and-unify-protocol-training-in-knowledge
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** None
@@ -93,6 +93,9 @@ kernel specification governs clinical valid time separately.
 | 5. Execution decomposition | Move Folio, Allocate, Lens, and Vigil capabilities out of `apps/execution/`. Prove enrollment synchronization and the dedicated Allocate role and RLS with PostgreSQL. | `1f920117` |
 | 6. Governed AI, real-stack Aspire E2E, and Stitch v2 | Exercise registered tasks, server-owned evaluations, and signed, cited proposals. Retire MSW from real-stack acceptance journeys and cut Stitch over to the verified four-pillar context. | `a816c3ec`, `a52c7730`, `a03fb0f8`, `4987adaf` |
 | 7. Tier 1 golden path and inspection binder (v1.0) | Demonstrate the end-to-end synthetic study, four-pillar Workspace, stress benchmarks, lock readiness, and the Assure Inspection Evidence Binder. | Verify all eight closures and the scorecard before considering further Tier 3 UI. |
+
+Phase 3 reserves `ADR-FRONTEND-20261201-vue-frontend-constitution` at
+`docs/adr/frontend/2026-12-01-vue-frontend-constitution.md`.
 
 The Executive Parity Scorecard requires version-pinned Blueprint compilation and
 amendment regression evidence, Folio real-path eCRF to verification and correction,

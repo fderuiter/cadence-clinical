@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Core, Folio, Beacon
 - **GxP-Impact:** Data Integrity
-- **Supersedes:** None
+- **Supersedes:** ADR-107
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** None

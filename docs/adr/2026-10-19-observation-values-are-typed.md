@@ -9,7 +9,7 @@
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None
 - **Superseded-By:** None
-- **Amends:** ADR-2620, ADR-2463
+- **Amends:** ADR-2463, ADR-2620
 - **Related-ADRs:** None
 - **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs
 - **Authors:** @fderuiter

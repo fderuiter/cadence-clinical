@@ -10,7 +10,7 @@
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-2610, ADR-2641
+- **Related-ADRs:** ADR-2610, ADR-2641, ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** tests/Cadence.IntegrationTests/Tickets/TicketPersistenceAndAuditPostgresTests.cs
 Also known as: ADR-101 (former number)
 

@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** Data Integrity
-- **Supersedes:** None
+- **Supersedes:** ADR-144
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** None

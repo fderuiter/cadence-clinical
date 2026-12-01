@@ -10,7 +10,7 @@
 - **Supersedes:** None
 - **Superseded-By:** ADR-2537
 - **Amends:** None
-- **Related-ADRs:** None
+- **Related-ADRs:** ADR-2530, ADR-2537
 - **Enforced-By:** Process
 > [!NOTE]
 > Amended by [ADR-2530](2026-09-30-measure-web-coverage-over-all-source-with-a-ratchet-floor.md) and

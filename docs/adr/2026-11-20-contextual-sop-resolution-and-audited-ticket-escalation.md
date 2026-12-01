@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** 21 CFR Part 11, Data Integrity
-- **Supersedes:** None
+- **Supersedes:** ADR-2218
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding

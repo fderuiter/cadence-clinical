@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Core, Blueprint
 - **GxP-Impact:** USDM/DDF
-- **Supersedes:** None
+- **Supersedes:** ADR-2431
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** None

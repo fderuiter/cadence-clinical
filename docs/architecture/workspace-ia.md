@@ -7,6 +7,7 @@ Cadence Workspace is the unified staff SPA, deployed as
 Cmd+K universal search, shared clinical tables, Subject/Site/Protocol slide-over
 drawers and the governed AI proposal experience. The active product supplies its
 semantic accent over crisp neutral surfaces.
+See the [active Workspace decisions](../adr/README.md#product-scope-lookup).
 
 ## Navigation and data
 

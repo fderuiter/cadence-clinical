@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Workspace, Beacon
 - **GxP-Impact:** None
-- **Supersedes:** None
+- **Supersedes:** ADR-251
 - **Superseded-By:** None
 - **Amends:** ADR-251
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding

@@ -7,10 +7,10 @@
 - **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** 21 CFR Part 11
-- **Supersedes:** None
+- **Supersedes:** ADR-2268
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** None
+- **Related-ADRs:** ADR-2244, ADR-2246, ADR-2247, ADR-2251, ADR-2257, ADR-2446
 - **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelCommandPipelinePostgresTests.cs
 
 - **Authors:** @fderuiter

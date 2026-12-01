@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Allocate
 - **GxP-Impact:** Blinding/RLS
-- **Supersedes:** None
+- **Supersedes:** ADR-2230, ADR-2313, ADR-2326, ADR-2425
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding

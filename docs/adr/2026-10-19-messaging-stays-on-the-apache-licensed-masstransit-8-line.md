@@ -10,7 +10,7 @@
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-2814
+- **Related-ADRs:** ADR-2814, ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** .github/workflows/ci.yml
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter

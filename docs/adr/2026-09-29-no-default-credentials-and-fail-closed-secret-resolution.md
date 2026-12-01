@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** 21 CFR Part 11
-- **Supersedes:** None
+- **Supersedes:** ADR-2156, ADR-2344
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** None

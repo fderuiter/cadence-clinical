@@ -10,7 +10,7 @@
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-2494, ADR-2516
+- **Related-ADRs:** ADR-2494, ADR-2516, ADR-SECURITY-20261130-bind-smart-signing-keys-to-tenant-and-ehr-endpoints-to-study-and-site-scope
 - **Enforced-By:** tests/Cadence.UnitTests/Interop/EsourceReconciliationTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter

@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Core, Atlas
 - **GxP-Impact:** Blinding/RLS
-- **Supersedes:** None
+- **Supersedes:** ADR-059
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** None

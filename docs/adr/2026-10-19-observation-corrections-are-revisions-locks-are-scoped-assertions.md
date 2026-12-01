@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Folio
 - **GxP-Impact:** Data Integrity
-- **Supersedes:** None
+- **Supersedes:** ADR-2804
 - **Superseded-By:** None
 - **Amends:** ADR-2620
 - **Related-ADRs:** None

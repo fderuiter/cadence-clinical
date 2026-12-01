@@ -415,7 +415,7 @@ qualification) by the kernel's policy evaluator (ADR-2251), not from role string
 
 ## 7. Migration path
 
-Cadence develops and integrates in one repository under [ADR-2603](docs/adr/2026-11-19-keep-cadence-in-one-repository.md). Follow the [project plan](docs/PROJECT_PLAN.md) for current delivery order, module owners, and acceptance evidence. The [kernel roadmap (spec §15)](docs/kernel/CLINICAL_KERNEL_SPECIFICATION.md#15-roadmap) describes the longer-term capability phases:
+Cadence develops and integrates in one repository under [ADR-2603](docs/adr/2026-11-19-keep-cadence-in-one-repository.md). The [seven-phase master roadmap](docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap) governs product delivery order, and the [decision register](docs/adr/README.md) indexes active ADRs by product. The [kernel roadmap (spec §15)](docs/kernel/CLINICAL_KERNEL_SPECIFICATION.md#15-roadmap) describes the longer-term capability phases:
 
 | Phase                          | Outcome                                                                              |
 | ------------------------------ | ------------------------------------------------------------------------------------ |

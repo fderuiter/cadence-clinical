@@ -9,7 +9,7 @@
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None
 - **Superseded-By:** None
-- **Amends:** None
+- **Amends:** ADR-2660
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** tests/Cadence.UnitTests/Intelligence/BiometricLivenessTests.cs
 

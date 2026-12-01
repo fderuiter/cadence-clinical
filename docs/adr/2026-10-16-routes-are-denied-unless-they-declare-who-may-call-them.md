@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** None
-- **Supersedes:** None
+- **Supersedes:** ADR-135
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** None

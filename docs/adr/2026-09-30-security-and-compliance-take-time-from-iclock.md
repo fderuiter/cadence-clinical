@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** Data Integrity
-- **Supersedes:** None
+- **Supersedes:** ADR-2184
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-2246, ADR-PLATFORM-20261201-product-taxonomy-and-branding

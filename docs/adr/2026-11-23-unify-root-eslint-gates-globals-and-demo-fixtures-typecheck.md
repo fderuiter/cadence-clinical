@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Workspace
 - **GxP-Impact:** None
-- **Supersedes:** None
+- **Supersedes:** ADR-2304, ADR-2427
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** None

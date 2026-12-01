@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Workspace, Beacon
 - **GxP-Impact:** None
-- **Supersedes:** ADR-071
+- **Supersedes:** ADR-071, ADR-2329
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** None

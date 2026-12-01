@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** None
-- **Supersedes:** None
+- **Supersedes:** ADR-105, ADR-133, ADR-134, ADR-141, ADR-2176, ADR-2264, ADR-2302, ADR-2322, ADR-2327
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** None

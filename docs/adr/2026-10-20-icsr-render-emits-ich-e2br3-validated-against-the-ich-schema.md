@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Vigil
 - **GxP-Impact:** Data Integrity
-- **Supersedes:** ADR-064
+- **Supersedes:** ADR-064, ADR-2236
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding

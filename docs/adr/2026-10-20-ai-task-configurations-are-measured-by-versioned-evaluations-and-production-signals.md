@@ -10,7 +10,7 @@
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-2630, ADR-2631, ADR-2489, ADR-2513, ADR-2532
+- **Related-ADRs:** ADR-2489, ADR-2513, ADR-2532, ADR-2630, ADR-2631, ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** Scheduled: Phase 6
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter

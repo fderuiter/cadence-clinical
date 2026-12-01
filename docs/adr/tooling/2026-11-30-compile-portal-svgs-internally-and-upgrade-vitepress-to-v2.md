@@ -7,7 +7,7 @@
 - **Category:** tooling
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
-- **Supersedes:** None
+- **Supersedes:** ADR-2383
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** None

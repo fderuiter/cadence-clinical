@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Core, Folio, Atlas
 - **GxP-Impact:** 21 CFR Part 11
-- **Supersedes:** None
+- **Supersedes:** ADR-048, ADR-2299
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding

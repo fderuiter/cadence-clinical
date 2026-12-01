@@ -7,10 +7,10 @@
 - **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
-- **Supersedes:** None
+- **Supersedes:** ADR-104
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-2531, ADR-2447
+- **Related-ADRs:** ADR-2447, ADR-2531
 - **Enforced-By:** tests/Cadence.UnitTests/Testing/PostgresVersionPinTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter

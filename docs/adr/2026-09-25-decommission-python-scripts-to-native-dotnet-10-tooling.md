@@ -7,7 +7,7 @@
 - **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
-- **Supersedes:** None
+- **Supersedes:** ADR-2189, ADR-2190, ADR-2240, ADR-2429, ADR-2434
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
