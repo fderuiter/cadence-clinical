@@ -3,19 +3,15 @@
     class="app-shell"
     :style="{ '--shell-header-height': `${effectiveHeaderHeight}px` }"
   >
-    <a
+    <ClinicalAnchorLink
       v-if="hasStudyWorkspace"
       id="skip-to-workspace"
       href="#canvas-workspace"
       class="skip-link"
-      @click.prevent="focusSkipTarget('canvas-workspace')"
-      >Skip to workspace</a
+      >Skip to workspace</ClinicalAnchorLink
     >
-    <a
-      href="#main-content"
-      class="skip-link"
-      @click.prevent="focusSkipTarget('main-content')"
-      >Skip to main content</a
+    <ClinicalAnchorLink href="#main-content" class="skip-link"
+      >Skip to main content</ClinicalAnchorLink
     >
 
     <div
@@ -90,8 +86,9 @@
       </div>
       <router-link
         id="shell-expired-upgrade-link"
-        to="/plans#scoped-upgrade-intake"
+        :to="{ path: '/plans', hash: '#scoped-upgrade-intake' }"
         class="btn btn-sm btn-primary shell-expired-cta"
+        @click="handleExpiredUpgradeLinkClick"
       >
         Complete Study Scoping &amp; Activate
       </router-link>
@@ -159,8 +156,9 @@ const CommandPaletteOverlay = defineLazyOverlay(
 </script>
 
 <script setup>
-import { computed, defineAsyncComponent, provide, ref } from "vue";
+import { computed, defineAsyncComponent, nextTick, provide, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { ClinicalAnchorLink, handoffFocus } from "ui";
 import { useAuthStore } from "../stores/auth";
 import {
   readPassiveOnboardingSummary,
@@ -224,7 +222,6 @@ const {
   cancelSignOut,
   confirmSignOut,
   effectiveHeaderHeight,
-  focusSkipTarget,
   handleDemoReset,
   handleLogin,
   handleLogout,
@@ -252,6 +249,16 @@ const {
   isOnboardingTourActive,
   showOnboardingTour,
 });
+
+function handleExpiredUpgradeLinkClick() {
+  if (route?.path === "/plans" && route?.hash === "#scoped-upgrade-intake") {
+    void nextTick(() =>
+      handoffFocus(() => document.getElementById("scoped-upgrade-intake"), {
+        scrollIfOffscreen: true,
+      })
+    );
+  }
+}
 
 function onHeaderAction(kind, payload) {
   if (kind === "palette") isCommandPaletteOpen.value = true;

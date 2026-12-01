@@ -26,18 +26,16 @@ export type KernelLockReadiness = Omit<
   | "screening_enrollment_count"
   | "pending_scheduled_visit_count"
   | "unreviewed_value_count"
-> &
-  Partial<
-    Pick<
-      RawKernelLockReadiness,
-      | "milestone"
-      | "screening_enrollment_count"
-      | "pending_scheduled_visit_count"
-      | "unreviewed_value_count"
-    >
-  >;
+> & {
+  milestone?: RawKernelLockReadiness["milestone"];
+  screening_enrollment_count?: number | string;
+  pending_scheduled_visit_count?: number | string;
+  unreviewed_value_count?: number | string;
+};
 export type KernelLockBlocker =
-  KernelSchemas["Kernel_KernelLockBlockerResponse"];
+  KernelSchemas["Kernel_KernelLockBlockerResponse"] & {
+    site_code?: string | null;
+  };
 export type KernelLockBlockerKind =
   | "OpenQuery"
   | "MissingRequiredItem"

@@ -18,14 +18,14 @@
       Form W-9.
     </span>
     <div class="w9-resolution-links">
-      <a
+      <ClinicalAnchorLink
         id="link-w9-coordinator-support"
         href="#wallet-w9-support"
         class="w9-banner-link"
-        @click.prevent="$emit('jump-support')"
+        @activate="$emit('jump-support')"
       >
         Contact Study Coordinator to Verify Form W-9
-      </a>
+      </ClinicalAnchorLink>
       <a
         id="link-w9-email-coordinator"
         :href="siteContact.emailHref"
@@ -60,20 +60,20 @@
       </span>
     </div>
     <div class="w9-resolution-links">
-      <a
+      <ClinicalAnchorLink
         id="link-w9-warning-support"
         href="#wallet-w9-support"
         class="w9-banner-link"
-        @click.prevent="$emit('jump-support')"
+        @activate="$emit('jump-support')"
       >
         Contact Study Coordinator for Form W-9
-      </a>
+      </ClinicalAnchorLink>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
+import { ClinicalAnchorLink, ClinicalIcon } from "ui";
 
 defineProps({
   isW9HoldActive: { type: Boolean, required: true },

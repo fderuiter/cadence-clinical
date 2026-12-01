@@ -122,10 +122,14 @@ const config = defineConfig({
             "theme/components/VPContent.vue"
           ),
         },
+        {
+          find: /^.*\/VPNavMenu\.vue$/,
+          replacement: path.resolve(
+            __dirname,
+            "theme/components/VPNavMenu.vue"
+          ),
+        },
       ],
-    },
-    build: {
-      chunkSizeWarningLimit: 2500,
     },
   },
   async buildEnd(siteConfig) {

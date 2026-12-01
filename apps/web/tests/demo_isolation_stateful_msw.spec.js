@@ -1111,6 +1111,68 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       });
       expect(recShort.status).toBe(422);
 
+      const recMissingReason = await fetch(
+        `${origin}/api/v1/kernel/observations`,
+        {
+          method: "POST",
+          headers: {
+            ...DEMO_HEADERS,
+            "Idempotency-Key": "idem-obs-rec-missing-reason",
+          },
+          body: JSON.stringify({
+            enrollment_ref: `enrollment:${initialForm.enrollment_id}`,
+            concept: "TEMP",
+            value: {
+              type: "missing",
+              reason: "NotDone",
+              detail: "Probe unavailable",
+            },
+          }),
+        }
+      );
+      expect(recMissingReason.status).toBe(422);
+      expect((await recMissingReason.json()).code).toBe(
+        "K.Command.ReasonForChangeRequired"
+      );
+
+      // Pre-seeded eCRF observation IDs cannot be overwritten via POST /api/v1/kernel/observations
+      const seededObsBefore = await (
+        await fetch(
+          `${origin}/api/v1/kernel/observations/observation:${encodeURIComponent(firstItem.observation_id)}`,
+          { headers: DEMO_HEADERS }
+        )
+      ).json();
+      const dupSeededRes = await fetch(`${origin}/api/v1/kernel/observations`, {
+        method: "POST",
+        headers: {
+          ...DEMO_HEADERS,
+          "Idempotency-Key": "idem-obs-rec-dup-seeded",
+          "X-Change-Reason": "Attempted overwrite of seeded form observation",
+        },
+        body: JSON.stringify({
+          observation_id: firstItem.observation_id,
+          enrollment_ref: `enrollment:${initialForm.enrollment_id}`,
+          concept: firstItem.concept || "SYSBP",
+          value: {
+            type: "quantity",
+            value: "999",
+            unit: "mm[Hg]",
+            comparator: null,
+          },
+        }),
+      });
+      expect(dupSeededRes.status).toBe(409);
+      expect((await dupSeededRes.json()).code).toBe(
+        "K.Aggregate.AlreadyExists"
+      );
+      const seededObsAfter = await (
+        await fetch(
+          `${origin}/api/v1/kernel/observations/observation:${encodeURIComponent(firstItem.observation_id)}`,
+          { headers: DEMO_HEADERS }
+        )
+      ).json();
+      expect(seededObsAfter).toEqual(seededObsBefore);
+
       const recValid = await fetch(`${origin}/api/v1/kernel/observations`, {
         method: "POST",
         headers: {
@@ -1130,6 +1192,9 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
         }),
       });
       expect(recValid.status).toBe(201);
+      expect(recValid.headers.get("Location")).toBe(
+        "/api/v1/kernel/observations/observation:00000000-0000-0000-0000-000000006499" // deid-ignore
+      );
       const recCreated = await recValid.json();
       expect(recCreated.ref).toBe(
         "observation:00000000-0000-0000-0000-000000006499" // deid-ignore
@@ -1190,11 +1255,66 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       expect(beforeDupSnapshot.assertions).toHaveLength(1);
       expect(beforeDupSnapshot.audit.length).toBeGreaterThanOrEqual(3);
 
-      // Duplicate observation_id (bare UUID, uppercase UUID, and prefixed observation: NodeRef) must fail with 409 K.Aggregate.AlreadyExists without overwriting value or history
+      // Replaying the exact same Idempotency-Key + payload returns the original 201 outcome (K-TX-3) without resetting revision 2, assertions, or audit history
+      const replayRes = await fetch(`${origin}/api/v1/kernel/observations`, {
+        method: "POST",
+        headers: {
+          ...DEMO_HEADERS,
+          "Idempotency-Key": "idem-obs-rec-valid",
+          "X-Change-Reason": "Documented unavailable tympanic thermometer",
+        },
+        body: JSON.stringify({
+          observation_id: "00000000-0000-0000-0000-000000006499", // deid-ignore
+          enrollment_ref: `enrollment:${initialForm.enrollment_id}`,
+          concept: "TEMP",
+          value: {
+            type: "missing",
+            reason: "NotDone",
+            detail: "Probe unavailable",
+          },
+        }),
+      });
+      expect(replayRes.status).toBe(201);
+      expect(await replayRes.json()).toEqual(recCreated);
+
+      // Reusing the same Idempotency-Key with a different payload fails with 409 K.Command.IdempotencyConflict
+      const idempotencyConflictRes = await fetch(
+        `${origin}/api/v1/kernel/observations`,
+        {
+          method: "POST",
+          headers: {
+            ...DEMO_HEADERS,
+            "Idempotency-Key": "idem-obs-rec-valid",
+            "X-Change-Reason": "Documented unavailable tympanic thermometer",
+          },
+          body: JSON.stringify({
+            observation_id: "00000000-0000-0000-0000-000000006499", // deid-ignore
+            enrollment_ref: `enrollment:${initialForm.enrollment_id}`,
+            concept: "TEMP",
+            value: {
+              type: "quantity",
+              value: "37.2",
+              unit: "Cel",
+              comparator: null,
+            },
+          }),
+        }
+      );
+      expect(idempotencyConflictRes.status).toBe(409);
+      expect(await idempotencyConflictRes.json()).toMatchObject({
+        status: 409,
+        code: "K.Command.IdempotencyConflict",
+        title: "K.Command.IdempotencyConflict",
+        detail:
+          "The idempotency key was already used with a different payload.",
+      });
+
+      // Duplicate observation_id with new Idempotency-Keys (bare UUID, uppercase UUID, versioned NodeRef, and prefixed observation: NodeRef) must fail with 409 K.Aggregate.AlreadyExists without overwriting value or history
       for (const [idx, dupId] of [
         "00000000-0000-0000-0000-000000006499", // deid-ignore
         "00000000-0000-0000-0000-000000006499".toUpperCase(), // deid-ignore
         "observation:00000000-0000-0000-0000-000000006499", // deid-ignore
+        "observation:00000000-0000-0000-0000-000000006499@1", // deid-ignore
       ].entries()) {
         const dupRes = await fetch(`${origin}/api/v1/kernel/observations`, {
           method: "POST",
@@ -1235,7 +1355,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       ).json();
       expect(afterDupSnapshot).toEqual(beforeDupSnapshot);
 
-      // Omitting observation_id allocates a fresh canonical observation:<uuid>
+      // Omitting observation_id allocates a fresh canonical observation:<uuid> and replays the same ID on idempotent retry
       const recAutoId = await fetch(`${origin}/api/v1/kernel/observations`, {
         method: "POST",
         headers: {
@@ -1255,9 +1375,79 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
         }),
       });
       expect(recAutoId.status).toBe(201);
-      expect((await recAutoId.json()).ref).toMatch(
+      const recAutoCreated = await recAutoId.json();
+      expect(recAutoCreated.ref).toMatch(
         /^observation:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
       );
+
+      const recAutoReplay = await fetch(
+        `${origin}/api/v1/kernel/observations`,
+        {
+          method: "POST",
+          headers: {
+            ...DEMO_HEADERS,
+            "Idempotency-Key": "idem-obs-rec-auto-id",
+            "X-Change-Reason": "Recorded repeat oral temperature reading",
+          },
+          body: JSON.stringify({
+            enrollment_ref: `enrollment:${initialForm.enrollment_id}`,
+            concept: "TEMP",
+            value: {
+              type: "quantity",
+              value: "36.8",
+              unit: "Cel",
+              comparator: null,
+            },
+          }),
+        }
+      );
+      expect(recAutoReplay.status).toBe(201);
+      expect(await recAutoReplay.json()).toEqual(recAutoCreated);
+
+      // Unrecorded observation_id slots allocated by opening a new form also reject duplicate standalone creation
+      const openedFormRes = await fetch(`${origin}/api/v1/execution/forms`, {
+        method: "POST",
+        headers: {
+          ...DEMO_HEADERS,
+          "Idempotency-Key": "idem-open-followup-form",
+          "X-Change-Reason": "Opened unscheduled follow-up vitals form",
+        },
+        body: JSON.stringify({
+          enrollment_id: initialForm.enrollment_id,
+          collection_spec_id: "form-vital-signs",
+          planned_activity_id: "visit-week-4",
+        }),
+      });
+      expect(openedFormRes.status).toBe(201);
+      const openedFormSummary = await openedFormRes.json();
+      const openedFormDetail = await (
+        await fetch(
+          `${origin}/api/v1/execution/forms/${openedFormSummary.form_id}`,
+          { headers: DEMO_HEADERS }
+        )
+      ).json();
+      const unrecordedSlotId = openedFormDetail.items[0].observation_id;
+      const dupSlotRes = await fetch(`${origin}/api/v1/kernel/observations`, {
+        method: "POST",
+        headers: {
+          ...DEMO_HEADERS,
+          "Idempotency-Key": "idem-obs-rec-dup-slot",
+          "X-Change-Reason": "Attempted hijack of form-allocated observation",
+        },
+        body: JSON.stringify({
+          observation_id: unrecordedSlotId,
+          enrollment_ref: `enrollment:${initialForm.enrollment_id}`,
+          concept: "SYSBP",
+          value: {
+            type: "quantity",
+            value: "140",
+            unit: "mm[Hg]",
+            comparator: null,
+          },
+        }),
+      });
+      expect(dupSlotRes.status).toBe(409);
+      expect((await dupSlotRes.json()).code).toBe("K.Aggregate.AlreadyExists");
 
       // 3. POST /api/v1/kernel/observations/:ref/corrections rejects Masked/NotAsked and <10-char X-Change-Reason
       for (const reserved of ["Masked", "NotAsked"]) {

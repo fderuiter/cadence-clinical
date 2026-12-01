@@ -24,9 +24,9 @@
                 focusable="false"
               />
             </span>
-            <h3 id="checklist-drawer-title" class="drawer-title">
+            <h2 id="checklist-drawer-title" class="drawer-title">
               Workspace Setup Checklist
-            </h3>
+            </h2>
           </div>
           <button
             type="button"

@@ -15,9 +15,9 @@
     tabindex="0"
   >
     <div class="view-header">
-      <h2 id="lay-summaries-view-heading" tabindex="-1">
+      <h1 id="lay-summaries-view-heading" tabindex="-1">
         Plain-Language Clinical Trial Results
-      </h2>
+      </h1>
       <p>
         Easy-to-read summaries of what this study found, including potential
         benefits and side effects.
@@ -32,7 +32,9 @@
       aria-live="polite"
       style="margin-bottom: 20px"
     >
-      <h3 style="margin-top: 0">Trial Summary Not Yet Available</h3>
+      <h2 style="margin-top: 0; font-size: 18px">
+        Trial Summary Not Yet Available
+      </h2>
       <p style="font-size: 14px; color: var(--text-muted); line-height: 1.5">
         Plain-language clinical trial results have not been published for your
         study in this portal yet. Your study team will notify you when a
@@ -45,9 +47,9 @@
         <span class="badge badge-gxp">Demo Sample</span>
         <span class="badge badge-regulatory">Phase III Results</span>
       </div>
-      <h3 style="margin-top: 0">
+      <h2 style="margin-top: 0; font-size: 18px">
         Sample Plain Language Summary: Trial Findings Preview
-      </h3>
+      </h2>
       <p style="font-size: 14px; color: var(--text-muted); line-height: 1.5">
         Synthetic demonstration preview of how plain-language study results will
         appear after trial completion and regulatory approval.
