@@ -41,14 +41,33 @@ describe("subject-portal non-demo production bundle stripping", () => {
           ? output.output.filter((item) => item.type === "chunk")
           : []
       );
+      const chunksByFile = new Map(
+        chunks.map((chunk) => [chunk.fileName, chunk])
+      );
+      const entryClosureChunks = new Set(
+        chunks.filter((chunk) => chunk.isEntry).map((chunk) => chunk.fileName)
+      );
+      const queue = [...entryClosureChunks];
+      while (queue.length > 0) {
+        const current = queue.shift();
+        const chunk = chunksByFile.get(current);
+        for (const imported of chunk?.imports ?? []) {
+          if (chunksByFile.has(imported) && !entryClosureChunks.has(imported)) {
+            entryClosureChunks.add(imported);
+            queue.push(imported);
+          }
+        }
+      }
+
       const allModuleIds = chunks.flatMap((chunk) =>
         Object.keys(chunk.modules).map((id) => id.replace(/\\/g, "/"))
       );
-      const entryModuleIds = chunks
-        .filter((chunk) => chunk.isEntry)
-        .flatMap((chunk) =>
-          Object.keys(chunk.modules).map((id) => id.replace(/\\/g, "/"))
-        );
+      const entryModuleIds = Array.from(entryClosureChunks).flatMap(
+        (fileName) =>
+          Object.keys(chunksByFile.get(fileName).modules).map((id) =>
+            id.replace(/\\/g, "/")
+          )
+      );
 
       for (const demoView of SUBJECT_PORTAL_NON_DEMO_STUBBED_VIEWS) {
         expect(
@@ -56,8 +75,13 @@ describe("subject-portal non-demo production bundle stripping", () => {
         ).toEqual([]);
       }
 
-      // Note: packages/ui/src/icons/routeIcons.js (lazy-loaded by ClinicalIcon) holds shared UI icons;
-      // the subject-portal entry bundle (where src/router/routes.js lives) must tree-shake all 5 demo tab icons.
+      // packages/ui/src/icons/routeIcons.js must stay lazy outside the cold-boot static closure,
+      // and the subject-portal cold-boot closure must tree-shake all demo tab icons while keeping Wallet.
+      expect(
+        entryModuleIds.filter((id) =>
+          id.endsWith("/packages/ui/src/icons/routeIcons.js")
+        )
+      ).toEqual([]);
       for (const iconSlug of DEMO_TAB_ICON_MODULES) {
         expect(
           entryModuleIds.filter((id) =>
@@ -82,6 +106,11 @@ describe("subject-portal non-demo production bundle stripping", () => {
           /lucide-vue-next\/.*\/wallet\.(?:m?js|cjs)/.test(id)
         )
       ).toBe(true);
+
+      const combinedCode = chunks.map((chunk) => chunk.code).join("\n");
+      expect(combinedCode).not.toContain(
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91Jpz"
+      );
     } finally {
       if (previousDemoMode === undefined) {
         delete process.env.VITE_DEMO_MODE;

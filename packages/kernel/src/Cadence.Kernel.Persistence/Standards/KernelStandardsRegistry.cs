@@ -87,6 +87,40 @@ internal sealed class KernelStandardsRegistry(KernelTenantDbContextFactory conte
         return items.ToDictionary(i => i.Id, ToView);
     }
 
+    public async Task<LibraryItemHeader?> FindLibraryItemHeaderAsync(
+        TenantId tenant,
+        LibraryItemId id,
+        CancellationToken cancellationToken)
+    {
+        await using var db = contexts.Create(tenant);
+        return await db.Set<LibraryItem>().AsNoTracking()
+            .Where(i => i.Id == id)
+            .Select(i => new LibraryItemHeader(i.Id, i.Kind, i.Key, i.ItemVersion, i.Title, i.ContentHash, i.Status))
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyDictionary<LibraryItemId, LibraryItemHeader>> FindLibraryItemHeadersAsync(
+        TenantId tenant,
+        IReadOnlyCollection<LibraryItemId> ids,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        if (ids.Count == 0)
+        {
+            return new Dictionary<LibraryItemId, LibraryItemHeader>();
+        }
+
+        var distinctIds = ids.Distinct().ToArray();
+        await using var db = contexts.Create(tenant);
+        var headers = await db.Set<LibraryItem>().AsNoTracking()
+            .Where(i => distinctIds.Contains(i.Id))
+            .Select(i => new LibraryItemHeader(i.Id, i.Kind, i.Key, i.ItemVersion, i.Title, i.ContentHash, i.Status))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return headers.ToDictionary(h => h.Id);
+    }
+
     public async Task<IReadOnlyList<LibraryItemView>> ListLibraryItemVersionsAsync(TenantId tenant, LibraryItemKind kind, string key, CancellationToken cancellationToken)
     {
         await using var db = contexts.Create(tenant);

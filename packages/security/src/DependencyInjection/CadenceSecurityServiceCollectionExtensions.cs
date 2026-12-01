@@ -1,16 +1,21 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Time;
 using Cadence.Security.Audit;
 using Cadence.Security.Authentication;
+using Cadence.Security.DataProtection;
 using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Cadence.Security.DependencyInjection;
@@ -46,7 +51,13 @@ public static class CadenceSecurityServiceCollectionExtensions
         var callbackOptions = new CadenceSecurityOptions();
         configure?.Invoke(callbackOptions);
 
+        var hostEnvironment = services
+            .LastOrDefault(static d => d.ServiceType == typeof(IHostEnvironment))
+            ?.ImplementationInstance as IHostEnvironment;
         services.AddHttpContextAccessor();
+        services.AddDataProtection()
+            .SetApplicationName(CadenceDataProtectionOptions.ResolveFallbackApplicationName(hostEnvironment));
+        services.AddCadenceDataProtection();
 
         services.AddOptions<CadenceSecurityOptions>()
             .Configure<IServiceProvider>((secOptions, sp) =>
@@ -55,8 +66,8 @@ public static class CadenceSecurityServiceCollectionExtensions
                 secOptions.GatewaySecret ??= callbackOptions.GatewaySecret
                     ?? configuration?[GatewaySecretConfigurationKey];
                 secOptions.AuditLogSecretKey ??= callbackOptions.AuditLogSecretKey
-                    ?? (configuration is not null
-                        ? configuration[AuditSecretKey.EnvironmentVariable]
+                    ?? (TryGetConfiguredValue(configuration, AuditSecretKey.EnvironmentVariable, out string? configuredAuditKey)
+                        ? configuredAuditKey
                         : AuditSecretKey.ReadEnvironmentVariable());
             })
             .Validate(
@@ -292,4 +303,42 @@ public static class CadenceSecurityServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(builder);
         return builder.WithMetadata(AllowExpiredTenantWriteMetadata.Instance);
     }
+
+    private static bool TryGetConfiguredValue(IConfiguration? configuration, string key, out string? value)
+    {
+        if (configuration is IConfigurationRoot root)
+        {
+            return TryGetFromRoot(root, key, out value);
+        }
+
+        if (configuration is not null)
+        {
+            value = configuration[key];
+            return value is not null;
+        }
+
+        value = null;
+        return false;
+    }
+
+    private static bool TryGetFromRoot(IConfigurationRoot root, string key, out string? value)
+    {
+        IList<IConfigurationProvider> providers = root.Providers as IList<IConfigurationProvider>
+            ?? [.. root.Providers];
+        for (int i = providers.Count - 1; i >= 0; i--)
+        {
+            if (TryGetFromProvider(providers[i], key, out value))
+            {
+                return true;
+            }
+        }
+
+        value = null;
+        return false;
+    }
+
+    private static bool TryGetFromProvider(IConfigurationProvider provider, string key, out string? value) =>
+        provider is ChainedConfigurationProvider chained
+            ? TryGetConfiguredValue(chained.Configuration, key, out value)
+            : provider.TryGet(key, out value);
 }

@@ -3,6 +3,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Security.DataProtection;
+
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -69,6 +71,7 @@ public sealed class StartupValidationFactory<TEntryPoint>(Action<IWebHostBuilder
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        builder.UseSetting(CadenceDataProtectionOptions.UseEphemeralKeysConfigurationKey, "true");
         configure(builder);
     }
 

@@ -1,7 +1,7 @@
 <template>
   <div id="section-econsent-authoring" class="dashboard-section active">
     <div class="section-header">
-      <h2>{{ $t("econsent.authoring.title") }}</h2>
+      <h1>{{ $t("econsent.authoring.title") }}</h1>
       <p>
         {{ $t("econsent.authoring.description") }}
       </p>
@@ -16,9 +16,9 @@
       <div class="access-denied-row">
         <ClinicalIcon name="x-circle" :size="20" class="access-denied-icon" />
         <div>
-          <h3 class="access-denied-heading">
+          <h2 class="access-denied-heading">
             {{ $t("econsent.authoring.accessDeniedTitle") }}
-          </h3>
+          </h2>
           <p class="access-denied-copy">
             {{ $t("econsent.authoring.accessDeniedMsg") }}
           </p>
@@ -225,13 +225,13 @@
         class="card"
         style="display: flex; flex-direction: column"
       >
-        <div id="editor-title" class="card-title" style="margin-bottom: 16px">
+        <h2 id="editor-title" class="card-title" style="margin: 0 0 16px 0">
           {{
             isEdit
               ? $t("econsent.authoring.editTitle")
               : $t("econsent.authoring.composeTitle")
           }}
-        </div>
+        </h2>
 
         <!-- Accessible inline error banner -->
         <div
@@ -697,7 +697,7 @@
                     padding-bottom: 8px;
                   "
                 >
-                  <h4
+                  <h3
                     style="
                       margin: 0 0 4px 0;
                       font-size: 0.85rem;
@@ -705,7 +705,7 @@
                     "
                   >
                     {{ c.title }}
-                  </h4>
+                  </h3>
                   <p
                     style="
                       margin: 0;

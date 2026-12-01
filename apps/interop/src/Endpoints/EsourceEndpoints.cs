@@ -82,8 +82,9 @@ public static class EsourceEndpoints
     public static Task<IResult> ListEhrEndpointsAsync(
         bool active_only,
         [FromServices] IEsourceIngestionService service,
+        HttpContext httpContext,
         CancellationToken ct) =>
-        service.ListEhrEndpointsAsync(active_only, ct);
+        service.ListEhrEndpointsAsync(active_only, httpContext, ct);
 
     public static Task<IResult> RegisterEhrEndpointAsync(
         EhrEndpointCreateRequest request,
@@ -95,14 +96,16 @@ public static class EsourceEndpoints
     public static Task<IResult> GenerateClientAssertionAsync(
         SmartAssertionRequest request,
         [FromServices] IEsourceIngestionService service,
+        HttpContext httpContext,
         CancellationToken ct) =>
-        service.GenerateClientAssertionAsync(request, ct);
+        service.GenerateClientAssertionAsync(request, httpContext, ct);
 
     public static Task<IResult> VerifyClientAssertionAsync(
         SmartVerifyRequest request,
         [FromServices] IEsourceIngestionService service,
+        HttpContext httpContext,
         CancellationToken ct) =>
-        service.VerifyClientAssertionAsync(request, ct);
+        service.VerifyClientAssertionAsync(request, httpContext, ct);
 
     public static IResult PollHospitalEhrAsync(
         EhrPollRequest request,

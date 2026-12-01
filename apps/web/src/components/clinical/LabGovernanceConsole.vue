@@ -11,9 +11,9 @@
           <span class="badge badge-regulatory"
             >CDISC LAB v1.0.1 / NCI-CTCAE v5.0 / DAIDS / CLIA</span
           >
-          <h2 class="console-title">
+          <h1 class="console-title">
             Lab Reference Range Governance & Toxicity Grading Console
-          </h2>
+          </h1>
         </div>
         <div class="header-metadata">
           <span class="meta-item"
@@ -111,13 +111,14 @@
     </nav>
 
     <!-- Main Content Panes -->
-    <main class="main-content">
+    <div class="main-content">
       <!-- TAB 1: Normal Reference Ranges Governance -->
       <section
         v-if="activeTab === 'ranges'"
         class="tab-pane"
         aria-labelledby="ranges-tab-heading"
       >
+        <h2 id="ranges-tab-heading" class="sr-only">Normal Reference Ranges</h2>
         <div class="pane-toolbar">
           <div class="filter-group">
             <label for="range-test-filter">Analyte Filter:</label>
@@ -256,6 +257,9 @@
         class="tab-pane"
         aria-labelledby="toxicity-queue-heading"
       >
+        <h2 id="toxicity-queue-heading" class="sr-only">
+          Investigator Adverse Event Review Queue
+        </h2>
         <div class="pane-toolbar alert-toolbar">
           <div class="alert-info-box">
             <span class="icon-warning"
@@ -407,9 +411,9 @@
       >
         <div class="pane-toolbar">
           <div class="title-sub">
-            <h3>
+            <h2 id="certifications-tab-heading">
               Local Laboratory Accreditations & CLIA/CAP Certification Tracking
-            </h3>
+            </h2>
             <p>
               Monitors laboratory accreditation expiration and enforces
               uncalibrated range safeguards.
@@ -497,10 +501,13 @@
         class="tab-pane"
         aria-labelledby="loinc-tab-heading"
       >
+        <h2 id="loinc-tab-heading" class="sr-only">
+          LOINC Standard Mapping &amp; Mathematical Unit Conversion Engine
+        </h2>
         <div class="converter-grid">
           <!-- Live Interactive Unit Converter -->
           <div class="converter-card">
-            <h4>Real-Time LOINC Mathematical Unit Converter</h4>
+            <h3>Real-Time LOINC Mathematical Unit Converter</h3>
             <div class="form-group">
               <label for="conv-test">Analyte / Test Code:</label>
               <select
@@ -601,7 +608,7 @@
 
           <!-- Real-Time CTCAE / DAIDS Toxicity Evaluation Simulator -->
           <div class="converter-card">
-            <h4>Toxicity Evaluation & Hy's Law Simulator</h4>
+            <h3>Toxicity Evaluation & Hy's Law Simulator</h3>
             <div class="form-group">
               <label for="sim-scale">Grading System Standard:</label>
               <select
@@ -685,7 +692,7 @@
               "
               class="hys-law-inputs"
             >
-              <h5>Co-analytes for Hy's Law DILI Check:</h5>
+              <h4>Co-analytes for Hy's Law DILI Check:</h4>
               <div class="converter-row">
                 <div class="form-group">
                   <label for="sim-bili">Total Bilirubin (mg/dL):</label>
@@ -748,7 +755,7 @@
 
         <!-- LOINC Standard Master Dictionary Table -->
         <div class="loinc-catalog-section">
-          <h4>Standardized LOINC Domain Mapping Dictionary</h4>
+          <h3>Standardized LOINC Domain Mapping Dictionary</h3>
           <div class="table-responsive">
             <table class="data-table">
               <thead>
@@ -792,7 +799,9 @@
       >
         <div class="pane-toolbar">
           <div class="title-sub">
-            <h3>Central & Local Laboratory Feed Ingestion Log</h3>
+            <h2 id="batches-tab-heading">
+              Central & Local Laboratory Feed Ingestion Log
+            </h2>
             <p>
               Real-time transaction tracking across HL7 v2.x, CDISC LAB v1.0.1,
               CSV/sFTP, and Local Lab batch entry.
@@ -874,6 +883,9 @@
         class="tab-pane"
         aria-labelledby="trends-tab-heading"
       >
+        <h2 id="trends-tab-heading" class="sr-only">
+          Longitudinal Trends &amp; Acute Delta Checks
+        </h2>
         <div class="pane-toolbar">
           <div class="filter-group">
             <label for="trend-subject">Subject ID:</label>
@@ -973,7 +985,7 @@
         <!-- Interactive SVG Longitudinal Trend Chart -->
         <div class="trend-chart-card">
           <div class="chart-header">
-            <h4>Longitudinal Lab Trajectory & Reference Band Shading</h4>
+            <h3>Longitudinal Lab Trajectory & Reference Band Shading</h3>
             <div class="chart-legend">
               <span class="legend-item"
                 ><span class="legend-box normal-band" /> Normal Limits [LLN -
@@ -1210,452 +1222,439 @@
           </table>
         </div>
       </section>
-    </main>
+    </div>
 
     <!-- MODAL: Ingest Laboratory Batch -->
-    <div
-      v-if="showIngestModal"
-      ref="ingestModalRef"
-      class="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
+    <ClinicalModal
+      v-model="showIngestModal"
+      title="Ingest Laboratory Batch Feed"
+      close-label="Close ingest laboratory batch dialog"
+      size="lg"
+      backdrop-class="modal-backdrop"
+      dialog-class="modal-box modal-lg"
+      :dismissible="!isIngesting"
+      :teleport="false"
     >
-      <div class="modal-box modal-lg">
-        <div class="modal-header">
-          <h3>Ingest Laboratory Batch Feed</h3>
-          <ClinicalIconButton
-            class="close-btn"
-            label="Close ingest laboratory batch dialog"
-            @click="showIngestModal = false"
-          >
-            &times;
-          </ClinicalIconButton>
+      <div class="form-group">
+        <label for="ingest-format">Feed Ingestion Format:</label>
+        <select
+          id="ingest-format"
+          v-model="ingestForm.format"
+          class="select-input"
+        >
+          <option value="cdisc_lab">
+            CDISC LAB Standard v1.0.1 (XML ODM / JSON)
+          </option>
+          <option value="csv">Delimited CSV / TSV / sFTP</option>
+          <option value="hl7">HL7 v2.x (ORU^R01)</option>
+          <option value="fhir">HL7 FHIR Observation JSON</option>
+          <option value="local_manual">Manual Local Lab Batch Entry</option>
+        </select>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="ingest-study">Study Identifier:</label>
+          <input
+            id="ingest-study"
+            v-model="ingestForm.study_id"
+            type="text"
+            class="text-input"
+            placeholder="e.g. STUDY-101"
+          />
         </div>
-        <div class="modal-body">
-          <div class="form-group">
-            <label for="ingest-format">Feed Ingestion Format:</label>
-            <select
-              id="ingest-format"
-              v-model="ingestForm.format"
-              class="select-input"
-            >
-              <option value="cdisc_lab">
-                CDISC LAB Standard v1.0.1 (XML ODM / JSON)
-              </option>
-              <option value="csv">Delimited CSV / TSV / sFTP</option>
-              <option value="hl7">HL7 v2.x (ORU^R01)</option>
-              <option value="fhir">HL7 FHIR Observation JSON</option>
-              <option value="local_manual">Manual Local Lab Batch Entry</option>
-            </select>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label for="ingest-study">Study Identifier:</label>
-              <input
-                id="ingest-study"
-                v-model="ingestForm.study_id"
-                type="text"
-                class="text-input"
-                placeholder="e.g. STUDY-101"
-              />
-            </div>
-            <div class="form-group">
-              <label for="ingest-site">Site Identifier (for Local Lab):</label>
-              <input
-                id="ingest-site"
-                v-model="ingestForm.site_id"
-                type="text"
-                class="text-input"
-                placeholder="e.g. SITE-001"
-              />
-            </div>
-            <div class="form-group">
-              <label for="ingest-source">Laboratory Source:</label>
-              <select
-                id="ingest-source"
-                v-model="ingestForm.lab_source"
-                class="select-input"
-              >
-                <option value="CENTRAL">CENTRAL</option>
-                <option value="LOCAL">LOCAL</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="ingest-payload"
-              >Raw Feed Content / XML / JSON / Delimited Payload:</label
-            >
-            <textarea
-              id="ingest-payload"
-              v-model="ingestForm.payload"
-              rows="8"
-              class="textarea-input"
-              placeholder="Paste raw HL7 v2.x, CDISC LAB XML ODM, FHIR Observation, or CSV text here..."
-            />
-          </div>
-
-          <div class="form-group">
-            <label for="ingest-reason">GxP Reason for Ingestion:</label>
-            <input
-              id="ingest-reason"
-              v-model="ingestForm.reason_for_change"
-              type="text"
-              class="text-input"
-            />
-          </div>
+        <div class="form-group">
+          <label for="ingest-site">Site Identifier (for Local Lab):</label>
+          <input
+            id="ingest-site"
+            v-model="ingestForm.site_id"
+            type="text"
+            class="text-input"
+            placeholder="e.g. SITE-001"
+          />
         </div>
-        <div class="modal-footer">
-          <button class="btn btn-secondary" @click="showIngestModal = false">
-            Cancel
-          </button>
-          <button
-            class="btn btn-primary"
-            :disabled="isIngesting"
-            @click="executeBatchIngest"
+        <div class="form-group">
+          <label for="ingest-source">Laboratory Source:</label>
+          <select
+            id="ingest-source"
+            v-model="ingestForm.lab_source"
+            class="select-input"
           >
-            {{
-              isIngesting
-                ? "Processing Feed..."
-                : "Execute Ingestion & Grade Toxicities"
-            }}
-          </button>
+            <option value="CENTRAL">CENTRAL</option>
+            <option value="LOCAL">LOCAL</option>
+          </select>
         </div>
       </div>
-    </div>
+
+      <div class="form-group">
+        <label for="ingest-payload"
+          >Raw Feed Content / XML / JSON / Delimited Payload:</label
+        >
+        <textarea
+          id="ingest-payload"
+          v-model="ingestForm.payload"
+          rows="8"
+          class="textarea-input"
+          placeholder="Paste raw HL7 v2.x, CDISC LAB XML ODM, FHIR Observation, or CSV text here..."
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="ingest-reason">GxP Reason for Ingestion:</label>
+        <input
+          id="ingest-reason"
+          v-model="ingestForm.reason_for_change"
+          type="text"
+          class="text-input"
+        />
+      </div>
+
+      <template #footer>
+        <button
+          class="btn btn-secondary"
+          :disabled="isIngesting"
+          @click="showIngestModal = false"
+        >
+          Cancel
+        </button>
+        <button
+          class="btn btn-primary"
+          :disabled="isIngesting"
+          @click="executeBatchIngest"
+        >
+          {{
+            isIngesting
+              ? "Processing Feed..."
+              : "Execute Ingestion & Grade Toxicities"
+          }}
+        </button>
+      </template>
+    </ClinicalModal>
 
     <!-- MODAL: Investigator Sign-Off Action -->
-    <div
-      v-if="showActionModal && selectedReview"
-      ref="actionModalRef"
-      class="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
+    <ClinicalModal
+      :model-value="Boolean(showActionModal && selectedReview)"
+      :title="
+        selectedReview
+          ? `Investigator Sign-off: Grade ${selectedReview.ctcae_grade} Toxicity`
+          : 'Investigator Sign-off'
+      "
+      close-label="Close investigator sign-off dialog"
+      backdrop-class="modal-backdrop"
+      dialog-class="modal-box"
+      :dismissible="!isActioning"
+      :teleport="false"
+      @update:model-value="
+        (val) => {
+          if (!val) showActionModal = false;
+        }
+      "
     >
-      <div class="modal-box">
-        <div class="modal-header">
-          <h3>
-            Investigator Sign-off: Grade
-            {{ selectedReview.ctcae_grade }} Toxicity
-          </h3>
-          <ClinicalIconButton
-            class="close-btn"
-            label="Close investigator sign-off dialog"
-            @click="showActionModal = false"
+      <template v-if="selectedReview">
+        <div class="review-summary-card">
+          <p>
+            <strong>Subject:</strong> {{ selectedReview.subject_id }} |
+            <strong>Analyte:</strong> {{ selectedReview.test_name }} ({{
+              selectedReview.test_code
+            }})
+          </p>
+          <p>
+            <strong>Observed Measurement:</strong>
+            {{ selectedReview.lab_value }} {{ selectedReview.unit }}
+          </p>
+          <p>
+            <strong>Severity Description:</strong>
+            {{ selectedReview.clinical_description }}
+          </p>
+        </div>
+
+        <div class="form-group">
+          <label for="action-select"
+            >Investigator Clinical Determination:</label
           >
-            &times;
-          </ClinicalIconButton>
-        </div>
-        <div class="modal-body">
-          <div class="review-summary-card">
-            <p>
-              <strong>Subject:</strong> {{ selectedReview.subject_id }} |
-              <strong>Analyte:</strong> {{ selectedReview.test_name }} ({{
-                selectedReview.test_code
-              }})
-            </p>
-            <p>
-              <strong>Observed Measurement:</strong>
-              {{ selectedReview.lab_value }} {{ selectedReview.unit }}
-            </p>
-            <p>
-              <strong>Severity Description:</strong>
-              {{ selectedReview.clinical_description }}
-            </p>
-          </div>
-
-          <div class="form-group">
-            <label for="action-select"
-              >Investigator Clinical Determination:</label
-            >
-            <select
-              id="action-select"
-              v-model="actionForm.action"
-              class="select-input"
-            >
-              <option value="CONFIRM">
-                Confirm as Adverse Event (Promote to Formal AE eCRF)
-              </option>
-              <option value="DISMISS">
-                Dismiss (Deemed Not Clinically Significant)
-              </option>
-              <option value="ESCALATE_SAE">
-                Escalate to Serious Adverse Event (SAE)
-              </option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label for="action-notes">Clinical Commentary & Rationale:</label>
-            <textarea
-              id="action-notes"
-              v-model="actionForm.investigator_notes"
-              rows="3"
-              class="textarea-input"
-              placeholder="Provide medical commentary on laboratory abnormality..."
-            />
-          </div>
-
-          <div class="form-group">
-            <label for="action-reason"
-              >21 CFR Part 11 Reason for Determination:</label
-            >
-            <input
-              id="action-reason"
-              v-model="actionForm.reason_for_change"
-              type="text"
-              class="text-input"
-              placeholder="Mandatory Part 11 audit justification"
-            />
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button class="btn btn-secondary" @click="showActionModal = false">
-            Cancel
-          </button>
-          <button
-            class="btn btn-primary"
-            :disabled="isActioning"
-            @click="executeReviewAction"
+          <select
+            id="action-select"
+            v-model="actionForm.action"
+            class="select-input"
           >
-            {{
-              isActioning
-                ? "Submitting Signature..."
-                : "Sign & Submit Determination"
-            }}
-          </button>
+            <option value="CONFIRM">
+              Confirm as Adverse Event (Promote to Formal AE eCRF)
+            </option>
+            <option value="DISMISS">
+              Dismiss (Deemed Not Clinically Significant)
+            </option>
+            <option value="ESCALATE_SAE">
+              Escalate to Serious Adverse Event (SAE)
+            </option>
+          </select>
         </div>
-      </div>
-    </div>
+
+        <div class="form-group">
+          <label for="action-notes">Clinical Commentary &amp; Rationale:</label>
+          <textarea
+            id="action-notes"
+            v-model="actionForm.investigator_notes"
+            rows="3"
+            class="textarea-input"
+            placeholder="Provide medical commentary on laboratory abnormality..."
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="action-reason"
+            >21 CFR Part 11 Reason for Determination:</label
+          >
+          <input
+            id="action-reason"
+            v-model="actionForm.reason_for_change"
+            type="text"
+            class="text-input"
+            placeholder="Mandatory Part 11 audit justification"
+          />
+        </div>
+      </template>
+
+      <template #footer>
+        <button
+          class="btn btn-secondary"
+          :disabled="isActioning"
+          @click="showActionModal = false"
+        >
+          Cancel
+        </button>
+        <button
+          class="btn btn-primary"
+          :disabled="isActioning"
+          @click="executeReviewAction"
+        >
+          {{
+            isActioning
+              ? "Submitting Signature..."
+              : "Sign & Submit Determination"
+          }}
+        </button>
+      </template>
+    </ClinicalModal>
 
     <!-- MODAL: Bulk Laboratory Reference Range Import -->
-    <div
-      v-if="showBulkImportModal"
-      ref="bulkImportModalRef"
-      class="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
+    <ClinicalModal
+      :model-value="showBulkImportModal"
+      title="Bulk Laboratory Reference Range Import (CSV / XLSX)"
+      close-label="Close bulk reference range import dialog"
+      size="lg"
+      backdrop-class="modal-backdrop"
+      dialog-class="modal-box modal-lg"
+      :dismissible="!isDryRunning && !isCommitting"
+      :teleport="false"
+      @update:model-value="
+        (val) => {
+          if (!val) closeBulkImportModal();
+        }
+      "
     >
-      <div class="modal-box modal-lg">
-        <div class="modal-header">
-          <h3>Bulk Laboratory Reference Range Import (CSV / XLSX)</h3>
-          <ClinicalIconButton
-            class="close-btn"
-            label="Close bulk reference range import dialog"
-            @click="closeBulkImportModal"
-          >
-            &times;
-          </ClinicalIconButton>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="bulk-study">Study Identifier:</label>
+          <input
+            id="bulk-study"
+            v-model="bulkImportForm.study_id"
+            type="text"
+            class="text-input"
+            placeholder="e.g. STUDY-101"
+          />
         </div>
-        <div class="modal-body">
-          <div class="form-row">
-            <div class="form-group">
-              <label for="bulk-study">Study Identifier:</label>
-              <input
-                id="bulk-study"
-                v-model="bulkImportForm.study_id"
-                type="text"
-                class="text-input"
-                placeholder="e.g. STUDY-101"
-              />
-            </div>
-            <div class="form-group">
-              <label for="bulk-site"
-                >Site Identifier (optional for local lab):</label
-              >
-              <input
-                id="bulk-site"
-                v-model="bulkImportForm.site_id"
-                type="text"
-                class="text-input"
-                placeholder="e.g. SITE-001"
-              />
-            </div>
-            <div class="form-group">
-              <label for="bulk-source">Laboratory Source:</label>
-              <select
-                id="bulk-source"
-                v-model="bulkImportForm.lab_source"
-                class="select-input"
-              >
-                <option value="CENTRAL">CENTRAL</option>
-                <option value="LOCAL">LOCAL</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="bulk-file"
-              >Reference Range Data File (CSV / XLSX):</label
-            >
-            <input
-              id="bulk-file"
-              type="file"
-              accept=".csv,.xlsx,.tsv"
-              class="file-input"
-              @change="handleFileUpload"
-            />
-          </div>
-
-          <div class="form-group">
-            <label for="bulk-raw"
-              >Or Paste CSV/TSV Reference Range Content:</label
-            >
-            <textarea
-              id="bulk-raw"
-              v-model="bulkImportForm.raw_content"
-              rows="5"
-              class="textarea-input"
-              placeholder="TestCode,TestName,Unit,LowBound,HighBound,CriticalLow,CriticalHigh,Sex,AgeLow,AgeHigh,Ethnicity,LoincCode&#10;ALT,Alanine Aminotransferase,U/L,7,56,,,ALL,,,ALL,1742-6&#10;CREAT,Serum Creatinine,mg/dL,0.6,1.2,0.3,3.0,M,18,65,ALL,2160-0"
-            />
-          </div>
-
-          <div class="form-group">
-            <label for="bulk-reason"
-              >GxP Reason for Change (21 CFR Part 11):</label
-            >
-            <input
-              id="bulk-reason"
-              v-model="bulkImportForm.reason_for_change"
-              type="text"
-              class="text-input"
-              placeholder="Mandatory GxP audit justification..."
-            />
-          </div>
-
-          <!-- Pre-flight Dry-Run Results Section -->
-          <div v-if="dryRunResult" class="dry-run-results">
-            <h4>Pre-Flight Validation Preview</h4>
-            <div class="status-summary">
-              <span
-                :class="[
-                  'status-pill',
-                  dryRunResult.is_valid ? 'success' : 'danger',
-                ]"
-              >
-                {{
-                  dryRunResult.is_valid
-                    ? "VALIDATED CLEANLY"
-                    : "VALIDATION ERRORS DETECTED"
-                }}
-              </span>
-              <span>Total Rows: {{ dryRunResult.total_rows_parsed }}</span>
-              <span class="text-success"
-                >Valid Rows: {{ dryRunResult.valid_rows_count }}</span
-              >
-              <span class="text-danger"
-                >Invalid Rows: {{ dryRunResult.invalid_rows_count }}</span
-              >
-            </div>
-
-            <!-- Preview Rows Table -->
-            <div
-              v-if="dryRunResult.rows && dryRunResult.rows.length > 0"
-              class="table-responsive preview-table"
-            >
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Row</th>
-                    <th>Code</th>
-                    <th>Name</th>
-                    <th>Unit</th>
-                    <th>Range [LLN - ULN]</th>
-                    <th>Sex</th>
-                    <th>LOINC Code</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="row in dryRunResult.rows"
-                    :key="row.row_number"
-                    :class="{ 'row-critical': !row.is_valid }"
-                  >
-                    <td>#{{ row.row_number }}</td>
-                    <td>
-                      <strong>{{ row.test_code }}</strong>
-                    </td>
-                    <td>{{ row.test_name }}</td>
-                    <td>
-                      <code>{{ row.unit }}</code>
-                    </td>
-                    <td>
-                      {{ row.low_bound ?? "—" }} – {{ row.high_bound ?? "—" }}
-                    </td>
-                    <td>{{ row.sex_applicability || "ALL" }}</td>
-                    <td>
-                      <code>{{ row.loinc_code || "Auto-mapped" }}</code>
-                    </td>
-                    <td>
-                      <span
-                        :class="[
-                          'status-pill',
-                          row.is_valid ? 'success' : 'danger',
-                        ]"
-                      >
-                        {{ row.is_valid ? "Valid" : "Invalid" }}
-                      </span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <!-- Validation Errors List -->
-            <div
-              v-if="
-                dryRunResult.validation_errors &&
-                dryRunResult.validation_errors.length > 0
-              "
-              class="error-summary"
-            >
-              <h5>Validation Error Details</h5>
-              <ul>
-                <li
-                  v-for="(err, idx) in dryRunResult.validation_errors"
-                  :key="idx"
-                  class="error-item"
-                >
-                  <strong
-                    >Row {{ err.row_number }} (Column
-                    {{ err.column_name }}):</strong
-                  >
-                  {{ err.message }}
-                </li>
-              </ul>
-            </div>
-          </div>
+        <div class="form-group">
+          <label for="bulk-site"
+            >Site Identifier (optional for local lab):</label
+          >
+          <input
+            id="bulk-site"
+            v-model="bulkImportForm.site_id"
+            type="text"
+            class="text-input"
+            placeholder="e.g. SITE-001"
+          />
         </div>
-
-        <div class="modal-footer">
-          <button class="btn btn-secondary" @click="closeBulkImportModal">
-            Cancel
-          </button>
-          <button
-            class="btn btn-secondary"
-            :disabled="isDryRunning"
-            @click="executeDryRun"
+        <div class="form-group">
+          <label for="bulk-source">Laboratory Source:</label>
+          <select
+            id="bulk-source"
+            v-model="bulkImportForm.lab_source"
+            class="select-input"
           >
-            {{ isDryRunning ? "Validating..." : "Pre-Flight Dry Run" }}
-          </button>
-          <button
-            class="btn btn-primary"
-            :disabled="isCommitting || !dryRunResult"
-            @click="executeCommitImport"
-          >
-            {{ isCommitting ? "Importing Ranges..." : "Commit Bulk Import" }}
-          </button>
+            <option value="CENTRAL">CENTRAL</option>
+            <option value="LOCAL">LOCAL</option>
+          </select>
         </div>
       </div>
-    </div>
+
+      <div class="form-group">
+        <label for="bulk-file">Reference Range Data File (CSV / XLSX):</label>
+        <input
+          id="bulk-file"
+          type="file"
+          accept=".csv,.xlsx,.tsv"
+          class="file-input"
+          @change="handleFileUpload"
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="bulk-raw">Or Paste CSV/TSV Reference Range Content:</label>
+        <textarea
+          id="bulk-raw"
+          v-model="bulkImportForm.raw_content"
+          rows="5"
+          class="textarea-input"
+          placeholder="TestCode,TestName,Unit,LowBound,HighBound,CriticalLow,CriticalHigh,Sex,AgeLow,AgeHigh,Ethnicity,LoincCode&#10;ALT,Alanine Aminotransferase,U/L,7,56,,,ALL,,,ALL,1742-6&#10;CREAT,Serum Creatinine,mg/dL,0.6,1.2,0.3,3.0,M,18,65,ALL,2160-0"
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="bulk-reason">GxP Reason for Change (21 CFR Part 11):</label>
+        <input
+          id="bulk-reason"
+          v-model="bulkImportForm.reason_for_change"
+          type="text"
+          class="text-input"
+          placeholder="Mandatory GxP audit justification..."
+        />
+      </div>
+
+      <!-- Pre-flight Dry-Run Results Section -->
+      <div v-if="dryRunResult" class="dry-run-results">
+        <h3>Pre-Flight Validation Preview</h3>
+        <div class="status-summary">
+          <span
+            :class="[
+              'status-pill',
+              dryRunResult.is_valid ? 'success' : 'danger',
+            ]"
+          >
+            {{
+              dryRunResult.is_valid
+                ? "VALIDATED CLEANLY"
+                : "VALIDATION ERRORS DETECTED"
+            }}
+          </span>
+          <span>Total Rows: {{ dryRunResult.total_rows_parsed }}</span>
+          <span class="text-success"
+            >Valid Rows: {{ dryRunResult.valid_rows_count }}</span
+          >
+          <span class="text-danger"
+            >Invalid Rows: {{ dryRunResult.invalid_rows_count }}</span
+          >
+        </div>
+
+        <!-- Preview Rows Table -->
+        <div
+          v-if="dryRunResult.rows && dryRunResult.rows.length > 0"
+          class="table-responsive preview-table"
+        >
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Row</th>
+                <th>Code</th>
+                <th>Name</th>
+                <th>Unit</th>
+                <th>Range [LLN - ULN]</th>
+                <th>Sex</th>
+                <th>LOINC Code</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in dryRunResult.rows"
+                :key="row.row_number"
+                :class="{ 'row-critical': !row.is_valid }"
+              >
+                <td>#{{ row.row_number }}</td>
+                <td>
+                  <strong>{{ row.test_code }}</strong>
+                </td>
+                <td>{{ row.test_name }}</td>
+                <td>
+                  <code>{{ row.unit }}</code>
+                </td>
+                <td>
+                  {{ row.low_bound ?? "—" }} – {{ row.high_bound ?? "—" }}
+                </td>
+                <td>{{ row.sex_applicability || "ALL" }}</td>
+                <td>
+                  <code>{{ row.loinc_code || "Auto-mapped" }}</code>
+                </td>
+                <td>
+                  <span
+                    :class="[
+                      'status-pill',
+                      row.is_valid ? 'success' : 'danger',
+                    ]"
+                  >
+                    {{ row.is_valid ? "Valid" : "Invalid" }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Validation Errors List -->
+        <div
+          v-if="
+            dryRunResult.validation_errors &&
+            dryRunResult.validation_errors.length > 0
+          "
+          class="error-summary"
+        >
+          <h4>Validation Error Details</h4>
+          <ul>
+            <li
+              v-for="(err, idx) in dryRunResult.validation_errors"
+              :key="idx"
+              class="error-item"
+            >
+              <strong
+                >Row {{ err.row_number }} (Column
+                {{ err.column_name }}):</strong
+              >
+              {{ err.message }}
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <template #footer>
+        <button
+          class="btn btn-secondary"
+          :disabled="isDryRunning || isCommitting"
+          @click="closeBulkImportModal"
+        >
+          Cancel
+        </button>
+        <button
+          class="btn btn-secondary"
+          :disabled="isDryRunning"
+          @click="executeDryRun"
+        >
+          {{ isDryRunning ? "Validating..." : "Pre-Flight Dry Run" }}
+        </button>
+        <button
+          class="btn btn-primary"
+          :disabled="isCommitting || !dryRunResult"
+          @click="executeCommitImport"
+        >
+          {{ isCommitting ? "Importing Ranges..." : "Commit Bulk Import" }}
+        </button>
+      </template>
+    </ClinicalModal>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { ClinicalIconButton, useFocusTrap, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui";
 import { useConfirmDialog } from "../../composables/useConfirmDialog.js";
 import { useErrorPresenter } from "../../composables/useErrorPresenter";
 import { useToastStore } from "../../stores/toasts.js";
@@ -1704,29 +1703,6 @@ const ingestForm = ref({
 
 // Bulk Reference Range Import State
 const showBulkImportModal = ref(false);
-const ingestModalRef = ref(null);
-const actionModalRef = ref(null);
-const bulkImportModalRef = ref(null);
-
-useFocusTrap(ingestModalRef, showIngestModal, {
-  onEscape: () => {
-    showIngestModal.value = false;
-  },
-});
-
-useFocusTrap(
-  actionModalRef,
-  computed(() => Boolean(showActionModal.value && selectedReview.value)),
-  {
-    onEscape: () => {
-      showActionModal.value = false;
-    },
-  }
-);
-
-useFocusTrap(bulkImportModalRef, showBulkImportModal, {
-  onEscape: () => closeBulkImportModal(),
-});
 const isDryRunning = ref(false);
 const isCommitting = ref(false);
 const dryRunResult = ref(null);
@@ -2867,6 +2843,7 @@ onMounted(() => {
   padding: 1.5rem;
   background-color: var(--semantic-color-surface-muted);
   min-height: 100vh;
+  min-height: 100dvh;
   font-family: var(--semantic-font-family);
   color: var(--semantic-color-text);
 }
@@ -3191,51 +3168,18 @@ onMounted(() => {
   font-size: 0.85rem;
 }
 
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: var(--semantic-color-backdrop);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 999;
+:deep(.modal-box) {
+  max-width: 540px;
 }
 
-.modal-box {
-  background: var(--semantic-color-surface);
-  border-radius: 8px;
-  width: 540px;
-  max-width: 90vw;
-  box-shadow: var(--shadow-xl);
-  display: flex;
-  flex-direction: column;
+:deep(.modal-box.modal-lg) {
+  max-width: 750px;
 }
 
-.modal-lg {
-  width: 750px;
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1rem;
-  border-bottom: 1px solid var(--semantic-color-border);
-}
-
-.modal-body {
-  padding: 1rem;
+:deep(.modal-box .modal-body) {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-}
-
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  padding: 1rem;
-  border-top: 1px solid var(--semantic-color-border);
 }
 
 .empty-state {
@@ -3300,6 +3244,7 @@ onMounted(() => {
   gap: 0.5rem;
 }
 
+.chart-header h3,
 .chart-header h4 {
   margin: 0;
   font-size: 1rem;
@@ -3410,6 +3355,7 @@ onMounted(() => {
   font-size: 0.85rem;
 }
 
+.error-summary h4,
 .error-summary h5 {
   margin: 0 0 0.5rem 0;
   font-size: 0.9rem;

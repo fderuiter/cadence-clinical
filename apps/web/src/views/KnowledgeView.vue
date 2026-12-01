@@ -9,7 +9,7 @@
           <span class="badge badge-standard">GxP Controlled Documents</span>
           <span class="badge badge-standard">Tamper-Evident Ledger</span>
         </div>
-        <h2 class="view-title">Knowledge &amp; Support Hub</h2>
+        <h1 class="view-title">Knowledge &amp; Support Hub</h1>
         <p class="view-subtitle">
           Centralized, role-aware clinical standard operating procedure (SOP)
           repository, regulatory guidance, and contextual platform documentation
@@ -132,12 +132,12 @@
       <!-- Column 1: Categories & Taxonomy Sidebar -->
       <aside id="knowledge-sidebar" class="knowledge-sidebar">
         <div class="sidebar-box-header">
-          <h4 class="sidebar-heading">
+          <h2 class="sidebar-heading">
             <span class="heading-icon"
               ><ClinicalIcon name="folder" :size="16"
             /></span>
             Categories
-          </h4>
+          </h2>
           <span
             v-if="!isSuperAdmin"
             class="badge badge-persona-filter"
@@ -306,7 +306,7 @@
           <div class="empty-icon">
             <ClinicalIcon name="file-text" :size="20" />
           </div>
-          <h4>No SOPs Found</h4>
+          <h2>No SOPs Found</h2>
           <p v-if="searchQuery || selectedTag || activeStatusFilter !== 'ALL'">
             No articles match your current search or status filters.
           </p>
@@ -375,12 +375,16 @@
       </section>
 
       <!-- Column 3: Article Reader & GxP Inspection Pane -->
-      <main id="knowledge-reader-pane" class="article-reader-pane">
+      <section
+        id="knowledge-reader-pane"
+        class="article-reader-pane"
+        aria-label="SOP document reader"
+      >
         <div v-if="!selectedArticle" class="reader-empty-state">
           <div class="empty-icon">
             <ClinicalIcon name="book-open" :size="20" />
           </div>
-          <h3>Select an SOP or Guideline</h3>
+          <h2>Select an SOP or Guideline</h2>
           <p>
             Choose an article from the directory on the left to read guidance,
             inspect historical version snapshots, or review the 21 CFR Part 11
@@ -601,7 +605,7 @@
             tabindex="0"
           >
             <div class="tab-section-header">
-              <h4>Immutable Snapshot Versions</h4>
+              <h3>Immutable Snapshot Versions</h3>
               <p class="section-desc">
                 Controlled snapshot archive of all historical versions under 21
                 CFR Part 11.
@@ -677,7 +681,7 @@
             tabindex="0"
           >
             <div class="tab-section-header">
-              <h4>21 CFR Part 11 Electronic Audit Ledger</h4>
+              <h3>21 CFR Part 11 Electronic Audit Ledger</h3>
               <p class="section-desc">
                 Append-only tamper-evident transaction log with SHA-256
                 cryptographic hashes.
@@ -747,7 +751,7 @@
             </div>
           </div>
         </div>
-      </main>
+      </section>
     </div>
 
     <!-- Modal 1: Create New Article Modal -->
@@ -760,7 +764,7 @@
       aria-labelledby="create-art-modal-title"
     >
       <template #header>
-        <h3 id="create-art-modal-title">Author New Knowledge SOP Article</h3>
+        <h2 id="create-art-modal-title">Author New Knowledge SOP Article</h2>
       </template>
 
       <form @submit.prevent="handleCreateArticle">
@@ -880,7 +884,7 @@
       aria-labelledby="edit-draft-modal-title"
     >
       <template #header>
-        <h3 id="edit-draft-modal-title">Edit Working Draft SOP</h3>
+        <h2 id="edit-draft-modal-title">Edit Working Draft SOP</h2>
       </template>
 
       <form @submit.prevent="handleSaveDraft">
@@ -986,9 +990,9 @@
       aria-labelledby="reason-modal-title"
     >
       <template #header>
-        <h3 id="reason-modal-title">
+        <h2 id="reason-modal-title">
           {{ actionModalTitle }}
-        </h3>
+        </h2>
       </template>
 
       <form @submit.prevent="executeActionWithReason">
@@ -1046,7 +1050,7 @@
       aria-labelledby="create-cat-modal-title"
     >
       <template #header>
-        <h3 id="create-cat-modal-title">Create Knowledge Category</h3>
+        <h2 id="create-cat-modal-title">Create Knowledge Category</h2>
       </template>
 
       <form @submit.prevent="handleCreateCategory">
@@ -1141,8 +1145,12 @@ import {
   resolveRouteAndRouter,
 } from "../composables/useRouteScopeSync";
 import { useAuthStore, PERSONA_PRESETS } from "../stores/auth.js";
-import { useClinicalScopeStore } from "../stores/clinicalScope";
 import { useToastStore } from "../stores/toasts.js";
+import {
+  resolveHydratedSubjectScope,
+  resolveHydratedWorkspaceScope,
+  syncWorkspaceScope,
+} from "../stores/workspaceScope";
 import { isDemoBuild } from "../utils/demoMode.js";
 
 export default {
@@ -1155,10 +1163,11 @@ export default {
   },
   setup() {
     const authStore = useAuthStore();
-    const scopeStore = useClinicalScopeStore();
     const toastStore = useToastStore();
     const { route, router } = resolveRouteAndRouter();
     const initialRouteScope = readRouteScopeQuery(route);
+    const hydratedScope = resolveHydratedWorkspaceScope(route);
+    const hydratedSubjectId = resolveHydratedSubjectScope(route, hydratedScope);
 
     // Data State: bundled sample SOPs only in a demo build; otherwise the list comes from the server (#4523).
     const demoBuild = isDemoBuild();
@@ -1173,20 +1182,30 @@ export default {
     const activeStatusFilter = ref("ALL");
     const activeReaderTab = ref("content");
     const loading = ref(false);
-    const scopeStudyId = ref(initialRouteScope.studyId);
-    const scopeSiteId = ref(initialRouteScope.siteId);
-    const scopeSubjectId = ref(initialRouteScope.subjectId);
+    const scopeStudyId = ref(
+      initialRouteScope.studyId || hydratedScope.studyId
+    );
+    const scopeSiteId = ref(initialRouteScope.siteId || hydratedScope.siteId);
+    const scopeSubjectId = ref(
+      initialRouteScope.subjectId || hydratedSubjectId
+    );
 
-    if (route?.query) {
-      if (initialRouteScope.studyId) {
-        scopeStore.activeStudyId = initialRouteScope.studyId;
-      }
-      if (initialRouteScope.siteId) {
-        scopeStore.activeSiteId = initialRouteScope.siteId;
-      }
-      if (initialRouteScope.subjectId) {
-        scopeStore.activeSubjectId = initialRouteScope.subjectId;
-      }
+    if (scopeStudyId.value || scopeSiteId.value || scopeSubjectId.value) {
+      syncWorkspaceScope({
+        ...(scopeStudyId.value ? { studyId: scopeStudyId.value } : {}),
+        ...(scopeSiteId.value || scopeStudyId.value
+          ? { siteId: scopeSiteId.value }
+          : {}),
+        ...(scopeSubjectId.value ? { subjectId: scopeSubjectId.value } : {}),
+        router,
+        route,
+        syncRouteQuery: Boolean(
+          route?.query &&
+          (initialRouteScope.studyId ||
+            initialRouteScope.siteId ||
+            initialRouteScope.subjectId)
+        ),
+      });
     }
 
     // Version & Audit Log Lists for Tab Viewers
@@ -1370,11 +1389,28 @@ export default {
         });
       }
 
-      // Clinical study scope filter when articles carry an explicit study_id
+      // Clinical study, site, and participant scope filters when articles carry explicit scope fields
       const scopedStudy = scopeStudyId.value.trim().toLowerCase();
       if (scopedStudy) {
         list = list.filter(
-          (a) => !a.study_id || a.study_id.toLowerCase() === scopedStudy
+          (a) =>
+            !a.study_id ||
+            String(a.study_id).trim().toLowerCase() === scopedStudy
+        );
+      }
+      const scopedSite = scopeSiteId.value.trim().toLowerCase();
+      if (scopedSite) {
+        list = list.filter(
+          (a) =>
+            !a.site_id || String(a.site_id).trim().toLowerCase() === scopedSite
+        );
+      }
+      const scopedSubject = scopeSubjectId.value.trim().toLowerCase();
+      if (scopedSubject) {
+        list = list.filter(
+          (a) =>
+            !a.subject_id ||
+            String(a.subject_id).trim().toLowerCase() === scopedSubject
         );
       }
 
@@ -2009,6 +2045,8 @@ export default {
     }
 
     // Watchers
+    let isSyncingScopeFromRoute = false;
+
     watch(
       () => [
         route?.query?.studyId,
@@ -2020,28 +2058,62 @@ export default {
       () => {
         if (!route?.query) return;
         const nextScope = readRouteScopeQuery(route);
-        scopeStudyId.value = nextScope.studyId;
-        scopeSiteId.value = nextScope.siteId;
-        scopeSubjectId.value = nextScope.subjectId;
-        scopeStore.activeStudyId = nextScope.studyId;
-        scopeStore.activeSiteId = nextScope.siteId;
-        scopeStore.activeSubjectId = nextScope.subjectId;
+        isSyncingScopeFromRoute = true;
+        try {
+          scopeStudyId.value = nextScope.studyId;
+          scopeSiteId.value = nextScope.siteId;
+          scopeSubjectId.value = nextScope.subjectId;
+          syncWorkspaceScope({
+            studyId: nextScope.studyId,
+            siteId: nextScope.siteId,
+            subjectId: nextScope.subjectId,
+          });
+        } finally {
+          isSyncingScopeFromRoute = false;
+        }
       }
     );
 
     watch(
       [scopeStudyId, scopeSiteId, scopeSubjectId],
-      ([nextStudy, nextSite, nextSubject]) => {
+      (
+        [nextStudy, nextSite, nextSubject],
+        [prevStudy, prevSite, prevSubject]
+      ) => {
+        if (isSyncingScopeFromRoute) return;
         const trimmedStudy = nextStudy.trim();
-        const trimmedSite = nextSite.trim();
-        const trimmedSubject = nextSubject.trim();
-        scopeStore.activeStudyId = trimmedStudy;
-        scopeStore.activeSiteId = trimmedSite;
-        scopeStore.activeSubjectId = trimmedSubject;
+        const prevTrimmedStudy = (prevStudy ?? "").trim();
+        let effectiveSite = nextSite.trim();
+        let effectiveSubject = nextSubject.trim();
+
+        if (trimmedStudy !== prevTrimmedStudy && nextSite === prevSite) {
+          if (scopeSiteId.value !== "") {
+            scopeSiteId.value = "";
+          }
+          effectiveSite = "";
+          if (scopeSubjectId.value !== "") {
+            scopeSubjectId.value = "";
+          }
+          effectiveSubject = "";
+        } else if (
+          effectiveSite !== (prevSite ?? "").trim() &&
+          nextSubject === prevSubject
+        ) {
+          if (scopeSubjectId.value !== "") {
+            scopeSubjectId.value = "";
+          }
+          effectiveSubject = "";
+        }
+
+        syncWorkspaceScope({
+          studyId: trimmedStudy,
+          siteId: effectiveSite,
+          subjectId: effectiveSubject,
+        });
         void replaceRouteQueryParams(router, route, {
           studyId: trimmedStudy || null,
-          siteId: trimmedSite || null,
-          subjectId: trimmedSubject || null,
+          siteId: effectiveSite || null,
+          subjectId: effectiveSubject || null,
         });
       }
     );
@@ -2389,7 +2461,7 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  flex: 1;
+  flex: 0 0 auto;
   min-width: 0;
 }
 
@@ -2496,6 +2568,7 @@ export default {
   width: 100%;
   min-width: 0;
   max-width: 100%;
+  min-height: 44px;
   box-sizing: border-box;
 }
 
@@ -2618,11 +2691,13 @@ export default {
   flex-direction: column;
   gap: 8px;
   max-height: calc(100vh - 280px);
+  max-height: calc(100dvh - 280px);
 }
 
 .article-card {
   width: 100%;
   min-width: 0;
+  flex-shrink: 0;
   box-sizing: border-box;
   font: inherit;
   color: inherit;
@@ -2869,6 +2944,7 @@ export default {
   margin-bottom: 16px;
 }
 
+.tab-section-header h3,
 .tab-section-header h4 {
   font-size: 1.05rem;
   font-weight: 700;
@@ -3081,6 +3157,7 @@ export default {
   left: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   background-color: var(--semantic-color-backdrop);
   backdrop-filter: blur(2px);
   display: flex;
@@ -3099,6 +3176,7 @@ export default {
   display: flex;
   flex-direction: column;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow: hidden;
 }
 
@@ -3114,6 +3192,7 @@ export default {
   align-items: center;
 }
 
+.modal-header h2,
 .modal-header h3 {
   font-size: 1.1rem;
   font-weight: 700;

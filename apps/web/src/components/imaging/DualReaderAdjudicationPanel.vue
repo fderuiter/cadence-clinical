@@ -3,9 +3,9 @@
     <!-- Panel Header & IRC Persona Selector -->
     <div class="panel-header">
       <div class="header-titles">
-        <h3 class="panel-title">
+        <h2 class="panel-title">
           Blinded Dual-Reader Charter &amp; Tie-Breaker Adjudication
-        </h3>
+        </h2>
         <span class="badge badge-gxp">21 CFR Part 11 &bull; IRC Protocol</span>
       </div>
 
@@ -488,177 +488,137 @@
     <!-- ========================================================================= -->
     <!-- MODAL 1: 21 CFR Part 11 Step-Up Electronic Signature Dialog -->
     <!-- ========================================================================= -->
-    <div
-      v-if="isSignoffModalOpen"
-      ref="signoffModalRef"
-      class="modal-overlay"
-      role="dialog"
-      aria-modal="true"
+    <ClinicalModal
+      :model-value="isSignoffModalOpen"
+      title="21 CFR Part 11 Adjudication Chair Sign-off"
+      close-label="Close adjudication chair sign-off dialog"
+      dialog-class="modal-card"
+      :teleport="false"
+      @update:model-value="
+        (val) => {
+          if (!val) closeSignoffModal();
+        }
+      "
     >
-      <div class="modal-card">
-        <div class="modal-header">
-          <h4 class="modal-title">
-            21 CFR Part 11 Adjudication Chair Sign-off
-          </h4>
-          <ClinicalIconButton
-            class="btn-close"
-            label="Close adjudication chair sign-off dialog"
-            @click="closeSignoffModal"
-          >
-            ✕
-          </ClinicalIconButton>
-        </div>
-        <div class="modal-body">
-          <div class="modal-warning-box">
-            <strong>Legal Manifestation:</strong> Executing this signature
-            legally binds the final oncologic response determination and commits
-            the tumor assessment to the study trial master record.
-          </div>
-
-          <div class="form-group">
-            <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-            <label class="form-label">Signer Identity:</label>
-            <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
-            <input
-              type="text"
-              class="form-input"
-              value="Dr. Arthur Smith (Adjudication Committee Chair)"
-              disabled
-            />
-          </div>
-
-          <div class="form-group">
-            <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-            <label class="form-label">Signing Reason:</label>
-            <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
-            <input
-              type="text"
-              class="form-input"
-              value="BLINDED_IRC_ADJUDICATION_SIGN_OFF"
-              disabled
-            />
-          </div>
-
-          <div class="form-group">
-            <label for="chair-password-input" class="form-label"
-              >Re-authentication Password / PIN:</label
-            >
-            <input
-              id="chair-password-input"
-              v-model="chairPassword"
-              type="password"
-              class="form-input"
-              placeholder="Enter Part 11 credential..."
-            />
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button
-            type="button"
-            class="btn-secondary"
-            @click="closeSignoffModal"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="btn-confirm-sign"
-            :disabled="!chairPassword"
-            @click="executeChairSignoff"
-          >
-            Sign &amp; Lock Binding Determination
-          </button>
-        </div>
+      <div class="modal-warning-box">
+        <strong>Legal Manifestation:</strong> Executing this signature legally
+        binds the final oncologic response determination and commits the tumor
+        assessment to the study trial master record.
       </div>
-    </div>
+
+      <div class="form-group">
+        <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+        <label class="form-label">Signer Identity:</label>
+        <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
+        <input
+          type="text"
+          class="form-input"
+          value="Dr. Arthur Smith (Adjudication Committee Chair)"
+          disabled
+        />
+      </div>
+
+      <div class="form-group">
+        <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+        <label class="form-label">Signing Reason:</label>
+        <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
+        <input
+          type="text"
+          class="form-input"
+          value="BLINDED_IRC_ADJUDICATION_SIGN_OFF"
+          disabled
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="chair-password-input" class="form-label"
+          >Re-authentication Password / PIN:</label
+        >
+        <input
+          id="chair-password-input"
+          v-model="chairPassword"
+          type="password"
+          class="form-input"
+          placeholder="Enter Part 11 credential..."
+        />
+      </div>
+
+      <template #footer>
+        <button type="button" class="btn-secondary" @click="closeSignoffModal">
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="btn-confirm-sign"
+          :disabled="!chairPassword"
+          @click="executeChairSignoff"
+        >
+          Sign &amp; Lock Binding Determination
+        </button>
+      </template>
+    </ClinicalModal>
 
     <!-- ========================================================================= -->
     <!-- MODAL 2: Direct EDC eCRF Binding Preview Modal -->
     <!-- ========================================================================= -->
-    <div
-      v-if="isEdcModalOpen"
-      ref="edcModalRef"
-      class="modal-overlay"
-      role="dialog"
-      aria-modal="true"
+    <ClinicalModal
+      v-model="isEdcModalOpen"
+      title="Direct EDC eCRF Binding (Form: eCRF_TUMOR_ASSESSMENT)"
+      close-label="Close direct EDC eCRF binding dialog"
+      size="lg"
+      dialog-class="modal-card modal-large"
+      :teleport="false"
     >
-      <div class="modal-card modal-large">
-        <div class="modal-header">
-          <h4 class="modal-title">
-            Direct EDC eCRF Binding (Form: eCRF_TUMOR_ASSESSMENT)
-          </h4>
-          <ClinicalIconButton
-            class="btn-close"
-            label="Close direct EDC eCRF binding dialog"
-            @click="isEdcModalOpen = false"
-          >
-            ✕
-          </ClinicalIconButton>
-        </div>
-        <div class="modal-body">
-          <div class="json-preview-container">
-            <pre
-              class="json-code"
-            ><code>{{ JSON.stringify(edcBindingData, null, 2) }}</code></pre>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button
-            type="button"
-            class="btn-secondary"
-            @click="isEdcModalOpen = false"
-          >
-            Close
-          </button>
-        </div>
+      <div class="json-preview-container">
+        <pre
+          class="json-code"
+        ><code>{{ JSON.stringify(edcBindingData, null, 2) }}</code></pre>
       </div>
-    </div>
+
+      <template #footer>
+        <button
+          type="button"
+          class="btn-secondary"
+          @click="isEdcModalOpen = false"
+        >
+          Close
+        </button>
+      </template>
+    </ClinicalModal>
 
     <!-- ========================================================================= -->
     <!-- MODAL 3: CDISC SDTM TU/TR/RS Export Modal -->
     <!-- ========================================================================= -->
-    <div
-      v-if="isSdtmModalOpen"
-      ref="sdtmModalRef"
-      class="modal-overlay"
-      role="dialog"
-      aria-modal="true"
+    <ClinicalModal
+      v-model="isSdtmModalOpen"
+      title="CDISC SDTM Dataset Package (TU, TR, RS)"
+      close-label="Close CDISC SDTM dataset export dialog"
+      size="lg"
+      dialog-class="modal-card modal-large"
+      :teleport="false"
     >
-      <div class="modal-card modal-large">
-        <div class="modal-header">
-          <h4 class="modal-title">CDISC SDTM Dataset Package (TU, TR, RS)</h4>
-          <ClinicalIconButton
-            class="btn-close"
-            label="Close CDISC SDTM dataset export dialog"
-            @click="isSdtmModalOpen = false"
-          >
-            ✕
-          </ClinicalIconButton>
-        </div>
-        <div class="modal-body">
-          <div class="json-preview-container">
-            <pre
-              class="json-code"
-            ><code>{{ JSON.stringify(sdtmExportData, null, 2) }}</code></pre>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button
-            type="button"
-            class="btn-secondary"
-            @click="isSdtmModalOpen = false"
-          >
-            Close
-          </button>
-        </div>
+      <div class="json-preview-container">
+        <pre
+          class="json-code"
+        ><code>{{ JSON.stringify(sdtmExportData, null, 2) }}</code></pre>
       </div>
-    </div>
+
+      <template #footer>
+        <button
+          type="button"
+          class="btn-secondary"
+          @click="isSdtmModalOpen = false"
+        >
+          Close
+        </button>
+      </template>
+    </ClinicalModal>
   </div>
 </template>
 
 <script setup>
 import { ref, computed } from "vue";
-import { ClinicalIconButton, useFocusTrap, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui";
 
 const props = defineProps({
   subjectId: {
@@ -732,31 +692,12 @@ const adjudicationRationale = ref(
 const isSignoffModalOpen = ref(false);
 const isEdcModalOpen = ref(false);
 const isSdtmModalOpen = ref(false);
-const signoffModalRef = ref(null);
-const edcModalRef = ref(null);
-const sdtmModalRef = ref(null);
 const chairPassword = ref("");
 
 function closeSignoffModal() {
   chairPassword.value = "";
   isSignoffModalOpen.value = false;
 }
-
-useFocusTrap(signoffModalRef, isSignoffModalOpen, {
-  onEscape: closeSignoffModal,
-});
-
-useFocusTrap(edcModalRef, isEdcModalOpen, {
-  onEscape: () => {
-    isEdcModalOpen.value = false;
-  },
-});
-
-useFocusTrap(sdtmModalRef, isSdtmModalOpen, {
-  onEscape: () => {
-    isSdtmModalOpen.value = false;
-  },
-});
 
 // Computed properties
 const currentReaderStatus = computed(() => {
@@ -1437,48 +1378,30 @@ function executeChairSignoff() {
 }
 
 /* Modals */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background-color: var(--semantic-color-backdrop-strong);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-}
-
-.modal-card {
+:deep(.modal-card) {
+  --focus-ring-color: var(--semantic-color-focus-ring-inverse);
   background-color: var(--semantic-color-surface-inverse);
   border: 1px solid var(--semantic-color-border-inverse);
-  border-radius: 8px;
-  width: 90%;
+  color: var(--semantic-color-text-inverse);
   max-width: 520px;
-  padding: 20px;
 }
 
-.modal-card.modal-large {
+:deep(.modal-card.modal-large) {
   max-width: 720px;
 }
 
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 14px;
+:deep(.modal-card .modal-header) {
+  border-bottom-color: var(--semantic-color-border-inverse);
 }
 
-.modal-title {
+:deep(.modal-card .modal-title) {
   font-size: 1rem;
   font-weight: 700;
   color: var(--semantic-color-text-inverse);
 }
 
-.btn-close {
-  background: none;
-  border: none;
+:deep(.modal-card .modal-close-btn) {
   color: var(--semantic-color-text-inverse-muted);
-  font-size: 1.1rem;
-  cursor: pointer;
 }
 
 .modal-warning-box {
@@ -1492,11 +1415,9 @@ function executeChairSignoff() {
   margin-bottom: 12px;
 }
 
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 16px;
+:deep(.modal-card .modal-footer) {
+  background-color: var(--semantic-color-surface-inverse);
+  border-top-color: var(--semantic-color-border-inverse);
 }
 
 .btn-secondary {

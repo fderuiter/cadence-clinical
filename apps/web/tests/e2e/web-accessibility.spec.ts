@@ -8,11 +8,21 @@ async function gotoHashRoute(page: Page, routePath: string) {
 }
 
 async function expectNoWcagViolations(page: Page, contextLabel: string) {
+  const hasBlockingModal =
+    (await page.locator('[aria-modal="true"]:visible').count()) > 0;
   const results = await new AxeBuilder({ page })
     // Exclude non-interactive regulatory watermark overlays per ADR-2388
     .exclude(".watermark-overlay-container")
     .exclude(".watermark-overlay")
-    .options({ rules: { "target-size": { enabled: true } } })
+    .options({
+      rules: {
+        "target-size": { enabled: true },
+        "heading-order": { enabled: true },
+        ...(hasBlockingModal
+          ? {}
+          : { "page-has-heading-one": { enabled: true } }),
+      },
+    })
     .withTags(WCAG_AA_TAGS)
     .analyze();
 
@@ -857,23 +867,17 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
               ? input.href
               : input.url;
         if (
-          url.includes("/api/v1/training/delegations") &&
-          !url.includes("bulk-signoff") &&
+          url.includes("/api/v1/training/study-staff") &&
           (!init?.method || init.method.toUpperCase() === "GET")
         ) {
           return new Response(
             JSON.stringify([
               {
-                id: "del-01",
-                study_id: "CADENCE-101",
+                user_id: "usr-01",
+                user_name: "Dr. Elena Rostova", // deid-ignore
                 site_id: "SITE-101",
-                staff_user_id: "usr-01",
-                staff_name: "Dr. Elena Rostova",
                 role: "Sub-Investigator",
-                task_code: "INFORMED_CONSENT",
-                duties: "Informed Consent Administration",
-                status: "PENDING",
-                signed_off: false,
+                grant_id: "00000000-0000-0000-0000-000000008102", // deid-ignore
               },
             ]),
             {
@@ -5212,5 +5216,125 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
       );
     await expect(page.locator("body")).toContainText("SUBJ-102-001");
     await expect(page.locator("body")).toContainText("SITE-102");
+  });
+
+  test("scoped-upgrade-intake fragment navigation preserves /plans mount, focuses intake across Sponsor Admin and non-admin personas, and Documents Hub renders full-width h1 above folder tree h2", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // 1. Navigate to /plans#scoped-upgrade-intake under hash history and verify Sponsor Admin activation form + focus
+    await gotoHashRoute(page, "/plans#scoped-upgrade-intake");
+    const intakeSection = page.locator("#scoped-upgrade-intake");
+    await expect(intakeSection).toBeVisible();
+    await expect(intakeSection).toHaveAttribute("tabindex", "-1");
+    await expect(page.locator("main h1:visible")).toHaveCount(1);
+    await expect(page.locator("main h1")).toContainText(
+      "Evaluate Clinical Kernel product families"
+    );
+    await expect(page.locator("#form-scoped-activation")).toBeVisible();
+    await expect(intakeSection).toBeFocused();
+
+    // Verify in-page ClinicalAnchorLink jump button preserves #/plans route without hash ejection
+    const trialJumpBtn = page.locator("#btn-jump-trial-scoping-intake");
+    if (await trialJumpBtn.isVisible().catch(() => false)) {
+      await trialJumpBtn.click();
+      await expect(page).toHaveURL(/#\/plans/);
+      await expect(intakeSection).toBeFocused();
+    }
+    await expectNoWcagViolations(
+      page,
+      "/plans#scoped-upgrade-intake (Sponsor Admin)"
+    );
+
+    // 2. Switch to non-Sponsor Admin persona (CRC) and verify #scoped-upgrade-intake stays mounted with role guidance
+    const personaSelect = page.locator("#persona-switcher");
+    if (await personaSelect.isVisible().catch(() => false)) {
+      await personaSelect.selectOption("site_crc");
+      await gotoHashRoute(page, "/plans#scoped-upgrade-intake");
+      await expect(intakeSection).toBeVisible();
+      await expect(page.locator("#scoped-upgrade-role-guidance")).toBeVisible();
+      await expect(page.locator("#form-scoped-activation")).toHaveCount(0);
+      await expectNoWcagViolations(
+        page,
+        "/plans#scoped-upgrade-intake (Site CRC)"
+      );
+      await personaSelect.selectOption("super_admin");
+    }
+
+    // 3. Verify Documents Hub full-width h1 header band sits visually above Clinical Document Tree h2
+    await gotoHashRoute(page, "/documents");
+    const hubH1 = page.locator("main h1.hub-page-title");
+    const treeH2 = page.locator(".hub-sidebar h2.tree-title");
+    await expect(hubH1).toBeVisible();
+    await expect(hubH1).toHaveText("Documents Hub");
+    await expect(treeH2).toBeVisible();
+    await expect(treeH2).toHaveText("Clinical Document Tree");
+    const h1Box = await hubH1.boundingBox();
+    const h2Box = await treeH2.boundingBox();
+    expect(h1Box).not.toBeNull();
+    expect(h2Box).not.toBeNull();
+    expect(h1Box!.y).toBeLessThan(h2Box!.y);
+    await expectNoWcagViolations(page, "/documents full-width header band");
+  });
+
+  test("preserves sequential heading-order across conditional Vue tabs and modals when intermediate branches are unmounted", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // 1. Lab Governance (/labs): switch to LOINC converter and Longitudinal Trends conditional tabs
+    await gotoHashRoute(page, "/labs");
+    await expect(page.locator("main h1.console-title")).toBeVisible();
+    await page
+      .getByRole("tab", { name: /LOINC & Unit Conversion Engine/i })
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        level: 3,
+        name: /Real-Time LOINC Mathematical Unit Converter/i,
+      })
+    ).toBeVisible();
+    await expectNoWcagViolations(page, "/labs LOINC conditional tab");
+
+    await page
+      .getByRole("tab", { name: /Longitudinal Trends & Delta Checks/i })
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        level: 3,
+        name: /Longitudinal Lab Trajectory/i,
+      })
+    ).toBeVisible();
+    await expectNoWcagViolations(page, "/labs Trends conditional tab");
+
+    // 2. Clinical Lakehouse (/lakehouse): switch to CDISC Pipeline -> Define-XML 2.1 sub-tab (unmounting SDTM Domains h3)
+    await gotoHashRoute(page, "/lakehouse");
+    await expect(page.locator("main h1.console-title")).toBeVisible();
+    await page.getByRole("tab", { name: /CDISC SDTM\/ADaM/i }).click();
+    const defineXmlSubTab = page.getByRole("tab", {
+      name: /Define-XML 2\.1 Compiler/i,
+    });
+    await expect(defineXmlSubTab).toBeVisible();
+    await defineXmlSubTab.click();
+    await expect(page.locator("h3.vlm-title")).toBeVisible();
+    await expectNoWcagViolations(
+      page,
+      "/lakehouse CDISC Define-XML conditional sub-tab"
+    );
+
+    // 3. Quality Cockpit (/quality): open Inspection Readiness Dossier modal
+    await gotoHashRoute(page, "/quality");
+    await expect(page.locator("main h1.view-title")).toBeVisible();
+    await page
+      .locator('button[title="Export 21 CFR Part 11 Inspection Dossier"]')
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        level: 3,
+        name: /Cryptographic Merkle SHA-256 Tamper Seal/i,
+      })
+    ).toBeVisible();
+    await expectNoWcagViolations(page, "/quality Inspection Dossier modal");
   });
 });

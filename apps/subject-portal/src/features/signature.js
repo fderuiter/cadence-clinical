@@ -43,9 +43,15 @@ const RECONSENT_EPRO_GATE_MESSAGE =
   "Action required: Please review and sign your updated study consent form before signing or submitting surveys.";
 
 let signatureTrapBound = false;
+let signatureTrapWindowOnly = false;
+let pendingSignatureRestoreTarget = false;
+
+export function resolveSignatureRestoreTarget() {
+  return pendingSignatureRestoreTarget;
+}
 
 function handleSignatureModalKeydown(event) {
-  if (!state.signatureModalOpen) return;
+  if (!state.signatureModalOpen || event.defaultPrevented) return;
   const modal =
     typeof document !== "undefined"
       ? document.getElementById("portal-sign-modal")
@@ -53,32 +59,38 @@ function handleSignatureModalKeydown(event) {
   if (!modal) return;
   if (event.key === "Tab") {
     trapTabFocus(event, modal);
-  } else if (event.key === "Escape" && !event.defaultPrevented) {
+  } else if (event.key === "Escape") {
     event.preventDefault();
     closeSignatureModal();
   }
 }
 
-function attachSignatureModalTrap() {
+function attachSignatureModalTrap(windowOnly = false) {
   if (signatureTrapBound) return;
-  if (typeof document !== "undefined") {
+  if (!windowOnly && typeof document !== "undefined") {
     document.addEventListener("keydown", handleSignatureModalKeydown);
   }
   if (typeof window !== "undefined") {
     window.addEventListener("keydown", handleSignatureModalKeydown);
   }
   signatureTrapBound = true;
+  signatureTrapWindowOnly = windowOnly;
 }
 
 function detachSignatureModalTrap() {
   if (!signatureTrapBound) return;
-  if (typeof document !== "undefined") {
+  if (!signatureTrapWindowOnly && typeof document !== "undefined") {
     document.removeEventListener("keydown", handleSignatureModalKeydown);
   }
   if (typeof window !== "undefined") {
     window.removeEventListener("keydown", handleSignatureModalKeydown);
   }
   signatureTrapBound = false;
+  signatureTrapWindowOnly = false;
+}
+
+function isManagedByClinicalModal(modal) {
+  return Boolean(modal?.classList?.contains("clinical-modal-dialog"));
 }
 
 // Submit with 21 CFR PIN / Account Password signature validation
@@ -154,8 +166,21 @@ export function openSignatureModal(actionType = "epro") {
   }
 
   const modal = document.getElementById("portal-sign-modal");
+  const managedByClinicalModal = isManagedByClinicalModal(modal);
   if (modal) {
     modal.style.display = "flex";
+    const backdrop = modal.closest?.(".clinical-modal-backdrop");
+    if (backdrop) {
+      backdrop.classList.remove("is-closed");
+      if (
+        typeof HTMLElement !== "undefined" &&
+        "inert" in HTMLElement.prototype
+      ) {
+        backdrop.inert = false;
+      }
+      backdrop.removeAttribute("inert");
+      backdrop.removeAttribute("aria-hidden");
+    }
     if (
       typeof HTMLElement !== "undefined" &&
       "inert" in HTMLElement.prototype
@@ -166,10 +191,12 @@ export function openSignatureModal(actionType = "epro") {
     modal.removeAttribute("aria-hidden");
     modal.setAttribute("aria-modal", "true");
   }
+  pendingSignatureRestoreTarget =
+    state.initiatingButton || state.previouslyFocusedElement || false;
   state.signatureModalOpen = true;
-  attachSignatureModalTrap();
+  attachSignatureModalTrap(managedByClinicalModal);
 
-  // Ensure initial focus lands synchronously inside the modal even if rendered outside Vue mount
+  // Ensure initial focus lands synchronously inside the modal even before Vue microtask flush
   if (modal && !modal.contains(document.activeElement)) {
     const focusableElements = getFocusableElements(modal);
     if (focusableElements.length > 0) {
@@ -178,15 +205,30 @@ export function openSignatureModal(actionType = "epro") {
   }
 }
 
-function canSynchronouslyRestoreTarget(el) {
+function canSynchronouslyRestoreTarget(el, allowLiftInert = false) {
   if (!el || typeof el.focus !== "function") return false;
   if (el.isConnected === false || el.disabled) return false;
-  if (el.closest?.("[inert]")) return false;
+  if (!allowLiftInert && el.closest?.("[inert]")) return false;
   if (el.closest?.(".portal-view:not(.active)")) return false;
   let current = el;
   while (current && current.nodeType === 1) {
     if (current.style?.display === "none") return false;
     current = current.parentElement;
+  }
+  if (allowLiftInert) {
+    let ancestor = el;
+    while (ancestor && ancestor.nodeType === 1) {
+      if (ancestor.hasAttribute?.("inert") || ancestor.inert) {
+        if (
+          typeof HTMLElement !== "undefined" &&
+          "inert" in HTMLElement.prototype
+        ) {
+          ancestor.inert = false;
+        }
+        ancestor.removeAttribute("inert");
+      }
+      ancestor = ancestor.parentElement;
+    }
   }
   return true;
 }
@@ -197,37 +239,47 @@ export function closeSignatureModal() {
   const passwordEl = document.getElementById("sign-password");
   if (passwordEl) passwordEl.value = "";
   const modalEl = document.getElementById("portal-sign-modal");
+  const managedByClinicalModal = isManagedByClinicalModal(modalEl);
   if (modalEl) {
     modalEl.style.display = "none";
-    if (
-      typeof HTMLElement !== "undefined" &&
-      "inert" in HTMLElement.prototype
-    ) {
-      modalEl.inert = true;
+    if (!managedByClinicalModal) {
+      if (
+        typeof HTMLElement !== "undefined" &&
+        "inert" in HTMLElement.prototype
+      ) {
+        modalEl.inert = true;
+      }
+      modalEl.setAttribute("inert", "");
+      modalEl.setAttribute("aria-hidden", "true");
+      modalEl.removeAttribute("aria-modal");
     }
-    modalEl.setAttribute("inert", "");
-    modalEl.setAttribute("aria-hidden", "true");
-    modalEl.removeAttribute("aria-modal");
   }
   state.signatureModalOpen = false;
   const initiatingTarget = state.initiatingButton;
   const fallbackPrevTarget = state.previouslyFocusedElement;
   state.initiatingButton = null;
 
-  if (canSynchronouslyRestoreTarget(initiatingTarget)) {
+  if (canSynchronouslyRestoreTarget(initiatingTarget, managedByClinicalModal)) {
+    pendingSignatureRestoreTarget = initiatingTarget;
     initiatingTarget.focus();
     return;
   }
-  if (canSynchronouslyRestoreTarget(fallbackPrevTarget)) {
+  if (
+    canSynchronouslyRestoreTarget(fallbackPrevTarget, managedByClinicalModal)
+  ) {
+    pendingSignatureRestoreTarget = fallbackPrevTarget;
     fallbackPrevTarget.focus();
     return;
   }
 
+  pendingSignatureRestoreTarget = false;
   void handoffFocus([
     () =>
       state.currentView === "view-consent" && state.consentSigned
         ? document.getElementById("consent-signed-heading")
         : null,
+    () => document.querySelector(".portal-view.active .view-header h1"),
+    () => document.querySelector(".portal-view.active h1"),
     () => document.querySelector(".portal-view.active .view-header h2"),
     () => document.querySelector(".portal-view.active h2"),
     "#main-content",
@@ -342,7 +394,12 @@ export async function verifyAndSubmitSignature() {
     const captureActionPath = `/api/v1/econsent/templates/${encodeURIComponent(templateId)}/versions/${versionIndex}/capture-consent`;
 
     if (isAuthenticatedSession()) {
-      if (!state.consentLivenessToken) {
+      const isDisallowedSyntheticLivenessToken = () =>
+        !isDemoModeActive() &&
+        typeof state.consentLivenessToken === "string" &&
+        state.consentLivenessToken.trim().startsWith("mock_liveness_token_");
+
+      if (!state.consentLivenessToken || isDisallowedSyntheticLivenessToken()) {
         expireConsentLiveness();
         displayModalOrToastError(
           errorBanner,
@@ -362,7 +419,11 @@ export async function verifyAndSubmitSignature() {
         const sigToken = tokenResponse.sig_token;
 
         // Re-check liveness freshness immediately before posting to capture-consent
-        if (isConsentLivenessExpired() || !state.consentLivenessToken) {
+        if (
+          isConsentLivenessExpired() ||
+          !state.consentLivenessToken ||
+          isDisallowedSyntheticLivenessToken()
+        ) {
           expireConsentLiveness();
           displayModalOrToastError(
             errorBanner,

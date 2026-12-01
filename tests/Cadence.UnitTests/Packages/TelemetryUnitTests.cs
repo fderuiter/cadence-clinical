@@ -39,7 +39,7 @@ public class TelemetryUnitTests
     [Fact]
     public async Task MapCadenceHealthAndStatusEndpoints_ReturnsExpectedPayloads()
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.WebHost.UseTestServer();
         builder.AddCadenceWebDefaults();
 
@@ -109,7 +109,7 @@ public class TelemetryUnitTests
     [Fact]
     public void AddCadenceWebDefaults_RegistersLoggingTelemetryOpenApiAndProblemDetails()
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
 
         builder.AddCadenceWebDefaults();
 
@@ -127,7 +127,7 @@ public class TelemetryUnitTests
     [Fact]
     public void AddCadenceWebDefaults_AllowsCustomProblemDetailsConfiguration()
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
 
         builder.AddCadenceWebDefaults(options =>
         {
@@ -160,7 +160,7 @@ public class TelemetryUnitTests
     [Fact]
     public async Task UseCadenceWebDefaults_AddsExceptionHandler_AndReturnsProblemJsonForUnhandledException()
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.AddCadenceWebDefaults();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
 
@@ -195,7 +195,7 @@ public class TelemetryUnitTests
     [Fact]
     public async Task UseCadenceTraceparent_InjectsW3CTraceparentHeaderWhenActivityActive()
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.AddCadenceWebDefaults();
 
         using var app = builder.Build();
@@ -315,7 +315,7 @@ public class TelemetryUnitTests
     [Fact]
     public async Task UseCadenceWebDefaults_MapsLivenessAndReadinessProbes()
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.WebHost.UseTestServer();
         builder.AddCadenceWebDefaults();
         builder.Services.AddHealthChecks()
@@ -345,7 +345,7 @@ public class TelemetryUnitTests
     [Fact]
     public void AddCadenceWebDefaults_WithOtlpEndpoint_RegistersProvidersNamedAfterService()
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.Configuration[CadenceTelemetryExtensions.OtlpEndpointKey] = "http://localhost:4317";
         builder.Configuration["OTEL_SERVICE_NAME"] = "cadence-test";
 

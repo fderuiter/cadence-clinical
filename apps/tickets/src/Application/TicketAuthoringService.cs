@@ -139,6 +139,15 @@ public sealed class TicketAuthoringService(
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
+        string? sourceRouteViolation = TicketPiiValidator.ValidateSourceRouteAllowlist(request.SourceRoute);
+        if (sourceRouteViolation is not null)
+        {
+            return Results.Problem(
+                title: "Invalid ticket source route",
+                detail: sourceRouteViolation,
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
         string? requestedStudy = TicketScopeAndMappingHelpers.NormalizeOptional(request.StudyScope);
         string? effectiveStudy;
         if (requestedStudy is not null)

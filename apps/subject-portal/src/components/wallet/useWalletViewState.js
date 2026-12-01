@@ -98,9 +98,9 @@ export function useWalletViewState() {
   );
 
   function jumpToW9Support() {
-    const supportEl = document.getElementById("wallet-w9-support");
-    supportEl?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-    supportEl?.focus?.();
+    void handoffFocus(() => document.getElementById("wallet-w9-support"), {
+      scrollIfOffscreen: true,
+    });
   }
 
   function maybeHydrateWallet() {

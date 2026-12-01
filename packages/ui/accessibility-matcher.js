@@ -72,11 +72,15 @@ export async function toBeAccessible(received, customOptions = {}) {
     };
   }
 
+  const {
+    strictLayoutMode = false,
+    rules: customRules = {},
+    runOnly: customRunOnly,
+    ...restAxeOptions
+  } = customOptions || {};
+
   // Strict Layout Mode validation checks (WCAG 2.4.1 Bypass Blocks & Landmark requirements)
-  if (
-    customOptions.strictLayoutMode ||
-    (customOptions.rules && customOptions.rules["landmark-one-main"]?.enabled)
-  ) {
+  if (strictLayoutMode || customRules["landmark-one-main"]?.enabled) {
     const hasMain = element.querySelector("main#main-content");
     const hasSkipLink = element.querySelector(
       ".skip-link[href='#main-content']"
@@ -105,17 +109,46 @@ export async function toBeAccessible(received, customOptions = {}) {
     region: { enabled: false },
   };
 
+  const strictHeadingDefaults = strictLayoutMode
+    ? {
+        "page-has-heading-one": { enabled: true },
+        "heading-order": { enabled: true },
+      }
+    : {};
+
+  const mergedRules = {
+    ...defaultRules,
+    ...strictHeadingDefaults,
+    ...customRules,
+  };
+
+  // axe-core marks page-has-heading-one as pageLevel, so detached element roots need explicit <main> <h1> verification when opted in
+  if (mergedRules["page-has-heading-one"]?.enabled) {
+    const mainScope = element.querySelector?.("main") || element;
+    const headings = Array.from(
+      mainScope.querySelectorAll?.('h1, [role="heading"][aria-level="1"]') || []
+    ).filter(
+      (h) =>
+        !h.closest("[hidden], [inert], [aria-hidden='true']") &&
+        h.textContent?.trim()
+    );
+    if (headings.length !== 1) {
+      return {
+        pass: false,
+        message: () =>
+          `Accessibility heading validation failed (page-has-heading-one): expected exactly 1 visible <h1> inside <main>, found ${headings.length}.`,
+      };
+    }
+  }
+
   // Merge default rules with user-provided options
   const finalOptions = {
-    runOnly: customOptions.runOnly || {
+    ...restAxeOptions,
+    runOnly: customRunOnly || {
       type: "tag",
-      values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
+      values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
     },
-    rules: {
-      ...defaultRules,
-      ...(customOptions.rules || {}),
-    },
-    ...customOptions,
+    rules: mergedRules,
   };
 
   try {

@@ -33,7 +33,7 @@ test.describe("Suite 2: Site CRC & Clinical Data Capture Golden Path", () => {
     );
 
     // Verify eCRF Data Collection Workspace
-    await expect(page.locator("h2")).toContainText("Data collection");
+    await expect(page.locator("h1")).toContainText("Data collection");
     await demoPause(page, 500);
 
     // Verify Subject Enrollment Section is present

@@ -392,11 +392,15 @@ export const ClinicalModal: DefineSlotsComponent<
     showHeader?: boolean;
     showClose?: boolean;
     showFooter?: boolean;
+    keepMounted?: boolean;
   },
   {
     default?: (props: Record<string, never>) => any;
     header?: (props: { titleId: string; close: () => void }) => any;
     footer?: (props: { close: () => void }) => any;
+  },
+  {
+    dialogRef: HTMLElement | null;
   }
 >;
 
@@ -406,6 +410,7 @@ export const ClinicalDrawer: DefineSlotsComponent<
     isOpen?: boolean;
     open?: boolean;
     docked?: boolean;
+    desktopMode?: "modal" | "docked" | string;
     keepMounted?: boolean;
     title?: string;
     subtitle?: string;
@@ -529,6 +534,7 @@ export const ClinicalDataTable: DefineSlotsComponent<
     pageSize?: number;
     selectable?: boolean;
     title?: string;
+    headingLevel?: "h2" | "h3" | "h4" | string;
     caption?: string;
     hideHeader?: boolean;
     captionVisible?: boolean;
@@ -605,6 +611,26 @@ export const ClinicalDataTable: DefineSlotsComponent<
       totalRecords: number;
       goToPage: (page: number) => void;
     }) => any;
+  }
+>;
+
+export interface ClinicalAnchorLinkActivatePayload {
+  targetId: string;
+  href: string;
+  event: MouseEvent;
+}
+
+export const ClinicalAnchorLink: DefineSlotsComponent<
+  {
+    href: string;
+    scrollIfOffscreen?: boolean;
+    fallbackTargets?: Array<
+      string | HTMLElement | (() => HTMLElement | null) | null | undefined
+    >;
+    onActivate?: (payload: ClinicalAnchorLinkActivatePayload) => void;
+  },
+  {
+    default?: (props: Record<string, never>) => any;
   }
 >;
 
@@ -1559,10 +1585,11 @@ export function resolveClinicalIcon(
   name?: ClinicalIconName | (string & {})
 ): import("vue").Component;
 export function renderClinicalIconSvg(
-  name: ClinicalIconName | (string & {}),
+  iconOrName: import("vue").Component | ClinicalIconName | (string & {}),
   options?: {
     size?: number | string;
     className?: string;
+    icons?: Readonly<Record<string, import("vue").Component>>;
   }
 ): string;
 

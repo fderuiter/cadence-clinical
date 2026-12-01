@@ -18,7 +18,7 @@
             :stroke-width="1.75"
             focusable="false"
           />
-          <h3>eConsent Readability Harmonizer</h3>
+          <h2>eConsent Readability Harmonizer</h2>
         </div>
         <button
           type="button"
@@ -130,7 +130,7 @@
       <!-- Substitution Diffs Pane -->
       <section class="suggestions-section">
         <div class="section-title-row">
-          <h4>Medical Jargon Simplification Diffs</h4>
+          <h3>Medical Jargon Simplification Diffs</h3>
           <span v-if="substitutions.length" class="count-badge tabular-nums"
             >{{ substitutions.length }} Terms</span
           >
@@ -220,7 +220,7 @@
 
       <!-- Protocol Amendment & Version Integrity Section -->
       <section class="audit-link-section">
-        <h4>21 CFR Part 11 IRB Amendment Linking</h4>
+        <h3>21 CFR Part 11 IRB Amendment Linking</h3>
         <div class="form-group">
           <label for="proto-version-input">Protocol Amendment Version:</label>
           <input
@@ -409,6 +409,7 @@ onMounted(() => {
   color: var(--semantic-color-primary);
 }
 
+.drawer-title h2,
 .drawer-title h3 {
   margin: 0;
   font-size: 1rem;
@@ -581,6 +582,7 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 
+.section-title-row h3,
 .section-title-row h4 {
   margin: 0;
   font-size: 0.9rem;
@@ -752,6 +754,7 @@ onMounted(() => {
   gap: 10px;
 }
 
+.audit-link-section h3,
 .audit-link-section h4 {
   margin: 0;
   font-size: 0.85rem;

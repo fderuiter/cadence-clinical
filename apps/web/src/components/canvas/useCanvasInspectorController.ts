@@ -15,6 +15,7 @@ import type {
   KernelProtocolVersion,
 } from "../../api/kernelApi";
 import { useAiAssistance } from "../../ai/aiAssistance";
+import { resolveInspectorNodeWorkspaceLocation } from "../../canvas/inspectorWorkspaceLinks";
 import { formatNodeRef, parseNodeRef } from "../../canvas/nodeRef";
 import { getNodeDisplay } from "../../canvas/nodeResolver";
 import { useKernelCanI } from "../../composables/useKernelCanI";
@@ -25,12 +26,14 @@ import {
   type ExplainRequestOptions,
 } from "../../stores/studyCanvas";
 import { useInspectorSimulation } from "./useInspectorSimulation";
+import type { SoaInspectorContext } from "./soaInspectorContext";
 
 export interface CanvasInspectorProps {
   studyCode: string;
   participant: CanvasParticipant | null;
   nodeRef: string;
   missing: boolean;
+  soaContext?: SoaInspectorContext | null;
   protocolVersion?: KernelProtocolVersion | null;
   protocolVersionError?: string;
   genericNodeRef?: string;
@@ -76,28 +79,36 @@ export function useCanvasInspectorController(
   });
 
   const hasSelection = computed(() =>
-    Boolean(props.participant || props.protocolVersion || genericDisplay.value)
+    Boolean(
+      props.soaContext ||
+      props.participant ||
+      props.protocolVersion ||
+      genericDisplay.value
+    )
   );
 
   const headerKind = computed(() => {
+    if (props.soaContext) return props.soaContext.headerKind;
     if (props.participant) return "Participant";
     if (props.protocolVersion) return "Protocol version";
     return genericDisplay.value?.kindLabel ?? "Record";
   });
 
   const headerTitle = computed(() => {
+    if (props.soaContext) return props.soaContext.headerTitle;
     if (props.participant) return props.participant.subject_id;
     if (props.protocolVersion) return `Version ${props.protocolVersion.number}`;
     return genericDisplay.value?.label ?? "Record";
   });
 
-  const isCodeTitle = computed(() =>
-    Boolean(
+  const isCodeTitle = computed(() => {
+    if (props.soaContext) return false;
+    return Boolean(
       props.participant ||
       (genericDisplay.value?.code &&
         headerTitle.value === genericDisplay.value.code)
-    )
-  );
+    );
+  });
 
   const canonicalParticipantEnrollmentRef = computed(() => {
     if (!props.participant) return "";
@@ -108,12 +119,34 @@ export function useCanvasInspectorController(
   });
 
   const activeNodeRef = computed(() => {
+    if (props.soaContext) {
+      if (props.genericNode?.ref) return props.genericNode.ref;
+      if (genericDisplay.value?.ref) return genericDisplay.value.ref;
+      if (props.soaContext.protocolElementRef) {
+        return props.soaContext.protocolElementRef;
+      }
+      return props.soaContext.versionRef || props.protocolVersion?.ref || "";
+    }
     if (props.participant) {
       return canonicalParticipantEnrollmentRef.value || props.nodeRef;
     }
     if (props.protocolVersion?.ref) return props.protocolVersion.ref;
     if (props.genericNode?.ref) return props.genericNode.ref;
     return genericDisplay.value?.ref ?? "";
+  });
+
+  const genericWorkspaceLink = computed(() => {
+    if (
+      props.participant ||
+      !genericDisplay.value ||
+      genericDisplay.value.masked
+    ) {
+      return null;
+    }
+    return resolveInspectorNodeWorkspaceLocation(
+      props.studyCode,
+      activeNodeRef.value
+    );
   });
 
   const copiedRef = ref(false);
@@ -154,14 +187,34 @@ export function useCanvasInspectorController(
   }
 
   const kernelRef = computed(() => {
+    if (props.soaContext) {
+      if (
+        genericDisplay.value &&
+        !genericDisplay.value.masked &&
+        parseNodeRef(genericDisplay.value.ref)
+      ) {
+        return genericDisplay.value.ref;
+      }
+      if (
+        props.soaContext.protocolElementRef &&
+        parseNodeRef(props.soaContext.protocolElementRef)
+      ) {
+        return props.soaContext.protocolElementRef;
+      }
+      if (
+        props.soaContext.versionRef &&
+        parseNodeRef(props.soaContext.versionRef)
+      ) {
+        return props.soaContext.versionRef;
+      }
+    }
     if (props.participant) {
       if (canonicalParticipantEnrollmentRef.value) {
         return canonicalParticipantEnrollmentRef.value;
       }
       return parseNodeRef(props.nodeRef) ? props.nodeRef : "";
     }
-    const version = props.protocolVersion?.ref;
-    if (version && parseNodeRef(version)) return version;
+    const version = props.protocolVersion?.ref || props.soaContext?.versionRef;
     if (
       genericDisplay.value &&
       !genericDisplay.value.masked &&
@@ -169,6 +222,7 @@ export function useCanvasInspectorController(
     ) {
       return genericDisplay.value.ref;
     }
+    if (version && parseNodeRef(version)) return version;
     return "";
   });
 
@@ -408,6 +462,7 @@ export function useCanvasInspectorController(
     () => [
       props.nodeRef,
       props.participant?.id ?? "",
+      props.soaContext?.headerTitle ?? "",
       props.protocolVersion?.ref ?? "",
       props.protocolVersionError ?? "",
       props.genericNodeRef ?? "",
@@ -437,6 +492,7 @@ export function useCanvasInspectorController(
     versionErrorCanI,
     forceExplainOpen,
     genericDisplay,
+    genericWorkspaceLink,
     hasSelection,
     headerKind,
     headerTitle,

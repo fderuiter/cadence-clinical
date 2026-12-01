@@ -15,9 +15,9 @@
             <span class="badge badge-regulatory">FDA UDI 21 CFR 830</span>
             <span class="badge badge-audit">21 CFR Part 11</span>
           </div>
-          <h2 class="console-title">
+          <h1 class="console-title">
             Medical Device &amp; IVD Investigation Suite
-          </h2>
+          </h1>
           <p class="console-subtitle">
             Serialized UDI accountability, structured deficiency eCRF capture,
             automated ADE/SADE safety investigations, and programmatic RTSM
@@ -138,7 +138,7 @@
     </nav>
 
     <!-- Main Workspace Panes -->
-    <main class="main-content">
+    <div class="main-content">
       <!-- TAB 1: UDI Inventory & RTSM Accountability -->
       <section
         v-if="activeTab === 'inventory'"
@@ -148,7 +148,7 @@
         <!-- Barcode Scanner & Intake Section -->
         <div class="pane-card scanner-panel">
           <div class="panel-header">
-            <h3 class="panel-title">UDI Barcode Scanner &amp; Intake Engine</h3>
+            <h2 class="panel-title">UDI Barcode Scanner &amp; Intake Engine</h2>
             <span class="badge badge-outline"
               >GS1-128 / GS1-DataMatrix / HIBCC</span
             >
@@ -270,7 +270,7 @@
         <div class="pane-card">
           <div class="panel-header">
             <div class="header-with-filters">
-              <h3 class="panel-title">Serialized Device Inventory Ledger</h3>
+              <h2 class="panel-title">Serialized Device Inventory Ledger</h2>
               <div class="filter-pills">
                 <button
                   class="tabular-nums"
@@ -433,9 +433,9 @@
         <div class="pane-card form-pane">
           <div class="panel-header">
             <div>
-              <h3 class="panel-title">
+              <h2 class="panel-title">
                 Structured Device Deficiency / Malfunction eCRF
-              </h3>
+              </h2>
               <p class="panel-subtitle">
                 ISO 14155:2020 Clause 3.15 deficiency reporting and root-cause
                 classification.
@@ -554,9 +554,9 @@
 
             <!-- ISO 14155 Clinical Triage Box -->
             <div class="triage-box">
-              <h4 class="triage-title">
+              <h3 class="triage-title">
                 ISO 14155 / MDR Safety Triage &amp; SADE Risk Assessment
-              </h4>
+              </h3>
               <div class="triage-row">
                 <label class="checkbox-label">
                   <input
@@ -700,7 +700,7 @@
 
         <!-- Deficiencies History Table -->
         <div class="pane-card mt-4">
-          <h3 class="panel-title">Reported Device Deficiencies Log</h3>
+          <h2 class="panel-title">Reported Device Deficiencies Log</h2>
           <div class="table-responsive">
             <table class="data-table">
               <thead>
@@ -777,9 +777,9 @@
         <div class="pane-card">
           <div class="panel-header">
             <div>
-              <h3 class="panel-title">
+              <h2 class="panel-title">
                 Active RTSM Inventory Quarantine Records
-              </h3>
+              </h2>
               <p class="panel-subtitle">
                 Immediate dispensation lockouts preventing subject allocation of
                 compromised devices.
@@ -867,9 +867,9 @@
         <div class="pane-card mt-4">
           <div class="panel-header">
             <div>
-              <h3 class="panel-title">
+              <h2 class="panel-title">
                 Adverse Device Effect (ADE / SADE / USADE) Safety Inquiries
-              </h3>
+              </h2>
               <p class="panel-subtitle">
                 ISO 14155 &amp; EU MDR vigilance countdown tracking with Safety
                 Physician e-signature signoff.
@@ -986,9 +986,9 @@
         <div class="pane-card export-pane">
           <div class="panel-header">
             <div>
-              <h3 class="panel-title">
+              <h2 class="panel-title">
                 CDISC SDTM &amp; EU MDR/IVDR Incident Reporting Compiler
-              </h3>
+              </h2>
               <p class="panel-subtitle">
                 Export compliant CDISC SDTM DD (Device Deficiencies), DO (Device
                 Tracking), and MIR v7.2 XML/JSON.
@@ -1007,7 +1007,7 @@
             <!-- Left: SDTM DD Preview -->
             <div class="export-box">
               <div class="box-header">
-                <h4 class="box-title">CDISC SDTM DD (Device Deficiencies)</h4>
+                <h3 class="box-title">CDISC SDTM DD (Device Deficiencies)</h3>
                 <button class="btn btn-sm btn-secondary" @click="exportSdtmDD">
                   Export DD (.json)
                 </button>
@@ -1020,9 +1020,9 @@
             <!-- Right: SDTM DO Preview -->
             <div class="export-box">
               <div class="box-header">
-                <h4 class="box-title">
+                <h3 class="box-title">
                   CDISC SDTM DO (Device Tracking &amp; Operations)
-                </h4>
+                </h3>
                 <button class="btn btn-sm btn-secondary" @click="exportSdtmDO">
                   Export DO (.json)
                 </button>
@@ -1036,9 +1036,9 @@
           <!-- Bottom: EU MDR MIR Form Viewer -->
           <div class="pane-card mt-4 mir-viewer-card">
             <div class="panel-header">
-              <h4 class="panel-title">
+              <h3 class="panel-title">
                 EU EU MDR 2017/745 Manufacturer Incident Report (MIR v7.2 XML)
-              </h4>
+              </h3>
               <button class="btn btn-sm btn-secondary" @click="copyMirXml">
                 Copy XML
               </button>
@@ -1049,305 +1049,318 @@
           </div>
         </div>
       </section>
-    </main>
-
-    <!-- MODAL: Dispense Device -->
-    <div
-      v-if="showDispenseModal"
-      ref="dispenseModalRef"
-      class="modal-overlay"
-      role="dialog"
-      aria-modal="true"
-    >
-      <div class="modal-card">
-        <h3 class="modal-title">Dispense Investigational Device to Subject</h3>
-        <p class="modal-subtitle">
-          Device: <strong>{{ activeModalDevice?.brand_name }}</strong> (SN:
-          {{ activeModalDevice?.serial_number }})
-        </p>
-
-        <div class="form-group mt-3">
-          <label for="modal-dispense-subject">Select Subject ID:</label>
-          <input
-            id="modal-dispense-subject"
-            v-model="dispenseForm.subject_id"
-            type="text"
-            class="text-input"
-            placeholder="e.g. SUBJ-101-0042"
-            required
-          />
-        </div>
-
-        <div class="form-group">
-          <label for="modal-dispense-reason"
-            >Reason for Change (21 CFR Part 11):</label
-          >
-          <input
-            id="modal-dispense-reason"
-            v-model="dispenseForm.reason_for_change"
-            type="text"
-            class="text-input"
-            required
-          />
-        </div>
-
-        <div v-if="dispenseError" class="alert-danger-box">
-          {{ dispenseError }}
-        </div>
-
-        <div class="modal-actions">
-          <button class="btn btn-secondary" @click="showDispenseModal = false">
-            Cancel
-          </button>
-          <button
-            class="btn btn-primary"
-            :disabled="!dispenseForm.subject_id || isSubmitting"
-            @click="executeDispense"
-          >
-            Confirm Dispensation
-          </button>
-        </div>
-      </div>
     </div>
 
-    <!-- MODAL: Manual Quarantine -->
-    <div
-      v-if="showQuarantineModal"
-      ref="quarantineModalRef"
-      class="modal-overlay"
-      role="dialog"
-      aria-modal="true"
+    <!-- MODAL: Dispense Device -->
+    <ClinicalModal
+      v-model="showDispenseModal"
+      title="Dispense Investigational Device to Subject"
+      backdrop-class="modal-overlay"
+      dialog-class="modal-card"
+      :dismissible="!isSubmitting"
+      :teleport="false"
     >
-      <div class="modal-card">
-        <h3 class="modal-title text-danger">Initiate Device Quarantine</h3>
-        <p class="modal-subtitle">
-          Target: <strong>{{ activeModalDevice?.brand_name }}</strong> (Lot:
-          {{ activeModalDevice?.lot_number }})
-        </p>
+      <p class="modal-subtitle">
+        Device: <strong>{{ activeModalDevice?.brand_name }}</strong> (SN:
+        {{ activeModalDevice?.serial_number }})
+      </p>
 
-        <div class="form-group mt-3">
-          <label for="modal-quar-scope">Quarantine Scope:</label>
+      <div class="form-group mt-3">
+        <label for="modal-dispense-subject">Select Subject ID:</label>
+        <input
+          id="modal-dispense-subject"
+          v-model="dispenseForm.subject_id"
+          type="text"
+          class="text-input"
+          placeholder="e.g. SUBJ-101-0042"
+          required
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="modal-dispense-reason"
+          >Reason for Change (21 CFR Part 11):</label
+        >
+        <input
+          id="modal-dispense-reason"
+          v-model="dispenseForm.reason_for_change"
+          type="text"
+          class="text-input"
+          required
+        />
+      </div>
+
+      <div v-if="dispenseError" class="alert-danger-box">
+        {{ dispenseError }}
+      </div>
+
+      <template #footer>
+        <button
+          class="btn btn-secondary"
+          :disabled="isSubmitting"
+          @click="showDispenseModal = false"
+        >
+          Cancel
+        </button>
+        <button
+          class="btn btn-primary"
+          :disabled="!dispenseForm.subject_id || isSubmitting"
+          @click="executeDispense"
+        >
+          Confirm Dispensation
+        </button>
+      </template>
+    </ClinicalModal>
+
+    <!-- MODAL: Manual Quarantine -->
+    <ClinicalModal
+      v-model="showQuarantineModal"
+      title="Initiate Device Quarantine"
+      backdrop-class="modal-overlay"
+      dialog-class="modal-card"
+      :dismissible="!isSubmitting"
+      :teleport="false"
+    >
+      <p class="modal-subtitle">
+        Target: <strong>{{ activeModalDevice?.brand_name }}</strong> (Lot:
+        {{ activeModalDevice?.lot_number }})
+      </p>
+
+      <div class="form-group mt-3">
+        <label for="modal-quar-scope">Quarantine Scope:</label>
+        <select
+          id="modal-quar-scope"
+          v-model="quarForm.scope"
+          class="select-input"
+        >
+          <option value="DEVICE_SERIAL">
+            Device Serial Number Only ({{ activeModalDevice?.serial_number }})
+          </option>
+          <option value="SITE_LOT">
+            All Devices in Lot at This Site ({{ siteId || "SITE-101" }})
+          </option>
+          <option value="STUDY_GLOBAL_LOT">Global Study Lot Lockdown</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="modal-quar-reason"
+          >Quarantine Justification &amp; Failure Mode:</label
+        >
+        <textarea
+          id="modal-quar-reason"
+          v-model="quarForm.reason"
+          class="textarea-input"
+          rows="3"
+          placeholder="Provide engineering or clinical rationale for quarantine..."
+          required
+        />
+      </div>
+
+      <template #footer>
+        <button
+          class="btn btn-secondary"
+          :disabled="isSubmitting"
+          @click="showQuarantineModal = false"
+        >
+          Cancel
+        </button>
+        <button
+          class="btn btn-danger"
+          :disabled="!quarForm.reason || isSubmitting"
+          @click="executeManualQuarantine"
+        >
+          Lockdown &amp; Block Dispensation
+        </button>
+      </template>
+    </ClinicalModal>
+
+    <!-- MODAL: Quarantine Release -->
+    <ClinicalModal
+      :model-value="showReleaseModal"
+      title="Release Device Quarantine"
+      backdrop-class="modal-overlay"
+      dialog-class="modal-card"
+      :dismissible="!isSubmitting"
+      :teleport="false"
+      @update:model-value="
+        (val) => {
+          if (!val) closeReleaseModal();
+        }
+      "
+    >
+      <p class="modal-subtitle">
+        Quarantine ID: {{ activeModalQuarantine?.id }}
+      </p>
+
+      <div class="form-group mt-3">
+        <label for="modal-rel-just"
+          >Engineering / QA Release Justification:</label
+        >
+        <textarea
+          id="modal-rel-just"
+          v-model="releaseForm.justification"
+          class="textarea-input"
+          rows="3"
+          placeholder="Confirm that technical assessment passed and device integrity is verified..."
+          required
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="modal-rel-sig"
+          >21 CFR Part 11 Electronic Signature Token:</label
+        >
+        <input
+          id="modal-rel-sig"
+          v-model="releaseForm.signature_token"
+          type="password"
+          class="text-input"
+          placeholder="Enter authorized signature key / token..."
+          required
+        />
+      </div>
+
+      <template #footer>
+        <button
+          class="btn btn-secondary"
+          :disabled="isSubmitting"
+          @click="closeReleaseModal"
+        >
+          Cancel
+        </button>
+        <button
+          class="btn btn-primary"
+          :disabled="
+            !releaseForm.justification ||
+            !releaseForm.signature_token ||
+            isSubmitting
+          "
+          @click="executeReleaseQuarantine"
+        >
+          Authorize Quarantine Release
+        </button>
+      </template>
+    </ClinicalModal>
+
+    <!-- MODAL: Safety Physician Adjudication -->
+    <ClinicalModal
+      :model-value="showAdjudicateModal"
+      title="Safety Physician Formal Adjudication"
+      backdrop-class="modal-overlay"
+      dialog-class="modal-card"
+      :dismissible="!isSubmitting"
+      :teleport="false"
+      @update:model-value="
+        (val) => {
+          if (!val) closeAdjudicateModal();
+        }
+      "
+    >
+      <p class="modal-subtitle">
+        Case: {{ activeModalCase?.case_number }} | Device:
+        {{ activeModalCase?.device_name }}
+      </p>
+
+      <div class="form-grid-2 mt-3">
+        <div class="form-group">
+          <label for="modal-adj-class">Final Event Classification:</label>
           <select
-            id="modal-quar-scope"
-            v-model="quarForm.scope"
+            id="modal-adj-class"
+            v-model="adjudicateForm.classification"
             class="select-input"
           >
-            <option value="DEVICE_SERIAL">
-              Device Serial Number Only ({{ activeModalDevice?.serial_number }})
+            <option value="ADE">
+              Adverse Device Effect (ADE - Non-Serious)
             </option>
-            <option value="SITE_LOT">
-              All Devices in Lot at This Site ({{ siteId || "SITE-101" }})
+            <option value="SADE">Serious Adverse Device Effect (SADE)</option>
+            <option value="USADE">
+              Unanticipated Serious Adverse Device Effect (USADE)
             </option>
-            <option value="STUDY_GLOBAL_LOT">Global Study Lot Lockdown</option>
+            <option value="DEVICE_DEFICIENCY_INCIDENT">
+              Device Deficiency Incident
+            </option>
           </select>
         </div>
 
         <div class="form-group">
-          <label for="modal-quar-reason"
-            >Quarantine Justification &amp; Failure Mode:</label
+          <label for="modal-adj-causality"
+            >Causal Relationship Assessment:</label
           >
-          <textarea
-            id="modal-quar-reason"
-            v-model="quarForm.reason"
-            class="textarea-input"
-            rows="3"
-            placeholder="Provide engineering or clinical rationale for quarantine..."
-            required
-          />
-        </div>
-
-        <div class="modal-actions">
-          <button
-            class="btn btn-secondary"
-            @click="showQuarantineModal = false"
+          <select
+            id="modal-adj-causality"
+            v-model="adjudicateForm.causality"
+            class="select-input"
           >
-            Cancel
-          </button>
-          <button
-            class="btn btn-danger"
-            :disabled="!quarForm.reason || isSubmitting"
-            @click="executeManualQuarantine"
-          >
-            Lockdown &amp; Block Dispensation
-          </button>
+            <option value="CERTAIN">Certain</option>
+            <option value="PROBABLE">Probable</option>
+            <option value="POSSIBLE">Possible</option>
+            <option value="UNLIKELY">Unlikely</option>
+            <option value="NOT_RELATED">Not Related</option>
+            <option value="UNASSESSABLE">Unassessable</option>
+          </select>
         </div>
       </div>
-    </div>
 
-    <!-- MODAL: Quarantine Release -->
-    <div
-      v-if="showReleaseModal"
-      ref="releaseModalRef"
-      class="modal-overlay"
-      role="dialog"
-      aria-modal="true"
-    >
-      <div class="modal-card">
-        <h3 class="modal-title">Release Device Quarantine</h3>
-        <p class="modal-subtitle">
-          Quarantine ID: {{ activeModalQuarantine?.id }}
-        </p>
-
-        <div class="form-group mt-3">
-          <label for="modal-rel-just"
-            >Engineering / QA Release Justification:</label
-          >
-          <textarea
-            id="modal-rel-just"
-            v-model="releaseForm.justification"
-            class="textarea-input"
-            rows="3"
-            placeholder="Confirm that technical assessment passed and device integrity is verified..."
-            required
-          />
-        </div>
-
-        <div class="form-group">
-          <label for="modal-rel-sig"
-            >21 CFR Part 11 Electronic Signature Token:</label
-          >
-          <input
-            id="modal-rel-sig"
-            v-model="releaseForm.signature_token"
-            type="password"
-            class="text-input"
-            placeholder="Enter authorized signature key / token..."
-            required
-          />
-        </div>
-
-        <div class="modal-actions">
-          <button class="btn btn-secondary" @click="closeReleaseModal">
-            Cancel
-          </button>
-          <button
-            class="btn btn-primary"
-            :disabled="
-              !releaseForm.justification ||
-              !releaseForm.signature_token ||
-              isSubmitting
-            "
-            @click="executeReleaseQuarantine"
-          >
-            Authorize Quarantine Release
-          </button>
-        </div>
+      <div class="form-group">
+        <label for="modal-adj-notes">Safety Physician Assessment Notes:</label>
+        <textarea
+          id="modal-adj-notes"
+          v-model="adjudicateForm.notes"
+          class="textarea-input"
+          rows="3"
+          placeholder="Clinical evaluation of relation between device malfunction and patient outcome..."
+        />
       </div>
-    </div>
 
-    <!-- MODAL: Safety Physician Adjudication -->
-    <div
-      v-if="showAdjudicateModal"
-      ref="adjudicateModalRef"
-      class="modal-overlay"
-      role="dialog"
-      aria-modal="true"
-    >
-      <div class="modal-card">
-        <h3 class="modal-title">Safety Physician Formal Adjudication</h3>
-        <p class="modal-subtitle">
-          Case: {{ activeModalCase?.case_number }} | Device:
-          {{ activeModalCase?.device_name }}
-        </p>
-
-        <div class="form-grid-2 mt-3">
-          <div class="form-group">
-            <label for="modal-adj-class">Final Event Classification:</label>
-            <select
-              id="modal-adj-class"
-              v-model="adjudicateForm.classification"
-              class="select-input"
-            >
-              <option value="ADE">
-                Adverse Device Effect (ADE - Non-Serious)
-              </option>
-              <option value="SADE">Serious Adverse Device Effect (SADE)</option>
-              <option value="USADE">
-                Unanticipated Serious Adverse Device Effect (USADE)
-              </option>
-              <option value="DEVICE_DEFICIENCY_INCIDENT">
-                Device Deficiency Incident
-              </option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label for="modal-adj-causality"
-              >Causal Relationship Assessment:</label
-            >
-            <select
-              id="modal-adj-causality"
-              v-model="adjudicateForm.causality"
-              class="select-input"
-            >
-              <option value="CERTAIN">Certain</option>
-              <option value="PROBABLE">Probable</option>
-              <option value="POSSIBLE">Possible</option>
-              <option value="UNLIKELY">Unlikely</option>
-              <option value="NOT_RELATED">Not Related</option>
-              <option value="UNASSESSABLE">Unassessable</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="modal-adj-notes"
-            >Safety Physician Assessment Notes:</label
-          >
-          <textarea
-            id="modal-adj-notes"
-            v-model="adjudicateForm.notes"
-            class="textarea-input"
-            rows="3"
-            placeholder="Clinical evaluation of relation between device malfunction and patient outcome..."
-          />
-        </div>
-
-        <div class="form-grid-2">
-          <label class="checkbox-label">
-            <input v-model="adjudicateForm.capa_required" type="checkbox" />
-            <span>CAPA Initiation Required</span>
-          </label>
-          <label class="checkbox-label">
-            <input v-model="adjudicateForm.fsca_required" type="checkbox" />
-            <span>Field Safety Corrective Action (FSCA)</span>
-          </label>
-        </div>
-
-        <div class="form-group mt-3">
-          <label for="modal-adj-sig"
-            >Safety Physician Electronic Signature:</label
-          >
-          <input
-            id="modal-adj-sig"
-            v-model="adjudicateForm.signature_token"
-            type="password"
-            class="text-input"
-            placeholder="Enter e-signature credential..."
-            required
-          />
-        </div>
-
-        <div class="modal-actions">
-          <button class="btn btn-secondary" @click="closeAdjudicateModal">
-            Cancel
-          </button>
-          <button
-            class="btn btn-primary"
-            :disabled="!adjudicateForm.signature_token || isSubmitting"
-            @click="executeAdjudication"
-          >
-            Submit Signed Adjudication
-          </button>
-        </div>
+      <div class="form-grid-2">
+        <label class="checkbox-label">
+          <input v-model="adjudicateForm.capa_required" type="checkbox" />
+          <span>CAPA Initiation Required</span>
+        </label>
+        <label class="checkbox-label">
+          <input v-model="adjudicateForm.fsca_required" type="checkbox" />
+          <span>Field Safety Corrective Action (FSCA)</span>
+        </label>
       </div>
-    </div>
+
+      <div class="form-group mt-3">
+        <label for="modal-adj-sig"
+          >Safety Physician Electronic Signature:</label
+        >
+        <input
+          id="modal-adj-sig"
+          v-model="adjudicateForm.signature_token"
+          type="password"
+          class="text-input"
+          placeholder="Enter e-signature credential..."
+          required
+        />
+      </div>
+
+      <template #footer>
+        <button
+          class="btn btn-secondary"
+          :disabled="isSubmitting"
+          @click="closeAdjudicateModal"
+        >
+          Cancel
+        </button>
+        <button
+          class="btn btn-primary"
+          :disabled="!adjudicateForm.signature_token || isSubmitting"
+          @click="executeAdjudication"
+        >
+          Submit Signed Adjudication
+        </button>
+      </template>
+    </ClinicalModal>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { useFocusTrap, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui";
 import { demoRandomInt } from "../../utils/demoMode.js";
 
 // State
@@ -1406,7 +1419,6 @@ const deficForm = ref({
 
 // Modal state
 const showDispenseModal = ref(false);
-const dispenseModalRef = ref(null);
 const activeModalDevice = ref(null);
 const dispenseForm = ref({
   subject_id: "",
@@ -1415,16 +1427,13 @@ const dispenseForm = ref({
 const dispenseError = ref("");
 
 const showQuarantineModal = ref(false);
-const quarantineModalRef = ref(null);
 const quarForm = ref({ scope: "DEVICE_SERIAL", reason: "" });
 
 const showReleaseModal = ref(false);
-const releaseModalRef = ref(null);
 const activeModalQuarantine = ref(null);
 const releaseForm = ref({ justification: "", signature_token: "" });
 
 const showAdjudicateModal = ref(false);
-const adjudicateModalRef = ref(null);
 const activeModalCase = ref(null);
 const adjudicateForm = ref({
   classification: "SADE",
@@ -1444,26 +1453,6 @@ function closeAdjudicateModal() {
   adjudicateForm.value.signature_token = "";
   showAdjudicateModal.value = false;
 }
-
-useFocusTrap(dispenseModalRef, showDispenseModal, {
-  onEscape: () => {
-    showDispenseModal.value = false;
-  },
-});
-
-useFocusTrap(quarantineModalRef, showQuarantineModal, {
-  onEscape: () => {
-    showQuarantineModal.value = false;
-  },
-});
-
-useFocusTrap(releaseModalRef, showReleaseModal, {
-  onEscape: closeReleaseModal,
-});
-
-useFocusTrap(adjudicateModalRef, showAdjudicateModal, {
-  onEscape: closeAdjudicateModal,
-});
 
 // Previews
 const sdtmDDPreview = ref(
@@ -2004,6 +1993,7 @@ onMounted(() => {
   color: var(--semantic-color-text);
   font-family: var(--semantic-font-family);
   min-height: 100vh;
+  min-height: 100dvh;
   box-sizing: border-box;
 }
 
@@ -2835,50 +2825,20 @@ onMounted(() => {
 }
 
 /* Modal */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: var(--semantic-color-backdrop);
-  backdrop-filter: blur(2px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 20px;
+:deep(.modal-card) {
+  max-width: 560px;
 }
 
-.modal-card {
-  background-color: var(--semantic-color-surface);
-  border-radius: 10px;
-  padding: 24px;
-  max-width: 560px;
-  width: 100%;
-  box-shadow: var(--shadow-xl);
+:deep(.modal-card .modal-body) {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.modal-title {
-  font-size: 1.2rem;
-  font-weight: 700;
-  margin: 0;
 }
 
 .modal-subtitle {
   font-size: 0.84rem;
   color: var(--semantic-color-text-muted);
   margin: 0;
-}
-
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 10px;
 }
 
 .alert-danger-box {

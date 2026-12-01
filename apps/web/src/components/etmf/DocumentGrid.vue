@@ -223,85 +223,73 @@
     />
 
     <!-- GxP Electronic Record Drag & Drop Upload Modal -->
-    <div
-      v-if="showUploadModal"
-      ref="uploadModalRef"
-      class="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
+    <ClinicalModal
+      :is-open="showUploadModal"
+      :teleport="false"
+      :dismissible="!isSubmitting"
+      :show-footer="false"
+      size="md"
+      backdrop-class="modal-backdrop"
+      dialog-class="modal-card upload-modal"
+      title="FDA 21 CFR Part 11 Compliant Document Ingestion"
       aria-label="Document Ingestion Modal"
-      tabindex="-1"
+      close-label="Close modal"
+      @close="closeUploadModal"
     >
-      <div class="modal-card upload-modal">
-        <div class="modal-header">
-          <h3>FDA 21 CFR Part 11 Compliant Document Ingestion</h3>
-          <button
-            type="button"
-            class="close-modal-btn"
-            aria-label="Close modal"
-            @click="closeUploadModal"
-          >
-            ×
-          </button>
-        </div>
-
-        <div class="modal-body">
-          <div class="gxp-warning-alert">
-            <strong> Regulated Record Ingestion Warning:</strong>
-            All actions are logged in the append-only eTMF audit ledger. You
-            must provide a valid electronic signature context and change reason
-            justification to submit this record.
-          </div>
-
-          <ClinicalDropzone
-            class="drag-drop-zone"
-            accept=".pdf"
-            :disabled="isSubmitting"
-            :has-selection="!!selectedFile"
-            icon="file-text"
-            :prompt-text="
-              selectedFile ? '' : 'Drag and drop your regulated PDF here'
-            "
-            :button-label="
-              selectedFile ? 'Replace Regulated PDF' : 'Browse Regulated PDF'
-            "
-            input-aria-label="Regulated PDF file"
-            removable
-            remove-label="Remove File"
-            :remove-context="selectedFile ? selectedFile.name : ''"
-            @file-selected="onRegulatedFileSelected"
-            @remove="selectedFile = null"
-          >
-            <template #selected>
-              <div v-if="selectedFile" class="selected-file-details">
-                <p class="file-name-success">
-                  <span aria-hidden="true"
-                    ><ClinicalIcon name="file-text" :size="16" /></span
-                  >{{ selectedFile.name }}
-                </p>
-                <p class="file-size-meta">
-                  Size: {{ (selectedFile.size / 1024).toFixed(1) }} KB | Type:
-                  {{ selectedFile.type || "application/pdf" }}
-                </p>
-              </div>
-            </template>
-          </ClinicalDropzone>
-
-          <DocumentUploadFields
-            v-model:site-id="siteId"
-            v-model:reason-for-change="reasonForChange"
-            :study-id="studyId"
-            :artifact-code="artifactCode"
-            :artifact-type="artifactType"
-            :upload-error="uploadError"
-            :is-submitting="isSubmitting"
-            :has-file="Boolean(selectedFile)"
-            @cancel="closeUploadModal"
-            @submit="submitUpload"
-          />
-        </div>
+      <div class="gxp-warning-alert">
+        <strong> Regulated Record Ingestion Warning:</strong>
+        All actions are logged in the append-only eTMF audit ledger. You must
+        provide a valid electronic signature context and change reason
+        justification to submit this record.
       </div>
-    </div>
+
+      <ClinicalDropzone
+        class="drag-drop-zone"
+        accept=".pdf"
+        :disabled="isSubmitting"
+        :has-selection="!!selectedFile"
+        icon="file-text"
+        :prompt-text="
+          selectedFile ? '' : 'Drag and drop your regulated PDF here'
+        "
+        :button-label="
+          selectedFile ? 'Replace Regulated PDF' : 'Browse Regulated PDF'
+        "
+        input-aria-label="Regulated PDF file"
+        removable
+        remove-label="Remove File"
+        :remove-context="selectedFile ? selectedFile.name : ''"
+        @file-selected="onRegulatedFileSelected"
+        @remove="selectedFile = null"
+      >
+        <template #selected>
+          <div v-if="selectedFile" class="selected-file-details">
+            <p class="file-name-success">
+              <span aria-hidden="true"
+                ><ClinicalIcon name="file-text" :size="16" /></span
+              >{{ selectedFile.name }}
+            </p>
+            <p class="file-size-meta">
+              Size: {{ (selectedFile.size / 1024).toFixed(1) }} KB | Type:
+              {{ selectedFile.type || "application/pdf" }}
+            </p>
+          </div>
+        </template>
+      </ClinicalDropzone>
+
+      <DocumentUploadFields
+        v-model:site-id="siteId"
+        v-model:reason-for-change="reasonForChange"
+        :study-id="studyId"
+        :artifact-code="artifactCode"
+        :artifact-type="artifactType"
+        :upload-error="uploadError"
+        :is-submitting="isSubmitting"
+        :has-file="Boolean(selectedFile)"
+        @cancel="closeUploadModal"
+        @submit="submitUpload"
+      />
+    </ClinicalModal>
 
     <!-- Batch Ingestion Drawer -->
     <BatchUploadDrawer
@@ -330,7 +318,7 @@ const DocumentUploadFields = defineLazyOverlay(
 
 <script setup>
 import { nextTick, ref } from "vue";
-import { ClinicalIcon, useFocusTrap } from "ui";
+import { ClinicalIcon, ClinicalModal } from "ui";
 import {
   ETMF_EXPORT_ROLE_REASON,
   ETMF_STAGE_ROLE_REASON,
@@ -401,13 +389,7 @@ const {
   totalItems,
   totalPages,
   uploadError,
-  uploadModalRef,
 } = useDocumentGridState(props, (rIndex, doc) => startEditing(rIndex, doc));
-
-useFocusTrap(uploadModalRef, {
-  isOpen: showUploadModal,
-  onEscape: closeUploadModal,
-});
 
 function openBatchDrawer() {
   if (!canStage.value) {

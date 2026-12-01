@@ -35,23 +35,24 @@ public static class LockReadinessEvaluator
     public const string QueriesClosedCondition = "lock.queries_closed";
     public const string RequiredItemsCompleteCondition = "lock.required_items_complete";
     public const string ObservationsVerifiedCondition = "lock.observations_verified";
+    public const string ObservationsReviewedCondition = "lock.observations_reviewed";
     public const string FormsSignedCondition = "lock.forms_signed";
     public const string ScheduledVisitsOpenedCondition = "lock.scheduled_visits_opened";
     public const string ErrorFindingsResolvedCondition = "lock.error_findings_resolved";
     public const string ScreeningEnrollmentsResolvedCondition = "lock.screening_enrollments_resolved";
-    public const string ObservationsReviewedCondition = "lock.observations_reviewed";
 
     public const string OpenQueryBlockerCondition = "lock.open_query";
     public const string MissingRequiredItemBlockerCondition = "lock.missing_required_item";
     public const string UnverifiedValueBlockerCondition = "lock.unverified_value";
+    public const string UnreviewedValueBlockerCondition = "lock.unreviewed_value";
     public const string UnsignedFormBlockerCondition = "lock.unsigned_form";
     public const string UnopenedVisitBlockerCondition = "lock.unopened_visit";
     public const string ErrorFindingBlockerCondition = "lock.error_finding";
     public const string ScreeningEnrollmentBlockerCondition = "lock.screening_enrollment";
-    public const string UnreviewedValueBlockerCondition = "lock.unreviewed_value";
 
     public const string SiteOwner = "Site coordinator / investigator";
     public const string MonitorOwner = "Clinical research associate / data manager";
+    public const string MedicalMonitorOwner = "Medical monitor";
     public const string InvestigatorOwner = "Principal investigator";
 
     /// <summary>
@@ -229,10 +230,8 @@ public static class LockReadinessEvaluator
         }
 
         var openQueries = await ReadOpenQueriesAsync(work, study, coveredObservations, cancellationToken).ConfigureAwait(false);
-        var verifiedRevisions = await ReadVerifiedRevisionsAsync(work, study, coveredObservations, AssertionKind.Verified, cancellationToken).ConfigureAwait(false);
-        var reviewedRevisions = milestone == LockMilestone.FinalDatabaseLock
-            ? await ReadVerifiedRevisionsAsync(work, study, coveredObservations, AssertionKind.Reviewed, cancellationToken).ConfigureAwait(false)
-            : null;
+        var verifiedRevisions = await ReadAssertionRevisionsAsync(work, study, coveredObservations, AssertionKind.Verified, cancellationToken).ConfigureAwait(false);
+        var reviewedRevisions = await ReadAssertionRevisionsAsync(work, study, coveredObservations, AssertionKind.Reviewed, cancellationToken).ConfigureAwait(false);
         var formSignatures = await ReadFormSignaturesAsync(work, instances, cancellationToken).ConfigureAwait(false);
         var activeErrorFindings = await ReadActiveErrorFindingsAsync(tenant, study, findings, cancellationToken).ConfigureAwait(false);
 
@@ -476,8 +475,9 @@ public static class LockReadinessEvaluator
             }
         }
 
-        // 3. Unverified current revisions of recorded observations in scope
+        // 3. Unverified and unreviewed current revisions of recorded observations in scope
         var verifiedSet = verifiedRevisions ?? new HashSet<(ObservationId, int)>();
+        var reviewedSet = reviewedRevisions ?? new HashSet<(ObservationId, int)>();
         var inScopeObservationIds = scope.Kind switch
         {
             NodeKinds.CollectionInstance => instances.SelectMany(i => i.Members.Select(m => m.ObservationId)).ToHashSet(),
@@ -490,66 +490,71 @@ public static class LockReadinessEvaluator
             .OrderBy(o => o.ObservedAt)
             .ThenBy(o => o.Id))
         {
-            if (verifiedSet.Contains((obs.Id, obs.Revision)))
-            {
-                continue;
-            }
-
             enrollmentsById.TryGetValue(obs.EnrollmentId, out var enrollment);
             membershipByObservation.TryGetValue(obs.Id, out var memberInfo);
+            var sdvRequired = memberInfo.Item?.SdvRequired ?? true;
+            var medicalReviewRequired = memberInfo.Item?.MedicalReviewRequired ?? false;
             var targetRef = NodeRef.For(obs.Id);
             var collectionTitle = string.IsNullOrWhiteSpace(memberInfo.Spec?.Name) ? memberInfo.Instance?.CollectionSpecId : memberInfo.Spec!.Name;
             var itemLabel = !string.IsNullOrWhiteSpace(memberInfo.Item?.Prompt)
                 ? memberInfo.Item!.Prompt
                 : memberInfo.Item?.Id ?? obs.Concept.ToString();
-            var nextAction = $"{MonitorOwner}: complete source data verification for revision {obs.Revision} of '{itemLabel}' ({targetRef}).";
+            var isBlinded = blindedObservationIds.Contains(obs.Id);
 
-            blockers.Add(new LockReadinessBlocker(
-                LockBlockerKind.UnverifiedValue,
-                MonitorOwner,
-                targetRef,
-                enrollment?.StudySiteId ?? memberInfo.Instance?.StudySiteId,
-                obs.EnrollmentId,
-                memberInfo.Instance?.Id,
-                obs.Id,
-                QueryAssertionId: null,
-                enrollment?.SubjectCode.Value,
-                memberInfo.Instance?.CollectionSpecId,
-                collectionTitle,
-                memberInfo.Item?.Id,
-                itemLabel,
-                QueryText: null,
-                Answered: false,
-                Blinded: blindedObservationIds.Contains(obs.Id),
-                nextAction,
-                NextCapability: "observation.verify",
-                NextTarget: targetRef,
-                CurrentRevision: obs.Revision));
-        }
-
-        // 3b. Final database lock: recorded observations lacking an active source data review (AssertionKind.Reviewed) at their current revision
-        if (milestone == LockMilestone.FinalDatabaseLock)
-        {
-            var reviewedSet = reviewedRevisions ?? new HashSet<(ObservationId, int)>();
-            foreach (var obs in observationsById.Values
-                .Where(o => inScopeObservationIds.Contains(o.Id) && o.Value is not MissingValue { Reason: NullFlavor.NotAsked })
-                .OrderBy(o => o.ObservedAt)
-                .ThenBy(o => o.Id))
+            if (sdvRequired && !verifiedSet.Contains((obs.Id, obs.Revision)))
             {
-                if (reviewedSet.Contains((obs.Id, obs.Revision)))
-                {
-                    continue;
-                }
+                var nextAction = $"{MonitorOwner}: complete source data verification for revision {obs.Revision} of '{itemLabel}' ({targetRef}).";
+                blockers.Add(new LockReadinessBlocker(
+                    LockBlockerKind.UnverifiedValue,
+                    MonitorOwner,
+                    targetRef,
+                    enrollment?.StudySiteId ?? memberInfo.Instance?.StudySiteId,
+                    obs.EnrollmentId,
+                    memberInfo.Instance?.Id,
+                    obs.Id,
+                    QueryAssertionId: null,
+                    enrollment?.SubjectCode.Value,
+                    memberInfo.Instance?.CollectionSpecId,
+                    collectionTitle,
+                    memberInfo.Item?.Id,
+                    itemLabel,
+                    QueryText: null,
+                    Answered: false,
+                    Blinded: isBlinded,
+                    nextAction,
+                    NextCapability: "observation.verify",
+                    NextTarget: targetRef,
+                    CurrentRevision: obs.Revision));
+            }
 
-                enrollmentsById.TryGetValue(obs.EnrollmentId, out var enrollment);
-                membershipByObservation.TryGetValue(obs.Id, out var memberInfo);
-                var targetRef = NodeRef.For(obs.Id);
-                var collectionTitle = string.IsNullOrWhiteSpace(memberInfo.Spec?.Name) ? memberInfo.Instance?.CollectionSpecId : memberInfo.Spec!.Name;
-                var itemLabel = !string.IsNullOrWhiteSpace(memberInfo.Item?.Prompt)
-                    ? memberInfo.Item!.Prompt
-                    : memberInfo.Item?.Id ?? obs.Concept.ToString();
-                var nextAction = $"{MonitorOwner}: complete source data review for revision {obs.Revision} of '{itemLabel}' ({targetRef}) before final database lock.";
-
+            if (medicalReviewRequired && !reviewedSet.Contains((obs.Id, obs.Revision)))
+            {
+                var reviewAction = $"{MedicalMonitorOwner}: complete medical review for revision {obs.Revision} of '{itemLabel}' ({targetRef}).";
+                blockers.Add(new LockReadinessBlocker(
+                    LockBlockerKind.UnreviewedValue,
+                    MedicalMonitorOwner,
+                    targetRef,
+                    enrollment?.StudySiteId ?? memberInfo.Instance?.StudySiteId,
+                    obs.EnrollmentId,
+                    memberInfo.Instance?.Id,
+                    obs.Id,
+                    QueryAssertionId: null,
+                    enrollment?.SubjectCode.Value,
+                    memberInfo.Instance?.CollectionSpecId,
+                    collectionTitle,
+                    memberInfo.Item?.Id,
+                    itemLabel,
+                    QueryText: null,
+                    Answered: false,
+                    Blinded: isBlinded,
+                    reviewAction,
+                    NextCapability: "observation.review",
+                    NextTarget: targetRef,
+                    CurrentRevision: obs.Revision));
+            }
+            else if (milestone == LockMilestone.FinalDatabaseLock && !reviewedSet.Contains((obs.Id, obs.Revision)))
+            {
+                var reviewAction = $"{MonitorOwner}: complete source data review for revision {obs.Revision} of '{itemLabel}' ({targetRef}) before final database lock.";
                 blockers.Add(new LockReadinessBlocker(
                     LockBlockerKind.UnreviewedValue,
                     MonitorOwner,
@@ -566,8 +571,8 @@ public static class LockReadinessEvaluator
                     itemLabel,
                     QueryText: null,
                     Answered: false,
-                    Blinded: blindedObservationIds.Contains(obs.Id),
-                    nextAction,
+                    Blinded: isBlinded,
+                    reviewAction,
                     NextCapability: "observation.review",
                     NextTarget: targetRef,
                     CurrentRevision: obs.Revision));
@@ -906,11 +911,16 @@ public static class LockReadinessEvaluator
         var openQueryCount = blockers.Count(b => b.Kind == LockBlockerKind.OpenQuery);
         var missingRequiredCount = blockers.Count(b => b.Kind == LockBlockerKind.MissingRequiredItem);
         var unverifiedValueCount = blockers.Count(b => b.Kind == LockBlockerKind.UnverifiedValue);
+        var unreviewedValueCount = blockers.Count(b => b.Kind == LockBlockerKind.UnreviewedValue);
         var unsignedFormCount = blockers.Count(b => b.Kind == LockBlockerKind.UnsignedForm);
         var unopenedVisitCount = blockers.Count(b => b.Kind == LockBlockerKind.UnopenedVisit);
         var openErrorFindingCount = blockers.Count(b => b.Kind == LockBlockerKind.ErrorFinding);
         var screeningEnrollmentCount = blockers.Count(b => b.Kind == LockBlockerKind.ScreeningEnrollment);
-        var unreviewedValueCount = blockers.Count(b => b.Kind == LockBlockerKind.UnreviewedValue);
+        var hasMedicalReviewItems = designs
+            .SelectMany(d => d.CollectionSpecs)
+            .SelectMany(s => s.Items)
+            .Any(i => i.MedicalReviewRequired)
+            || unreviewedValueCount > 0;
         var ready = blockers.Count == 0;
         var explanation = BuildExplanation(
             scope,
@@ -923,7 +933,8 @@ public static class LockReadinessEvaluator
             unopenedVisitCount,
             milestone,
             screeningEnrollmentCount,
-            unreviewedValueCount);
+            unreviewedValueCount,
+            includeMedicalReviewGate: hasMedicalReviewItems);
 
         return new LockReadinessSnapshot(
             study,
@@ -956,7 +967,8 @@ public static class LockReadinessEvaluator
         int unopenedVisitCount = 0,
         LockMilestone milestone = LockMilestone.InterimCut,
         int screeningEnrollmentCount = 0,
-        int unreviewedValueCount = 0)
+        int unreviewedValueCount = 0,
+        bool includeMedicalReviewGate = false)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(blockers);
@@ -973,6 +985,11 @@ public static class LockReadinessEvaluator
             .ToArray();
         var unverifiedEvidence = blockers
             .Where(b => b.Kind == LockBlockerKind.UnverifiedValue)
+            .Select(b => b.Target)
+            .Distinct()
+            .ToArray();
+        var unreviewedEvidence = blockers
+            .Where(b => b.Kind == LockBlockerKind.UnreviewedValue)
             .Select(b => b.Target)
             .Distinct()
             .ToArray();
@@ -996,20 +1013,15 @@ public static class LockReadinessEvaluator
             .Select(b => b.Target)
             .Distinct()
             .ToArray();
-        var unreviewedEvidence = blockers
-            .Where(b => b.Kind == LockBlockerKind.UnreviewedValue)
-            .Select(b => b.Target)
-            .Distinct()
-            .ToArray();
 
         var queryNoun = openQueryCount == 1 ? "query" : "queries";
         var itemNoun = missingRequiredCount == 1 ? "item" : "items";
         var unverifiedNoun = unverifiedValueCount == 1 ? "revision" : "revisions";
+        var unreviewedNoun = unreviewedValueCount == 1 ? "revision" : "revisions";
         var formNoun = unsignedFormCount == 1 ? "form" : "forms";
         var visitNoun = unopenedVisitCount == 1 ? "visit form" : "visit forms";
         var findingNoun = openErrorFindingCount == 1 ? "finding" : "findings";
         var screeningNoun = screeningEnrollmentCount == 1 ? "screening enrollment" : "screening enrollments";
-        var unreviewedNoun = unreviewedValueCount == 1 ? "revision" : "revisions";
 
         var queriesCondition = openQueryCount == 0
             ? EvaluatedCondition.Satisfied(QueriesClosedCondition, "All queries in the lock scope are closed.")
@@ -1026,7 +1038,7 @@ public static class LockReadinessEvaluator
                 missingEvidence);
 
         var verifiedCondition = unverifiedValueCount == 0
-            ? EvaluatedCondition.Satisfied(ObservationsVerifiedCondition, "All recorded observation revisions in the lock scope are source-verified.")
+            ? EvaluatedCondition.Satisfied(ObservationsVerifiedCondition, "All SDV-required observation revisions in the lock scope are source-verified.")
             : EvaluatedCondition.Unsatisfied(
                 ObservationsVerifiedCondition,
                 $"Verify {unverifiedValueCount} unverified observation {unverifiedNoun} in {scope} before applying a Locked assertion.",
@@ -1064,10 +1076,21 @@ public static class LockReadinessEvaluator
             queriesCondition,
             itemsCondition,
             verifiedCondition,
-            formsSignedCondition,
-            visitsOpenedCondition,
-            findingsCondition,
         };
+        if (milestone != LockMilestone.FinalDatabaseLock && (includeMedicalReviewGate || unreviewedValueCount > 0))
+        {
+            var medicalReviewCondition = unreviewedValueCount == 0
+                ? EvaluatedCondition.Satisfied(ObservationsReviewedCondition, "All medical-review-required observation revisions in the lock scope are medically reviewed.")
+                : EvaluatedCondition.Unsatisfied(
+                    ObservationsReviewedCondition,
+                    $"Review {unreviewedValueCount} unreviewed observation {unreviewedNoun} in {scope} before applying a Locked assertion.",
+                    unreviewedEvidence);
+            conditions.Add(medicalReviewCondition);
+        }
+
+        conditions.Add(formsSignedCondition);
+        conditions.Add(visitsOpenedCondition);
+        conditions.Add(findingsCondition);
 
         if (milestone == LockMilestone.FinalDatabaseLock)
         {
@@ -1154,9 +1177,18 @@ public static class LockReadinessEvaluator
         string headline;
         if (blockers.Count == 0)
         {
-            headline = milestone == LockMilestone.FinalDatabaseLock
-                ? $"Scope {scope} is ready for a FinalDatabaseLock assertion: 0 screening enrollments, 0 open queries, 0 missing required items, 0 unverified revisions, 0 unreviewed revisions, 0 unsigned forms, 0 unopened visits, and 0 open Error validation findings."
-                : $"Scope {scope} is ready for a Locked assertion: 0 open queries, 0 missing required items, 0 unverified revisions, 0 unsigned forms, 0 unopened visits, and 0 open Error validation findings.";
+            if (milestone == LockMilestone.FinalDatabaseLock)
+            {
+                headline = $"Scope {scope} is ready for a FinalDatabaseLock assertion: 0 screening enrollments, 0 open queries, 0 missing required items, 0 unverified revisions, 0 unreviewed revisions, 0 unsigned forms, 0 unopened visits, and 0 open Error validation findings.";
+            }
+            else if (includeMedicalReviewGate)
+            {
+                headline = $"Scope {scope} is ready for a Locked assertion: 0 open queries, 0 missing required items, 0 unverified revisions, 0 unreviewed revisions, 0 unsigned forms, 0 unopened visits, and 0 open Error validation findings.";
+            }
+            else
+            {
+                headline = $"Scope {scope} is ready for a Locked assertion: 0 open queries, 0 missing required items, 0 unverified revisions, 0 unsigned forms, 0 unopened visits, and 0 open Error validation findings.";
+            }
         }
         else
         {
@@ -1515,7 +1547,7 @@ public static class LockReadinessEvaluator
         return (openQueries, answeredIds);
     }
 
-    private static async Task<IReadOnlySet<(ObservationId ObservationId, int Revision)>> ReadVerifiedRevisionsAsync(
+    private static async Task<IReadOnlySet<(ObservationId ObservationId, int Revision)>> ReadAssertionRevisionsAsync(
         IKernelUnitOfWork work,
         StudyId study,
         IReadOnlyList<Observation> coveredObservations,
@@ -1531,21 +1563,21 @@ public static class LockReadinessEvaluator
         }
 
         var targetGuids = recordedObservations.Select(o => o.Id.Value).ToList();
-        var candidateVerifications = await work.ReadAllAsync<Assertion>(
+        var candidates = await work.ReadAllAsync<Assertion>(
             a => a.StudyId == study
                 && a.Kind == assertionKind
                 && a.RetractsId == null
                 && a.TargetKind == NodeKinds.Observation
                 && targetGuids.Contains(a.TargetId),
             cancellationToken).ConfigureAwait(false);
-        if (candidateVerifications.Count == 0)
+        if (candidates.Count == 0)
         {
             return new HashSet<(ObservationId, int)>();
         }
 
-        var verificationIds = candidateVerifications.Select(v => v.Id).ToList();
-        var retractedIds = await LocksInForce.RetractedAsync(work, verificationIds, cancellationToken).ConfigureAwait(false);
-        return candidateVerifications
+        var assertionIds = candidates.Select(v => v.Id).ToList();
+        var retractedIds = await LocksInForce.RetractedAsync(work, assertionIds, cancellationToken).ConfigureAwait(false);
+        return candidates
             .Where(v => !retractedIds.Contains(v.Id) && v.TargetRevision is not null)
             .Select(v => (ObservationId.FromGuid(v.TargetId), v.TargetRevision!.Value))
             .ToHashSet();

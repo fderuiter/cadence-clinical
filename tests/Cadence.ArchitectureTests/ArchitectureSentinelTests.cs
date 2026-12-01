@@ -655,11 +655,10 @@ public partial class ArchitectureSentinelTests
 
         string[] expectedBitemporalTables =
         [
-            "ctms_delegation_periods",
-            "doa_delegation_periods",
             "site_activation_periods",
             "delegation_of_authority_periods",
-            "delegation_record_periods",
+            "ctms_doa_task_endorsement_periods",
+            "archived_duty_endorsement_periods",
         ];
         discoveredPeriodTables.Keys.Should().Contain(expectedBitemporalTables);
         foreach (string periodTable in expectedBitemporalTables)
@@ -765,7 +764,7 @@ public partial class ArchitectureSentinelTests
             }
 
             string[] required = service == "gateway"
-                ? ["AddJwtBearer(", "FallbackPolicy", "RequireAuthenticatedUser()", "UseAuthentication()", "UseAuthorization()", "AddSignedIdentityTransform"]
+                ? ["AddCadenceDataProtection(", "AddJwtBearer(", "FallbackPolicy", "RequireAuthenticatedUser()", "UseAuthentication()", "UseAuthorization()", "AddSignedIdentityTransform"]
                 : ["AddCadenceSecurity(", "UseCadenceSecurity()"];
 
             violations.AddRange(required.Where(call => !source.Contains(call, StringComparison.Ordinal)).Select(call => $"{service}: missing {call}"));

@@ -18,9 +18,9 @@
             :stroke-width="1.75"
             focusable="false"
           />
-          <h3 id="drawer-title" class="drawer-title">
+          <h2 id="drawer-title" class="drawer-title">
             USDM Biomedical Concept Staging &amp; Mapping Drawer
-          </h3>
+          </h2>
         </div>
         <button
           type="button"
@@ -283,7 +283,7 @@
 
       <!-- Part 11 Audit Trail Verification -->
       <div class="audit-section">
-        <h5 class="audit-title">
+        <h3 class="audit-title">
           <FileSignature
             :size="16"
             aria-hidden="true"
@@ -291,7 +291,7 @@
             focusable="false"
           />
           <span>21 CFR Part 11 Electronic Signature &amp; Audit Trail</span>
-        </h5>
+        </h3>
         <div class="audit-grid">
           <div class="form-group">
             <label class="form-label" for="signer-username"

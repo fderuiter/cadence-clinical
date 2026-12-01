@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -21,6 +22,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
 using Microsoft.OpenApi;
 
 using OpenTelemetry;
@@ -185,6 +187,7 @@ public static partial class CadenceTelemetryExtensions
         services.AddHttpContextAccessor();
         services.AddOpenApi(documentName, options =>
         {
+            options.AddSchemaTransformer<KernelWireTypesOpenApiTransformer>();
             options.ShouldInclude = includeUngrouped
                 ? description => description.GroupName is null
                     || string.Equals(description.GroupName, documentName, StringComparison.Ordinal)
@@ -203,6 +206,10 @@ public static partial class CadenceTelemetryExtensions
 
         builder.AddCadenceLogging();
         builder.AddCadenceTelemetry();
+        if (!string.IsNullOrWhiteSpace(builder.Environment.ApplicationName))
+        {
+            builder.Services.AddDataProtection().SetApplicationName(builder.Environment.ApplicationName.Trim());
+        }
 
         // Don't advertise the server software, honour X-Forwarded-* only from the configured proxies, validate
         // forwarded host allowlists and HTTPS redirect settings eagerly, and tell browsers to stay on HTTPS.
@@ -216,6 +223,7 @@ public static partial class CadenceTelemetryExtensions
             builder.Configuration[CadenceHttpHardening.HttpsPortKey]);
 
         CadenceHttpHardening.ConfigureForwardedHeaders(new ForwardedHeadersOptions(), trustedProxies, allowedHosts); // fail at startup on a bad entry
+        _ = CadenceHttpHardening.ValidateAllowedHosts(allowedHosts, builder.Environment);
         _ = CadenceHttpHardening.NormalizeOpenApiPublicOrigin(configuredOpenApiOrigin);
         builder.Services.Configure<ForwardedHeadersOptions>(options =>
             CadenceHttpHardening.ConfigureForwardedHeaders(options, trustedProxies, allowedHosts));
@@ -268,7 +276,12 @@ public static partial class CadenceTelemetryExtensions
         {
             builder.Services.AddProblemDetails();
         }
-        builder.Services.AddOpenApi(options => AddCadenceOpenApiServerTransformer(options));
+        builder.Services.AddOpenApi(options =>
+        {
+            options.AddSchemaTransformer<KernelWireTypesOpenApiTransformer>();
+            AddCadenceOpenApiServerTransformer(options);
+        });
+        builder.Services.ConfigureAll<OpenApiOptions>(options => options.AddSchemaTransformer<KernelWireTypesOpenApiTransformer>());
         if (string.Equals(builder.Environment.ApplicationName, KernelHostApplicationName, StringComparison.Ordinal))
         {
             builder.Services.AddCadenceOpenApiDocument(KernelOpenApiDocument, includeUngrouped: true);
@@ -328,11 +341,69 @@ public static partial class CadenceTelemetryExtensions
         return endpoints;
     }
 
+    private static readonly object TrustedForwardedHostTokenCountKey = new();
+
     public static WebApplication UseCadenceWebDefaults(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
 
+        IReadOnlyList<string> configuredAllowedHosts = CadenceHttpHardening.ValidateAllowedHosts(
+            app.Configuration[CadenceHttpHardening.AllowedHostsKey],
+            app.Environment);
+        ForwardedHeadersOptions forwardedHeadersOptions = app.Services.GetService<IOptions<ForwardedHeadersOptions>>()?.Value
+            ?? CreateFallbackForwardedHeadersOptions(app.Configuration);
+        IReadOnlyList<string> effectiveAllowedHosts = configuredAllowedHosts.Count > 0
+            ? configuredAllowedHosts
+            : forwardedHeadersOptions.AllowedHosts.ToArray();
+        bool enforceAllowedHosts = effectiveAllowedHosts.Count > 0
+            && !effectiveAllowedHosts.Contains("*", StringComparer.Ordinal);
+
+        if (enforceAllowedHosts)
+        {
+            app.Use((context, next) =>
+            {
+                if (!CadenceHttpHardening.IsHealthProbePath(context.Request.Path)
+                    && CadenceHttpHardening.IsTrustedProxy(context.Connection.RemoteIpAddress, forwardedHeadersOptions)
+                    && context.Request.Headers.TryGetValue(ForwardedHeadersDefaults.XForwardedHostHeaderName, out StringValues forwardedHosts))
+                {
+                    int tokenCount = CountForwardedHostTokens(forwardedHosts);
+                    if (tokenCount > 0)
+                    {
+                        context.Items[TrustedForwardedHostTokenCountKey] = tokenCount;
+                    }
+                }
+
+                return next(context);
+            });
+        }
+
         app.UseForwardedHeaders();
+
+        if (enforceAllowedHosts)
+        {
+            app.Use(async (context, next) =>
+            {
+                if (!CadenceHttpHardening.IsHealthProbePath(context.Request.Path))
+                {
+                    bool rejectedTrustedForwardedHost =
+                        context.Items.TryGetValue(TrustedForwardedHostTokenCountKey, out object? rawBeforeCount)
+                        && rawBeforeCount is int beforeCount
+                        && CountForwardedHostTokens(context.Request.Headers[ForwardedHeadersDefaults.XForwardedHostHeaderName]) >= beforeCount;
+
+                    if (rejectedTrustedForwardedHost || !CadenceHttpHardening.IsHostAllowed(context.Request.Host, effectiveAllowedHosts))
+                    {
+                        await Results.Problem(
+                            title: "Bad Request",
+                            detail: "The request host is not permitted.",
+                            statusCode: StatusCodes.Status400BadRequest).ExecuteAsync(context);
+                        return;
+                    }
+                }
+
+                await next(context);
+            });
+        }
+
         if (!app.Environment.IsDevelopment())
         {
             app.UseHsts();
@@ -353,6 +424,39 @@ public static partial class CadenceTelemetryExtensions
         app.MapCadenceProbeEndpoints();
 
         return app;
+    }
+
+    private static ForwardedHeadersOptions CreateFallbackForwardedHeadersOptions(IConfiguration configuration)
+    {
+        var options = new ForwardedHeadersOptions();
+        CadenceHttpHardening.ConfigureForwardedHeaders(
+            options,
+            configuration[CadenceHttpHardening.TrustedProxiesKey],
+            configuration[CadenceHttpHardening.AllowedHostsKey]);
+        return options;
+    }
+
+    private static int CountForwardedHostTokens(StringValues values)
+    {
+        int count = 0;
+        for (int i = 0; i < values.Count; i++)
+        {
+            string? value = values[i];
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                continue;
+            }
+
+            foreach (string part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (!string.IsNullOrWhiteSpace(part))
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
     }
 
     /// <summary>

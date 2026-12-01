@@ -334,6 +334,7 @@ export interface operations {
         assigned_queue?: string;
         study_id?: string;
         site_id?: string;
+        subject_id?: string;
         search?: string;
         limit?: number | string;
         offset?: number | string;

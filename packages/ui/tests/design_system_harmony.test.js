@@ -10,6 +10,7 @@ const portalSrcDir = path.join(repoRoot, "apps/subject-portal/src");
 const docsComponentsDir = path.join(repoRoot, "docs/components");
 
 const EXPECTED_SHARED_COMPONENTS = [
+  "ClinicalAnchorLink",
   "ClinicalBreadcrumbs",
   "ClinicalContextBar",
   "ClinicalDataTable",
@@ -238,7 +239,7 @@ describe("Design System Harmony, Exports, Token Resolution & WCAG AA Contrast", 
       expect(discoveredVueNames).toEqual(
         [...EXPECTED_SHARED_COMPONENTS].sort()
       );
-      expect(EXPECTED_SHARED_COMPONENTS).toHaveLength(28);
+      expect(EXPECTED_SHARED_COMPONENTS).toHaveLength(29);
       for (const name of EXPECTED_SHARED_COMPONENTS) {
         expect(rootUi[name], `root index.js missing ${name}`).toBeDefined();
       }
@@ -3717,5 +3718,227 @@ describe("Slot-projected ClinicalRecordCard, shared use2DGrid & scroll-wrapper /
         (m) => m.ruleId === "custom-vue/no-unicode-sort-glyphs"
       )
     ).toHaveLength(1);
+  });
+
+  describe("Dynamic Viewport Tiers, Safe-Area Insets, Docked Drawers & Zero Raw Overlays Across Web + Subject Portal (ADR-FRONTEND-20261130)", () => {
+    it("enforces viewport-fit=cover without inline scripts in both apps/web/index.html and apps/subject-portal/index.html", () => {
+      for (const relHtml of [
+        "apps/web/index.html",
+        "apps/subject-portal/index.html",
+      ]) {
+        const html = fs.readFileSync(path.join(repoRoot, relHtml), "utf-8");
+        expect(html, `${relHtml} must declare viewport-fit=cover`).toMatch(
+          /<meta\s+[^>]*name=["']viewport["'][^>]*content=["'][^"']*viewport-fit=cover[^"']*["']/i
+        );
+        expect(html, `${relHtml} must preserve theme-bootstrap.js`).toContain(
+          "theme-bootstrap.js"
+        );
+        const inlineScripts = [
+          ...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi),
+        ].filter(([, attrs, body]) => !/\bsrc\s*=/.test(attrs) && body.trim());
+        expect(
+          inlineScripts,
+          `${relHtml} must contain zero inline scripts`
+        ).toEqual([]);
+      }
+    });
+
+    it("defines safe-area inset tokens and dvh overlay tokens with vh fallbacks in tokens.css and responsive.css", () => {
+      const tokensCssContent = fs.readFileSync(
+        path.join(uiDir, "tokens.css"),
+        "utf-8"
+      );
+      const responsiveCss = fs.readFileSync(
+        path.join(uiDir, "responsive.css"),
+        "utf-8"
+      );
+      for (const token of [
+        "--safe-area-inset-top",
+        "--safe-area-inset-right",
+        "--safe-area-inset-bottom",
+        "--safe-area-inset-left",
+      ]) {
+        expect(tokensCssContent).toContain(token);
+      }
+      expect(responsiveCss).toContain("--overlay-height-full: 100vh;");
+      expect(responsiveCss).toContain("--overlay-height-full: 100dvh;");
+      expect(responsiveCss).toContain("--overlay-max-height: 90vh;");
+      expect(responsiveCss).toContain("--overlay-max-height: 90dvh;");
+      expect(responsiveCss).toContain("--overlay-sheet-max-height: 90vh;");
+      expect(responsiveCss).toContain("--overlay-sheet-max-height: 90dvh;");
+    });
+
+    it("eliminates all raw modal/drawer overlay markup, native dialog roles, and legacy raw-overlay allowlists across both apps/web and apps/subject-portal", async () => {
+      const { LEGACY_WEB_RAW_MODAL_OVERLAY_ALLOWLIST } =
+        await import("../../../scripts/eslint/allowlists/index.mjs");
+      expect([...LEGACY_WEB_RAW_MODAL_OVERLAY_ALLOWLIST]).toEqual([]);
+
+      const noRawOverlaysRuleSrc = fs.readFileSync(
+        path.join(repoRoot, "scripts/eslint/rules/no-raw-overlays.mjs"),
+        "utf-8"
+      );
+      expect(noRawOverlaysRuleSrc).not.toContain("importsFocusTrap");
+
+      const drawerGuardSrc = fs.readFileSync(
+        path.join(repoRoot, "scripts/eslint-drawer-overlay-guard.mjs"),
+        "utf-8"
+      );
+      expect(drawerGuardSrc).not.toContain("SyncDrawer.vue");
+
+      const allAppVueFiles = [
+        ...walkFiles(webSrcDir, [".vue"]),
+        ...walkFiles(portalSrcDir, [".vue"]),
+      ];
+      const rawOverlayTagRe =
+        /<(?:div|section|aside)\b[^>]*class=["'][^"']*(?:(?:modal|drawer|dialog)-(?:overlay|backdrop|mask|bg)|overlay-backdrop)/i;
+      const rawDialogRoleRe =
+        /<(?:div|section|aside)\b[^>]*\brole=["'](?:alert)?dialog["']/i;
+
+      const offenders = [];
+      for (const file of allAppVueFiles) {
+        const src = fs.readFileSync(file, "utf-8");
+        const tmpl = src.match(/<template\b[^>]*>([\s\S]*?)<\/template>/i)?.[1];
+        if (!tmpl) continue;
+        if (rawOverlayTagRe.test(tmpl) || rawDialogRoleRe.test(tmpl)) {
+          offenders.push(path.relative(repoRoot, file));
+        }
+      }
+      expect(offenders).toEqual([]);
+
+      const { ESLint } = await import("eslint");
+      const eslint = new ESLint({
+        cwd: repoRoot,
+        overrideConfigFile: path.join(repoRoot, "eslint.config.mjs"),
+      });
+
+      for (const probePath of [
+        path.join(portalSrcDir, "components/__SyntheticPortalRawModal.vue"),
+        path.join(portalSrcDir, "components/SyncDrawer.vue"),
+        path.join(webSrcDir, "components/__SyntheticWebRawDialog.vue"),
+      ]) {
+        const [res] = await eslint.lintText(
+          `<template>
+  <div v-if="open" class="modal-overlay" role="presentation" @click.self="open = false">
+    <div ref="el" role="dialog" aria-modal="true" aria-label="Synthetic">Body</div>
+  </div>
+</template>
+<script setup>
+import { ref } from "vue";
+import { useFocusTrap } from "ui";
+const open = ref(true);
+const el = ref(null);
+useFocusTrap(el, { isOpen: open });
+</script>
+`,
+          { filePath: probePath }
+        );
+        expect(
+          res.messages.some((m) => m.ruleId === "custom-vue/no-raw-overlays"),
+          `Expected custom-vue/no-raw-overlays rejection on ${path.relative(repoRoot, probePath)}`
+        ).toBe(true);
+      }
+    });
+  });
+});
+
+describe("Heading hierarchy and fragment anchor ESLint gates", () => {
+  it("flags unguarded <a href='#...'> links and skipped heading increments in Vue templates", async () => {
+    const vueParser = await import("vue-eslint-parser");
+    const { Linter } = await import("eslint");
+    const { consistentHeadingHierarchy, noUnguardedFragmentLinks } =
+      await import("../../../scripts/eslint/rules/heading-and-anchor-gates.mjs");
+
+    const linter = new Linter({ configType: "flat" });
+    const config = [
+      {
+        files: ["**/*.vue"],
+        languageOptions: { parser: vueParser.default || vueParser },
+        plugins: {
+          gate: {
+            rules: {
+              "no-unguarded-fragment-links": noUnguardedFragmentLinks,
+              "consistent-heading-hierarchy": consistentHeadingHierarchy,
+            },
+          },
+        },
+        rules: {
+          "gate/no-unguarded-fragment-links": "error",
+          "gate/consistent-heading-hierarchy": "error",
+        },
+      },
+    ];
+
+    const invalidMessages = linter.verify(
+      '<template><a class="skip-link" href="#main-content">Skip</a><main id="main-content"><h1>View Title</h1><h3>Skipped H2</h3></main></template>',
+      config,
+      { filename: "apps/web/src/views/BadView.vue" }
+    );
+    expect(invalidMessages.map((m) => m.ruleId)).toEqual([
+      "gate/no-unguarded-fragment-links",
+      "gate/consistent-heading-hierarchy",
+    ]);
+
+    const validMessages = linter.verify(
+      '<template><ClinicalAnchorLink class="skip-link" target-id="main-content">Skip</ClinicalAnchorLink><main id="main-content"><h1>View Title</h1><h2>Section</h2><h3>Subsection</h3><h2>Modal</h2></main></template>',
+      config,
+      { filename: "apps/web/src/views/GoodView.vue" }
+    );
+    expect(validMessages).toEqual([]);
+
+    const optionalIntermediateIfMessages = linter.verify(
+      '<template><main><h1>View Title</h1><section v-if="showBanner"><h2>Optional Banner</h2></section><h3>Skipped When Banner Absent</h3></main></template>',
+      config,
+      { filename: "apps/web/src/views/OptionalIntermediateIfView.vue" }
+    );
+    expect(optionalIntermediateIfMessages).toHaveLength(1);
+    expect(optionalIntermediateIfMessages[0].ruleId).toBe(
+      "gate/consistent-heading-hierarchy"
+    );
+    expect(optionalIntermediateIfMessages[0].message).toContain(
+      "Skipped heading level from <h1> to <h3> when a conditional branch is absent"
+    );
+
+    const partialElseMessages = linter.verify(
+      '<template><main><h1>View Title</h1><section v-if="hasIntro"><h2>Intro</h2></section><section v-else><p>No intro</p></section><h3>Details</h3></main></template>',
+      config,
+      { filename: "apps/web/src/views/PartialElseView.vue" }
+    );
+    expect(partialElseMessages.map((m) => m.ruleId)).toEqual([
+      "gate/consistent-heading-hierarchy",
+    ]);
+
+    const mutuallyExclusiveTabMessages = linter.verify(
+      "<template><div><h2>Pipeline</h2><div v-if=\"tab === 'domains'\"><h3>Domains</h3></div><div v-if=\"tab === 'define_xml'\"><h4>VLM Summary</h4></div></div></template>",
+      config,
+      { filename: "apps/web/src/components/TabSkipConsole.vue" }
+    );
+    expect(mutuallyExclusiveTabMessages.map((m) => m.ruleId)).toEqual([
+      "gate/consistent-heading-hierarchy",
+    ]);
+
+    const vShowOptionalMessages = linter.verify(
+      '<template><main><h1>View Title</h1><h2 v-show="isExpanded">Collapsible Section</h2><h3>Subsection</h3></main></template>',
+      config,
+      { filename: "apps/web/src/views/VShowSkipView.vue" }
+    );
+    expect(vShowOptionalMessages.map((m) => m.ruleId)).toEqual([
+      "gate/consistent-heading-hierarchy",
+    ]);
+
+    const optionalRootHeadingMessages = linter.verify(
+      '<template><section><h2 v-if="title">{{ title }}</h2><h3>Subsection</h3></section></template>',
+      config,
+      { filename: "apps/web/src/components/OptionalRootSection.vue" }
+    );
+    expect(optionalRootHeadingMessages.map((m) => m.ruleId)).toEqual([
+      "gate/consistent-heading-hierarchy",
+    ]);
+
+    const exhaustiveElseValidMessages = linter.verify(
+      '<template><main><h1>View Title</h1><h2 v-if="isAdmin">Admin Section</h2><h2 v-else-if="isMonitor">Monitor Section</h2><h2 v-else>Standard Section</h2><h3>Details</h3></main></template>',
+      config,
+      { filename: "apps/web/src/views/ExhaustiveBranchesView.vue" }
+    );
+    expect(exhaustiveElseValidMessages).toEqual([]);
   });
 });

@@ -9,11 +9,56 @@ import {
   registerLogoutCleanup,
   registerSessionCacheClearHandler,
 } from "../auth/sessionCoordinator.js";
+import { isDemoBuild } from "../utils/demoMode.js";
+
+export interface ExplicitWorkspaceScopeFlags {
+  studyExplicit: boolean;
+  siteExplicit: boolean;
+}
+
+export interface PersonaScopeGrantContext {
+  reason?: string;
+  personaKey?: string | null;
+  studyIds?: readonly string[];
+  assignedStudies?: readonly string[];
+  hasAllStudiesScope?: boolean;
+  siteIds?: readonly string[];
+  assignedSites?: readonly string[];
+  routeScope?: {
+    studyId?: string | null;
+    siteId?: string | null;
+    subjectId?: string | null;
+  } | null;
+  fallbackClinical?: {
+    activeStudyId?: string;
+    activeSiteId?: string;
+    activeSubjectId?: string;
+  } | null;
+  explicitFlagsSnapshot?: Partial<ExplicitWorkspaceScopeFlags> | null;
+}
 
 const scopeByPinia = new WeakMap<Pinia, Ref<string>>();
+const explicitScopeByPinia = new WeakMap<Pinia, ExplicitWorkspaceScopeFlags>();
 const installedPinias = new WeakSet<Pinia>();
 const watchedStores = new WeakSet<object>();
 let syncing = false;
+
+export function getExplicitWorkspaceScopeFlags(
+  pinia?: Pinia
+): ExplicitWorkspaceScopeFlags | undefined {
+  return pinia ? explicitScopeByPinia.get(pinia) : undefined;
+}
+
+export function getOrCreateExplicitWorkspaceScopeFlags(
+  pinia: Pinia
+): ExplicitWorkspaceScopeFlags {
+  let flags = explicitScopeByPinia.get(pinia);
+  if (!flags) {
+    flags = { studyExplicit: false, siteExplicit: false };
+    explicitScopeByPinia.set(pinia, flags);
+  }
+  return flags;
+}
 
 export function normalizeStudyCode(value: unknown): string {
   const item = Array.isArray(value) ? value[0] : value;
@@ -54,7 +99,12 @@ function attachWatcher(pinia: Pinia, store: StoreGeneric): void {
   const scopeRef = getPiniaStudyScopeRef(pinia);
   const initial = read();
   if (scopeRef && !scopeRef.value && initial) {
-    scopeRef.value = initial;
+    const isClinicalStore =
+      store.$id === "clinicalScope" || store.$id === "clinical";
+    const flags = explicitScopeByPinia.get(pinia);
+    if (!isClinicalStore || !isDemoBuild() || flags?.studyExplicit) {
+      scopeRef.value = initial;
+    }
   }
   watch(read, (code) => {
     if (code) syncActiveStudyScope(code, pinia);
@@ -78,6 +128,19 @@ export function getSyncedStudyScope(
   pinia: Pinia | undefined = getActivePinia()
 ): string {
   return normalizeStudyCode(ensureStudyScopeBridge(pinia)?.value);
+}
+
+export function getExistingBridgedStudyScope(pinia: Pinia): string {
+  return normalizeStudyCode(scopeByPinia.get(pinia)?.value);
+}
+
+export function runWithBridgeSyncLock(fn: () => void): void {
+  syncing = true;
+  try {
+    fn();
+  } finally {
+    syncing = false;
+  }
 }
 
 function applyScopeToStores(
@@ -150,7 +213,8 @@ export function clearActiveStudyScope(): void {
   applyScopeToStores(pinia, "", true);
 }
 
-registerSessionCacheClearHandler(() => {
+registerSessionCacheClearHandler((context?: PersonaScopeGrantContext) => {
+  if (context?.reason === "persona-switch") return;
   clearActiveStudyScope();
 });
 registerLogoutCleanup(clearActiveStudyScope);

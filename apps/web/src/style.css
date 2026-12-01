@@ -21,6 +21,7 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* Main Dashboard Area */
@@ -60,7 +61,9 @@ main {
   padding-bottom: 12px;
 }
 
+.section-header h1,
 .section-header h2 {
+  margin: 0;
   font-size: 1.5rem;
   color: var(--text-main);
   font-weight: 700;

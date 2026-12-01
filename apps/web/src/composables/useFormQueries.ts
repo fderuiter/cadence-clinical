@@ -1,5 +1,6 @@
 import { computed, ref } from "vue";
 import { ApiError } from "../api/client";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "./useEcrfForm";
 import {
   describeQueryError,
   ecrfQueriesApi,
@@ -366,6 +367,18 @@ export function useFormQueries() {
     }
   }
 
+  function requireMinimumReason(reason: string): string | null {
+    const trimmed = reason.trim();
+    if (trimmed.length < MINIMUM_CHANGE_REASON_LENGTH) {
+      outcome.value = {
+        kind: "failed",
+        message: `Reason for change must be at least ${MINIMUM_CHANGE_REASON_LENGTH} characters.`,
+      };
+      return null;
+    }
+    return trimmed;
+  }
+
   /** Raises a query on a value at the revision the form read returned, or on an unasked blank item. */
   function raise(
     target: QueryTarget,
@@ -373,6 +386,7 @@ export function useFormQueries() {
     reason: string,
     options?: RaiseQueryOptions
   ): Promise<boolean> {
+    if (!requireMinimumReason(reason)) return Promise.resolve(false);
     return write(
       { raise: target, text, reason, options },
       ({ key, queryId }) =>
@@ -401,6 +415,7 @@ export function useFormQueries() {
     reason: string,
     options?: TransitionQueryOptions
   ): Promise<boolean> {
+    if (!requireMinimumReason(reason)) return Promise.resolve(false);
     const trimmedAssignee = options?.assignee?.trim() || undefined;
     return write(
       {
@@ -431,6 +446,7 @@ export function useFormQueries() {
     reason: string,
     options?: ReassignQueryOptions
   ): Promise<boolean> {
+    if (!requireMinimumReason(reason)) return Promise.resolve(false);
     const inputIsObject =
       assigneeOrInput !== null && typeof assigneeOrInput === "object";
     const rawAssignee = inputIsObject
@@ -478,6 +494,7 @@ export function useFormQueries() {
     reason: string
   ): Promise<FormQueryBatchItemResult[]> {
     if (busy.value || targets.length === 0) return [];
+    if (!requireMinimumReason(reason)) return [];
     busy.value = true;
     outcome.value = null;
     const results: FormQueryBatchItemResult[] = [];
