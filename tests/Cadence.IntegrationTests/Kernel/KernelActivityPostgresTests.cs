@@ -14,6 +14,8 @@ using Cadence.Kernel;
 using Cadence.Kernel.Activity;
 using Cadence.Kernel.Application.Activity;
 using Cadence.Kernel.Application.Authorization;
+using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Application.Events;
 using Cadence.Kernel.Application.Navigation;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Background;
@@ -30,20 +32,26 @@ using Cadence.Kernel.Persistence.Activity;
 using Cadence.Kernel.Persistence.Background;
 using Cadence.Kernel.Persistence.Commands;
 using Cadence.Kernel.Persistence.Lineage;
+using Cadence.Kernel.Persistence.Migrations;
 using Cadence.Kernel.Persistence.Navigation;
 using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Tenancy;
+using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
 using Cadence.Kernel.Validation;
 using Cadence.Testing;
+using Cadence.Testing.Persistence;
+using Cadence.TestSupport.Database;
 using Cadence.TestSupport.Kernel.Protocol;
 
 using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -1368,14 +1376,549 @@ public sealed class KernelActivityPostgresTests(KernelPostgresFixture fixture, I
         }
     }
 
+    /// <summary>
+    /// <see cref="IndexOutboxMessagesForActivityProjection"/> emits non-transactional <c>CONCURRENTLY</c> DDL, keeps
+    /// clinical command writes (<c>INSERT INTO kernel.outbox_messages</c>) unblocked while the index build is active on
+    /// PostgreSQL, drops cleanly on <c>Down</c>, and recovers from an interrupted <c>indisvalid = false</c> index on retry.
+    /// </summary>
+    [Fact(DisplayName = "OutboxIndexMigration_BuildsConcurrentlyWithoutBlockingCommandWritesAndRecoversFromInvalidIndex")]
+    [KernelRule("K-EVT-3")]
+    public async Task OutboxIndexMigrationBuildsConcurrentlyWithoutBlockingCommandWritesAndRecoversFromInvalidIndex()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        const string indexName = "IX_outbox_messages_tenant_id_enqueued_at_id";
+
+        string targetMigrationId;
+        string predecessorMigrationId;
+        await using (var inspectDb = fixture.CreateAdminContext())
+        {
+            var sqlGenerator = inspectDb.GetService<IMigrationsSqlGenerator>();
+            var migration = new IndexOutboxMessagesForActivityProjection();
+            var upCommands = sqlGenerator.Generate(migration.UpOperations, inspectDb.Model);
+            var downCommands = sqlGenerator.Generate(migration.DownOperations, inspectDb.Model);
+
+            upCommands.Should().HaveCount(2);
+            upCommands.Should().OnlyContain(cmd => cmd.TransactionSuppressed, "CONCURRENTLY index DDL must execute outside a transaction");
+            upCommands[0].CommandText.Should().Contain($"DROP INDEX CONCURRENTLY IF EXISTS kernel.\"{indexName}\"");
+            upCommands[1].CommandText.Should().Contain($"CREATE INDEX CONCURRENTLY \"{indexName}\" ON kernel.outbox_messages (tenant_id, enqueued_at, id)");
+
+            downCommands.Should().ContainSingle().Which.TransactionSuppressed.Should().BeTrue();
+            downCommands[0].CommandText.Should().Contain($"DROP INDEX CONCURRENTLY IF EXISTS kernel.\"{indexName}\"");
+
+            var allMigrations = inspectDb.Database.GetMigrations().ToList();
+            targetMigrationId = allMigrations.Single(m => m.EndsWith("_" + nameof(IndexOutboxMessagesForActivityProjection), StringComparison.Ordinal));
+            var targetIndex = allMigrations.IndexOf(targetMigrationId);
+            targetIndex.Should().BeGreaterThan(0);
+            predecessorMigrationId = allMigrations[targetIndex - 1];
+        }
+
+        var serverAdminBuilder = new NpgsqlConnectionStringBuilder(fixture.AdminConnectionString!) { Database = "postgres" };
+        var serverAdminConnectionString = serverAdminBuilder.ConnectionString;
+        var tempDbName = $"cadence_outbox_mig_{Guid.NewGuid():N}";
+        var tempAppRole = $"{tempDbName}_app";
+        var tempPassword = Guid.NewGuid().ToString("N");
+
+        await PostgresTestServer.ExecuteAdminDdlAsync(serverAdminConnectionString, $"CREATE DATABASE \"{tempDbName}\"", ct);
+        await PostgresTestServer.ExecuteAdminDdlAsync(
+            serverAdminConnectionString,
+            $"CREATE ROLE \"{tempAppRole}\" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '{tempPassword}'",
+            ct);
+
+        var tempAdminConn = new NpgsqlConnectionStringBuilder(fixture.AdminConnectionString!)
+        {
+            Database = tempDbName,
+        }.ConnectionString;
+        var tempAppConn = new NpgsqlConnectionStringBuilder(fixture.AdminConnectionString!)
+        {
+            Database = tempDbName,
+            Username = tempAppRole,
+            Password = tempPassword,
+        }.ConnectionString;
+
+        try
+        {
+            var preOptions = new DbContextOptionsBuilder<KernelDbContext>();
+            KernelDatabase.UseKernelNpgsql(preOptions, tempAdminConn);
+            await using (var preDb = new KernelDbContext(preOptions.Options))
+            {
+                await preDb.GetService<IMigrator>().MigrateAsync(predecessorMigrationId, ct);
+            }
+
+            await PostgresTestServer.ExecuteAdminDdlAsync(tempAdminConn, KernelDatabase.GrantAppRoleSql(tempAppRole), ct);
+            (await QueryIndexValidityAsync(tempAdminConn, indexName, ct)).Should().BeNull("predecessor migration does not have the outbox history index yet");
+
+            await using var appServices = new ServiceCollection()
+                .AddLogging()
+                .AddSingleton<IClock>(fixture.Clock)
+                .AddSingleton<ICurrentActor>(fixture.CurrentActor)
+                .AddSingleton<IAuthorizer>(fixture.Authorizer)
+                .AddSingleton<IAuthorizationProbe>(fixture.AuthorizationProbe)
+                .AddSingleton<INodeVisibility>(fixture.Visibility)
+                .AddSingleton<IKernelEventPublisher>(fixture.Publisher)
+                .AddKernelPersistence(tempAppConn)
+                .AddKernelScopeGraph()
+                .AddKernelNavigation()
+                .AddKernelCommandPipeline()
+                .BuildServiceProvider();
+
+            Task<CommandResult<TResponse>> SendAppCommandAsync<TResponse>(ICommand<TResponse> command)
+                where TResponse : notnull
+            {
+                return ExecuteScopedSendAsync(appServices, command, ct);
+            }
+
+            var suffix = Guid.NewGuid().ToString("N")[..8];
+            var tenant = TenantId.New();
+            (await SendAppCommandAsync(new ProvisionTenant(tenant, $"MIG-{suffix}", $"Migration Tenant {suffix}", $"mig-tenant-{suffix}", KernelProtocolScenario.Reason)))
+                .IsSuccess.Should().BeTrue();
+            var initialSponsor = OrganizationId.New();
+            (await SendAppCommandAsync(new RegisterOrganization(tenant, initialSponsor, $"SP-{suffix}", "Initial Sponsor", OrganizationKind.Sponsor, $"mig-sp-{suffix}", KernelProtocolScenario.Reason)))
+                .IsSuccess.Should().BeTrue();
+
+            // Seed retained outbox history before building the index online.
+            var now = fixture.Clock.UtcNow;
+            await using (var seedAdmin = new NpgsqlConnection(tempAdminConn))
+            {
+                await seedAdmin.OpenAsync(ct);
+                await using var seedCmd = new NpgsqlCommand(
+                    """
+                    WITH generated AS (
+                        SELECT
+                            gen_random_uuid() AS id,
+                            gen_random_uuid() AS event_id,
+                            @now - interval '7 days' + (gs * interval '1 second') AS enqueued_at
+                        FROM generate_series(1, 2000) AS gs
+                    )
+                    INSERT INTO kernel.outbox_messages (id, event_id, tenant_id, stream_key, type, envelope, enqueued_at, dispatched_at, attempts)
+                    SELECT
+                        g.id,
+                        g.event_id,
+                        @tenant,
+                        'tenant:' || @tenant::text,
+                        'OrganizationRegistered',
+                        jsonb_build_object(
+                            'eventId', g.event_id,
+                            'type', 'OrganizationRegistered',
+                            'schemaVersion', 1,
+                            'tenant', @tenant,
+                            'recorded', g.enqueued_at,
+                            'actor', 'mig@cadence.test',
+                            'activityId', g.id,
+                            'correlationId', g.id,
+                            'payload', '{}'::jsonb),
+                        g.enqueued_at,
+                        g.enqueued_at,
+                        1
+                    FROM generated AS g;
+                    """,
+                    seedAdmin);
+                seedCmd.Parameters.AddWithValue("tenant", tenant.Value);
+                seedCmd.Parameters.AddWithValue("now", now);
+                await seedCmd.ExecuteNonQueryAsync(ct);
+            }
+
+            // Hold an older REPEATABLE READ snapshot so PostgreSQL's CREATE INDEX CONCURRENTLY advances into its
+            // snapshot-wait phase while actively holding ShareUpdateExclusiveLock on kernel.outbox_messages.
+            await using (var snapshotHolder = new NpgsqlConnection(tempAdminConn))
+            {
+                await snapshotHolder.OpenAsync(ct);
+                await ExecuteRawSqlAsync(snapshotHolder, "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ; SELECT COUNT(*) FROM kernel.tenants;", ct);
+
+                var migrateTask = KernelDatabase.MigrateAsync(tempAdminConn, ct);
+                try
+                {
+                    var builderPid = await WaitForActiveConcurrentIndexBuildAsync(tempAdminConn, ct);
+                    builderPid.Should().BeGreaterThan(0);
+                    migrateTask.IsCompleted.Should().BeFalse("CREATE INDEX CONCURRENTLY must still be in progress while clinical commands execute");
+
+                    // Execute live clinical commands that append to kernel.outbox_messages while the concurrent index build holds its lock.
+                    var liveOrg = OrganizationId.New();
+                    var orgResult = await SendAppCommandAsync(
+                        new RegisterOrganization(
+                            tenant,
+                            liveOrg,
+                            $"LIVE-{suffix}",
+                            "Concurrent Write CRO",
+                            OrganizationKind.Vendor,
+                            $"mig-live-org-{suffix}",
+                            KernelProtocolScenario.Reason))
+                        .WaitAsync(TimeSpan.FromSeconds(5), ct);
+                    orgResult.IsSuccess.Should().BeTrue("clinical command writes must not block behind CREATE INDEX CONCURRENTLY");
+
+                    var studyResult = await SendAppCommandAsync(
+                        new RegisterStudy(
+                            tenant,
+                            StudyId.New(),
+                            initialSponsor,
+                            $"ST-{suffix}",
+                            "Concurrent Write Study",
+                            "Phase 2",
+                            $"mig-live-study-{suffix}",
+                            KernelProtocolScenario.Reason))
+                        .WaitAsync(TimeSpan.FromSeconds(5), ct);
+                    studyResult.IsSuccess.Should().BeTrue("study registration appending to outbox_messages must succeed during the online index build");
+                }
+                finally
+                {
+                    await ExecuteRawSqlAsync(snapshotHolder, "COMMIT;", CancellationToken.None);
+                }
+
+                await migrateTask;
+            }
+
+            (await QueryIndexValidityAsync(tempAdminConn, indexName, ct)).Should().BeTrue("completed online build marks the index valid");
+            (await IsMigrationRecordedAsync(tempAdminConn, targetMigrationId, ct)).Should().BeTrue();
+
+            // Roll back Down() to predecessor, verify the index is dropped CONCURRENTLY, then simulate an interrupted build leaving indisvalid = false.
+            await using (var downDb = new KernelDbContext(preOptions.Options))
+            {
+                await downDb.GetService<IMigrator>().MigrateAsync(predecessorMigrationId, ct);
+            }
+
+            (await QueryIndexValidityAsync(tempAdminConn, indexName, ct)).Should().BeNull("Down migration drops the index online");
+
+            await using (var snapshotHolder = new NpgsqlConnection(tempAdminConn))
+            {
+                await snapshotHolder.OpenAsync(ct);
+                await ExecuteRawSqlAsync(snapshotHolder, "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ; SELECT COUNT(*) FROM kernel.tenants;", ct);
+
+                var interruptedMigrateTask = KernelDatabase.MigrateAsync(tempAdminConn, ct);
+                try
+                {
+                    var builderPid = await WaitForActiveConcurrentIndexBuildAsync(tempAdminConn, ct);
+                    await using var cancelConn = new NpgsqlConnection(tempAdminConn);
+                    await cancelConn.OpenAsync(ct);
+                    await using var cancelCmd = new NpgsqlCommand("SELECT pg_cancel_backend(@pid);", cancelConn);
+                    cancelCmd.Parameters.AddWithValue("pid", builderPid);
+                    await cancelCmd.ExecuteNonQueryAsync(ct);
+
+                    var failedAct = () => interruptedMigrateTask;
+                    (await failedAct.Should().ThrowAsync<PostgresException>())
+                        .Which.SqlState.Should().Be(PostgresErrorCodes.QueryCanceled);
+                }
+                finally
+                {
+                    await ExecuteRawSqlAsync(snapshotHolder, "COMMIT;", CancellationToken.None);
+                }
+            }
+
+            (await QueryIndexValidityAsync(tempAdminConn, indexName, ct))
+                .Should().BeFalse("an interrupted CREATE INDEX CONCURRENTLY leaves an INVALID index catalog entry behind");
+            (await IsMigrationRecordedAsync(tempAdminConn, targetMigrationId, ct))
+                .Should().BeFalse("failed migration must not be recorded in __ef_migrations_history");
+
+            // Retrying MigrateAsync drops the invalid index CONCURRENTLY without blocking clinical writes and builds a valid index.
+            await KernelDatabase.MigrateAsync(tempAdminConn, ct);
+
+            (await QueryIndexValidityAsync(tempAdminConn, indexName, ct))
+                .Should().BeTrue("retrying MigrateAsync drops the invalid remnant online and builds a valid index");
+            (await IsMigrationRecordedAsync(tempAdminConn, targetMigrationId, ct)).Should().BeTrue();
+
+            var postRetryOrg = OrganizationId.New();
+            (await SendAppCommandAsync(new RegisterOrganization(tenant, postRetryOrg, $"POST-{suffix}", "Post Retry Lab", OrganizationKind.Vendor, $"mig-post-{suffix}", KernelProtocolScenario.Reason)))
+                .IsSuccess.Should().BeTrue();
+        }
+        finally
+        {
+            using (var appPool = new NpgsqlConnection(tempAppConn))
+            {
+                NpgsqlConnection.ClearPool(appPool);
+            }
+
+            using (var adminPool = new NpgsqlConnection(tempAdminConn))
+            {
+                NpgsqlConnection.ClearPool(adminPool);
+            }
+
+            await PostgresTestServer.ExecuteAdminDdlAsync(serverAdminConnectionString, $"DROP DATABASE IF EXISTS \"{tempDbName}\" WITH (FORCE)", ct);
+            await PostgresTestServer.ExecuteAdminDdlAsync(serverAdminConnectionString, $"DROP ROLE IF EXISTS \"{tempAppRole}\"", ct);
+        }
+    }
+
+    /// <summary>
+    /// When a concurrent writer wins part of a batch and triggers <c>23505</c> (<see cref="PostgresErrorCodes.UniqueViolation"/>),
+    /// <c>ProjectIndividuallyAsync</c> recovers on the pass's existing leased connection—even when the Npgsql pool is
+    /// capped at <c>Max Pool Size = 1</c>—without opening a second connection or corrupting subsequent batches.
+    /// </summary>
+    [Fact(DisplayName = "Projection_DuplicateEventFallbackReusesSingleLeasedConnectionInConstrainedPool")]
+    [KernelRule("K-EVT-3")]
+    public async Task ProjectionDuplicateEventFallbackReusesSingleLeasedConnectionInConstrainedPool()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var scenario = new KernelProtocolScenario(fixture);
+        var (tenant, _) = await scenario.NewStudyAsync(ct);
+
+        for (var i = 0; i < 3; i++)
+        {
+            fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+            var orgId = OrganizationId.New();
+            await scenario.OkAsync(
+                new RegisterOrganization(
+                    tenant,
+                    orgId,
+                    $"POOL1-{i}-{orgId.Value:N}"[..20],
+                    $"Pool1 Org {i}",
+                    OrganizationKind.Vendor,
+                    KernelProtocolScenario.Key(),
+                    KernelProtocolScenario.Reason),
+                ct);
+        }
+
+        // Total pending outbox events = 6 (3 from NewStudyAsync + 3 organizations). BatchSize = 4 forces 2 batches (4 + 2).
+        List<OutboxMessageRecord> orderedOutbox;
+        await using (var db = fixture.CreateContext(tenant))
+        {
+            orderedOutbox = await db.OutboxMessages.AsNoTracking()
+                .Where(o => o.TenantId == tenant)
+                .OrderBy(o => o.EnqueuedAt).ThenBy(o => o.Id)
+                .ToListAsync(ct);
+        }
+
+        orderedOutbox.Should().HaveCount(6);
+        var navigator = new KernelNavigator(new KernelScopeGraph(fixture.TenantContexts));
+        var preInsertTargets = orderedOutbox.Take(2).ToList();
+
+        var injectedConflict = 0;
+        var raceInjector = new PreSaveActivityConflictInterceptor(async token =>
+        {
+            if (Interlocked.Exchange(ref injectedConflict, 1) != 0)
+            {
+                return;
+            }
+
+            // Insert 2 of Batch 1's 4 staged rows via the superuser connection right before Batch 1 calls SaveChangesAsync,
+            // while the MaxPoolSize=1 app connection is leased by RunPassAsync.
+            var racedEntries = new List<ActivityEntryRecord>(preInsertTargets.Count);
+            foreach (var outboxRow in preInsertTargets)
+            {
+                var envelope = JsonSerializer.Deserialize<EventEnvelope>(outboxRow.Envelope, JsonSerializerOptions.Web)!;
+                var unversioned = envelope.Subject?.Unversioned();
+                var scopes = unversioned is null
+                    ? null
+                    : await navigator.ResolveScopesAsync(tenant, [unversioned], token);
+                racedEntries.Add(new ActivityEntryRecord
+                {
+                    TenantId = tenant,
+                    EventId = envelope.EventId,
+                    Recorded = envelope.Recorded,
+                    OccurredValid = envelope.OccurredValid,
+                    ActorId = envelope.Actor,
+                    Type = envelope.Type,
+                    Family = KernelEventFamilies.Of(envelope.Type).ToString(),
+                    SubjectKind = envelope.Subject?.Kind,
+                    Subject = envelope.Subject?.ToString(),
+                    Scope = unversioned is null ? [NodeRef.For(tenant).ToString()] : scopes![unversioned],
+                    CorrelationId = envelope.CorrelationId,
+                });
+            }
+
+            await fixture.SeedAsync([.. racedEntries.Cast<object>()]);
+        });
+
+        await using var harness = CreateConstrainedPoolHarness(
+            new KernelBackgroundOptions { ActivityBatchSize = 4 },
+            maxPoolSize: 1,
+            poolTimeoutSeconds: 5,
+            extraInterceptor: raceInjector);
+        harness.Recorder.Reset();
+
+        var written = await harness.Projector.ProjectAsync(tenant, ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        injectedConflict.Should().Be(1, "the pre-save interceptor must force a 23505 duplicate-event race on Batch 1");
+        written.Should().Be(4, "2 remaining rows from Batch 1 plus 2 rows from Batch 2 are written by the pass");
+        harness.Recorder.ConnectionsOpened.Should().Be(1, "duplicate-event recovery must reuse the single leased connection");
+
+        await using (var verifyDb = fixture.CreateContext(tenant))
+        {
+            var projectedIds = await verifyDb.Set<ActivityEntryRecord>().AsNoTracking()
+                .Where(a => a.TenantId == tenant)
+                .Select(a => a.EventId)
+                .ToListAsync(ct);
+            projectedIds.Should().HaveCount(6).And.OnlyHaveUniqueItems();
+            projectedIds.Should().BeEquivalentTo(orderedOutbox.Select(o => o.EventId));
+        }
+
+        await using var rawConn = await harness.DataSource.OpenConnectionAsync(ct);
+        await using var checkCmd = rawConn.CreateCommand();
+        checkCmd.CommandText = $"SELECT COALESCE(pg_catalog.current_setting('{TenantIsolationSql.TenantSetting}', true), '')";
+        ((string?)await checkCmd.ExecuteScalarAsync(ct)).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Overlapping <see cref="KernelActivityProjector.ProjectAsync"/> and <see cref="KernelActivityProjector.RebuildAsync"/>
+    /// passes sharing a <c>Max Pool Size = 2</c> data source collide on <c>23505</c> while both pool slots are leased,
+    /// recover on their existing connections without waiting for a third slot, and project every event once.
+    /// </summary>
+    [Fact(DisplayName = "Projection_ConcurrentProjectAndRebuildPassesRecoverDuplicatesUnderBoundedTwoConnectionPool")]
+    [KernelRule("K-EVT-3")]
+    public async Task ProjectionConcurrentProjectAndRebuildPassesRecoverDuplicatesUnderBoundedTwoConnectionPool()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var scenario = new KernelProtocolScenario(fixture);
+        var (tenant, _) = await scenario.NewStudyAsync(ct);
+
+        for (var i = 0; i < 7; i++)
+        {
+            fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+            var orgId = OrganizationId.New();
+            await scenario.OkAsync(
+                new RegisterOrganization(
+                    tenant,
+                    orgId,
+                    $"POOL2-{i}-{orgId.Value:N}"[..20],
+                    $"Pool2 Org {i}",
+                    OrganizationKind.Vendor,
+                    KernelProtocolScenario.Key(),
+                    KernelProtocolScenario.Reason),
+                ct);
+        }
+
+        // 10 total events across 3 batches (4 + 4 + 2). Synchronize both passes right before their first INSERT into activity_entries
+        // so both hold their leased connections (2/2 pool slots occupied) and collide on UniqueViolation.
+        var barrier = new ConcurrentInsertBarrierInterceptor(participants: 2);
+        var bgOptions = new KernelBackgroundOptions { ActivityBatchSize = 4 };
+        await using var harness = CreateConstrainedPoolHarness(
+            bgOptions,
+            maxPoolSize: 2,
+            poolTimeoutSeconds: 5,
+            extraInterceptor: barrier);
+
+        var projectorA = harness.CreateProjector(bgOptions);
+        var projectorB = harness.CreateProjector(bgOptions);
+        harness.Recorder.Reset();
+
+        var projectTask = Task.Run(() => projectorA.ProjectAsync(tenant, ct), ct);
+        var rebuildTask = Task.Run(() => projectorB.RebuildAsync(tenant, ct), ct);
+
+        var results = await Task.WhenAll(projectTask, rebuildTask).WaitAsync(TimeSpan.FromSeconds(15), ct);
+        var totalWritten = results.Sum();
+
+        var expectedEvents = await OutboxAsync(tenant, ct);
+        expectedEvents.Should().HaveCount(10);
+        totalWritten.Should().Be(expectedEvents.Count, "across the two racing passes each event is inserted once");
+
+        await using (var verifyDb = fixture.CreateContext(tenant))
+        {
+            var entries = await verifyDb.Set<ActivityEntryRecord>().AsNoTracking()
+                .Where(a => a.TenantId == tenant)
+                .ToListAsync(ct);
+            entries.Should().HaveCount(expectedEvents.Count);
+            entries.Select(e => e.EventId).Should().OnlyHaveUniqueItems()
+                .And.BeEquivalentTo(expectedEvents.Select(o => o.EventId));
+        }
+
+        (await projectorA.ProjectAsync(tenant, ct)).Should().Be(0);
+    }
+
+    private static async Task<CommandResult<TResponse>> ExecuteScopedSendAsync<TResponse>(
+        ServiceProvider provider,
+        ICommand<TResponse> command,
+        CancellationToken ct)
+        where TResponse : notnull
+    {
+        await using var scope = provider.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IKernelCommandSender>()
+            .SendAsync(command, cancellationToken: ct)
+            .ConfigureAwait(false);
+    }
+
+    private static async Task ExecuteRawSqlAsync(NpgsqlConnection connection, string sql, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task<int> WaitForActiveConcurrentIndexBuildAsync(string adminConnectionString, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        await using var monitor = new NpgsqlConnection(adminConnectionString);
+        await monitor.OpenAsync(ct).ConfigureAwait(false);
+        while (sw.Elapsed < TimeSpan.FromSeconds(15))
+        {
+            await using var cmd = new NpgsqlCommand(
+                """
+                SELECT p.pid
+                FROM pg_stat_progress_create_index AS p
+                JOIN pg_class AS c ON c.oid = p.relid
+                JOIN pg_namespace AS n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'kernel'
+                  AND c.relname = 'outbox_messages'
+                  AND p.command = 'CREATE INDEX CONCURRENTLY'
+                  AND p.phase = 'waiting for old snapshots'
+                LIMIT 1;
+                """,
+                monitor);
+            var scalar = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            if (scalar is int pid)
+            {
+                return pid;
+            }
+
+            await Task.Delay(25, ct).ConfigureAwait(false);
+        }
+
+        throw new TimeoutException("Timed out waiting for CREATE INDEX CONCURRENTLY on kernel.outbox_messages to reach snapshot-wait phase.");
+    }
+
+    private static async Task<bool?> QueryIndexValidityAsync(string adminConnectionString, string indexName, CancellationToken ct)
+    {
+        await using var conn = new NpgsqlConnection(adminConnectionString);
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT i.indisvalid
+            FROM pg_index AS i
+            JOIN pg_class AS c ON c.oid = i.indexrelid
+            JOIN pg_namespace AS n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'kernel' AND c.relname = @indexName;
+            """,
+            conn);
+        cmd.Parameters.AddWithValue("indexName", indexName);
+        var result = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        return result is bool valid ? valid : null;
+    }
+
+    private static async Task<bool> IsMigrationRecordedAsync(string adminConnectionString, string migrationId, CancellationToken ct)
+    {
+        await using var conn = new NpgsqlConnection(adminConnectionString);
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand(
+            """SELECT EXISTS (SELECT 1 FROM kernel.__ef_migrations_history WHERE "MigrationId" = @id);""",
+            conn);
+        cmd.Parameters.AddWithValue("id", migrationId);
+        return (bool)(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
+    }
+
     private KernelActivityProjector Projector() =>
         new(fixture.TenantContexts, new KernelNavigator(new KernelScopeGraph(fixture.TenantContexts)), new KernelBackgroundOptions());
 
-    private ProjectionWireHarness CreateProjectionHarness(KernelBackgroundOptions options)
+    private ProjectionWireHarness CreateProjectionHarness(KernelBackgroundOptions options) =>
+        CreateConstrainedPoolHarness(options, maxPoolSize: null, poolTimeoutSeconds: null, extraInterceptor: null);
+
+    private ProjectionWireHarness CreateConstrainedPoolHarness(
+        KernelBackgroundOptions options,
+        int? maxPoolSize,
+        int? poolTimeoutSeconds,
+        IInterceptor? extraInterceptor)
     {
         var recorder = new ProjectionWireRecorder();
         var loggerFactory = new LoggerFactory([recorder]);
-        var dataSourceBuilder = new NpgsqlDataSourceBuilder(fixture.ConnectionString!);
+        var csb = new NpgsqlConnectionStringBuilder(fixture.ConnectionString!);
+        if (maxPoolSize is { } poolCap)
+        {
+            csb.MaxPoolSize = poolCap;
+            csb.MinPoolSize = 0;
+        }
+
+        if (poolTimeoutSeconds is { } timeoutSec)
+        {
+            csb.Timeout = timeoutSec;
+        }
+
+        var dataSourceBuilder = new NpgsqlDataSourceBuilder(csb.ConnectionString);
         dataSourceBuilder.UseLoggerFactory(loggerFactory);
         var dataSource = dataSourceBuilder.Build();
 
@@ -1383,12 +1926,20 @@ public sealed class KernelActivityPostgresTests(KernelPostgresFixture fixture, I
         optionsBuilder.UseNpgsql(
             dataSource,
             npgsql => npgsql.MigrationsHistoryTable(KernelDatabase.MigrationsHistoryTable, KernelDbContext.Schema));
-        optionsBuilder.AddInterceptors(new KernelTenantConnectionInterceptor(), recorder);
+        if (extraInterceptor is not null)
+        {
+            optionsBuilder.AddInterceptors(new KernelTenantConnectionInterceptor(), recorder, extraInterceptor);
+        }
+        else
+        {
+            optionsBuilder.AddInterceptors(new KernelTenantConnectionInterceptor(), recorder);
+        }
 
-        var tenantContexts = new KernelTenantDbContextFactory(new PooledOptionsContextFactory(optionsBuilder.Options));
+        var contextFactory = new PooledOptionsContextFactory(optionsBuilder.Options);
+        var tenantContexts = new KernelTenantDbContextFactory(contextFactory);
         var navigator = new KernelNavigator(new KernelScopeGraph(tenantContexts));
         var projector = new KernelActivityProjector(tenantContexts, navigator, options);
-        return new ProjectionWireHarness(projector, dataSource, recorder, loggerFactory);
+        return new ProjectionWireHarness(projector, contextFactory, dataSource, recorder, loggerFactory);
     }
 
     private async Task<EffectivityId> EffectivityIdForAsync(TenantId tenant, StudyId study, CancellationToken ct)
@@ -1465,6 +2016,7 @@ public sealed class KernelActivityPostgresTests(KernelPostgresFixture fixture, I
 
     private sealed class ProjectionWireHarness(
         KernelActivityProjector projector,
+        IDbContextFactory<KernelDbContext> contextFactory,
         NpgsqlDataSource dataSource,
         ProjectionWireRecorder recorder,
         LoggerFactory loggerFactory) : IAsyncDisposable
@@ -1475,10 +2027,98 @@ public sealed class KernelActivityPostgresTests(KernelPostgresFixture fixture, I
 
         public ProjectionWireRecorder Recorder { get; } = recorder;
 
+        public KernelActivityProjector CreateProjector(KernelBackgroundOptions options)
+        {
+            var tenantContexts = new KernelTenantDbContextFactory(contextFactory);
+            var navigator = new KernelNavigator(new KernelScopeGraph(tenantContexts));
+            return new KernelActivityProjector(tenantContexts, navigator, options);
+        }
+
         public async ValueTask DisposeAsync()
         {
             await DataSource.DisposeAsync().ConfigureAwait(false);
             loggerFactory.Dispose();
+        }
+    }
+
+    private sealed class PreSaveActivityConflictInterceptor(Func<CancellationToken, Task> onBeforeActivityInsert) : DbCommandInterceptor
+    {
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (IsActivityInsert(command.CommandText))
+            {
+                await onBeforeActivityInsert(cancellationToken).ConfigureAwait(false);
+            }
+
+            return result;
+        }
+
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (IsActivityInsert(command.CommandText))
+            {
+                await onBeforeActivityInsert(cancellationToken).ConfigureAwait(false);
+            }
+
+            return result;
+        }
+
+        private static bool IsActivityInsert(string sql) =>
+            sql.Contains("INSERT INTO", StringComparison.OrdinalIgnoreCase)
+            && sql.Contains("activity_entries", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class ConcurrentInsertBarrierInterceptor(int participants) : DbCommandInterceptor
+    {
+        private readonly TaskCompletionSource _allArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrived;
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            await ArriveIfFirstInsertAsync(command.CommandText, cancellationToken).ConfigureAwait(false);
+            return result;
+        }
+
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            await ArriveIfFirstInsertAsync(command.CommandText, cancellationToken).ConfigureAwait(false);
+            return result;
+        }
+
+        private async Task ArriveIfFirstInsertAsync(string sql, CancellationToken cancellationToken)
+        {
+            if (!sql.Contains("INSERT INTO", StringComparison.OrdinalIgnoreCase)
+                || !sql.Contains("activity_entries", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var count = Interlocked.Increment(ref _arrived);
+            if (count <= participants)
+            {
+                if (count == participants)
+                {
+                    _allArrived.TrySetResult();
+                }
+
+                await _allArrived.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
