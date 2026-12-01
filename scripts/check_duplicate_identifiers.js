@@ -1,17 +1,6 @@
 /**
- * Build-time AST Linter to check for duplicate field identifiers in clinical store configuration.
+ * Build-time token scanner to check for duplicate field identifiers in clinical store configuration.
  */
-let babelParser = null;
-try {
-  babelParser = require("@babel/parser");
-} catch (err) {
-  if (
-    !err ||
-    (err.code !== "MODULE_NOT_FOUND" && err.code !== "ERR_REQUIRE_ESM")
-  ) {
-    throw err;
-  }
-}
 const fs = require("fs");
 const path = require("path");
 
@@ -228,79 +217,7 @@ function checkDuplicatesWithFallback(code, filePath) {
 
 function checkDuplicates(filePath) {
   const code = fs.readFileSync(filePath, "utf8");
-  if (!babelParser) {
-    return checkDuplicatesWithFallback(code, filePath);
-  }
-
-  const ast = babelParser.parse(code, {
-    sourceType: "module",
-    plugins: ["typescript"],
-  });
-
-  let ecrfFieldsArray = null;
-
-  function traverse(node) {
-    if (!node) return;
-
-    if (
-      (node.type === "ObjectProperty" || node.type === "Property") &&
-      node.key &&
-      (node.key.name === "ecrfFields" || node.key.value === "ecrfFields") &&
-      node.value &&
-      node.value.type === "ArrayExpression"
-    ) {
-      ecrfFieldsArray = node.value;
-      return;
-    }
-
-    for (const key in node) {
-      if (node[key] && typeof node[key] === "object") {
-        if (Array.isArray(node[key])) {
-          node[key].forEach(traverse);
-        } else if (typeof node[key].type === "string") {
-          traverse(node[key]);
-        }
-      }
-    }
-  }
-
-  traverse(ast);
-
-  if (!ecrfFieldsArray) {
-    console.error(
-      "[-] Could not find 'ecrfFields' array in the AST of " + filePath
-    );
-    process.exit(1);
-  }
-
-  const ids = [];
-  const duplicates = [];
-
-  ecrfFieldsArray.elements.forEach((element) => {
-    if (element && element.type === "ObjectExpression") {
-      let idValue = null;
-      element.properties.forEach((prop) => {
-        if (
-          (prop.type === "ObjectProperty" || prop.type === "Property") &&
-          prop.key &&
-          (prop.key.name === "id" || prop.key.value === "id") &&
-          prop.value &&
-          prop.value.type === "StringLiteral"
-        ) {
-          idValue = prop.value.value;
-        }
-      });
-      if (idValue) {
-        if (ids.includes(idValue)) {
-          duplicates.push(idValue);
-        } else {
-          ids.push(idValue);
-        }
-      }
-    }
-  });
-
-  return { ids, duplicates };
+  return checkDuplicatesWithFallback(code, filePath);
 }
 
 function main() {

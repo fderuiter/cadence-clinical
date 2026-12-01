@@ -6,8 +6,6 @@ catalog:
   "@axe-core/playwright": "^4.14.1"
   "@playwright/test": "^1.65.1"
   "@types/node": "^26.6.11"
-  "@typescript-eslint/eslint-plugin": "^8.73.0"
-  "@typescript-eslint/parser": "^8.73.0"
   "@vitejs/plugin-vue": "^6.0.11"
   "@vitest/coverage-v8": "^5.1.1"
   axe-core: "^4.14.1"
@@ -29,9 +27,8 @@ catalog:
 
 overrides:
   glob: ">=14.0.2"
-  js-yaml: "^4.1.0"
   minimatch: ">=11.0.1"
-  undici: ">=8.11.2"
+  "rollup>@types/estree": "^1.0.10"
   "vitepress>vite": "^6.4.6"
 
 allowBuilds:

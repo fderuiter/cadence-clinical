@@ -7,3 +7,5 @@ Active Architectural Decision Records for **7. DevOps, Tooling & CI/CD**.
 - Entries below use `# ADR-TOOLING-YYYYMMDD-<slug>: <title>` and are sorted alphabetically by filename.
 
 ## Decisions
+
+- [ADR-TOOLING-20261130-prune-unused-npm-packages-and-deduplicate-pnpm-lockfile: Prune Unused npm Packages and Deduplicate pnpm Lockfile](2026-11-30-prune-unused-npm-packages-and-deduplicate-pnpm-lockfile.md) (2026-11-30)

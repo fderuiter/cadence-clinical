@@ -2163,7 +2163,8 @@ const open = ref(true);
     });
 
     it("eliminates all native alert(), confirm(), and prompt() calls and no-alert suppressions across web, subject-portal, and ui sources, and enforces no-alert: error across .js, .ts, and .vue", async () => {
-      const { parse } = await import("@babel/parser");
+      const tsMod = await import("typescript");
+      const ts = tsMod.default ?? tsMod;
       const { ESLint } = await import("eslint");
 
       const sourceFiles = [
@@ -2188,38 +2189,101 @@ const open = ref(true);
         return blocks;
       }
 
-      function collectDeclaredFunctionsAndVars(ast) {
-        const localBindings = new Set();
-        function visit(node) {
-          if (!node || typeof node !== "object") return;
-          if (
-            (node.type === "FunctionDeclaration" ||
-              node.type === "FunctionExpression") &&
-            node.id?.name
-          ) {
-            localBindings.add(node.id.name);
-          } else if (
-            node.type === "VariableDeclarator" &&
-            node.id?.type === "Identifier"
-          ) {
-            localBindings.add(node.id.name);
-          } else if (
-            (node.type === "ImportSpecifier" ||
-              node.type === "ImportDefaultSpecifier") &&
-            node.local?.name
-          ) {
-            localBindings.add(node.local.name);
-          }
-          for (const key of Object.keys(node)) {
-            if (key === "loc" || key === "comments") continue;
-            const child = node[key];
-            if (Array.isArray(child)) child.forEach(visit);
-            else if (child && typeof child === "object") visit(child);
+      function collectBindingNames(bindingName, localBindings) {
+        if (!bindingName) return;
+        if (ts.isIdentifier(bindingName)) {
+          localBindings.add(bindingName.text);
+        } else if (
+          ts.isObjectBindingPattern(bindingName) ||
+          ts.isArrayBindingPattern(bindingName)
+        ) {
+          for (const element of bindingName.elements) {
+            if (ts.isBindingElement(element)) {
+              collectBindingNames(element.name, localBindings);
+            }
           }
         }
-        visit(ast);
+      }
+
+      function collectDeclaredFunctionsAndVars(sourceFile) {
+        const localBindings = new Set();
+        function visit(node) {
+          if (
+            (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) &&
+            node.name &&
+            ts.isIdentifier(node.name)
+          ) {
+            localBindings.add(node.name.text);
+          } else if (ts.isVariableDeclaration(node)) {
+            collectBindingNames(node.name, localBindings);
+          } else if (ts.isImportClause(node) && node.name) {
+            localBindings.add(node.name.text);
+          } else if (ts.isImportSpecifier(node) || ts.isNamespaceImport(node)) {
+            localBindings.add(node.name.text);
+          }
+          ts.forEachChild(node, visit);
+        }
+        visit(sourceFile);
         return localBindings;
       }
+
+      function scanScriptForNativeDialogs(filePath, relPath, script) {
+        const sourceFile = ts.createSourceFile(
+          filePath,
+          script,
+          ts.ScriptTarget.Latest,
+          false,
+          ts.ScriptKind.TSX
+        );
+        const localBindings = collectDeclaredFunctionsAndVars(sourceFile);
+        const hits = [];
+        function walkAst(node) {
+          if (ts.isCallExpression(node)) {
+            const callee = node.expression;
+            if (
+              ts.isIdentifier(callee) &&
+              dialogNames.has(callee.text) &&
+              !localBindings.has(callee.text)
+            ) {
+              const { line } = sourceFile.getLineAndCharacterOfPosition(
+                node.getStart(sourceFile)
+              );
+              hits.push(`${relPath}:${line + 1} (${callee.text})`);
+            } else if (
+              ts.isPropertyAccessExpression(callee) &&
+              ts.isIdentifier(callee.expression) &&
+              globalReceivers.has(callee.expression.text) &&
+              ts.isIdentifier(callee.name) &&
+              dialogNames.has(callee.name.text)
+            ) {
+              const { line } = sourceFile.getLineAndCharacterOfPosition(
+                node.getStart(sourceFile)
+              );
+              hits.push(
+                `${relPath}:${line + 1} (${callee.expression.text}.${callee.name.text})`
+              );
+            }
+          }
+          ts.forEachChild(node, walkAst);
+        }
+        walkAst(sourceFile);
+        return hits;
+      }
+
+      expect(
+        scanScriptForNativeDialogs(
+          "__SyntheticShadowed.ts",
+          "__SyntheticShadowed.ts",
+          'import { confirm } from "./dialog";\nfunction alert(msg: string) { return msg; }\nconst { prompt } = useDialog();\nconfirm("ok");\nalert("ok");\nprompt("ok");\nwindow.alert("blocked");\n'
+        )
+      ).toEqual(["__SyntheticShadowed.ts:7 (window.alert)"]);
+      expect(
+        scanScriptForNativeDialogs(
+          "__SyntheticUnshadowed.tsx",
+          "__SyntheticUnshadowed.tsx",
+          'export const View = () => <button onClick={() => confirm("Sure?")}>Run</button>;\n'
+        )
+      ).toEqual(["__SyntheticUnshadowed.tsx:1 (confirm)"]);
 
       for (const file of sourceFiles) {
         const raw = fs.readFileSync(file, "utf-8");
@@ -2228,43 +2292,9 @@ const open = ref(true);
           suppressedFiles.push(rel);
         }
         for (const script of extractScripts(file, raw)) {
-          const ast = parse(script, {
-            sourceType: "module",
-            plugins: ["typescript", "jsx"],
-          });
-          const localBindings = collectDeclaredFunctionsAndVars(ast.program);
-          function walkAst(node) {
-            if (!node || typeof node !== "object") return;
-            if (node.type === "CallExpression") {
-              const callee = node.callee;
-              if (
-                callee?.type === "Identifier" &&
-                dialogNames.has(callee.name) &&
-                !localBindings.has(callee.name)
-              ) {
-                nativeDialogCalls.push(
-                  `${rel}:${node.loc?.start.line ?? 0} (${callee.name})`
-                );
-              } else if (
-                callee?.type === "MemberExpression" &&
-                callee.object?.type === "Identifier" &&
-                globalReceivers.has(callee.object.name) &&
-                callee.property?.type === "Identifier" &&
-                dialogNames.has(callee.property.name)
-              ) {
-                nativeDialogCalls.push(
-                  `${rel}:${node.loc?.start.line ?? 0} (${callee.object.name}.${callee.property.name})`
-                );
-              }
-            }
-            for (const key of Object.keys(node)) {
-              if (key === "loc" || key === "comments") continue;
-              const child = node[key];
-              if (Array.isArray(child)) child.forEach(walkAst);
-              else if (child && typeof child === "object") walkAst(child);
-            }
-          }
-          walkAst(ast.program);
+          nativeDialogCalls.push(
+            ...scanScriptForNativeDialogs(file, rel, script)
+          );
         }
       }
 

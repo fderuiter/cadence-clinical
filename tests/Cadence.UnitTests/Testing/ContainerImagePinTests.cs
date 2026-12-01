@@ -369,8 +369,6 @@ public sealed partial class ContainerImagePinTests
             "@axe-core/playwright",
             "@playwright/test",
             "@types/node",
-            "@typescript-eslint/eslint-plugin",
-            "@typescript-eslint/parser",
             "@vitejs/plugin-vue",
             "@vitest/coverage-v8",
             "axe-core",
@@ -385,8 +383,9 @@ public sealed partial class ContainerImagePinTests
             "vue-router",
             "vue-tsc");
 
-        catalog["@typescript-eslint/eslint-plugin"].Should().Be("^8.73.0");
-        catalog["@typescript-eslint/parser"].Should().Be("^8.73.0");
+        catalog.Should().NotContainKeys(
+            "@typescript-eslint/eslint-plugin",
+            "@typescript-eslint/parser");
         catalog["typescript-eslint"].Should().Be("^8.73.0");
 
         var manifestPaths = DiscoverWorkspacePackageJsonPaths();
@@ -441,7 +440,7 @@ public sealed partial class ContainerImagePinTests
 
         string lockfile = File.ReadAllText(Path.Combine(Root, "pnpm-lock.yaml"));
         lockfile.Should().Contain("catalogs:")
-            .And.Contain("'@typescript-eslint/eslint-plugin':")
+            .And.Contain("typescript-eslint:")
             .And.Contain("specifier: ^8.73.0");
     }
 

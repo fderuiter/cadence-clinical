@@ -21,8 +21,6 @@
     "@vitejs/plugin-vue": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "@vue/test-utils": "^2.6.0",
-    "eslint-plugin-vue": "catalog:",
-    "fake-indexeddb": "catalog:",
     "jsdom": "catalog:",
     "msw": "catalog:",
     "openapi-typescript": "^7.13.0",
