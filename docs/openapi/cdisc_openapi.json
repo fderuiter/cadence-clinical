@@ -34745,6 +34745,16 @@
               "null",
               "string"
             ]
+          },
+          "studyId": {
+            "type": "string",
+            "default": ""
+          },
+          "siteId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -34771,6 +34781,15 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "studyId": {
+            "type": "string"
+          },
+          "siteId": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "name": {
             "type": "string"
