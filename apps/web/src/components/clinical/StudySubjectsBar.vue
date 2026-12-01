@@ -161,9 +161,16 @@ async function loadVisibleStudies() {
 async function activateStudy(rawCode) {
   const code = String(rawCode ?? "").trim();
   if (!code) return;
+  const studyChanged =
+    Boolean(store.activeStudyId) && store.activeStudyId !== code;
   studyCode.value = code;
+  if (studyChanged) {
+    store.activeSiteId = "";
+    store.activeSubjectId = "";
+  }
   syncWorkspaceScope({
     studyId: code,
+    ...(studyChanged ? { siteId: "", subjectId: "" } : {}),
     router,
     route,
     syncRouteQuery: true,

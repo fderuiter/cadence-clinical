@@ -107,3 +107,5 @@ export declare function evaluateDemoExpenseClaim(
   body?: Record<string, unknown>,
   options?: DemoExpenseEvaluationOptions
 ): Record<string, unknown>;
+
+export declare const DEMO_CAMERA_CHECK_PNG_FRAMES: readonly string[];

@@ -1,4 +1,5 @@
 using System;
+using System.Data.Common;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,8 +9,10 @@ using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Lineage;
+using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Persistence.Lineage;
 using Cadence.Kernel.Persistence.Protocol;
+using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
@@ -21,6 +24,7 @@ using Cadence.TestSupport.Kernel.Protocol;
 using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 using Npgsql;
 
@@ -482,11 +486,88 @@ public sealed class KernelProtocolVersionPostgresTests(KernelPostgresFixture fix
         derivedEdges.Should().ContainSingle().Which.FromId.Should().Be(forkId.Value);
     }
 
+    /// <summary>
+    /// Regression test for single-version <see cref="KernelProtocolVersionReader.GetDesignAsync"/> cache misses:
+    /// when a frozen version is returned to draft and revised between the header read and the content read, the
+    /// second query must read <c>ContentHash</c> alongside <c>Content</c> so the edited draft is never cached under
+    /// the earlier frozen hash.
+    /// </summary>
+    [Fact(DisplayName = "GetDesignAsync_RevisionChangeBetweenReads_PairsContentWithCurrentHash")]
+    public async Task GetDesignAsyncRevisionChangeBetweenReadsPairsContentWithCurrentHash()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, study) = await _scenario.NewStudyAsync(ct);
+        var first = await _scenario.InReviewAsync(tenant, study, ct);
+        var id = first.ProtocolVersionId;
+        var initialFrozenHash = first.ContentHash!;
+        var editedDraftJson = ProtocolDesignDocument.Write(ProtocolDesignSamples.MinimalDesign() with { Title = "CARDIO-1-draft-edit" });
+
+        var cache = new ProtocolDesignCache();
+        var interceptor = new SecondProtocolReadHook(async () =>
+        {
+            await _scenario.OkAsync(new ReturnProtocolVersionToDraft(tenant, id, KernelProtocolScenario.Key(), "Reopen between reads"), ct);
+            await _scenario.OkAsync(new ReviseProtocolDraft(tenant, id, editedDraftJson, null, KernelProtocolScenario.Key(), "Edit between reads"), ct);
+        });
+        var factory = new HookedProtocolDbContextFactory(fixture.ConnectionString!, interceptor);
+        var reader = new KernelProtocolVersionReader(new KernelTenantDbContextFactory(factory), cache);
+
+        var designDuringEdit = await reader.GetDesignAsync(tenant, id, ct);
+        interceptor.ProtocolSelectCount.Should().Be(2);
+        designDuringEdit.Should().NotBeNull();
+        designDuringEdit!.Title.Should().Be("CARDIO-1-draft-edit");
+        cache.TryGetFrozen(tenant, id, initialFrozenHash, out _).Should().BeFalse(
+            "edited draft content must not be cached under the earlier frozen ContentHash");
+
+        // Restore the original content and resubmit so ContentHash equals initialFrozenHash again.
+        await _scenario.OkAsync(new ReviseProtocolDraft(tenant, id, KernelProtocolScenario.Content, null, KernelProtocolScenario.Key(), "Restore original design"), ct);
+        var resubmitted = await _scenario.OkAsync(new SubmitProtocolVersionForReview(tenant, id, KernelProtocolScenario.Key(), "Resubmit original design"), ct);
+        resubmitted.ContentHash.Should().Be(initialFrozenHash);
+
+        var designAfterResubmit = await reader.GetDesignAsync(tenant, id, ct);
+        designAfterResubmit!.Title.Should().Be("CARDIO-1");
+    }
+
     private async Task ExecuteAsAdminAsync(string sql, CancellationToken ct)
     {
         await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
         await connection.OpenAsync(ct);
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private sealed class HookedProtocolDbContextFactory(string connectionString, IDbCommandInterceptor hook)
+        : IDbContextFactory<KernelDbContext>
+    {
+        public KernelDbContext CreateDbContext()
+        {
+            var options = new DbContextOptionsBuilder<KernelDbContext>();
+            KernelDatabase.UseKernelNpgsql(options, connectionString);
+            options.AddInterceptors(new KernelTenantConnectionInterceptor(), hook);
+            return new KernelDbContext(options.Options);
+        }
+    }
+
+    private sealed class SecondProtocolReadHook(Func<Task> beforeSecondRead) : DbCommandInterceptor
+    {
+        private int _selectCount;
+
+        public int ProtocolSelectCount => Volatile.Read(ref _selectCount);
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("protocol_versions", StringComparison.OrdinalIgnoreCase)
+                && command.CommandText.AsSpan().TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)
+                && Interlocked.Increment(ref _selectCount) == 2)
+            {
+                await beforeSecondRead().ConfigureAwait(false);
+            }
+
+            return await base.ReaderExecutingAsync(command, eventData, result, cancellationToken).ConfigureAwait(false);
+        }
     }
 }

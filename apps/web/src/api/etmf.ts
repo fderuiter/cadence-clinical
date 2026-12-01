@@ -1,15 +1,49 @@
 import { buildAuditHeaders } from "ui";
-import { unwrapResponse } from "./client";
-import type { components } from "./generated/etmf";
+import { createOpenApiClient, unwrapResponse } from "./client";
+import type { components, paths as EtmfPaths } from "./generated/etmf";
 import { openApiClient } from "./legacyClient";
-import { requestStepUpSignature } from "./signatureVerification";
-import {
-  etmfClient,
-  etmfExportsAndIntelligenceSlice,
-} from "./etmf/exportsAndIntelligence";
 import { normalizeTmfDocument } from "./etmf/normalizers";
 
 type EtmfSchemas = components["schemas"];
+
+export const etmfClient = createOpenApiClient<EtmfPaths>();
+
+type ExportsSlice =
+  typeof import("./etmf/exportsAndIntelligence").etmfExportsAndIntelligenceSlice;
+
+let exportsPromise: Promise<ExportsSlice> | undefined;
+
+const loadExportsSlice = () =>
+  (exportsPromise ??= import("./etmf/exportsAndIntelligence").then(
+    (mod) => mod.etmfExportsAndIntelligenceSlice
+  ));
+
+const EXPORTS_METHODS = [
+  "exportDocuments",
+  "getExportJob",
+  "listExportJobs",
+  "downloadExportJob",
+  "downloadDocumentContent",
+  "classifyIntelligence",
+  "stageQcDocument",
+  "getQcQueue",
+  "submitQcReview",
+] as const satisfies ReadonlyArray<keyof ExportsSlice>;
+
+type CompleteExportsSlice =
+  Exclude<keyof ExportsSlice, (typeof EXPORTS_METHODS)[number]> extends never
+    ? ExportsSlice
+    : never;
+
+const exportsDelegates = Object.fromEntries(
+  EXPORTS_METHODS.map((name) => [
+    name,
+    (...args: unknown[]) =>
+      loadExportsSlice().then((slice) =>
+        (slice[name] as (...params: unknown[]) => unknown)(...args)
+      ),
+  ])
+) as CompleteExportsSlice;
 
 export interface EtmfDocumentParams {
   study_id?: string;
@@ -108,7 +142,7 @@ export interface SubmitQcReviewPayload {
 }
 
 export const etmfService = {
-  ...etmfExportsAndIntelligenceSlice,
+  ...exportsDelegates,
 
   async getDocuments(
     params: EtmfDocumentParams = {},
@@ -273,10 +307,11 @@ export const etmfService = {
     );
   },
 
-  verifySignature(
+  async verifySignature(
     payload: SignatureVerificationPayload,
     options: Record<string, unknown> = {}
   ) {
+    const { requestStepUpSignature } = await import("./signatureVerification");
     return requestStepUpSignature(payload, { requestOptions: options });
   },
 

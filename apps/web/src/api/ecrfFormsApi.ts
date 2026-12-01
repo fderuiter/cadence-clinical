@@ -1,11 +1,23 @@
 import {
   buildMutationHeaders,
   buildSignedMutationHeaders,
-  extractProblemErrorCode,
   extractProblemFieldErrors,
 } from "ui";
 import { ApiError, createOpenApiClient, unwrapResponse } from "./client";
+import {
+  formErrorCode,
+  toFormSummaryCount,
+  toSignedFormDayOffset,
+  type EcrfFormSummary,
+} from "./ecrfFormSummary";
 import type { components, paths } from "./generated/execution_forms";
+
+export {
+  formErrorCode,
+  toFormSummaryCount,
+  toSignedFormDayOffset,
+  type EcrfFormSummary,
+};
 
 /**
  * Typed client for the Execution module's eCRF form endpoints (ADR-2622), served by the kernel host and generated
@@ -19,7 +31,6 @@ import type { components, paths } from "./generated/execution_forms";
 type Schemas = components["schemas"];
 
 export type EcrfFormState = Schemas["ExecutionForms_FormStateResponse"];
-export type EcrfFormSummary = Schemas["ExecutionForms_FormSummaryResponse"];
 export type EcrfFormItem = Omit<
   Schemas["ExecutionForms_FormItemResponse"],
   "sdv_required" | "medical_review_required"
@@ -45,23 +56,6 @@ export type EcrfFormValue = Schemas["ExecutionForms_FormValueRequest"];
 export type EcrfFormPreview = Schemas["ExecutionForms_FormPreviewResponse"];
 export type EcrfFormPreviewWarning =
   Schemas["ExecutionForms_FormPreviewWarningResponse"];
-
-/** Normalizes an OpenAPI integer|string|undefined summary count to a non-negative integer. */
-export function toFormSummaryCount(
-  value: number | string | null | undefined
-): number {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
-}
-
-/** Normalizes a nullable OpenAPI signed integer (e.g. days_from_target, days_outside_window) to a finite integer or null. */
-export function toSignedFormDayOffset(
-  value: number | string | null | undefined
-): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.trunc(n) : null;
-}
 
 /** Server-assessed timing of an opened scheduled form against its planned visit window (ADR-2487, ADR-2507). */
 export type EcrfVisitTiming = "Early" | "InWindow" | "Late";
@@ -122,12 +116,6 @@ export interface SignEcrfForm {
   contentHash: string;
   /** The new signature's id; reuse it when retrying with the same idempotency key. */
   signatureId?: string | null;
-}
-
-/** The kernel error code of a failed form call (`K.Collection.RevisionStale`, …), or null. */
-export function formErrorCode(error: unknown): string | null {
-  if (!(error instanceof ApiError)) return null;
-  return extractProblemErrorCode(error);
 }
 
 /** The per-item messages of a 422 save, keyed by item id (or by the field the kernel named). */

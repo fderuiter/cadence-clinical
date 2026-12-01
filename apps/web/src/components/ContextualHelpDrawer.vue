@@ -5,6 +5,7 @@
       :is-open="knowledgeStore.isOpen && !knowledgeStore.isEscalating"
       :restore-focus="() => !knowledgeStore.isEscalating"
       :teleport="false"
+      desktop-mode="docked"
       size="sm"
       overlay-id="contextual-help-drawer-overlay"
       overlay-class="drawer-overlay"

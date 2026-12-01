@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -27,6 +28,109 @@ public static partial class TicketPiiValidator
 
     [GeneratedRegex(@"\d")]
     private static partial Regex DigitRegex();
+
+    [GeneratedRegex(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")]
+    private static partial Regex CanonicalUuidRegex();
+
+    private static readonly HashSet<string> AllowedInternalRouteSegments = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "overview",
+        "plans",
+        "onboarding",
+        "login",
+        "forbidden",
+        "unavailable",
+        "studies",
+        "mdr",
+        "designer",
+        "protocol",
+        "digitization",
+        "icf-builder",
+        "econsent-authoring",
+        "econsent",
+        "amendment-diff",
+        "observations",
+        "ecrf",
+        "imaging",
+        "devices",
+        "device-investigation",
+        "adjudication",
+        "cec",
+        "ctms",
+        "ssu",
+        "rtsm",
+        "supply",
+        "audit",
+        "auditor",
+        "rules",
+        "coding",
+        "data-lock",
+        "lakehouse",
+        "analytics",
+        "reports",
+        "payments",
+        "sce",
+        "sensors",
+        "labs",
+        "dct",
+        "safety",
+        "exports",
+        "etmf",
+        "eisf",
+        "quality",
+        "notifications",
+        "tickets",
+        "documents",
+        "knowledge",
+        "training",
+        "participant-wallet",
+        "lay-summaries",
+        "admin",
+        "users",
+        "org",
+        "settings",
+    };
+
+    public static string? ValidateSourceRouteAllowlist(string? sourceRoute)
+    {
+        if (string.IsNullOrWhiteSpace(sourceRoute))
+        {
+            return null;
+        }
+
+        string trimmed = sourceRoute.Trim();
+        if (trimmed.Length > 1024)
+        {
+            return "Ticket 'source_route' must not exceed 1024 characters.";
+        }
+
+        if (!trimmed.StartsWith('/')
+            || trimmed.StartsWith("//", StringComparison.Ordinal)
+            || trimmed.Contains("://", StringComparison.Ordinal)
+            || trimmed.Contains('\\')
+            || trimmed.Contains("..", StringComparison.Ordinal)
+            || trimmed.Any(char.IsWhiteSpace))
+        {
+            return "Ticket 'source_route' must be an internal relative workspace path starting with '/'.";
+        }
+
+        int queryOrHashIndex = trimmed.IndexOfAny(['?', '#']);
+        string pathPortion = queryOrHashIndex >= 0 ? trimmed[..queryOrHashIndex] : trimmed;
+        if (!string.Equals(pathPortion, "/", StringComparison.Ordinal))
+        {
+            string trimmedPath = pathPortion.TrimStart('/');
+            int slashIndex = trimmedPath.IndexOf('/');
+            string firstSegment = slashIndex >= 0 ? trimmedPath[..slashIndex] : trimmedPath;
+            if (string.IsNullOrWhiteSpace(firstSegment) || !AllowedInternalRouteSegments.Contains(firstSegment))
+            {
+                return $"Ticket 'source_route' path '/{firstSegment}' is not an allowed internal clinical workspace route.";
+            }
+        }
+
+        // Strip opaque NodeRef/entity UUIDs before scanning query parameters so enrollment:<uuid> and participant:<uuid> pass intact while direct PII is rejected.
+        string scrubbedForPiiScan = CanonicalUuidRegex().Replace(trimmed, "NODEREF");
+        return ScanFreeText("source_route", scrubbedForPiiScan);
+    }
 
     public static string? ValidateNoDirectParticipantPii(
         string? title,

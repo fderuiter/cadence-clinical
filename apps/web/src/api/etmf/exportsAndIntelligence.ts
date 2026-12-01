@@ -1,16 +1,16 @@
 import { buildAuditHeaders, parseContentDispositionFilename } from "ui";
 import {
-  createOpenApiClient,
   requestGatewayResponse,
   requestGatewayStream,
   unwrapResponse,
 } from "../client";
-import type { components, paths as EtmfPaths } from "../generated/etmf";
-import type {
-  ExportDocumentsPayload,
-  ExportJobStatus,
-  StageQcDocumentPayload,
-  SubmitQcReviewPayload,
+import type { components } from "../generated/etmf";
+import {
+  etmfClient,
+  type ExportDocumentsPayload,
+  type ExportJobStatus,
+  type StageQcDocumentPayload,
+  type SubmitQcReviewPayload,
 } from "../etmf";
 import {
   normalizeIntelligenceReport,
@@ -19,8 +19,6 @@ import {
 } from "./normalizers";
 
 type EtmfSchemas = components["schemas"];
-
-export const etmfClient = createOpenApiClient<EtmfPaths>();
 
 /**
  * Co-located eTMF export streams and document-intelligence QC slice,

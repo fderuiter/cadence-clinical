@@ -2548,6 +2548,7 @@ onMounted(() => {
   left: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   background-color: var(--semantic-color-backdrop);
   display: flex;
   align-items: center;
