@@ -91,7 +91,10 @@ admin|imaging_adjudication|submit
 admin|imaging_study|read
 admin|imaging_study|upload
 admin|ip_kit_inventory|seed
+admin|knowledge|approve
+admin|knowledge|publish
 admin|knowledge|read
+admin|knowledge|write
 admin|lab_range_import|commit
 admin|lab_range_import|preview
 admin|lab_range_import|read
@@ -867,7 +870,10 @@ principal_investigator|training_log|create
 principal_investigator|training_log|read
 principal_investigator|training_log|sign
 principal_investigator|visit_windowing|read
+protocol_reviewer|knowledge|approve
+protocol_reviewer|knowledge|publish
 protocol_reviewer|knowledge|read
+protocol_reviewer|knowledge|write
 protocol_reviewer|protocol_ingestion|promote
 protocol_reviewer|protocol_ingestion|read
 protocol_reviewer|protocol_ingestion|review
@@ -896,7 +902,10 @@ sponsor_designer|global_library|instantiate
 sponsor_designer|global_library|read
 sponsor_designer|global_library|transition
 sponsor_designer|global_library|update
+sponsor_designer|knowledge|approve
+sponsor_designer|knowledge|publish
 sponsor_designer|knowledge|read
+sponsor_designer|knowledge|write
 sponsor_designer|library_object|create
 sponsor_designer|library_object|delete
 sponsor_designer|library_object|read
@@ -1032,7 +1041,10 @@ sponsor_dm|imaging_adjudication|submit
 sponsor_dm|imaging_study|read
 sponsor_dm|imaging_study|upload
 sponsor_dm|ip_kit_inventory|seed
+sponsor_dm|knowledge|approve
+sponsor_dm|knowledge|publish
 sponsor_dm|knowledge|read
+sponsor_dm|knowledge|write
 sponsor_dm|lab_range_import|commit
 sponsor_dm|lab_range_import|preview
 sponsor_dm|lab_range_import|read
@@ -1112,7 +1124,10 @@ sponsor_mm|imaging_adjudication|adjudicate
 sponsor_mm|imaging_adjudication|read
 sponsor_mm|imaging_adjudication|submit
 sponsor_mm|imaging_study|read
+sponsor_mm|knowledge|approve
+sponsor_mm|knowledge|publish
 sponsor_mm|knowledge|read
+sponsor_mm|knowledge|write
 sponsor_mm|lab_toxicity_review|read
 sponsor_mm|notification|send
 sponsor_mm|regulatory_form|read
@@ -1247,7 +1262,10 @@ sysadmin|global_library|read
 sysadmin|global_library|transition
 sysadmin|global_library|update
 sysadmin|ip_kit_inventory|seed
+sysadmin|knowledge|approve
+sysadmin|knowledge|publish
 sysadmin|knowledge|read
+sysadmin|knowledge|write
 sysadmin|lab_range_import|commit
 sysadmin|lab_range_import|preview
 sysadmin|lab_range_import|read

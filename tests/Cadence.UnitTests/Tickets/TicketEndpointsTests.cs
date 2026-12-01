@@ -831,6 +831,244 @@ public sealed class TicketEndpointsTests : IAsyncDisposable
         fetchedDetail.SubjectCode.Should().Be("SUBJ-1001");
     }
 
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    [GxPRequirement("PRD-TCK-001")]
+    [GxPRequirement("PRD-TCK-002")]
+    [GxPRequirement("PRD-SYS-192")]
+    public async Task UnscopedTrialFounder_CanCreateListReadCommentAndExportPlatformSupportTickets_WithReporterIsolation()
+    {
+        await EnsureDbCreatedAsync();
+        const string trialTenant = "trial-a1b2c3d4e5f6";
+
+        using var unscopedFounderClient = CreateClient(
+            userId: "usr-founder-unscoped",
+            tenantId: trialTenant,
+            roles: ["Sponsor Admin", "Trial Coordinator"],
+            studyIds: [],
+            siteIds: []);
+
+        using var otherUnscopedClient = CreateClient(
+            userId: "usr-other-unscoped",
+            tenantId: trialTenant,
+            roles: ["Trial Coordinator"],
+            studyIds: [],
+            siteIds: []);
+
+        using var tenantAdminClient = CreateClient(
+            userId: "usr-tenant-ops",
+            tenantId: trialTenant,
+            roles: ["Sponsor Admin"],
+            studyIds: ["*"],
+            siteIds: []);
+
+        // 1. Unscoped founder creates ACCESS_CONTROL, SYSTEM_SUPPORT, and TECHNICAL_SYSTEM tickets without study/site scope
+        TicketResponseDto accessTicket;
+        foreach (string allowedCategory in new[] { "ACCESS_CONTROL", "SYSTEM_SUPPORT", "TECHNICAL_SYSTEM" })
+        {
+            using var createReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tickets")
+            {
+                Content = JsonContent.Create(new CreateTicketRequestDto(
+                    Title: $"Onboarding recovery ({allowedCategory})",
+                    Description: "Requesting workspace provisioning assistance before study setup.",
+                    Category: allowedCategory,
+                    GxpSeverity: "MINOR",
+                    Priority: "HIGH",
+                    SourceRoute: "/onboarding/trial",
+                    Persona: "super_admin")),
+            };
+            createReq.Headers.Add(GatewayHeaders.ChangeReason, "Escalated onboarding access blocker");
+            var createResp = await unscopedFounderClient.SendAsync(createReq, Ct);
+            createResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        var founderTickets = await unscopedFounderClient.GetFromJsonAsync<List<TicketResponseDto>>("/api/v1/tickets", Ct);
+        founderTickets.Should().NotBeNull().And.HaveCount(3);
+        founderTickets!.Should().OnlyContain(t => t.StudyScope == null && t.SiteScope == null && t.Reporter == "usr-founder-unscoped");
+        accessTicket = founderTickets.First(t => t.Category == "ACCESS_CONTROL");
+
+        // 2. Unscoped founder can read detail, post a comment, read audit trail, and export their own unscoped tickets
+        (await unscopedFounderClient.GetAsync($"/api/v1/tickets/{accessTicket.Id}", Ct))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using (var commentReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/tickets/{accessTicket.Id}/comments")
+        {
+            Content = JsonContent.Create(new CreateTicketCommentRequestDto("Confirmed browser session details.", "PUBLIC")),
+        })
+        {
+            commentReq.Headers.Add(GatewayHeaders.ChangeReason, "Provided onboarding follow-up details");
+            (await unscopedFounderClient.SendAsync(commentReq, Ct)).StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        var founderAudit = await unscopedFounderClient.GetFromJsonAsync<List<TicketAuditEntryDto>>(
+            $"/api/v1/tickets/{accessTicket.Id}/audit-trail",
+            Ct);
+        founderAudit.Should().HaveCount(2);
+
+        var founderExport = await unscopedFounderClient.GetFromJsonAsync<TicketExportEnvelopeDto>(
+            "/api/v1/tickets/export?format=json",
+            Ct);
+        founderExport.Should().NotBeNull();
+        founderExport!.RecordCount.Should().Be(3);
+
+        // 3. Unscoped caller cannot file clinical categories or attach unauthorized study scope
+        using (var clinicalReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tickets")
+        {
+            Content = JsonContent.Create(new CreateTicketRequestDto(
+                Title: "Clinical category without study",
+                Description: "Attempted clinical ticket without study assignment.",
+                Category: "PROTOCOL_DEVIATION")),
+        })
+        {
+            clinicalReq.Headers.Add(GatewayHeaders.ChangeReason, "Attempted clinical ticket without scope");
+            (await unscopedFounderClient.SendAsync(clinicalReq, Ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        }
+
+        using (var unauthorizedStudyReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tickets")
+        {
+            Content = JsonContent.Create(new CreateTicketRequestDto(
+                Title: "Unauthorized study attachment",
+                Description: "Attempted unscoped ticket naming another study.",
+                Category: "ACCESS_CONTROL",
+                StudyScope: "STUDY-SECRET")),
+        })
+        {
+            unauthorizedStudyReq.Headers.Add(GatewayHeaders.ChangeReason, "Attempted unauthorized study tag");
+            (await unscopedFounderClient.SendAsync(unauthorizedStudyReq, Ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        }
+
+        // 4. Another unscoped caller cannot list or read the founder's unscoped tickets, while tenant-wide * admin can
+        var otherList = await otherUnscopedClient.GetFromJsonAsync<List<TicketResponseDto>>("/api/v1/tickets", Ct);
+        otherList.Should().BeEmpty();
+        (await otherUnscopedClient.GetAsync($"/api/v1/tickets/{accessTicket.Id}", Ct))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var adminView = await tenantAdminClient.GetFromJsonAsync<TicketResponseDto>($"/api/v1/tickets/{accessTicket.Id}", Ct);
+        adminView.Should().NotBeNull();
+        adminView!.Id.Should().Be(accessTicket.Id);
+    }
+
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    [GxPRequirement("PRD-TCK-001")]
+    [GxPRequirement("PRD-TCK-002")]
+    [GxPRequirement("PRD-SYS-001")]
+    public async Task PatchTriage_UpdatesTimestampAndSlaWarnings_EnforcesTenCharChangeReason_AndExportsVerifiedCsvAndJson()
+    {
+        await EnsureDbCreatedAsync();
+        using var dmClient = CreateScopedClient(
+            "usr-dm-triage",
+            ["Data Manager"],
+            studyIds: ["STUDY-TRIAGE"]);
+
+        // 1. X-Change-Reason shorter than 10 characters is rejected with 400 Bad Request
+        using (var shortReasonReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tickets")
+        {
+            Content = JsonContent.Create(new CreateTicketRequestDto(
+                Title: "Short reason test",
+                Description: "Should fail 10-character X-Change-Reason check.",
+                StudyScope: "STUDY-TRIAGE",
+                SiteScope: "SITE-101")),
+        })
+        {
+            shortReasonReq.Headers.Add(GatewayHeaders.ChangeReason, "Too short");
+            (await dmClient.SendAsync(shortReasonReq, Ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        // 2. Create MEDIUM/MINOR ticket (24h SLA), advance clock, then PATCH triage to CRITICAL/CRITICAL (4h SLA from CreatedAt)
+        DateTimeOffset t0 = _clock.UtcNow;
+        TicketResponseDto created;
+        using (var createReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tickets")
+        {
+            Content = JsonContent.Create(new CreateTicketRequestDto(
+                Title: "Initial eCRF validation question",
+                Description: "Querying lab range check on SUBJ-2040.",
+                Category: "PROTOCOL_DEVIATION",
+                GxpSeverity: "MINOR",
+                Priority: "MEDIUM",
+                StudyScope: "STUDY-TRIAGE",
+                SiteScope: "SITE-101",
+                SubjectCode: "SUBJ-2040",
+                SourceRoute: "/ecrf",
+                Persona: "site_crc")),
+        })
+        {
+            createReq.Headers.Add(GatewayHeaders.ChangeReason, "Initial ticket logged from eCRF");
+            var createResp = await dmClient.SendAsync(createReq, Ct);
+            createResp.StatusCode.Should().Be(HttpStatusCode.Created);
+            created = (await createResp.Content.ReadFromJsonAsync<TicketResponseDto>(cancellationToken: Ct))!;
+        }
+
+        created.UpdatedAt.Should().Be(t0);
+        created.SlaAmberWarned.Should().BeFalse();
+        created.SlaBreached.Should().BeFalse();
+
+        _clock.Advance(TimeSpan.FromMinutes(30));
+        TicketResponseDto triaged;
+        using (var patchReq = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/tickets/{created.Id}")
+        {
+            Content = JsonContent.Create(new UpdateTicketRequestDto(
+                Title: "Escalated critical eCRF validation defect",
+                Description: "Confirmed dosing range check blocks Cycle 2 entry for SUBJ-2040.",
+                Priority: "CRITICAL",
+                GxpSeverity: "CRITICAL",
+                AssignedQueue: "DATA_CAPTURE_ECRF",
+                AssigneeUser: "usr-dm-triage",
+                ExpectedVersionIndex: created.VersionIndex)),
+        })
+        {
+            patchReq.Headers.Add(GatewayHeaders.ChangeReason, "Escalated priority and assigned owner after triage");
+            var patchResp = await dmClient.SendAsync(patchReq, Ct);
+            patchResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            triaged = (await patchResp.Content.ReadFromJsonAsync<TicketResponseDto>(cancellationToken: Ct))!;
+        }
+
+        triaged.UpdatedAt.Should().Be(t0.AddMinutes(30));
+        triaged.Priority.Should().Be("CRITICAL");
+        triaged.GxpSeverity.Should().Be("CRITICAL");
+        triaged.AssigneeUser.Should().Be("usr-dm-triage");
+        triaged.VersionIndex.Should().Be(created.VersionIndex + 1);
+        triaged.SlaTargetAt.Should().Be(t0.AddHours(4));
+        triaged.SlaAmberWarned.Should().BeTrue("acknowledge target of 15 minutes has elapsed");
+        triaged.SlaBreached.Should().BeFalse();
+
+        // Stale version index returns 409 Conflict
+        using (var stalePatch = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/tickets/{created.Id}")
+        {
+            Content = JsonContent.Create(new UpdateTicketRequestDto(
+                AssigneeUser: "usr-other",
+                ExpectedVersionIndex: created.VersionIndex)),
+        })
+        {
+            stalePatch.Headers.Add(GatewayHeaders.ChangeReason, "Stale concurrency check on triage");
+            (await dmClient.SendAsync(stalePatch, Ct)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        }
+
+        // Advance past 4h SLA target -> SlaBreached becomes true dynamically
+        _clock.Advance(TimeSpan.FromHours(4));
+        var breached = await dmClient.GetFromJsonAsync<TicketResponseDto>($"/api/v1/tickets/{created.Id}", Ct);
+        breached!.SlaBreached.Should().BeTrue();
+
+        // 3. Server JSON and CSV exports include verified audit block hashes
+        var jsonExport = await dmClient.GetFromJsonAsync<TicketExportEnvelopeDto>(
+            "/api/v1/tickets/export?format=json&study_id=STUDY-TRIAGE",
+            Ct);
+        jsonExport.Should().NotBeNull();
+        jsonExport!.RecordCount.Should().Be(1);
+        var exportedRecord = jsonExport.Records.Should().ContainSingle(r => r.Ticket.Id == created.Id && r.Ticket.SlaBreached).Subject;
+        exportedRecord.AuditEntries.Select(a => a.Action).Should().Contain(["TICKET_CREATED", "TICKET_UPDATED"]);
+        exportedRecord.AuditEntries.Should().OnlyContain(a => !string.IsNullOrWhiteSpace(a.BlockHash));
+        exportedRecord.LatestBlockHash.Should().NotBeNullOrWhiteSpace();
+
+        var csvResp = await dmClient.GetAsync("/api/v1/tickets/export?format=csv&study_id=STUDY-TRIAGE", Ct);
+        csvResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        csvResp.Content.Headers.ContentType!.MediaType.Should().Be("text/csv");
+        string csvText = await csvResp.Content.ReadAsStringAsync(Ct);
+        csvText.Should().Contain("reference,id,title,category,priority,gxp_severity,status,assigned_queue");
+        csvText.Should().Contain(created.Reference);
+        csvText.Should().Contain(exportedRecord.LatestBlockHash!);
+    }
+
     private static async Task<TicketResponseDto> CreateTestTicketAsync(HttpClient client, string studyCode, string siteCode)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tickets")

@@ -57,7 +57,7 @@ public static class ServiceTopology
         new("notifications", "notifications", 8006, "NOTIFICATIONS_SERVICE_URL", ["notifications"], Database: true, Core: false),
         new("ctms", "ctms", 8007, "CTMS_SERVICE_URL", ["ctms"], Database: true, Core: true),
         new("safety", "safety", 8008, "SAFETY_SERVICE_URL", ["safety"], Database: true, Core: false),
-        new("tickets", "tickets", 8009, "TICKETS_SERVICE_URL", ["tickets"], Database: true, Core: false),
+        new("tickets", "tickets", 8009, "TICKETS_SERVICE_URL", ["tickets"], Database: true, Core: true),
         new("eisf", "eisf", 8010, "EISF_SERVICE_URL", ["eisf"], Database: true, Core: false),
         new("econsent", "econsent", 8011, "ECONSENT_SERVICE_URL", ["econsent"], Database: true, Core: false),
         new("org", "org", 8012, "ORG_SERVICE_URL", ["org"], Database: true, Core: false),

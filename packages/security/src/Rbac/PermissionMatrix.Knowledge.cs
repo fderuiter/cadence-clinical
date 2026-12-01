@@ -30,6 +30,20 @@ public static partial class PermissionMatrix
             Grant(role, "knowledge", "read");
         }
 
+        // Sponsor governance and platform administration roles author, review, approve, and publish controlled SOPs;
+        // four-eyes separation is enforced at approval and publication time so an author or last editor cannot self-sign.
+        foreach (string role in new[]
+        {
+            RoleNormalization.ROLE_SYSADMIN,
+            RoleNormalization.ROLE_SPONSOR_DESIGNER,
+            RoleNormalization.ROLE_SPONSOR_DM,
+            RoleNormalization.ROLE_SPONSOR_MM,
+            RoleNormalization.ROLE_REVIEWER,
+        })
+        {
+            Grant(role, "knowledge", "write", "approve", "publish");
+        }
+
         Grant(RoleNormalization.ROLE_AUDITOR_CANONICAL, "knowledge", "read");
     }
 }

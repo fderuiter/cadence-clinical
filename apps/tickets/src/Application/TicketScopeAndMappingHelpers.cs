@@ -29,6 +29,13 @@ internal static partial class TicketScopeAndMappingHelpers
         "INTERNAL_SPONSOR",
     };
 
+    internal static readonly HashSet<string> UnscopedRecoveryCategories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ACCESS_CONTROL",
+        "SYSTEM_SUPPORT",
+        "TECHNICAL_SYSTEM",
+    };
+
     internal static readonly HashSet<string> ValidRootCauseCategories = new(StringComparer.OrdinalIgnoreCase)
     {
         "PROCESS_WORKFLOW_DEFICIT",
@@ -89,7 +96,7 @@ internal static partial class TicketScopeAndMappingHelpers
                 statusCode: StatusCodes.Status401Unauthorized));
         }
 
-        if (ClinicalScopeGuard.RequireAnyStudyAndSiteScope(httpContext) is { } callerScopeDenied)
+        if (EnsureCallerTicketAccess(httpContext, principal) is { } callerScopeDenied)
         {
             return (null, null, callerScopeDenied);
         }
@@ -158,8 +165,28 @@ internal static partial class TicketScopeAndMappingHelpers
 
         if (ticket.SlaTargetAt is DateTimeOffset effectiveTarget && !SlaPausedStatuses.Contains(nextStatus))
         {
-            ticket.SlaBreached = now > effectiveTarget && !TicketTransitionGraph.TerminalStates.Contains(nextStatus);
+            bool terminal = TicketTransitionGraph.TerminalStates.Contains(nextStatus);
+            ticket.SlaBreached = !terminal && now > effectiveTarget;
+            ticket.SlaAmberWarned = !terminal && (ticket.SlaAmberWarned || IsWithinAmberWindow(ticket, null, now));
         }
+    }
+
+    internal static IResult? EnsureCallerTicketAccess(HttpContext httpContext, Principal principal)
+    {
+        if (ClinicalScopeGuard.RequireVerifiedTenant(httpContext) is { } tenantDenied)
+        {
+            return tenantDenied;
+        }
+
+        if (ClinicalScopeGuard.HasAnyStudyAssignment(principal)
+            && !ClinicalScopeGuard.HasValidSiteScopeIfRequired(principal))
+        {
+            return ClinicalScopeGuard.Forbidden(
+                ClinicalScopeGuard.SiteAccessDeniedDetail,
+                conditionCode: RbacExplanationBuilder.SiteScopeCondition);
+        }
+
+        return null;
     }
 
     internal static bool IsSiteRestrictedCommentCaller(Principal principal)
@@ -181,15 +208,31 @@ internal static partial class TicketScopeAndMappingHelpers
 
     internal static bool IsTicketVisibleToCaller(Principal principal, Ticket ticket)
     {
-        if (!string.IsNullOrWhiteSpace(ticket.StudyId))
+        if (string.IsNullOrWhiteSpace(ticket.StudyId))
         {
-            if (!StudyAccessEvaluator.CanAccessStudy(principal, ticket.StudyId))
+            bool isReporter = string.Equals(ticket.Reporter, principal.UserId, StringComparison.OrdinalIgnoreCase);
+            bool hasTenantWideAuthority = HasAllStudies(principal) && !ClinicalScopeGuard.IsSiteBound(principal);
+            if (!isReporter && !hasTenantWideAuthority)
             {
                 return false;
             }
+
+            if (!ClinicalScopeGuard.HasAnyStudyAssignment(principal)
+                && !UnscopedRecoveryCategories.Contains(ticket.Category))
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrWhiteSpace(ticket.SiteId)
+                && !SiteAccessEvaluator.CanAccessSite(principal, ticket.SiteId))
+            {
+                return false;
+            }
+
+            return true;
         }
-        else if (!HasAllStudies(principal)
-                 && !string.Equals(ticket.Reporter, principal.UserId, StringComparison.OrdinalIgnoreCase))
+
+        if (!StudyAccessEvaluator.CanAccessStudy(principal, ticket.StudyId))
         {
             return false;
         }
@@ -224,20 +267,26 @@ internal static partial class TicketScopeAndMappingHelpers
         return $"TKT-{timestamp.Year}-{token}";
     }
 
-    internal static TicketResponseDto ToResponseDto(Ticket ticket)
+    internal static StoredTicketContext? ReadStoredContext(Ticket ticket)
     {
-        StoredTicketContext? ctx = null;
-        if (!string.IsNullOrWhiteSpace(ticket.ContextPayload))
+        if (string.IsNullOrWhiteSpace(ticket.ContextPayload))
         {
-            try
-            {
-                ctx = JsonSerializer.Deserialize<StoredTicketContext>(ticket.ContextPayload);
-            }
-            catch (JsonException)
-            {
-                // Non-structured context payloads remain gracefully ignored.
-            }
+            return null;
         }
+
+        try
+        {
+            return JsonSerializer.Deserialize<StoredTicketContext>(ticket.ContextPayload);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal static TicketResponseDto ToResponseDto(Ticket ticket, DateTimeOffset? evaluationNow = null)
+    {
+        StoredTicketContext? ctx = ReadStoredContext(ticket);
 
         string assignedQueue = ctx?.AssignedQueue
                                ?? ticket.AssigneeRole
@@ -247,6 +296,25 @@ internal static partial class TicketScopeAndMappingHelpers
                               ?? (string.Equals(ticket.RelatedEntityType, "SUBJECT", StringComparison.OrdinalIgnoreCase)
                                   ? ticket.RelatedEntityId
                                   : null);
+
+        bool slaBreached = ticket.SlaBreached;
+        bool slaAmberWarned = ticket.SlaAmberWarned;
+        if (evaluationNow is DateTimeOffset now && !TicketTransitionGraph.TerminalStates.Contains(ticket.Status))
+        {
+            DateTimeOffset effectiveNow = SlaPausedStatuses.Contains(ticket.Status)
+                ? (ticket.SlaPausedAt ?? now)
+                : now;
+
+            if (ticket.SlaTargetAt is DateTimeOffset slaTarget && effectiveNow > slaTarget)
+            {
+                slaBreached = true;
+            }
+
+            if (!slaBreached && IsWithinAmberWindow(ticket, ctx?.AcknowledgeTargetAt, effectiveNow))
+            {
+                slaAmberWarned = true;
+            }
+        }
 
         return new TicketResponseDto(
             Id: ticket.Id,
@@ -273,8 +341,8 @@ internal static partial class TicketScopeAndMappingHelpers
             SlaTargetAt: ticket.SlaTargetAt,
             SlaPausedAt: ticket.SlaPausedAt,
             SlaTotalPausedSeconds: ticket.SlaTotalPausedSeconds,
-            SlaBreached: ticket.SlaBreached,
-            SlaAmberWarned: ticket.SlaAmberWarned,
+            SlaBreached: slaBreached,
+            SlaAmberWarned: slaAmberWarned,
             EscalationCount: ticket.EscalationCount,
             ResolutionCode: ticket.ResolutionCode,
             RootCauseCategory: ticket.RootCauseCategory,
@@ -286,8 +354,35 @@ internal static partial class TicketScopeAndMappingHelpers
             SignatureUser: ticket.SignatureUser,
             ReasonForChange: ticket.ReasonForChange,
             CreatedAt: ticket.CreatedAt,
-            UpdatedAt: ticket.SignatureTimestamp ?? ticket.CreatedAt,
+            UpdatedAt: ticket.UpdatedAt ?? ticket.SignatureTimestamp ?? ticket.CreatedAt,
             VersionIndex: ticket.VersionIndex);
+    }
+
+    internal static bool IsWithinAmberWindow(
+        Ticket ticket,
+        DateTimeOffset? acknowledgeTargetAt,
+        DateTimeOffset effectiveNow)
+    {
+        if (ticket.Status == TicketStatus.OPEN
+            && acknowledgeTargetAt is DateTimeOffset ackTarget
+            && effectiveNow > ackTarget)
+        {
+            return true;
+        }
+
+        if (ticket.SlaTargetAt is not DateTimeOffset slaTarget)
+        {
+            return false;
+        }
+
+        double activeWindowSeconds = (slaTarget - ticket.CreatedAt).TotalSeconds - ticket.SlaTotalPausedSeconds;
+        if (activeWindowSeconds <= 0)
+        {
+            return effectiveNow >= slaTarget;
+        }
+
+        double activeElapsedSeconds = (effectiveNow - ticket.CreatedAt).TotalSeconds - ticket.SlaTotalPausedSeconds;
+        return activeElapsedSeconds / activeWindowSeconds >= 0.75;
     }
 
     internal static string? NormalizeOptional(string? value)

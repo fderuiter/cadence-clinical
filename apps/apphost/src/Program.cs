@@ -167,6 +167,7 @@ Service(builder.AddProject<Projects.Cadence_Apps_Etmf>("etmf"))
     .WithEnvironment("Storage__Provider", "filesystem")
     .WithEnvironment("Storage__RootPath", etmfStorageRoot);
 Service(builder.AddProject<Projects.Cadence_Apps_Ctms>("ctms"));
+Service(builder.AddProject<Projects.Cadence_Apps_Tickets>("tickets"));
 Service(builder.AddProject<Projects.Cadence_Apps_Knowledge>("knowledge"));
 // The local realm's users sign in with tenant code cadence-local (ADR-2514); the kernel host provisions that tenant on
 // start, in Development only (ADR-2542), with the demo study and the realm users' grants (ADR-2543). A project resource
@@ -212,7 +213,6 @@ if (full)
     Service(builder.AddProject<Projects.Cadence_Apps_Quality>("quality"));
     Service(builder.AddProject<Projects.Cadence_Apps_Notifications>("notifications"));
     Service(builder.AddProject<Projects.Cadence_Apps_Safety>("safety"));
-    Service(builder.AddProject<Projects.Cadence_Apps_Tickets>("tickets"));
     Service(builder.AddProject<Projects.Cadence_Apps_Eisf>("eisf"));
     Service(builder.AddProject<Projects.Cadence_Apps_Econsent>("econsent"))
         .WithEnvironment("FIELD_ENCRYPTION_KEY", fieldEncryptionKey)

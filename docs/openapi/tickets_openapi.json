@@ -235,6 +235,121 @@
         }
       }
     },
+    "/api/v1/tickets/export": {
+      "get": {
+        "tags": [
+          "Tickets"
+        ],
+        "operationId": "ExportTickets",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gxp_severity",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assigned_queue",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "site_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tickets_TicketExportEnvelopeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tickets_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tickets_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tickets_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tickets/{ticket_id}": {
       "get": {
         "tags": [
@@ -1079,6 +1194,72 @@
           }
         }
       },
+      "Tickets_TicketExportEnvelopeDto": {
+        "required": [
+          "generated_at",
+          "generated_by",
+          "record_count",
+          "records"
+        ],
+        "type": "object",
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "generated_by": {
+            "type": "string"
+          },
+          "record_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tickets_TicketExportRecordDto"
+            }
+          }
+        }
+      },
+      "Tickets_TicketExportRecordDto": {
+        "required": [
+          "ticket",
+          "audit_entry_count",
+          "latest_block_hash",
+          "audit_entries"
+        ],
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "$ref": "#/components/schemas/Tickets_TicketResponseDto"
+          },
+          "audit_entry_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "latest_block_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "audit_entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tickets_TicketAuditEntryDto"
+            }
+          }
+        }
+      },
       "Tickets_TicketResponseDto": {
         "required": [
           "id",
@@ -1375,6 +1556,18 @@
             ]
           },
           "priority": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "gxp_severity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "assigned_queue": {
             "type": [
               "null",
               "string"

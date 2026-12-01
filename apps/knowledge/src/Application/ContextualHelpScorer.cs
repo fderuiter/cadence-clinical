@@ -121,9 +121,15 @@ public static class ContextualHelpScorer
             return "*";
         }
 
-        return PersonaAliases.TryGetValue(trimmed, out string? mapped)
+        string underscored = trimmed.Replace(' ', '_').Replace('-', '_');
+        if (PersonaAliases.TryGetValue(underscored, out string? mapped))
+        {
+            return mapped;
+        }
+
+        return PersonaAliases.TryGetValue(trimmed, out mapped)
             ? mapped
-            : trimmed.ToLowerInvariant();
+            : underscored.ToLowerInvariant();
     }
 
     /// <summary>

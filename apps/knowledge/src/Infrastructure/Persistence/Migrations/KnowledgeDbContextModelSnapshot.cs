@@ -294,6 +294,10 @@ namespace Cadence.Apps.Knowledge.Infrastructure.Persistence.Migrations
                         .HasMaxLength(36)
                         .HasColumnType("character varying(36)");
 
+                    b.Property<string>("CurriculumId")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
@@ -306,6 +310,10 @@ namespace Cadence.Apps.Knowledge.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<string>("SiteCode")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -315,6 +323,10 @@ namespace Cadence.Apps.Knowledge.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<string>("StudyCode")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
 
                     b.Property<string>("Tags")
                         .HasColumnType("text");
@@ -327,6 +339,9 @@ namespace Cadence.Apps.Knowledge.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("VersionIndex")
                         .IsConcurrencyToken()
@@ -343,7 +358,13 @@ namespace Cadence.Apps.Knowledge.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CurrentPublishedVersionId");
 
+                    b.HasIndex("CurriculumId");
+
+                    b.HasIndex("SiteCode");
+
                     b.HasIndex("Status");
+
+                    b.HasIndex("StudyCode");
 
                     b.HasIndex("TenantId");
 

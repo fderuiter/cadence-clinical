@@ -42,6 +42,12 @@ public class KnowledgeArticleConfiguration : IEntityTypeConfiguration<KnowledgeA
         builder.Property(x => x.AuthorUserId).HasMaxLength(255).IsRequired();
         builder.Property(x => x.LastEditedBy).HasMaxLength(255);
         builder.Property(x => x.ApprovedBy).HasMaxLength(255);
+        builder.Property(x => x.StudyCode).HasMaxLength(255);
+        builder.HasIndex(x => x.StudyCode);
+        builder.Property(x => x.SiteCode).HasMaxLength(255);
+        builder.HasIndex(x => x.SiteCode);
+        builder.Property(x => x.CurriculumId).HasMaxLength(36);
+        builder.HasIndex(x => x.CurriculumId);
         builder.Property(x => x.CreatedBy).HasMaxLength(255).IsRequired();
         builder.Property(x => x.ReasonForChange).HasMaxLength(1000).IsRequired();
     }

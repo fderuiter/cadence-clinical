@@ -54,6 +54,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/tickets/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["ExportTickets"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/tickets/{ticket_id}": {
     parameters: {
       query?: never;
@@ -205,6 +221,21 @@ export interface components {
       /** Format: int32 */
       version_index: number | string;
     };
+    Tickets_TicketExportEnvelopeDto: {
+      /** Format: date-time */
+      generated_at: string;
+      generated_by: string;
+      /** Format: int32 */
+      record_count: number | string;
+      records: components["schemas"]["Tickets_TicketExportRecordDto"][];
+    };
+    Tickets_TicketExportRecordDto: {
+      ticket: components["schemas"]["Tickets_TicketResponseDto"];
+      /** Format: int32 */
+      audit_entry_count: number | string;
+      latest_block_hash: null | string;
+      audit_entries: components["schemas"]["Tickets_TicketAuditEntryDto"][];
+    };
     Tickets_TicketResponseDto: {
       id: string;
       reference: string;
@@ -267,6 +298,8 @@ export interface components {
       title?: null | string;
       description?: null | string;
       priority?: null | string;
+      gxp_severity?: null | string;
+      assigned_queue?: null | string;
       status?: null | string;
       assignee_user?: null | string;
       resolution_code?: null | string;
@@ -393,6 +426,63 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Tickets_TicketResponseDto"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Tickets_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Tickets_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Tickets_ProblemDetails"];
+        };
+      };
+    };
+  };
+  ExportTickets: {
+    parameters: {
+      query?: {
+        format?: string;
+        status?: string;
+        category?: string;
+        priority?: string;
+        gxp_severity?: string;
+        assigned_queue?: string;
+        study_id?: string;
+        site_id?: string;
+        search?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Tickets_TicketExportEnvelopeDto"];
         };
       };
       /** @description Bad Request */

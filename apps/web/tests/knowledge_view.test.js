@@ -92,6 +92,10 @@ vi.mock("../src/api/knowledge.js", async (importOriginal) => {
           version_label: payload.version_label || "0.1",
           category_id: payload.category_id || "cat-clinical-ops",
           category_name: "Clinical Operations",
+          study_scope: payload.study_scope || null,
+          site_scope: payload.site_scope || null,
+          curriculum_id: payload.curriculum_id || null,
+          assigned_training_count: 0,
           tags: payload.tags || [],
           author_user_id: "admin.user",
           last_edited_by: "admin.user",
@@ -156,9 +160,27 @@ vi.mock("../src/api/knowledge.js", async (importOriginal) => {
           ...found,
           status: "PUBLISHED",
           version_label: payload.version_label || "2.0",
+          assigned_training_count: found?.curriculum_id ? 3 : 0,
           updated_at: new Date().toISOString(),
         });
       }),
+      verifyKnowledgeSignature: vi.fn(() =>
+        Promise.resolve({
+          sig_token: "sig-tok-knowledge-01",
+          expires_at: "2026-11-30T23:59:59Z",
+          jti: "jti-knowledge-01",
+        })
+      ),
+      listCurricula: vi.fn(() =>
+        Promise.resolve([
+          {
+            id: "curr-onc-202",
+            title: "STUDY-ONC-202 Core Protocol Training",
+            study_id: "STUDY-ONC-202",
+            status: "ACTIVE",
+          },
+        ])
+      ),
       transitionArticle: vi.fn((id, payload) => {
         const found =
           actual.DEFAULT_MOCK_ARTICLES.find((a) => a.id === id) ||
@@ -686,7 +708,13 @@ describe("Knowledge Hub Browser View (Issue #4331)", () => {
         expect(wrapper.find(".article-list-panel").exists()).toBe(true);
         expect(wrapper.find(".article-reader-pane").exists()).toBe(true);
 
-        if (key === "super_admin") {
+        const sponsorAuthorPersonas = new Set([
+          "super_admin",
+          "sponsor_designer",
+          "data_manager",
+          "safety_officer",
+        ]);
+        if (sponsorAuthorPersonas.has(key)) {
           expect(wrapper.find("#btn-create-article").exists()).toBe(true);
         } else {
           expect(wrapper.find("#btn-create-article").exists()).toBe(false);
@@ -725,24 +753,233 @@ describe("Knowledge Hub Browser View (Issue #4331)", () => {
       vi.stubEnv("VITE_DEMO_MODE", "false");
     });
 
-    it("hides SOP authoring controls, unbacked draft KPIs, and non-published status filters outside demo mode", async () => {
-      authStore.switchPersona("super_admin");
+    it("enforces study/site scoping without participant filter, four-eyes self-approval block, Part 11 step-up sig_token verification, and linked curriculum training assignment in live mode", async () => {
+      // Remove unused Participant Scope filter while preserving Study + Site scope filters
+      signInAs(authStore, ["sponsor_dm"], { username: "dm.author" });
+      authStore.switchPersona("data_manager");
+
+      const globalPublished = {
+        id: "art-live-global",
+        slug: "sop-global-100",
+        title: "SOP-GLB-100: Global Electronic Signature Governance",
+        status: "PUBLISHED",
+        version_index: 1,
+        version_label: "1.0",
+        category_id: "cat-regulatory-compliance",
+        category_name: "Regulatory & Quality Compliance",
+        study_scope: null,
+        site_scope: null,
+        curriculum_id: null,
+        assigned_training_count: 0,
+        tags: ["part-11"],
+        author_user_id: "qa.lead",
+        last_edited_by: "qa.lead",
+        approved_by: "reg.director",
+        created_at: "2026-11-01T10:00:00Z",
+        updated_at: "2026-11-01T10:00:00Z",
+        body_markdown: "## Global SOP\nApplies to all studies.",
+        body_html: "<h2>Global SOP</h2><p>Applies to all studies.</p>",
+      };
+      const studyScopedInReview = {
+        id: "art-live-onc-202",
+        slug: "sop-onc-202-dosing",
+        title: "SOP-ONC-202: Site 101 Infusion Verification",
+        status: "IN_REVIEW",
+        version_index: 2,
+        version_label: "1.1",
+        category_id: "cat-clinical-ops",
+        category_name: "Clinical Operations",
+        study_scope: "STUDY-ONC-202",
+        site_scope: "SITE-101",
+        curriculum_id: "curr-onc-202",
+        assigned_training_count: 0,
+        tags: ["dosing", "infusion"],
+        author_user_id: "dm.author",
+        last_edited_by: "dm.author",
+        approved_by: null,
+        created_at: "2026-11-10T10:00:00Z",
+        updated_at: "2026-11-11T10:00:00Z",
+        body_markdown: "## Infusion Verification\nVerify pump rate.",
+        body_html: "<h2>Infusion Verification</h2><p>Verify pump rate.</p>",
+      };
+      const otherStudySop = {
+        ...studyScopedInReview,
+        id: "art-live-cardio-303",
+        slug: "sop-cardio-303",
+        title: "SOP-CARDIO-303: Telemetry Lead Placement",
+        study_scope: "STUDY-CARDIO-303",
+        site_scope: "SITE-999",
+      };
+
+      knowledgeService.listArticles.mockImplementation(async (params = {}) => {
+        const all = [globalPublished, studyScopedInReview, otherStudySop];
+        return all.filter((art) => {
+          const studyOk =
+            !params.studyId ||
+            !art.study_scope ||
+            art.study_scope === params.studyId;
+          const siteOk =
+            !params.siteId ||
+            !art.site_scope ||
+            art.site_scope === params.siteId;
+          return studyOk && siteOk;
+        });
+      });
+      knowledgeService.getArticle.mockImplementation(async (id) => {
+        return (
+          [globalPublished, studyScopedInReview, otherStudySop].find(
+            (a) => a.id === id
+          ) || globalPublished
+        );
+      });
+
       const wrapper = mount(KnowledgeView, {
         global: { plugins: [pinia, router] },
       });
       await flushPromises();
 
-      expect(wrapper.find("#btn-create-article").exists()).toBe(false);
-      expect(wrapper.find("#btn-create-category").exists()).toBe(false);
-      expect(wrapper.find("#admin-authoring-toolbar").exists()).toBe(false);
-      expect(wrapper.text()).not.toContain("Under Four-Eyes Review");
-      expect(wrapper.text()).not.toContain("Working Draft Revisions");
+      // Participant scope filter is removed; Study & Site scope filters remain active
+      expect(wrapper.find("#knowledge-subject-filter").exists()).toBe(false);
+      expect(wrapper.find("#knowledge-study-filter").exists()).toBe(true);
+      expect(wrapper.find("#knowledge-site-filter").exists()).toBe(true);
 
+      // Sponsor governance roles see live SOP authoring controls and lifecycle status filters
+      expect(wrapper.find("#btn-create-article").exists()).toBe(true);
+      expect(wrapper.find("#btn-create-category").exists()).toBe(true);
       const statusOptions = wrapper
         .find("#status-filter-select")
         .findAll("option")
         .map((o) => o.element.value);
-      expect(statusOptions).toEqual(["ALL", "PUBLISHED"]);
+      expect(statusOptions).toEqual([
+        "ALL",
+        "PUBLISHED",
+        "IN_REVIEW",
+        "APPROVED",
+        "DRAFT",
+        "REJECTED",
+        "SUPERSEDED",
+        "ARCHIVED",
+      ]);
+
+      // Apply Study + Site filter -> global + matching scoped SOP returned, other study SOP excluded
+      await wrapper.find("#knowledge-study-filter").setValue("STUDY-ONC-202");
+      await wrapper.find("#knowledge-site-filter").setValue("SITE-101");
+      await flushPromises();
+
+      expect(knowledgeService.listArticles).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          studyId: "STUDY-ONC-202",
+          siteId: "SITE-101",
+        })
+      );
+      expect(wrapper.text()).toContain("SOP-GLB-100");
+      expect(wrapper.text()).toContain("SOP-ONC-202");
+      expect(wrapper.text()).not.toContain("SOP-CARDIO-303");
+
+      // Select IN_REVIEW SOP authored by dm.author -> four-eyes self-approval block enforced
+      const inReviewCard = wrapper
+        .findAll(".article-card")
+        .find((c) => c.text().includes("SOP-ONC-202"));
+      await inReviewCard.trigger("click");
+      await flushPromises();
+
+      expect(wrapper.find("#four-eyes-self-block-notice").exists()).toBe(true);
+      expect(
+        wrapper.find("#btn-approve-article").attributes("disabled")
+      ).toBeDefined();
+
+      // Switch to an independent second sponsor reviewer (safety_officer / protocol_reviewer)
+      signInAs(authStore, ["protocol_reviewer"], {
+        username: "qa.independent",
+      });
+      authStore.switchPersona("safety_officer");
+      await flushPromises();
+
+      expect(wrapper.find("#four-eyes-self-block-notice").exists()).toBe(false);
+      expect(
+        wrapper.find("#btn-approve-article").attributes("disabled")
+      ).toBeUndefined();
+
+      // Approve via Part 11 step-up signature re-authentication
+      knowledgeService.approveArticle.mockResolvedValueOnce({
+        ...studyScopedInReview,
+        status: "APPROVED",
+        version_index: 3,
+        approved_by: "qa.independent",
+      });
+      await wrapper.find("#btn-approve-article").trigger("click");
+      await flushPromises();
+
+      await wrapper
+        .find("#action-signature-password")
+        .setValue("ValidStepUp!123");
+      await wrapper
+        .find("#action-reason-input")
+        .setValue("Independent QA four-eyes review completed");
+      await wrapper.vm.executeActionWithReason();
+      await flushPromises();
+
+      expect(knowledgeService.verifyKnowledgeSignature).toHaveBeenCalledWith(
+        expect.objectContaining({
+          password: "ValidStepUp!123", // pragma: allowlist secret
+          operation: "approve",
+          articleId: "art-live-onc-202",
+        })
+      );
+      expect(knowledgeService.approveArticle).toHaveBeenCalledWith(
+        "art-live-onc-202",
+        expect.objectContaining({
+          sig_token: "sig-tok-knowledge-01",
+          expected_version_index: 2,
+          reason_for_change: "Independent QA four-eyes review completed",
+        })
+      );
+
+      // Publish linked curriculum SOP -> verifies sig_token + displays PENDING training assignment count
+      knowledgeService.verifyKnowledgeSignature.mockResolvedValueOnce({
+        sig_token: "sig-tok-publish-02",
+      });
+      knowledgeService.publishArticle.mockResolvedValueOnce({
+        ...studyScopedInReview,
+        status: "PUBLISHED",
+        version_index: 4,
+        version_label: "2.0",
+        approved_by: "qa.independent",
+        assigned_training_count: 4,
+      });
+
+      await wrapper.find("#btn-publish-article").trigger("click");
+      await flushPromises();
+      await wrapper.find("#action-version-label").setValue("2.0");
+      await wrapper
+        .find("#action-signature-password")
+        .setValue("ValidStepUp!123");
+      await wrapper
+        .find("#action-reason-input")
+        .setValue("Authorized GxP SOP release and site staff training");
+      await wrapper.vm.executeActionWithReason();
+      await flushPromises();
+
+      expect(knowledgeService.verifyKnowledgeSignature).toHaveBeenCalledWith(
+        expect.objectContaining({
+          password: "ValidStepUp!123", // pragma: allowlist secret
+          operation: "publish",
+          articleId: "art-live-onc-202",
+        })
+      );
+      expect(knowledgeService.publishArticle).toHaveBeenCalledWith(
+        "art-live-onc-202",
+        expect.objectContaining({
+          version_label: "2.0",
+          sig_token: "sig-tok-publish-02",
+          expected_version_index: 3,
+          reason_for_change:
+            "Authorized GxP SOP release and site staff training",
+        })
+      );
+      expect(wrapper.find("#linked-curriculum-callout").text()).toContain(
+        "Assigned PENDING read-and-acknowledge training to 4 delegated study staff member(s)."
+      );
     });
 
     it("passes active persona to live category/article queries for safety_officer and site_investigator and loads versions & audit-log", async () => {
@@ -906,11 +1143,11 @@ describe("Knowledge Hub Browser View (Issue #4331)", () => {
       expect(searchedCards).toHaveLength(1);
       expect(searchedCards[0].text()).toContain("SOP-REG-200");
 
-      // Total/Published stat cards, category counts, and tag chips still reflect full persona directory
+      // Total/Published/In-Review/Draft stat cards, category counts, and tag chips still reflect full persona directory
       const statValues = wrapper
         .findAll(".stat-value")
         .map((el) => el.text().trim());
-      expect(statValues).toEqual(["2", "1"]);
+      expect(statValues).toEqual(["2", "1", "1", "0"]);
       expect(wrapper.find(".category-list").text()).toContain(
         "All Categories2"
       );

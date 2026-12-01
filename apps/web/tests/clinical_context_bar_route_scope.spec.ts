@@ -555,15 +555,14 @@ const trainingLink = computed(() => scopedWorkflowPath("/training"));
       global: { plugins: [router, i18n] },
     });
     await flushPromises();
+    expect(knowledgeWrapper.find("#knowledge-subject-filter").exists()).toBe(
+      false
+    );
     await knowledgeWrapper.find("#knowledge-site-filter").setValue("SITE-101");
-    await knowledgeWrapper
-      .find("#knowledge-subject-filter")
-      .setValue("017-0001");
     await flushPromises();
     expect(router.currentRoute.value.query).toMatchObject({
       studyId: "CADENCE-101",
       siteId: "SITE-101",
-      subjectId: "017-0001",
     });
     knowledgeWrapper.unmount();
 

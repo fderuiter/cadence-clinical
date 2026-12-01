@@ -56,7 +56,7 @@ public sealed class TicketAuthoringService(
                 statusCode: StatusCodes.Status401Unauthorized);
         }
 
-        if (ClinicalScopeGuard.RequireAnyStudyAndSiteScope(httpContext) is { } callerScopeDenied)
+        if (TicketScopeAndMappingHelpers.EnsureCallerTicketAccess(httpContext, principal) is { } callerScopeDenied)
         {
             return callerScopeDenied;
         }
@@ -140,35 +140,58 @@ public sealed class TicketAuthoringService(
         }
 
         string? requestedStudy = TicketScopeAndMappingHelpers.NormalizeOptional(request.StudyScope);
-        string? effectiveStudy;
-        if (requestedStudy is not null)
-        {
-            if (ClinicalScopeGuard.RequireStudy(httpContext, requestedStudy) is { } studyDenied)
-            {
-                return studyDenied;
-            }
-
-            effectiveStudy = requestedStudy;
-        }
-        else
-        {
-            effectiveStudy = TicketScopeAndMappingHelpers.ResolveDefaultStudyScope(principal);
-        }
-
         string? requestedSite = TicketScopeAndMappingHelpers.NormalizeOptional(request.SiteScope);
+        string? effectiveStudy;
         string? effectiveSite;
-        if (requestedSite is not null)
+
+        if (!ClinicalScopeGuard.HasAnyStudyAssignment(principal))
         {
-            if (ClinicalScopeGuard.RequireSite(httpContext, requestedSite) is { } siteDenied)
+            if (requestedStudy is not null || requestedSite is not null || normalizedSubject is not null)
             {
-                return siteDenied;
+                return ClinicalScopeGuard.Forbidden(
+                    detail: "Unscoped callers cannot attach study, site, or participant scopes to support tickets.",
+                    title: "Ticket scope forbidden");
             }
 
-            effectiveSite = requestedSite;
+            if (!TicketScopeAndMappingHelpers.UnscopedRecoveryCategories.Contains(category))
+            {
+                return ClinicalScopeGuard.Forbidden(
+                    detail: "Unscoped callers may only submit ACCESS_CONTROL, SYSTEM_SUPPORT, or TECHNICAL_SYSTEM tickets.",
+                    title: "Ticket category forbidden");
+            }
+
+            effectiveStudy = null;
+            effectiveSite = null;
         }
         else
         {
-            effectiveSite = principal.AssignedSites.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
+            if (requestedStudy is not null)
+            {
+                if (ClinicalScopeGuard.RequireStudy(httpContext, requestedStudy) is { } studyDenied)
+                {
+                    return studyDenied;
+                }
+
+                effectiveStudy = requestedStudy;
+            }
+            else
+            {
+                effectiveStudy = TicketScopeAndMappingHelpers.ResolveDefaultStudyScope(principal);
+            }
+
+            if (requestedSite is not null)
+            {
+                if (ClinicalScopeGuard.RequireSite(httpContext, requestedSite) is { } siteDenied)
+                {
+                    return siteDenied;
+                }
+
+                effectiveSite = requestedSite;
+            }
+            else
+            {
+                effectiveSite = principal.AssignedSites.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
+            }
         }
 
         DateTimeOffset now = clock.UtcNow;
@@ -208,6 +231,7 @@ public sealed class TicketAuthoringService(
             EscalationCount = 0,
             IsDeleted = false,
             CreatedAt = now,
+            UpdatedAt = now,
             CreatedBy = principal.UserId,
             ReasonForChange = changeReason,
             VersionIndex = 1,
@@ -235,7 +259,7 @@ public sealed class TicketAuthoringService(
             })));
         await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
 
-        TicketResponseDto dto = TicketScopeAndMappingHelpers.ToResponseDto(ticket);
+        TicketResponseDto dto = TicketScopeAndMappingHelpers.ToResponseDto(ticket, now);
         return TypedResults.Created($"/api/v1/tickets/{ticket.Id}", dto);
     }
 
@@ -296,6 +320,26 @@ public sealed class TicketAuthoringService(
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
+        string nextSeverity = string.IsNullOrWhiteSpace(request.GxpSeverity)
+            ? ticket.GxpSeverity
+            : request.GxpSeverity.Trim().ToUpperInvariant();
+        if (!TicketRoutingAndSlaEngine.ValidSeverities.Contains(nextSeverity))
+        {
+            return Results.Problem(
+                title: "Invalid GxP severity",
+                detail: $"Unsupported gxp_severity '{nextSeverity}'. Expected MINOR, MAJOR, or CRITICAL.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        string? requestedQueue = TicketScopeAndMappingHelpers.NormalizeOptional(request.AssignedQueue)?.ToUpperInvariant();
+        if (requestedQueue is not null && !TicketRoutingAndSlaEngine.ValidQueues.Contains(requestedQueue))
+        {
+            return Results.Problem(
+                title: "Invalid assigned queue",
+                detail: $"Unsupported assigned_queue '{requestedQueue}'.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
         string? piiViolation = TicketPiiValidator.ValidateNoDirectParticipantPii(
             nextTitle,
             nextDescription,
@@ -311,6 +355,7 @@ public sealed class TicketAuthoringService(
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
+        TicketStatus previousStatus = ticket.Status;
         if (!string.IsNullOrWhiteSpace(request.Status))
         {
             var transitionResult = ticket.TransitionTo(
@@ -336,14 +381,55 @@ public sealed class TicketAuthoringService(
         int baselineVersion = db.Entry(ticket).Property(x => x.VersionIndex).OriginalValue;
         DateTimeOffset now = clock.UtcNow;
 
+        StoredTicketContext? existingContext = TicketScopeAndMappingHelpers.ReadStoredContext(ticket);
+        bool slaProfileChanged = !string.Equals(nextPriority, ticket.Priority, StringComparison.OrdinalIgnoreCase)
+                                 || !string.Equals(nextSeverity, ticket.GxpSeverity, StringComparison.OrdinalIgnoreCase);
+
         ticket.Title = nextTitle;
         ticket.Description = nextDescription;
         ticket.Priority = nextPriority;
+        ticket.GxpSeverity = nextSeverity;
         if (request.AssigneeUser is not null)
         {
             ticket.AssigneeUser = TicketScopeAndMappingHelpers.NormalizeOptional(request.AssigneeUser);
         }
 
+        string effectiveQueue = requestedQueue
+            ?? existingContext?.AssignedQueue
+            ?? ticket.AssigneeRole
+            ?? TicketRoutingAndSlaEngine.ResolveQueue(ticket.Category, existingContext?.SourceRoute, ticket.RelatedEntityType);
+        ticket.AssigneeRole = effectiveQueue;
+
+        DateTimeOffset? nextAckTarget = existingContext?.AcknowledgeTargetAt;
+        if (slaProfileChanged)
+        {
+            var recomputedSla = TicketRoutingAndSlaEngine.ComputeSlaTargetsFrom(
+                nextSeverity,
+                nextPriority,
+                ticket.CreatedAt,
+                ticket.SlaTotalPausedSeconds);
+            nextAckTarget = recomputedSla.AcknowledgeTargetAt;
+            ticket.SlaTargetAt = recomputedSla.ResolutionTargetAt;
+            ticket.DueDate = recomputedSla.ResolutionTargetAt;
+        }
+
+        TicketScopeAndMappingHelpers.ApplySlaPauseAndResume(ticket, previousStatus, ticket.Status, now);
+        if (!TicketTransitionGraph.TerminalStates.Contains(ticket.Status) && ticket.SlaPausedAt is null)
+        {
+            ticket.SlaBreached = ticket.SlaTargetAt is DateTimeOffset slaTarget && now > slaTarget;
+            ticket.SlaAmberWarned = !ticket.SlaBreached
+                && TicketScopeAndMappingHelpers.IsWithinAmberWindow(ticket, nextAckTarget, now);
+        }
+
+        var nextContext = new StoredTicketContext(
+            AssignedQueue: effectiveQueue,
+            AcknowledgeTargetAt: nextAckTarget,
+            SourceRoute: existingContext?.SourceRoute,
+            Persona: existingContext?.Persona,
+            SubjectCode: existingContext?.SubjectCode);
+        ticket.ContextPayload = JsonSerializer.Serialize(nextContext);
+
+        ticket.UpdatedAt = now;
         ticket.ReasonForChange = changeReason;
         ticket.VersionIndex = baselineVersion + 1;
 
@@ -359,11 +445,16 @@ public sealed class TicketAuthoringService(
                 reference = ticket.Reference,
                 status = ticket.Status.ToString(),
                 priority = ticket.Priority,
+                gxp_severity = ticket.GxpSeverity,
+                assigned_queue = effectiveQueue,
+                assignee_user = ticket.AssigneeUser,
+                sla_target_at = ticket.SlaTargetAt,
+                updated_at = ticket.UpdatedAt,
                 revision = ticket.VersionIndex,
             })));
         await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
 
-        return TypedResults.Ok(TicketScopeAndMappingHelpers.ToResponseDto(ticket));
+        return TypedResults.Ok(TicketScopeAndMappingHelpers.ToResponseDto(ticket, now));
     }
 
     public async Task<IResult> CreateTicketCommentAsync(

@@ -1,7 +1,10 @@
 import { encodeChangeReason } from "./changeReason";
 import { ApiError, createOpenApiClient, unwrapResponse } from "./client";
 import type { components, paths } from "./generated/tickets";
-import { requestStepUpSignature } from "./signatureVerification";
+import {
+  requestStepUpSignature,
+  type StepUpSignatureResponse,
+} from "./signatureVerification";
 import { isDemoBuild } from "../utils/demoMode.js";
 
 /**
@@ -11,6 +14,7 @@ type Schemas = components["schemas"];
 
 export type TicketResponse = Schemas["Tickets_TicketResponseDto"];
 export type CreateTicketRequest = Schemas["Tickets_CreateTicketRequestDto"];
+export type UpdateTicketRequest = Schemas["Tickets_UpdateTicketRequestDto"];
 export type TicketCommentResponse = Schemas["Tickets_TicketCommentResponseDto"];
 export type CreateTicketCommentRequest =
   Schemas["Tickets_CreateTicketCommentRequestDto"];
@@ -18,6 +22,25 @@ export type TransitionTicketRequest =
   Schemas["Tickets_TransitionTicketRequestDto"];
 export type SignTicketRequest = Schemas["Tickets_SignTicketRequestDto"];
 export type TicketAuditEntry = Schemas["Tickets_TicketAuditEntryDto"];
+export type TicketExportEnvelope = Schemas["Tickets_TicketExportEnvelopeDto"];
+export type TicketExportRecord = Schemas["Tickets_TicketExportRecordDto"];
+
+export const MIN_TICKET_CHANGE_REASON_LENGTH = 10;
+
+function requireValidTicketChangeReason(
+  reasonForChange: string,
+  actionDescription: string
+): string {
+  const trimmed = (reasonForChange || "").trim();
+  if (trimmed.length < MIN_TICKET_CHANGE_REASON_LENGTH) {
+    throw new ApiError(
+      `X-Change-Reason justification must be at least ${MIN_TICKET_CHANGE_REASON_LENGTH} characters to ${actionDescription}.`,
+      400,
+      "Bad Request"
+    );
+  }
+  return trimmed;
+}
 
 export interface TicketStepUpVerificationParams {
   ticketId: string;
@@ -327,14 +350,10 @@ export const ticketsApi = {
     payload: CreateTicketRequest,
     reasonForChange: string
   ): Promise<TicketResponse> {
-    const trimmedReason = (reasonForChange || "").trim();
-    if (!trimmedReason) {
-      throw new ApiError(
-        "X-Change-Reason justification is required to create a support ticket.",
-        400,
-        "Bad Request"
-      );
-    }
+    const trimmedReason = requireValidTicketChangeReason(
+      reasonForChange,
+      "create a support ticket"
+    );
 
     try {
       return await unwrapResponse(
@@ -386,6 +405,54 @@ export const ticketsApi = {
     );
   },
 
+  /** Updates mutable triage fields on an unsigned ticket with mandatory X-Change-Reason (PATCH /api/v1/tickets/{ticket_id}). */
+  updateTicket(
+    ticketId: string,
+    payload: UpdateTicketRequest,
+    reasonForChange: string
+  ): Promise<TicketResponse> {
+    const trimmedReason = requireValidTicketChangeReason(
+      reasonForChange,
+      "update ticket triage fields"
+    );
+    return unwrapResponse(
+      client.PATCH("/api/v1/tickets/{ticket_id}", {
+        params: { path: { ticket_id: ticketId } },
+        body: payload,
+        headers: {
+          "X-Change-Reason": encodeChangeReason(trimmedReason),
+        },
+      })
+    );
+  },
+
+  /** Exports scoped tickets and Merkle-chained audit metadata as CSV or JSON (GET /api/v1/tickets/export). */
+  exportTickets(
+    query: ListTicketsQuery & { format?: "csv" | "json" } = {}
+  ): Promise<TicketExportEnvelope | string> {
+    const format = query.format === "csv" ? "csv" : "json";
+    return unwrapResponse<TicketExportEnvelope | string>(
+      client.GET("/api/v1/tickets/export", {
+        params: {
+          query: {
+            format,
+            status: query.status,
+            category: query.category,
+            gxp_severity: query.gxp_severity,
+            study_id: query.study_id,
+            site_id: query.site_id,
+            search: query.search,
+          },
+        },
+        parseAs: format === "csv" ? "text" : "json",
+      }) as Promise<{
+        data?: TicketExportEnvelope | string;
+        error?: unknown;
+        response: Response;
+      }>
+    );
+  },
+
   /** Lists comments visible to the caller on a ticket (GET /api/v1/tickets/{ticket_id}/comments). */
   async listComments(ticketId: string): Promise<TicketCommentResponse[]> {
     const resp = await unwrapResponse(
@@ -402,14 +469,10 @@ export const ticketsApi = {
     payload: CreateTicketCommentRequest,
     reasonForChange: string
   ): Promise<TicketCommentResponse> {
-    const trimmedReason = (reasonForChange || "").trim();
-    if (!trimmedReason) {
-      throw new ApiError(
-        "X-Change-Reason justification is required to post a ticket comment.",
-        400,
-        "Bad Request"
-      );
-    }
+    const trimmedReason = requireValidTicketChangeReason(
+      reasonForChange,
+      "post a ticket comment"
+    );
     return unwrapResponse(
       client.POST("/api/v1/tickets/{ticket_id}/comments", {
         params: { path: { ticket_id: ticketId } },
@@ -427,14 +490,10 @@ export const ticketsApi = {
     payload: TransitionTicketRequest,
     reasonForChange: string
   ): Promise<TicketResponse> {
-    const trimmedReason = (reasonForChange || "").trim();
-    if (!trimmedReason) {
-      throw new ApiError(
-        "X-Change-Reason justification is required to transition a ticket.",
-        400,
-        "Bad Request"
-      );
-    }
+    const trimmedReason = requireValidTicketChangeReason(
+      reasonForChange,
+      "transition a ticket"
+    );
     return unwrapResponse(
       client.POST("/api/v1/tickets/{ticket_id}/transitions", {
         params: { path: { ticket_id: ticketId } },
@@ -452,18 +511,15 @@ export const ticketsApi = {
     username,
     password,
     totp,
-  }: TicketStepUpVerificationParams): Promise<{ signature_token: string }> {
+  }: TicketStepUpVerificationParams): Promise<StepUpSignatureResponse> {
     const action = `/api/v1/tickets/${encodeURIComponent(ticketId)}/sign`;
-    return requestStepUpSignature<{ signature_token: string }>(
-      {
-        username,
-        password: password || "",
-        totp: totp || undefined,
-        action,
-        semanticAction: "tickets.ticket.sign",
-      },
-      { requireSigToken: false }
-    );
+    return requestStepUpSignature<StepUpSignatureResponse>({
+      username,
+      password: password || "",
+      totp: totp || undefined,
+      action,
+      semanticAction: "tickets.ticket.sign",
+    });
   },
 
   /** Captures an authoritative 21 CFR Part 11 electronic signature on a resolved ticket (POST /api/v1/tickets/{ticket_id}/sign). */
@@ -473,14 +529,10 @@ export const ticketsApi = {
     sigToken: string,
     reasonForChange: string
   ): Promise<TicketResponse> {
-    const trimmedReason = (reasonForChange || "").trim();
-    if (!trimmedReason) {
-      throw new ApiError(
-        "X-Change-Reason justification is required to sign a ticket.",
-        400,
-        "Bad Request"
-      );
-    }
+    const trimmedReason = requireValidTicketChangeReason(
+      reasonForChange,
+      "sign a ticket"
+    );
     if (!sigToken) {
       throw new ApiError(
         "Step-up X-Sig-Token is required for 21 CFR Part 11 electronic signatures.",

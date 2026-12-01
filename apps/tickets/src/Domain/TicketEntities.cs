@@ -44,6 +44,7 @@ public class Ticket
     public string? SignatureUser { get; set; }
     public bool IsDeleted { get; set; }
     public required DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
     public string CreatedBy { get; set; } = string.Empty;
     public string ReasonForChange { get; set; } = string.Empty;
     public int VersionIndex { get; set; } = 1;
@@ -166,6 +167,7 @@ public class Ticket
             EscalationCount = head.EscalationCount,
             IsDeleted = head.IsDeleted,
             CreatedAt = head.CreatedAt,
+            UpdatedAt = revision.RecordedAt,
             CreatedBy = head.CreatedBy,
             ReasonForChange = revision.ReasonForChange,
             VersionIndex = revision.RevisionNumber,

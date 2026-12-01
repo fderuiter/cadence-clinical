@@ -153,7 +153,9 @@
       <button
         type="button"
         class="btn btn-primary btn-sign-action"
-        :disabled="loading || !password.trim() || !reasonForChange.trim()"
+        :disabled="
+          loading || !password.trim() || reasonForChange.trim().length < 10
+        "
         @click="handleSign"
       >
         <span v-if="loading" class="spinner" aria-hidden="true" />
@@ -227,9 +229,9 @@ const handleSign = async () => {
       "Password is required for 21 CFR Part 11 re-authentication.";
     return;
   }
-  if (!reasonForChange.value.trim()) {
+  if (reasonForChange.value.trim().length < 10) {
     errorMessage.value =
-      "Reason for change is required for 21 CFR Part 11 sign-off.";
+      "Reason for change must be at least 10 characters for 21 CFR Part 11 sign-off.";
     return;
   }
 
@@ -245,7 +247,7 @@ const handleSign = async () => {
           password: password.value,
           totp: totp.value.trim() || null,
         });
-        demoToken = verified?.signature_token || "";
+        demoToken = verified?.sig_token || verified?.signature_token || "";
       } catch {
         demoToken = "sig_token_" + btoa(`${currentUser.value}:${Date.now()}`);
       }
@@ -267,18 +269,19 @@ const handleSign = async () => {
       password: password.value,
       totp: totp.value.trim() || null,
     });
+    const sigToken = verified?.sig_token || "";
     const signedTicket = await ticketsApi.signTicket(
       props.ticket.id,
       {
         signature_meaning: meaning.value,
         signature_action: "SIGN_CLOSURE",
       },
-      verified.signature_token,
+      sigToken,
       reasonForChange.value.trim()
     );
     emit("signed", {
       ticket: signedTicket,
-      signature_token: signedTicket.signature_token || verified.signature_token,
+      signature_token: signedTicket.signature_token || sigToken,
       meaning: meaning.value,
       reason_for_change: reasonForChange.value.trim(),
       version_index:

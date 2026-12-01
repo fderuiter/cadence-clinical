@@ -1,11 +1,29 @@
 import { findSection, findStage } from "../canvas/lifecycle";
 import { listDemoCatalogModules } from "../router/availability.js";
 import { isDemoBuild } from "../utils/demoMode.js";
+import { encodeChangeReason } from "./changeReason";
 import { createOpenApiClient, unwrapResponse } from "./client";
 import type { paths as KnowledgePaths } from "./generated/knowledge";
-import { openApiClient } from "./legacyClient";
+import {
+  requestStepUpSignature,
+  type StepUpSignatureResponse,
+} from "./signatureVerification";
 
 const knowledgeClient = createOpenApiClient<KnowledgePaths>();
+
+function buildKnowledgeMutationHeaders(
+  reasonForChange?: unknown,
+  sigToken?: unknown
+): Record<string, string> | undefined {
+  const headers: Record<string, string> = {};
+  if (typeof reasonForChange === "string" && reasonForChange.trim()) {
+    headers["X-Change-Reason"] = encodeChangeReason(reasonForChange.trim());
+  }
+  if (typeof sigToken === "string" && sigToken.trim()) {
+    headers["X-Sig-Token"] = sigToken.trim();
+  }
+  return Object.keys(headers).length > 0 ? headers : undefined;
+}
 
 const DOCS_PORTAL_MARKDOWN_FOOTER =
   "\n\n## Documentation Portal\n- [Open Cadence Clinical Documentation Portal](/cadence-clinical/)";
@@ -2384,7 +2402,13 @@ function scoreBundledPattern(
 
 /** Bundled, read-only offline help articles filtered like the list endpoint (demo builds only). */
 function getFallbackArticles(
-  params: { status?: string; categoryId?: string; q?: string } = {}
+  params: {
+    status?: string;
+    categoryId?: string;
+    q?: string;
+    studyId?: string;
+    siteId?: string;
+  } = {}
 ) {
   let filtered = [...DEFAULT_MOCK_ARTICLES];
   if (params.status && params.status !== "ALL") {
@@ -2392,6 +2416,26 @@ function getFallbackArticles(
   }
   if (params.categoryId) {
     filtered = filtered.filter((a) => a.category_id === params.categoryId);
+  }
+  const studyFilter = (params.studyId || "").trim().toLowerCase();
+  if (studyFilter) {
+    filtered = filtered.filter((a) => {
+      const rec = a as Record<string, unknown>;
+      const artStudy = String(rec.study_scope || rec.study_id || "")
+        .trim()
+        .toLowerCase();
+      return !artStudy || artStudy === studyFilter;
+    });
+  }
+  const siteFilter = (params.siteId || "").trim().toLowerCase();
+  if (siteFilter) {
+    filtered = filtered.filter((a) => {
+      const rec = a as Record<string, unknown>;
+      const artSite = String(rec.site_scope || rec.site_id || "")
+        .trim()
+        .toLowerCase();
+      return !artSite || artSite === siteFilter;
+    });
   }
   const q = (params.q || "").trim().toLowerCase();
   if (q) {
@@ -2676,6 +2720,8 @@ export const knowledgeService = {
       categoryId?: string;
       q?: string;
       persona?: string;
+      studyId?: string;
+      siteId?: string;
     } = {}
   ) {
     try {
@@ -2687,6 +2733,8 @@ export const knowledgeService = {
               category_id: params.categoryId,
               q: params.q,
               persona: params.persona,
+              study_id: params.studyId || undefined,
+              site_id: params.siteId || undefined,
             },
           },
         })
@@ -2734,17 +2782,21 @@ export const knowledgeService = {
   },
 
   async createCategory(payload: Record<string, unknown>) {
+    const { reason_for_change, ...body } = payload || {};
     return await unwrapResponse(
-      openApiClient.POST("/api/v1/knowledge/categories", {
-        body: payload as never,
+      knowledgeClient.POST("/api/v1/knowledge/categories", {
+        body: body as never,
+        headers: buildKnowledgeMutationHeaders(reason_for_change) as never,
       })
     );
   },
 
   async createArticle(payload: Record<string, unknown>) {
+    const { reason_for_change, ...body } = payload || {};
     return await unwrapResponse(
-      openApiClient.POST("/api/v1/knowledge/articles", {
-        body: payload as never,
+      knowledgeClient.POST("/api/v1/knowledge/articles", {
+        body: body as never,
+        headers: buildKnowledgeMutationHeaders(reason_for_change) as never,
       })
     );
   },
@@ -2753,10 +2805,12 @@ export const knowledgeService = {
     articleId: string,
     payload: Record<string, unknown>
   ) {
+    const { reason_for_change, ...body } = payload || {};
     return await unwrapResponse(
-      openApiClient.PUT("/api/v1/knowledge/articles/{article_id}", {
+      knowledgeClient.PUT("/api/v1/knowledge/articles/{article_id}", {
         params: { path: { article_id: articleId } },
-        body: payload as never,
+        body: body as never,
+        headers: buildKnowledgeMutationHeaders(reason_for_change) as never,
       })
     );
   },
@@ -2765,25 +2819,55 @@ export const knowledgeService = {
     articleId: string,
     payload: Record<string, unknown> = {}
   ) {
+    const { reason_for_change, ...body } = payload || {};
     return await unwrapResponse(
-      openApiClient.POST(
+      knowledgeClient.POST(
         "/api/v1/knowledge/articles/{article_id}/submit-review",
         {
           params: { path: { article_id: articleId } },
-          body: payload as never,
+          body: body as never,
+          headers: buildKnowledgeMutationHeaders(reason_for_change) as never,
         }
       )
     );
+  },
+
+  verifyKnowledgeSignature({
+    articleId,
+    operation,
+    username,
+    password,
+    totp,
+  }: {
+    articleId: string;
+    operation: "approve" | "publish";
+    username: string;
+    password: string;
+    totp?: string | null;
+  }): Promise<StepUpSignatureResponse> {
+    const action = `/api/v1/knowledge/articles/${encodeURIComponent(articleId)}/${operation}`;
+    return requestStepUpSignature<StepUpSignatureResponse>({
+      username,
+      password: password || "",
+      totp: totp || undefined,
+      action,
+      semanticAction: `knowledge.article.${operation}`,
+    });
   },
 
   async approveArticle(
     articleId: string,
     payload: Record<string, unknown> = {}
   ) {
+    const { reason_for_change, sig_token, ...body } = payload || {};
     return await unwrapResponse(
-      openApiClient.POST("/api/v1/knowledge/articles/{article_id}/approve", {
+      knowledgeClient.POST("/api/v1/knowledge/articles/{article_id}/approve", {
         params: { path: { article_id: articleId } },
-        body: payload as never,
+        body: body as never,
+        headers: buildKnowledgeMutationHeaders(
+          reason_for_change,
+          sig_token
+        ) as never,
       })
     );
   },
@@ -2792,10 +2876,12 @@ export const knowledgeService = {
     articleId: string,
     payload: Record<string, unknown> = {}
   ) {
+    const { reason_for_change, ...body } = payload || {};
     return await unwrapResponse(
-      openApiClient.POST("/api/v1/knowledge/articles/{article_id}/reject", {
+      knowledgeClient.POST("/api/v1/knowledge/articles/{article_id}/reject", {
         params: { path: { article_id: articleId } },
-        body: payload as never,
+        body: body as never,
+        headers: buildKnowledgeMutationHeaders(reason_for_change) as never,
       })
     );
   },
@@ -2804,24 +2890,52 @@ export const knowledgeService = {
     articleId: string,
     payload: Record<string, unknown> = {}
   ) {
+    const { reason_for_change, sig_token, ...body } = payload || {};
     return await unwrapResponse(
-      openApiClient.POST("/api/v1/knowledge/articles/{article_id}/publish", {
+      knowledgeClient.POST("/api/v1/knowledge/articles/{article_id}/publish", {
         params: { path: { article_id: articleId } },
-        body: payload as never,
+        body: body as never,
+        headers: buildKnowledgeMutationHeaders(
+          reason_for_change,
+          sig_token
+        ) as never,
       })
     );
   },
 
   async transitionArticle(
     articleId: string,
-    payload: { target_status: string }
+    payload: { target_status: string; reason_for_change?: string }
   ) {
+    const { reason_for_change, ...body } = payload || {};
     return await unwrapResponse(
-      openApiClient.POST("/api/v1/knowledge/articles/{article_id}/transition", {
-        params: { path: { article_id: articleId } },
-        body: payload as never,
-      })
+      knowledgeClient.POST(
+        "/api/v1/knowledge/articles/{article_id}/transition",
+        {
+          params: { path: { article_id: articleId } },
+          body: body as never,
+          headers: buildKnowledgeMutationHeaders(reason_for_change) as never,
+        }
+      )
     );
+  },
+
+  async listCurricula(params: { studyId?: string } = {}) {
+    try {
+      const resp = await unwrapResponse(
+        knowledgeClient.GET("/api/v1/training/curricula", {
+          params: {
+            query: {
+              study_id: params.studyId || undefined,
+            },
+          },
+        })
+      );
+      return Array.isArray(resp) ? resp : [];
+    } catch (err) {
+      if (isDemoBuild()) return [];
+      throw err;
+    }
   },
 
   async listArticleVersions(articleId: string) {

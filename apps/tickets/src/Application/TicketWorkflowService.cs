@@ -140,6 +140,7 @@ public sealed class TicketWorkflowService(
         int baselineVersion = db.Entry(ticket).Property(x => x.VersionIndex).OriginalValue;
         DateTimeOffset now = clock.UtcNow;
         TicketScopeAndMappingHelpers.ApplySlaPauseAndResume(ticket, previousStatus, ticket.Status, now);
+        ticket.UpdatedAt = now;
         ticket.ReasonForChange = changeReason;
         ticket.VersionIndex = baselineVersion + 1;
 
@@ -165,7 +166,7 @@ public sealed class TicketWorkflowService(
             })));
         await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
 
-        return TypedResults.Ok(TicketScopeAndMappingHelpers.ToResponseDto(ticket));
+        return TypedResults.Ok(TicketScopeAndMappingHelpers.ToResponseDto(ticket, now));
     }
 
     public async Task<IResult> SignTicketAsync(
@@ -241,6 +242,7 @@ public sealed class TicketWorkflowService(
         ticket.SignatureToken = string.IsNullOrWhiteSpace(verifiedTokenId) ? "verified" : verifiedTokenId;
         ticket.SignatureTimestamp = now;
         ticket.SignatureUser = principal.UserId;
+        ticket.UpdatedAt = now;
         ticket.ReasonForChange = changeReason;
         ticket.VersionIndex = baselineVersion + 1;
 
@@ -265,6 +267,6 @@ public sealed class TicketWorkflowService(
             })));
         await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
 
-        return TypedResults.Ok(TicketScopeAndMappingHelpers.ToResponseDto(ticket));
+        return TypedResults.Ok(TicketScopeAndMappingHelpers.ToResponseDto(ticket, now));
     }
 }

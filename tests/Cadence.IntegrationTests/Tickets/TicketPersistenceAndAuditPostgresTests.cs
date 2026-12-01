@@ -236,6 +236,65 @@ public sealed class TicketPersistenceAndAuditPostgresTests(TicketsAndKnowledgePo
             auditEntries.Should().NotBeEmpty();
             VerifyMerkleChain(auditEntries);
         }
+
+        // Verify SOP authoring + draft edit + four-eyes approval/publication succeed under PostgreSQL insert-only knowledge_article_versions trigger
+        var authorIdentity = TestSecurityContext.Identity("usr-pg-sop-author", "Sponsor Designer");
+        var approverIdentity = TestSecurityContext.Identity("usr-pg-sop-approver", "Sponsor Admin");
+        using var authorClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(authorIdentity));
+        using var approverClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(approverIdentity));
+
+        var pgCategories = await authorClient.GetFromJsonAsync<List<KnowledgeCategoryDto>>("/api/v1/knowledge/categories", Ct);
+        KnowledgeArticleDto createdSop;
+        using (var createSopReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/knowledge/articles")
+        {
+            Content = JsonContent.Create(new CreateKnowledgeArticleRequestDto(
+                Title: "SOP-PG-300: Postgres Immutable Snapshot Verification",
+                CategoryId: pgCategories![0].Id,
+                BodyMarkdown: "## Steps\n1. Create draft v0.1.",
+                StudyScope: "DEMO-01",
+                SiteScope: "SITE-01")),
+        })
+        {
+            createSopReq.Headers.Add("X-Change-Reason", "Created Postgres SOP draft for trigger test");
+            var createSopResp = await authorClient.SendAsync(createSopReq, Ct);
+            createSopResp.StatusCode.Should().Be(HttpStatusCode.Created);
+            createdSop = (await createSopResp.Content.ReadFromJsonAsync<KnowledgeArticleDto>(cancellationToken: Ct))!;
+        }
+
+        using (var editSopReq = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/knowledge/articles/{createdSop.Id}")
+        {
+            Content = JsonContent.Create(new UpdateKnowledgeArticleRequestDto(
+                BodyMarkdown: "## Steps\n1. Create draft v0.1.\n2. Append immutable snapshot v0.2.",
+                VersionLabel: "0.2",
+                ExpectedVersionIndex: 1)),
+        })
+        {
+            editSopReq.Headers.Add("X-Change-Reason", "Updated Postgres SOP draft without mutating v1 row");
+            (await authorClient.SendAsync(editSopReq, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        using (var submitSopReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/knowledge/articles/{createdSop.Id}/submit-review")
+        {
+            Content = JsonContent.Create(new SubmitKnowledgeReviewRequestDto(ExpectedVersionIndex: 2)),
+        })
+        {
+            submitSopReq.Headers.Add("X-Change-Reason", "Submitted Postgres SOP draft for four-eyes review");
+            (await authorClient.SendAsync(submitSopReq, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        string approvePath = $"/api/v1/knowledge/articles/{createdSop.Id}/approve";
+        string approveSig = TestSecurityContext.CreateSigToken(
+            userId: "usr-pg-sop-approver",
+            action: approvePath,
+            semanticAction: KnowledgeEndpoints.ApproveArticleSemanticAction,
+            roles: ["Sponsor Admin"]);
+        using var approveSopReq = new HttpRequestMessage(HttpMethod.Post, approvePath)
+        {
+            Content = JsonContent.Create(new ApproveKnowledgeArticleRequestDto("Approved under Part 11")),
+        };
+        approveSopReq.Headers.Add("X-Sig-Token", approveSig);
+        approveSopReq.Headers.Add("X-Change-Reason", "Approved Postgres SOP under four-eyes check");
+        (await approverClient.SendAsync(approveSopReq, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     private static void VerifyMerkleChain(IReadOnlyList<AuditLogEntry> entries)

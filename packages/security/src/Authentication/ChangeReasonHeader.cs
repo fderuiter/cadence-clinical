@@ -141,6 +141,42 @@ public static class ChangeReasonHeader
         return TryDecode(value, out string? reason) && !string.IsNullOrWhiteSpace(reason) ? reason : null;
     }
 
+    /// <summary>
+    /// Validates that <paramref name="request"/> carries a well-formed, non-empty <c>X-Change-Reason</c> header
+    /// whose trimmed length is at least <paramref name="minLength"/> characters, returning a <c>400 Bad Request</c>
+    /// problem result when validation fails or <see langword="null"/> when valid.
+    /// </summary>
+    public static IResult? ValidateRequired(HttpRequest request, int minLength = 10)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        string headerValue = request.Headers[GatewayHeaders.ChangeReason].ToString();
+        if (!TryDecode(headerValue, out string? reason))
+        {
+            return Results.Problem(
+                title: "Malformed X-Change-Reason header",
+                detail: $"The '{GatewayHeaders.ChangeReason}' header is not valid RFC 8187 UTF-8 percent-encoding.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return Results.Problem(
+                title: "Missing X-Change-Reason header",
+                detail: $"Write operations require a non-empty '{GatewayHeaders.ChangeReason}' header for the 21 CFR Part 11 audit trail.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (minLength > 0 && reason.Trim().Length < minLength)
+        {
+            return Results.Problem(
+                title: "Insufficient X-Change-Reason header",
+                detail: $"Write operations require a '{GatewayHeaders.ChangeReason}' header of at least {minLength} characters for the 21 CFR Part 11 audit trail.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        return null;
+    }
+
     private static bool IsPlain(string reason) =>
         reason.All(c => c is >= ' ' and <= '~') && !reason.StartsWith("UTF-8'", StringComparison.OrdinalIgnoreCase);
 

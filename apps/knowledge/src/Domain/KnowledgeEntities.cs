@@ -35,8 +35,12 @@ public class KnowledgeArticle
     public string AuthorUserId { get; set; } = string.Empty;
     public string? LastEditedBy { get; set; }
     public string? ApprovedBy { get; set; }
+    public string? StudyCode { get; set; }
+    public string? SiteCode { get; set; }
+    public string? CurriculumId { get; set; }
     public bool IsDeleted { get; set; }
     public required DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
     public string CreatedBy { get; set; } = string.Empty;
     public string ReasonForChange { get; set; } = string.Empty;
 }

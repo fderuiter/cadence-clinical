@@ -199,6 +199,7 @@ Entity: `Ticket`
 | `Status` | `character varying(50)` | no |  |  |
 | `StudyId` | `character varying(255)` | yes |  |  |
 | `Title` | `character varying(255)` | no |  |  |
+| `UpdatedAt` | `timestamp with time zone` | yes |  |  |
 | `VersionIndex` | `integer` | no |  |  |
 | `WorkflowType` | `character varying(100)` | yes |  |  |
 | `tenant_id` | `uuid` | no |  |  |

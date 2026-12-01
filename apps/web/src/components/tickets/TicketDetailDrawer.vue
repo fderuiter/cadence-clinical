@@ -205,6 +205,22 @@
             />
             <span>Final Close</span>
           </button>
+          <button
+            v-if="ticket.status !== 'CLOSED'"
+            id="btn-open-triage-edit"
+            type="button"
+            class="btn btn-sm btn-secondary"
+            :disabled="actionLoading"
+            @click="toggleTriagePanel"
+          >
+            <SlidersHorizontal
+              :size="16"
+              aria-hidden="true"
+              :stroke-width="1.75"
+              focusable="false"
+            />
+            <span>Edit Triage</span>
+          </button>
           <ClinicalInput
             v-if="ticket.status !== 'CLOSED'"
             id="transition-reason-input"
@@ -215,7 +231,7 @@
             :show-query-flag="false"
             extra-class="transition-reason-field"
             control-class="form-control"
-            placeholder="GxP transition reason..."
+            placeholder="GxP transition reason (min 10 chars)..."
             :attributes="{
               'aria-label': 'Reason for workflow status transition',
             }"
@@ -249,6 +265,153 @@
           />
           <span>Part 11 eSign</span>
         </button>
+      </div>
+
+      <!-- Inline Triage & Classification Edit Panel -->
+      <div
+        v-if="
+          isTriagePanelOpen &&
+          canMutateTicket &&
+          !isSigned &&
+          ticket.status !== 'CLOSED'
+        "
+        id="ticket-triage-panel"
+        class="resolve-panel"
+      >
+        <h4 class="card-title">Triage &amp; Classification</h4>
+        <div class="resolve-field">
+          <ClinicalInput
+            id="triage-title"
+            v-model="triageForm.title"
+            label="Issue Title"
+            required
+            density="compact"
+            :show-query-flag="false"
+            control-class="form-control"
+          />
+        </div>
+        <div class="resolve-grid">
+          <div class="resolve-field">
+            <ClinicalInput
+              id="triage-priority"
+              v-model="triageForm.priority"
+              as="select"
+              label="Priority"
+              density="compact"
+              :show-query-flag="false"
+              control-class="form-control"
+            >
+              <option value="LOW">Low</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="HIGH">High</option>
+              <option value="CRITICAL">Critical</option>
+            </ClinicalInput>
+          </div>
+          <div class="resolve-field">
+            <ClinicalInput
+              id="triage-severity"
+              v-model="triageForm.gxp_severity"
+              as="select"
+              label="GxP Severity"
+              density="compact"
+              :show-query-flag="false"
+              control-class="form-control"
+            >
+              <option value="MINOR">Minor</option>
+              <option value="MAJOR">Major</option>
+              <option value="CRITICAL">Critical</option>
+            </ClinicalInput>
+          </div>
+          <div class="resolve-field">
+            <ClinicalInput
+              id="triage-queue"
+              v-model="triageForm.assigned_queue"
+              as="select"
+              label="Assigned Queue"
+              density="compact"
+              :show-query-flag="false"
+              control-class="form-control"
+            >
+              <option value="PLATFORM_ADMIN_ACCESS">
+                PLATFORM_ADMIN_ACCESS
+              </option>
+              <option value="DATA_CAPTURE_ECRF">DATA_CAPTURE_ECRF</option>
+              <option value="PROTOCOL_DESIGNER">PROTOCOL_DESIGNER</option>
+              <option value="SUBJECT_MANAGEMENT_RTSM">
+                SUBJECT_MANAGEMENT_RTSM
+              </option>
+              <option value="REPORTING_ANALYTICS">REPORTING_ANALYTICS</option>
+              <option value="REGULATORY_COMPLIANCE">
+                REGULATORY_COMPLIANCE
+              </option>
+            </ClinicalInput>
+          </div>
+          <div class="resolve-field">
+            <ClinicalInput
+              id="triage-assignee"
+              v-model="triageForm.assignee_user"
+              label="Assignee User"
+              density="compact"
+              :show-query-flag="false"
+              control-class="form-control"
+              placeholder="e.g. dm.lead"
+            />
+          </div>
+        </div>
+        <div class="resolve-field">
+          <ClinicalInput
+            id="triage-description"
+            v-model="triageForm.description"
+            as="textarea"
+            :rows="2"
+            label="Clinical Narrative"
+            required
+            density="compact"
+            :show-query-flag="false"
+            control-class="form-control"
+          />
+        </div>
+        <div class="comment-submit-row">
+          <ClinicalInput
+            id="triage-change-reason"
+            v-model="triageForm.reason_for_change"
+            label="GxP reason for triage update"
+            hide-label
+            density="compact"
+            :show-query-flag="false"
+            extra-class="flex-1"
+            control-class="form-control"
+            placeholder="Mandatory GxP reason (min 10 characters)..."
+            :attributes="{ 'aria-label': 'GxP reason for triage update' }"
+          />
+          <button
+            type="button"
+            class="btn btn-sm btn-secondary"
+            @click="isTriagePanelOpen = false"
+          >
+            Cancel
+          </button>
+          <button
+            id="btn-save-triage"
+            type="button"
+            class="btn btn-sm btn-primary"
+            :disabled="
+              !triageForm.title.trim() ||
+              !triageForm.description.trim() ||
+              triageForm.reason_for_change.trim().length < 10 ||
+              actionLoading
+            "
+            @click="submitTriageUpdate"
+          >
+            <Check
+              :size="16"
+              aria-hidden="true"
+              :stroke-width="1.75"
+              focusable="false"
+            />
+            <span>Save Triage</span>
+          </button>
+        </div>
       </div>
 
       <!-- Inline Root-Cause Resolution Panel (inside .clinical-drawer-body per Req 5) -->
@@ -331,7 +494,7 @@
             class="btn btn-sm btn-success"
             :disabled="
               !resolveForm.root_cause_summary.trim() ||
-              !resolveForm.reason_for_change.trim() ||
+              resolveForm.reason_for_change.trim().length < 10 ||
               actionLoading
             "
             @click="submitResolution"
@@ -398,13 +561,31 @@
               </span>
             </div>
             <div class="meta-item">
+              <span class="meta-label">Assigned Queue</span>
+              <span class="meta-value">{{
+                ticket.assigned_queue || "UNASSIGNED"
+              }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Assignee</span>
+              <span class="meta-value">{{
+                ticket.assignee_user || "Unassigned"
+              }}</span>
+            </div>
+            <div class="meta-item">
               <span class="meta-label">Created By</span>
               <span class="meta-value">{{ ticket.created_by }}</span>
             </div>
             <div class="meta-item">
               <span class="meta-label">Created At</span>
-              <span class="meta-value">{{
+              <span class="meta-value tabular-nums">{{
                 formatDate(ticket.created_at)
+              }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Updated At</span>
+              <span class="meta-value tabular-nums">{{
+                formatDate(ticket.updated_at || ticket.created_at)
               }}</span>
             </div>
           </div>
@@ -723,7 +904,7 @@
               class="btn btn-primary"
               :disabled="
                 !newCommentContent.trim() ||
-                !newCommentReason.trim() ||
+                newCommentReason.trim().length < 10 ||
                 commentSubmitting
               "
               @click="submitComment"
@@ -1110,6 +1291,7 @@ import {
   Play,
   ShieldCheck,
   Siren,
+  SlidersHorizontal,
   Target,
   User,
   X,
@@ -1168,6 +1350,7 @@ const props = defineProps({
 
 const emit = defineEmits([
   "close",
+  "update",
   "transition",
   "comment",
   "attachment",
@@ -1182,7 +1365,29 @@ const activeTab = ref("overview");
 const actionLoading = ref(false);
 const isSignModalOpen = ref(false);
 const isResolveModalOpen = ref(false);
+const isTriagePanelOpen = ref(false);
 const transitionReason = ref("Advancing clinical issue workflow state");
+const triageForm = reactive({
+  title: "",
+  description: "",
+  priority: "MEDIUM",
+  gxp_severity: "MINOR",
+  assigned_queue: "PLATFORM_ADMIN_ACCESS",
+  assignee_user: "",
+  reason_for_change: "Updated clinical triage classification and queue routing",
+});
+
+function syncTriageFormFromTicket() {
+  triageForm.title = props.ticket?.title || "";
+  triageForm.description = props.ticket?.description || "";
+  triageForm.priority = props.ticket?.priority || "MEDIUM";
+  triageForm.gxp_severity = props.ticket?.gxp_severity || "MINOR";
+  triageForm.assigned_queue =
+    props.ticket?.assigned_queue || "PLATFORM_ADMIN_ACCESS";
+  triageForm.assignee_user = props.ticket?.assignee_user || "";
+  triageForm.reason_for_change =
+    "Updated clinical triage classification and queue routing";
+}
 const resolveForm = reactive({
   root_cause_category: "PROCESS_WORKFLOW_DEFICIT",
   resolution_code: "CORRECTIVE_ACTION_IMPLEMENTED",
@@ -1371,6 +1576,8 @@ watch(
   () => {
     pendingStatusHandoff = false;
     isResolveModalOpen.value = false;
+    isTriagePanelOpen.value = false;
+    syncTriageFormFromTicket();
     if (!demoBuild && activeTab.value === "attachments") {
       activeTab.value = "overview";
     }
@@ -1472,10 +1679,44 @@ watch(
   }
 );
 
+const toggleTriagePanel = () => {
+  if (!isTriagePanelOpen.value) {
+    syncTriageFormFromTicket();
+    isResolveModalOpen.value = false;
+  }
+  isTriagePanelOpen.value = !isTriagePanelOpen.value;
+};
+
+const submitTriageUpdate = () => {
+  const reason = triageForm.reason_for_change.trim();
+  if (
+    !triageForm.title.trim() ||
+    !triageForm.description.trim() ||
+    reason.length < 10
+  ) {
+    return;
+  }
+  emit("update", {
+    ticketId: props.ticket.id,
+    payload: {
+      title: triageForm.title.trim(),
+      description: triageForm.description.trim(),
+      priority: triageForm.priority,
+      gxp_severity: triageForm.gxp_severity,
+      assigned_queue: triageForm.assigned_queue,
+      assignee_user: triageForm.assignee_user.trim() || null,
+      expected_version_index: Number(props.ticket.version_index || 1),
+    },
+    reason_for_change: reason,
+  });
+  isTriagePanelOpen.value = false;
+};
+
 const transitionTicket = (newStatus) => {
   pendingStatusHandoff = true;
+  const trimmed = transitionReason.value.trim();
   const reason =
-    transitionReason.value.trim() || `Status transition to ${newStatus}`;
+    trimmed.length >= 10 ? trimmed : `Status transition to ${newStatus}`;
   emit("transition", {
     ticketId: props.ticket.id,
     newStatus,
@@ -1515,7 +1756,7 @@ const closeResolveModal = () => {
 const submitResolution = () => {
   if (
     !resolveForm.root_cause_summary.trim() ||
-    !resolveForm.reason_for_change.trim()
+    resolveForm.reason_for_change.trim().length < 10
   ) {
     return;
   }
@@ -1534,7 +1775,12 @@ const submitResolution = () => {
 };
 
 const submitComment = () => {
-  if (!newCommentContent.value.trim() || !newCommentReason.value.trim()) return;
+  if (
+    !newCommentContent.value.trim() ||
+    newCommentReason.value.trim().length < 10
+  ) {
+    return;
+  }
   const visibility = canViewInternalSponsorNotes.value
     ? newCommentVisibility.value
     : "PUBLIC";

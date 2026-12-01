@@ -30,11 +30,19 @@ public static class TicketEndpoints
     {
         RouteGroupBuilder group = app.MapGroup("/api/v1/tickets")
             .WithTags("Tickets")
-            .RequireCallerStudyAndSiteScope();
+            .RequireTenantScope();
 
         group.MapGet("", ListTicketsAsync)
             .WithName("ListTickets")
             .Produces<IReadOnlyList<TicketResponseDto>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .RequirePermission("tickets:read");
+
+        group.MapGet("/export", ExportTicketsAsync)
+            .WithName("ExportTickets")
+            .Produces<TicketExportEnvelopeDto>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .RequirePermission("tickets:read");
@@ -94,6 +102,32 @@ public static class TicketEndpoints
             search,
             limit,
             offset,
+            httpContext,
+            ct);
+
+    private static Task<IResult> ExportTicketsAsync(
+        [FromQuery(Name = "format")] string? format,
+        [FromQuery(Name = "status")] string? status,
+        [FromQuery(Name = "category")] string? category,
+        [FromQuery(Name = "priority")] string? priority,
+        [FromQuery(Name = "gxp_severity")] string? gxpSeverity,
+        [FromQuery(Name = "assigned_queue")] string? assignedQueue,
+        [FromQuery(Name = "study_id")] string? requestedStudy,
+        [FromQuery(Name = "site_id")] string? requestedSite,
+        [FromQuery(Name = "search")] string? search,
+        HttpContext httpContext,
+        [FromServices] ITicketQueryService queryService,
+        CancellationToken ct) =>
+        queryService.ExportTicketsAsync(
+            format,
+            status,
+            category,
+            priority,
+            gxpSeverity,
+            assignedQueue,
+            requestedStudy,
+            requestedSite,
+            search,
             httpContext,
             ct);
 

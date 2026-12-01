@@ -45,7 +45,12 @@ public sealed record KnowledgeArticleDto(
     [property: JsonPropertyName("body_markdown")] string? BodyMarkdown,
     [property: JsonPropertyName("body_html")] string? BodyHtml,
     [property: JsonPropertyName("created_at")] DateTimeOffset CreatedAt,
-    [property: JsonPropertyName("updated_at")] DateTimeOffset UpdatedAt);
+    [property: JsonPropertyName("updated_at")] DateTimeOffset UpdatedAt,
+    [property: JsonPropertyName("study_scope")] string? StudyScope = null,
+    [property: JsonPropertyName("site_scope")] string? SiteScope = null,
+    [property: JsonPropertyName("curriculum_id")] string? CurriculumId = null,
+    [property: JsonPropertyName("curriculum_title")] string? CurriculumTitle = null,
+    [property: JsonPropertyName("assigned_training_count")] int? AssignedTrainingCount = null);
 
 public sealed record ContextualHelpMappingDto(
     [property: JsonPropertyName("id")] string Id,
@@ -75,3 +80,54 @@ public sealed record KnowledgeArticleAuditEntryDto(
     [property: JsonPropertyName("sha256_hash")] string Sha256Hash,
     [property: JsonPropertyName("predecessor_hash")] string PredecessorHash,
     [property: JsonPropertyName("created_at")] DateTimeOffset CreatedAt);
+
+public sealed record CreateKnowledgeCategoryRequestDto(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("slug")] string? Slug = null,
+    [property: JsonPropertyName("description")] string? Description = null,
+    [property: JsonPropertyName("parent_id")] string? ParentId = null,
+    [property: JsonPropertyName("persona_visibility")] IReadOnlyList<string>? PersonaVisibility = null);
+
+public sealed record CreateKnowledgeArticleRequestDto(
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("category_id")] string CategoryId,
+    [property: JsonPropertyName("body_markdown")] string BodyMarkdown,
+    [property: JsonPropertyName("slug")] string? Slug = null,
+    [property: JsonPropertyName("body_html")] string? BodyHtml = null,
+    [property: JsonPropertyName("version_label")] string? VersionLabel = null,
+    [property: JsonPropertyName("tags")] IReadOnlyList<string>? Tags = null,
+    [property: JsonPropertyName("study_scope")] string? StudyScope = null,
+    [property: JsonPropertyName("site_scope")] string? SiteScope = null,
+    [property: JsonPropertyName("curriculum_id")] string? CurriculumId = null);
+
+public sealed record UpdateKnowledgeArticleRequestDto(
+    [property: JsonPropertyName("title")] string? Title = null,
+    [property: JsonPropertyName("category_id")] string? CategoryId = null,
+    [property: JsonPropertyName("body_markdown")] string? BodyMarkdown = null,
+    [property: JsonPropertyName("body_html")] string? BodyHtml = null,
+    [property: JsonPropertyName("version_label")] string? VersionLabel = null,
+    [property: JsonPropertyName("tags")] IReadOnlyList<string>? Tags = null,
+    [property: JsonPropertyName("study_scope")] string? StudyScope = null,
+    [property: JsonPropertyName("site_scope")] string? SiteScope = null,
+    [property: JsonPropertyName("curriculum_id")] string? CurriculumId = null,
+    [property: JsonPropertyName("expected_version_index")] int? ExpectedVersionIndex = null);
+
+public sealed record SubmitKnowledgeReviewRequestDto(
+    [property: JsonPropertyName("expected_version_index")] int? ExpectedVersionIndex = null);
+
+public sealed record RejectKnowledgeArticleRequestDto(
+    [property: JsonPropertyName("expected_version_index")] int? ExpectedVersionIndex = null);
+
+public sealed record ApproveKnowledgeArticleRequestDto(
+    [property: JsonPropertyName("signature_meaning")] string? SignatureMeaning = null,
+    [property: JsonPropertyName("expected_version_index")] int? ExpectedVersionIndex = null);
+
+public sealed record PublishKnowledgeArticleRequestDto(
+    [property: JsonPropertyName("version_label")] string? VersionLabel = null,
+    [property: JsonPropertyName("signature_meaning")] string? SignatureMeaning = null,
+    [property: JsonPropertyName("curriculum_id")] string? CurriculumId = null,
+    [property: JsonPropertyName("expected_version_index")] int? ExpectedVersionIndex = null);
+
+public sealed record TransitionKnowledgeArticleRequestDto(
+    [property: JsonPropertyName("target_status")] string TargetStatus,
+    [property: JsonPropertyName("expected_version_index")] int? ExpectedVersionIndex = null);

@@ -18,7 +18,7 @@
         </p>
       </div>
 
-      <div v-if="demoBuild && isSuperAdmin" class="header-action-group">
+      <div v-if="canAuthorSop" class="header-action-group">
         <button
           id="btn-create-category"
           class="btn btn-secondary"
@@ -85,7 +85,6 @@
       </button>
 
       <button
-        v-if="demoBuild"
         type="button"
         class="stat-card"
         :class="{ 'stat-card-active': activeStatusFilter === 'IN_REVIEW' }"
@@ -106,7 +105,6 @@
       </button>
 
       <button
-        v-if="demoBuild"
         type="button"
         class="stat-card"
         :class="{ 'stat-card-active': activeStatusFilter === 'DRAFT' }"
@@ -198,12 +196,12 @@
           >
             <option value="ALL">All Lifecycle States</option>
             <option value="PUBLISHED">Published Only</option>
-            <option v-if="demoBuild" value="IN_REVIEW">In Review</option>
-            <option v-if="demoBuild" value="APPROVED">Approved</option>
-            <option v-if="demoBuild" value="DRAFT">Working Drafts</option>
-            <option v-if="demoBuild" value="REJECTED">Rejected</option>
-            <option v-if="demoBuild" value="SUPERSEDED">Superseded</option>
-            <option v-if="demoBuild" value="ARCHIVED">Archived</option>
+            <option value="IN_REVIEW">In Review</option>
+            <option value="APPROVED">Approved</option>
+            <option value="DRAFT">Working Drafts</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="SUPERSEDED">Superseded</option>
+            <option value="ARCHIVED">Archived</option>
           </select>
         </div>
 
@@ -228,16 +226,9 @@
             class="form-control form-select-sm knowledge-scope-input"
             placeholder="All sites"
           />
-          <label for="knowledge-subject-filter" class="filter-label">
-            Participant Scope
-          </label>
-          <input
-            id="knowledge-subject-filter"
-            v-model="scopeSubjectId"
-            type="text"
-            class="form-control form-select-sm knowledge-scope-input"
-            placeholder="All participants"
-          />
+          <span class="scope-filter-caption">
+            Returns global + matching scoped SOPs
+          </span>
         </div>
       </aside>
 
@@ -267,7 +258,7 @@
               label="Clear search"
               @click="clearSearch"
             >
-              ✕
+              <ClinicalIcon name="x" :size="16" />
             </ClinicalIconButton>
           </div>
 
@@ -363,9 +354,27 @@
             </span>
 
             <span
-              v-if="art.tags && art.tags.length > 0"
+              v-if="
+                art.study_scope ||
+                art.study_id ||
+                art.site_scope ||
+                art.site_id ||
+                (art.tags && art.tags.length > 0)
+              "
               class="article-card-tags"
             >
+              <span
+                v-if="art.study_scope || art.study_id"
+                class="mini-tag mini-tag-scope"
+              >
+                {{ art.study_scope || art.study_id }}
+              </span>
+              <span
+                v-if="art.site_scope || art.site_id"
+                class="mini-tag mini-tag-scope"
+              >
+                {{ art.site_scope || art.site_id }}
+              </span>
               <span v-for="t in getTagList(art.tags)" :key="t" class="mini-tag">
                 #{{ t }}
               </span>
@@ -401,6 +410,20 @@
               </div>
               <div class="reader-badges">
                 <span
+                  v-if="selectedArticle.study_scope || selectedArticle.study_id"
+                  id="reader-study-scope-badge"
+                  class="badge badge-scope-pill"
+                >
+                  {{ selectedArticle.study_scope || selectedArticle.study_id }}
+                </span>
+                <span
+                  v-if="selectedArticle.site_scope || selectedArticle.site_id"
+                  id="reader-site-scope-badge"
+                  class="badge badge-scope-pill"
+                >
+                  {{ selectedArticle.site_scope || selectedArticle.site_id }}
+                </span>
+                <span
                   class="status-pill status-pill-lg"
                   :class="getStatusPillClass(selectedArticle.status)"
                 >
@@ -434,13 +457,14 @@
               </div>
               <div v-if="selectedArticle.approved_by" class="author-item">
                 <span class="author-label">Approved By:</span>
-                <span class="author-value text-success"
-                  >✓ {{ selectedArticle.approved_by }}</span
-                >
+                <span class="author-value text-success author-approved">
+                  <ClinicalIcon name="check-circle" :size="16" />
+                  <span>{{ selectedArticle.approved_by }}</span>
+                </span>
               </div>
               <div v-if="selectedArticle.updated_at" class="author-item">
                 <span class="author-label">Last Revised:</span>
-                <span class="author-value">{{
+                <span class="author-value tabular-nums">{{
                   formatDate(selectedArticle.updated_at)
                 }}</span>
               </div>
@@ -460,105 +484,186 @@
               </span>
             </div>
 
-            <!-- Admin Authoring & Lifecycle Controls (demo builds + super_admin only; seven-state authoring out of live scope) -->
+            <!-- Sponsor Lifecycle Governance & Part 11 Approval Toolbar -->
             <div
-              v-if="demoBuild && isSuperAdmin"
+              v-if="canAuthorSop"
               id="admin-authoring-toolbar"
               class="admin-lifecycle-toolbar"
             >
-              <span class="toolbar-label"> Admin Controls:</span>
+              <div class="governance-bar-meta">
+                <span class="toolbar-label">
+                  Lifecycle Governance &amp; Part 11 Approval:
+                </span>
+                <span class="dual-signoff-badge">
+                  <ClinicalIcon name="shield-check" :size="16" />
+                  <span>Dual-Sign Off Rule Enabled</span>
+                </span>
+              </div>
 
-              <!-- Draft & Rejected State Actions -->
-              <template
+              <div class="governance-bar-actions">
+                <!-- Draft & Rejected State Actions -->
+                <template
+                  v-if="
+                    selectedArticle.status === 'DRAFT' ||
+                    selectedArticle.status === 'REJECTED'
+                  "
+                >
+                  <button
+                    id="btn-edit-draft"
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    title="Edit Working Markdown Draft"
+                    @click="openEditDraftModal"
+                  >
+                    <ClinicalIcon name="edit" :size="16" />
+                    <span>Edit Draft</span>
+                  </button>
+                  <button
+                    id="btn-submit-review"
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    title="Submit Draft for Peer Review (DRAFT -> IN_REVIEW)"
+                    @click="promptSubmitReview"
+                  >
+                    <span>Submit for Review</span>
+                  </button>
+                </template>
+
+                <!-- In Review State Actions -->
+                <template v-else-if="selectedArticle.status === 'IN_REVIEW'">
+                  <button
+                    id="btn-approve-article"
+                    type="button"
+                    class="btn btn-success btn-sm"
+                    :disabled="isFourEyesSelfBlocked"
+                    :title="
+                      isFourEyesSelfBlocked
+                        ? fourEyesBlockReason
+                        : 'Approve Article (Enforces Four-Eyes Principle & Part 11 eSignature)'
+                    "
+                    @click="promptApproveArticle"
+                  >
+                    <ClinicalIcon name="file-signature" :size="16" />
+                    <span>Approve &amp; Part 11 eSign</span>
+                  </button>
+                  <button
+                    id="btn-reject-article"
+                    type="button"
+                    class="btn btn-danger btn-sm"
+                    title="Reject Article Back to Author"
+                    @click="promptRejectArticle"
+                  >
+                    <ClinicalIcon name="x" :size="16" />
+                    <span>Reject Draft</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    title="Edit Working Draft"
+                    @click="handleStartAmendmentDraft"
+                  >
+                    <span>Edit Draft</span>
+                  </button>
+                </template>
+
+                <!-- Approved State Actions -->
+                <template v-else-if="selectedArticle.status === 'APPROVED'">
+                  <button
+                    id="btn-publish-article"
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    :disabled="isFourEyesSelfBlocked"
+                    :title="
+                      isFourEyesSelfBlocked
+                        ? fourEyesBlockReason
+                        : 'Publish Approved SOP & Trigger Linked Study Training'
+                    "
+                    @click="promptPublishArticle"
+                  >
+                    <ClinicalIcon name="file-signature" :size="16" />
+                    <span>Publish &amp; Assign Training</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    title="Create New Revision Draft"
+                    @click="handleStartAmendmentDraft"
+                  >
+                    <span>New Revision Draft</span>
+                  </button>
+                </template>
+
+                <!-- Published State Actions -->
+                <template v-else-if="selectedArticle.status === 'PUBLISHED'">
+                  <button
+                    id="btn-new-revision"
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    title="Start New Draft Revision"
+                    @click="handleStartAmendmentDraft"
+                  >
+                    <span>Create Amendment Draft</span>
+                  </button>
+                  <button
+                    id="btn-archive-article"
+                    type="button"
+                    class="btn btn-danger btn-sm"
+                    title="Archive SOP Document"
+                    @click="promptArchiveArticle"
+                  >
+                    <span>Archive</span>
+                  </button>
+                </template>
+              </div>
+
+              <div
                 v-if="
-                  selectedArticle.status === 'DRAFT' ||
-                  selectedArticle.status === 'REJECTED'
+                  isFourEyesSelfBlocked &&
+                  (selectedArticle.status === 'IN_REVIEW' ||
+                    selectedArticle.status === 'APPROVED')
                 "
+                id="four-eyes-self-block-notice"
+                class="four-eyes-warning"
+                role="status"
               >
-                <button
-                  id="btn-edit-draft"
-                  class="btn btn-secondary btn-sm"
-                  title="Edit Working Markdown Draft"
-                  @click="openEditDraftModal"
-                >
-                  Edit Draft
-                </button>
-                <button
-                  id="btn-submit-review"
-                  class="btn btn-primary btn-sm"
-                  title="Submit Draft for Peer Review (DRAFT -> IN_REVIEW)"
-                  @click="promptSubmitReview"
-                >
-                  Submit for Review
-                </button>
-              </template>
-
-              <!-- In Review State Actions -->
-              <template v-else-if="selectedArticle.status === 'IN_REVIEW'">
-                <button
-                  id="btn-approve-article"
-                  class="btn btn-success btn-sm"
-                  title="Approve Article (Enforces Four-Eyes Principle)"
-                  @click="promptApproveArticle"
-                >
-                  ✓ Approve Article
-                </button>
-                <button
-                  id="btn-reject-article"
-                  class="btn btn-danger btn-sm"
-                  title="Reject Article Back to Author"
-                  @click="promptRejectArticle"
-                >
-                  ✕ Reject Draft
-                </button>
-                <button
-                  class="btn btn-secondary btn-sm"
-                  title="Edit Working Draft"
-                  @click="openEditDraftModal"
-                >
-                  Edit Draft
-                </button>
-              </template>
-
-              <!-- Approved State Actions -->
-              <template v-else-if="selectedArticle.status === 'APPROVED'">
-                <button
-                  id="btn-publish-article"
-                  class="btn btn-primary btn-sm"
-                  title="Publish Article (Auto-supersedes prior version)"
-                  @click="promptPublishArticle"
-                >
-                  Publish Live
-                </button>
-                <button
-                  class="btn btn-secondary btn-sm"
-                  title="Create New Revision Draft"
-                  @click="openEditDraftModal"
-                >
-                  New Revision Draft
-                </button>
-              </template>
-
-              <!-- Published State Actions -->
-              <template v-else-if="selectedArticle.status === 'PUBLISHED'">
-                <button
-                  id="btn-new-revision"
-                  class="btn btn-secondary btn-sm"
-                  title="Start New Draft Revision"
-                  @click="openEditDraftModal"
-                >
-                  Create Amendment Draft
-                </button>
-                <button
-                  id="btn-archive-article"
-                  class="btn btn-danger btn-sm"
-                  title="Archive SOP Document"
-                  @click="promptArchiveArticle"
-                >
-                  Archive
-                </button>
-              </template>
+                <ClinicalIcon name="alert-triangle" :size="16" />
+                <span>{{ fourEyesBlockReason }}</span>
+              </div>
             </div>
+
+            <!-- Linked Curriculum Training Impact Callout -->
+            <aside
+              v-if="
+                selectedArticle.curriculum_id ||
+                selectedArticle.assigned_training_count
+              "
+              id="linked-curriculum-callout"
+              class="curriculum-impact-banner"
+              aria-label="Linked study training curriculum impact"
+            >
+              <ClinicalIcon name="clipboard-list" :size="20" />
+              <div class="curriculum-impact-text">
+                <div class="curriculum-impact-title">
+                  Linked Curriculum:
+                  <code>{{ selectedCurriculumLabel }}</code>
+                </div>
+                <p class="curriculum-impact-desc">
+                  <template v-if="selectedArticle.assigned_training_count > 0">
+                    Assigned <strong>PENDING</strong> read-and-acknowledge
+                    training to
+                    <strong class="tabular-nums">{{
+                      selectedArticle.assigned_training_count
+                    }}</strong>
+                    delegated study staff member(s).
+                  </template>
+                  <template v-else>
+                    Publishing this SOP automatically creates
+                    <strong>PENDING</strong> training assignments for active
+                    delegated staff on the linked curriculum.
+                  </template>
+                </p>
+              </div>
+            </aside>
           </div>
 
           <!-- Reader Tabs (SOP Prose / Version History / Audit Ledger) -->
@@ -831,6 +936,49 @@
           </div>
         </div>
 
+        <div class="form-row">
+          <div class="form-group col">
+            <label for="new-art-study-scope">Study Scope (Optional)</label>
+            <input
+              id="new-art-study-scope"
+              v-model="newArticleForm.study_scope"
+              type="text"
+              class="form-control"
+              placeholder="Global if blank (e.g. STUDY-ONC-202)"
+            />
+          </div>
+          <div class="form-group col">
+            <label for="new-art-site-scope">Site Scope (Optional)</label>
+            <input
+              id="new-art-site-scope"
+              v-model="newArticleForm.site_scope"
+              type="text"
+              class="form-control"
+              placeholder="All study sites if blank (e.g. SITE-101)"
+            />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="new-art-curriculum"
+            >Linked Training Curriculum (Optional)</label
+          >
+          <select
+            id="new-art-curriculum"
+            v-model="newArticleForm.curriculum_id"
+            class="form-control"
+          >
+            <option value="">None — Do not auto-assign training</option>
+            <option
+              v-for="curr in curriculaList"
+              :key="curr.id"
+              :value="curr.id"
+            >
+              {{ curr.title }} ({{ curr.study_id || "Global" }})
+            </option>
+          </select>
+        </div>
+
         <div class="form-group">
           <label for="new-art-body">Markdown SOP Body *</label>
           <textarea
@@ -923,6 +1071,49 @@
           </div>
         </div>
 
+        <div class="form-row">
+          <div class="form-group col">
+            <label for="edit-art-study-scope">Study Scope (Optional)</label>
+            <input
+              id="edit-art-study-scope"
+              v-model="editDraftForm.study_scope"
+              type="text"
+              class="form-control"
+              placeholder="Global if blank (e.g. STUDY-ONC-202)"
+            />
+          </div>
+          <div class="form-group col">
+            <label for="edit-art-site-scope">Site Scope (Optional)</label>
+            <input
+              id="edit-art-site-scope"
+              v-model="editDraftForm.site_scope"
+              type="text"
+              class="form-control"
+              placeholder="All study sites if blank (e.g. SITE-101)"
+            />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="edit-art-curriculum"
+            >Linked Training Curriculum (Optional)</label
+          >
+          <select
+            id="edit-art-curriculum"
+            v-model="editDraftForm.curriculum_id"
+            class="form-control"
+          >
+            <option value="">None — Do not auto-assign training</option>
+            <option
+              v-for="curr in curriculaList"
+              :key="curr.id"
+              :value="curr.id"
+            >
+              {{ curr.title }} ({{ curr.study_id || "Global" }})
+            </option>
+          </select>
+        </div>
+
         <div class="form-group">
           <div class="textarea-label-row">
             <label for="edit-art-body">Markdown SOP Content *</label>
@@ -1008,9 +1199,67 @@
           />
         </div>
 
+        <template
+          v-if="actionModalType === 'approve' || actionModalType === 'publish'"
+        >
+          <div class="form-group">
+            <label for="action-signature-meaning"
+              >21 CFR Part 11 Signature Meaning *</label
+            >
+            <select
+              id="action-signature-meaning"
+              v-model="actionSignatureMeaning"
+              class="form-control"
+            >
+              <option
+                value="I independently reviewed and approve this controlled SOP revision under 21 CFR Part 11."
+              >
+                I independently reviewed and approve this controlled SOP
+                revision under 21 CFR Part 11.
+              </option>
+              <option
+                value="I authorize formal GxP publication and mandatory study staff training release."
+              >
+                I authorize formal GxP publication and mandatory study staff
+                training release.
+              </option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="action-signature-password">
+              Re-Authenticate Password {{ !demoBuild ? "*" : "(Step-Up Auth)" }}
+            </label>
+            <input
+              id="action-signature-password"
+              v-model="actionPassword"
+              type="password"
+              class="form-control"
+              autocomplete="current-password"
+              placeholder="Enter password to issue single-use X-Sig-Token"
+              :required="!demoBuild"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="action-signature-totp"
+              >One-Time Verification Code (TOTP, if MFA enabled)</label
+            >
+            <input
+              id="action-signature-totp"
+              v-model="actionTotp"
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              class="form-control"
+              placeholder="Optional 6-digit authenticator code"
+            />
+          </div>
+        </template>
+
         <div class="form-group">
           <label for="action-reason-input"
-            >21 CFR Part 11 Reason for Change *</label
+            >21 CFR Part 11 Reason for Change (min 10 characters) *</label
           >
           <textarea
             id="action-reason-input"
@@ -1020,6 +1269,15 @@
             placeholder="Mandatory regulatory reason for executing this document state change..."
             required
           />
+        </div>
+
+        <div
+          v-if="actionErrorMessage"
+          id="action-modal-error"
+          class="modal-error-banner"
+          role="alert"
+        >
+          {{ actionErrorMessage }}
         </div>
 
         <div class="modal-footer">
@@ -1106,6 +1364,20 @@
           </div>
         </fieldset>
 
+        <div class="form-group">
+          <label for="new-cat-reason"
+            >21 CFR Part 11 Reason for Change (min 10 characters) *</label
+          >
+          <input
+            id="new-cat-reason"
+            v-model="newCategoryForm.reason_for_change"
+            type="text"
+            class="form-control"
+            placeholder="Mandatory regulatory reason for creating this category..."
+            required
+          />
+        </div>
+
         <div class="modal-footer">
           <button
             type="button"
@@ -1175,7 +1447,7 @@ export default {
     const loading = ref(false);
     const scopeStudyId = ref(initialRouteScope.studyId);
     const scopeSiteId = ref(initialRouteScope.siteId);
-    const scopeSubjectId = ref(initialRouteScope.subjectId);
+    const curriculaList = ref([]);
 
     if (route?.query) {
       if (initialRouteScope.studyId) {
@@ -1183,9 +1455,6 @@ export default {
       }
       if (initialRouteScope.siteId) {
         scopeStore.activeSiteId = initialRouteScope.siteId;
-      }
-      if (initialRouteScope.subjectId) {
-        scopeStore.activeSubjectId = initialRouteScope.subjectId;
       }
     }
 
@@ -1213,6 +1482,9 @@ export default {
       category_id: "",
       version_label: "0.1",
       tagsInput: "",
+      study_scope: "",
+      site_scope: "",
+      curriculum_id: "",
       body_markdown: "",
       reason_for_change: "Initial SOP document draft creation",
     });
@@ -1221,6 +1493,9 @@ export default {
       title: "",
       category_id: "",
       tagsInput: "",
+      study_scope: "",
+      site_scope: "",
+      curriculum_id: "",
       body_markdown: "",
       reason_for_change: "",
     });
@@ -1230,6 +1505,7 @@ export default {
       slug: "",
       description: "",
       persona_visibility: [],
+      reason_for_change: "Initial knowledge category governance setup",
     });
 
     // Reason Modal Parameters
@@ -1238,8 +1514,33 @@ export default {
     const actionModalIntro = ref("");
     const actionReason = ref("");
     const actionVersionLabel = ref("");
+    const actionSignatureMeaning = ref(
+      "I independently reviewed and approve this controlled SOP revision under 21 CFR Part 11."
+    );
+    const actionPassword = ref("");
+    const actionTotp = ref("");
+    const actionErrorMessage = ref("");
     const actionButtonLabel = ref("Confirm");
     const actionButtonClass = ref("btn-primary");
+
+    const SPONSOR_GOVERNANCE_PERSONAS = new Set([
+      "super_admin",
+      "sponsor_designer",
+      "data_manager",
+      "safety_officer",
+    ]);
+    const SPONSOR_GOVERNANCE_ROLES = new Set([
+      "super_admin",
+      "sponsor_admin",
+      "sysadmin",
+      "sponsor_designer",
+      "data_manager",
+      "sponsor_dm",
+      "safety_reviewer",
+      "safety_officer",
+      "sponsor_mm",
+      "protocol_reviewer",
+    ]);
 
     // Persona & Role Checking
     const activePersonaKey = computed(
@@ -1263,6 +1564,77 @@ export default {
         roles.includes("super_admin") ||
         roles.includes("sponsor_admin")
       );
+    });
+
+    const canAuthorSop = computed(() => {
+      if (!SPONSOR_GOVERNANCE_PERSONAS.has(activePersonaKey.value)) {
+        return false;
+      }
+      if (demoBuild) {
+        return true;
+      }
+      const normalized = authStore.normalizedRoles || [];
+      const raw = (authStore.rawRoles || []).map((r) =>
+        String(r || "")
+          .trim()
+          .toLowerCase()
+          .replace(/[\s-]+/g, "_")
+      );
+      if (normalized.length === 0 && raw.length === 0) {
+        return isSuperAdmin.value;
+      }
+      return (
+        normalized.some((r) => SPONSOR_GOVERNANCE_ROLES.has(r)) ||
+        raw.some((r) => SPONSOR_GOVERNANCE_ROLES.has(r))
+      );
+    });
+
+    const currentSignerUsername = computed(
+      () =>
+        authStore.user?.username ||
+        authStore.identity?.username ||
+        authStore.user?.id ||
+        "authenticated_user"
+    );
+
+    const currentActorCandidates = computed(() => {
+      const set = new Set();
+      for (const candidate of [
+        authStore.user?.id,
+        authStore.user?.username,
+        authStore.identity?.id,
+        authStore.identity?.username,
+      ]) {
+        if (typeof candidate === "string" && candidate.trim()) {
+          set.add(candidate.trim().toLowerCase());
+        }
+      }
+      return set;
+    });
+
+    const isFourEyesSelfBlocked = computed(() => {
+      const art = selectedArticle.value;
+      if (!art || currentActorCandidates.value.size === 0) return false;
+      const author = String(art.author_user_id || "")
+        .trim()
+        .toLowerCase();
+      const editor = String(art.last_edited_by || "")
+        .trim()
+        .toLowerCase();
+      return (
+        (Boolean(author) && currentActorCandidates.value.has(author)) ||
+        (Boolean(editor) && currentActorCandidates.value.has(editor))
+      );
+    });
+
+    const fourEyesBlockReason =
+      "Four-eyes separation enforced: an independent reviewer distinct from the author and last editor must approve and publish this SOP.";
+
+    const selectedCurriculumLabel = computed(() => {
+      const currId = selectedArticle.value?.curriculum_id;
+      if (!currId) return "";
+      const found = curriculaList.value.find((c) => c.id === currId);
+      return found ? `${found.title} (${currId})` : String(currId);
     });
 
     // Filtered Categories based on Persona
@@ -1370,12 +1742,25 @@ export default {
         });
       }
 
-      // Clinical study scope filter when articles carry an explicit study_id
+      // Clinical study & site scope filters: include global SOPs + matching scoped SOPs
       const scopedStudy = scopeStudyId.value.trim().toLowerCase();
       if (scopedStudy) {
-        list = list.filter(
-          (a) => !a.study_id || a.study_id.toLowerCase() === scopedStudy
-        );
+        list = list.filter((a) => {
+          const artStudy = String(a.study_scope || a.study_id || "")
+            .trim()
+            .toLowerCase();
+          return !artStudy || artStudy === scopedStudy;
+        });
+      }
+
+      const scopedSite = scopeSiteId.value.trim().toLowerCase();
+      if (scopedSite) {
+        list = list.filter((a) => {
+          const artSite = String(a.site_scope || a.site_id || "")
+            .trim()
+            .toLowerCase();
+          return !artSite || artSite === scopedSite;
+        });
       }
 
       return list;
@@ -1575,6 +1960,12 @@ export default {
           status: "ALL",
           q: trimmed,
           persona: activePersonaKey.value,
+          ...(scopeStudyId.value.trim()
+            ? { studyId: scopeStudyId.value.trim() }
+            : {}),
+          ...(scopeSiteId.value.trim()
+            ? { siteId: scopeSiteId.value.trim() }
+            : {}),
         });
         if (seq !== searchRequestSeq) return;
         serverSearchState.value = {
@@ -1717,6 +2108,22 @@ export default {
       }
     }
 
+    async function loadCurriculaOptions(studyIdOverride) {
+      if (typeof knowledgeService.listCurricula !== "function") return;
+      try {
+        const studyFilter =
+          (studyIdOverride ?? scopeStudyId.value ?? "").trim() || undefined;
+        const list = await knowledgeService.listCurricula({
+          studyId: studyFilter,
+        });
+        if (Array.isArray(list)) {
+          curriculaList.value = list;
+        }
+      } catch {
+        // Curricula lookup is optional metadata and fails gracefully without blocking SOP authoring.
+      }
+    }
+
     // Lifecycle Modals & Triggers
     function openCreateArticleModal() {
       const defaultCat = visibleCategories.value[0]?.id || "cat-clinical-ops";
@@ -1726,10 +2133,14 @@ export default {
         category_id: defaultCat,
         version_label: "0.1",
         tagsInput: "",
+        study_scope: scopeStudyId.value.trim() || "",
+        site_scope: scopeSiteId.value.trim() || "",
+        curriculum_id: "",
         body_markdown:
           "## Purpose & Scope\n\n### Responsibilities\n1. \n\n### Procedure\n1. ",
         reason_for_change: "Initial authoring of standard operating procedure",
       };
+      void loadCurriculaOptions(newArticleForm.value.study_scope);
       isCreateArticleModalOpen.value = true;
     }
 
@@ -1752,6 +2163,17 @@ export default {
     }
 
     async function handleCreateArticle() {
+      const trimmedReason = (
+        newArticleForm.value.reason_for_change || ""
+      ).trim();
+      if (trimmedReason.length < 10) {
+        toastStore.push({
+          tone: "error",
+          title: "GxP justification required",
+          message: "Reason for change must be at least 10 characters.",
+        });
+        return;
+      }
       try {
         if (!newArticleForm.value.slug && newArticleForm.value.title) {
           autoGenerateSlug();
@@ -1763,7 +2185,7 @@ export default {
               .filter(Boolean)
           : [];
         const payload = {
-          title: newArticleForm.value.title,
+          title: newArticleForm.value.title.trim(),
           slug:
             newArticleForm.value.slug ||
             newArticleForm.value.title
@@ -1775,8 +2197,11 @@ export default {
             "cat-clinical-ops",
           version_label: newArticleForm.value.version_label || "0.1",
           tags,
+          study_scope: newArticleForm.value.study_scope?.trim() || null,
+          site_scope: newArticleForm.value.site_scope?.trim() || null,
+          curriculum_id: newArticleForm.value.curriculum_id?.trim() || null,
           body_markdown: newArticleForm.value.body_markdown,
-          reason_for_change: newArticleForm.value.reason_for_change,
+          reason_for_change: trimmedReason,
         };
         const created = await knowledgeService.createArticle(payload);
         articles.value.unshift(created);
@@ -1794,15 +2219,51 @@ export default {
         title: art.title,
         category_id: art.category_id,
         tagsInput: getTagList(art.tags).join(", "),
+        study_scope: art.study_scope || art.study_id || "",
+        site_scope: art.site_scope || art.site_id || "",
+        curriculum_id: art.curriculum_id || "",
         body_markdown: art.body_markdown || "",
         reason_for_change: `Updated draft for ${art.title}`,
       };
+      void loadCurriculaOptions(editDraftForm.value.study_scope);
       isPreviewMode.value = false;
       isEditDraftModalOpen.value = true;
     }
 
+    function handleStartAmendmentDraft() {
+      if (!selectedArticle.value) return;
+      if (
+        !demoBuild &&
+        selectedArticle.value.status !== "DRAFT" &&
+        selectedArticle.value.status !== "REJECTED"
+      ) {
+        actionModalType.value = "reopen_draft";
+        actionModalTitle.value = "Create Working Amendment Draft";
+        actionModalIntro.value =
+          "Transitioning this controlled SOP into DRAFT creates an unlocked amendment revision while preserving prior snapshot history.";
+        actionReason.value = `Initiating controlled SOP amendment draft for ${selectedArticle.value.title}`;
+        actionErrorMessage.value = "";
+        actionButtonLabel.value = "Create Draft Revision";
+        actionButtonClass.value = "btn-primary";
+        isReasonModalOpen.value = true;
+        return;
+      }
+      openEditDraftModal();
+    }
+
     async function handleSaveDraft() {
       if (!selectedArticle.value) return;
+      const trimmedReason = (
+        editDraftForm.value.reason_for_change || ""
+      ).trim();
+      if (trimmedReason.length < 10) {
+        toastStore.push({
+          tone: "error",
+          title: "GxP justification required",
+          message: "Reason for change must be at least 10 characters.",
+        });
+        return;
+      }
       try {
         const tags = editDraftForm.value.tagsInput
           ? editDraftForm.value.tagsInput
@@ -1814,8 +2275,14 @@ export default {
           title: editDraftForm.value.title,
           category_id: editDraftForm.value.category_id,
           tags,
+          study_scope: editDraftForm.value.study_scope?.trim() || null,
+          site_scope: editDraftForm.value.site_scope?.trim() || null,
+          curriculum_id: editDraftForm.value.curriculum_id?.trim() || null,
           body_markdown: editDraftForm.value.body_markdown,
-          reason_for_change: editDraftForm.value.reason_for_change,
+          expected_version_index: Number(
+            selectedArticle.value.version_index || 1
+          ),
+          reason_for_change: trimmedReason,
         };
         const updated = await knowledgeService.updateArticleDraft(
           selectedArticle.value.id,
@@ -1837,7 +2304,14 @@ export default {
       }
     }
 
+    function resetActionModalAuth() {
+      actionPassword.value = "";
+      actionTotp.value = "";
+      actionErrorMessage.value = "";
+    }
+
     function promptSubmitReview() {
+      resetActionModalAuth();
       actionModalType.value = "submit_review";
       actionModalTitle.value = "Submit Draft for Four-Eyes Review";
       actionModalIntro.value =
@@ -1850,20 +2324,25 @@ export default {
     }
 
     function promptApproveArticle() {
+      if (isFourEyesSelfBlocked.value) return;
+      resetActionModalAuth();
       actionModalType.value = "approve";
-      actionModalTitle.value = "✓ Approve Article Revision";
+      actionModalTitle.value = "Approve Article Revision";
       actionModalIntro.value =
         "Approving this article locks the working version snapshot as permanently immutable per 21 CFR Part 11 four-eyes principles.";
       actionReason.value =
         "Verified procedural accuracy and regulatory compliance.";
-      actionButtonLabel.value = "Approve & Lock Version";
+      actionSignatureMeaning.value =
+        "I independently reviewed and approve this controlled SOP revision under 21 CFR Part 11.";
+      actionButtonLabel.value = "Approve & Sign Version";
       actionButtonClass.value = "btn-success";
       isReasonModalOpen.value = true;
     }
 
     function promptRejectArticle() {
+      resetActionModalAuth();
       actionModalType.value = "reject";
-      actionModalTitle.value = "✕ Reject Article Revision";
+      actionModalTitle.value = "Reject Article Revision";
       actionModalIntro.value =
         "Rejecting this draft returns it to REJECTED status. Please provide clear clinical or regulatory justification for rejection.";
       actionReason.value =
@@ -1874,19 +2353,24 @@ export default {
     }
 
     function promptPublishArticle() {
+      if (isFourEyesSelfBlocked.value) return;
+      resetActionModalAuth();
       actionModalType.value = "publish";
       actionModalTitle.value = "Publish Approved SOP Live";
       actionModalIntro.value =
-        "Publishing will immediately make this document active across the platform and automatically supersede any previous published version.";
+        "Publishing will immediately make this document active across the platform, supersede any previous published version, and assign PENDING training on any linked study curriculum.";
       actionReason.value =
         "Formal regulatory release for clinical site operations.";
       actionVersionLabel.value = selectedArticle.value?.version_label || "1.0";
-      actionButtonLabel.value = "Publish Live";
+      actionSignatureMeaning.value =
+        "I authorize formal GxP publication and mandatory study staff training release.";
+      actionButtonLabel.value = "Publish & Sign Release";
       actionButtonClass.value = "btn-primary";
       isReasonModalOpen.value = true;
     }
 
     function promptArchiveArticle() {
+      resetActionModalAuth();
       actionModalType.value = "archive";
       actionModalTitle.value = "Archive Knowledge Article";
       actionModalIntro.value =
@@ -1901,30 +2385,90 @@ export default {
     async function executeActionWithReason() {
       if (!selectedArticle.value) return;
       const artId = selectedArticle.value.id;
-      const reason = actionReason.value;
+      const reason = (actionReason.value || "").trim();
+      actionErrorMessage.value = "";
+
+      if (reason.length < 10) {
+        actionErrorMessage.value =
+          "21 CFR Part 11 reason for change must be at least 10 characters.";
+        return;
+      }
+
+      const requiresStepUp =
+        !demoBuild &&
+        (actionModalType.value === "approve" ||
+          actionModalType.value === "publish");
+
+      if (requiresStepUp && !actionPassword.value.trim()) {
+        actionErrorMessage.value =
+          "Password re-authentication is required to issue a single-use 21 CFR Part 11 signature token.";
+        return;
+      }
 
       try {
         let updated = null;
+        let sigToken = "";
+        if (
+          requiresStepUp &&
+          typeof knowledgeService.verifyKnowledgeSignature === "function"
+        ) {
+          const verified = await knowledgeService.verifyKnowledgeSignature({
+            articleId: artId,
+            operation: actionModalType.value,
+            username: currentSignerUsername.value,
+            password: actionPassword.value,
+            totp: actionTotp.value.trim() || null,
+          });
+          sigToken = verified?.sig_token || "";
+        }
+
+        const expectedVersionIndex = Number(
+          selectedArticle.value.version_index || 1
+        );
+
         if (actionModalType.value === "submit_review") {
           updated = await knowledgeService.submitArticleReview(artId, {
+            expected_version_index: expectedVersionIndex,
             reason_for_change: reason,
           });
         } else if (actionModalType.value === "approve") {
           updated = await knowledgeService.approveArticle(artId, {
+            signature_meaning: actionSignatureMeaning.value,
+            expected_version_index: expectedVersionIndex,
+            sig_token: sigToken || undefined,
             reason_for_change: reason,
           });
         } else if (actionModalType.value === "reject") {
           updated = await knowledgeService.rejectArticle(artId, {
+            rejection_reason: reason,
+            expected_version_index: expectedVersionIndex,
             reason_for_change: reason,
           });
         } else if (actionModalType.value === "publish") {
           updated = await knowledgeService.publishArticle(artId, {
-            reason_for_change: reason,
+            signature_meaning: actionSignatureMeaning.value,
+            expected_version_index: expectedVersionIndex,
             version_label: actionVersionLabel.value,
+            sig_token: sigToken || undefined,
+            reason_for_change: reason,
+          });
+          const assignedCount = Number(updated?.assigned_training_count || 0);
+          toastStore.push({
+            tone: "success",
+            title: `Published ${updated?.title || "SOP"} (v${updated?.version_label || actionVersionLabel.value})`,
+            message:
+              assignedCount > 0
+                ? `Assigned PENDING training to ${assignedCount} delegated study staff member(s).`
+                : "21 CFR Part 11 electronic signature and publication snapshot recorded.",
           });
         } else if (actionModalType.value === "archive") {
           updated = await knowledgeService.transitionArticle(artId, {
             target_status: "ARCHIVED",
+            reason_for_change: reason,
+          });
+        } else if (actionModalType.value === "reopen_draft") {
+          updated = await knowledgeService.transitionArticle(artId, {
+            target_status: "DRAFT",
             reason_for_change: reason,
           });
         }
@@ -1938,10 +2482,18 @@ export default {
             hydratedArticlesById.delete(updated.id);
           }
           applySelectedArticle(updated);
+          if (activeReaderTab.value === "versions") {
+            void loadVersionHistory();
+          } else if (activeReaderTab.value === "audit") {
+            void loadAuditTrail();
+          }
         }
 
+        resetActionModalAuth();
         isReasonModalOpen.value = false;
       } catch (err) {
+        actionErrorMessage.value =
+          err?.message || "Could not update article lifecycle state.";
         toastStore.apiError("Could not update article status", err);
       }
     }
@@ -1952,11 +2504,23 @@ export default {
         slug: "",
         description: "",
         persona_visibility: [],
+        reason_for_change: "Initial knowledge category governance setup",
       };
       isCreateCategoryModalOpen.value = true;
     }
 
     async function handleCreateCategory() {
+      const trimmedReason = (
+        newCategoryForm.value.reason_for_change || ""
+      ).trim();
+      if (trimmedReason.length < 10) {
+        toastStore.push({
+          tone: "error",
+          title: "GxP justification required",
+          message: "Reason for change must be at least 10 characters.",
+        });
+        return;
+      }
       try {
         if (!newCategoryForm.value.slug && newCategoryForm.value.name) {
           autoGenerateCategorySlug();
@@ -1970,6 +2534,7 @@ export default {
               .replace(/[^a-z0-9]+/g, "-"),
           description: newCategoryForm.value.description,
           persona_visibility: newCategoryForm.value.persona_visibility,
+          reason_for_change: trimmedReason,
         };
         const created = await knowledgeService.createCategory(payload);
         categories.value.push(created);
@@ -1984,9 +2549,15 @@ export default {
       loading.value = true;
       try {
         const persona = activePersonaKey.value;
+        const trimmedStudy = scopeStudyId.value.trim();
+        const trimmedSite = scopeSiteId.value.trim();
         const [cats, arts] = await Promise.all([
           knowledgeService.listCategories({ persona }),
-          knowledgeService.listArticles({ persona }),
+          knowledgeService.listArticles({
+            persona,
+            ...(trimmedStudy ? { studyId: trimmedStudy } : {}),
+            ...(trimmedSite ? { siteId: trimmedSite } : {}),
+          }),
         ]);
         if (Array.isArray(cats)) categories.value = cats;
         if (Array.isArray(arts)) articles.value = arts;
@@ -2008,41 +2579,70 @@ export default {
       }
     }
 
+    async function refreshScopedArticlesInLiveMode() {
+      if (demoBuild) return;
+      try {
+        const trimmedStudy = scopeStudyId.value.trim();
+        const trimmedSite = scopeSiteId.value.trim();
+        const arts = await knowledgeService.listArticles({
+          persona: activePersonaKey.value,
+          ...(trimmedStudy ? { studyId: trimmedStudy } : {}),
+          ...(trimmedSite ? { siteId: trimmedSite } : {}),
+        });
+        if (Array.isArray(arts)) {
+          articles.value = arts;
+          if (selectedArticle.value) {
+            const stillVisible = displayArticles.value.find(
+              (a) => a.id === selectedArticle.value.id
+            );
+            applySelectedArticle(
+              stillVisible || displayArticles.value[0] || null
+            );
+          } else if (displayArticles.value.length > 0) {
+            applySelectedArticle(displayArticles.value[0]);
+          }
+        }
+      } catch (err) {
+        if (
+          err instanceof TypeError &&
+          /Invalid URL|Failed to parse URL/i.test(String(err.message))
+        ) {
+          return;
+        }
+        toastStore.apiError("Could not filter SOP repository by scope", err);
+      }
+    }
+
     // Watchers
     watch(
-      () => [
-        route?.query?.studyId,
-        route?.query?.siteId,
-        route?.query?.site,
-        route?.query?.subjectId,
-        route?.query?.participant,
-      ],
+      () => [route?.query?.studyId, route?.query?.siteId, route?.query?.site],
       () => {
         if (!route?.query) return;
         const nextScope = readRouteScopeQuery(route);
         scopeStudyId.value = nextScope.studyId;
         scopeSiteId.value = nextScope.siteId;
-        scopeSubjectId.value = nextScope.subjectId;
         scopeStore.activeStudyId = nextScope.studyId;
         scopeStore.activeSiteId = nextScope.siteId;
-        scopeStore.activeSubjectId = nextScope.subjectId;
       }
     );
 
     watch(
-      [scopeStudyId, scopeSiteId, scopeSubjectId],
-      ([nextStudy, nextSite, nextSubject]) => {
+      [scopeStudyId, scopeSiteId],
+      ([nextStudy, nextSite], [prevStudy, prevSite]) => {
         const trimmedStudy = nextStudy.trim();
         const trimmedSite = nextSite.trim();
-        const trimmedSubject = nextSubject.trim();
         scopeStore.activeStudyId = trimmedStudy;
         scopeStore.activeSiteId = trimmedSite;
-        scopeStore.activeSubjectId = trimmedSubject;
         void replaceRouteQueryParams(router, route, {
           studyId: trimmedStudy || null,
           siteId: trimmedSite || null,
-          subjectId: trimmedSubject || null,
         });
+        if (
+          trimmedStudy !== (prevStudy || "").trim() ||
+          trimmedSite !== (prevSite || "").trim()
+        ) {
+          void refreshScopedArticlesInLiveMode();
+        }
       }
     );
 
@@ -2099,7 +2699,7 @@ export default {
       auditLoading,
       scopeStudyId,
       scopeSiteId,
-      scopeSubjectId,
+      curriculaList,
 
       // Modals & Forms
       isCreateArticleModalOpen,
@@ -2115,6 +2715,10 @@ export default {
       actionModalIntro,
       actionReason,
       actionVersionLabel,
+      actionSignatureMeaning,
+      actionPassword,
+      actionTotp,
+      actionErrorMessage,
       actionButtonLabel,
       actionButtonClass,
 
@@ -2123,6 +2727,10 @@ export default {
       activePersonaKey,
       activePersonaLabel,
       isSuperAdmin,
+      canAuthorSop,
+      isFourEyesSelfBlocked,
+      fourEyesBlockReason,
+      selectedCurriculumLabel,
       visibleCategories,
       filteredByPersonaArticles,
       displayArticles,
@@ -2156,6 +2764,7 @@ export default {
       autoGenerateCategorySlug,
       handleCreateArticle,
       openEditDraftModal,
+      handleStartAmendmentDraft,
       handleSaveDraft,
       promptSubmitReview,
       promptApproveArticle,
@@ -2499,6 +3108,12 @@ export default {
   box-sizing: border-box;
 }
 
+.scope-filter-caption {
+  font-size: var(--font-size-2xs);
+  color: var(--semantic-color-text-secondary);
+  line-height: 1.35;
+}
+
 /* Column 2: Article Directory Panel */
 .article-list-panel {
   background-color: var(--neutral-light);
@@ -2623,6 +3238,7 @@ export default {
 .article-card {
   width: 100%;
   min-width: 0;
+  flex-shrink: 0;
   box-sizing: border-box;
   font: inherit;
   color: inherit;
@@ -2694,6 +3310,14 @@ export default {
   border-radius: 4px;
   padding: 1px 5px;
   color: var(--semantic-color-text-secondary);
+}
+
+.mini-tag-scope {
+  font-family: var(--semantic-font-mono);
+  font-weight: 600;
+  color: var(--semantic-color-primary);
+  background-color: var(--semantic-color-primary-light);
+  border-color: var(--semantic-color-info-border-accent);
 }
 
 .articles-loading-state,
@@ -2844,12 +3468,107 @@ export default {
   background-color: var(--semantic-color-surface-muted);
   border: 1px solid var(--semantic-color-border);
   border-radius: 6px;
-  padding: 8px 12px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.governance-bar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.governance-bar-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.dual-signoff-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+  color: var(--semantic-color-text-secondary);
+}
+
+.four-eyes-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background-color: var(--semantic-color-warning-bg-soft);
+  border: 1px solid var(--semantic-color-warning-border);
+  color: var(--semantic-color-warning-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.badge-scope-pill {
+  font-family: var(--semantic-font-mono);
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background-color: var(--semantic-color-surface-header);
+  border: 1px solid var(--semantic-color-border);
+  color: var(--semantic-color-text);
+}
+
+.author-approved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.curriculum-impact-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background-color: var(--semantic-color-primary-light);
+  border: 1px solid var(--semantic-color-info-border-accent);
+  color: var(--semantic-color-text);
   margin-top: 4px;
+}
+
+.curriculum-impact-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.curriculum-impact-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.curriculum-impact-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--semantic-color-text-secondary);
+  line-height: 1.4;
+}
+
+.modal-error-banner {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background-color: var(--semantic-color-error-bg-soft);
+  border: 1px solid var(--semantic-color-error-border);
+  color: var(--semantic-color-error);
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 10px;
 }
 
 .toolbar-label {
@@ -3350,6 +4069,12 @@ export default {
     min-width: 0;
     position: relative;
     overflow-x: auto;
+  }
+
+  .form-control,
+  .knowledge-search-input,
+  .knowledge-scope-input {
+    font-size: 1rem;
   }
 }
 

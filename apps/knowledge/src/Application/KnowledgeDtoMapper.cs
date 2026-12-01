@@ -115,12 +115,30 @@ internal static class KnowledgeDtoMapper
         return result;
     }
 
+    public static bool CanCallerReadScopedArticle(HttpContext httpContext, KnowledgeArticle article)
+    {
+        if (!string.IsNullOrWhiteSpace(article.StudyCode)
+            && !ClinicalScopeGuard.CanAccessStudy(httpContext, article.StudyCode))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(article.SiteCode)
+            && !ClinicalScopeGuard.CanAccessSite(httpContext, article.SiteCode))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     public static KnowledgeArticleDto ToArticleSummaryDto(
         KnowledgeArticle article,
         string? categoryName,
         int versionIndex,
         string versionLabel,
-        DateTimeOffset updatedAt)
+        DateTimeOffset updatedAt,
+        string? curriculumTitle = null)
     {
         return new(
             Id: article.Id,
@@ -139,13 +157,19 @@ internal static class KnowledgeDtoMapper
             BodyMarkdown: null,
             BodyHtml: null,
             CreatedAt: article.CreatedAt,
-            UpdatedAt: updatedAt);
+            UpdatedAt: article.UpdatedAt ?? updatedAt,
+            StudyScope: article.StudyCode,
+            SiteScope: article.SiteCode,
+            CurriculumId: article.CurriculumId,
+            CurriculumTitle: curriculumTitle);
     }
 
     public static KnowledgeArticleDto ToArticleDto(
         KnowledgeArticle article,
         string? categoryName,
-        KnowledgeArticleVersion? version)
+        KnowledgeArticleVersion? version,
+        string? curriculumTitle = null,
+        int? assignedTrainingCount = null)
     {
         string? compiledHtml = SopHtmlCompiler.EnsureCompiledHtml(version?.BodyMarkdown, version?.BodyHtml);
         return new(
@@ -165,7 +189,12 @@ internal static class KnowledgeDtoMapper
             BodyMarkdown: version?.BodyMarkdown,
             BodyHtml: compiledHtml,
             CreatedAt: article.CreatedAt,
-            UpdatedAt: version?.CreatedAt ?? article.CreatedAt);
+            UpdatedAt: article.UpdatedAt ?? version?.CreatedAt ?? article.CreatedAt,
+            StudyScope: article.StudyCode,
+            SiteScope: article.SiteCode,
+            CurriculumId: article.CurriculumId,
+            CurriculumTitle: curriculumTitle,
+            AssignedTrainingCount: assignedTrainingCount);
     }
 
     public static KnowledgeArticleVersionDto ToVersionDto(KnowledgeArticleVersion version)

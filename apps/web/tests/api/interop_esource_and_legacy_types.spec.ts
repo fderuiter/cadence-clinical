@@ -700,12 +700,12 @@ describe("legacy web contract isolation and reachability invariants", () => {
       schemasMap.set(schemaMember.name, schemaMember.value);
     }
 
-    expect(declaredPaths).toHaveLength(61);
-    expect(declaredOps).toHaveLength(67);
-    expect(operationsMap.size).toBe(67);
-    expect(schemasMap.size).toBe(148);
+    expect(declaredPaths).toHaveLength(53);
+    expect(declaredOps).toHaveLength(59);
+    expect(operationsMap.size).toBe(59);
+    expect(schemasMap.size).toBe(135);
 
-    // Zero migrated eSource, designer amendment, or GET knowledge routes remain in legacy types.ts
+    // Zero migrated eSource, designer amendment, or knowledge routes remain in legacy types.ts
     expect(
       declaredPaths.filter((p) => p.startsWith("/api/v1/interop/esource/"))
     ).toEqual([]);
@@ -717,9 +717,7 @@ describe("legacy web contract isolation and reachability invariants", () => {
       declaredPaths.filter((p) => p.startsWith(legacyDesignerAmendmentPrefix))
     ).toEqual([]);
     expect(
-      declaredOps
-        .map((o) => o.key)
-        .filter((k) => k.startsWith("get /api/v1/knowledge/"))
+      declaredPaths.filter((p) => p.startsWith("/api/v1/knowledge/"))
     ).toEqual([]);
 
     // Every declared operation in types.ts is actively called via openApiClient

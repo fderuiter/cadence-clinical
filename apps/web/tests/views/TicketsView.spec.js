@@ -276,9 +276,41 @@ describe("TicketsView - Live API Mode (VITE_DEMO_MODE=false)", () => {
     vi.restoreAllMocks();
   });
 
-  it("strips demo mock tickets, static KPIs, bulk checkboxes, and client-side exports outside demo mode", async () => {
+  it("strips demo mock tickets, static KPIs, and bulk checkboxes while wiring server-verified CSV and JSON exports outside demo mode", async () => {
     const { ticketsApi } = await import("../../src/api/ticketsApi");
+    const { useToastStore } = await import("../../src/stores/toasts");
+    const toastStore = useToastStore();
+    const toastPushSpy = vi.spyOn(toastStore, "push");
     vi.spyOn(ticketsApi, "listTickets").mockResolvedValue([]);
+    const exportSpy = vi
+      .spyOn(ticketsApi, "exportTickets")
+      .mockImplementation(async (params) => {
+        if (params?.format === "csv") {
+          return {
+            format: "csv",
+            content:
+              "reference_number,title,status\nTKT-2026-0042,Sample,OPEN\n",
+          };
+        }
+        return {
+          format: "json",
+          data: {
+            exported_at: "2026-11-20T12:00:00Z",
+            record_count: 1,
+            tickets: [sampleLiveTicket],
+          },
+        };
+      });
+
+    const createObjectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:mock-ticket-export");
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, "revokeObjectURL")
+      .mockImplementation(() => {});
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
 
     const wrapper = mount(TicketsView);
     await flushPromises();
@@ -287,8 +319,31 @@ describe("TicketsView - Live API Mode (VITE_DEMO_MODE=false)", () => {
     expect(wrapper.vm.tickets).toHaveLength(0);
     expect(wrapper.find("#kpi-sla-compliance").text()).toBe("—");
     expect(wrapper.find("#kpi-mttr").text()).toBe("—");
-    expect(wrapper.text()).not.toContain("Export CSV");
-    expect(wrapper.text()).not.toContain("Export JSON");
+
+    // Live server-verified export buttons exist and hit ticketsApi.exportTickets without allowUnbackedAction
+    const csvBtn = wrapper.find("#btn-export-tickets-csv");
+    const jsonBtn = wrapper.find("#btn-export-tickets-json");
+    expect(csvBtn.exists()).toBe(true);
+    expect(jsonBtn.exists()).toBe(true);
+
+    await csvBtn.trigger("click");
+    await flushPromises();
+    expect(exportSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ format: "csv" })
+    );
+
+    await jsonBtn.trigger("click");
+    await flushPromises();
+    expect(exportSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ format: "json" })
+    );
+    expect(
+      toastPushSpy.mock.calls.every(([toast]) => toast?.tone === "success")
+    ).toBe(true);
+
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
+    anchorClickSpy.mockRestore();
 
     // Table view hides bulk selection checkboxes
     const tableToggleBtn = wrapper
@@ -363,7 +418,7 @@ describe("TicketsView - Live API Mode (VITE_DEMO_MODE=false)", () => {
       .mockResolvedValue(resolvedTicket);
 
     vi.spyOn(ticketsApi, "verifyTicketSignature").mockResolvedValue({
-      signature_token: "live-jwt-sig-token",
+      sig_token: "live-jwt-sig-token",
     });
     const signedTicket = {
       ...resolvedTicket,
@@ -597,6 +652,196 @@ describe("TicketsView - Live API Mode (VITE_DEMO_MODE=false)", () => {
     expect(wrapper.text()).toContain("Internal Sponsor Only");
     expect(wrapper.text()).toContain("Internal Sponsor Note");
     expect(wrapper.text()).toContain("Confidential sponsor escalation note.");
+  });
+
+  it("defaults authenticated unscoped trial founders to ACCESS_CONTROL without prefilling unauthorized study/site/subject scope", async () => {
+    const { ticketsApi } = await import("../../src/api/ticketsApi");
+    const { useAuthStore } = await import("../../src/stores/auth");
+    const { useClinicalScopeStore } =
+      await import("../../src/stores/clinicalScope");
+    const authStore = useAuthStore();
+    authStore.isAuthenticated = true;
+    authStore.rawRoles = ["trial_coordinator"];
+    authStore.user = {
+      id: "usr-founder-01",
+      username: "founder.lead",
+      tenantId: "trial-a1b2c3d4e5f6",
+      assignedStudies: [],
+      hasAllStudiesScope: false,
+    };
+
+    const scopeStore = useClinicalScopeStore();
+    scopeStore.$patch({
+      activeStudyId: "STUDY-ONC-202",
+      activeSiteId: "SITE-101",
+      activeSubjectId: "SUBJ-8812",
+    });
+
+    vi.spyOn(ticketsApi, "listTickets").mockResolvedValue([]);
+    const createSpy = vi.spyOn(ticketsApi, "createTicket").mockResolvedValue({
+      ...sampleLiveTicket,
+      id: "tkt-recovery-01",
+      reference_number: "TKT-2026-0099",
+      category: "ACCESS_CONTROL",
+      study_id: null,
+      site_id: null,
+      subject_id: null,
+      reporter: "usr-founder-01",
+    });
+
+    const wrapper = mount(TicketsView);
+    await flushPromises();
+
+    await wrapper.find("#btn-create-ticket").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find("#ticket-category").element.value).toBe(
+      "ACCESS_CONTROL"
+    );
+    expect(wrapper.find("#ticket-study").element.value).toBe("");
+    expect(wrapper.find("#ticket-site").element.value).toBe("");
+    expect(wrapper.find("#ticket-subject").element.value).toBe("");
+
+    await wrapper
+      .find("#ticket-title")
+      .setValue("Need study delegation provisioning for founder workspace");
+    await wrapper
+      .find("#ticket-desc")
+      .setValue(
+        "Trial workspace provisioned without initial study assignment; requesting RBAC recovery."
+      );
+    await wrapper
+      .find("#ticket-reason")
+      .setValue("Initial access recovery escalation for trial workspace");
+    await wrapper.find(".ticket-create-modal form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category: "ACCESS_CONTROL",
+        study_id: null,
+        site_id: null,
+        subject_id: null,
+      }),
+      "Initial access recovery escalation for trial workspace"
+    );
+  });
+
+  it("supports inline live PATCH triage editing with optimistic concurrency, updated_at metadata, and SLA amber/breach indicators", async () => {
+    const { ticketsApi } = await import("../../src/api/ticketsApi");
+    const { useAuthStore } = await import("../../src/stores/auth");
+    const authStore = useAuthStore();
+    authStore.isAuthenticated = true;
+    authStore.rawRoles = ["Data Manager"];
+    authStore.currentPersona = "data_manager";
+    authStore.user = { username: "dm.lead", hasAllStudiesScope: true };
+
+    const amberTicket = {
+      ...sampleLiveTicket,
+      sla_amber_warned: true,
+      sla_breached: false,
+      assigned_queue: "DATA_CAPTURE_ECRF",
+      assignee_user: null,
+      updated_at: "2026-11-20T12:00:00Z",
+      version_index: 2,
+    };
+    const triagedTicket = {
+      ...amberTicket,
+      priority: "CRITICAL",
+      gxp_severity: "CRITICAL",
+      assigned_queue: "REGULATORY_COMPLIANCE",
+      assignee_user: "safety.director",
+      sla_amber_warned: false,
+      sla_breached: true,
+      updated_at: "2026-11-20T14:15:00Z",
+      version_index: 3,
+    };
+
+    vi.spyOn(ticketsApi, "listTickets").mockResolvedValue([amberTicket]);
+    vi.spyOn(ticketsApi, "getTicket").mockResolvedValue(amberTicket);
+    vi.spyOn(ticketsApi, "listComments").mockResolvedValue([]);
+    vi.spyOn(ticketsApi, "getAuditTrail").mockResolvedValue([]);
+    const updateSpy = vi
+      .spyOn(ticketsApi, "updateTicket")
+      .mockResolvedValue(triagedTicket);
+
+    const wrapper = mount(TicketsView, {
+      global: {
+        mocks: {
+          $route: {
+            query: { ref: "TKT-2026-0042" },
+          },
+        },
+      },
+    });
+    await flushPromises();
+
+    expect(wrapper.find(".sla-banner .sla-text").text()).toContain(
+      "SLA Warning"
+    );
+    await wrapper.find("#btn-open-triage-edit").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find("#ticket-triage-panel").exists()).toBe(true);
+    await wrapper.find("#triage-priority").setValue("CRITICAL");
+    await wrapper.find("#triage-severity").setValue("CRITICAL");
+    await wrapper.find("#triage-queue").setValue("REGULATORY_COMPLIANCE");
+    await wrapper.find("#triage-assignee").setValue("safety.director");
+    await wrapper
+      .find("#triage-change-reason")
+      .setValue("Escalating to medical safety lead due to subject impact");
+    await wrapper.find("#btn-save-triage").trigger("click");
+    await flushPromises();
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      "tkt-live-01",
+      expect.objectContaining({
+        priority: "CRITICAL",
+        gxp_severity: "CRITICAL",
+        assigned_queue: "REGULATORY_COMPLIANCE",
+        assignee_user: "safety.director",
+        expected_version_index: 2,
+      }),
+      "Escalating to medical safety lead due to subject impact"
+    );
+    expect(wrapper.text()).toContain("safety.director");
+    expect(wrapper.find(".sla-banner .sla-text").text()).toContain(
+      "SLA Breached"
+    );
+  });
+
+  it("verifies POST /api/v1/auth/signature-verification returns sig_token in ticketsApi.verifyTicketSignature", async () => {
+    const { ticketsApi } = await import("../../src/api/ticketsApi");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ "content-type": "application/json" }),
+      json: async () => ({
+        sig_token: "jwt-step-up-sig-001",
+        expires_at: "2026-11-30T12:05:00Z",
+        jti: "jti-001",
+      }),
+      text: async () => "",
+    });
+
+    const res = await ticketsApi.verifyTicketSignature({
+      ticketId: "tkt-live-01",
+      username: "dm.lead",
+      password: "ValidPass!123", // pragma: allowlist secret
+    });
+
+    expect(res.sig_token).toBe("jwt-step-up-sig-001");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [requestArg] = fetchSpy.mock.calls[0];
+    const reqUrl =
+      typeof requestArg === "string" ? requestArg : requestArg?.url;
+    const reqMethod =
+      typeof requestArg === "string"
+        ? fetchSpy.mock.calls[0][1]?.method
+        : requestArg?.method;
+    expect(reqUrl).toContain("/api/v1/auth/signature-verification");
+    expect(reqMethod).toBe("POST");
+    fetchSpy.mockRestore();
   });
 });
 

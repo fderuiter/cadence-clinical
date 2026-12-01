@@ -48,6 +48,16 @@ public static class TicketRoutingAndSlaEngine
         "CRITICAL",
     };
 
+    public static readonly IReadOnlySet<string> ValidQueues = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        QueueProtocolDesigner,
+        QueueDataCaptureEcrf,
+        QueueSubjectManagementRtsm,
+        QueueReportingAnalytics,
+        QueuePlatformAdminAccess,
+        QueueRegulatoryCompliance,
+    };
+
     public sealed record SlaTargets(
         DateTimeOffset AcknowledgeTargetAt,
         DateTimeOffset ResolutionTargetAt);
@@ -166,35 +176,43 @@ public static class TicketRoutingAndSlaEngine
     public static SlaTargets ComputeSlaTargets(string? gxpSeverity, string? priority, IClock clock)
     {
         ArgumentNullException.ThrowIfNull(clock);
+        return ComputeSlaTargetsFrom(gxpSeverity, priority, clock.UtcNow, pausedSeconds: 0);
+    }
 
-        DateTimeOffset now = clock.UtcNow;
+    public static SlaTargets ComputeSlaTargetsFrom(
+        string? gxpSeverity,
+        string? priority,
+        DateTimeOffset anchorTimestamp,
+        int pausedSeconds = 0)
+    {
+        DateTimeOffset baseline = anchorTimestamp.AddSeconds(Math.Max(0, pausedSeconds));
         string sev = (gxpSeverity ?? "MINOR").Trim().ToUpperInvariant();
         string prio = (priority ?? "MEDIUM").Trim().ToUpperInvariant();
 
         if (sev == "CRITICAL" || prio == "CRITICAL")
         {
             return new SlaTargets(
-                AcknowledgeTargetAt: now.AddMinutes(15),
-                ResolutionTargetAt: now.AddHours(4));
+                AcknowledgeTargetAt: baseline.AddMinutes(15),
+                ResolutionTargetAt: baseline.AddHours(4));
         }
 
         if (sev == "MAJOR" || prio == "HIGH")
         {
             return new SlaTargets(
-                AcknowledgeTargetAt: now.AddHours(1),
-                ResolutionTargetAt: now.AddHours(8));
+                AcknowledgeTargetAt: baseline.AddHours(1),
+                ResolutionTargetAt: baseline.AddHours(8));
         }
 
         if (prio == "LOW")
         {
             return new SlaTargets(
-                AcknowledgeTargetAt: now.AddHours(4),
-                ResolutionTargetAt: now.AddHours(72));
+                AcknowledgeTargetAt: baseline.AddHours(4),
+                ResolutionTargetAt: baseline.AddHours(72));
         }
 
         return new SlaTargets(
-            AcknowledgeTargetAt: now.AddHours(4),
-            ResolutionTargetAt: now.AddHours(24));
+            AcknowledgeTargetAt: baseline.AddHours(4),
+            ResolutionTargetAt: baseline.AddHours(24));
     }
 
     private static string NormalizeRoute(string? route)

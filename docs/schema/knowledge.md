@@ -273,13 +273,17 @@ Entity: `KnowledgeArticle`
 | `CreatedAt` | `timestamp with time zone` | no |  |  |
 | `CreatedBy` | `character varying(255)` | no |  |  |
 | `CurrentPublishedVersionId` | `character varying(36)` | yes |  |  |
+| `CurriculumId` | `character varying(36)` | yes |  |  |
 | `IsDeleted` | `boolean` | no |  |  |
 | `LastEditedBy` | `character varying(255)` | yes |  |  |
 | `ReasonForChange` | `character varying(1000)` | no |  |  |
+| `SiteCode` | `character varying(255)` | yes |  |  |
 | `Slug` | `character varying(255)` | no |  |  |
 | `Status` | `character varying(50)` | no |  |  |
+| `StudyCode` | `character varying(255)` | yes |  |  |
 | `Tags` | `text` | yes |  |  |
 | `Title` | `character varying(500)` | no |  |  |
+| `UpdatedAt` | `timestamp with time zone` | yes |  |  |
 | `VersionIndex` | `integer` | no |  |  |
 | `VersionLabel` | `character varying(50)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
@@ -288,7 +292,10 @@ Indexes:
 
 - `IX_knowledge_articles_CategoryId`: (`CategoryId`)
 - `IX_knowledge_articles_CurrentPublishedVersionId`: (`CurrentPublishedVersionId`)
+- `IX_knowledge_articles_CurriculumId`: (`CurriculumId`)
+- `IX_knowledge_articles_SiteCode`: (`SiteCode`)
 - `IX_knowledge_articles_Status`: (`Status`)
+- `IX_knowledge_articles_StudyCode`: (`StudyCode`)
 - `IX_knowledge_articles_tenant_id`: (`tenant_id`)
 - `IX_knowledge_articles_tenant_id_Slug`: unique (`tenant_id`, `Slug`)
 

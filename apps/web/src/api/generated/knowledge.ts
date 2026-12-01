@@ -63,7 +63,7 @@ export interface paths {
     };
     get: operations["ListKnowledgeCategories"];
     put?: never;
-    post?: never;
+    post: operations["CreateKnowledgeCategory"];
     delete?: never;
     options?: never;
     head?: never;
@@ -79,7 +79,7 @@ export interface paths {
     };
     get: operations["ListKnowledgeArticles"];
     put?: never;
-    post?: never;
+    post: operations["CreateKnowledgeArticle"];
     delete?: never;
     options?: never;
     head?: never;
@@ -94,8 +94,88 @@ export interface paths {
       cookie?: never;
     };
     get: operations["GetKnowledgeArticle"];
-    put?: never;
+    put: operations["UpdateKnowledgeArticle"];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/knowledge/articles/{article_id}/submit-review": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["SubmitKnowledgeArticleReview"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/knowledge/articles/{article_id}/reject": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["RejectKnowledgeArticle"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/knowledge/articles/{article_id}/approve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["ApproveKnowledgeArticle"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/knowledge/articles/{article_id}/publish": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["PublishKnowledgeArticle"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/knowledge/articles/{article_id}/transition": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["TransitionKnowledgeArticle"];
     delete?: never;
     options?: never;
     head?: never;
@@ -254,6 +334,11 @@ export interface components {
       status: null | string;
       service: null | string;
     };
+    Knowledge_ApproveKnowledgeArticleRequestDto: {
+      signature_meaning?: null | string;
+      /** Format: int32 */
+      expected_version_index?: null | number | string;
+    };
     Knowledge_BatchAssignCurriculumRequest: {
       curriculum_id: string;
       study_id: string;
@@ -318,6 +403,25 @@ export interface components {
       section_anchor: null | string;
       related_articles: components["schemas"]["Knowledge_KnowledgeArticleDto"][];
     };
+    Knowledge_CreateKnowledgeArticleRequestDto: {
+      title: string;
+      category_id: string;
+      body_markdown: string;
+      slug?: null | string;
+      body_html?: null | string;
+      version_label?: null | string;
+      tags?: null | string[];
+      study_scope?: null | string;
+      site_scope?: null | string;
+      curriculum_id?: null | string;
+    };
+    Knowledge_CreateKnowledgeCategoryRequestDto: {
+      name: string;
+      slug?: null | string;
+      description?: null | string;
+      parent_id?: null | string;
+      persona_visibility?: null | string[];
+    };
     Knowledge_DelegationSummaryDto: {
       id: string;
       study_id: string;
@@ -374,6 +478,12 @@ export interface components {
       created_at: string;
       /** Format: date-time */
       updated_at: string;
+      study_scope?: null | string;
+      site_scope?: null | string;
+      curriculum_id?: null | string;
+      curriculum_title?: null | string;
+      /** Format: int32 */
+      assigned_training_count?: null | number | string;
     };
     Knowledge_KnowledgeArticleVersionDto: {
       id: string;
@@ -410,6 +520,17 @@ export interface components {
       detail?: null | string;
       instance?: null | string;
     };
+    Knowledge_PublishKnowledgeArticleRequestDto: {
+      version_label?: null | string;
+      signature_meaning?: null | string;
+      curriculum_id?: null | string;
+      /** Format: int32 */
+      expected_version_index?: null | number | string;
+    };
+    Knowledge_RejectKnowledgeArticleRequestDto: {
+      /** Format: int32 */
+      expected_version_index?: null | number | string;
+    };
     Knowledge_SignaturePayloadDto: {
       meaning: string;
       reason_for_change: null | string;
@@ -419,6 +540,10 @@ export interface components {
       site_id: string;
       user_role: string;
       reason: string;
+    };
+    Knowledge_SubmitKnowledgeReviewRequestDto: {
+      /** Format: int32 */
+      expected_version_index?: null | number | string;
     };
     Knowledge_TrainingAssignmentDto: {
       id: string;
@@ -448,6 +573,24 @@ export interface components {
       is_active: boolean;
       /** Format: date-time */
       created_at: string;
+    };
+    Knowledge_TransitionKnowledgeArticleRequestDto: {
+      target_status: string;
+      /** Format: int32 */
+      expected_version_index?: null | number | string;
+    };
+    Knowledge_UpdateKnowledgeArticleRequestDto: {
+      title?: null | string;
+      category_id?: null | string;
+      body_markdown?: null | string;
+      body_html?: null | string;
+      version_label?: null | string;
+      tags?: null | string[];
+      study_scope?: null | string;
+      site_scope?: null | string;
+      curriculum_id?: null | string;
+      /** Format: int32 */
+      expected_version_index?: null | number | string;
     };
   };
   responses: never;
@@ -543,6 +686,66 @@ export interface operations {
       };
     };
   };
+  CreateKnowledgeCategory: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Knowledge_CreateKnowledgeCategoryRequestDto"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Knowledge_KnowledgeCategoryDto"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+    };
+  };
   ListKnowledgeArticles: {
     parameters: {
       query?: {
@@ -550,6 +753,10 @@ export interface operations {
         category_id?: string;
         q?: string;
         persona?: string;
+        study_id?: string;
+        site_id?: string;
+        study_scope?: string;
+        site_scope?: string;
       };
       header?: never;
       path?: never;
@@ -564,6 +771,75 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Knowledge_KnowledgeArticleDto"][];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+    };
+  };
+  CreateKnowledgeArticle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Knowledge_CreateKnowledgeArticleRequestDto"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Knowledge_KnowledgeArticleDto"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
         };
       };
     };
@@ -588,8 +864,415 @@ export interface operations {
           "application/json": components["schemas"]["Knowledge_KnowledgeArticleDto"];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
       /** @description Not Found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+    };
+  };
+  UpdateKnowledgeArticle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        article_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Knowledge_UpdateKnowledgeArticleRequestDto"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Knowledge_KnowledgeArticleDto"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+    };
+  };
+  SubmitKnowledgeArticleReview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        article_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Knowledge_SubmitKnowledgeReviewRequestDto"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Knowledge_KnowledgeArticleDto"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+    };
+  };
+  RejectKnowledgeArticle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        article_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Knowledge_RejectKnowledgeArticleRequestDto"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Knowledge_KnowledgeArticleDto"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+    };
+  };
+  ApproveKnowledgeArticle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        article_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Knowledge_ApproveKnowledgeArticleRequestDto"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Knowledge_KnowledgeArticleDto"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+    };
+  };
+  PublishKnowledgeArticle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        article_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Knowledge_PublishKnowledgeArticleRequestDto"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Knowledge_KnowledgeArticleDto"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+    };
+  };
+  TransitionKnowledgeArticle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        article_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Knowledge_TransitionKnowledgeArticleRequestDto"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Knowledge_KnowledgeArticleDto"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -617,6 +1300,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Knowledge_KnowledgeArticleVersionDto"][];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
         };
       };
       /** @description Not Found */
@@ -648,6 +1340,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Knowledge_KnowledgeArticleAuditEntryDto"][];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
         };
       };
       /** @description Not Found */

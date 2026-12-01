@@ -17,6 +17,7 @@ builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 builder.AddCadencePostgresDbContext<KnowledgeDbContext>();
 builder.Services.AddScoped<IKnowledgeUnitOfWork, KnowledgeUnitOfWork>();
 builder.Services.AddScoped<IKnowledgeQueryService, KnowledgeQueryService>();
+builder.Services.AddScoped<IKnowledgeAuthoringService, KnowledgeAuthoringService>();
 builder.Services.AddScoped<ITrainingCurriculumService, TrainingCurriculumService>();
 builder.Services.AddScoped<ITrainingDelegationService, TrainingDelegationService>();
 // Delegation sign-off is e-signed; each token is single use across instances and restarts (ADR-2515, #5434).

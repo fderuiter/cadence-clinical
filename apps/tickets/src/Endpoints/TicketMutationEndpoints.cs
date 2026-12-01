@@ -21,7 +21,7 @@ public static class TicketMutationEndpoints
     {
         RouteGroupBuilder group = app.MapGroup("/api/v1/tickets")
             .WithTags("Tickets")
-            .RequireCallerStudyAndSiteScope();
+            .RequireTenantScope();
 
         group.MapPost("", CreateTicketAsync)
             .WithName("CreateTicket")

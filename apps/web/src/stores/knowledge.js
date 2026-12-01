@@ -10,10 +10,35 @@ function getLoadedStudyCanvasStore() {
   return getActivePinia()?._s?.get("studyCanvas") || null;
 }
 
+const UNSCOPED_ESCALATION_CATEGORIES = new Set([
+  "ACCESS_CONTROL",
+  "SYSTEM_SUPPORT",
+  "TECHNICAL_SYSTEM",
+]);
+
+function isUnscopedAuthenticatedLiveCaller(authStore) {
+  if (isDemoBuild()) return false;
+  if (
+    !authStore?.user?.id &&
+    !authStore?.user?.username &&
+    !authStore?.user?.tenantId
+  ) {
+    return false;
+  }
+  if (authStore.hasAllStudiesScope) return false;
+  return (
+    (authStore.assignedStudies || []).length === 0 &&
+    (authStore.studyIds || []).length === 0
+  );
+}
+
 function readAuthorizedStandaloneClinicalScope(
   authStore,
   preferredStudyId = ""
 ) {
+  if (isUnscopedAuthenticatedLiveCaller(authStore)) {
+    return { study_id: "", site_id: "", subject_id: "" };
+  }
   const pinia = getActivePinia();
   const instantiatedScopeStore =
     pinia?._s?.get("clinicalScope") ||
@@ -1015,15 +1040,21 @@ export const useKnowledgeStore = defineStore("knowledge", {
         standaloneScope.site_id ||
         "";
 
-      const authorizedStudyId = resolveAuthorizedScope(
-        candidateStudy,
-        [authStore?.assignedStudies || [], authStore?.studyIds || []],
-        Boolean(authStore?.hasAllStudiesScope)
-      );
-      const authorizedSiteId = resolveAuthorizedScope(candidateSite, [
-        authStore?.assignedSites || [],
-        authStore?.siteIds || [],
-      ]);
+      const unscopedLiveCaller = isUnscopedAuthenticatedLiveCaller(authStore);
+      const authorizedStudyId = unscopedLiveCaller
+        ? ""
+        : resolveAuthorizedScope(
+            candidateStudy,
+            [authStore?.assignedStudies || [], authStore?.studyIds || []],
+            Boolean(authStore?.hasAllStudiesScope)
+          );
+      const authorizedSiteId = unscopedLiveCaller
+        ? ""
+        : resolveAuthorizedScope(candidateSite, [
+            authStore?.assignedSites || [],
+            authStore?.siteIds || [],
+          ]);
+      const effectiveSubjectCode = unscopedLiveCaller ? "" : subjectCode;
 
       const rawFormParam =
         overrides.form || canvasCtx?.form || getQuery("form");
@@ -1062,9 +1093,9 @@ export const useKnowledgeStore = defineStore("knowledge", {
       } else if (isNewForm && formSpecCode) {
         entityType = "CRF_FORM";
         entityId = formSpecCode;
-      } else if (subjectCode) {
+      } else if (effectiveSubjectCode) {
         entityType = "SUBJECT";
-        entityId = subjectCode;
+        entityId = effectiveSubjectCode;
       } else if (
         section === "documents" ||
         path.startsWith("/etmf") ||
@@ -1089,15 +1120,24 @@ export const useKnowledgeStore = defineStore("knowledge", {
         }
       }
 
-      const defaultCategory = inferEscalationCategory({
+      const inferredCategory = inferEscalationCategory({
         path,
         stage,
         section,
         hasActiveFormOrObservation: Boolean(
           parsedFormId || isNewForm || observationRef
         ),
-        hasActiveParticipantOrSite: Boolean(subjectCode || authorizedSiteId),
+        hasActiveParticipantOrSite: Boolean(
+          effectiveSubjectCode || authorizedSiteId
+        ),
       });
+      const defaultCategory =
+        unscopedLiveCaller &&
+        !UNSCOPED_ESCALATION_CATEGORIES.has(inferredCategory)
+          ? path === "/forbidden"
+            ? "ACCESS_CONTROL"
+            : "SYSTEM_SUPPORT"
+          : inferredCategory;
 
       const safeRouteLabel = formatSafeForTicketFreeText(
         isCanvasRoute ? canonicalizeContextualRoute(route) : route
@@ -1109,7 +1149,9 @@ export const useKnowledgeStore = defineStore("knowledge", {
       ];
       if (authorizedStudyId) contextLines.push(`- Study: ${authorizedStudyId}`);
       if (authorizedSiteId) contextLines.push(`- Site: ${authorizedSiteId}`);
-      if (subjectCode) contextLines.push(`- Subject: ${subjectCode}`);
+      if (effectiveSubjectCode) {
+        contextLines.push(`- Subject: ${effectiveSubjectCode}`);
+      }
       if (parsedFormId) {
         contextLines.push(
           `- Form ID: ${formatSafeForTicketFreeText(parsedFormId)}`
@@ -1138,7 +1180,7 @@ export const useKnowledgeStore = defineStore("knowledge", {
         priority: "MEDIUM",
         study_id: authorizedStudyId,
         site_id: authorizedSiteId,
-        subject_id: subjectCode,
+        subject_id: effectiveSubjectCode,
         entity_type: entityType,
         entity_id: entityId,
         source_route: safeRouteLabel,

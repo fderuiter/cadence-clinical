@@ -269,7 +269,15 @@
 <script setup>
 import { ref, reactive, computed, watch } from "vue";
 import { ClinicalInput, ClinicalModal, ClinicalIcon } from "ui";
+import { useAuthStore } from "../../stores/auth";
 import { describeApiError } from "../../utils/apiErrors.js";
+import { isDemoBuild } from "../../utils/demoMode.js";
+
+const UNSCOPED_SUPPORT_CATEGORIES = new Set([
+  "ACCESS_CONTROL",
+  "SYSTEM_SUPPORT",
+  "TECHNICAL_SYSTEM",
+]);
 
 const props = defineProps({
   isOpen: {
@@ -296,8 +304,27 @@ const props = defineProps({
 
 const emit = defineEmits(["close", "created"]);
 
+const authStore = useAuthStore();
 const loading = ref(false);
 const errorMessage = ref("");
+
+const isUnscopedLiveCaller = computed(() => {
+  if (isDemoBuild()) return false;
+  if (authStore.hasAllStudiesScope) return false;
+  return (
+    (authStore.assignedStudies || []).length === 0 &&
+    (authStore.studyIds || []).length === 0
+  );
+});
+
+const hasExplicitLiveIdentityWithoutStudies = computed(() => {
+  return (
+    isUnscopedLiveCaller.value &&
+    Boolean(
+      authStore.user?.id || authStore.user?.username || authStore.user?.tenantId
+    )
+  );
+});
 
 const form = reactive({
   title: "",
@@ -317,14 +344,38 @@ function applyInitialData() {
   const init = props.initialData || {};
   form.title = init.title || "";
   form.description = init.description || "";
-  form.category = init.category || "PROTOCOL_DEVIATION";
   form.gxp_severity = init.gxp_severity || "MINOR";
   form.priority = init.priority || "MEDIUM";
-  form.study_id = init.study_id ?? props.defaultStudyId ?? "";
-  form.site_id = init.site_id ?? props.defaultSiteId ?? "";
-  form.subject_id = init.subject_id ?? props.defaultSubjectId ?? "";
-  form.entity_type = init.entity_type || "";
-  form.entity_id = init.entity_id || "";
+
+  if (hasExplicitLiveIdentityWithoutStudies.value) {
+    form.study_id = "";
+    form.site_id = "";
+    form.subject_id = "";
+  } else {
+    form.study_id = init.study_id ?? props.defaultStudyId ?? "";
+    form.site_id = init.site_id ?? props.defaultSiteId ?? "";
+    form.subject_id = init.subject_id ?? props.defaultSubjectId ?? "";
+  }
+
+  if (isUnscopedLiveCaller.value && !form.study_id.trim()) {
+    form.category =
+      init.category && UNSCOPED_SUPPORT_CATEGORIES.has(init.category)
+        ? init.category
+        : "ACCESS_CONTROL";
+  } else {
+    form.category = init.category || "PROTOCOL_DEVIATION";
+  }
+
+  form.entity_type =
+    hasExplicitLiveIdentityWithoutStudies.value &&
+    init.entity_type === "SUBJECT"
+      ? ""
+      : init.entity_type || "";
+  form.entity_id =
+    hasExplicitLiveIdentityWithoutStudies.value &&
+    init.entity_type === "SUBJECT"
+      ? ""
+      : init.entity_id || "";
   form.reason_for_change =
     init.reason_for_change || "Initial clinical issue logged";
 }
@@ -355,7 +406,7 @@ const isFormValid = computed(() => {
   return (
     form.title.trim().length > 0 &&
     form.description.trim().length > 0 &&
-    form.reason_for_change.trim().length > 0
+    form.reason_for_change.trim().length >= 10
   );
 });
 
@@ -367,7 +418,11 @@ const close = () => {
 const handleSubmit = async () => {
   if (loading.value) return;
   if (!isFormValid.value) {
-    errorMessage.value = "Please complete all required fields.";
+    errorMessage.value =
+      form.reason_for_change.trim().length > 0 &&
+      form.reason_for_change.trim().length < 10
+        ? "GxP justification must be at least 10 characters."
+        : "Please complete all required fields.";
     return;
   }
   loading.value = true;

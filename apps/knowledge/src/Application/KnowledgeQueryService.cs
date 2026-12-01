@@ -8,6 +8,7 @@ using Cadence.Apps.Knowledge.Domain;
 using Cadence.Apps.Knowledge.Endpoints;
 using Cadence.Apps.Knowledge.Infrastructure.Persistence;
 using Cadence.Kernel.Time;
+using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +33,8 @@ public interface IKnowledgeQueryService
         string? categoryId,
         string? query,
         string? persona,
+        string? requestedStudy,
+        string? requestedSite,
         HttpContext httpContext,
         CancellationToken ct);
 
@@ -89,6 +92,7 @@ public sealed class KnowledgeQueryService(
             .ConfigureAwait(false);
 
         var allowedArticlesById = publishedArticles
+            .Where(a => KnowledgeDtoMapper.CanCallerReadScopedArticle(httpContext, a))
             .ToDictionary(a => a.Id, StringComparer.Ordinal);
 
         var activeMappings = await db.ContextualHelpMappings
@@ -162,7 +166,11 @@ public sealed class KnowledgeQueryService(
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        var visible = KnowledgeDtoMapper.FilterCategoriesByPersona(categories, effectivePersona)
+        var filteredCategories = string.IsNullOrWhiteSpace(persona) && CanInspectAcrossCategoryPersonas(httpContext)
+            ? categories
+            : KnowledgeDtoMapper.FilterCategoriesByPersona(categories, effectivePersona);
+
+        var visible = filteredCategories
             .Select(c => new KnowledgeCategoryDto(
                 c.Id,
                 c.Name,
@@ -183,10 +191,24 @@ public sealed class KnowledgeQueryService(
         string? categoryId,
         string? query,
         string? persona,
+        string? requestedStudy,
+        string? requestedSite,
         HttpContext httpContext,
         CancellationToken ct)
     {
         await KnowledgeCatalogSeeder.EnsureSeededAsync(db, clock, ct).ConfigureAwait(false);
+
+        string? normalizedStudy = string.IsNullOrWhiteSpace(requestedStudy) ? null : requestedStudy.Trim();
+        if (normalizedStudy is not null && ClinicalScopeGuard.RequireStudy(httpContext, normalizedStudy) is { } studyDenied)
+        {
+            return studyDenied;
+        }
+
+        string? normalizedSite = string.IsNullOrWhiteSpace(requestedSite) ? null : requestedSite.Trim();
+        if (normalizedSite is not null && ClinicalScopeGuard.RequireSite(httpContext, normalizedSite) is { } siteDenied)
+        {
+            return siteDenied;
+        }
 
         string effectivePersona = KnowledgeDtoMapper.ResolveEffectivePersona(persona, httpContext);
         var categories = await db.KnowledgeCategories
@@ -194,7 +216,10 @@ public sealed class KnowledgeQueryService(
             .Where(c => !c.IsDeleted)
             .ToListAsync(ct)
             .ConfigureAwait(false);
-        var visibleCategoriesById = KnowledgeDtoMapper.FilterCategoriesByPersona(categories, effectivePersona)
+        var visibleCategories = string.IsNullOrWhiteSpace(persona) && CanInspectAcrossCategoryPersonas(httpContext)
+            ? categories
+            : KnowledgeDtoMapper.FilterCategoriesByPersona(categories, effectivePersona);
+        var visibleCategoriesById = visibleCategories
             .ToDictionary(c => c.Id, StringComparer.Ordinal);
         if (visibleCategoriesById.Count == 0)
         {
@@ -219,6 +244,16 @@ public sealed class KnowledgeQueryService(
         {
             string trimmedCat = categoryId.Trim();
             articlesQuery = articlesQuery.Where(a => a.CategoryId == trimmedCat);
+        }
+
+        if (normalizedStudy is not null)
+        {
+            articlesQuery = articlesQuery.Where(a => a.StudyCode == null || a.StudyCode == normalizedStudy);
+        }
+
+        if (normalizedSite is not null)
+        {
+            articlesQuery = articlesQuery.Where(a => a.SiteCode == null || a.SiteCode == normalizedSite);
         }
 
         string trimmedSearch = (query ?? string.Empty).Trim();
@@ -262,7 +297,11 @@ public sealed class KnowledgeQueryService(
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        var unpublishedArticleIds = rows
+        var authorizedRows = rows
+            .Where(r => KnowledgeDtoMapper.CanCallerReadScopedArticle(httpContext, r.Article))
+            .ToList();
+
+        var unpublishedArticleIds = authorizedRows
             .Where(r => r.PublishedVersionIndex is null)
             .Select(r => r.Article.Id)
             .ToList();
@@ -296,8 +335,23 @@ public sealed class KnowledgeQueryService(
             }
         }
 
-        var dtos = rows
-            .OrderByDescending(r => r.Article.CreatedAt)
+        var curriculumIds = authorizedRows
+            .Select(r => r.Article.CurriculumId)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        Dictionary<string, string> curriculumTitlesById = curriculumIds.Count == 0
+            ? new(StringComparer.Ordinal)
+            : await db.TrainingCurricula
+                .AsNoTracking()
+                .Where(c => curriculumIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id, c => c.Title, StringComparer.Ordinal, ct)
+                .ConfigureAwait(false);
+
+        var dtos = authorizedRows
+            .OrderByDescending(r => r.Article.UpdatedAt ?? r.Article.CreatedAt)
             .ThenBy(r => r.Article.Title, StringComparer.Ordinal)
             .Select(r =>
             {
@@ -314,7 +368,11 @@ public sealed class KnowledgeQueryService(
                 }
 
                 visibleCategoriesById.TryGetValue(r.Article.CategoryId, out var cat);
-                return KnowledgeDtoMapper.ToArticleSummaryDto(r.Article, cat?.Name, versionIndex, versionLabel, updatedAt);
+                string? curriculumTitle = r.Article.CurriculumId is not null
+                    && curriculumTitlesById.TryGetValue(r.Article.CurriculumId, out var resolvedTitle)
+                        ? resolvedTitle
+                        : null;
+                return KnowledgeDtoMapper.ToArticleSummaryDto(r.Article, cat?.Name, versionIndex, versionLabel, updatedAt, curriculumTitle);
             })
             .ToList();
 
@@ -348,7 +406,9 @@ public sealed class KnowledgeQueryService(
             .FirstOrDefaultAsync(c => !c.IsDeleted && c.Id == article.CategoryId, ct)
             .ConfigureAwait(false);
 
-        if (category is not null && KnowledgeDtoMapper.FilterCategoriesByPersona([category], effectivePersona).Count == 0)
+        if (category is not null
+            && !CanInspectAcrossCategoryPersonas(httpContext)
+            && KnowledgeDtoMapper.FilterCategoriesByPersona([category], effectivePersona).Count == 0)
         {
             return Results.Problem(
                 title: "Knowledge article not found",
@@ -356,8 +416,15 @@ public sealed class KnowledgeQueryService(
                 statusCode: StatusCodes.Status404NotFound);
         }
 
+        if (!KnowledgeDtoMapper.CanCallerReadScopedArticle(httpContext, article))
+        {
+            return ClinicalScopeGuard.Forbidden(
+                detail: "Caller is not assigned to this SOP's study or site scope.",
+                title: "Knowledge SOP scope forbidden");
+        }
+
         KnowledgeArticleVersion? version = null;
-        if (!string.IsNullOrWhiteSpace(article.CurrentPublishedVersionId))
+        if (article.Status == "PUBLISHED" && !string.IsNullOrWhiteSpace(article.CurrentPublishedVersionId))
         {
             version = await db.KnowledgeArticleVersions
                 .AsNoTracking()
@@ -372,7 +439,18 @@ public sealed class KnowledgeQueryService(
             .FirstOrDefaultAsync(ct)
             .ConfigureAwait(false);
 
-        return TypedResults.Ok(KnowledgeDtoMapper.ToArticleDto(article, category?.Name, version));
+        string? curriculumTitle = null;
+        if (!string.IsNullOrWhiteSpace(article.CurriculumId))
+        {
+            curriculumTitle = await db.TrainingCurricula
+                .AsNoTracking()
+                .Where(c => c.Id == article.CurriculumId)
+                .Select(c => c.Title)
+                .FirstOrDefaultAsync(ct)
+                .ConfigureAwait(false);
+        }
+
+        return TypedResults.Ok(KnowledgeDtoMapper.ToArticleDto(article, category?.Name, version, curriculumTitle));
     }
 
     public async Task<IResult> ListArticleVersionsAsync(
@@ -465,7 +543,9 @@ public sealed class KnowledgeQueryService(
             .FirstOrDefaultAsync(c => !c.IsDeleted && c.Id == article.CategoryId, ct)
             .ConfigureAwait(false);
 
-        if (category is not null && KnowledgeDtoMapper.FilterCategoriesByPersona([category], effectivePersona).Count == 0)
+        if (category is not null
+            && !CanInspectAcrossCategoryPersonas(httpContext)
+            && KnowledgeDtoMapper.FilterCategoriesByPersona([category], effectivePersona).Count == 0)
         {
             return (null, Results.Problem(
                 title: "Knowledge article not found",
@@ -473,6 +553,30 @@ public sealed class KnowledgeQueryService(
                 statusCode: StatusCodes.Status404NotFound));
         }
 
+        if (!KnowledgeDtoMapper.CanCallerReadScopedArticle(httpContext, article))
+        {
+            return (null, ClinicalScopeGuard.Forbidden(
+                detail: "Caller is not assigned to this SOP's study or site scope.",
+                title: "Knowledge SOP scope forbidden"));
+        }
+
         return (article, null);
+    }
+
+    private static bool CanInspectAcrossCategoryPersonas(HttpContext httpContext)
+    {
+        var principal = ClinicalScopeGuard.ResolvePrincipal(httpContext);
+        if (principal is null)
+        {
+            return false;
+        }
+
+        var normalizedRoles = principal.Roles
+            .Select(RoleNormalization.NormalizeRole)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return PermissionMatrix.RolesHolding("knowledge:write").Any(normalizedRoles.Contains)
+               || PermissionMatrix.RolesHolding("knowledge:approve").Any(normalizedRoles.Contains)
+               || normalizedRoles.Any(RoleNormalization.AUDITOR_ROLES.Contains);
     }
 }

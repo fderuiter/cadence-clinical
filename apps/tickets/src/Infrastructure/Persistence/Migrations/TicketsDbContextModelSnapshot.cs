@@ -180,6 +180,9 @@ namespace Cadence.Apps.Tickets.Infrastructure.Persistence.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("VersionIndex")
                         .IsConcurrencyToken()
                         .HasColumnType("integer");

@@ -21,7 +21,7 @@
       <div class="header-action-stack">
         <div class="header-action-group">
           <button
-            v-if="demoBuild"
+            id="btn-export-tickets-csv"
             type="button"
             class="btn btn-secondary"
             title="Export Regulatory Audit Trail CSV"
@@ -31,7 +31,7 @@
             <span>Export CSV</span>
           </button>
           <button
-            v-if="demoBuild"
+            id="btn-export-tickets-json"
             type="button"
             class="btn btn-secondary"
             title="Export Regulatory Audit Trail JSON"
@@ -584,6 +584,7 @@
       :audit-logs="selectedTicketAuditLogs"
       :is-audit-loading="isAuditLoading"
       @close="isDrawerOpen = false"
+      @update="handleTicketUpdate"
       @transition="handleTicketTransition"
       @comment="handleTicketComment"
       @attachment="handleTicketAttachment"
@@ -1288,13 +1289,16 @@ const getColumnTickets = (statuses) => {
 const getSlaIcon = (t) => {
   if (!t?.sla_target_at) return "clock";
   const diff = new Date(t.sla_target_at).getTime() - Date.now();
-  return diff <= 0 || t.sla_breached ? "alert-triangle" : "clock";
+  if (diff <= 0 || t.sla_breached || t.sla_amber_warned) {
+    return "alert-triangle";
+  }
+  return "clock";
 };
 
 const formatSlaRemaining = (t) => {
   if (!t.sla_target_at) return "No SLA";
   const diff = new Date(t.sla_target_at).getTime() - Date.now();
-  if (diff <= 0) return "SLA BREACH";
+  if (diff <= 0 || t.sla_breached) return "SLA BREACH";
   const hours = Math.floor(diff / (3600 * 1000));
   if (hours < 24) return `${hours}h left`;
   const days = Math.floor(hours / 24);
@@ -1411,6 +1415,39 @@ const openTicketDetail = async (t) => {
   isAuditLoading.value = false;
 };
 
+const handleTicketUpdate = async ({ ticketId, payload, reason_for_change }) => {
+  if (demoBuild) {
+    const index = tickets.value.findIndex((t) => t.id === ticketId);
+    if (index !== -1) {
+      tickets.value[index] = {
+        ...tickets.value[index],
+        ...payload,
+        updated_at: new Date().toISOString(),
+        version_index: (Number(tickets.value[index].version_index) || 1) + 1,
+      };
+      selectedTicket.value = { ...tickets.value[index] };
+    }
+    return;
+  }
+
+  const reason =
+    (reason_for_change || "").trim() ||
+    "Updated clinical triage classification and queue routing";
+  try {
+    const updated = await ticketsApi.updateTicket(ticketId, payload, reason);
+    upsertTicketInList(updated);
+    selectedTicket.value = updated;
+    await refreshLiveAuditTrail(updated.id || ticketId);
+    toastStore.push({
+      tone: "success",
+      title: `Ticket ${updated.reference || updated.id} triage updated`,
+      message: reason,
+    });
+  } catch (err) {
+    toastStore.apiError("Updating ticket triage failed", err);
+  }
+};
+
 const handleTicketTransition = async ({
   ticketId,
   newStatus,
@@ -1461,6 +1498,7 @@ const handleTicketTransition = async ({
 };
 
 const handleBatchTransition = (targetStatus) => {
+  if (!demoBuild) return;
   const statusToApply = targetStatus || batchStatus.value;
   if (!statusToApply) return;
   if (selectedTicketIds.value.size === 0) return;
@@ -1488,6 +1526,7 @@ const handleBatchTransition = (targetStatus) => {
 };
 
 const handleBatchSeverityUpdate = (targetSeverity) => {
+  if (!demoBuild) return;
   const severityToApply = targetSeverity || batchSeverity.value;
   if (!severityToApply) return;
   if (selectedTicketIds.value.size === 0) return;
@@ -1562,6 +1601,7 @@ const handleTicketComment = async ({
 };
 
 const handleTicketAttachment = ({ file, reason_for_change }) => {
+  if (!demoBuild) return;
   if (!allowUnbackedAction("Attaching a file to a ticket")) return;
   const newAttachment = {
     id: "att-" + Date.now(),
@@ -1632,19 +1672,63 @@ const handleTicketCreated = (createdTicket) => {
   });
 };
 
-const exportAuditTrail = (format) => {
-  // The export is built from the in-browser ticket list, not an audit trail any service kept.
-  if (!allowUnbackedAction("Exporting the ticket audit trail")) return;
-  const data = JSON.stringify(tickets.value, null, 2);
-  const blob = new Blob([data], {
-    type: format === "json" ? "application/json" : "text/csv",
+function triggerExportDownload(serialized, format) {
+  if (
+    typeof Blob === "undefined" ||
+    typeof URL === "undefined" ||
+    typeof URL.createObjectURL !== "function" ||
+    typeof document === "undefined"
+  ) {
+    return;
+  }
+  const blob = new Blob([serialized], {
+    type: format === "json" ? "application/json" : "text/csv;charset=utf-8",
   });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = `tickets_part11_audit_trail.${format}`;
   a.click();
-  URL.revokeObjectURL(url);
+  if (typeof URL.revokeObjectURL === "function") {
+    URL.revokeObjectURL(url);
+  }
+}
+
+const exportAuditTrail = async (format) => {
+  const targetFormat = format === "csv" ? "csv" : "json";
+  if (demoBuild) {
+    if (!allowUnbackedAction("Exporting the ticket audit trail")) return;
+    const data = JSON.stringify(tickets.value, null, 2);
+    triggerExportDownload(data, targetFormat);
+    return;
+  }
+
+  try {
+    const query = {
+      format: targetFormat,
+      status: filterStatus.value !== "ALL" ? filterStatus.value : undefined,
+      category:
+        filterCategory.value !== "ALL" ? filterCategory.value : undefined,
+      gxp_severity:
+        filterSeverity.value !== "ALL" ? filterSeverity.value : undefined,
+      study_id: filterStudyId.value.trim() || undefined,
+      site_id: filterSiteId.value.trim() || undefined,
+      search: searchQuery.value.trim() || undefined,
+    };
+    const exported = await ticketsApi.exportTickets(query);
+    const serialized =
+      typeof exported === "string"
+        ? exported
+        : JSON.stringify(exported, null, 2);
+    triggerExportDownload(serialized, targetFormat);
+    toastStore.push({
+      tone: "success",
+      title: `Verified ${targetFormat.toUpperCase()} ticket audit export downloaded`,
+      message: "Merkle-chained 21 CFR Part 11 export event recorded.",
+    });
+  } catch (err) {
+    toastStore.apiError("Exporting tickets failed", err);
+  }
 };
 </script>
 

@@ -26,6 +26,8 @@ public sealed record UpdateTicketRequestDto(
     [property: JsonPropertyName("title")] string? Title = null,
     [property: JsonPropertyName("description")] string? Description = null,
     [property: JsonPropertyName("priority")] string? Priority = null,
+    [property: JsonPropertyName("gxp_severity")] string? GxpSeverity = null,
+    [property: JsonPropertyName("assigned_queue")] string? AssignedQueue = null,
     [property: JsonPropertyName("status")] string? Status = null,
     [property: JsonPropertyName("assignee_user")] string? AssigneeUser = null,
     [property: JsonPropertyName("resolution_code")] string? ResolutionCode = null,
@@ -118,3 +120,15 @@ internal sealed record StoredTicketContext(
     [property: JsonPropertyName("source_route")] string? SourceRoute,
     [property: JsonPropertyName("persona")] string? Persona,
     [property: JsonPropertyName("subject_code")] string? SubjectCode);
+
+public sealed record TicketExportRecordDto(
+    [property: JsonPropertyName("ticket")] TicketResponseDto Ticket,
+    [property: JsonPropertyName("audit_entry_count")] int AuditEntryCount,
+    [property: JsonPropertyName("latest_block_hash")] string? LatestBlockHash,
+    [property: JsonPropertyName("audit_entries")] System.Collections.Generic.IReadOnlyList<TicketAuditEntryDto> AuditEntries);
+
+public sealed record TicketExportEnvelopeDto(
+    [property: JsonPropertyName("generated_at")] DateTimeOffset GeneratedAt,
+    [property: JsonPropertyName("generated_by")] string GeneratedBy,
+    [property: JsonPropertyName("record_count")] int RecordCount,
+    [property: JsonPropertyName("records")] System.Collections.Generic.IReadOnlyList<TicketExportRecordDto> Records);
