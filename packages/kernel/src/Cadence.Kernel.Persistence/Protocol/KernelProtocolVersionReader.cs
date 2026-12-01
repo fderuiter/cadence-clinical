@@ -66,11 +66,11 @@ internal sealed class KernelProtocolVersionReader(
             return cached;
         }
 
-        var content = await db.ProtocolVersions.AsNoTracking()
+        var row = await db.ProtocolVersions.AsNoTracking()
             .Where(v => v.TenantId == tenant && v.Id == version)
-            .Select(v => v.Content)
+            .Select(v => new { v.ContentHash, v.Content })
             .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        return content is not null ? _designCache.GetOrParse(tenant, header.Id, header.ContentHash, content) : null;
+        return row is not null ? _designCache.GetOrParse(tenant, header.Id, row.ContentHash, row.Content) : null;
     }
 
     public async Task<string?> GetContentAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken)

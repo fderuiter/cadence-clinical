@@ -33,18 +33,54 @@ function escapeXml(value) {
     .replace(/'/g, "&#39;");
 }
 
+const MIN_PRINTABLE_CODE_POINT = 0x20;
+const MAX_UNICODE_CODE_POINT = 0x10ffff;
+
+/**
+ * Returns true when `code` is a printable, XML-safe Unicode scalar value
+ * (`U+0020..U+D7FF` or `U+E000..U+10FFFF`, excluding DEL/C1 controls
+ * `U+007F..U+009F` and XML 1.0 noncharacters `U+FFFE..U+FFFF`).
+ * @param {number} code
+ * @returns {boolean}
+ */
+function isDecodableEntityCodePoint(code) {
+  if (
+    !Number.isSafeInteger(code) ||
+    code < MIN_PRINTABLE_CODE_POINT ||
+    code > MAX_UNICODE_CODE_POINT
+  ) {
+    return false;
+  }
+  if (code >= 0x7f && code <= 0x9f) {
+    return false;
+  }
+  if (code >= 0xd800 && code <= 0xdfff) {
+    return false;
+  }
+  return code !== 0xfffe && code !== 0xffff;
+}
+
 /**
  * Decodes Mermaid numeric/named character entities such as `#59;` -> `;`.
+ * Out-of-range, surrogate, control, or XML-invalid numeric entities are
+ * preserved as literal text so rendering never throws `RangeError` or emits
+ * ill-formed XML.
  * @param {string} text
  * @returns {string}
  */
-function decodeMermaidEntities(text) {
+export function decodeMermaidEntities(text) {
   return String(text)
-    .replace(/#(\d+);/g, (_m, dec) => {
+    .replace(/(?:&#|#)(\d+);/g, (match, dec) => {
       const code = Number.parseInt(dec, 10);
-      return Number.isFinite(code) && code >= 32
+      return isDecodableEntityCodePoint(code)
         ? String.fromCodePoint(code)
-        : _m;
+        : match;
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (match, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return isDecodableEntityCodePoint(code)
+        ? String.fromCodePoint(code)
+        : match;
     })
     .replace(/#quot;/gi, '"')
     .replace(/#amp;/gi, "&")
