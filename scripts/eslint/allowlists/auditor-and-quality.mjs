@@ -1,10 +1,7 @@
 // Domain allowlist shard: Auditor, audit trail, RBQM quality cockpit, RACT, and rules views.
 // Shrink-only legacy allowlists (ADR-2656 / ADR-2673 / ADR-2674). Do not add new entries.
 
-export const AUDITOR_AND_QUALITY_RAW_MODAL_OVERLAY_ALLOWLIST = [
-  "components/auditor/AuditorExportModal.vue",
-  "components/quality/StatisticalForensicsViewer.vue",
-];
+export const AUDITOR_AND_QUALITY_RAW_MODAL_OVERLAY_ALLOWLIST = [];
 
 export const AUDITOR_AND_QUALITY_EXEMPT_2D_MATRICES = [
   "components/quality/RactMatrixViewer.vue",

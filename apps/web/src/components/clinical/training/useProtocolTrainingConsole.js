@@ -224,19 +224,33 @@ export function useProtocolTrainingConsole(props, emit) {
       assignments.value = Array.isArray(asnList) ? asnList : [];
       curricula.value = Array.isArray(curList) ? curList : [];
 
-      if (assignments.value.length > 0 && !selectedAssignmentId.value) {
-        const pending = assignments.value.find((a) => a.status !== "COMPLETED");
-        selectedAssignmentId.value = (pending || assignments.value[0]).id;
+      const stillValid = assignments.value.some(
+        (a) => a.id === selectedAssignmentId.value
+      );
+      if (!stillValid) {
+        if (assignments.value.length > 0) {
+          const pending = assignments.value.find(
+            (a) => a.status !== "COMPLETED"
+          );
+          selectedAssignmentId.value = (pending || assignments.value[0]).id;
+        } else {
+          selectedAssignmentId.value = "";
+        }
       }
 
       if (selectedAssignmentId.value) {
         await loadAssignmentDetails(selectedAssignmentId.value);
       } else if (curricula.value.length > 0) {
-        if (!selectedCurriculumId.value) {
+        activeAssignment.value = null;
+        const curriculumStillValid = curricula.value.some(
+          (c) => c.id === selectedCurriculumId.value
+        );
+        if (!curriculumStillValid) {
           selectedCurriculumId.value = curricula.value[0].id;
         }
         await loadCurriculumDetails(selectedCurriculumId.value);
       } else {
+        selectedCurriculumId.value = "";
         activeAssignment.value = null;
         activeCurriculum.value = null;
       }
@@ -439,6 +453,7 @@ export function useProtocolTrainingConsole(props, emit) {
     () => {
       selectedAssignmentId.value = "";
       selectedCurriculumId.value = "";
+      activeAssignment.value = null;
       void refreshData();
     }
   );

@@ -1,179 +1,170 @@
 <template>
-  <Teleport to="body" :disabled="!props.teleport">
-    <div
-      id="canvas-palette-backdrop"
-      class="palette-backdrop"
-      role="presentation"
-      @click.self="emit('close')"
-    >
-      <div
-        id="canvas-palette"
-        ref="dialogRef"
-        class="palette"
-        :style="paletteMaxHeightStyle"
-        role="dialog"
-        aria-modal="true"
+  <ClinicalModal
+    id="canvas-palette"
+    ref="modalRef"
+    :model-value="true"
+    overlay-id="canvas-palette-backdrop"
+    :teleport="props.teleport"
+    :show-header="false"
+    :show-footer="false"
+    initial-focus="#canvas-palette-input"
+    backdrop-class="palette-backdrop"
+    dialog-class="palette"
+    body-class="palette-modal-body"
+    :style="paletteMaxHeightStyle"
+    :aria-busy="isSearching ? 'true' : 'false'"
+    aria-label="Go to or open anything in this study"
+    @close="emit('close')"
+  >
+    <div class="palette-header">
+      <ClinicalIcon
+        name="search"
+        :size="16"
+        class="palette-search-icon"
+        aria-hidden="true"
+      />
+      <input
+        id="canvas-palette-input"
+        v-model="query"
+        type="text"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-controls="canvas-palette-list"
+        :aria-expanded="results.length > 0"
         :aria-busy="isSearching ? 'true' : 'false'"
-        aria-label="Go to or open anything in this study"
+        :aria-activedescendant="
+          results.length ? `canvas-palette-item-${active}` : undefined
+        "
+        autocomplete="off"
+        :placeholder="
+          studyCode
+            ? 'Search sites, participants, forms, queries, findings, or stages'
+            : 'Search studies, sites, participants, forms, queries, or workflows'
+        "
+        aria-label="Search"
+        @keydown="onKeydown"
+      />
+      <button
+        id="canvas-palette-close"
+        type="button"
+        class="palette-close-btn"
+        aria-label="Close command palette"
+        @click="emit('close')"
       >
-        <div class="palette-header">
-          <ClinicalIcon
-            name="search"
-            :size="16"
-            class="palette-search-icon"
-            aria-hidden="true"
-          />
-          <input
-            id="canvas-palette-input"
-            v-model="query"
-            type="text"
-            role="combobox"
-            aria-autocomplete="list"
-            aria-controls="canvas-palette-list"
-            :aria-expanded="results.length > 0"
-            :aria-busy="isSearching ? 'true' : 'false'"
-            :aria-activedescendant="
-              results.length ? `canvas-palette-item-${active}` : undefined
-            "
-            autocomplete="off"
-            :placeholder="
-              studyCode
-                ? 'Search sites, participants, forms, queries, findings, or stages'
-                : 'Search studies, sites, participants, forms, queries, or workflows'
-            "
-            aria-label="Search"
-            @keydown="onKeydown"
-          />
-          <button
-            id="canvas-palette-close"
-            type="button"
-            class="palette-close-btn"
-            aria-label="Close command palette"
-            @click="emit('close')"
-          >
-            <ClinicalIcon name="x" :size="18" />
-          </button>
-        </div>
-        <div
-          v-if="query.trim().length > 0 && filterChips.length > 1"
-          id="canvas-palette-filters"
-          class="palette-filters"
-          role="toolbar"
-          aria-label="Filter results by category"
+        <ClinicalIcon name="x" :size="18" />
+      </button>
+    </div>
+    <div
+      v-if="query.trim().length > 0 && filterChips.length > 1"
+      id="canvas-palette-filters"
+      class="palette-filters"
+      role="toolbar"
+      aria-label="Filter results by category"
+    >
+      <button
+        v-for="chip in filterChips"
+        :key="chip.id"
+        :data-category="chip.id"
+        type="button"
+        class="palette-filter-chip"
+        :class="{ active: selectedCategory === chip.id }"
+        :aria-pressed="selectedCategory === chip.id ? 'true' : 'false'"
+        @click="selectCategory(chip.id)"
+      >
+        <span>{{ chip.label }}</span>
+        <span class="palette-filter-count">({{ chip.count }})</span>
+      </button>
+    </div>
+    <div class="palette-body">
+      <ul
+        v-if="results.length || isSearching"
+        id="canvas-palette-list"
+        class="palette-list"
+        role="listbox"
+        :aria-busy="isSearching ? 'true' : 'false'"
+        aria-label="Results"
+      >
+        <li
+          v-for="(item, index) in results"
+          :id="`canvas-palette-item-${index}`"
+          :key="item.key"
+          class="palette-item"
+          :class="{ active: index === active }"
+          role="option"
+          tabindex="-1"
+          :aria-selected="index === active"
+          @click="choose(item)"
+          @keydown.enter.prevent="choose(item)"
+          @keydown.space.prevent="choose(item)"
+          @mouseenter="active = index"
+          @focus="active = index"
         >
-          <button
-            v-for="chip in filterChips"
-            :key="chip.id"
-            :data-category="chip.id"
-            type="button"
-            class="palette-filter-chip"
-            :class="{ active: selectedCategory === chip.id }"
-            :aria-pressed="selectedCategory === chip.id ? 'true' : 'false'"
-            @click="selectCategory(chip.id)"
+          <span
+            class="palette-group"
+            :class="`palette-group--${item.category || 'navigation'}`"
+            >{{ item.group }}</span
           >
-            <span>{{ chip.label }}</span>
-            <span class="palette-filter-count">({{ chip.count }})</span>
-          </button>
-        </div>
-        <div class="palette-body">
-          <ul
-            v-if="results.length || isSearching"
-            id="canvas-palette-list"
-            class="palette-list"
-            role="listbox"
-            :aria-busy="isSearching ? 'true' : 'false'"
-            aria-label="Results"
-          >
-            <li
-              v-for="(item, index) in results"
-              :id="`canvas-palette-item-${index}`"
-              :key="item.key"
-              class="palette-item"
-              :class="{ active: index === active }"
-              role="option"
-              tabindex="-1"
-              :aria-selected="index === active"
-              @click="choose(item)"
-              @keydown.enter.prevent="choose(item)"
-              @keydown.space.prevent="choose(item)"
-              @mouseenter="active = index"
-              @focus="active = index"
-            >
-              <span
-                class="palette-group"
-                :class="`palette-group--${item.category || 'navigation'}`"
-                >{{ item.group }}</span
-              >
-              <div class="palette-item-main">
-                <span class="palette-label">
-                  <template v-if="item.code && item.titleRest">
-                    <span class="palette-code">{{ item.code }}</span>
-                    <span> · {{ item.titleRest }}</span>
-                  </template>
-                  <span
-                    v-else-if="item.code === item.label"
-                    class="palette-code"
-                    >{{ item.label }}</span
-                  >
-                  <template v-else>{{ item.label }}</template>
-                </span>
-                <span v-if="item.detail" class="palette-detail">{{
-                  item.detail
-                }}</span>
-              </div>
-              <span v-if="item.actionHint" class="palette-action-hint">{{
-                item.actionHint
+          <div class="palette-item-main">
+            <span class="palette-label">
+              <template v-if="item.code && item.titleRest">
+                <span class="palette-code">{{ item.code }}</span>
+                <span> · {{ item.titleRest }}</span>
+              </template>
+              <span v-else-if="item.code === item.label" class="palette-code">{{
+                item.label
               }}</span>
-            </li>
-          </ul>
-          <p
-            v-else
-            id="canvas-palette-empty"
-            class="palette-empty"
-            role="status"
-          >
-            {{
-              query.trim()
-                ? "Nothing matches across authorized studies, sites, clinical records, or workflows."
-                : "Type a study, site, participant, form, or query code, or choose a workflow destination."
-            }}
-          </p>
-          <p
-            v-if="kernelNote"
-            id="canvas-palette-kernel-note"
-            class="palette-footnote"
-            role="status"
-          >
-            {{ kernelNote }}
-          </p>
-          <p
-            v-if="displaySubjectNote"
-            id="canvas-palette-subject-note"
-            class="palette-footnote"
-            role="status"
-          >
-            {{ displaySubjectNote }}
-          </p>
-          <div class="palette-footer palette-footnote">
-            <span class="palette-shortcuts">
-              <kbd class="palette-kbd">Up/Down</kbd> Navigate ·
-              <kbd class="palette-kbd">Enter</kbd> Open scoped view ·
-              <kbd class="palette-kbd">Esc</kbd> Close
+              <template v-else>{{ item.label }}</template>
             </span>
-            <span class="palette-scope-caption">
-              Authorized across visible studies and sites
-            </span>
+            <span v-if="item.detail" class="palette-detail">{{
+              item.detail
+            }}</span>
           </div>
-        </div>
+          <span v-if="item.actionHint" class="palette-action-hint">{{
+            item.actionHint
+          }}</span>
+        </li>
+      </ul>
+      <p v-else id="canvas-palette-empty" class="palette-empty" role="status">
+        {{
+          query.trim()
+            ? "Nothing matches across authorized studies, sites, clinical records, or workflows."
+            : "Type a study, site, participant, form, or query code, or choose a workflow destination."
+        }}
+      </p>
+      <p
+        v-if="kernelNote"
+        id="canvas-palette-kernel-note"
+        class="palette-footnote"
+        role="status"
+      >
+        {{ kernelNote }}
+      </p>
+      <p
+        v-if="displaySubjectNote"
+        id="canvas-palette-subject-note"
+        class="palette-footnote"
+        role="status"
+      >
+        {{ displaySubjectNote }}
+      </p>
+      <div class="palette-footer palette-footnote">
+        <span class="palette-shortcuts">
+          <kbd class="palette-kbd">Up/Down</kbd> Navigate ·
+          <kbd class="palette-kbd">Enter</kbd> Open scoped view ·
+          <kbd class="palette-kbd">Esc</kbd> Close
+        </span>
+        <span class="palette-scope-caption">
+          Authorized across visible studies and sites
+        </span>
       </div>
     </div>
-  </Teleport>
+  </ClinicalModal>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { getActivePinia } from "pinia";
-import { ClinicalIcon, useFocusTrap, useViewportMaxHeight } from "ui";
+import { ClinicalIcon, ClinicalModal, useViewportMaxHeight } from "ui";
 import { kernelApi, type KernelSearchHit } from "../../api/kernelApi";
 import { STAGES, participantStateLabel } from "../../canvas/lifecycle";
 import { executionApi, type SubjectSummary } from "../../api/executionApi";
@@ -245,15 +236,11 @@ const emit = defineEmits<{
   go: [target: PaletteTarget];
 }>();
 
-const dialogRef = ref<HTMLElement | null>(null);
+const modalRef = ref<{ dialogRef: HTMLElement | null } | null>(null);
 const { maxHeightStyle: paletteMaxHeightStyle } = useViewportMaxHeight({
   shortTopOffset: 12,
   bottomMargin: 12,
   minHeight: 160,
-});
-useFocusTrap(dialogRef, {
-  onEscape: () => emit("close"),
-  initialFocus: "#canvas-palette-input",
 });
 
 const query = ref("");
@@ -1004,7 +991,7 @@ function choose(item: PaletteItem) {
 
 function scrollActiveIntoView() {
   nextTick(() =>
-    dialogRef.value
+    modalRef.value?.dialogRef
       ?.querySelector<HTMLElement>(`#canvas-palette-item-${active.value}`)
       ?.scrollIntoView?.({ block: "nearest" })
   );
@@ -1014,6 +1001,7 @@ function onKeydown(event: KeyboardEvent) {
   const count = results.value.length;
   if (event.key === "Escape") {
     event.preventDefault();
+    event.stopPropagation();
     emit("close");
   } else if (event.key === "ArrowDown" && count) {
     event.preventDefault();
@@ -1039,29 +1027,35 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <style scoped>
-.palette-backdrop {
-  position: fixed;
-  inset: 0;
+:deep(.palette-backdrop) {
   z-index: 9999;
-  display: flex;
-  justify-content: center;
   align-items: flex-start;
   padding: 10vh 16px 16px;
-  box-sizing: border-box;
-  background: var(--semantic-color-backdrop);
+  padding: 10dvh 16px 16px;
   backdrop-filter: blur(1.5px);
 }
 
-.palette {
+:deep(.palette) {
   display: flex;
   flex-direction: column;
   width: min(680px, 100%);
+  max-width: min(680px, 100%);
+  max-height: calc(100vh - 24px);
   max-height: calc(100dvh - 24px);
   box-sizing: border-box;
   background: var(--semantic-color-surface);
   border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: var(--shadow-xl);
+  overflow: hidden;
+}
+
+:deep(.palette-modal-body) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
   overflow: hidden;
 }
 
@@ -1283,7 +1277,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 @media (max-width: 639px) {
-  .palette-backdrop {
+  :deep(.palette-backdrop) {
     padding: 12px;
   }
 
@@ -1298,7 +1292,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 @media (max-height: 520px) {
-  .palette-backdrop {
+  :deep(.palette-backdrop) {
     padding: 12px;
   }
 }

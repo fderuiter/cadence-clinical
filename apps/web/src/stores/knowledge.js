@@ -1,3 +1,4 @@
+import { DEMO_PARTICIPANTS, DEMO_STUDY } from "demo-fixtures";
 import { defineStore, getActivePinia } from "pinia";
 import { findSection, findStage } from "../canvas/lifecycle";
 import { collectionInstanceId, parseNodeRef } from "../canvas/nodeRef";
@@ -308,10 +309,226 @@ function safeDecodeSegment(segment) {
   }
 }
 
+const ALLOWED_INTERNAL_SOURCE_ROUTE_SEGMENTS = new Set([
+  "",
+  "overview",
+  "studies",
+  "ecrf",
+  "ctms",
+  "ssu",
+  "training",
+  "knowledge",
+  "tickets",
+  "etmf",
+  "documents",
+  "eisf",
+  "econsent",
+  "econsent-authoring",
+  "icf-builder",
+  "mdr",
+  "designer",
+  "rules",
+  "coding",
+  "data-lock",
+  "observations",
+  "lakehouse",
+  "labs",
+  "safety",
+  "adjudication",
+  "cec",
+  "devices",
+  "device-investigation",
+  "dct",
+  "sensors",
+  "audit",
+  "auditor",
+  "quality",
+  "exports",
+  "lay-summaries",
+  "analytics",
+  "reports",
+  "payments",
+  "sce",
+  "admin",
+  "users",
+  "org",
+  "settings",
+  "forbidden",
+  "unavailable",
+]);
+
+export function sanitizeInternalSourceRoute(
+  rawRouteInput,
+  queryOverride = null
+) {
+  const trimmed = typeof rawRouteInput === "string" ? rawRouteInput.trim() : "";
+  if (!trimmed || trimmed.length > 1024) return null;
+  const withoutHash = trimmed.split("#")[0] || "";
+  if (!withoutHash) return null;
+  if (
+    !withoutHash.startsWith("/") ||
+    withoutHash.startsWith("//") ||
+    withoutHash.includes("://") ||
+    withoutHash.includes("\\") ||
+    withoutHash.includes("..") ||
+    /\s/.test(withoutHash)
+  ) {
+    return null;
+  }
+
+  const qIdx = withoutHash.indexOf("?");
+  const pathname =
+    (qIdx >= 0 ? withoutHash.slice(0, qIdx) : withoutHash).replace(
+      /\/+$/,
+      ""
+    ) || "/";
+  const firstSegment = (pathname.replace(/^\/+/, "").split("/")[0] || "")
+    .trim()
+    .toLowerCase();
+  if (
+    firstSegment === "subject-portal" ||
+    !ALLOWED_INTERNAL_SOURCE_ROUTE_SEGMENTS.has(firstSegment)
+  ) {
+    return null;
+  }
+
+  if (qIdx >= 0) {
+    return `${pathname}${withoutHash.slice(qIdx)}`;
+  }
+
+  if (queryOverride && typeof queryOverride === "object") {
+    const pairs = [];
+    for (const [key, rawVal] of Object.entries(queryOverride)) {
+      const val = firstQueryString(rawVal);
+      if (val) {
+        pairs.push(
+          `${encodeURIComponent(key)}=${encodeCanonicalQueryParam(val)}`
+        );
+      }
+    }
+    if (pairs.length > 0) {
+      return `${pathname}?${pairs.join("&")}`;
+    }
+  }
+
+  return pathname;
+}
+
+function findSubjectSiteFromCanvasOrFixtures(
+  subjectCode,
+  canvasStore,
+  studyCode = ""
+) {
+  const cleanSubject =
+    typeof subjectCode === "string" ? subjectCode.trim() : "";
+  if (!cleanSubject) return "";
+  if (canvasStore?.knownParticipants) {
+    const byKnown = Object.values(canvasStore.knownParticipants).find(
+      (p) => p?.subject_id === cleanSubject
+    );
+    if (byKnown?.site_id) return String(byKnown.site_id).trim();
+  }
+  if (Array.isArray(canvasStore?.participants)) {
+    const byList = canvasStore.participants.find(
+      (p) => p?.subject_id === cleanSubject
+    );
+    if (byList?.site_id) return String(byList.site_id).trim();
+  }
+  const effectiveStudy = (studyCode || canvasStore?.studyCode || "").trim();
+  if (
+    isDemoBuild() &&
+    (!effectiveStudy || effectiveStudy === DEMO_STUDY.code)
+  ) {
+    const demoMatch = DEMO_PARTICIPANTS.find(
+      (p) => p.subjectCode === cleanSubject
+    );
+    if (demoMatch?.siteCode) return String(demoMatch.siteCode).trim();
+  }
+  return "";
+}
+
+function resolveKnownParticipantFromCanvas(
+  rawRef,
+  canvasStore,
+  studyCode = ""
+) {
+  const trimmed = typeof rawRef === "string" ? rawRef.trim() : "";
+  if (!trimmed) return null;
+  const parsed = parseNodeRef(trimmed);
+  const effectiveStudy = (studyCode || canvasStore?.studyCode || "").trim();
+  if (parsed?.kind === "participant") {
+    const fromStore =
+      canvasStore?.knownParticipants?.[parsed.id] ||
+      canvasStore?.participants?.find(
+        (p) => p?.id === parsed.id || p?.participant_id === parsed.id
+      );
+    if (fromStore) return fromStore;
+    if (
+      isDemoBuild() &&
+      (!effectiveStudy || effectiveStudy === DEMO_STUDY.code)
+    ) {
+      const demo = DEMO_PARTICIPANTS.find(
+        (p) => p.participantUuid === parsed.id
+      );
+      if (demo) {
+        return {
+          id: demo.participantUuid,
+          subject_id: demo.subjectCode,
+          site_id: demo.siteCode,
+        };
+      }
+    }
+    return null;
+  }
+  if (parsed?.kind === "enrollment") {
+    const fromStore =
+      canvasStore?.knownParticipantsByEnrollmentId?.[parsed.id] ||
+      canvasStore?.participants?.find(
+        (p) =>
+          parseNodeRef(p?.enrollment_ref)?.id === parsed.id ||
+          p?.enrollment_id === parsed.id
+      ) ||
+      (canvasStore?.record?.enrollmentId === parsed.id &&
+      canvasStore?.record?.subjectCode
+        ? {
+            enrollment_id: canvasStore.record.enrollmentId,
+            subject_id: canvasStore.record.subjectCode,
+            site_id: findSubjectSiteFromCanvasOrFixtures(
+              canvasStore.record.subjectCode,
+              canvasStore,
+              effectiveStudy
+            ),
+          }
+        : null);
+    if (fromStore) return fromStore;
+    if (
+      isDemoBuild() &&
+      (!effectiveStudy || effectiveStudy === DEMO_STUDY.code)
+    ) {
+      const demo = DEMO_PARTICIPANTS.find(
+        (p) => p.enrollmentUuid === parsed.id
+      );
+      if (demo) {
+        return {
+          id: demo.participantUuid,
+          enrollment_ref: `enrollment:${demo.enrollmentUuid}`,
+          subject_id: demo.subjectCode,
+          site_id: demo.siteCode,
+        };
+      }
+    }
+    return null;
+  }
+  return null;
+}
+
 /**
  * Extracts `study_id`, `site_id`, and pseudonymous `subject_id` from active route path segments and query parameters.
  */
-export function extractClinicalScopeFromRoute(rawRoute) {
+export function extractClinicalScopeFromRoute(
+  rawRoute,
+  canvasStore = getLoadedStudyCanvasStore()
+) {
   const clean = String(rawRoute || "/").trim();
   const withoutHash = clean.split("#")[0] || "/";
   const queryIdx = withoutHash.indexOf("?");
@@ -341,7 +558,7 @@ export function extractClinicalScopeFromRoute(rawRoute) {
     "site_code",
     "site",
   ]);
-  const site_id = querySiteId || pathSiteId;
+  let site_id = querySiteId || pathSiteId;
 
   const subjectPathMatch = pathname.match(/\/subjects\/([^/?#]+)/);
   const pathSubjectCandidate = subjectPathMatch
@@ -355,12 +572,38 @@ export function extractClinicalScopeFromRoute(rawRoute) {
     "subject",
     "participant",
   ]);
+  const queryNodeCandidate = firstNonEmptyParam(searchParams, ["node"]);
 
   let subject_id = "";
   if (isPseudonymousSubjectCode(querySubjectCandidate)) {
     subject_id = querySubjectCandidate.trim();
   } else if (isPseudonymousSubjectCode(pathSubjectCandidate)) {
     subject_id = pathSubjectCandidate.trim();
+  } else {
+    const resolvedParticipant =
+      resolveKnownParticipantFromCanvas(
+        querySubjectCandidate,
+        canvasStore,
+        study_id
+      ) ||
+      resolveKnownParticipantFromCanvas(
+        queryNodeCandidate,
+        canvasStore,
+        study_id
+      );
+    if (
+      resolvedParticipant &&
+      (!site_id ||
+        !resolvedParticipant.site_id ||
+        resolvedParticipant.site_id.toUpperCase() === site_id.toUpperCase())
+    ) {
+      subject_id = sanitizePseudonymousSubjectCode(
+        resolvedParticipant.subject_id || resolvedParticipant.subjectCode
+      );
+      if (!site_id && resolvedParticipant.site_id) {
+        site_id = String(resolvedParticipant.site_id).trim();
+      }
+    }
   }
 
   return {
@@ -468,8 +711,10 @@ export const useKnowledgeStore = defineStore("knowledge", {
     },
     activeRouteScope: (state) => {
       const authStore = useAuthStore();
+      const canvasStore = getLoadedStudyCanvasStore();
       const scope = extractClinicalScopeFromRoute(
-        resolveEffectiveRawRoute(state)
+        resolveEffectiveRawRoute(state),
+        canvasStore
       );
       const isCanvasPath =
         scope.pathname === "/studies" || scope.pathname.startsWith("/studies/");
@@ -492,7 +737,10 @@ export const useKnowledgeStore = defineStore("knowledge", {
           ctx.subjectCode &&
           (!scope.study_id ||
             !ctx.studyCode ||
-            ctx.studyCode === scope.study_id)
+            ctx.studyCode === scope.study_id) &&
+          (!scope.site_id ||
+            !ctx.siteCode ||
+            ctx.siteCode.toUpperCase() === scope.site_id.toUpperCase())
         ) {
           scope.subject_id = sanitizePseudonymousSubjectCode(ctx.subjectCode);
         }
@@ -507,7 +755,13 @@ export const useKnowledgeStore = defineStore("knowledge", {
       if (!scope.site_id && standalone.site_id) {
         scope.site_id = standalone.site_id;
       }
-      if (!scope.subject_id && standalone.subject_id) {
+      if (
+        !scope.subject_id &&
+        standalone.subject_id &&
+        (!scope.site_id ||
+          !standalone.site_id ||
+          standalone.site_id.toUpperCase() === scope.site_id.toUpperCase())
+      ) {
         scope.subject_id = standalone.subject_id;
       }
       return scope;
@@ -543,6 +797,7 @@ export const useKnowledgeStore = defineStore("knowledge", {
         authStore.currentPersona ||
         this.activePersona ||
         "super_admin";
+      const rawChanged = nextRaw !== this.rawRoute;
       const routeChanged = nextCanonical !== this.currentRoute;
       const personaChanged = nextPersona !== this.activePersona;
 
@@ -550,6 +805,9 @@ export const useKnowledgeStore = defineStore("knowledge", {
       this.currentRoute = nextCanonical;
       this.activePersona = nextPersona;
       this.needsContextualRefresh = true;
+      if (rawChanged || routeChanged || personaChanged) {
+        this.hasLoadedDrawerTickets = false;
+      }
 
       if (routeChanged || personaChanged) {
         this.invalidateContextualState();
@@ -718,6 +976,13 @@ export const useKnowledgeStore = defineStore("knowledge", {
       const targetPersona =
         persona || authStore.currentPersona || "super_admin";
 
+      if (
+        this.rawRoute !== inputRoute ||
+        this.currentRoute !== targetRoute ||
+        this.activePersona !== targetPersona
+      ) {
+        this.hasLoadedDrawerTickets = false;
+      }
       this.rawRoute = inputRoute;
       this.currentRoute = targetRoute;
       this.activePersona = targetPersona;
@@ -963,34 +1228,72 @@ export const useKnowledgeStore = defineStore("knowledge", {
       const candidateStudy =
         explicitStudyCandidate || standaloneScope.study_id || "";
 
-      const participantQueryRef = parseNodeRef(
+      const participantRefInput =
         overrides.participant ||
-          canvasCtx?.participantNodeRef ||
-          getQuery("participant")
-      );
-      const selectedNodeRef = parseNodeRef(
-        overrides.node || canvasCtx?.nodeRef || getQuery("node")
-      );
-      const participantUuid =
-        (participantQueryRef?.kind === "participant"
-          ? participantQueryRef.id
-          : "") ||
-        (selectedNodeRef?.kind === "participant" ? selectedNodeRef.id : "");
-      const knownParticipant = participantUuid
-        ? canvasStore?.knownParticipants?.[participantUuid] || null
-        : null;
+        canvasCtx?.participantNodeRef ||
+        getQuery("participant");
+      const selectedNodeInput =
+        overrides.node || canvasCtx?.nodeRef || getQuery("node");
+      const participantQueryRef = parseNodeRef(participantRefInput);
+      const selectedNodeRef = parseNodeRef(selectedNodeInput);
+      const hasParticipantOrEnrollmentRef =
+        participantQueryRef?.kind === "participant" ||
+        participantQueryRef?.kind === "enrollment" ||
+        selectedNodeRef?.kind === "participant" ||
+        selectedNodeRef?.kind === "enrollment";
+
+      const explicitRouteSite =
+        overrides.siteCode ||
+        getQueryAny(["site", "siteId", "site_id", "siteCode", "site_code"]) ||
+        routeScope.site_id ||
+        "";
+      const resolvedCanvasParticipant =
+        resolveKnownParticipantFromCanvas(
+          participantRefInput,
+          canvasStore,
+          candidateStudy
+        ) ||
+        resolveKnownParticipantFromCanvas(
+          selectedNodeInput,
+          canvasStore,
+          candidateStudy
+        );
+      const knownParticipant =
+        resolvedCanvasParticipant &&
+        (!explicitRouteSite ||
+          !resolvedCanvasParticipant.site_id ||
+          String(resolvedCanvasParticipant.site_id).toUpperCase() ===
+            explicitRouteSite.toUpperCase())
+          ? resolvedCanvasParticipant
+          : null;
 
       const subjectFromEcrfPath = path.match(/\/subjects\/([^/?#]+)/);
       const hasExplicitUnmappedParticipantRef = Boolean(
-        (participantUuid && !knownParticipant) ||
+        (hasParticipantOrEnrollmentRef && !knownParticipant) ||
         (getQuery("participant") &&
+          !knownParticipant &&
           !sanitizePseudonymousSubjectCode(getQuery("participant")))
       );
+      const recordKnownSite = canvasStore?.record?.subjectCode
+        ? findSubjectSiteFromCanvasOrFixtures(
+            canvasStore.record.subjectCode,
+            canvasStore,
+            candidateStudy
+          )
+        : "";
+      const recordMatchesExplicitSite =
+        !hasExplicitUnmappedParticipantRef &&
+        (!explicitRouteSite ||
+          !recordKnownSite ||
+          recordKnownSite.toUpperCase() === explicitRouteSite.toUpperCase());
       const rawSubjectCandidate =
         overrides.subjectCode ||
         canvasCtx?.subjectCode ||
         knownParticipant?.subject_id ||
-        (isCanvasRoute ? canvasStore?.record?.subjectCode : "") ||
+        knownParticipant?.subjectCode ||
+        (isCanvasRoute && recordMatchesExplicitSite
+          ? canvasStore?.record?.subjectCode
+          : "") ||
         getQueryAny([
           "subjectId",
           "subject_id",
@@ -1007,10 +1310,9 @@ export const useKnowledgeStore = defineStore("knowledge", {
 
       const candidateSite =
         overrides.siteCode ||
+        explicitRouteSite ||
         canvasCtx?.siteCode ||
         knownParticipant?.site_id ||
-        getQueryAny(["site", "siteId", "site_id", "siteCode", "site_code"]) ||
-        routeScope.site_id ||
         (isCanvasRoute ? canvasStore?.participantsFilter?.siteId : "") ||
         standaloneScope.site_id ||
         "";
@@ -1102,6 +1404,11 @@ export const useKnowledgeStore = defineStore("knowledge", {
       const safeRouteLabel = formatSafeForTicketFreeText(
         isCanvasRoute ? canonicalizeContextualRoute(route) : route
       );
+      const rawSourceRoute =
+        sanitizeInternalSourceRoute(route, queryObj) ||
+        sanitizeInternalSourceRoute(
+          isCanvasRoute ? canonicalizeContextualRoute(route) : route
+        );
       const contextLines = [
         `- Route: ${safeRouteLabel}`,
         `- Persona: ${persona}`,
@@ -1141,7 +1448,7 @@ export const useKnowledgeStore = defineStore("knowledge", {
         subject_id: subjectCode,
         entity_type: entityType,
         entity_id: entityId,
-        source_route: safeRouteLabel,
+        source_route: rawSourceRoute,
         persona,
         reason_for_change: `Escalated to Support Ticket from Contextual Help on ${safeRouteLabel}`,
       };
@@ -1159,9 +1466,10 @@ export const useKnowledgeStore = defineStore("knowledge", {
         if (filtersOverride && typeof filtersOverride === "object") {
           filters = { ...filtersOverride };
         } else {
-          const { study_id, site_id } = this.activeRouteScope || {};
+          const { study_id, site_id, subject_id } = this.activeRouteScope || {};
           if (study_id) filters.study_id = study_id;
           if (site_id) filters.site_id = site_id;
+          if (subject_id) filters.subject_id = subject_id;
         }
         const ticketsApi = await loadTicketsApi();
         const items = await ticketsApi.listTickets(filters);

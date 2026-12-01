@@ -407,6 +407,28 @@
                 formatDate(ticket.created_at)
               }}</span>
             </div>
+            <div v-if="validSourceRoute" class="meta-item meta-item-full-width">
+              <span class="meta-label">Source Workspace</span>
+              <span class="meta-value source-route-value">{{
+                validSourceRoute
+              }}</span>
+            </div>
+          </div>
+          <div v-if="validSourceRoute" class="source-route-actions">
+            <button
+              id="btn-ticket-return-to-workspace"
+              type="button"
+              class="btn btn-secondary btn-ticket-return-workspace"
+              @click="returnToSourceWorkspace"
+            >
+              <ArrowLeft
+                :size="16"
+                aria-hidden="true"
+                :stroke-width="1.75"
+                focusable="false"
+              />
+              <span>Return to workspace</span>
+            </button>
           </div>
         </div>
 
@@ -1095,6 +1117,7 @@ import {
 } from "ui";
 import {
   AlertTriangle,
+  ArrowLeft,
   BookOpen,
   Bot,
   Check,
@@ -1116,7 +1139,9 @@ import {
 } from "lucide-vue-next";
 import TicketSignModal from "./TicketSignModal.vue";
 import SkeletonLoader from "../common/SkeletonLoader.vue";
+import { resolveRouteAndRouter } from "../../composables/useRouteScopeSync";
 import { useAuthStore } from "../../stores/auth";
+import { sanitizeInternalSourceRoute } from "../../stores/knowledge.js";
 import { normalizeBackendRole } from "../../canvas/authority/roles";
 import { isDemoBuild } from "../../utils/demoMode.js";
 import { useTicketMutationPermission } from "../../utils/ticketPermissions";
@@ -1176,6 +1201,7 @@ const emit = defineEmits([
 
 const clinicalDrawerRef = ref(null);
 const drawerRef = computed(() => clinicalDrawerRef.value?.drawerRef ?? null);
+const { router } = resolveRouteAndRouter();
 const demoBuild = isDemoBuild();
 const authStore = useAuthStore();
 const activeTab = ref("overview");
@@ -1280,6 +1306,19 @@ const uploadSubmitting = ref(false);
 
 const close = () => {
   emit("close");
+};
+
+const validSourceRoute = computed(
+  () => sanitizeInternalSourceRoute(props.ticket?.source_route) || ""
+);
+
+const returnToSourceWorkspace = () => {
+  const targetRoute = validSourceRoute.value;
+  if (!targetRoute) return;
+  close();
+  if (router && typeof router.push === "function") {
+    void router.push(targetRoute);
+  }
 };
 
 // SLA calculations
@@ -1930,6 +1969,32 @@ const onTicketSigned = (sigPayload) => {
   padding: 3px 8px;
   border-radius: 4px;
   margin-bottom: 8px;
+}
+
+.meta-item-full-width {
+  grid-column: 1 / -1;
+}
+
+.source-route-value {
+  font-family: var(--semantic-font-mono);
+  font-size: 0.78rem;
+  word-break: break-all;
+}
+
+.source-route-actions {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--semantic-color-border);
+  display: flex;
+}
+
+#btn-ticket-return-to-workspace.btn-ticket-return-workspace {
+  min-height: 44px;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .json-viewer {
