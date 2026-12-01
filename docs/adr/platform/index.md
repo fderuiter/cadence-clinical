@@ -7,3 +7,5 @@ Active Architectural Decision Records for **1. Core Platform & Execution Engine*
 - Entries below use `# ADR-PLATFORM-YYYYMMDD-<slug>: <title>` and are sorted alphabetically by filename.
 
 ## Decisions
+
+- [ADR-PLATFORM-20261201-product-taxonomy-and-branding: Product Taxonomy and Branding](2026-12-01-product-taxonomy-and-branding.md) (2026-12-01)

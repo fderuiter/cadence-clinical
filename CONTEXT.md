@@ -1,5 +1,10 @@
 # Clinical Domain Glossary
 
+> [!NOTE]
+> Archived vocabulary and service context. [Product Taxonomy and Branding ADR](docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md)
+> and the [product matrix](docs/product-matrix.md) govern product naming and
+> ownership. The kernel specification remains the source for clinical semantics.
+
 This glossary has two parts:
 
 1. **Kernel vocabulary.** Terms defined by the

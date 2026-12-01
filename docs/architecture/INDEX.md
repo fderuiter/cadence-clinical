@@ -1,6 +1,16 @@
-# Former Repository Migration Archive Index
+# Architecture and domain charters
 
-Historical records from the retired multi-repository extraction program. Part of the sharded [Documentation Index](../DOCUMENTATION_INDEX.md); rows in each table are sorted alphabetically by file path.
+Part of the sharded [Documentation Index](../DOCUMENTATION_INDEX.md).
+
+## Active domain charters
+
+| Document | Status | What it is |
+| --- | --- | --- |
+| [AI harness](ai-harness.md) | Current | Governed tasks, evaluations, citations and human approval |
+| [Beacon participant portal](beacon-portal.md) | Current | Participant perimeter, consent, and offline eCOA |
+| [GxP lifecycle](gxp-lifecycle.md) | Current | Signatures, audit, lock-readiness, and inspection evidence |
+| [Clinical Kernel](kernel.md) | Current | Clinical truth, authority, RLS and blinding |
+| [Workspace information architecture](workspace-ia.md) | Current | Staff navigation, clinical tables, drawers and proposal review |
 
 ## Former repository migration program
 

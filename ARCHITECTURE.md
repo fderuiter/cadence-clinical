@@ -1,5 +1,11 @@
 # Cadence Architecture
 
+> [!NOTE]
+> Archived architecture narrative. [Product Taxonomy and Branding ADR](docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md)
+> and the [product matrix](docs/product-matrix.md) govern target topology, product
+> ownership, naming and delivery gates. The service inventory below records the
+> runtime layout used at the start of the migration.
+
 This document describes the system in two views: the **target architecture** (kernel, engines and
 applications) and the **running system today** (a gateway in front of 16 ASP.NET Core product services and the kernel API host). The
 gap between them is closed by the kernel roadmap and by
