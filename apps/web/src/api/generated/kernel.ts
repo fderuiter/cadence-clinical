@@ -988,7 +988,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Records source data review completion for the current revision of an observation with the signed reason for change (observation.review). */
+    /** Records medical or source data review of the current revision of an observation with the signed reason for change (observation.review). */
     post: operations["KernelReviewObservation"];
     delete?: never;
     options?: never;
@@ -1005,7 +1005,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Retracts a verification, answer or query assertion with the signed reason for change (assertion.retract). */
+    /** Retracts a verification, review, answer or query assertion with the signed reason for change (assertion.retract). */
     post: operations["KernelRetractAssertion"];
     delete?: never;
     options?: never;
@@ -2260,6 +2260,8 @@ export interface components {
       planned_date?: null | string;
       /** Format: date */
       window_end?: null | string;
+      form_ref?: null | string;
+      enrollment_ref?: null | string;
     };
     Kernel_KernelLockReadinessResponse: {
       study_ref: string;
@@ -2387,6 +2389,10 @@ export interface components {
       expected_codelist?: null | string;
       expected_codelist_options?:
         null | components["schemas"]["Kernel_CodelistOptionView"][];
+      /** @default true */
+      sdv_required: boolean;
+      /** @default false */
+      medical_review_required: boolean;
     };
     Kernel_KernelObservationStateResponse: {
       ref: string;
@@ -2593,6 +2599,10 @@ export interface components {
       required: boolean;
       value_kind: null | string;
       unit: null | string;
+      /** @default true */
+      sdv_required: boolean;
+      /** @default false */
+      medical_review_required: boolean;
       protocol_element?: null | string;
       concept_ref?: null | string;
     };
@@ -3231,6 +3241,11 @@ export interface components {
       finding_ref: null | string;
       protocol_version_ref: null | string;
       proposal_ref?: null | string;
+      site_code?: null | string;
+      subject_code?: null | string;
+      form_title?: null | string;
+      collection_spec_id?: null | string;
+      item_id?: null | string;
     };
     Kernel_KernelWorkQueueDefinitionResponse: {
       definition: string;

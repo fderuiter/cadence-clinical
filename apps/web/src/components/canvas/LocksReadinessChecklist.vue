@@ -1,114 +1,151 @@
 <template>
-  <div
-    v-if="readiness && readiness.blockers.length > 0"
-    class="readiness-groups"
-    data-testid="study-locks-readiness-blockers"
+  <ul
+    v-if="blockers.length > 0"
+    class="readiness-blockers"
+    :data-testid="listTestId"
   >
-    <section
-      v-for="group in readinessGroups"
-      :key="group.id"
-      class="readiness-group-card"
-      :data-testid="group.testId"
-      :aria-labelledby="group.headingId"
+    <li
+      v-for="(blocker, bIdx) in blockers"
+      :key="`${blocker.kind}-${blocker.target_ref ?? blocker.finding_ref ?? blocker.query_ref ?? bIdx}`"
+      class="readiness-blocker-item"
+      :data-blocker-kind="normalizeLockBlockerKind(blocker.kind)"
     >
-      <header class="readiness-group-header">
-        <h3 :id="group.headingId" class="readiness-group-title">
-          {{ group.title }}
-        </h3>
-        <span
-          :class="[
-            'readiness-group-pill',
-            'tabular-nums',
-            group.blockers.length > 0
-              ? 'readiness-group-pill--warn'
-              : 'readiness-group-pill--ok',
-          ]"
+      <div class="readiness-blocker-main">
+        <div class="readiness-blocker-headline">
+          <span
+            class="clinical-badge blocker-kind-badge"
+            :class="getLockBlockerBadgeModifier(blocker.kind)"
+            :data-testid="`blocker-kind-${normalizeLockBlockerKind(blocker.kind)}`"
+          >
+            {{
+              formatLockBlockerKindLabel(
+                blocker.kind,
+                Boolean(blocker.signature_superseded)
+              )
+            }}
+          </span>
+          <template v-if="blocker.masked">
+            <span class="masked-pill">
+              Masked ({{ blocker.mask ?? "Restricted" }})
+            </span>
+            <strong
+              v-if="formatMaskedBlockerOwner(blocker)"
+              class="blocker-owner"
+            >
+              {{ formatMaskedBlockerOwner(blocker) }}:
+            </strong>
+            <span v-if="blocker.next_action" class="blocker-action">
+              {{ blocker.next_action }}
+            </span>
+          </template>
+          <template v-else>
+            <strong v-if="blocker.owner" class="blocker-owner">
+              {{ blocker.owner }}:
+            </strong>
+            <span v-if="blocker.subject_code" class="blocker-subject-pill">
+              {{ blocker.subject_code }}
+            </span>
+            <NodeRefChip
+              v-for="chip in getLockBlockerChips(blocker)"
+              :key="chip.key"
+              :node-ref="chip.ref"
+              :fallback-title="chip.fallback"
+              :to="blockerLocation(blocker)"
+              include-kind
+            />
+            <span
+              v-if="
+                blocker.collection_title &&
+                blocker.target_kind === 'observation'
+              "
+              class="blocker-collection"
+            >
+              {{ blocker.collection_title }}
+            </span>
+          </template>
+        </div>
+        <p
+          v-if="
+            !blocker.masked &&
+            (formatLockBlockerDetail(blocker) || blocker.next_action)
+          "
+          class="readiness-blocker-subline tabular-nums"
         >
-          {{ group.pillText }}
-        </span>
-      </header>
-
-      <div v-if="group.passSummary" class="readiness-pass-row tabular-nums">
-        <span class="clinical-badge clinical-badge--verified">Passed</span>
-        <span class="readiness-pass-text">
-          {{ group.passSummary }}
-        </span>
-        <span v-if="group.passMeta" class="readiness-pass-meta">
-          {{ group.passMeta }}
-        </span>
+          <span v-if="formatLockBlockerDetail(blocker)" class="blocker-detail">
+            {{ formatLockBlockerDetail(blocker) }}
+          </span>
+          <span v-if="blocker.next_action" class="blocker-action">
+            <template v-if="formatLockBlockerDetail(blocker)"> — </template
+            >{{ blocker.next_action }}
+          </span>
+        </p>
       </div>
-
-      <LockBlockerList
-        v-if="group.blockers.length > 0"
-        :blockers="group.blockers"
-        list-class="readiness-blockers"
-        badge-test-id-prefix="blocker-kind-"
-      />
-    </section>
-  </div>
+      <div
+        v-if="
+          !blocker.masked &&
+          hasRouter &&
+          routerLinkComponent &&
+          blockerLocation(blocker)
+        "
+        class="readiness-blocker-cta"
+      >
+        <component
+          :is="routerLinkComponent"
+          class="btn btn-secondary blocker-workspace-link"
+          :data-testid="`blocker-open-${indexOffset + bIdx}`"
+          :to="blockerLocation(blocker)!"
+          @click="onWorkspaceNavigate"
+        >
+          {{ resolveLockBlockerActionLabel(blocker) }}
+        </component>
+      </div>
+    </li>
+  </ul>
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
-import type { KernelLockReadiness } from "../../api/kernelApi";
+import type { KernelLockBlocker } from "../../api/kernelApi";
 import {
+  getLockBlockerBadgeModifier,
+  getLockBlockerChips,
+  resolveLockBlockerActionLabel,
+  resolveLockBlockerLocation,
+  useOptionalBlockerRouter,
+} from "../../canvas/lockBlockerRoutes";
+import {
+  formatLockBlockerDetail,
+  formatLockBlockerKindLabel,
+  formatMaskedBlockerOwner,
   normalizeLockBlockerKind,
-  toReadinessCount,
 } from "../../composables/useSignedKernelLock";
-import LockBlockerList from "./LockBlockerList.vue";
+import NodeRefChip from "./NodeRefChip.vue";
 
-const props = defineProps<{
-  readiness: KernelLockReadiness | null;
+const props = withDefaults(
+  defineProps<{
+    blockers: KernelLockBlocker[];
+    studyCode: string;
+    listTestId?: string;
+    indexOffset?: number;
+  }>(),
+  {
+    listTestId: undefined,
+    indexOffset: 0,
+  }
+);
+
+const emit = defineEmits<{
+  (e: "navigate"): void;
 }>();
 
-const COHORT_AND_SCHEDULE_KINDS = new Set([
-  "ScreeningEnrollment",
-  "UnopenedVisit",
-]);
+const {
+  hasRouter,
+  routerLinkComponent,
+  handleWorkspaceNavigate: onWorkspaceNavigate,
+} = useOptionalBlockerRouter(() => emit("navigate"));
 
-const readinessGroups = computed(() => {
-  const allBlockers = props.readiness?.blockers ?? [];
-  const cohortBlockers = allBlockers.filter((blocker) =>
-    COHORT_AND_SCHEDULE_KINDS.has(normalizeLockBlockerKind(blocker.kind))
-  );
-  const dataBlockers = allBlockers.filter(
-    (blocker) =>
-      !COHORT_AND_SCHEDULE_KINDS.has(normalizeLockBlockerKind(blocker.kind))
-  );
-  const openQueries = toReadinessCount(props.readiness?.open_query_count);
-
-  return [
-    {
-      id: "cohort",
-      testId: "readiness-group-cohort-schedule",
-      headingId: "readiness-cohort-heading",
-      title: "Cohort & Schedule Gates",
-      pillText:
-        cohortBlockers.length > 0
-          ? `${cohortBlockers.length} ${cohortBlockers.length === 1 ? "issue" : "issues"} blocking`
-          : "All clear",
-      passSummary:
-        cohortBlockers.length === 0
-          ? "0 unresolved screening enrollments · scheduled visit windows clear"
-          : null,
-      passMeta: null,
-      blockers: cohortBlockers,
-    },
-    {
-      id: "data",
-      testId: "readiness-group-data-review",
-      headingId: "readiness-data-heading",
-      title: "Data, Queries & Review Gates",
-      pillText: dataBlockers.length > 0 ? "Attention needed" : "All clear",
-      passSummary:
-        openQueries === 0
-          ? "0 open queries · synchronous kernel projection"
-          : null,
-      passMeta: openQueries === 0 ? "Clean sync" : null,
-      blockers: dataBlockers,
-    },
-  ];
-});
+function blockerLocation(blocker: KernelLockBlocker) {
+  return resolveLockBlockerLocation(props.studyCode, blocker);
+}
 </script>
 
 <style scoped src="./locksSection.css"></style>

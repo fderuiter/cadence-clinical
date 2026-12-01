@@ -121,7 +121,7 @@ public class Assertion : AggregateRoot<AssertionId>
         };
     }
 
-    /// <summary>Records source data review completion for revision <paramref name="revision"/> of <paramref name="observation"/>.</summary>
+    /// <summary>Records medical or source data review (SDR, spec §8.2) of revision <paramref name="revision"/> of <paramref name="observation"/>.</summary>
     public static Assertion Review(AssertionId id, Observation observation, int revision, string assertedBy, DateTimeOffset assertedAt)
     {
         ArgumentNullException.ThrowIfNull(observation);

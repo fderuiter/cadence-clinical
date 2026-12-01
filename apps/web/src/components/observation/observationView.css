@@ -165,3 +165,14 @@
 :deep(.observation-audit td:nth-child(2)) {
   min-width: 8.5rem;
 }
+[data-testid="observation-version"],
+[data-testid="observation-unit"] {
+  font-family: var(--semantic-font-mono);
+}
+
+[data-testid="observation-version"],
+.observation-timestamp,
+.observation-lock,
+.observation-outcome {
+  font-variant-numeric: tabular-nums;
+}

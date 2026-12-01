@@ -49,38 +49,18 @@
           </dd>
           <dt>Source verification</dt>
           <dd data-testid="observation-sdv">
-            <template v-if="activeVerification">
-              <span
-                class="clinical-badge clinical-badge--verified"
-                data-testid="observation-sdv-badge"
-              >
-                Verified (rev {{ currentRevisionNumber }})
-              </span>
-              <span class="observation-sdv-meta tabular-nums">
-                by {{ activeVerification.asserted_by }} at
-                {{ activeVerification.asserted_at }}
-              </span>
-            </template>
-            <template v-else-if="supersededVerification">
-              <span
-                class="clinical-badge clinical-badge--warning"
-                data-testid="observation-sdv-badge"
-              >
-                Needs re-verification
-              </span>
-              <span class="observation-sdv-meta tabular-nums">
-                (verified at rev {{ supersededVerification.revision }} by
-                {{ supersededVerification.asserted_by }})
-              </span>
-            </template>
             <span
-              v-else-if="hasRecordedValue"
-              class="clinical-badge clinical-badge--draft"
+              :class="sdvSummaryBadge.badgeClass"
               data-testid="observation-sdv-badge"
             >
-              Unverified
+              {{ sdvSummaryBadge.label }}
             </span>
-            <span v-else data-testid="observation-sdv-badge">No value</span>
+            <span
+              v-if="sdvSummaryBadge.meta"
+              class="observation-sdv-meta tabular-nums"
+            >
+              {{ sdvSummaryBadge.meta }}
+            </span>
           </dd>
           <dt>Status</dt>
           <dd data-testid="observation-status">
@@ -105,6 +85,23 @@
             <template v-else> Open for correction </template>
           </dd>
         </dl>
+
+        <ObservationVerificationControls
+          :observation-ref="cleanObservationRef"
+          :enrollment-ref="observation.enrollment_ref"
+          :current-revision-number="currentRevisionNumber"
+          :has-recorded-value="hasRecordedValue"
+          :sdv-required="sdvRequired"
+          :medical-review-required="medicalReviewRequired"
+          :active-verification="activeVerification"
+          :active-review="activeReview"
+          :superseded-review="supersededReview"
+          :has-open-query="hasOpenQuery"
+          :assertions-locked="assertionsLocked"
+          :can-verify="canVerify"
+          :can-review="canReview"
+          @changed="load"
+        />
 
         <nav
           v-if="hasRouter && (owningFormLocation || studyQueriesLocation)"
@@ -277,6 +274,7 @@ import NodeRefChip from "../components/canvas/NodeRefChip.vue";
 import SupportDetails from "../components/canvas/SupportDetails.vue";
 import ObservationCorrectionForm from "../components/observation/ObservationCorrectionForm.vue";
 import ObservationQueriesAndAssertions from "../components/observation/ObservationQueriesAndAssertions.vue";
+import ObservationVerificationControls from "../components/observation/ObservationVerificationControls.vue";
 import ReasonForChangeModal from "../components/ReasonForChangeModal.vue";
 import { useObservationCorrection } from "../composables/useObservationCorrection";
 import { useObservationScopeNavigation } from "../composables/useObservationScopeNavigation";
@@ -287,7 +285,11 @@ import {
 import type { KernelObservation } from "../api/kernelApi";
 import { formatObservationValue } from "../api/observationValue";
 import { normalizeLookupNodeRef } from "../canvas/nodeResolver";
-import { canCorrectObservations } from "../canvas/authority";
+import {
+  canCorrectObservations,
+  canReviewSource,
+  canVerifySource,
+} from "../canvas/authority";
 import { useAuthStore } from "../stores/auth";
 
 const props = defineProps<{
@@ -306,6 +308,8 @@ const emit = defineEmits<{
 
 const authStore = useAuthStore();
 const canCorrect = computed(() => canCorrectObservations(authStore));
+const canVerify = computed(() => canVerifySource(authStore));
+const canReview = computed(() => canReviewSource(authStore));
 
 const revisionColumns = [
   {
@@ -349,17 +353,21 @@ const {
 } = useObservationCorrection(() => props.observationRef);
 
 const {
+  activeReview,
   activeVerification,
   ancestorObservationLocks,
+  assertionsLocked,
   canSave,
   cleanObservationRef,
   correctionDescribedBy,
   currentRevisionNumber,
   directObservationLocks,
   discardCorrection,
+  hasOpenQuery,
   hasRecordedValue,
   isDirty,
   isTabularObservation,
+  medicalReviewRequired,
   missingDetail,
   missingReason,
   newValue,
@@ -373,9 +381,11 @@ const {
   parsed,
   reasonModalDescription,
   reasonOpen,
+  sdvRequired,
+  sdvSummaryBadge,
   setMissingDetail,
   setMissingReason,
-  supersededVerification,
+  supersededReview,
   unit,
 } = useObservationViewModel({
   observation,
@@ -447,19 +457,13 @@ watch(
 <style scoped>
 [data-testid="observation-concept"],
 [data-testid="observation-value"],
-[data-testid="observation-version"],
 .observation-timestamp,
-#observation-new-value,
-[data-testid="observation-unit"] {
+#observation-new-value {
   font-family: var(--semantic-font-mono);
 }
 
 [data-testid="observation-value"],
-[data-testid="observation-version"],
-.observation-timestamp,
-.observation-lock,
-#observation-new-value,
-.observation-outcome {
+#observation-new-value {
   font-variant-numeric: tabular-nums;
 }
 </style>
