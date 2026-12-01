@@ -18,10 +18,10 @@
   >
     <template #header>
       <div class="drawer-header">
-        <h3 id="drawer-title" class="drawer-title-heading">
+        <h2 id="drawer-title" class="drawer-title-heading">
           <ClinicalIcon name="refresh" :size="16" />
           <span>Submission Sync Status</span>
-        </h3>
+        </h2>
         <button
           id="btn-close-sync-drawer"
           type="button"
@@ -62,7 +62,7 @@
     </div>
 
     <div class="submissions-list-wrapper">
-      <h4 class="submissions-heading">Saved &amp; Sent Surveys</h4>
+      <h3 class="submissions-heading">Saved &amp; Sent Surveys</h3>
       <div
         v-if="!sync.submissions || sync.submissions.length === 0"
         class="empty-state"

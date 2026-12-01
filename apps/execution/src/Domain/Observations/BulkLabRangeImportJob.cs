@@ -72,21 +72,4 @@ public sealed class BulkLabRangeImportJob : IGxPAuditable
         CreatedAt = submittedAt.UtcDateTime;
         VersionIndex = 1;
     }
-
-    public void MarkCompleted(int successCount, int errorCount, string? errorSummaryJson, DateTimeOffset completedAt)
-    {
-        SuccessRows = successCount;
-        ErrorRows = errorCount;
-        ErrorSummaryJson = errorSummaryJson;
-        CompletedAt = completedAt;
-        if (errorCount > 0)
-        {
-            Status = successCount > 0 ? "COMPLETED_WITH_ERRORS" : "FAILED";
-        }
-        else
-        {
-            Status = "COMPLETED";
-        }
-        VersionIndex++;
-    }
 }

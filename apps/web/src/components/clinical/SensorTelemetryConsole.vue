@@ -12,9 +12,9 @@
           <span class="badge badge-standard">Open mHealth &amp; HL7 FHIR</span>
           <span class="badge badge-stream">Continuous Biometric Telemetry</span>
         </div>
-        <h2 class="console-title">
+        <h1 class="console-title">
           Continuous Biometric IoT Sensor Telemetry &amp; DCT Ingestion
-        </h2>
+        </h1>
         <p class="console-subtitle">
           Real-time high-frequency streaming ingestion for Continuous Glucose
           Monitors (CGM), Actigraphy, Spirometry, and Blood Pressure cuffs with
@@ -177,9 +177,9 @@
         <!-- CGM Time in Range Card -->
         <div class="card summary-card">
           <div class="card-header">
-            <h3 class="card-title">
+            <h2 class="card-title">
               Continuous Glucose Monitoring (CGM) Consensus
-            </h3>
+            </h2>
             <span class="badge badge-success">ATTD Standards</span>
           </div>
           <div class="card-body">
@@ -255,7 +255,7 @@
         <!-- Daily Summaries Table -->
         <div class="card table-card">
           <div class="card-header">
-            <h3 class="card-title">Daily Aggregate Endpoints Ledger</h3>
+            <h2 class="card-title">Daily Aggregate Endpoints Ledger</h2>
             <span class="badge badge-muted tabular-nums"
               >{{ dailySummaries.length }} days</span
             >
@@ -343,9 +343,9 @@
       </div>
       <div class="card table-card">
         <div class="card-header">
-          <h3 class="card-title">
+          <h2 class="card-title">
             Automated Safety Threshold Alerts &amp; Clinical Gating
-          </h3>
+          </h2>
           <span class="badge badge-danger tabular-nums"
             >{{ unacknowledgedCount }} Unacknowledged</span
           >
@@ -435,9 +435,9 @@
     <div v-if="activeTab === 'devices'" class="tab-panel" role="tabpanel">
       <div class="card table-card">
         <div class="card-header">
-          <h3 class="card-title">
+          <h2 class="card-title">
             Approved Medical IoT Device Registry &amp; UDI / MAC Mapping
-          </h3>
+          </h2>
           <button
             type="button"
             class="btn btn-sm btn-primary"
@@ -506,9 +506,9 @@
       <div class="standards-inspector">
         <div class="card">
           <div class="card-header">
-            <h3 class="card-title">
+            <h2 class="card-title">
               Open mHealth (OMH) 1.0 JSON Schema Standard
-            </h3>
+            </h2>
             <span class="badge badge-standard">omh:blood-glucose</span>
           </div>
           <div class="card-body">
@@ -518,9 +518,9 @@
 
         <div class="card">
           <div class="card-header">
-            <h3 class="card-title">
+            <h2 class="card-title">
               HL7 FHIR R4 Observation Resource Standard
-            </h3>
+            </h2>
             <span class="badge badge-standard">LOINC 2339-0</span>
           </div>
           <div class="card-body">

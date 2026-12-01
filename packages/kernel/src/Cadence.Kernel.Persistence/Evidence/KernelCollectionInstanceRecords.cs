@@ -40,13 +40,16 @@ internal sealed class KernelCollectionInstanceRecords(
             o.revision AS "Revision",
             {BlindedObservationSql.Predicate(includeMaskedRevisions: false)} AS "IsBlinded"
         FROM kernel.observations AS o
+        JOIN (SELECT @tenant AS tenant_id OFFSET 0) AS tc
+            ON o.tenant_id = tc.tenant_id
+        JOIN (SELECT DISTINCT req.id FROM unnest(@ids) AS req(id)) AS req
+            ON o.id = req.id
         LEFT JOIN kernel.collection_instance_members AS cim
             ON cim.tenant_id = o.tenant_id AND cim.observation_id = o.id
         LEFT JOIN kernel.collection_instances AS ci
             ON ci.tenant_id = cim.tenant_id AND ci.id = cim.collection_instance_id
         LEFT JOIN kernel.concepts AS c
             ON c.tenant_id = o.tenant_id AND c.id = o.concept_id
-        WHERE o.tenant_id = @tenant AND o.id = ANY(@ids)
         ORDER BY o.id, 3 DESC
         """;
 
@@ -1659,19 +1662,6 @@ internal sealed class KernelCollectionInstanceRecords(
         return enrolledPeriod?.Period.Valid.Start ?? enrollment.StatusSince;
     }
 
-    internal static List<AssertionView> FilterFormAssertions(
-        IReadOnlyList<AssertionView> allAssertions,
-        IReadOnlySet<Guid> memberObservationGuids)
-    {
-        var formQueryGuids = allAssertions
-            .Where(a => a.Kind == AssertionKind.Queried && a.Target.Kind == NodeKinds.Observation && memberObservationGuids.Contains(a.Target.Id))
-            .Select(a => a.AssertionId.Value)
-            .ToHashSet();
-        return [.. allAssertions
-            .Where(a => (a.Target.Kind == NodeKinds.Observation && memberObservationGuids.Contains(a.Target.Id))
-                || (a.Target.Kind == NodeKinds.Assertion && formQueryGuids.Contains(a.Target.Id)))];
-    }
-
     internal static (IReadOnlySet<AssertionId> ActiveIds, IReadOnlySet<AssertionId> AnsweredIds) ExtractActiveQueryAssertionIds(
         IReadOnlyList<AssertionView> assertions)
     {
@@ -1881,54 +1871,6 @@ internal sealed class KernelCollectionInstanceRecords(
         return (
             blindedItems.Count == 0 ? FrozenSet<string>.Empty : blindedItems.ToFrozenSet(StringComparer.Ordinal),
             blindedObservations.Count == 0 ? FrozenSet<ObservationId>.Empty : blindedObservations.ToFrozenSet());
-    }
-
-    internal static (IReadOnlySet<string> BlindedItems, HashSet<ObservationId> BlindedObservations) ClassifyQueryTargetBlinding(
-        IBlindedTreatmentClassifier blinding,
-        QueryTargetFormRow form,
-        string? collectionTitle,
-        IReadOnlyList<CollectionItem> items,
-        IReadOnlyDictionary<ObservationId, QueryTargetObservationRow> observations,
-        IReadOnlyDictionary<ConceptId, BlindedConceptMetadata> concepts,
-        IReadOnlyList<ProtocolDesign> designs)
-    {
-        BlindedConceptMetadata? ResolveConcept(ConceptId id) =>
-            concepts.TryGetValue(id, out var foundMeta) ? foundMeta : null;
-
-        var (specBlinded, blindedItems) = ClassifySpecBlindedItems(
-            blinding,
-            form.CollectionSpecId,
-            collectionTitle,
-            items,
-            ResolveConcept,
-            designs);
-
-        var blindedObservations = new HashSet<ObservationId>();
-        foreach (var member in form.Members)
-        {
-            if (!observations.TryGetValue(member.ObservationId, out var obs))
-            {
-                continue;
-            }
-
-            if (specBlinded
-                || blindedItems.Contains(member.ItemId)
-                || blinding.IsBlindedObservation(
-                    obs.ConceptId,
-                    obs.Value,
-                    ResolveConcept(obs.ConceptId),
-                    form.CollectionSpecId,
-                    member.ItemId,
-                    designs))
-            {
-                blindedItems.Add(member.ItemId);
-                blindedObservations.Add(obs.Id);
-            }
-        }
-
-        return (
-            blindedItems.Count == 0 ? FrozenSet<string>.Empty : blindedItems.ToFrozenSet(StringComparer.Ordinal),
-            blindedObservations);
     }
 
     private static (bool SpecBlinded, HashSet<string> BlindedItems) ClassifySpecBlindedItems(

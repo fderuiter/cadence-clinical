@@ -6,7 +6,7 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | ------ | ---- | --------- | ------- |
 | `GET` | `/api/v1/kernel/activity` | KernelActivity | What happened in a scope, newest first. |
 | `POST` | `/api/v1/kernel/artifact-versions/{artifactVersionRef}/review` | KernelReviewArtifactVersion | Records a 21 CFR Part 11 Reviewed attestation bound to an immutable artifact version's content hash (attestation.sign, K-SIM-5). |
-| `POST` | `/api/v1/kernel/assertions/{assertionRef}/retraction` | KernelRetractAssertion | Retracts a verification, answer or query assertion with the signed reason for change (assertion.retract). |
+| `POST` | `/api/v1/kernel/assertions/{assertionRef}/retraction` | KernelRetractAssertion | Retracts a verification, review, answer or query assertion with the signed reason for change (assertion.retract). |
 | `GET` | `/api/v1/kernel/authorization/can-i` | KernelCanI | Whether the caller may exercise a capability on an object now, and why. |
 | `POST` | `/api/v1/kernel/effectivities/{effectivityRef}/status` | KernelChangeEffectivityStatus | Transitions an effectivity's status in valid time with supporting approval artifact evidence (effectivity.change_status, K-TIME-5). |
 | `GET` | `/api/v1/kernel/enrollments/lookup` | KernelLookupEnrollment | Resolves a study code, subject code, and optional site code to pinned study and enrollment references. |
@@ -17,6 +17,10 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | `POST` | `/api/v1/kernel/entitlements/activate` | KernelActivateSubscription | Activates a Trialing or Expired commercial subscription after validating study scoping and a verified quote token. |
 | `GET` | `/api/v1/kernel/entitlements/posture` | KernelGetEntitlementPosture | Minimal internal tenant commercial posture for the API gateway. |
 | `POST` | `/api/v1/kernel/entitlements/tier` | KernelUpgradeSubscriptionTier | Switches the tenant's commercial evaluation tier in place while preserving trial countdown and clinical records. |
+| `GET` | `/api/v1/kernel/grants` | KernelListGrants | Queries canonical grants and delegations with bitemporal valid_at and known_at evaluation (K-TIME-1). |
+| `POST` | `/api/v1/kernel/grants` | KernelIssueGrant | Issues a canonical bitemporal grant to an actor within a scope (grant.issue). |
+| `POST` | `/api/v1/kernel/grants/{grantRef}/delegate` | KernelDelegateGrant | Delegates authority bounded by a parent grant carrying withGrantOption (grant.delegate). |
+| `POST` | `/api/v1/kernel/grants/{grantRef}/revoke` | KernelRevokeGrant | Ends a grant or delegation's bitemporal validity at effective_at without erasing prior periods (grant.revoke). |
 | `POST` | `/api/v1/kernel/library-items/{itemRef}/approve` | KernelApproveLibraryItem | Approves a draft library item version with an Approved attestation (library_item.approve). |
 | `POST` | `/api/v1/kernel/locks` | KernelApplyLock | Applies a Frozen or Locked assertion to a study, study site, enrollment, form instance or observation (lock.apply). |
 | `GET` | `/api/v1/kernel/locks/in-force` | KernelGetScopeWriteLock | Checks whether any active write-denying lock (Frozen or Locked) covers a study, study site, or enrollment scope. |
@@ -32,7 +36,7 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | `POST` | `/api/v1/kernel/observations` | KernelRecordObservation | Records an observation for the participant of an enrollment (observation.record). |
 | `GET` | `/api/v1/kernel/observations/{observationRef}` | KernelGetObservation | An observation with its revisions, the locks covering it, the assertions about it and its kernel audit entries. |
 | `POST` | `/api/v1/kernel/observations/{observationRef}/corrections` | KernelCorrectObservation | Corrects an observation's value with the signed reason for change (observation.correct). |
-| `POST` | `/api/v1/kernel/observations/{observationRef}/reviews` | KernelReviewObservation | Records source data review completion for the current revision of an observation with the signed reason for change (observation.review). |
+| `POST` | `/api/v1/kernel/observations/{observationRef}/reviews` | KernelReviewObservation | Records medical or source data review of the current revision of an observation with the signed reason for change (observation.review). |
 | `POST` | `/api/v1/kernel/observations/{observationRef}/verifications` | KernelVerifyObservation | Verifies the current revision of an observation against source with the signed reason for change (observation.verify). |
 | `POST` | `/api/v1/kernel/onboarding/trial` | KernelBootstrapTrialWorkspace | Provisions an isolated self-service trial workspace for an unbound authenticated OIDC caller. |
 | `GET` | `/api/v1/kernel/organizations` | KernelListOrganizations | Lists visible organizations in the caller's tenant. |
@@ -52,6 +56,14 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | `POST` | `/api/v1/kernel/protocol-versions/{versionRef}/submit-for-review` | KernelSubmitProtocolVersionForReview | Freezes a draft protocol version's content, computes its content hash, and moves it to InReview (protocol.submit_for_review). |
 | `POST` | `/api/v1/kernel/protocol-versions/{versionRef}/withdraw` | KernelWithdrawProtocolVersion | Records a 21 CFR Part 11 Withdrawn attestation bound to the frozen protocol content hash and withdraws an InReview or Approved protocol version (protocol.withdraw). |
 | `POST` | `/api/v1/kernel/protocols/matrix-gap-check` | KernelMatrixGapCheck | Performs immediate real-time matrix gap check on a candidate protocol design graph. |
+| `GET` | `/api/v1/kernel/qualification-requirements` | KernelListQualificationRequirements | Queries canonical qualification requirements with bitemporal valid_at and known_at evaluation (K-TIME-1). |
+| `POST` | `/api/v1/kernel/qualification-requirements` | KernelDefineQualificationRequirement | Defines a bitemporal qualification requirement gating a capability within a scope (qualification_requirement.define). |
+| `POST` | `/api/v1/kernel/qualification-requirements/{requirementRef}/retire` | KernelRetireQualificationRequirement | Retires a qualification requirement at effective_at while preserving earlier periods (qualification_requirement.retire). |
+| `GET` | `/api/v1/kernel/qualifications` | KernelListQualifications | Queries canonical qualifications with bitemporal valid_at and known_at evaluation (K-TIME-1). |
+| `POST` | `/api/v1/kernel/qualifications` | KernelRecordQualification | Records an artifact-backed bitemporal qualification for an actor (qualification.record). |
+| `POST` | `/api/v1/kernel/qualifications/{qualificationRef}/revoke` | KernelRevokeQualification | Ends a qualification's bitemporal validity at effective_at (qualification.revoke). |
+| `GET` | `/api/v1/kernel/roles` | KernelListRoles | Lists canonical roles defined in the caller's tenant. |
+| `POST` | `/api/v1/kernel/roles` | KernelDefineRole | Defines an immutable capability bundle role in the caller's tenant (role.define). |
 | `GET` | `/api/v1/kernel/search` | KernelSearch | Finds kernel objects in the caller's tenant by code or title. |
 | `POST` | `/api/v1/kernel/simulation/simulate` | KernelSimulateProtocol | Evaluates a candidate protocol version, mapping specification, or rule pack in memory at a bitemporal (valid_at, known_at) instant without database changes. |
 | `GET` | `/api/v1/kernel/sites` | KernelListSites | Lists visible investigational sites in the caller's tenant. |

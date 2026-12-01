@@ -9,9 +9,9 @@
           <span class="badge badge-standard">RECIST 1.1 / Lugano 2014</span>
           <span class="badge badge-standard">Zero-Footprint Web MPR</span>
         </div>
-        <h2 class="view-title">
+        <h1 class="view-title">
           Medical Imaging &amp; Oncologic Adjudication Console
-        </h2>
+        </h1>
         <p class="view-subtitle">
           High-performance browser-native multi-planar reconstruction (MPR)
           DICOM viewer with calibrated oncologic caliper measurement tools, sum
@@ -206,7 +206,10 @@
       </aside>
 
       <!-- Center: MPR Viewer -->
-      <main class="mpr-viewer-wrapper">
+      <section
+        class="mpr-viewer-wrapper"
+        aria-label="Multi-planar imaging viewer"
+      >
         <DicomMprViewer
           v-if="viewMode === 'single'"
           :timepoint="selectedTimepoint"
@@ -244,7 +247,7 @@
             @caliper-created="handleCaliperCreated($event, 'B')"
           />
         </div>
-      </main>
+      </section>
 
       <!-- Right: Oncology Calipers & Derivation Console -->
       <aside class="calipers-console-wrapper">
@@ -273,7 +276,7 @@
     <!-- Bottom: Longitudinal Tumor Trajectory Table -->
     <section class="trajectory-section">
       <div class="trajectory-header">
-        <h3 class="trajectory-title">Longitudinal Tumor Response Trajectory</h3>
+        <h2 class="trajectory-title">Longitudinal Tumor Response Trajectory</h2>
         <span class="trajectory-count"
           >{{ trajectoryHistory.length }} Locked Timepoint Assessments</span
         >

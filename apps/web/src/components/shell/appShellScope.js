@@ -1,5 +1,5 @@
 import { computed } from "vue";
-import { resolveActiveWorkspaceScope } from "../../canvas/palette";
+import { resolveActiveWorkspaceScope } from "../../canvas/paletteScope";
 import { useActiveStudyScope } from "../../composables/useActiveStudyScope";
 import { isDemoBuild } from "../../utils/demoMode.js";
 

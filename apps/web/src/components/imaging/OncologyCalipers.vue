@@ -1,7 +1,7 @@
 <template>
   <div class="oncology-calipers-panel">
     <div class="panel-header">
-      <h3 class="panel-title">Oncologic Calipers &amp; Response Engine</h3>
+      <h2 class="panel-title">Oncologic Calipers &amp; Response Engine</h2>
       <span class="badge badge-gxp">21 CFR Part 11</span>
     </div>
 

@@ -14,9 +14,9 @@
     <template #header>
       <div class="title-group">
         <span class="badge badge-gxp">21 CFR Part 11 / DICOM PS 3.15</span>
-        <h3 id="batch-modal-title" class="modal-title">
+        <h2 id="batch-modal-title" class="modal-title">
           Batch DICOM Folder &amp; Archive Ingestion
-        </h3>
+        </h2>
         <p class="modal-subtitle">
           Drag and drop complete DICOM study directories or ZIP archives.
           Non-DICOM items (PDFs, notes) are automatically filtered and reported.
@@ -191,9 +191,9 @@
       <div class="spinner-icon">
         <ClinicalIcon name="refresh" :size="16" />
       </div>
-      <h4 class="uploading-title">
+      <h3 class="uploading-title">
         Streaming &amp; De-identifying DICOM Batch...
-      </h4>
+      </h3>
       <p class="uploading-desc">
         Scrubbing 50+ PHI header tags, shifting dates, and applying PS 3.15
         pixel masks in memory.
@@ -212,9 +212,9 @@
       <div class="cert-banner">
         <span class="cert-icon"><ClinicalIcon name="lock" :size="16" /></span>
         <div>
-          <h4 class="cert-title">
+          <h3 class="cert-title">
             PS 3.15 De-Identification Certificate Issued
-          </h4>
+          </h3>
           <p class="cert-subtitle">
             Batch session cryptographic manifest persisted with HMAC-SHA256
             signature.

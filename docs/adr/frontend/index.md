@@ -10,4 +10,5 @@ Active Architectural Decision Records for **6. Frontend & Design System**.
 
 - [ADR-FRONTEND-20261128-shared-governance-banners-and-single-surface-new-form-entry: shared-governance-banners-and-single-surface-new-form-entry](2026-11-28-shared-governance-banners-and-single-surface-new-form-entry.md) (2026-11-28)
 - [ADR-FRONTEND-20261128-slot-projected-clinicalrecordcard-mobile-mode-and-shared-use2dgrid: Slot-projected ClinicalRecordCard mobile mode and shared use2DGrid](2026-11-28-slot-projected-clinicalrecordcard-mobile-mode-and-shared-use2dgrid.md) (2026-11-28)
+- [ADR-FRONTEND-20261130-shared-fragment-anchor-primitive-and-sequential-heading-lint-gates: Shared fragment anchor primitive and sequential heading lint gates](2026-11-30-shared-fragment-anchor-primitive-and-sequential-heading-lint-gates.md) (2026-11-30)
 - [ADR-FRONTEND-20261130-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs: Upgrade Overlay Primitives dvh Tiers and Zero Raw Dialogs](2026-11-30-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs.md) (2026-11-30)

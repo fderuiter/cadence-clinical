@@ -40,13 +40,15 @@ h4 {
   gap: 16px;
 }
 
-.header-branding h1 {
+.header-branding .brand-title {
+  display: block;
+  margin: 0;
   font-size: 24px;
   color: var(--text-main);
   font-weight: 800;
 }
 
-.header-branding h1 span {
+.header-branding .brand-title span {
   color: var(--accent);
 }
 
@@ -242,7 +244,9 @@ h4 {
   margin-bottom: 24px;
 }
 
+.view-header h1,
 .view-header h2 {
+  margin-top: 0;
   font-size: 22px;
   color: var(--text-main);
   font-weight: 700;
@@ -424,7 +428,7 @@ h4 {
     gap: 8px;
   }
 
-  .header-branding h1 {
+  .header-branding .brand-title {
     font-size: 20px;
   }
 
@@ -710,6 +714,7 @@ h4 {
 }
 
 .portal-modal .modal-header {
+  margin: 0;
   padding: 18px 24px;
   background-color: var(--semantic-color-surface-muted);
   border-bottom: 1px solid var(--border);
@@ -1172,6 +1177,7 @@ textarea {
   border-bottom: 1px solid var(--border);
 }
 
+.drawer-header h2,
 .drawer-header h3 {
   margin: 0;
   font-size: 18px;

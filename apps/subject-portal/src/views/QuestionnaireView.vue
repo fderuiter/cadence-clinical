@@ -19,7 +19,7 @@
       >
         ← Back to My Tasks
       </button>
-      <h2 id="questionnaire-title" tabindex="-1">Questionnaire</h2>
+      <h1 id="questionnaire-title" tabindex="-1">Questionnaire</h1>
       <p id="questionnaire-desc">Please answer all questions accurately.</p>
     </div>
 

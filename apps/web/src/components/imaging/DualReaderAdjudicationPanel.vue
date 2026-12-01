@@ -3,9 +3,9 @@
     <!-- Panel Header & IRC Persona Selector -->
     <div class="panel-header">
       <div class="header-titles">
-        <h3 class="panel-title">
+        <h2 class="panel-title">
           Blinded Dual-Reader Charter &amp; Tie-Breaker Adjudication
-        </h3>
+        </h2>
         <span class="badge badge-gxp">21 CFR Part 11 &bull; IRC Protocol</span>
       </div>
 

@@ -15,12 +15,12 @@
   >
     <template #header>
       <div class="header-details">
-        <h3>
+        <h2>
           <span class="secure-icon" aria-hidden="true"
             ><ClinicalIcon name="lock" :size="16"
           /></span>
           Secure Regulated Viewer — {{ fileRecord?.filename }}
-        </h3>
+        </h2>
         <p class="gxp-tracking-subtitle">
           System ID: <code>{{ fileRecord?.id }}</code> | Version:
           <strong>v{{ fileRecord?.version_index || 1 }}.0</strong> | MIME:
@@ -103,7 +103,7 @@
         tabindex="0"
       >
         <div class="meta-section">
-          <h4>Record Details</h4>
+          <h3>Record Details</h3>
           <div class="meta-row">
             <span class="meta-label">Filename:</span>
             <span class="meta-value font-mono" :title="fileRecord?.filename">{{
@@ -149,7 +149,7 @@
 
         <!-- 21 CFR Part 11 Audit Record -->
         <div class="meta-section border-top">
-          <h4>21 CFR Part 11 Audit Trail</h4>
+          <h3>21 CFR Part 11 Audit Trail</h3>
           <div class="meta-row">
             <span class="meta-label">Audit Status:</span>
             <span
@@ -161,7 +161,7 @@
             </span>
           </div>
           <div class="change-reason-block">
-            <h5>Change Justification:</h5>
+            <h4>Change Justification:</h4>
             <p class="reason-text">
               {{
                 fileRecord?.reason_for_change ||
@@ -170,7 +170,7 @@
             </p>
           </div>
           <div class="checksum-block">
-            <h5>SHA-256 Digest:</h5>
+            <h4>SHA-256 Digest:</h4>
             <code class="checksum-text" :title="fileRecord?.checksum_sha256">
               {{ fileRecord?.checksum_sha256 || emptySha256Digest }}
             </code>
@@ -179,7 +179,7 @@
 
         <!-- Active Access Permissions -->
         <div class="meta-section border-top">
-          <h4>Security Context</h4>
+          <h3>Security Context</h3>
           <div class="manifest-card signed">
             <p class="sign-status">PROTECTED VIEW ENFORCED</p>
             <p class="signer-meta">
@@ -204,7 +204,7 @@
           class="meta-section border-top"
           data-testid="approval-details-section"
         >
-          <h4>Document Approval</h4>
+          <h3>Document Approval</h3>
           <div class="manifest-card approved">
             <p class="sign-status text-success font-bold">Approved</p>
             <p v-if="fileRecord?.approved_by" class="signer-meta">
@@ -253,9 +253,9 @@
               aria-live="polite"
             >
               <div class="spinner-circle" aria-hidden="true" />
-              <h4 class="processing-title">
+              <h3 class="processing-title">
                 Processing video — check back soon
-              </h4>
+              </h3>
               <p class="processing-subtitle">
                 Generating HLS adaptive bitrate streams for secure clinical
                 inspection.
@@ -276,10 +276,10 @@
                 class="processing-icon warning-icon"
                 aria-hidden="true"
               ></span>
-              <h4 class="processing-title">
+              <h3 class="processing-title">
                 Video processing is taking longer than expected — try again
                 later
-              </h4>
+              </h3>
               <p class="processing-subtitle">
                 The transcode task is still in progress. Please check again
                 shortly or reopen the viewer later.
@@ -302,7 +302,7 @@
                 class="processing-icon error-icon"
                 aria-hidden="true"
               ></span>
-              <h4 class="processing-title">Video Transcoding Failed</h4>
+              <h3 class="processing-title">Video Transcoding Failed</h3>
               <p class="processing-subtitle font-mono">
                 {{
                   transcodeError ||
@@ -330,7 +330,7 @@
                   <span class="alert-icon" aria-hidden="true"
                     ><ClinicalIcon name="alert-triangle" :size="16"
                   /></span>
-                  <h4 class="alert-title">Audit Telemetry Interrupted</h4>
+                  <h3 class="alert-title">Audit Telemetry Interrupted</h3>
                   <p class="alert-message">
                     21 CFR Part 11 compliance requires verified audit trail
                     transmission. Video playback is paused until telemetry is
@@ -406,9 +406,9 @@
               <div class="audio-icon-display">
                 <ClinicalIcon name="mic" :size="16" />
               </div>
-              <h4 class="audio-filename">
+              <h3 class="audio-filename">
                 {{ fileRecord?.filename }}
-              </h4>
+              </h3>
               <p class="audio-duration-meta">
                 {{ formatFileSize(fileRecord?.size_bytes) }} — Audio Recording
               </p>
@@ -460,9 +460,9 @@
               </div>
 
               <div class="doc-sheet-body">
-                <h2 class="doc-display-title">
+                <h3 class="doc-display-title">
                   {{ fileRecord?.filename }}
-                </h2>
+                </h3>
                 <p class="doc-display-subtitle">
                   Study Scope: {{ fileRecord?.study_id }} | Site Scope:
                   {{ fileRecord?.site_id || "All Sites" }} | Version: v{{
@@ -1080,6 +1080,7 @@ function getStatusClass(status) {
   }
 }
 
+.header-details h2,
 .header-details h3 {
   margin: 0;
   font-size: 1.1rem;
@@ -1130,6 +1131,7 @@ function getStatusClass(status) {
   padding-top: 16px;
 }
 
+.meta-section h3,
 .meta-section h4 {
   margin: 0 0 12px 0;
   font-size: 0.85rem;
@@ -1158,7 +1160,9 @@ function getStatusClass(status) {
   max-width: 180px;
 }
 
+.change-reason-block h4,
 .change-reason-block h5,
+.checksum-block h4,
 .checksum-block h5 {
   margin: 0 0 6px 0;
   font-size: 0.78rem;

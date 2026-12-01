@@ -16,12 +16,12 @@
     @contextmenu.prevent
   >
     <template #header>
-      <h3 id="reauth-modal-title" class="reauth-modal-heading">
+      <h2 id="reauth-modal-title" class="reauth-modal-heading">
         <span class="lock-icon" aria-hidden="true"
           ><ClinicalIcon name="lock" :size="16"
         /></span>
         {{ title }}
-      </h3>
+      </h2>
     </template>
 
     <p class="modal-instructions">

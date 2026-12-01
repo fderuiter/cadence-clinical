@@ -14,13 +14,13 @@
   >
     <template #header>
       <div class="header-titles">
-        <h3 id="dictionary-browser-modal-title">
+        <h2 id="dictionary-browser-modal-title">
           {{
             selectedDictType === "MEDDRA"
               ? "MedDRA Hierarchy Browser"
               : "WHODrug ATC Classification Browser"
           }}
-        </h3>
+        </h2>
         <span class="header-subtitle">
           Coding target:
           <strong>{{ targetVerbatim || "Manual Selection" }}</strong>
@@ -117,7 +117,7 @@
       <!-- Left Column: Search Results Matches -->
       <div class="results-column card">
         <div class="column-header">
-          <h4>Matches &amp; Suggestions</h4>
+          <h3>Matches &amp; Suggestions</h3>
           <span
             v-if="codingStore.searchStatus"
             class="badge"
@@ -188,7 +188,7 @@
       <!-- Right Column: Hierarchy / Context Inspection & Confirmation -->
       <div class="hierarchy-column card">
         <div class="column-header">
-          <h4>Hierarchy &amp; Context Details</h4>
+          <h3>Hierarchy &amp; Context Details</h3>
         </div>
 
         <div v-if="!activeMatch" class="hierarchy-empty-state">
@@ -208,7 +208,7 @@
 
           <!-- MedDRA 5-Level Hierarchy Path -->
           <div v-if="selectedDictType === 'MEDDRA'" class="hierarchy-tree-view">
-            <h5>MedDRA 5-Level Structural Path</h5>
+            <h4>MedDRA 5-Level Structural Path</h4>
             <div class="tree-nodes-list">
               <div class="tree-node node-soc">
                 <div class="node-tag">SOC</div>
@@ -290,7 +290,7 @@
 
           <!-- WHODrug ATC Tree & Ingredients -->
           <div v-else class="whodrug-details-view">
-            <h5>Anatomical Therapeutic Chemical (ATC) Context</h5>
+            <h4>Anatomical Therapeutic Chemical (ATC) Context</h4>
             <div
               v-if="
                 activeMatch.atc_context && activeMatch.atc_context.length > 0
@@ -314,7 +314,7 @@
               No ATC classifications attached to this drug record.
             </div>
 
-            <h5 style="margin-top: 16px">Active Ingredients</h5>
+            <h4 style="margin-top: 16px">Active Ingredients</h4>
             <div
               v-if="
                 activeMatch.ingredients && activeMatch.ingredients.length > 0
@@ -517,6 +517,7 @@ function close() {
   gap: 16px;
 }
 
+.header-titles h2,
 .header-titles h3 {
   margin: 0;
   font-size: 1.25rem;
@@ -594,6 +595,8 @@ function close() {
   border-bottom: 1px solid var(--border);
 }
 
+.column-header h2,
+.column-header h3,
 .column-header h4 {
   margin: 0;
   font-size: 0.95rem;
@@ -708,7 +711,11 @@ function close() {
   gap: 8px;
 }
 
+.hierarchy-tree-view h3,
+.hierarchy-tree-view h4,
 .hierarchy-tree-view h5,
+.whodrug-details-view h3,
+.whodrug-details-view h4,
 .whodrug-details-view h5 {
   font-size: 0.85rem;
   text-transform: uppercase;

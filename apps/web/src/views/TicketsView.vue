@@ -9,7 +9,7 @@
           <span class="badge badge-standard">ICH Q9(R1) Quality Risk</span>
           <span class="badge badge-standard">GxP Audited Trail</span>
         </div>
-        <h2 class="view-title">Clinical Issue &amp; Operations Hub</h2>
+        <h1 class="view-title">Clinical Issue &amp; Operations Hub</h1>
         <p class="view-subtitle">
           Unified eClinical operations desk synthesizing protocol deviations,
           site queries, data discrepancies, supply excursions, and CAPA linkages

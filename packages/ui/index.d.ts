@@ -534,6 +534,7 @@ export const ClinicalDataTable: DefineSlotsComponent<
     pageSize?: number;
     selectable?: boolean;
     title?: string;
+    headingLevel?: "h2" | "h3" | "h4" | string;
     caption?: string;
     hideHeader?: boolean;
     captionVisible?: boolean;
@@ -610,6 +611,26 @@ export const ClinicalDataTable: DefineSlotsComponent<
       totalRecords: number;
       goToPage: (page: number) => void;
     }) => any;
+  }
+>;
+
+export interface ClinicalAnchorLinkActivatePayload {
+  targetId: string;
+  href: string;
+  event: MouseEvent;
+}
+
+export const ClinicalAnchorLink: DefineSlotsComponent<
+  {
+    href: string;
+    scrollIfOffscreen?: boolean;
+    fallbackTargets?: Array<
+      string | HTMLElement | (() => HTMLElement | null) | null | undefined
+    >;
+    onActivate?: (payload: ClinicalAnchorLinkActivatePayload) => void;
+  },
+  {
+    default?: (props: Record<string, never>) => any;
   }
 >;
 

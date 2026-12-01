@@ -11,9 +11,9 @@
           <span class="badge badge-regulatory"
             >ICH E2F (DSUR) / ICH E2C(R2) (PBRER) / 21 CFR Part 11</span
           >
-          <h2 class="console-title">
+          <h1 class="console-title">
             Automated Aggregate Safety Compiler &amp; Exposure Calculator
-          </h2>
+          </h1>
         </div>
         <div class="header-meta-pills">
           <span class="meta-pill"><strong>Study:</strong> {{ studyId }}</span>
@@ -234,7 +234,7 @@
     </nav>
 
     <!-- Main Workspace Area -->
-    <main class="console-body">
+    <div class="console-body">
       <!-- TAB 1: Exposure Calculator & Stratification -->
       <section
         v-if="activeTab === 'exposure'"
@@ -273,9 +273,9 @@
         </div>
 
         <div class="section-card">
-          <h3 class="section-title">
+          <h2 class="section-title">
             Treatment Arm Exposure Stratification (ICH E2F § 5)
-          </h3>
+          </h2>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
@@ -311,7 +311,7 @@
 
         <div class="stratification-split">
           <div class="section-card">
-            <h3 class="section-title">Demographic Subgroup: Age</h3>
+            <h2 class="section-title">Demographic Subgroup: Age</h2>
             <table class="data-table">
               <thead>
                 <tr>
@@ -335,7 +335,7 @@
           </div>
 
           <div class="section-card">
-            <h3 class="section-title">Demographic Subgroup: Sex</h3>
+            <h2 class="section-title">Demographic Subgroup: Sex</h2>
             <table class="data-table">
               <thead>
                 <tr>
@@ -555,9 +555,9 @@
         aria-labelledby="tab-signals"
       >
         <div class="section-card">
-          <h3 class="section-title">
+          <h2 class="section-title">
             Disproportionality Safety Signals (PRR / ROR / EBGM)
-          </h3>
+          </h2>
           <table class="data-table">
             <thead>
               <tr>
@@ -596,9 +596,9 @@
         </div>
 
         <div class="section-card">
-          <h3 class="section-title">
+          <h2 class="section-title">
             Executive Benefit-Risk Assessment &amp; Conclusions
-          </h3>
+          </h2>
           <div class="narrative-editor">
             <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
             <textarea
@@ -618,9 +618,9 @@
         aria-labelledby="tab-qppv"
       >
         <div class="qppv-checklist-card">
-          <h3 class="section-title">
+          <h2 class="section-title">
             Regulatory Submission Readiness Checklist
-          </h3>
+          </h2>
           <ul class="checklist">
             <li class="check-item checked">
               <span class="check-icon">✓</span>
@@ -665,10 +665,10 @@
               ><ClinicalIcon name="shield-check" :size="16"
             /></span>
             <div>
-              <h4>
+              <h3>
                 Executive Qualified Person for Pharmacovigilance (QPPV) Approval
                 Manifest
-              </h4>
+              </h3>
               <p class="manifest-subtitle">
                 21 CFR Part 11 / EU GVP Module VII Electronic Signature Seal
               </p>
@@ -717,9 +717,9 @@
 
         <!-- Export Buttons Section -->
         <div class="export-actions-card">
-          <h3 class="section-title">
+          <h2 class="section-title">
             Structured Regulatory Submission Export Packages
-          </h3>
+          </h2>
           <div class="export-buttons">
             <button
               class="btn btn-primary"
@@ -801,10 +801,10 @@
         <!-- Interactive Global Authority Regulatory Clocks Grid -->
         <div class="section-card">
           <div class="section-card-header">
-            <h3 class="section-title">
+            <h2 class="section-title">
               Multi-Country Regulatory Reporting Clocks (ICH E2A / 21 CFR 312.32
               / EU 536/2014)
-            </h3>
+            </h2>
             <span class="live-pulse-badge"> LIVE COUNTDOWNS</span>
           </div>
           <div class="clocks-grid">
@@ -897,9 +897,9 @@
 
         <!-- Interactive ICSR Triage Simulator -->
         <div class="section-card">
-          <h3 class="section-title">
+          <h2 class="section-title">
             Interactive ICSR Regulatory Clock Triage Simulator
-          </h3>
+          </h2>
           <p class="section-description">
             Simulate real-time multi-country expedited clock calculations
             against FDA, EMA, PMDA, MHRA, and Health Canada mandates based on
@@ -1035,7 +1035,7 @@
           <!-- Simulation Results Display -->
           <div v-if="simulationResult" class="sim-results-card">
             <div class="sim-results-header">
-              <h4>
+              <h3>
                 Triage Outcome:
                 <span
                   :class="[
@@ -1051,7 +1051,7 @@
                       : "NON-SUSAR / PERIODIC"
                   }}
                 </span>
-              </h4>
+              </h3>
               <span
                 v-if="simulationResult.shortest_timeframe_days"
                 class="shortest-badge"
@@ -1132,7 +1132,7 @@
           </div>
         </div>
       </section>
-    </main>
+    </div>
 
     <!-- QPPV Electronic Signature Modal (21 CFR Part 11) -->
     <ClinicalModal
@@ -2621,6 +2621,7 @@ onMounted(() => {
 .seal-icon {
   font-size: 1.8rem;
 }
+.manifest-header h3,
 .manifest-header h4 {
   margin: 0;
   color: var(--semantic-color-success-dark);
@@ -2954,6 +2955,7 @@ onMounted(() => {
   gap: 8px;
 }
 
+.sim-results-header h3,
 .sim-results-header h4 {
   margin: 0;
   font-size: 0.95rem;

@@ -8,12 +8,17 @@
           <span class="badge badge-regulatory">ICH GCP E6(R2) §4</span>
           <span class="badge badge-standard">DIA TMF Zone 5 (05.02.04)</span>
         </div>
-        <h2 id="study-training-title" class="view-title" tabindex="-1">
+        <component
+          :is="props.studyId ? 'h2' : 'h1'"
+          id="study-training-title"
+          class="view-title"
+          tabindex="-1"
+        >
           Study Training &amp; Qualification Hub
-        </h2>
+        </component>
         <p class="view-subtitle">
-          Protocol curricula, role- and site-scoped batch curriculum assignment,
-          and 21 CFR Part 11 Principal Investigator delegation sign-off.
+          Protocol curricula, Kernel-backed batch assignment, quiz scoring, and
+          21 CFR Part 11 TMF 05.02.04 qualification filing.
         </p>
       </div>
       <div class="protocol-filter-group">
@@ -109,6 +114,7 @@
         :study-id="effectiveStudyId"
         :site-id="effectiveSiteId"
         :protocol-version="effectiveProtocolVersion"
+        @training-updated="loadMetrics"
       />
     </div>
   </div>

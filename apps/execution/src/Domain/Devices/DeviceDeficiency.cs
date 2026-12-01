@@ -29,8 +29,8 @@ public sealed class DeviceDeficiency : AggregateRoot<Guid>
     public string ActionTakenDevice { get; private set; } = "QUARANTINED_AT_SITE";
     public bool DeviceReturnedToSponsor { get; private set; }
     public string? ReturnTrackingNumber { get; private set; }
-    public string? RootCauseAnalysis { get; private set; }
-    public string? SponsorEvaluation { get; private set; }
+    public string? RootCauseAnalysis { get; init; }
+    public string? SponsorEvaluation { get; init; }
     public bool QuarantineTriggered { get; private set; }
     public string QuarantineScope { get; private set; } = "DEVICE_SERIAL";
     public string? SafetyCaseId { get; private set; }
@@ -88,18 +88,5 @@ public sealed class DeviceDeficiency : AggregateRoot<Guid>
         SafetyCaseId = safetyCaseId;
         SafetyClassification = safetyClassification ?? (couldLeadToSade ? "SADE_POTENTIAL" : "NON_SERIOUS_DEFICIENCY");
         InvestigationStatus = "UNDER_INVESTIGATION";
-    }
-
-    public void AttachSafetyCase(string caseId, string classification)
-    {
-        SafetyCaseId = caseId;
-        SafetyClassification = classification;
-    }
-
-    public void UpdateInvestigation(string status, string? rootCause, string? sponsorEval)
-    {
-        InvestigationStatus = status;
-        if (!string.IsNullOrEmpty(rootCause)) RootCauseAnalysis = rootCause;
-        if (!string.IsNullOrEmpty(sponsorEval)) SponsorEvaluation = sponsorEval;
     }
 }

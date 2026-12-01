@@ -16,7 +16,7 @@
             ><ClinicalIcon name="file-text" :size="20"
           /></span>
           <div>
-            <h3 class="drawer-title">Document Activity Feed</h3>
+            <h2 class="drawer-title">Document Activity Feed</h2>
             <p class="drawer-subtitle" :title="file?.filename || 'Document'">
               {{ file?.filename || "Document" }}
               <span v-if="file?.version_index" class="version-tag">
@@ -124,7 +124,7 @@
         <span class="empty-icon"
           ><ClinicalIcon name="file-text" :size="20"
         /></span>
-        <h4>No Activity Events Found</h4>
+        <h3>No Activity Events Found</h3>
         <p v-if="hasActiveFilters">
           Try adjusting your filters to see historical events.
         </p>
