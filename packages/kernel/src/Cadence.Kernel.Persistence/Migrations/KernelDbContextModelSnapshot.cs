@@ -4201,6 +4201,8 @@ namespace Cadence.Kernel.Persistence.Migrations
                     b.HasIndex("TenantId", "EnqueuedAt")
                         .HasFilter("dispatched_at IS NULL");
 
+                    b.HasIndex("TenantId", "EnqueuedAt", "Id");
+
                     b.HasIndex("TenantId", "StreamKey", "EnqueuedAt")
                         .HasFilter("dispatched_at IS NULL");
 
