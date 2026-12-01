@@ -1,6 +1,7 @@
 # Architecture and domain charters
 
 Part of the sharded [Documentation Index](../DOCUMENTATION_INDEX.md).
+Use the [decision register](../adr/README.md) to find the active ADRs for each product.
 
 ## Active domain charters
 

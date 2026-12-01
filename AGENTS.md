@@ -5,7 +5,7 @@ These rules apply to every change. `CLAUDE.md` points here.
 ## Read in this order
 
 1. [Clinical Kernel specification v0.2](docs/kernel/CLINICAL_KERNEL_SPECIFICATION.md) for clinical semantics and every `K-…` invariant.
-2. [Product Taxonomy and Branding ADR](docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md) and the [product matrix](docs/product-matrix.md) for the approved roadmap, ownership, schemas and routes.
+2. [Product Taxonomy and Branding ADR](docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md), the [product matrix](docs/product-matrix.md), and the [decision register](docs/adr/README.md) for the approved roadmap, ownership, and active ADRs by product scope.
 3. [Domain charters](docs/architecture/INDEX.md) for acceptance evidence and boundary controls.
 4. [Contributing](CONTRIBUTING.md), [testing](docs/TESTING.md), [CI](docs/CI.md) and [issue management](docs/ISSUE_MANAGEMENT.md) for exact workflow and qualification details.
 5. [Architecture](ARCHITECTURE.md) for the running service inventory and [context](CONTEXT.md) for historical terms. Use the kernel for normative vocabulary.
@@ -29,8 +29,8 @@ Tier 1 receives 85% of delivery capacity, Tier 2 receives 15%, and Tier 3 receiv
 0%. Tier 3 contracts are frozen and new Tier 3 UI requires Tier 1 external pilot
 readiness. The three target Aspire hosts are `Cadence.Platform.Host`,
 `Cadence.Workspace.Web`, and the physically isolated public `Cadence.Beacon.Portal`.
-Phase 1 preserves service locations and application behavior. Migration to
-`platform/` and `products/` starts in Phase 2. Use [DESIGN.md](DESIGN.md) for
+Phases 1–3 preserve service locations. Migration to `platform/` and `products/`
+starts in Phase 4. Use [DESIGN.md](DESIGN.md) for
 the two densities and product accents.
 
 ## Clinical truth, authority and perimeter
@@ -91,7 +91,7 @@ the two densities and product accents.
 | Check | Command |
 | --- | --- |
 | Solution | `dotnet build Cadence.sln` |
-| Phase 1 architecture tests | `dotnet test tests/architecture/Cadence.Architecture.Tests.csproj` |
+| Module architecture and ADR governance tests | `dotnet test tests/architecture/Cadence.Architecture.Tests.csproj` |
 | Existing architecture tests | `dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj` |
 | .NET unit tests | `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj` |
 | Kernel consumer tests | `dotnet test packages/kernel/consumer-tests/Cadence.Kernel.ConsumerTests/Cadence.Kernel.ConsumerTests.csproj` |
@@ -101,6 +101,9 @@ the two densities and product accents.
 | Traceability | `pnpm cadence check rtm`, `pnpm cadence gxp sync` after any requirement tag change |
 | Migrations | `pnpm cadence migrations add <module> <MigrationName>`, `pnpm cadence migrations verify [module\|all]`, `pnpm cadence generate-schema-doc` after model changes |
 | Docs and ADRs | `pnpm cadence generate-doc-index`, `pnpm cadence check adrs` |
+
+For ADR changes, preserve IDs, paths and original dates. Use the [template](docs/adr/TEMPLATE.md),
+update both ends of supersession edges, and regenerate the register with `node scripts/generate-adr-register.mjs`.
 
 Use `CADENCE_TEST_POSTGRES=<connection string>` or `CADENCE_TEST_DOCKER=1`
 for actual PostgreSQL coverage. Add `CADENCE_TEST_BROWSER=1` for the integration

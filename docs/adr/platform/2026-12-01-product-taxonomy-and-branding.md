@@ -1,7 +1,17 @@
 # ADR-PLATFORM-20261201-product-taxonomy-and-branding: Product Taxonomy and Branding
 
 - **Status:** Accepted
+- **ID:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Date:** 2026-12-01
+- **Last-Revised:** 2026-12-01
+- **Category:** platform
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** 21 CFR Part 11, ICH E6(R3), USDM/DDF, Blinding/RLS, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs, tests/architecture/GxpComplianceTests.cs, tests/architecture/LegacyRatchetTests.cs
 - **Deciders:** Cadence Clinical
 
 ## 1. Context & Problem Statement
@@ -17,7 +27,7 @@ topology, priorities, and migration ownership.
   Standard audit logging follows PRD-SYS-001.
 - Deliver Tier 1 pilot evidence before expanding the commercial breadth.
 - Preserve Vue 3, Vite, and the shared UI during the migration.
-- Keep Phase 1 additive at the runtime boundary. Relocation begins in Phase 2.
+- Keep Phases 1–3 additive at the runtime boundary. Relocation begins in Phase 4.
 
 ## 3. Options Considered
 
@@ -56,6 +66,9 @@ Allocate uses a dedicated PostgreSQL role and mandatory row-level security. The
 Folio, Atlas, and Workspace roles receive neither grants to treatment arms nor
 membership in a role that can read them. The public Beacon host uses independent
 deployment and identities and a narrow participant contract to reach the platform.
+Core provides `Cadence.Kernel.Time.IClock` as the canonical wall-clock abstraction.
+Clinical code injects it for recorded time and uses `FakeClock` in tests. The
+kernel specification governs clinical valid time separately.
 
 ## 5. Consequences & Trade-offs
 
@@ -69,13 +82,17 @@ deployment and identities and a narrow participant contract to reach the platfor
 
 ## 6. Implementation & Verification
 
+### Seven-phase master roadmap
+
 | Phase | Delivery and exit evidence | Live P1 closure |
 | --- | --- | --- |
-| 1. Foundation lock | Adopt this decision, publish domain and visual contracts, execute architecture checks, and sync Stitch Steer evidence in suggestion mode. | Establish the baseline and owners for all eight findings. |
-| 2. Core and platform cutover | Establish host and slice boundaries, shared command and audit path, tenant/site RLS, and restricted Allocate database roles. Exercise signed, scoped mutations and blinding with real PostgreSQL. | `d8e860e5` direct state writes and commits, `e3cedc42` static permission bindings. Ratchet legacy exceptions through Phase 3 as slices migrate. |
-| 3. Product and perimeter migration | Exercise Atlas greenlight and delegation, authoritative enrollment, signed changes, and physical Beacon perimeter isolation through the target hosts. | `b0cae243` Atlas onboarding entitlements, `1f920117` enrollment status sync. Verify resolution of the final Phase 2 ratchet entries. |
-| 4. Tier 1 and AI harness | Execute real browser traces, registered and qualified tasks, server-owned evaluations, and signed, cited proposals. Cut over Stitch to the verified v2 context. | `a816c3ec` mock-forced E2E, `a52c7730` unregistered Tier 1/2 tasks, `a03fb0f8` client-supplied evaluation runs, `4987adaf` hardcoded signing availability. |
-| 5. Pilot and inspection evidence | Demonstrate a reproducible end-to-end synthetic study, validated lock readiness, and an Assure evidence binder. Document the external pilot decision and scope. | Verify closure evidence for all eight findings and the scorecard before considering further Tier 3 UI. |
+| 1. Foundation lock (complete) | Publish the taxonomy, .NET guardrails, `DESIGN.md`, domain charters, and Stitch Steer evidence in suggestion mode. | Baseline and owners for all eight findings. |
+| 2. Institutional ADR governance | Reconcile the entire ADR corpus, publish the decision registry and active scope index, and run graph checks in CI. Preserve all existing runtime paths. | — |
+| 3. Frontend constitution | Define the Vue 3 and Vite architecture, executable guardrails, and shared clinical UI primitives. | — |
+| 4. Modular monolith spine and first product shells | Establish `Cadence.Core.GxP`, `Cadence.Platform.Host`, `Cadence.Beacon.Portal`, and the Blueprint, Atlas, Beacon, and Assure shells. Exercise scoped clinical mutations, authority, and participant perimeter isolation. | `b0cae243`, `e3cedc42`, `d8e860e5` |
+| 5. Execution decomposition | Move Folio, Allocate, Lens, and Vigil capabilities out of `apps/execution/`. Prove enrollment synchronization and the dedicated Allocate role and RLS with PostgreSQL. | `1f920117` |
+| 6. Governed AI, real-stack Aspire E2E, and Stitch v2 | Exercise registered tasks, server-owned evaluations, and signed, cited proposals. Retire MSW from real-stack acceptance journeys and cut Stitch over to the verified four-pillar context. | `a816c3ec`, `a52c7730`, `a03fb0f8`, `4987adaf` |
+| 7. Tier 1 golden path and inspection binder (v1.0) | Demonstrate the end-to-end synthetic study, four-pillar Workspace, stress benchmarks, lock readiness, and the Assure Inspection Evidence Binder. | Verify all eight closures and the scorecard before considering further Tier 3 UI. |
 
 The Executive Parity Scorecard requires version-pinned Blueprint compilation and
 amendment regression evidence, Folio real-path eCRF to verification and correction,

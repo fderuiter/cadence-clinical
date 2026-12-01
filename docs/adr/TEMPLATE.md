@@ -1,10 +1,10 @@
-# ADR-<DOMAIN>-YYYYMMDD-<slug>: <Short, Descriptive Title>
+# ADR-[DOMAIN]-YYYYMMDD-[slug]: [Short, Descriptive Title]
 
-- **ID:** ADR-<DOMAIN>-YYYYMMDD-<slug>
+- **ID:** ADR-[DOMAIN]-YYYYMMDD-[slug]
 - **Date:** YYYY-MM-DD
 - **Last-Revised:** YYYY-MM-DD
 - **Status:** Proposed
-- **Category:** <domain>
+- **Category:** [domain]
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** None
 - **Supersedes:** None
@@ -19,8 +19,9 @@
 
 <!--
 Keep the ID in the heading and metadata identical. New decisions use an existing
-domain directory and a YYYY-MM-DD-slug.md filename. Use the directory name as
-Category. The eight domains are kernel, platform, security, standards,
+domain directory and a YYYY-MM-DD-slug.md filename. Use the lowercase directory
+name as Category and uppercase in the ID. The filename date is the original
+decision date. The eight domains are kernel, platform, security, standards,
 operations, compliance, frontend, and tooling. Existing sequential ADRs keep
 their original IDs and flat paths, and use Category legacy.
 
