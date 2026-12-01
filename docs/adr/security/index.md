@@ -14,4 +14,5 @@ Active Architectural Decision Records for **2. API Gateway, Security & Identity*
 - [ADR-SECURITY-20261128-validate-signing-options-at-host-startup: Validate signing options at host startup](2026-11-28-validate-signing-options-at-host-startup.md) (2026-11-28)
 - [ADR-SECURITY-20261130-bind-smart-signing-keys-to-tenant-and-ehr-endpoints-to-study-and-site-scope: Bind SMART signing keys to tenant and EHR endpoints to study and site scope](2026-11-30-bind-smart-signing-keys-to-tenant-and-ehr-endpoints-to-study-and-site-scope.md) (2026-11-30)
 - [ADR-SECURITY-20261130-fail-closed-json-scoping-guard-and-standalone-row-caps: Fail-Closed JSON Scoping Guard and Standalone Row Caps](2026-11-30-fail-closed-json-scoping-guard-and-standalone-row-caps.md) (2026-11-30)
+- [ADR-SECURITY-20261130-persist-encrypted-data-protection-keys-on-volumes: Persist Encrypted Data Protection Keys on Volumes](2026-11-30-persist-encrypted-data-protection-keys-on-volumes.md) (2026-11-30)
 - [ADR-SECURITY-20261130-retire-gateway-tenant-readonly-shim: Retire Gateway IsTenantReadOnlyAsync Entitlement Cache Shim](2026-11-30-retire-gateway-tenant-readonly-shim.md) (2026-11-30)

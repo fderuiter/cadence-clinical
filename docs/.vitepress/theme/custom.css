@@ -25,29 +25,41 @@
   --vp-code-link-color: var(--color-primary-dark);
   --vp-code-link-hover-color: var(--color-primary);
   --vp-code-lang-color: var(--color-text-muted);
-  --mermaid-surface: var(--color-surface);
-  --mermaid-surface-muted: var(--color-surface-muted);
-  --mermaid-subgraph-bg: var(--semantic-color-surface-subtle);
-  --mermaid-subgraph-border: var(--color-border-control);
   --mermaid-node-bg: var(--color-surface);
   --mermaid-node-border: var(--color-primary);
   --mermaid-node-text: var(--color-text);
-  --mermaid-text-muted: var(--color-text-muted);
-  --mermaid-edge: var(--color-border-control);
+  --mermaid-cluster-bg: var(--color-surface-muted);
+  --mermaid-cluster-nested-bg: var(--color-surface);
+  --mermaid-cluster-border: var(--color-border-control);
+  --mermaid-cluster-text: var(--color-text);
+  --mermaid-edge-stroke: var(--color-border-control);
   --mermaid-edge-label-bg: var(--color-surface);
   --mermaid-edge-label-border: var(--color-border);
+  --mermaid-edge-label-text: var(--color-text);
   --mermaid-accent-bg: var(--color-primary-light);
   --mermaid-accent-border: var(--color-primary);
-  --mermaid-error-bg: var(--semantic-color-error-bg);
+  --mermaid-accent-text: var(--color-text);
+  --mermaid-error-bg: var(--semantic-badge-error-bg);
   --mermaid-error-border: var(--semantic-color-error-border);
-  --mermaid-success-bg: var(--semantic-color-success-bg);
+  --mermaid-error-text: var(--semantic-badge-error-text);
+  --mermaid-success-bg: var(--semantic-badge-verified-bg);
   --mermaid-success-border: var(--semantic-color-success-border);
+  --mermaid-success-text: var(--semantic-badge-verified-text);
   --mermaid-indigo-bg: var(--semantic-badge-signed-bg);
-  --mermaid-indigo-border: var(--semantic-badge-signed-text);
-  --mermaid-warning-bg: var(--semantic-color-warning-bg);
+  --mermaid-indigo-border: var(--semantic-badge-signed-border);
+  --mermaid-indigo-text: var(--semantic-badge-signed-text);
+  --mermaid-warning-bg: var(--semantic-badge-warning-bg);
   --mermaid-warning-border: var(--semantic-color-warning-border);
-  --mermaid-info-bg: var(--semantic-color-info-bg);
-  --mermaid-info-border: var(--semantic-color-info-border);
+  --mermaid-warning-text: var(--semantic-badge-warning-text);
+  --mermaid-muted-bg: var(--semantic-badge-draft-bg);
+  --mermaid-muted-border: var(--semantic-badge-draft-border);
+  --mermaid-muted-text: var(--semantic-badge-draft-text);
+  --mermaid-gantt-bar-bg: var(--color-primary);
+  --mermaid-gantt-bar-text: var(--semantic-color-text-on-primary);
+  --mermaid-gantt-active-bg: var(--color-primary-light);
+  --mermaid-gantt-active-border: var(--color-primary);
+  --mermaid-gantt-active-text: var(--color-text);
+  --mermaid-grid-stroke: var(--color-border);
 }
 
 .dark {
@@ -69,18 +81,65 @@
   --vp-code-link-color: var(--color-primary-dark);
   --vp-code-link-hover-color: var(--color-primary);
   --vp-code-lang-color: var(--color-text-muted);
-  --mermaid-subgraph-bg: var(--color-surface-muted);
+  --mermaid-node-bg: var(--color-surface);
+  --mermaid-node-border: var(--color-primary);
+  --mermaid-node-text: var(--color-text);
+  --mermaid-cluster-bg: var(--color-surface-muted);
+  --mermaid-cluster-nested-bg: var(--color-surface);
+  --mermaid-cluster-border: var(--color-border-control);
+  --mermaid-cluster-text: var(--color-text);
+  --mermaid-edge-stroke: var(--color-border-control);
+  --mermaid-edge-label-bg: var(--color-surface);
+  --mermaid-edge-label-border: var(--color-border);
+  --mermaid-edge-label-text: var(--color-text);
+  --mermaid-accent-bg: var(--color-primary-light);
+  --mermaid-accent-border: var(--color-primary);
+  --mermaid-accent-text: var(--color-text);
+  --mermaid-error-bg: var(--semantic-badge-error-bg);
+  --mermaid-error-border: var(--semantic-color-error-border);
+  --mermaid-error-text: var(--semantic-badge-error-text);
+  --mermaid-success-bg: var(--semantic-badge-verified-bg);
+  --mermaid-success-border: var(--semantic-color-success-border);
+  --mermaid-success-text: var(--semantic-badge-verified-text);
+  --mermaid-indigo-bg: var(--semantic-badge-signed-bg);
   --mermaid-indigo-border: var(--semantic-badge-signed-border);
+  --mermaid-indigo-text: var(--semantic-badge-signed-text);
+  --mermaid-warning-bg: var(--semantic-badge-warning-bg);
+  --mermaid-warning-border: var(--semantic-color-warning-border);
+  --mermaid-warning-text: var(--semantic-badge-warning-text);
+  --mermaid-muted-bg: var(--semantic-badge-draft-bg);
+  --mermaid-muted-border: var(--semantic-badge-draft-border);
+  --mermaid-muted-text: var(--semantic-badge-draft-text);
+  --mermaid-gantt-bar-bg: var(--color-primary);
+  --mermaid-gantt-bar-text: var(--semantic-color-text-on-primary);
+  --mermaid-gantt-active-bg: var(--color-primary-light);
+  --mermaid-gantt-active-border: var(--color-primary);
+  --mermaid-gantt-active-text: var(--color-text);
+  --mermaid-grid-stroke: var(--color-border);
+}
+
+/* Overridden VPNavMenu layout preserving flat .VPNavBarMenu children */
+.VPNavBarMenu {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .VPNavBarMenu {
+    display: flex;
+    align-items: center;
+    flex-grow: 1;
+    justify-content: flex-end;
+    min-width: 0;
+  }
 }
 
 /* Responsive navbar compaction so menu triggers and theme controls fit at 768px+ */
 @media (min-width: 768px) and (max-width: 959px) {
-  .VPNavBar > .wrapper {
+  .VPNavBar .wrapper {
     padding: 0 var(--spacing-md);
   }
 
-  .VPNavBar .VPNavBarSearch {
-    padding-left: var(--spacing-xs);
+  .VPNavBar .content-body .VPNavBarSearch {
     padding-inline-start: var(--spacing-xs);
   }
 
@@ -88,30 +147,25 @@
     padding: 0 var(--spacing-xs);
   }
 
-  .VPNavBar .VPNavBarMenuLink,
-  .VPNavBar .VPFlyout .button {
+  .VPNavBar .VPNavBarMenu > .VPNavBarMenuLink,
+  .VPNavBar .VPNavBarMenu > .VPNavBarMenuGroup .button {
     padding: 0 6px;
-    font-size: var(--font-size-xs);
-  }
-
-  .VPNavBar .VPFlyout .text {
     font-size: var(--font-size-xs);
   }
 }
 
-@media (min-width: 960px) and (max-width: 1100px) {
-  .VPNavBar .VPNavBarSearch {
-    padding-left: var(--spacing-sm);
+@media (min-width: 960px) and (max-width: 1120px) {
+  .VPNavBar .content-body .VPNavBarSearch {
     padding-inline-start: var(--spacing-sm);
   }
 
-  .VPNavBar .VPNavBarMenuLink,
-  .VPNavBar .VPFlyout .button {
+  .VPNavBar .VPNavBarMenu > .VPNavBarMenuLink,
+  .VPNavBar .VPNavBarMenu > .VPNavBarMenuGroup .button {
     padding: 0 var(--spacing-xs);
   }
 }
 
-@media (min-width: 768px) and (max-width: 1100px) {
+@media (min-width: 768px) and (max-width: 1120px) {
   .VPNavBar .DocSearch-Button .DocSearch-Button-Keys {
     display: none;
   }
@@ -469,6 +523,13 @@
   padding-right: 6px;
 }
 
+.DocSearch-Button .DocSearch-Button-Key + .DocSearch-Button-Key::after {
+  content: "K";
+  font-size: 12px;
+  letter-spacing: normal;
+  color: var(--docsearch-muted-color);
+}
+
 .DocSearch-Button .DocSearch-Button-Key:first-child {
   font-size: 0 !important;
 }
@@ -529,11 +590,290 @@
   cursor: grabbing;
 }
 
+.mermaid-wrapper > .mermaid {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
 .mermaid-wrapper svg {
+  display: block;
   max-width: 100%;
   height: auto !important;
   transition: transform 0.15s ease-out;
   transform-origin: center center;
+}
+
+.mermaid-svg {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  color: var(--mermaid-node-text);
+}
+
+.mermaid-svg text {
+  fill: var(--mermaid-node-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+}
+
+.mermaid-diagram-title {
+  font-size: var(--font-size-base);
+  font-weight: 700;
+  fill: var(--mermaid-node-text);
+}
+
+.mermaid-cluster rect {
+  fill: var(--mermaid-cluster-bg);
+  stroke: var(--mermaid-cluster-border);
+  stroke-width: 1.25px;
+  stroke-dasharray: 4 3;
+}
+
+.mermaid-cluster--nested rect {
+  fill: var(--mermaid-cluster-nested-bg);
+}
+
+.mermaid-cluster .mermaid-cluster-title {
+  fill: var(--mermaid-cluster-text);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.mermaid-node rect,
+.mermaid-node polygon,
+.mermaid-node circle,
+.mermaid-node path,
+.mermaid-node ellipse {
+  fill: var(--mermaid-node-bg);
+  stroke: var(--mermaid-node-border);
+  stroke-width: 1.5px;
+}
+
+.mermaid-node text {
+  fill: var(--mermaid-node-text);
+  font-weight: 500;
+}
+
+.mermaid-node--actor rect {
+  fill: var(--mermaid-accent-bg);
+  stroke: var(--mermaid-accent-border);
+}
+
+.mermaid-node--actor text {
+  fill: var(--mermaid-accent-text);
+  font-weight: 600;
+}
+
+.mermaid-node--error rect,
+.mermaid-node--error polygon,
+.mermaid-node--error circle,
+.mermaid-node--error path,
+.mermaid-node--error ellipse {
+  fill: var(--mermaid-error-bg);
+  stroke: var(--mermaid-error-border);
+  stroke-width: 2px;
+}
+
+.mermaid-node--error text {
+  fill: var(--mermaid-error-text);
+}
+
+.mermaid-node--success rect,
+.mermaid-node--success polygon,
+.mermaid-node--success circle,
+.mermaid-node--success path,
+.mermaid-node--success ellipse {
+  fill: var(--mermaid-success-bg);
+  stroke: var(--mermaid-success-border);
+  stroke-width: 2px;
+}
+
+.mermaid-node--success text {
+  fill: var(--mermaid-success-text);
+}
+
+.mermaid-node--indigo rect,
+.mermaid-node--indigo polygon,
+.mermaid-node--indigo circle,
+.mermaid-node--indigo path,
+.mermaid-node--indigo ellipse {
+  fill: var(--mermaid-indigo-bg);
+  stroke: var(--mermaid-indigo-border);
+  stroke-width: 2px;
+}
+
+.mermaid-node--indigo text {
+  fill: var(--mermaid-indigo-text);
+}
+
+.mermaid-node--warning rect,
+.mermaid-node--warning polygon,
+.mermaid-node--warning circle,
+.mermaid-node--warning path,
+.mermaid-node--warning ellipse {
+  fill: var(--mermaid-warning-bg);
+  stroke: var(--mermaid-warning-border);
+  stroke-width: 2px;
+}
+
+.mermaid-node--warning text {
+  fill: var(--mermaid-warning-text);
+}
+
+.mermaid-node--accent rect,
+.mermaid-node--accent polygon,
+.mermaid-node--accent circle,
+.mermaid-node--accent path,
+.mermaid-node--accent ellipse {
+  fill: var(--mermaid-accent-bg);
+  stroke: var(--mermaid-accent-border);
+}
+
+.mermaid-node--accent text {
+  fill: var(--mermaid-accent-text);
+}
+
+.mermaid-node--muted rect,
+.mermaid-node--muted polygon,
+.mermaid-node--muted circle,
+.mermaid-node--muted path,
+.mermaid-node--muted ellipse {
+  fill: var(--mermaid-muted-bg);
+  stroke: var(--mermaid-muted-border);
+}
+
+.mermaid-node--muted text {
+  fill: var(--mermaid-muted-text);
+}
+
+.mermaid-edge {
+  fill: none;
+  stroke: var(--mermaid-edge-stroke);
+  stroke-width: 1.6px;
+}
+
+.mermaid-marker-fill {
+  fill: var(--mermaid-edge-stroke);
+}
+
+.mermaid-marker-stroke {
+  stroke: var(--mermaid-edge-stroke);
+}
+
+.mermaid-lifeline {
+  stroke: var(--mermaid-cluster-border);
+  stroke-width: 1.25px;
+}
+
+.mermaid-edge-label rect {
+  fill: var(--mermaid-edge-label-bg);
+  stroke: var(--mermaid-edge-label-border);
+  stroke-width: 1px;
+}
+
+.mermaid-edge-label text,
+.mermaid-seq-msg-text,
+.mermaid-cardinality-text {
+  fill: var(--mermaid-edge-label-text);
+  font-size: var(--font-size-2xs);
+}
+
+.mermaid-state-start {
+  fill: var(--mermaid-node-border);
+}
+
+.mermaid-state-end-outer {
+  fill: var(--mermaid-node-bg);
+  stroke: var(--mermaid-node-border);
+  stroke-width: 2px;
+}
+
+.mermaid-class-divider {
+  stroke: var(--mermaid-node-border);
+  stroke-width: 1px;
+}
+
+.mermaid-class-title {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.mermaid-er-title {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.mermaid-class-member {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+}
+
+.mermaid-er-marker {
+  stroke: var(--mermaid-edge-stroke);
+  stroke-width: 1.6px;
+}
+
+.mermaid-er-zero {
+  fill: var(--mermaid-node-bg);
+  stroke: var(--mermaid-edge-stroke);
+  stroke-width: 1.6px;
+}
+
+.mermaid-gantt-grid {
+  stroke: var(--mermaid-grid-stroke);
+  stroke-width: 1px;
+  stroke-dasharray: 3 3;
+}
+
+.mermaid-gantt-axis-text {
+  fill: var(--vp-c-text-2);
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+}
+
+.mermaid-gantt-section-bg {
+  fill: var(--mermaid-cluster-bg);
+}
+
+.mermaid-gantt-section-title {
+  fill: var(--mermaid-cluster-text);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+.mermaid-gantt-row-alt {
+  fill: var(--mermaid-cluster-bg);
+  opacity: 0.55;
+}
+
+.mermaid-gantt-task-label {
+  fill: var(--mermaid-node-text);
+  font-size: var(--font-size-2xs);
+}
+
+.mermaid-gantt-bar {
+  fill: var(--mermaid-gantt-bar-bg);
+}
+
+.mermaid-gantt-bar--active {
+  fill: var(--mermaid-gantt-active-bg);
+  stroke: var(--mermaid-gantt-active-border);
+  stroke-width: 1.5px;
+}
+
+.mermaid-gantt-bar-duration {
+  fill: var(--mermaid-gantt-bar-text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+}
+
+.mermaid-gantt-bar-duration--active {
+  fill: var(--mermaid-gantt-active-text);
 }
 
 /* Custom Toolbar for Controls */
@@ -584,223 +924,6 @@
 
 .mermaid-btn:active {
   transform: scale(0.95);
-}
-
-/* Static Build-Time Mermaid SVG Token Mapping (WCAG 2.2 AA Light & Dark) */
-.mermaid-svg {
-  display: block;
-  font-family: var(--font-sans);
-  font-size: var(--font-size-xs);
-  color: var(--mermaid-node-text);
-}
-
-.mermaid-svg .mermaid-subgraph-box {
-  fill: var(--mermaid-subgraph-bg);
-  stroke: var(--mermaid-subgraph-border);
-  stroke-width: 1.25px;
-  stroke-dasharray: 4 3;
-}
-
-.mermaid-svg .mermaid-subgraph-title {
-  fill: var(--mermaid-node-text);
-  font-family: var(--font-sans);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-}
-
-.mermaid-svg .mermaid-node-shape,
-.mermaid-svg .mermaid-cylinder-cap {
-  fill: var(--mermaid-node-bg);
-  stroke: var(--mermaid-node-border);
-  stroke-width: 1.5px;
-}
-
-.mermaid-svg .mermaid-node--error .mermaid-node-shape,
-.mermaid-svg .mermaid-node--error .mermaid-cylinder-cap {
-  fill: var(--mermaid-error-bg);
-  stroke: var(--mermaid-error-border);
-  stroke-width: 2px;
-}
-
-.mermaid-svg .mermaid-node--success .mermaid-node-shape,
-.mermaid-svg .mermaid-node--success .mermaid-cylinder-cap {
-  fill: var(--mermaid-success-bg);
-  stroke: var(--mermaid-success-border);
-  stroke-width: 2px;
-}
-
-.mermaid-svg .mermaid-node--indigo .mermaid-node-shape,
-.mermaid-svg .mermaid-node--indigo .mermaid-cylinder-cap {
-  fill: var(--mermaid-indigo-bg);
-  stroke: var(--mermaid-indigo-border);
-  stroke-width: 2px;
-}
-
-.mermaid-svg .mermaid-node--warning .mermaid-node-shape,
-.mermaid-svg .mermaid-node--warning .mermaid-cylinder-cap {
-  fill: var(--mermaid-warning-bg);
-  stroke: var(--mermaid-warning-border);
-  stroke-width: 2px;
-}
-
-.mermaid-svg .mermaid-node--info .mermaid-node-shape,
-.mermaid-svg .mermaid-node--info .mermaid-cylinder-cap {
-  fill: var(--mermaid-info-bg);
-  stroke: var(--mermaid-info-border);
-  stroke-width: 2px;
-}
-
-.mermaid-svg .mermaid-node-text,
-.mermaid-svg .mermaid-seq-msg-text,
-.mermaid-svg .mermaid-gantt-task-label {
-  fill: var(--mermaid-node-text);
-  font-family: var(--font-sans);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-}
-
-.mermaid-svg .mermaid-diagram-title {
-  fill: var(--mermaid-node-text);
-  font-family: var(--font-sans);
-  font-size: var(--font-size-base);
-  font-weight: 700;
-}
-
-.mermaid-svg .mermaid-class-title,
-.mermaid-svg .mermaid-er-title {
-  fill: var(--mermaid-node-text);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  font-weight: 700;
-}
-
-.mermaid-svg .mermaid-class-member {
-  fill: var(--mermaid-node-text);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-2xs);
-}
-
-.mermaid-svg .mermaid-class-divider {
-  stroke: var(--mermaid-node-border);
-  stroke-width: 1px;
-}
-
-.mermaid-svg .mermaid-edge {
-  fill: none;
-  stroke: var(--mermaid-edge);
-  stroke-width: 1.5px;
-}
-
-.mermaid-svg .mermaid-edge--dotted {
-  stroke-dasharray: 5 4;
-}
-
-.mermaid-svg .mermaid-arrowhead {
-  fill: var(--mermaid-edge);
-  stroke: var(--mermaid-edge);
-  stroke-width: 1px;
-}
-
-.mermaid-svg .mermaid-arrowhead--hollow {
-  fill: var(--mermaid-surface);
-  stroke: var(--mermaid-edge);
-  stroke-width: 1.5px;
-}
-
-.mermaid-svg .mermaid-arrowhead-open,
-.mermaid-svg .mermaid-er-marker {
-  fill: none;
-  stroke: var(--mermaid-edge);
-  stroke-width: 1.5px;
-}
-
-.mermaid-svg .mermaid-er-circle {
-  fill: var(--mermaid-surface);
-  stroke: var(--mermaid-edge);
-  stroke-width: 1.5px;
-}
-
-.mermaid-svg .mermaid-edge-label-bg {
-  fill: var(--mermaid-edge-label-bg);
-  stroke: var(--mermaid-edge-label-border);
-  stroke-width: 1px;
-}
-
-.mermaid-svg .mermaid-edge-label-text,
-.mermaid-svg .mermaid-cardinality-text,
-.mermaid-svg .mermaid-gantt-tick-text {
-  fill: var(--mermaid-text-muted);
-  font-family: var(--font-sans);
-  font-size: var(--font-size-2xs);
-  font-weight: 500;
-}
-
-.mermaid-svg .mermaid-state-start,
-.mermaid-svg .mermaid-state-end-inner {
-  fill: var(--mermaid-node-border);
-  stroke: none;
-}
-
-.mermaid-svg .mermaid-state-end-outer {
-  fill: var(--mermaid-surface);
-  stroke: var(--mermaid-node-border);
-  stroke-width: 2px;
-}
-
-.mermaid-svg .mermaid-seq-lifeline {
-  stroke: var(--mermaid-edge);
-  stroke-width: 1.25px;
-  stroke-dasharray: 5 4;
-}
-
-.mermaid-svg .mermaid-gantt-frame {
-  fill: var(--mermaid-surface);
-  stroke: var(--mermaid-edge-label-border);
-  stroke-width: 1px;
-}
-
-.mermaid-svg .mermaid-gantt-section-band {
-  fill: var(--mermaid-accent-bg);
-}
-
-.mermaid-svg .mermaid-gantt-section-title {
-  fill: var(--mermaid-node-text);
-  font-family: var(--font-sans);
-  font-size: var(--font-size-2xs);
-  font-weight: 700;
-}
-
-.mermaid-svg .mermaid-gantt-alt-row {
-  fill: var(--mermaid-surface-muted);
-}
-
-.mermaid-svg .mermaid-gantt-divider {
-  stroke: var(--mermaid-edge);
-  stroke-width: 1px;
-}
-
-.mermaid-svg .mermaid-gantt-gridline {
-  stroke: var(--mermaid-edge-label-border);
-  stroke-width: 1px;
-  stroke-dasharray: 3 3;
-}
-
-.mermaid-svg .mermaid-gantt-bar {
-  fill: var(--mermaid-indigo-bg);
-  stroke: var(--mermaid-indigo-border);
-  stroke-width: 1.5px;
-}
-
-.mermaid-svg .mermaid-gantt-bar--active {
-  fill: var(--mermaid-accent-bg);
-  stroke: var(--mermaid-accent-border);
-  stroke-width: 2px;
-}
-
-.mermaid-svg .mermaid-gantt-bar--crit {
-  fill: var(--mermaid-error-bg);
-  stroke: var(--mermaid-error-border);
-  stroke-width: 2px;
 }
 
 /* Offset secondary GitHub-compatible heading alias anchors below the sticky navbar */

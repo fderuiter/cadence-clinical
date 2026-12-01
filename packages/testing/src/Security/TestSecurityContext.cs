@@ -10,6 +10,7 @@ using Cadence.Kernel.Time;
 using Cadence.Security;
 using Cadence.Security.Audit;
 using Cadence.Security.Authentication;
+using Cadence.Security.DataProtection;
 using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Hosting;
@@ -45,6 +46,12 @@ public static class TestSecurityContext
 
     /// <summary>Test-only SCE lock-token signing key (base64 of 32 ASCII bytes) for the interop host (#5382).</summary>
     public const string SceSigningKeyBase64 = "Y2FkZW5jZS10ZXN0LXNjZS1zaWduaW5nLWtleS0wMDE="; // pragma: allowlist secret
+
+    /// <summary>Test-only AES-256-GCM master key (base64 of 32 ASCII bytes) for persistent Data Protection tests.</summary>
+    public const string DataProtectionKeyBase64 = "Y2FkZW5jZS10ZXN0LWRwLW1hc3Rlci1rZXktMDAwMDE="; // pragma: allowlist secret
+
+    /// <summary>Distinct second test-only AES-256-GCM master key (base64 of 32 ASCII bytes) for wrong-key Data Protection tests.</summary>
+    public const string AlternateDataProtectionKeyBase64 = "Y2FkZW5jZS10ZXN0LWRwLW1hc3Rlci1rZXktMDAwMDI="; // pragma: allowlist secret
 
     private static readonly string s_testLockCertPrivateKeyPem = CreateTestEcdsaPrivateKeyPem();
 
@@ -262,11 +269,38 @@ public static class SignedClientExtensions
         where TEntryPoint : class =>
         factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(identity ?? TestSecurityContext.DefaultIdentity));
 
-    /// <summary>Supplies the test gateway and audit-log secrets so the host's startup validation passes.</summary>
+    /// <summary>Supplies the test gateway and audit-log secrets and ephemeral in-memory Data Protection so offline test hosts write nothing to disk.</summary>
     public static IWebHostBuilder UseTestGatewaySecret(this IWebHostBuilder builder) =>
         builder
             .UseSetting("GATEWAY_SECRET", TestSecurityContext.GatewaySecret)
-            .UseSetting(AuditSecretKey.EnvironmentVariable, TestSecurityContext.AuditLogSecretKey);
+            .UseSetting(AuditSecretKey.EnvironmentVariable, TestSecurityContext.AuditLogSecretKey)
+            .UseSetting(CadenceDataProtectionOptions.UseEphemeralKeysConfigurationKey, "true");
+
+    /// <summary>
+    /// Enables persistent filesystem Data Protection on a test host so startup validation and encrypted XML key persistence
+    /// are exercised exactly as in non-test deployments.
+    /// </summary>
+    public static IWebHostBuilder UsePersistentDataProtection(
+        this IWebHostBuilder builder,
+        string? keysDirectory = null,
+        string? masterKeyBase64 = null,
+        bool isolateByApplicationName = true)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder
+            .UseSetting(CadenceDataProtectionOptions.UseEphemeralKeysConfigurationKey, "false")
+            .UseSetting(
+                $"{CadenceDataProtectionOptions.SectionName}:{nameof(CadenceDataProtectionOptions.IsolateSubdirectoryByApplicationName)}",
+                isolateByApplicationName ? "true" : "false");
+
+        if (keysDirectory is not null)
+        {
+            builder.UseSetting(CadenceDataProtectionOptions.KeysPathConfigurationKey, keysDirectory);
+        }
+
+        builder.UseSetting(CadenceDataProtectionOptions.MasterKeyConfigurationKey, masterKeyBase64 ?? string.Empty);
+        return builder;
+    }
 
     /// <summary>Supplies the test demographics encryption key so the execution host's startup validation passes.</summary>
     public static IWebHostBuilder UseTestDemographicsKey(this IWebHostBuilder builder) =>

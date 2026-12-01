@@ -1,0 +1,26 @@
+# Ratcheted multi-version npm package families in pnpm-lock.yaml (ADR-TOOLING-20261130-extend-dependency-reachability-lockfile-and-bundle-sentinels).
+# Managed by 'cadence check dependencies' and 'cadence check baseline-ratchet':
+#   - Removing a family when versions collapse is encouraged; shrink this file in lockstep.
+#   - Adding a new multi-version family requires a 'Baseline-Growth:' commit trailer.
+@babel/helper-string-parser
+@babel/helper-validator-identifier
+@babel/parser
+@babel/types
+@types/estree
+@vue/devtools-api
+ast-kit
+confbox
+entities
+eslint-visitor-keys
+estree-walker
+hookified
+ignore
+js-tokens
+json-schema-traverse
+local-pkg
+magic-string
+pkg-types
+quansync
+string-width
+type-fest
+yargs-parser

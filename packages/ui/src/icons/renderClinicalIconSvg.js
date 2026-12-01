@@ -1,8 +1,48 @@
 import {
   CLINICAL_ICON_STROKE_WIDTH,
+  isClinicalShellIconName,
   normalizeClinicalIconSize,
+  shouldThrowOnUnknownIcon,
 } from "./iconNames.js";
-import { resolveClinicalIcon } from "./clinicalIcons.js";
+import { CLINICAL_SHELL_ICONS } from "./shellIcons.js";
+
+let registeredRouteIconResolver = null;
+
+/**
+ * Registers an optional route-icon lookup table when the full `clinicalIcons.js`
+ * barrel is evaluated in SSR/test environments without coupling `renderClinicalIconSvg`
+ * to `routeIcons.js` in tree-shaken browser bundles.
+ *
+ * @param {(name: string) => import("vue").Component | undefined} resolver
+ */
+export function registerClinicalRouteIconResolver(resolver) {
+  registeredRouteIconResolver =
+    typeof resolver === "function" ? resolver : null;
+}
+
+function resolveSvgIconComponent(iconOrName, icons) {
+  if (typeof iconOrName === "function") {
+    return iconOrName;
+  }
+  if (typeof iconOrName === "string") {
+    if (icons && typeof icons[iconOrName] === "function") {
+      return icons[iconOrName];
+    }
+    if (isClinicalShellIconName(iconOrName)) {
+      return CLINICAL_SHELL_ICONS[iconOrName];
+    }
+    const routeComp = registeredRouteIconResolver?.(iconOrName);
+    if (typeof routeComp === "function") {
+      return routeComp;
+    }
+  }
+  if (shouldThrowOnUnknownIcon()) {
+    throw new Error(
+      `Unknown ClinicalIcon name "${String(iconOrName)}". Pass a curated lucide-vue-next icon component, supply options.icons, or pass a valid ClinicalShellIconName.`
+    );
+  }
+  return CLINICAL_SHELL_ICONS.info;
+}
 
 const SVG_PROP_ATTR_MAP = {
   strokeWidth: "stroke-width",
@@ -48,12 +88,12 @@ function serializeChildVnode(node) {
  * (16px or 20px, stroke-width="1.75", aria-hidden="true", focusable="false")
  * for vanilla DOM builders and imperatively constructed widgets.
  *
- * @param {string} name - Registered ClinicalIconName.
- * @param {{ size?: number | string, className?: string }} [options={}]
+ * @param {import("vue").Component | string} iconOrName - Curated Lucide icon component or ClinicalIconName.
+ * @param {{ size?: number | string, className?: string, icons?: Record<string, import("vue").Component> }} [options={}]
  * @returns {string}
  */
-export function renderClinicalIconSvg(name, options = {}) {
-  const iconComp = resolveClinicalIcon(name);
+export function renderClinicalIconSvg(iconOrName, options = {}) {
+  const iconComp = resolveSvgIconComponent(iconOrName, options.icons);
   const resolvedSize = normalizeClinicalIconSize(options.size ?? 16);
   const extraClass =
     typeof options.className === "string" ? options.className.trim() : "";

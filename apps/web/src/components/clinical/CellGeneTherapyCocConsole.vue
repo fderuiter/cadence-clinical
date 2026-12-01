@@ -524,7 +524,7 @@
             :key="panel.key"
             class="verifier-panel col-half"
           >
-            <h4 class="verifier-title">{{ panel.title }}</h4>
+            <h3 class="verifier-title">{{ panel.title }}</h3>
             <div class="form-group">
               <label :for="`${panel.prefix}-id`">User ID</label>
               <input
@@ -687,7 +687,7 @@
             :key="witness.key"
             class="verifier-panel col-half"
           >
-            <h4 class="verifier-title">{{ witness.title }}</h4>
+            <h3 class="verifier-title">{{ witness.title }}</h3>
             <div class="form-group">
               <label :for="`${witness.prefix}-id`">User ID</label>
               <input

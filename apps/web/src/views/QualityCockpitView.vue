@@ -1085,7 +1085,7 @@
       <div class="dossier-seal-banner">
         <div class="seal-icon"><ClinicalIcon name="lock" :size="16" /></div>
         <div>
-          <h4>Cryptographic Merkle SHA-256 Tamper Seal</h4>
+          <h3>Cryptographic Merkle SHA-256 Tamper Seal</h3>
           <code class="merkle-hash">{{
             dossierData?.cryptographic_tamper_seal || emptySha256Seal
           }}</code>

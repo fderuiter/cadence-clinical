@@ -69,6 +69,7 @@ issuer never asks for the Keycloak admin):
 - the MinIO root user and password, and the Keycloak admin user and password;
 - `gateway-secret`, passed to every service as `GATEWAY_SECRET` (at least 32 characters);
 - `audit-log-secret-key`, passed to every backend service as `AUDIT_LOG_SECRET_KEY` (at least 16 characters; every host calling `AddCadenceSecurity` refuses to start without it);
+- `data-protection-key`, passed to every host (including `gateway` and `designer`) as `CADENCE_DATA_PROTECTION_KEY` alongside `CADENCE_DATA_PROTECTION_KEYS_PATH` (`<LocalApplicationData>/cadence/dpkeys` or `DataProtection:KeysDirectory`), encrypting each service's ASP.NET Core Data Protection XML key ring at rest with AES-256-GCM (base64 of 32 bytes; every host refuses to start without it, ADR-2260, ADR-2494);
 - `demographics-encryption-key`, passed to execution as `DemographicsEncryption__KeyBase64` (base64 AES key of
   16, 24 or 32 bytes; execution refuses to start without one, ADR-2490);
 - `randomization-allocation-key`, passed to execution as `RANDOMIZATION_ALLOCATION_KEY` (base64 of 32 bytes, a
@@ -97,6 +98,7 @@ dotnet user-secrets --project apps/apphost/src/Cadence.AppHost.csproj set "Param
 dotnet user-secrets --project apps/apphost/src/Cadence.AppHost.csproj set "Parameters:keycloak-admin-password" "<password>"
 dotnet user-secrets --project apps/apphost/src/Cadence.AppHost.csproj set "Parameters:gateway-secret" "<at least 32 characters>"
 dotnet user-secrets --project apps/apphost/src/Cadence.AppHost.csproj set "Parameters:audit-log-secret-key" "<secret>"
+dotnet user-secrets --project apps/apphost/src/Cadence.AppHost.csproj set "Parameters:data-protection-key" "$(openssl rand -base64 32)"
 dotnet user-secrets --project apps/apphost/src/Cadence.AppHost.csproj set "Parameters:demographics-encryption-key" "$(openssl rand -base64 32)"
 dotnet user-secrets --project apps/apphost/src/Cadence.AppHost.csproj set "Parameters:randomization-allocation-key" "$(openssl rand -base64 32)"
 dotnet user-secrets --project apps/apphost/src/Cadence.AppHost.csproj set "Parameters:cgt-barcode-hmac-key" "$(openssl rand -base64 32)"
@@ -138,6 +140,7 @@ env AppHost__Profile=core \
     AppHost__OidcAuthority=http://localhost:8080/realms/cadence \
     "Parameters__gateway-secret=$(openssl rand -hex 24)" \
     "Parameters__audit-log-secret-key=$(openssl rand -hex 24)" \
+    "Parameters__data-protection-key=$(openssl rand -base64 32)" \
     "Parameters__demographics-encryption-key=$(openssl rand -base64 32)" \
     "Parameters__randomization-allocation-key=$(openssl rand -base64 32)" \
     "Parameters__cgt-barcode-hmac-key=$(openssl rand -base64 32)" \
