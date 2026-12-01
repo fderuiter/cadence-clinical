@@ -588,7 +588,7 @@ internal sealed class KernelCommandTransaction(
                 await context.DisposeAsync().ConfigureAwait(false);
             }
 
-            if (_connectionHeld)
+            if (_connectionHeld && !db.IsConnectionLeased)
             {
                 await db.Database.CloseConnectionAsync().ConfigureAwait(false);
             }
@@ -605,7 +605,15 @@ internal sealed class KernelCommandTransaction(
     {
         if (!_connectionHeld)
         {
-            await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            if (db.IsConnectionLeaseEnabled)
+            {
+                await db.AcquireConnectionLeaseAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             _connectionHeld = true;
         }
     }

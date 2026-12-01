@@ -117,42 +117,34 @@ internal sealed class KernelActivityProjector(
 
     private async Task<int> RunPassAsync(TenantId tenant, bool rebuild, CancellationToken cancellationToken)
     {
-        await using var db = contexts.Create(tenant);
-        await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        try
+        await using var db = await contexts.CreateLeasedAsync(tenant, cancellationToken).ConfigureAwait(false);
+        using var lease = contexts.BindLeasedContext(db);
+        DateTimeOffset since;
+        if (rebuild)
         {
-            using var lease = contexts.BindLeasedContext(db);
-            DateTimeOffset since;
-            if (rebuild)
-            {
-                since = DateTimeOffset.MinValue;
-            }
-            else
-            {
-                var highWater = await db.Set<ActivityEntryRecord>().AsNoTracking()
-                    .Where(a => a.TenantId == tenant)
-                    .MaxAsync(a => (DateTimeOffset?)a.Recorded, cancellationToken)
-                    .ConfigureAwait(false);
-                since = highWater is { } mark ? mark - options.ActivityLookBack : DateTimeOffset.MinValue;
-            }
-
-            var written = 0;
-            (DateTimeOffset EnqueuedAt, Guid Id)? after = null;
-            while (true)
-            {
-                var (batchWritten, nextAfter, fullBatch) = await ProjectBatchAsync(db, tenant, since, after, cancellationToken)
-                    .ConfigureAwait(false);
-                written += batchWritten;
-                after = nextAfter;
-                if (!fullBatch)
-                {
-                    return written;
-                }
-            }
+            since = DateTimeOffset.MinValue;
         }
-        finally
+        else
         {
-            await db.Database.CloseConnectionAsync().ConfigureAwait(false);
+            var highWater = await db.Set<ActivityEntryRecord>().AsNoTracking()
+                .Where(a => a.TenantId == tenant)
+                .MaxAsync(a => (DateTimeOffset?)a.Recorded, cancellationToken)
+                .ConfigureAwait(false);
+            since = highWater is { } mark ? mark - options.ActivityLookBack : DateTimeOffset.MinValue;
+        }
+
+        var written = 0;
+        (DateTimeOffset EnqueuedAt, Guid Id)? after = null;
+        while (true)
+        {
+            var (batchWritten, nextAfter, fullBatch) = await ProjectBatchAsync(db, tenant, since, after, cancellationToken)
+                .ConfigureAwait(false);
+            written += batchWritten;
+            after = nextAfter;
+            if (!fullBatch)
+            {
+                return written;
+            }
         }
     }
 

@@ -101,6 +101,63 @@ public sealed class KernelTenantConnectionLeaseTests
         accessAfterDispose.Should().Throw<ObjectDisposedException>();
     }
 
+    /// <summary>
+    /// Validates that a healthy leased context opened through <see cref="KernelDbContext.AcquireConnectionLease"/>
+    /// binds the tenant once on open and clears it once on synchronous <see cref="KernelDbContext.Dispose"/>
+    /// with a single <c>Close</c> call and no emergency double-close fallback.
+    /// @req:PRD-CRF-013
+    /// </summary>
+    [Fact(DisplayName = "KernelDbContext_Dispose_WhenHealthy_ResetsTenantOnceAndClosesOnce")]
+    [GxPRequirement("PRD-CRF-013")]
+    [KernelRule("K-ID-2")]
+    public void DisposeWhenHealthyResetsTenantOnceAndClosesOnce()
+    {
+        var tenant = TenantId.New();
+        var syncConnection = new FaultingTenantResetDbConnection { FailOnReset = false };
+        var syncFactory = new KernelTenantDbContextFactory(new StubKernelDbContextFactory(syncConnection, contextOwnsConnection: false));
+        using (var syncDb = syncFactory.Create(tenant))
+        {
+            syncDb.AcquireConnectionLease();
+            syncDb.IsConnectionLeased.Should().BeTrue();
+            syncConnection.BoundTenant.Should().Be(tenant.Value.ToString());
+        }
+
+        syncConnection.State.Should().Be(ConnectionState.Closed);
+        syncConnection.CloseCalls.Should().Be(1);
+        syncConnection.CloseAsyncCalls.Should().Be(0);
+        syncConnection.ResetCalls.Should().Be(1);
+        syncConnection.BoundTenant.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Validates that a healthy leased context opened through <see cref="KernelTenantDbContextFactory.CreateLeasedAsync"/>
+    /// binds the tenant once on open and clears it once on asynchronous <see cref="KernelDbContext.DisposeAsync"/>
+    /// with a single <c>CloseAsync</c> call and no emergency double-close fallback.
+    /// @req:PRD-CRF-013
+    /// </summary>
+    [Fact(DisplayName = "KernelDbContext_DisposeAsync_WhenHealthy_ResetsTenantOnceAndClosesOnce")]
+    [GxPRequirement("PRD-CRF-013")]
+    [KernelRule("K-ID-2")]
+    public async Task DisposeAsyncWhenHealthyResetsTenantOnceAndClosesOnce()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tenant = TenantId.New();
+
+        var asyncConnection = new FaultingTenantResetDbConnection { FailOnReset = false };
+        var asyncFactory = new KernelTenantDbContextFactory(new StubKernelDbContextFactory(asyncConnection, contextOwnsConnection: false));
+        await using (var asyncDb = await asyncFactory.CreateLeasedAsync(tenant, ct))
+        {
+            asyncDb.IsConnectionLeased.Should().BeTrue();
+            asyncConnection.BoundTenant.Should().Be(tenant.Value.ToString());
+        }
+
+        asyncConnection.State.Should().Be(ConnectionState.Closed);
+        asyncConnection.CloseAsyncCalls.Should().Be(1);
+        asyncConnection.CloseCalls.Should().Be(0);
+        asyncConnection.ResetCalls.Should().Be(1);
+        asyncConnection.BoundTenant.Should().BeEmpty();
+    }
+
     private sealed class StubKernelDbContextFactory(DbConnection connection, bool contextOwnsConnection)
         : IDbContextFactory<KernelDbContext>
     {
@@ -124,11 +181,15 @@ public sealed class KernelTenantConnectionLeaseTests
         private ConnectionState _state = ConnectionState.Closed;
         private string _connectionString = "Host=localhost;Database=kernel_lease_unit_test";
 
+        public bool FailOnReset { get; init; } = true;
+
         public string BoundTenant { get; private set; } = string.Empty;
 
         public int CloseCalls { get; private set; }
 
         public int CloseAsyncCalls { get; private set; }
+
+        public int ResetCalls { get; private set; }
 
         public bool IsDisposed { get; private set; }
 
@@ -200,8 +261,15 @@ public sealed class KernelTenantConnectionLeaseTests
         {
             if (tenant.Length == 0)
             {
-                // Leave connection State == Open to model a SQL-level reset error where the active session stays open.
-                throw new InvalidOperationException("Simulated tenant reset failure during ConnectionClosing.");
+                if (FailOnReset)
+                {
+                    // Leave connection State == Open to model a SQL-level reset error where the active session stays open.
+                    throw new InvalidOperationException("Simulated tenant reset failure during ConnectionClosing.");
+                }
+
+                ResetCalls++;
+                BoundTenant = string.Empty;
+                return;
             }
 
             BoundTenant = tenant;

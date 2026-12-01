@@ -633,16 +633,8 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
             return await PopulateScopeParentsAsync(leasedDb, tenant, seen.Count, byKind, cancellationToken).ConfigureAwait(false);
         }
 
-        await using var ownedDb = contexts.Create(tenant);
-        await ownedDb.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return await PopulateScopeParentsAsync(ownedDb, tenant, seen.Count, byKind, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            await ownedDb.Database.CloseConnectionAsync().ConfigureAwait(false);
-        }
+        await using var ownedDb = await contexts.CreateLeasedAsync(tenant, cancellationToken).ConfigureAwait(false);
+        return await PopulateScopeParentsAsync(ownedDb, tenant, seen.Count, byKind, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<Dictionary<NodeRef, ScopeParent>> PopulateScopeParentsAsync(

@@ -959,19 +959,11 @@ internal sealed class KernelAuthorityStore(
             return new Dictionary<GrantId, Grant>();
         }
 
-        await using var db = contexts.Create(tenant);
-        await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var rows = await db.Grants.AsNoTracking()
-                .Where(g => g.TenantId == tenant && ids.Contains(g.Id))
-                .ToListAsync(cancellationToken).ConfigureAwait(false);
-            return rows.ToDictionary(g => g.Id);
-        }
-        finally
-        {
-            await db.Database.CloseConnectionAsync().ConfigureAwait(false);
-        }
+        await using var db = await contexts.CreateLeasedAsync(tenant, cancellationToken).ConfigureAwait(false);
+        var rows = await db.Grants.AsNoTracking()
+            .Where(g => g.TenantId == tenant && ids.Contains(g.Id))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return rows.ToDictionary(g => g.Id);
     }
 
     public async Task<IReadOnlyList<Role>> RolesAsync(TenantId tenant, IReadOnlyCollection<RoleId> roles, CancellationToken cancellationToken)
@@ -1138,9 +1130,7 @@ internal sealed class KernelAuthorityStore(
         var expectedEvidenceCount = obsIds.Length + findingIds.Length + assertionIds.Count + formQueryIds.Count;
         var resolvedPaths = new Dictionary<(string Kind, Guid Id), ScopePath>(expectedEvidenceCount);
         var resolvedEvidence = new Dictionary<(string Kind, Guid Id), EvidenceNodeClassification>(expectedEvidenceCount);
-        await using var db = contexts.Create(tenant);
-        await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        try
+        await using (var db = await contexts.CreateLeasedAsync(tenant, cancellationToken).ConfigureAwait(false))
         {
             await ClassifyEvidenceInOpenConnectionAsync(
                     db,
@@ -1153,10 +1143,6 @@ internal sealed class KernelAuthorityStore(
                     resolvedEvidence,
                     cancellationToken)
                 .ConfigureAwait(false);
-        }
-        finally
-        {
-            await db.Database.CloseConnectionAsync().ConfigureAwait(false);
         }
 
         var result = new Dictionary<NodeRef, EvidenceNodeClassification>(distinct.Count);
@@ -1210,65 +1196,57 @@ internal sealed class KernelAuthorityStore(
         var dummyPotentiallyBlinded = new HashSet<NodeRef>();
         if (byKind.Count > 0)
         {
-            await using var db = contexts.Create(tenant);
-            await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-            try
+            await using var db = await contexts.CreateLeasedAsync(tenant, cancellationToken).ConfigureAwait(false);
+            var obsIds = Array.Empty<Guid>();
+            var findingIds = Array.Empty<Guid>();
+            var assertionIds = new List<AssertionId>();
+            var formQueryIds = new List<Guid>();
+
+            foreach (var group in byKind)
             {
-                var obsIds = Array.Empty<Guid>();
-                var findingIds = Array.Empty<Guid>();
-                var assertionIds = new List<AssertionId>();
-                var formQueryIds = new List<Guid>();
-
-                foreach (var group in byKind)
+                var ids = group.Select(r => r.Id).ToArray();
+                switch (group.Key)
                 {
-                    var ids = group.Select(r => r.Id).ToArray();
-                    switch (group.Key)
-                    {
-                        case NodeKinds.Observation:
-                            obsIds = ids;
-                            break;
-                        case NodeKinds.ValidationFinding:
-                            findingIds = ids;
-                            break;
-                        case NodeKinds.Assertion:
-                            assertionIds = [.. ids.Select(AssertionId.FromGuid)];
-                            break;
-                        case NodeKinds.FormQuery:
-                            formQueryIds = [.. ids];
-                            break;
-                        default:
-                            await LoadPathsForKindAsync(db, tenant, group.Key, ids, resolvedPaths, dummyPotentiallyBlinded, cancellationToken)
-                                .ConfigureAwait(false);
-                            if (scope is not null && CacheableScopeKinds.Contains(group.Key))
+                    case NodeKinds.Observation:
+                        obsIds = ids;
+                        break;
+                    case NodeKinds.ValidationFinding:
+                        findingIds = ids;
+                        break;
+                    case NodeKinds.Assertion:
+                        assertionIds = [.. ids.Select(AssertionId.FromGuid)];
+                        break;
+                    case NodeKinds.FormQuery:
+                        formQueryIds = [.. ids];
+                        break;
+                    default:
+                        await LoadPathsForKindAsync(db, tenant, group.Key, ids, resolvedPaths, dummyPotentiallyBlinded, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (scope is not null && CacheableScopeKinds.Contains(group.Key))
+                        {
+                            foreach (var id in ids)
                             {
-                                foreach (var id in ids)
-                                {
-                                    scope.SetPath(group.Key, id, resolvedPaths.GetValueOrDefault((group.Key, id), ScopePath.TenantWide));
-                                }
+                                scope.SetPath(group.Key, id, resolvedPaths.GetValueOrDefault((group.Key, id), ScopePath.TenantWide));
                             }
+                        }
 
-                            break;
-                    }
-                }
-
-                if (obsIds.Length > 0 || findingIds.Length > 0 || assertionIds.Count > 0 || formQueryIds.Count > 0)
-                {
-                    await ClassifyEvidenceInOpenConnectionAsync(
-                            db,
-                            tenant,
-                            obsIds,
-                            findingIds,
-                            assertionIds,
-                            formQueryIds,
-                            resolvedPaths,
-                            resolvedEvidence,
-                            cancellationToken)
-                        .ConfigureAwait(false);
+                        break;
                 }
             }
-            finally
+
+            if (obsIds.Length > 0 || findingIds.Length > 0 || assertionIds.Count > 0 || formQueryIds.Count > 0)
             {
-                await db.Database.CloseConnectionAsync().ConfigureAwait(false);
+                await ClassifyEvidenceInOpenConnectionAsync(
+                        db,
+                        tenant,
+                        obsIds,
+                        findingIds,
+                        assertionIds,
+                        formQueryIds,
+                        resolvedPaths,
+                        resolvedEvidence,
+                        cancellationToken)
+                    .ConfigureAwait(false);
             }
         }
 
@@ -2013,34 +1991,26 @@ internal sealed class KernelAuthorityStore(
         var potentiallyBlinded = new HashSet<NodeRef>();
         if (byKind.Count > 0)
         {
-            await using var db = contexts.Create(tenant);
-            await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-            try
+            await using var db = await contexts.CreateLeasedAsync(tenant, cancellationToken).ConfigureAwait(false);
+            foreach (var group in byKind)
             {
-                foreach (var group in byKind)
+                var ids = group.Select(r => r.Id).ToArray();
+                await LoadPathsForKindAsync(
+                        db,
+                        tenant,
+                        group.Key,
+                        ids,
+                        resolved,
+                        potentiallyBlinded,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                if (scope is not null && CacheableScopeKinds.Contains(group.Key))
                 {
-                    var ids = group.Select(r => r.Id).ToArray();
-                    await LoadPathsForKindAsync(
-                            db,
-                            tenant,
-                            group.Key,
-                            ids,
-                            resolved,
-                            potentiallyBlinded,
-                            cancellationToken)
-                        .ConfigureAwait(false);
-                    if (scope is not null && CacheableScopeKinds.Contains(group.Key))
+                    foreach (var id in ids)
                     {
-                        foreach (var id in ids)
-                        {
-                            scope.SetPath(group.Key, id, resolved.GetValueOrDefault((group.Key, id), ScopePath.TenantWide));
-                        }
+                        scope.SetPath(group.Key, id, resolved.GetValueOrDefault((group.Key, id), ScopePath.TenantWide));
                     }
                 }
-            }
-            finally
-            {
-                await db.Database.CloseConnectionAsync().ConfigureAwait(false);
             }
         }
 
@@ -2087,45 +2057,37 @@ internal sealed class KernelAuthorityStore(
         var reachedByObject = new Dictionary<(string Kind, Guid Id), List<ScopePath>>();
         if (participantIds.Count > 0 || siteIds.Count > 0)
         {
-            await using var db = contexts.Create(tenant);
-            await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-            try
+            await using var db = await contexts.CreateLeasedAsync(tenant, cancellationToken).ConfigureAwait(false);
+            if (participantIds.Count > 0)
             {
-                if (participantIds.Count > 0)
+                var participantRows = await (
+                        from e in db.Enrollments.AsNoTracking()
+                        join ss in db.StudySites.AsNoTracking() on new { e.TenantId, Id = e.StudySiteId } equals new { ss.TenantId, ss.Id }
+                        join study in db.Studies.AsNoTracking() on new { ss.TenantId, Id = ss.StudyId } equals new { study.TenantId, study.Id }
+                        join site in db.Sites.AsNoTracking() on new { ss.TenantId, Id = ss.SiteId } equals new { site.TenantId, site.Id }
+                        where e.TenantId == tenant && participantIds.Contains(e.ParticipantId)
+                        select new { e.ParticipantId, study.SponsorId, ss.StudyId, site.Country, StudySiteId = ss.Id })
+                    .Distinct()
+                    .ToListAsync(cancellationToken).ConfigureAwait(false);
+                foreach (var row in participantRows)
                 {
-                    var participantRows = await (
-                            from e in db.Enrollments.AsNoTracking()
-                            join ss in db.StudySites.AsNoTracking() on new { e.TenantId, Id = e.StudySiteId } equals new { ss.TenantId, ss.Id }
-                            join study in db.Studies.AsNoTracking() on new { ss.TenantId, Id = ss.StudyId } equals new { study.TenantId, study.Id }
-                            join site in db.Sites.AsNoTracking() on new { ss.TenantId, Id = ss.SiteId } equals new { site.TenantId, site.Id }
-                            where e.TenantId == tenant && participantIds.Contains(e.ParticipantId)
-                            select new { e.ParticipantId, study.SponsorId, ss.StudyId, site.Country, StudySiteId = ss.Id })
-                        .Distinct()
-                        .ToListAsync(cancellationToken).ConfigureAwait(false);
-                    foreach (var row in participantRows)
-                    {
-                        AddReached(reachedByObject, NodeKinds.Participant, row.ParticipantId.Value, new ScopePath(row.SponsorId, row.StudyId, row.Country, row.StudySiteId));
-                    }
-                }
-
-                if (siteIds.Count > 0)
-                {
-                    var siteRows = await (
-                            from ss in db.StudySites.AsNoTracking()
-                            join study in db.Studies.AsNoTracking() on new { ss.TenantId, Id = ss.StudyId } equals new { study.TenantId, study.Id }
-                            join site in db.Sites.AsNoTracking() on new { ss.TenantId, Id = ss.SiteId } equals new { site.TenantId, site.Id }
-                            where ss.TenantId == tenant && siteIds.Contains(ss.SiteId)
-                            select new { ss.SiteId, study.SponsorId, ss.StudyId, site.Country, StudySiteId = ss.Id })
-                        .ToListAsync(cancellationToken).ConfigureAwait(false);
-                    foreach (var row in siteRows)
-                    {
-                        AddReached(reachedByObject, NodeKinds.Site, row.SiteId.Value, new ScopePath(row.SponsorId, row.StudyId, row.Country, row.StudySiteId));
-                    }
+                    AddReached(reachedByObject, NodeKinds.Participant, row.ParticipantId.Value, new ScopePath(row.SponsorId, row.StudyId, row.Country, row.StudySiteId));
                 }
             }
-            finally
+
+            if (siteIds.Count > 0)
             {
-                await db.Database.CloseConnectionAsync().ConfigureAwait(false);
+                var siteRows = await (
+                        from ss in db.StudySites.AsNoTracking()
+                        join study in db.Studies.AsNoTracking() on new { ss.TenantId, Id = ss.StudyId } equals new { study.TenantId, study.Id }
+                        join site in db.Sites.AsNoTracking() on new { ss.TenantId, Id = ss.SiteId } equals new { site.TenantId, site.Id }
+                        where ss.TenantId == tenant && siteIds.Contains(ss.SiteId)
+                        select new { ss.SiteId, study.SponsorId, ss.StudyId, site.Country, StudySiteId = ss.Id })
+                    .ToListAsync(cancellationToken).ConfigureAwait(false);
+                foreach (var row in siteRows)
+                {
+                    AddReached(reachedByObject, NodeKinds.Site, row.SiteId.Value, new ScopePath(row.SponsorId, row.StudyId, row.Country, row.StudySiteId));
+                }
             }
         }
 

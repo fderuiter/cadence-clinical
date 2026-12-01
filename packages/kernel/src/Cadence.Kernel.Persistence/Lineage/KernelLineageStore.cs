@@ -97,8 +97,7 @@ internal sealed class KernelLineageStore(
         ArgumentNullException.ThrowIfNull(query);
         var (validAt, knownAt) = ResolveTimes(query.ValidAt, query.KnownAt);
 
-        await using var db = contexts.Create(tenant);
-        var walk = await WalkAsync(db, tenant, query, validAt, knownAt, cancellationToken).ConfigureAwait(false);
+        var walk = await WalkAsync(tenant, query, validAt, knownAt, cancellationToken).ConfigureAwait(false);
         var masks = await MaskAsync(tenant, reader, [walk], cancellationToken).ConfigureAwait(false);
         return Build(walk, query, validAt, knownAt, new HandleBook(masks));
     }
@@ -118,9 +117,8 @@ internal sealed class KernelLineageStore(
         var backwardQuery = new LineageQuery(node, LineageDirection.Backward, depth, ValidAt: valid, KnownAt: known);
         var forwardQuery = backwardQuery with { Direction = LineageDirection.Forward };
 
-        await using var db = contexts.Create(tenant);
-        var backwardWalk = await WalkAsync(db, tenant, backwardQuery, valid, known, cancellationToken).ConfigureAwait(false);
-        var forwardWalk = await WalkAsync(db, tenant, forwardQuery, valid, known, cancellationToken).ConfigureAwait(false);
+        var backwardWalk = await WalkAsync(tenant, backwardQuery, valid, known, cancellationToken).ConfigureAwait(false);
+        var forwardWalk = await WalkAsync(tenant, forwardQuery, valid, known, cancellationToken).ConfigureAwait(false);
 
         // One handle book for both walks, so a masked object has the same handle on both sides of the dossier.
         var masks = await MaskAsync(tenant, reader, [backwardWalk, forwardWalk], cancellationToken).ConfigureAwait(false);
@@ -159,11 +157,7 @@ internal sealed class KernelLineageStore(
         var (validAt, knownAt) = ResolveTimes(query.ValidAt, query.KnownAt);
         var lineageQuery = new LineageQuery(query.Node, LineageDirection.Forward, query.Depth, query.EdgeKinds, validAt, knownAt);
 
-        Walk walk;
-        await using (var db = contexts.Create(tenant))
-        {
-            walk = await WalkAsync(db, tenant, lineageQuery, validAt, knownAt, cancellationToken).ConfigureAwait(false);
-        }
+        var walk = await WalkAsync(tenant, lineageQuery, validAt, knownAt, cancellationToken).ConfigureAwait(false);
 
         var start = query.Node.Unversioned();
         var reached = Reach(walk, excluded, followFromStart);
@@ -250,8 +244,8 @@ internal sealed class KernelLineageStore(
         return (validAt ?? known, known);
     }
 
-    private static async Task<Walk> WalkAsync(
-        KernelDbContext db, TenantId tenant, LineageQuery query, DateTimeOffset validAt, DateTimeOffset knownAt, CancellationToken cancellationToken)
+    private async Task<Walk> WalkAsync(
+        TenantId tenant, LineageQuery query, DateTimeOffset validAt, DateTimeOffset knownAt, CancellationToken cancellationToken)
     {
         if (query.Depth is < 1 or > LineageQuery.MaxDepth)
         {
@@ -278,6 +272,7 @@ internal sealed class KernelLineageStore(
         ];
 
         var sql = query.Direction == LineageDirection.Backward ? BackwardSql : ForwardSql;
+        await using var db = await contexts.CreateLeasedAsync(tenant, cancellationToken).ConfigureAwait(false);
         var rows = await db.Database.SqlQueryRaw<EdgeRow>(sql, parameters).ToListAsync(cancellationToken).ConfigureAwait(false);
 
         // Rows come back in depth order and at most MaxEdges + 1, so either an edge past the depth limit or one past

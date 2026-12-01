@@ -6,11 +6,15 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel;
+using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
+using Cadence.Kernel.Lineage;
 using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Persistence.Commands;
+using Cadence.Kernel.Persistence.Lineage;
 using Cadence.Kernel.Persistence.Tenancy;
+using Cadence.Kernel.References;
 using Cadence.Testing;
 
 using FluentAssertions;
@@ -350,6 +354,85 @@ public sealed class KernelTenantIsolationPostgresTests(KernelPostgresFixture fix
         await using var tenantBDb = await tenantContexts.CreateLeasedAsync(b.Tenant.Id, ct);
         (await tenantBDb.Organizations.AsNoTracking().Select(o => o.TenantId).Distinct().ToListAsync(ct))
             .Should().Equal(b.Tenant.Id);
+    }
+
+    /// <summary>
+    /// Validates ADR-2668 §3: <see cref="KernelLineageStore.TraceAsync"/>, <see cref="KernelLineageStore.DossierAsync"/>,
+    /// and <see cref="KernelLineageStore.DependentsAsync(TenantId, Actor, DependentsQuery, CancellationToken)"/> release
+    /// their leased walk connection before <see cref="GrantNodeVisibility"/> opens authority-store connections, preventing
+    /// hold-and-wait pool exhaustion on a single-slot (<c>MaxPoolSize = 1</c>) pool while leaving <c>cadence.tenant_id</c> cleared.
+    /// @req:PRD-CRF-013
+    /// </summary>
+    [Fact(DisplayName = "LineageStore_WithSingleSlotPool_ReleasesWalkLeaseBeforeMaskingWithoutDeadlock")]
+    [GxPRequirement("PRD-CRF-013")]
+    [KernelRule("K-ID-2")]
+    public async Task LineageStoreWithSingleSlotPoolReleasesWalkLeaseBeforeMaskingWithoutDeadlock()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var a = KernelSchemaPostgresTests.NewGraph();
+        var studyRef = NodeRef.For(a.Study.Id, 1);
+        var siteRef = NodeRef.For(a.StudySite.Id, 1);
+        var recordedAt = fixture.Clock.UtcNow.AddMinutes(-1);
+        await fixture.SeedAsync(
+            a.Tenant,
+            a.Sponsor,
+            a.Institution,
+            a.Site,
+            a.Study,
+            a.StudySite,
+            new LineageEdgeRecord
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = a.Tenant.Id,
+                FromKind = studyRef.Kind,
+                FromId = studyRef.Id,
+                FromVersion = 1,
+                ToKind = siteRef.Kind,
+                ToId = siteRef.Id,
+                ToVersion = 1,
+                Kind = LineageEdgeKind.DerivedFrom,
+                ActivityId = Guid.CreateVersion7(),
+                RecordedAt = recordedAt,
+            });
+
+        var csb = new NpgsqlConnectionStringBuilder(fixture.ConnectionString)
+        {
+            ApplicationName = $"kernel-lineage-single-slot-{Guid.NewGuid():N}",
+            Pooling = true,
+            MinPoolSize = 0,
+            MaxPoolSize = 1,
+            Timeout = 3,
+        };
+        var singleSlotConnString = csb.ConnectionString;
+
+        await using var services = new ServiceCollection()
+            .AddKernelPersistence(singleSlotConnString)
+            .BuildServiceProvider();
+        var tenantContexts = services.GetRequiredService<KernelTenantDbContextFactory>();
+        var authorityStore = services.GetRequiredService<IAuthorityStore>();
+        var visibility = new GrantNodeVisibility(authorityStore, fixture.Clock);
+        var lineage = new KernelLineageStore(tenantContexts, visibility, fixture.Clock);
+        var reader = Actor.Person(KernelPostgresFixture.ActorId);
+
+        var trace = await lineage.TraceAsync(
+            a.Tenant.Id,
+            reader,
+            new LineageQuery(siteRef, LineageDirection.Backward, Depth: 4),
+            ct);
+        trace.Edges.Should().HaveCount(1);
+
+        var dossier = await lineage.DossierAsync(a.Tenant.Id, reader, studyRef, depth: 4, cancellationToken: ct);
+        dossier.Forward.Edges.Should().HaveCount(1);
+
+        var dependents = await lineage.DependentsAsync(
+            a.Tenant.Id,
+            reader,
+            new DependentsQuery(studyRef, Depth: 4),
+            ct);
+        dependents.Total.Should().Be(1);
+
+        await AssertSingleSlotPoolRecoveredCleanlyAsync(singleSlotConnString, ct);
     }
 
     private static async Task AbortSessionTransactionBlockAsync(DbConnection connection, CancellationToken ct)

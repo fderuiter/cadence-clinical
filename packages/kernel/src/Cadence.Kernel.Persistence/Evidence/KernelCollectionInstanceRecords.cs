@@ -899,11 +899,7 @@ internal sealed class KernelCollectionInstanceRecords(
             return [];
         }
 
-        await using var db = contexts.Create(tenant);
-        if (db.Database.IsRelational())
-        {
-            await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        }
+        await using var db = await contexts.CreateLeasedAsync(tenant, cancellationToken).ConfigureAwait(false);
 
         var forms = await db.CollectionInstances.AsNoTracking()
             .Where(c => c.EnrollmentId == enrollment)
@@ -1089,136 +1085,122 @@ internal sealed class KernelCollectionInstanceRecords(
         var trimmedItemId = itemId?.Trim();
         var hasItem = !hasObservation && !string.IsNullOrWhiteSpace(trimmedItemId);
 
-        await using var db = contexts.Create(tenant);
-        var openedExplicitly = false;
-        if (checkLocks && db.Database.IsRelational())
+        await using var db = checkLocks
+            ? await contexts.CreateLeasedAsync(tenant, cancellationToken).ConfigureAwait(false)
+            : contexts.Create(tenant);
+
+        QueryTargetRow? row;
+        if (hasObservation || hasItem)
         {
-            await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-            openedExplicitly = true;
+            var matchedMembers =
+                from m in db.Set<CollectionInstanceMember>().AsNoTracking()
+                join o in db.Observations.AsNoTracking()
+                    on new { m.TenantId, Id = m.ObservationId } equals new { o.TenantId, o.Id }
+                where hasObservation ? m.ObservationId == targetObservation : m.ItemId == trimmedItemId
+                select new
+                {
+                    m.TenantId,
+                    m.CollectionInstanceId,
+                    m.ItemId,
+                    ObservationId = (ObservationId?)o.Id,
+                    Revision = (int?)o.Revision,
+                    o.Value,
+                };
+
+            row = await (
+                    from c in db.CollectionInstances.AsNoTracking()
+                    join e in db.Enrollments.AsNoTracking()
+                        on new { c.TenantId, Id = c.EnrollmentId } equals new { e.TenantId, e.Id }
+                    join mm in matchedMembers
+                        on new { c.TenantId, CollectionInstanceId = c.Id } equals new { mm.TenantId, mm.CollectionInstanceId }
+                        into mmGroup
+                    from mm in mmGroup.DefaultIfEmpty()
+                    where c.Id == instance
+                    select new QueryTargetRow(
+                        c.Id,
+                        c.StudyId,
+                        c.StudySiteId,
+                        c.EnrollmentId,
+                        c.CollectionSpecId,
+                        c.PlannedActivityId,
+                        c.VersionIndex,
+                        e.VersionIndex,
+                        mm != null ? mm.ItemId : null,
+                        mm != null ? mm.ObservationId : null,
+                        mm != null ? mm.Revision : null,
+                        mm != null ? mm.Value : null))
+                .SingleOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        else
+        {
+            row = await (
+                    from c in db.CollectionInstances.AsNoTracking()
+                    join e in db.Enrollments.AsNoTracking()
+                        on new { c.TenantId, Id = c.EnrollmentId } equals new { e.TenantId, e.Id }
+                    where c.Id == instance
+                    select new QueryTargetRow(
+                        c.Id,
+                        c.StudyId,
+                        c.StudySiteId,
+                        c.EnrollmentId,
+                        c.CollectionSpecId,
+                        c.PlannedActivityId,
+                        c.VersionIndex,
+                        e.VersionIndex,
+                        null,
+                        null,
+                        null,
+                        null))
+                .SingleOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
         }
 
-        try
+        if (row is null)
         {
-            QueryTargetRow? row;
-            if (hasObservation || hasItem)
-            {
-                var matchedMembers =
-                    from m in db.Set<CollectionInstanceMember>().AsNoTracking()
-                    join o in db.Observations.AsNoTracking()
-                        on new { m.TenantId, Id = m.ObservationId } equals new { o.TenantId, o.Id }
-                    where hasObservation ? m.ObservationId == targetObservation : m.ItemId == trimmedItemId
-                    select new
-                    {
-                        m.TenantId,
-                        m.CollectionInstanceId,
-                        m.ItemId,
-                        ObservationId = (ObservationId?)o.Id,
-                        Revision = (int?)o.Revision,
-                        o.Value,
-                    };
-
-                row = await (
-                        from c in db.CollectionInstances.AsNoTracking()
-                        join e in db.Enrollments.AsNoTracking()
-                            on new { c.TenantId, Id = c.EnrollmentId } equals new { e.TenantId, e.Id }
-                        join mm in matchedMembers
-                            on new { c.TenantId, CollectionInstanceId = c.Id } equals new { mm.TenantId, mm.CollectionInstanceId }
-                            into mmGroup
-                        from mm in mmGroup.DefaultIfEmpty()
-                        where c.Id == instance
-                        select new QueryTargetRow(
-                            c.Id,
-                            c.StudyId,
-                            c.StudySiteId,
-                            c.EnrollmentId,
-                            c.CollectionSpecId,
-                            c.PlannedActivityId,
-                            c.VersionIndex,
-                            e.VersionIndex,
-                            mm != null ? mm.ItemId : null,
-                            mm != null ? mm.ObservationId : null,
-                            mm != null ? mm.Revision : null,
-                            mm != null ? mm.Value : null))
-                    .SingleOrDefaultAsync(cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            else
-            {
-                row = await (
-                        from c in db.CollectionInstances.AsNoTracking()
-                        join e in db.Enrollments.AsNoTracking()
-                            on new { c.TenantId, Id = c.EnrollmentId } equals new { e.TenantId, e.Id }
-                        where c.Id == instance
-                        select new QueryTargetRow(
-                            c.Id,
-                            c.StudyId,
-                            c.StudySiteId,
-                            c.EnrollmentId,
-                            c.CollectionSpecId,
-                            c.PlannedActivityId,
-                            c.VersionIndex,
-                            e.VersionIndex,
-                            null,
-                            null,
-                            null,
-                            null))
-                    .SingleOrDefaultAsync(cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            if (row is null)
-            {
-                return null;
-            }
-
-            var isLocked = false;
-            if (checkLocks)
-            {
-                var studyGuid = row.StudyId.Value;
-                var siteGuid = row.StudySiteId.Value;
-                var enrollmentGuid = row.EnrollmentId.Value;
-                var formGuid = row.Id.Value;
-                var lockObsGuid = hasObservation ? targetObservation.Value : row.ObservationId?.Value;
-                Guid[] targetGuids = lockObsGuid is { } og
-                    ? [studyGuid, siteGuid, enrollmentGuid, formGuid, og]
-                    : [studyGuid, siteGuid, enrollmentGuid, formGuid];
-
-                isLocked = await db.Assertions.AsNoTracking()
-                    .AnyAsync(
-                        a => a.Kind == AssertionKind.Locked
-                            && targetGuids.Contains(a.TargetId)
-                            && ((a.TargetKind == NodeKinds.Study && a.TargetId == studyGuid)
-                                || (a.TargetKind == NodeKinds.StudySite && a.TargetId == siteGuid)
-                                || (a.TargetKind == NodeKinds.Enrollment && a.TargetId == enrollmentGuid)
-                                || (a.TargetKind == NodeKinds.CollectionInstance && a.TargetId == formGuid)
-                                || (lockObsGuid != null && a.TargetKind == NodeKinds.Observation && a.TargetId == lockObsGuid.Value))
-                            && !db.Assertions.Any(r => r.TenantId == a.TenantId && r.RetractsId == a.Id),
-                        cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            return new CollectionQueryTarget(
-                row.Id,
-                row.StudyId,
-                row.StudySiteId,
-                row.EnrollmentId,
-                row.CollectionSpecId,
-                row.PlannedActivityId,
-                row.VersionIndex,
-                row.EnrollmentVersion,
-                isLocked,
-                row.ItemId,
-                row.ObservationId,
-                row.Revision,
-                row.Value is MissingValue { Reason: NullFlavor.NotAsked });
+            return null;
         }
-        finally
+
+        var isLocked = false;
+        if (checkLocks)
         {
-            if (openedExplicitly)
-            {
-                await db.Database.CloseConnectionAsync().ConfigureAwait(false);
-            }
+            var studyGuid = row.StudyId.Value;
+            var siteGuid = row.StudySiteId.Value;
+            var enrollmentGuid = row.EnrollmentId.Value;
+            var formGuid = row.Id.Value;
+            var lockObsGuid = hasObservation ? targetObservation.Value : row.ObservationId?.Value;
+            Guid[] targetGuids = lockObsGuid is { } og
+                ? [studyGuid, siteGuid, enrollmentGuid, formGuid, og]
+                : [studyGuid, siteGuid, enrollmentGuid, formGuid];
+
+            isLocked = await db.Assertions.AsNoTracking()
+                .AnyAsync(
+                    a => a.Kind == AssertionKind.Locked
+                        && targetGuids.Contains(a.TargetId)
+                        && ((a.TargetKind == NodeKinds.Study && a.TargetId == studyGuid)
+                            || (a.TargetKind == NodeKinds.StudySite && a.TargetId == siteGuid)
+                            || (a.TargetKind == NodeKinds.Enrollment && a.TargetId == enrollmentGuid)
+                            || (a.TargetKind == NodeKinds.CollectionInstance && a.TargetId == formGuid)
+                            || (lockObsGuid != null && a.TargetKind == NodeKinds.Observation && a.TargetId == lockObsGuid.Value))
+                        && !db.Assertions.Any(r => r.TenantId == a.TenantId && r.RetractsId == a.Id),
+                    cancellationToken)
+                .ConfigureAwait(false);
         }
+
+        return new CollectionQueryTarget(
+            row.Id,
+            row.StudyId,
+            row.StudySiteId,
+            row.EnrollmentId,
+            row.CollectionSpecId,
+            row.PlannedActivityId,
+            row.VersionIndex,
+            row.EnrollmentVersion,
+            isLocked,
+            row.ItemId,
+            row.ObservationId,
+            row.Revision,
+            row.Value is MissingValue { Reason: NullFlavor.NotAsked });
     }
 
     public async Task<IReadOnlyList<CollectionInstanceRecord>> ListRecordsForEnrollmentAsync(
