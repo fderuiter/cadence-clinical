@@ -174,9 +174,19 @@ public sealed partial class AdrGovernanceTests
 
             foreach (string newId in adr.SupersededBy)
             {
-                if (graph.TryGetValue(newId, out var successor) && !successor.Supersedes.Contains(adr.Id, Ordinal))
+                if (!graph.TryGetValue(newId, out var successor))
+                {
+                    continue;
+                }
+
+                if (!successor.Supersedes.Contains(adr.Id, Ordinal))
                 {
                     violations.Add($"{adr.Id} -> {newId}: missing reciprocal Supersedes.");
+                }
+
+                if (!IsActive(successor) && successor.Status != "Superseded")
+                {
+                    violations.Add($"{adr.Id} -> {newId}: a supersession chain must end at an Accepted or Amended decision.");
                 }
             }
         }
@@ -321,16 +331,12 @@ public sealed partial class AdrGovernanceTests
     {
         var corpus = Current.Value;
         var candidates = new List<string>();
-        foreach (string directory in new[] { "docs", "apps" })
+        foreach (string file in MarkdownFiles(corpus.Root, includeAdrTree: false))
         {
-            foreach (string file in MarkdownFiles(FullPath(corpus.Root, directory), includeAdrTree: false))
+            if (LooseAdrFilename().IsMatch(Path.GetFileName(file)) ||
+                File.ReadLines(file).Take(40).Any(line => LooseAdrHeading().IsMatch(line)))
             {
-                string relative = RelativePath(corpus.Root, file);
-                if (LooseAdrFilename().IsMatch(Path.GetFileName(file)) ||
-                    File.ReadLines(file).Take(40).Any(line => LooseAdrHeading().IsMatch(line)))
-                {
-                    candidates.Add(relative);
-                }
+                candidates.Add(RelativePath(corpus.Root, file));
             }
         }
 
@@ -603,7 +609,7 @@ public sealed partial class AdrGovernanceTests
     [GeneratedRegex(@"(?:\bformerly(?:\s+(?:named|known\s+as|branded))?|\breplaces|^\s*(?:>\s*)?Historical(?:\s+name)?\s*:)[\s*_\x60""'(:]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HistoricalNamePrefix();
 
-    [GeneratedRegex(@"^(?:#|\x2Ecadence$|\x2Evitepress$|node_modules$|bin$|obj$|dist$|CDISC$|NCI$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:\.(?:git|codex|cadence|vitepress|pnpm-store)|node_modules|bin|obj|dist|coverage|TestResults|CDISC|NCI)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SkipDirectory();
 
     [GeneratedRegex(@"^(?:[0-9]{4}-[0-9]{2}-[0-9]{2}[-_])?adr[-_][a-z0-9]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
