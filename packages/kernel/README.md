@@ -872,7 +872,8 @@ stays in place with `Masked` set and `Subject` null.
   `INodeVisibility`.
 - The projector (`KernelActivityProjectionService`) acquires the PostgreSQL session leader lock `"activity-projection"`
   (`IKernelLeaderLock`, ADR-2601) so only one replica runs a pass at a time, leases a single tenant-scoped
-  `KernelDbContext` connection per tenant pass over `IX_outbox_messages_tenant_id_enqueued_at_id`, advances a monotonic
+  `KernelDbContext` connection per tenant pass over `IX_outbox_messages_tenant_id_enqueued_at_id` (built online with
+  `CREATE INDEX CONCURRENTLY` and reused across `ProjectIndividuallyAsync` duplicate-event retries), advances a monotonic
   `(EnqueuedAt, Id)` cursor across batches, and resolves subject scopes in depth-bounded batches through
   `IKernelNavigator.ResolveScopesAsync` ([ADR-KERNEL-20261130](../../docs/adr/kernel/2026-11-30-index-outbox-history-and-batch-parent-scope-walks-for-activity-projection.md)).
   `KernelActivityProjector.RebuildAsync` and `RebuildAllAsync` replay retained outbox history from

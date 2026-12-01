@@ -463,11 +463,15 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
             return resources.ToDictionary(r => r, _ => noRequester);
         }
 
-        if (capability.VerbClass is VerbClass.Execute or VerbClass.Approve)
+        if (capability.VerbClass is VerbClass.Execute or VerbClass.Approve || Capability.IsUnblinding(capability.Token))
         {
-            var verbDenied = AuthorizationDecision.Deny(
-                $"An automation agent cannot {capability.VerbClass.ToString().ToLowerInvariant()}; a person must.",
-                EvaluatedCondition.Unsatisfied(AgentVerbCondition, "Have a person perform this action"));
+            var verbDenied = Capability.IsUnblinding(capability.Token)
+                ? AuthorizationDecision.Deny(
+                    "An automation agent cannot unblind clinical data (K-AI-7); a person must.",
+                    EvaluatedCondition.Unsatisfied(AgentVerbCondition, "Have a qualified person perform this action"))
+                : AuthorizationDecision.Deny(
+                    $"An automation agent cannot {capability.VerbClass.ToString().ToLowerInvariant()}; a person must.",
+                    EvaluatedCondition.Unsatisfied(AgentVerbCondition, "Have a person perform this action"));
             return resources.ToDictionary(r => r, _ => verbDenied);
         }
 
@@ -559,7 +563,7 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
         List<Grant>? unblindCarrying = null;
         IReadOnlySet<GrantId>? unblindInEffectIds = null;
         List<QualificationRequirement>? unblindActiveRequirements = null;
-        if (checkBlindedEvidence)
+        if (checkBlindedEvidence && actor.Kind != ActorKind.AutomationAgent)
         {
             unblindCarrying = held.Where(g => Carries(g, EnrollmentUnblindToken, roles)).ToList();
             unblindInEffectIds = unblindCarrying.Count > 0
@@ -590,7 +594,7 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
             ScopePath? blindedEvidenceScope = null;
             if (checkBlindedEvidence && hasEvidence && evidenceInfo!.IsBlinded)
             {
-                unblindGrant = unblindCarrying!.FirstOrDefault(g => g.Scope.Covers(evidenceInfo.Scope) && unblindInEffectIds!.Contains(g.Id));
+                unblindGrant = unblindCarrying?.FirstOrDefault(g => g.Scope.Covers(evidenceInfo.Scope) && unblindInEffectIds!.Contains(g.Id));
                 if (unblindGrant is null)
                 {
                     decisions[resource] = DenyMissingGrant(actor, token, resource, carrying);
@@ -736,11 +740,15 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
                 EvaluatedCondition.Unsatisfied(RequesterCondition, "Run the agent for the person it acts for"));
         }
 
-        if (request.Capability.VerbClass is VerbClass.Execute or VerbClass.Approve)
+        if (request.Capability.VerbClass is VerbClass.Execute or VerbClass.Approve || Capability.IsUnblinding(request.Capability.Token))
         {
-            return AuthorizationDecision.Deny(
-                $"An automation agent cannot {request.Capability.VerbClass.ToString().ToLowerInvariant()}; a person must.",
-                EvaluatedCondition.Unsatisfied(AgentVerbCondition, "Have a person perform this action"));
+            return Capability.IsUnblinding(request.Capability.Token)
+                ? AuthorizationDecision.Deny(
+                    "An automation agent cannot unblind clinical data (K-AI-7); a person must.",
+                    EvaluatedCondition.Unsatisfied(AgentVerbCondition, "Have a qualified person perform this action"))
+                : AuthorizationDecision.Deny(
+                    $"An automation agent cannot {request.Capability.VerbClass.ToString().ToLowerInvariant()}; a person must.",
+                    EvaluatedCondition.Unsatisfied(AgentVerbCondition, "Have a person perform this action"));
         }
 
         var own = await EvaluateGrantsAsync(request with { Actor = request.Actor.AsIdentity() }, qualified: false, enforceEvidenceBlinding, cancellationToken).ConfigureAwait(false);
@@ -816,10 +824,13 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
         var decisions = new List<AuthorizationDecision>(capabilities.Count);
         foreach (var capability in capabilities)
         {
-            if (actor.Kind == ActorKind.AutomationAgent && capability.VerbClass is VerbClass.Execute or VerbClass.Approve)
+            if (actor.Kind == ActorKind.AutomationAgent
+                && (capability.VerbClass is VerbClass.Execute or VerbClass.Approve || Capability.IsUnblinding(capability.Token)))
             {
                 decisions.Add(AuthorizationDecision.Deny(
-                    $"An automation agent cannot {capability.VerbClass.ToString().ToLowerInvariant()}; a person must.",
+                    Capability.IsUnblinding(capability.Token)
+                        ? "An automation agent cannot unblind; a qualified person must (K-AI-7)."
+                        : $"An automation agent cannot {capability.VerbClass.ToString().ToLowerInvariant()}; a person must.",
                     EvaluatedCondition.Unsatisfied(AgentVerbCondition, "Have a person perform this action")));
                 continue;
             }
@@ -861,6 +872,11 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
             && evidenceInfo!.IsBlinded
             && !string.Equals(token, EnrollmentUnblindToken, StringComparison.Ordinal))
         {
+            if (request.Actor.Kind == ActorKind.AutomationAgent)
+            {
+                return DenyMissingGrant(request.Actor, token, request.Resource, carrying);
+            }
+
             var resolvedUnblind = await ResolveBlindedEvidenceConditionsAsync(
                 request,
                 evidenceInfo.Scope,

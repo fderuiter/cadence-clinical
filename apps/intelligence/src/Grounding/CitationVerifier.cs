@@ -1,19 +1,24 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 using Cadence.Kernel.References;
+using Cadence.Modules.Intelligence.Evaluation.Checks;
 using Cadence.Modules.Intelligence.Tools;
 
 namespace Cadence.Modules.Intelligence.Grounding;
 
 /// <summary>
 /// Checks a run's output against what the run read (ADR-2633 §4.6, K-AI-4). A claim survives only when it cites at
-/// least one object, every citation is an object the run was shown, and every value it quotes is exactly the value
-/// the run was shown for that object. Affected objects survive only when the run read them. Everything else is
-/// dropped with its reason, before a person sees it. It checks provenance, not meaning.
+/// least one object, every citation is an object the run was shown, every cited observation has a verified quoted value,
+/// every value it quotes is exactly the value the run was shown for that object, and every number in its prose appears in
+/// its verified quoted values. Affected objects survive only when the run read them. Everything else is dropped with its
+/// reason, before a person sees it. It checks provenance, not meaning.
 /// </summary>
-public static class CitationVerifier
+public static partial class CitationVerifier
 {
     /// <summary>Verifies <paramref name="output"/> against <paramref name="readSet"/>.</summary>
     public static GroundedOutput Verify(AgentRunOutput output, RunReadSet readSet)
@@ -71,6 +76,7 @@ public static class CitationVerifier
             return (DropReason.Uncited, "The claim cites nothing.");
         }
 
+        var citedNodes = new List<NodeRef>(claim.Citations.Count);
         foreach (var citation in claim.Citations)
         {
             if (!NodeRef.TryParse(citation, out var node))
@@ -78,25 +84,41 @@ public static class CitationVerifier
                 return (DropReason.CitationInvalid, $"'{citation}' is not a NodeRef.");
             }
 
+            if (node.Version is null && readSet.HasMultipleVersions(node))
+            {
+                return (DropReason.CitationNotRead, $"Multiple versions of {citation} were read; pin an explicit @version.");
+            }
+
             if (!readSet.HasRead(node))
             {
                 return (DropReason.CitationNotRead, $"The run never read {citation}.");
             }
+
+            citedNodes.Add(node);
         }
 
+        var verifiedValueNodes = new List<NodeRef>();
+        var verifiedNumbers = new List<decimal>();
         foreach (var value in claim.Values ?? [])
         {
-            if (!NodeRef.TryParse(value.Node, out var node))
+            if (!NodeRef.TryParse(value.Node, out var valueNode))
             {
                 return (DropReason.CitationInvalid, $"'{value.Node}' is not a NodeRef.");
             }
 
-            if (!claim.Citations.Contains(value.Node, StringComparer.Ordinal))
+            if (valueNode.Version is null && readSet.HasMultipleVersions(valueNode))
+            {
+                return (DropReason.CitationNotRead, $"Multiple versions of {value.Node} were read; pin an explicit @version.");
+            }
+
+            var matchingCitation = citedNodes.FirstOrDefault(cited => MatchesNodeVersion(cited, valueNode));
+            if (matchingCitation is null)
             {
                 return (DropReason.ValueNotCited, $"The value of {value.Node} is quoted but the claim does not cite it.");
             }
 
-            if (readSet.ValueOf(node) is not { } shown || !readSet.HasRead(node))
+            var lookupNode = valueNode.Version is not null ? valueNode : matchingCitation;
+            if (readSet.ValueOf(lookupNode) is not { } shown || !readSet.HasRead(lookupNode))
             {
                 return (DropReason.ValueNotRead, $"The run was never shown a value for {value.Node}.");
             }
@@ -105,10 +127,92 @@ public static class CitationVerifier
             {
                 return (DropReason.ValueMismatch, $"The value quoted for {value.Node} is not the value the run was shown.");
             }
+
+            verifiedValueNodes.Add(lookupNode);
+            CollectNumbers(value.Value, verifiedNumbers);
+        }
+
+        foreach (var cited in citedNodes)
+        {
+            if (cited.Kind != NodeKinds.Observation)
+            {
+                continue;
+            }
+
+            if (readSet.ValueOf(cited) is null)
+            {
+                return (DropReason.ValueNotRead, $"The run was never shown a value for {cited}.");
+            }
+
+            if (!verifiedValueNodes.Exists(v => MatchesNodeVersion(cited, v)))
+            {
+                return (DropReason.ValueMismatch, $"The claim cites observation {cited} without quoting its value.");
+            }
+        }
+
+        var proseWithoutRefs = StripCanonicalNodeRefs(claim.Text);
+        var ungroundedNumbers = DeterministicChecks.NumbersIn(proseWithoutRefs)
+            .Where(number => !verifiedNumbers.Exists(verified => verified == number))
+            .Distinct()
+            .Select(number => number.ToString(CultureInfo.InvariantCulture))
+            .ToList();
+        if (ungroundedNumbers.Count > 0)
+        {
+            return (DropReason.ValueMismatch, $"The claim prose states number(s) ({string.Join(", ", ungroundedNumbers)}) not backed by a verified quoted value.");
         }
 
         return null;
     }
+
+    private static bool MatchesNodeVersion(NodeRef left, NodeRef right) =>
+        string.Equals(left.Kind, right.Kind, StringComparison.Ordinal)
+        && left.Id == right.Id
+        && (left.Version is null || right.Version is null || left.Version == right.Version);
+
+    private static string StripCanonicalNodeRefs(string text) =>
+        CandidateNodeRefPattern().Replace(text, static match => NodeRef.TryParse(match.Value, out _) ? " " : match.Value);
+
+    private static void CollectNumbers(JsonElement element, List<decimal> numbers)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Number:
+                if (element.TryGetDecimal(out var dec))
+                {
+                    numbers.Add(dec);
+                }
+                else if (element.TryGetDouble(out var dbl) && double.IsFinite(dbl) && dbl >= (double)decimal.MinValue && dbl <= (double)decimal.MaxValue)
+                {
+                    numbers.Add((decimal)dbl);
+                }
+
+                break;
+            case JsonValueKind.String:
+                if (element.GetString() is { } text)
+                {
+                    numbers.AddRange(DeterministicChecks.NumbersIn(text));
+                }
+
+                break;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                {
+                    CollectNumbers(item, numbers);
+                }
+
+                break;
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject())
+                {
+                    CollectNumbers(property.Value, numbers);
+                }
+
+                break;
+        }
+    }
+
+    [GeneratedRegex(@"(?<![a-zA-Z0-9_])[a-z][a-z0-9_]*:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:@[0-9]+)?(?![a-zA-Z0-9_])", RegexOptions.CultureInvariant)]
+    private static partial Regex CandidateNodeRefPattern();
 }
 
 /// <summary>Why the verifier dropped an item.</summary>

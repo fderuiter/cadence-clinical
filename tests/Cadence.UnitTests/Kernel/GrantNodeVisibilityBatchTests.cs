@@ -297,7 +297,19 @@ public sealed class GrantNodeVisibilityBatchTests
         DateTimeOffset? validFrom = null,
         bool withGrantOption = false,
         GrantId? parent = null) =>
-        Grant.Issue(GrantId.New(), Tenant, grantee, "observation.record", null, scope, validFrom ?? T0, null, withGrantOption, parent, Admin, T0).Value!;
+        Grant.Issue(
+            GrantId.New(),
+            Tenant,
+            grantee,
+            grantee.Kind == ActorKind.AutomationAgent ? "simulation.run" : "observation.record",
+            null,
+            scope,
+            validFrom ?? T0,
+            null,
+            withGrantOption,
+            parent,
+            Admin,
+            T0).Value!;
 
     private sealed class RecordingStore(params Grant[] allGrants) : IAuthorityStore
     {

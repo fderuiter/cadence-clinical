@@ -48,7 +48,7 @@ public sealed class KernelCommandCatalog
             if (capabilities.TryGetValue(entry.Capability.Token, out var existing) && existing != entry.Capability)
             {
                 throw new InvalidOperationException(
-                    $"Capability '{entry.Capability.Token}' is declared with conflicting verb classes ({existing.VerbClass} vs {entry.Capability.VerbClass}).");
+                    $"Capability '{entry.Capability.Token}' is declared with conflicting metadata ({existing.VerbClass}, operational={existing.Operational} vs {entry.Capability.VerbClass}, operational={entry.Capability.Operational}).");
             }
 
             capabilities[entry.Capability.Token] = entry.Capability;
@@ -121,7 +121,7 @@ public sealed class KernelCommandCatalog
 
         internal static Entry From(Type type, KernelCapabilityAttribute declared)
         {
-            var capability = new Capability(declared.Token, declared.VerbClass);
+            var capability = new Capability(declared.Token, declared.VerbClass, declared.Operational);
             var property = type.GetProperty(declared.Resource, BindingFlags.Public | BindingFlags.Instance)
                 ?? throw new InvalidOperationException($"{type.Name} declares resource '{declared.Resource}', which is not a public property.");
             if (!typeof(IEntityId).IsAssignableFrom(property.PropertyType) || !NodeKinds.IdentifierTypes.Contains(property.PropertyType))

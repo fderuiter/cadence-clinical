@@ -13076,7 +13076,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Kernel errors: \u0060K.Authority.CapabilityInvalid\u0060, \u0060K.Authority.GrantTargetInvalid\u0060, \u0060K.Authority.ScopeInvalid\u0060, \u0060K.Authority.ValidityInvalid\u0060, \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060.",
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Authority.AgentGrantNotPermitted\u0060, \u0060K.Authority.CapabilityInvalid\u0060, \u0060K.Authority.GrantTargetInvalid\u0060, \u0060K.Authority.ScopeInvalid\u0060, \u0060K.Authority.ValidityInvalid\u0060, \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -13118,6 +13118,10 @@
           {
             "code": "K.Command.IdempotencyConflict",
             "status": 409
+          },
+          {
+            "code": "K.Authority.AgentGrantNotPermitted",
+            "status": 422
           },
           {
             "code": "K.Authority.CapabilityInvalid",
@@ -13249,7 +13253,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Kernel errors: \u0060K.Authority.CapabilityInvalid\u0060, \u0060K.Authority.DelegationExceedsParent\u0060, \u0060K.Authority.GrantTargetInvalid\u0060, \u0060K.Authority.ScopeInvalid\u0060, \u0060K.Authority.SelfDelegation\u0060, \u0060K.Authority.ValidityInvalid\u0060, \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060.",
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Authority.AgentGrantNotPermitted\u0060, \u0060K.Authority.CapabilityInvalid\u0060, \u0060K.Authority.DelegationExceedsParent\u0060, \u0060K.Authority.GrantTargetInvalid\u0060, \u0060K.Authority.ScopeInvalid\u0060, \u0060K.Authority.SelfDelegation\u0060, \u0060K.Authority.ValidityInvalid\u0060, \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -13303,6 +13307,10 @@
           {
             "code": "K.Command.IdempotencyConflict",
             "status": 409
+          },
+          {
+            "code": "K.Authority.AgentGrantNotPermitted",
+            "status": 422
           },
           {
             "code": "K.Authority.CapabilityInvalid",

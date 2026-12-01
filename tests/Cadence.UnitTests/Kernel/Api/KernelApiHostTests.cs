@@ -1926,7 +1926,7 @@ public sealed class KernelApiHostTests : IDisposable
             .StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         var agentIdentity = Actor.AutomationAgent("triage-bot");
-        var capability = KernelCommandCatalog.Kernel.Entries.First(e => e.InCatalogue).Capability.Token;
+        var capability = KernelCommandCatalog.Kernel.Entries.First(e => e.InCatalogue && e.Capability.VerbClass == VerbClass.Propose).Capability.Token;
         _authority.Grants.Add(Grant.Issue(
             GrantId.New(), Tenant, agentIdentity, capability, null, AuthorityScope.StudySite(fixture.Site01Id),
             GrantedFrom, null, withGrantOption: false, parentGrantId: null, Actor.Person("study-admin"), GrantedFrom).Value!);
