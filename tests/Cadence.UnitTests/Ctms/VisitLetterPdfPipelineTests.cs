@@ -289,4 +289,72 @@ public sealed class VisitLetterPdfPipelineTests
         notif.Category.Should().Be("VISIT_LETTER_DISPATCH");
         notif.MessageContent.Should().Contain(dto.PdfAccessUrl);
     }
+
+    [Fact]
+    public async Task CompileEndpoint_ViaHttpPipeline_AllowsUnsignedDraftAndRejectsUnsignedFinalizedWithReauthenticationRequired()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new CtmsStudySiteScopeIsolationTests.CtmsInMemoryWebFactory();
+        using var craClient = factory.CreateSignedClient("CRA", "CRA-01", ["STUDY-101"], ["SITE-01"]);
+
+        var draftResp = await craClient.PostAsJsonAsync(
+            "/api/v1/ctms/letters/compile?templateName=follow_up_letter",
+            new
+            {
+                craId = "CRA-01",
+                createdAt = "2026-11-19",
+                studyId = "STUDY-101",
+                siteId = "SITE-01",
+                finalize = false,
+                reasonForChange = "Compile unsigned working draft",
+            },
+            ct);
+        draftResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var draftDto = await draftResp.Content.ReadFromJsonAsync<VisitLetterCompilationResultDto>(ct);
+        draftDto!.IsSigned.Should().BeFalse();
+        draftDto.Status.Should().Be("DRAFT");
+
+        var unsignedFinalResp = await craClient.PostAsJsonAsync(
+            "/api/v1/ctms/letters/compile?templateName=follow_up_letter",
+            new
+            {
+                craId = "CRA-01",
+                createdAt = "2026-11-19",
+                studyId = "STUDY-101",
+                siteId = "SITE-01",
+                finalize = true,
+                signerName = "CRA-01",
+                signingPurpose = "Monitoring Visit Report Issuance",
+                reasonForChange = "Finalize without X-Sig-Token",
+            },
+            ct);
+        unsignedFinalResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        string errorPayload = await unsignedFinalResp.Content.ReadAsStringAsync(ct);
+        errorPayload.Should().Contain("REAUTHENTICATION_REQUIRED");
+
+        using var signedFinalReq = new HttpRequestMessage(
+            HttpMethod.Post,
+            "/api/v1/ctms/letters/compile?templateName=follow_up_letter")
+        {
+            Content = JsonContent.Create(new
+            {
+                craId = "CRA-01",
+                createdAt = "2026-11-19",
+                studyId = "STUDY-101",
+                siteId = "SITE-01",
+                finalize = true,
+                signerName = "CRA-01",
+                signingPurpose = "Monitoring Visit Report Issuance",
+                reasonForChange = "Finalize with verified Part 11 signature token",
+            }),
+        };
+        signedFinalReq.Headers.Add(
+            "X-Sig-Token",
+            TestSecurityContext.CreateSigToken("CRA-01", "/api/v1/ctms/letters/compile", "ctms.letter.compile", ["CRA"]));
+        var signedFinalResp = await craClient.SendAsync(signedFinalReq, ct);
+        signedFinalResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var finalDto = await signedFinalResp.Content.ReadFromJsonAsync<VisitLetterCompilationResultDto>(ct);
+        finalDto!.IsSigned.Should().BeTrue();
+        finalDto.Status.Should().Be("FINALIZED");
+    }
 }

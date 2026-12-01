@@ -3,6 +3,18 @@ import { demoNowIso, nextDemoStep } from "../../utils/demoMode.js";
 import { readJsonBody } from "./shared.js";
 
 export function createCtmsAndFinancialsHandlers(store) {
+  const reauthenticationRequiredResponse = () =>
+    HttpResponse.json(
+      {
+        title: "Re-authentication required",
+        status: 401,
+        detail: "REAUTHENTICATION_REQUIRED",
+        error: "REAUTHENTICATION_REQUIRED",
+        message: "21 CFR Part 11 mandate: Re-authentication is required.",
+      },
+      { status: 401 }
+    );
+
   const updateMilestone = async ({ params, request }) => {
     const body = await readJsonBody(request);
     const found = store.state.milestones.find((m) => m.id === params.id);
@@ -20,6 +32,9 @@ export function createCtmsAndFinancialsHandlers(store) {
     http.post(
       "*/api/v1/ctms/startup/matrix/batch-certify",
       async ({ request }) => {
+        if (!request.headers.get("X-Sig-Token")) {
+          return reauthenticationRequiredResponse();
+        }
         const body = await readJsonBody(request);
         return HttpResponse.json(store.batchCertifyStartupMatrix(body));
       }
@@ -40,6 +55,9 @@ export function createCtmsAndFinancialsHandlers(store) {
     http.post(
       "*/api/v1/ctms/startup/sites/:siteId/greenlight/certify",
       ({ params, request }) => {
+        if (!request.headers.get("X-Sig-Token")) {
+          return reauthenticationRequiredResponse();
+        }
         const url = new URL(request.url);
         return HttpResponse.json(
           store.certifySingleSiteGreenlight(
@@ -109,6 +127,12 @@ export function createCtmsAndFinancialsHandlers(store) {
     http.post(
       "*/api/v1/ctms/monitoring-visits/:id/:action",
       async ({ params, request }) => {
+        if (
+          params.action === "sign-off" &&
+          !request.headers.get("X-Sig-Token")
+        ) {
+          return reauthenticationRequiredResponse();
+        }
         const body = await readJsonBody(request);
         const found = store.state.monitoringVisits.find(
           (v) => v.id === params.id
@@ -120,7 +144,10 @@ export function createCtmsAndFinancialsHandlers(store) {
           if (Array.isArray(body?.findings)) found.findings = body.findings;
         }
         return HttpResponse.json(
-          found || { id: params.id, status: "COMPLETED" }
+          found || {
+            id: params.id,
+            status: params.action === "sign-off" ? "SIGNED_OFF" : "COMPLETED",
+          }
         );
       }
     ),
@@ -137,6 +164,9 @@ export function createCtmsAndFinancialsHandlers(store) {
     http.post("*/api/v1/ctms/letters/compile", async ({ request }) => {
       const url = new URL(request.url);
       const body = await readJsonBody(request);
+      if (Boolean(body?.finalize) && !request.headers.get("X-Sig-Token")) {
+        return reauthenticationRequiredResponse();
+      }
       const step = nextDemoStep("ctms-letter-compile");
       const letterId = `LTR-DEMO-${step}`;
       const templateName =
@@ -206,14 +236,7 @@ export function createCtmsAndFinancialsHandlers(store) {
       "*/api/v1/ctms/doa/sites/:siteId/export-pdf",
       ({ params, request }) => {
         if (!request.headers.get("X-Sig-Token")) {
-          return HttpResponse.json(
-            {
-              title: "Step-up signature token required",
-              status: 401,
-              detail: "X-Sig-Token header is required for DoA PDF export.",
-            },
-            { status: 401 }
-          );
+          return reauthenticationRequiredResponse();
         }
         return new HttpResponse(
           `%PDF-1.4\n% Demo Delegation of Authority Log ${params.siteId}\n`,
@@ -233,14 +256,7 @@ export function createCtmsAndFinancialsHandlers(store) {
 
       if (params.action === "sign-off") {
         if (!request.headers.get("X-Sig-Token")) {
-          return HttpResponse.json(
-            {
-              title: "Step-up signature token required",
-              status: 401,
-              detail: "X-Sig-Token header is required for PI DoA sign-off.",
-            },
-            { status: 401 }
-          );
+          return reauthenticationRequiredResponse();
         }
         const found = log?.delegated_staff.find(
           (r) => r.record_id === body?.record_id

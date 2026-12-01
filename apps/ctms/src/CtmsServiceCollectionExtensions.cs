@@ -17,6 +17,7 @@ namespace Cadence.Apps.Ctms;
 public static class CtmsServiceCollectionExtensions
 {
     public const string KernelTrustHttpClientName = "CtmsKernelTrust";
+    public const string KernelStudyDirectoryHttpClientName = "CtmsKernelStudyDirectory";
 
     public static IServiceCollection AddCtmsApplicationServices(this IServiceCollection services)
     {
@@ -38,6 +39,26 @@ public static class CtmsServiceCollectionExtensions
             }
 
             return sp.GetRequiredService<InMemoryCtmsKernelTrustClient>();
+        });
+
+        services.AddHttpClient(KernelStudyDirectoryHttpClientName);
+        services.TryAddSingleton<InMemoryCtmsKernelStudyDirectoryClient>();
+        services.TryAddScoped<ICtmsKernelStudyDirectoryClient>(sp =>
+        {
+            var config = sp.GetService<IConfiguration>();
+            string? kernelUrl = config?["KERNEL_SERVICE_URL"] ?? config?["Services:Kernel"];
+            if (!string.IsNullOrWhiteSpace(kernelUrl) && Uri.TryCreate(kernelUrl, UriKind.Absolute, out var baseUri))
+            {
+                var factory = sp.GetRequiredService<IHttpClientFactory>();
+                var client = factory.CreateClient(KernelStudyDirectoryHttpClientName);
+                client.BaseAddress = baseUri;
+                return new HttpCtmsKernelStudyDirectoryClient(
+                    client,
+                    sp.GetRequiredService<IOptionsMonitor<GatewayAuthenticationOptions>>(),
+                    sp.GetRequiredService<IClock>());
+            }
+
+            return sp.GetRequiredService<InMemoryCtmsKernelStudyDirectoryClient>();
         });
 
         services.AddScoped<ICtmsUnitOfWork, CtmsUnitOfWork>();

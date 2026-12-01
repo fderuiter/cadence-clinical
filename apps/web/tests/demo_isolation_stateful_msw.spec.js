@@ -510,6 +510,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
           headers: {
             ...DEMO_HEADERS,
             "X-Change-Reason": "SSU readiness sign-off",
+            "X-Sig-Token": "demo-sig-tok-site-102",
           },
         }
       );

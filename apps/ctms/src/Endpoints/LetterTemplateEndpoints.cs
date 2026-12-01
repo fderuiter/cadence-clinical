@@ -57,7 +57,10 @@ public static class LetterTemplateEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .RequirePermission(RenderPermission).RequireCallerStudyAndSiteScope()
-            .RequireElectronicSignature("ctms.letter.compile", http => http.Request.Path.Value ?? string.Empty);
+            .RequireElectronicSignatureWhen(
+                RequiresSignatureForCompile,
+                ResolveLetterCompileSemanticAction,
+                http => http.Request.Path.Value ?? string.Empty);
 
         group.MapGet("/letters/{letterId}/pdf", GetLetterPdfAsync)
             .WithName("GetSiteVisitLetterPdf")
@@ -163,6 +166,14 @@ public static class LetterTemplateEndpoints
             ["signing_purpose"] = signingPurpose,
             ["integrity_hash"] = integrityHash
         };
+    }
+
+    private static bool RequiresSignatureForCompile(EndpointFilterInvocationContext context) =>
+        context.Arguments.OfType<SiteVisitLetterModel>().FirstOrDefault()?.Finalize is true;
+
+    private static string ResolveLetterCompileSemanticAction(HttpContext http)
+    {
+        return "ctms.letter.compile";
     }
 
     private static ProblemHttpResult UnknownTemplate(TemplateCatalog catalog) =>

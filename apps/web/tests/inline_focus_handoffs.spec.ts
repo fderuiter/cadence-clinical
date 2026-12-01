@@ -249,6 +249,11 @@ describe("Web Inline Focus Handoffs & Keyboard Scrollable Cards (ADR-2593)", () 
     pinia = createPinia();
     setActivePinia(pinia);
     vi.stubEnv("VITE_DEMO_MODE", "true");
+    vi.spyOn(signatureVerification, "requestStepUpSignature").mockResolvedValue(
+      {
+        sig_token: "sig-tok-focus",
+      }
+    );
     document.body.innerHTML = "";
   });
 
@@ -1325,6 +1330,7 @@ describe("Web Inline Focus Handoffs & Keyboard Scrollable Cards (ADR-2593)", () 
     await wrapper
       .find("#signoff-visit-reason")
       .setValue("Supervisory review complete");
+    await wrapper.find("#signoff-visit-credential").setValue("Pass123!"); // pragma: allowlist secret
     await wrapper.find("#btn-confirm-signoff-visit").trigger("click");
     await settleFocus();
     expect(document.activeElement).not.toBe(document.body);
@@ -1392,6 +1398,7 @@ describe("Web Inline Focus Handoffs & Keyboard Scrollable Cards (ADR-2593)", () 
     await wrapper
       .find("#greenlight-certify-reason")
       .setValue("All startup facets verified");
+    await wrapper.find("#greenlight-certify-credential").setValue("Pass123!"); // pragma: allowlist secret
     const certifySingleBtn = wrapper.find("#btn-certify-site-greenlight");
     (certifySingleBtn.element as HTMLElement).focus();
     await certifySingleBtn.trigger("click");
@@ -1409,6 +1416,7 @@ describe("Web Inline Focus Handoffs & Keyboard Scrollable Cards (ADR-2593)", () 
     await wrapper
       .find("#batch-certify-reason")
       .setValue("Batch country certification approved");
+    await wrapper.find("#batch-certify-credential").setValue("Pass123!"); // pragma: allowlist secret
     const batchBtn = wrapper.find("#btn-batch-certify-greenlight");
     (batchBtn.element as HTMLElement).focus();
     await batchBtn.trigger("click");
@@ -1953,6 +1961,7 @@ describe("Web Inline Focus Handoffs & Keyboard Scrollable Cards (ADR-2593)", () 
     await wrapper.find(".site-select-checkbox").setValue(true);
     await wrapper.find(".btn-batch-certify").trigger("click");
     await settleFocus();
+    await wrapper.find("#batch-sig-password").setValue("Pass123!"); // pragma: allowlist secret
     await wrapper.find(".btn-submit-batch-certify").trigger("click");
     await settleFocus();
 

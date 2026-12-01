@@ -418,11 +418,25 @@
             density="compact"
             :show-query-flag="false"
           />
+          <ClinicalFieldLayout
+            id="signoff-visit-credential"
+            label="Step-up credential"
+            density="compact"
+            :show-query-flag="false"
+          >
+            <input
+              id="signoff-visit-credential"
+              v-model="signOffCredential"
+              class="clinical-input-control"
+              v-bind="SIGNATURE_PASSWORD_INPUT_ATTRS"
+              placeholder="Re-enter account credential"
+            />
+          </ClinicalFieldLayout>
           <button
             id="btn-confirm-signoff-visit"
             type="button"
             class="btn btn-primary"
-            :disabled="!signOffReason.trim() || saving"
+            :disabled="!signOffReason.trim() || !signOffCredential || saving"
             @click="confirmSignOff"
           >
             {{ saving ? "Signing..." : "Confirm sign-off" }}
@@ -514,7 +528,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   ClinicalDataTable,
   ClinicalFieldLayout,
@@ -547,6 +561,12 @@ import {
   formatClinicalEnum,
   formatClinicalStatus,
 } from "../../utils/clinicalLabels";
+import {
+  CTMS_LETTER_COMPILE_ACTION,
+  CTMS_LETTER_COMPILE_SEMANTIC_ACTION,
+  CTMS_MONITORING_VISIT_SIGN_OFF_SEMANTIC_ACTION,
+  ctmsMonitoringVisitSignOffAction,
+} from "../../utils/signatureBinding";
 import SupportDetails from "../canvas/SupportDetails.vue";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
@@ -639,6 +659,18 @@ const compiledLetters = ref<VisitLetterCompilationResult[]>([]);
 
 const activeSignOffVisit = ref<MonitoringVisitRow | null>(null);
 const signOffReason = ref("");
+const signOffCredential = ref("");
+
+watch(compileFinalize, (finalizing) => {
+  if (!finalizing) {
+    compilePassword.value = "";
+  }
+});
+
+onBeforeUnmount(() => {
+  compilePassword.value = "";
+  signOffCredential.value = "";
+});
 
 const selectedLettersVisit = ref<MonitoringVisitRow | null>(null);
 const letters = ref<GeneratedVisitLetter[]>([]);
@@ -885,8 +917,8 @@ async function confirmCompileLetter() {
         username: signerUsername,
         password,
         totp: null,
-        action: "/api/v1/ctms/letters/compile",
-        semanticAction: "ctms.letter.compile",
+        action: CTMS_LETTER_COMPILE_ACTION,
+        semanticAction: CTMS_LETTER_COMPILE_SEMANTIC_ACTION,
       });
       sigToken = verifyRes.sig_token;
     }
@@ -971,6 +1003,7 @@ function prepareSignOff(visit: MonitoringVisit) {
   activeCompileVisit.value = null;
   activeSignOffVisit.value = visit;
   signOffReason.value = "";
+  signOffCredential.value = "";
   void signOffHandoff.handoff("#signoff-visit-reason", {
     scrollIfOffscreen: true,
   });
@@ -978,6 +1011,7 @@ function prepareSignOff(visit: MonitoringVisit) {
 
 function cancelSignOff() {
   const visitId = activeSignOffVisit.value?.id;
+  signOffCredential.value = "";
   activeSignOffVisit.value = null;
   signOffReason.value = "";
   void signOffHandoff.restoreTrigger([
@@ -989,11 +1023,27 @@ function cancelSignOff() {
 async function confirmSignOff() {
   const visit = activeSignOffVisit.value;
   const reason = signOffReason.value.trim();
-  if (!visit || !reason || !canSignOff.value) return;
+  const password = signOffCredential.value;
+  signOffCredential.value = "";
+  if (!visit || !reason || !password || !canSignOff.value) return;
 
   saving.value = true;
   try {
-    await ctmsApi.signOffMonitoringVisit(visit.id, reason);
+    const signerUsername =
+      authStore.identity?.username ||
+      authStore.user?.username ||
+      authStore.userId ||
+      visit.cra_id;
+
+    const verifyRes = await requestStepUpSignature({
+      username: signerUsername,
+      password,
+      totp: null,
+      action: ctmsMonitoringVisitSignOffAction(visit.id),
+      semanticAction: CTMS_MONITORING_VISIT_SIGN_OFF_SEMANTIC_ACTION,
+    });
+
+    await ctmsApi.signOffMonitoringVisit(visit.id, reason, verifyRes.sig_token);
     activeSignOffVisit.value = null;
     signOffReason.value = "";
     toasts.push({

@@ -221,12 +221,64 @@ describe("CtmsMonitoringSection in live CTMS workspace: structured findings, com
     await wrapper
       .find("#signoff-visit-reason")
       .setValue("Supervisory MVR review complete");
+    const signOffCredentialInput = wrapper.find("#signoff-visit-credential");
+    expect(signOffCredentialInput.attributes("type")).toBe("password");
+    expect(signOffCredentialInput.attributes("autocomplete")).toBe(
+      "current-password"
+    );
+    await signOffCredentialInput.setValue("MonitorPass123!"); // pragma: allowlist secret
     await wrapper.find("#btn-confirm-signoff-visit").trigger("click");
     await flushPromises();
 
+    expect(wrapper.find("#modal-signoff-visit").exists()).toBe(false);
+    expect(signatureVerification.requestStepUpSignature).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "/api/v1/ctms/monitoring-visits/visit-comp-1/sign-off",
+        semanticAction: "ctms.monitoring_visit.sign_off",
+      })
+    );
     expect(ctmsApi.signOffMonitoringVisit).toHaveBeenCalledWith(
       "visit-comp-1",
-      "Supervisory MVR review complete"
+      "Supervisory MVR review complete",
+      "sig-token-letter-1"
+    );
+  });
+
+  it("compiles an unfinalized draft letter without Part 11 step-up re-authentication", async () => {
+    signInAs(useAuthStore(), ["CRA"], { username: "cra_alice" });
+
+    const wrapper = mount(CtmsView, {
+      global: { plugins: [pinia] },
+    });
+    await flushPromises();
+
+    await wrapper
+      .find('[data-testid="btn-compile-letter-visit-comp-1"]')
+      .trigger("click");
+    expect(wrapper.find("#modal-compile-letter").exists()).toBe(true);
+    await wrapper.find("#compile-sig-password").setValue("TempPass123!"); // pragma: allowlist secret
+    await wrapper.find("#compile-letter-finalize").setValue(false);
+    expect(wrapper.find("#compile-sig-password").exists()).toBe(false);
+
+    await wrapper
+      .find("#compile-letter-reason")
+      .setValue("Generate unfinalized draft follow-up report");
+    await wrapper.find("#btn-confirm-compile-letter").trigger("click");
+    await flushPromises();
+
+    expect(signatureVerification.requestStepUpSignature).not.toHaveBeenCalled();
+    expect(ctmsApi.compileVisitLetter).toHaveBeenCalledWith(
+      "follow_up_letter",
+      expect.objectContaining({
+        studyId: "CAD-101",
+        siteId: "SITE-101",
+        visitId: "visit-comp-1",
+        finalize: false,
+      }),
+      expect.objectContaining({
+        changeReason: "Generate unfinalized draft follow-up report",
+        sigToken: undefined,
+      })
     );
   });
 });

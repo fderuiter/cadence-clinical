@@ -641,6 +641,19 @@
               placeholder="Provide GxP certification statement..."
             />
           </div>
+
+          <div class="form-group">
+            <label for="batch-sig-password"
+              >Step-Up Credential (21 CFR Part 11):</label
+            >
+            <input
+              id="batch-sig-password"
+              v-model="batchSigPassword"
+              class="text-input"
+              v-bind="SIGNATURE_PASSWORD_INPUT_ATTRS"
+              placeholder="Re-enter account password to sign"
+            />
+          </div>
         </div>
 
         <template #footer>
@@ -648,7 +661,7 @@
             type="button"
             class="btn btn-secondary"
             :disabled="isSubmitting"
-            @click="showBatchCertifyModal = false"
+            @click="closeBatchCertifyModal"
           >
             Cancel
           </button>
@@ -660,6 +673,7 @@
               !batchSigForm.name ||
               !batchSigForm.role ||
               !batchSigForm.changeReason.trim() ||
+              !batchSigPassword ||
               isSubmitting
             "
             :title="!canCertify ? GREENLIGHT_CERTIFY_ROLE_REASON : undefined"
@@ -1086,13 +1100,25 @@
             class="text-input"
           />
         </div>
+        <div class="form-group">
+          <label for="ssu-sig-password"
+            >Step-Up Credential (21 CFR Part 11):</label
+          >
+          <input
+            id="ssu-sig-password"
+            v-model="singleSigPassword"
+            class="text-input"
+            v-bind="SIGNATURE_PASSWORD_INPUT_ATTRS"
+            placeholder="Re-enter account password to sign"
+          />
+        </div>
 
         <template #footer>
           <button
             type="button"
             class="btn btn-secondary"
             :disabled="isSubmitting"
-            @click="showCertifyModal = false"
+            @click="closeSingleCertifyModal"
           >
             Cancel
           </button>
@@ -1101,7 +1127,10 @@
             type="button"
             class="btn btn-primary"
             :disabled="
-              !canCertify || !sigForm.changeReason.trim() || isSubmitting
+              !canCertify ||
+              !sigForm.changeReason.trim() ||
+              !singleSigPassword ||
+              isSubmitting
             "
             :title="!canCertify ? GREENLIGHT_CERTIFY_ROLE_REASON : undefined"
             @click="executeGreenlightCertification"
@@ -1120,12 +1149,14 @@ import {
   ClinicalModal,
   ClinicalTabs,
   handoffFocus,
+  SIGNATURE_PASSWORD_INPUT_ATTRS,
   useInlineFocusHandoff,
   ClinicalIcon,
 } from "ui";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { ctmsApi } from "../../api/ctmsApi";
 import { etmfService } from "../../api/etmf";
+import { requestStepUpSignature } from "../../api/signatureVerification";
 import {
   GREENLIGHT_CERTIFY_ROLE_REASON,
   canCertifyGreenlight,
@@ -1140,6 +1171,12 @@ import {
   resolveHydratedWorkspaceScope,
   syncWorkspaceScope,
 } from "../../stores/workspaceScope";
+import {
+  CTMS_GREENLIGHT_BATCH_CERTIFY_ACTION,
+  CTMS_GREENLIGHT_BATCH_CERTIFY_SEMANTIC_ACTION,
+  CTMS_GREENLIGHT_CERTIFY_SEMANTIC_ACTION,
+  ctmsGreenlightCertifyAction,
+} from "../../utils/signatureBinding";
 
 const DOC_TYPE_TAXONOMY = {
   FDA_1572: {
@@ -1245,6 +1282,21 @@ const batchSigForm = reactive({
   role: authStore.activeRole || "Clinical Data Manager",
   changeReason:
     "I certify under 21 CFR Part 11 that all selected sites meet statutory greenlight requirements and authorize trial execution.",
+});
+
+const singleSigPassword = ref("");
+const batchSigPassword = ref("");
+
+watch(showCertifyModal, (open) => {
+  if (!open) {
+    singleSigPassword.value = "";
+  }
+});
+
+watch(showBatchCertifyModal, (open) => {
+  if (!open) {
+    batchSigPassword.value = "";
+  }
 });
 
 const docForm = reactive({
@@ -1619,12 +1671,40 @@ async function fetchCountryMatrix() {
   }
 }
 
+function closeBatchCertifyModal() {
+  batchSigPassword.value = "";
+  showBatchCertifyModal.value = false;
+}
+
+function closeSingleCertifyModal() {
+  singleSigPassword.value = "";
+  showCertifyModal.value = false;
+}
+
+function resolveSignerUsername() {
+  return (
+    authStore.identity?.username ||
+    authStore.user?.username ||
+    authStore.userId ||
+    "sponsor_dm"
+  );
+}
+
 async function executeBatchCertification() {
-  if (!canCertify.value) return;
+  const password = batchSigPassword.value;
+  batchSigPassword.value = "";
+  if (!canCertify.value || !password) return;
   isSubmitting.value = true;
   batchErrorMessage.value = null;
   const selectedIds = Array.from(selectedSiteIds.value);
   try {
+    const verifyRes = await requestStepUpSignature({
+      username: resolveSignerUsername(),
+      password,
+      totp: null,
+      action: CTMS_GREENLIGHT_BATCH_CERTIFY_ACTION,
+      semanticAction: CTMS_GREENLIGHT_BATCH_CERTIFY_SEMANTIC_ACTION,
+    });
     const data = await ctmsApi.batchCertifyCountrySites(
       {
         study_id: activeStudyId.value.trim(),
@@ -1632,7 +1712,8 @@ async function executeBatchCertification() {
         site_ids: selectedIds,
         meaning: batchSigForm.changeReason,
       },
-      batchSigForm.changeReason
+      batchSigForm.changeReason,
+      verifyRes.sig_token
     );
     batchSuccessData.value = data;
     showBatchCertifyModal.value = false;
@@ -1707,19 +1788,31 @@ function onJurisdictionChange() {
 function openCertifyModal() {
   if (!canCertify.value) return;
   certifyErrorMessage.value = "";
+  singleSigPassword.value = "";
   showCertifyModal.value = true;
 }
 
 async function executeGreenlightCertification() {
-  if (!canCertify.value) return;
+  const password = singleSigPassword.value;
+  singleSigPassword.value = "";
+  const siteId = activeSiteId.value.trim();
+  if (!canCertify.value || !password || !siteId) return;
   isSubmitting.value = true;
   certifyErrorMessage.value = "";
   try {
+    const verifyRes = await requestStepUpSignature({
+      username: resolveSignerUsername(),
+      password,
+      totp: null,
+      action: ctmsGreenlightCertifyAction(siteId),
+      semanticAction: CTMS_GREENLIGHT_CERTIFY_SEMANTIC_ACTION,
+    });
     const certified = await ctmsApi.certifySiteGreenlight(
-      activeSiteId.value.trim(),
+      siteId,
       activeStudyId.value.trim(),
       sigForm.changeReason,
-      activeCountry.value
+      activeCountry.value,
+      verifyRes.sig_token
     );
     gateData.value = certified;
     showCertifyModal.value = false;

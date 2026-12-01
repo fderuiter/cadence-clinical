@@ -3007,6 +3007,12 @@ import { ctmsApi } from "../../api/ctmsApi";
 import { executionApi } from "../../api/executionApi";
 import { requestStepUpSignature } from "../../api/signatureVerification";
 import {
+  CTMS_LETTER_COMPILE_ACTION,
+  CTMS_LETTER_COMPILE_SEMANTIC_ACTION,
+  CTMS_MONITORING_VISIT_SIGN_OFF_SEMANTIC_ACTION,
+  ctmsMonitoringVisitSignOffAction,
+} from "../../utils/signatureBinding";
+import {
   DOA_SIGNOFF_ROLE_REASON,
   MONITORING_LETTER_COMPILE_ROLE_REASON,
   MONITORING_VISIT_COMPLETE_ROLE_REASON,
@@ -3710,8 +3716,10 @@ function promptSignature(
   signatureSemanticAction =
     options.semanticAction ||
     (signatureActionPath.includes("letters/compile")
-      ? "ctms.letter.compile"
-      : SEMANTIC_ACTIONS.CTMS_DOA_SIGN_OFF);
+      ? CTMS_LETTER_COMPILE_SEMANTIC_ACTION
+      : signatureActionPath.includes("monitoring-visits/")
+        ? CTMS_MONITORING_VISIT_SIGN_OFF_SEMANTIC_ACTION
+        : SEMANTIC_ACTIONS.CTMS_DOA_SIGN_OFF);
   signatureCallback = callback;
   showSignatureModal.value = true;
 }
@@ -3953,16 +3961,21 @@ async function confirmCompleteVisit() {
 // Supervisory Sign-off on Completed Visit (Monitor / Sponsor DM / Sysadmin)
 function signOffVisit(visit) {
   if (!canSignOffVisits.value) return;
-  promptJustification(
-    "Supervisory Sign-off on Visit",
-    "Enter the review endorsement statement for signing off this completed visit...",
-    async (reason) => {
+  promptSignature(
+    async (sigToken, signedReason) => {
       try {
-        await ctmsApi.signOffMonitoringVisit(visit.id, reason);
+        await ctmsApi.signOffMonitoringVisit(visit.id, signedReason, sigToken);
         await loadOperationsData();
       } catch (err) {
         useToastStore().apiError("Failed to sign off monitoring visit", err);
+        throw err;
       }
+    },
+    {
+      action: ctmsMonitoringVisitSignOffAction(visit.id),
+      semanticAction: CTMS_MONITORING_VISIT_SIGN_OFF_SEMANTIC_ACTION,
+      defaultSigningReason: "APPROVAL",
+      initialReason: "",
     }
   );
 }
@@ -4068,8 +4081,8 @@ async function confirmCompileLetter() {
         await executeLetterCompilation(signedReason || reason, sigToken);
       },
       {
-        action: "/api/v1/ctms/letters/compile",
-        semanticAction: "ctms.letter.compile",
+        action: CTMS_LETTER_COMPILE_ACTION,
+        semanticAction: CTMS_LETTER_COMPILE_SEMANTIC_ACTION,
         defaultSigningReason: "APPROVAL",
         initialReason: reason,
       }

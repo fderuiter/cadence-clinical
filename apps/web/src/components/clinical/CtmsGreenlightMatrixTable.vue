@@ -14,7 +14,9 @@
         :checked="selectedSites.includes(row.site_id)"
         type="checkbox"
         :value="row.site_id"
-        :disabled="!row.is_compliant || row.overall_status === 'CERTIFIED'"
+        :disabled="
+          !row.is_compliant || isGateCertifiedStatus(row.overall_status)
+        "
         :aria-label="`Select ${row.site_id} for batch certification`"
         @change="toggleSite(row.site_id, $event)"
       />
@@ -79,6 +81,13 @@ const emit = defineEmits<{
 
 const totalFacets = 6;
 
+function isGateCertifiedStatus(status?: string | null): boolean {
+  const normalized = String(status ?? "")
+    .trim()
+    .toUpperCase();
+  return normalized === "APPROVED" || normalized === "CERTIFIED";
+}
+
 function countSatisfiedFacets(gate: SiteGreenlightGate): number {
   return [
     gate.facet_regulatory_irb,
@@ -114,6 +123,7 @@ function toggleSite(siteId: string, event: Event): void {
   font-weight: 700;
 }
 
+.gate-approved,
 .gate-certified,
 .gate-ready {
   background: var(--semantic-color-success-bg);

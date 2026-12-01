@@ -103,35 +103,66 @@
       <div
         v-if="
           singleGate.is_compliant &&
-          singleGate.overall_status !== 'CERTIFIED' &&
+          !isGateCertifiedStatus(singleGate.overall_status) &&
           canCertify
         "
-        class="certify-box"
+        class="certify-attestation"
       >
-        <ClinicalInput
-          id="greenlight-certify-reason"
-          v-model="certifyReason"
-          label="Part 11 certification rationale"
-          type="text"
-          placeholder="State clinical justification for certifying site greenlight"
-          density="compact"
-          :show-query-flag="false"
-          extra-class="certify-input-field"
-        />
-        <button
-          id="btn-certify-site-greenlight"
-          type="button"
-          class="btn btn-primary"
-          :disabled="!certifyReason.trim() || certifying"
-          @click="certifySingleSite"
-        >
-          {{ certifying ? "Certifying..." : `Certify ${singleGate.site_id}` }}
-        </button>
+        <p class="certify-signer-meta">
+          <ClinicalIcon name="lock" :size="14" />
+          <span>
+            Signer: <strong>{{ signerUsername }}</strong>
+            <span class="meta-sep">·</span>
+            Meaning: Site startup greenlight certification (21 CFR Part 11).
+          </span>
+        </p>
+        <div class="certify-box">
+          <ClinicalInput
+            id="greenlight-certify-reason"
+            v-model="certifyReason"
+            label="Part 11 certification rationale"
+            type="text"
+            placeholder="State clinical justification for certifying site greenlight"
+            density="compact"
+            :show-query-flag="false"
+            extra-class="certify-input-field certify-rationale-field"
+          />
+          <ClinicalFieldLayout
+            id="greenlight-certify-credential"
+            label="Step-up credential (Part 11)"
+            density="compact"
+            :show-query-flag="false"
+            extra-class="certify-input-field certify-credential-field"
+          >
+            <input
+              id="greenlight-certify-credential"
+              v-model="certifyCredential"
+              class="clinical-input-control"
+              v-bind="SIGNATURE_PASSWORD_INPUT_ATTRS"
+              placeholder="Re-enter password to sign"
+            />
+          </ClinicalFieldLayout>
+          <button
+            id="btn-certify-site-greenlight"
+            type="button"
+            class="btn btn-primary"
+            :disabled="
+              !certifyReason.trim() || !certifyCredential || certifying
+            "
+            @click="certifySingleSite"
+          >
+            {{
+              certifying
+                ? "Certifying..."
+                : `Sign & certify ${singleGate.site_id}`
+            }}
+          </button>
+        </div>
       </div>
       <p
         v-else-if="
           singleGate.is_compliant &&
-          singleGate.overall_status !== 'CERTIFIED' &&
+          !isGateCertifiedStatus(singleGate.overall_status) &&
           !canCertify
         "
         id="greenlight-readonly-note"
@@ -161,31 +192,66 @@
 
         <div
           v-if="canCertify && selectedMatrixSites.length"
-          class="certify-box"
+          class="certify-attestation"
         >
-          <ClinicalInput
-            id="batch-certify-reason"
-            v-model="batchReason"
-            :label="`Batch certification rationale (${selectedMatrixSites.length} selected)`"
-            type="text"
-            placeholder="Part 11 justification for batch country certification"
-            density="compact"
-            :show-query-flag="false"
-            extra-class="certify-input-field"
-          />
-          <button
-            id="btn-batch-certify-greenlight"
-            type="button"
-            class="btn btn-primary"
-            :disabled="!batchReason.trim() || certifying"
-            @click="certifyBatch"
-          >
-            {{
-              certifying
-                ? "Certifying..."
-                : `Batch certify (${selectedMatrixSites.length})`
-            }}
-          </button>
+          <p class="certify-signer-meta">
+            <ClinicalIcon name="lock" :size="14" />
+            <span>
+              Signer: <strong>{{ signerUsername }}</strong>
+              <span class="meta-sep">·</span>
+              Meaning: Country batch startup greenlight certification (21 CFR
+              Part 11).
+            </span>
+          </p>
+          <div class="certify-box">
+            <ClinicalInput
+              id="batch-certify-reason"
+              v-model="batchReason"
+              :label="`Batch certification rationale (${selectedMatrixSites.length} selected)`"
+              type="text"
+              placeholder="Part 11 justification for batch country certification"
+              density="compact"
+              :show-query-flag="false"
+              extra-class="certify-input-field certify-rationale-field"
+            />
+            <ClinicalFieldLayout
+              id="batch-certify-credential"
+              label="Step-up credential (Part 11)"
+              density="compact"
+              :show-query-flag="false"
+              extra-class="certify-input-field certify-credential-field"
+            >
+              <input
+                id="batch-certify-credential"
+                v-model="batchCredential"
+                class="clinical-input-control"
+                v-bind="SIGNATURE_PASSWORD_INPUT_ATTRS"
+                placeholder="Re-enter password to sign"
+              />
+            </ClinicalFieldLayout>
+            <button
+              id="btn-batch-certify-greenlight"
+              type="button"
+              class="btn btn-primary"
+              :disabled="!batchReason.trim() || !batchCredential || certifying"
+              @click="certifyBatch"
+            >
+              {{
+                certifying
+                  ? "Certifying..."
+                  : `Sign & batch certify (${selectedMatrixSites.length})`
+              }}
+            </button>
+            <button
+              id="btn-cancel-batch-certify"
+              type="button"
+              class="btn btn-secondary"
+              :disabled="certifying"
+              @click="cancelBatchSelection"
+            >
+              Cancel
+            </button>
+          </div>
         </div>
       </template>
     </div>
@@ -193,9 +259,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import { ClinicalInput, handoffFocus } from "ui";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  ClinicalFieldLayout,
+  ClinicalIcon,
+  ClinicalInput,
+  SIGNATURE_PASSWORD_INPUT_ATTRS,
+  useInlineFocusHandoff,
+} from "ui";
 import { ctmsApi, type SiteGreenlightGate } from "../../api/ctmsApi";
+import { requestStepUpSignature } from "../../api/signatureVerification";
 import { canCertifyGreenlight } from "../../canvas/authority";
 import {
   scopedWorkspaceSectionProps,
@@ -203,6 +276,12 @@ import {
 } from "../../composables/useScopedWorkspaceSection";
 import { formatClinicalStatus } from "../../utils/clinicalLabels";
 import { defineLazyOverlay } from "../../utils/lazyOverlay";
+import {
+  CTMS_GREENLIGHT_BATCH_CERTIFY_ACTION,
+  CTMS_GREENLIGHT_BATCH_CERTIFY_SEMANTIC_ACTION,
+  CTMS_GREENLIGHT_CERTIFY_SEMANTIC_ACTION,
+  ctmsGreenlightCertifyAction,
+} from "../../utils/signatureBinding";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
 
@@ -260,8 +339,36 @@ const singleGate = ref<SiteGreenlightGate | null>(null);
 const countryMatrix = ref<SiteGreenlightGate[]>([]);
 const selectedMatrixSites = ref<string[]>([]);
 const certifyReason = ref("");
+const certifyCredential = ref("");
 const batchReason = ref("");
+const batchCredential = ref("");
 const certifying = ref(false);
+
+const signerUsername = computed(
+  () =>
+    authStore.identity?.username ||
+    authStore.user?.username ||
+    authStore.userId ||
+    "sponsor_dm"
+);
+
+const certifyFocusHandoff = useInlineFocusHandoff({
+  openTarget: "#greenlight-certify-reason",
+  closeFallback: "#ctms-greenlight-title",
+});
+
+watch(selectedMatrixSites, (next) => {
+  if (!next.length) {
+    batchCredential.value = "";
+  }
+});
+
+function isGateCertifiedStatus(status?: string | null): boolean {
+  const normalized = String(status ?? "")
+    .trim()
+    .toUpperCase();
+  return normalized === "APPROVED" || normalized === "CERTIFIED";
+}
 
 interface GateFacetSummary {
   facet_code: string;
@@ -339,6 +446,8 @@ async function loadReadiness() {
   loadError.value = "";
   scopeGuidance.value = "";
   selectedMatrixSites.value = [];
+  certifyCredential.value = "";
+  batchCredential.value = "";
 
   try {
     const matrixPromise = ctmsApi.getCountryGreenlightMatrix(
@@ -362,17 +471,36 @@ async function loadReadiness() {
   }
 }
 
+function cancelBatchSelection() {
+  batchCredential.value = "";
+  batchReason.value = "";
+  selectedMatrixSites.value = [];
+  void certifyFocusHandoff.handoff("#ctms-greenlight-title");
+}
+
 async function certifySingleSite() {
-  if (!singleGate.value || !certifyReason.value.trim() || !canCertify.value) {
+  const gate = singleGate.value;
+  const reason = certifyReason.value.trim();
+  const password = certifyCredential.value;
+  certifyCredential.value = "";
+  if (!gate || !reason || !password || !canCertify.value) {
     return;
   }
   certifying.value = true;
   try {
+    const verifyRes = await requestStepUpSignature({
+      username: signerUsername.value,
+      password,
+      totp: null,
+      action: ctmsGreenlightCertifyAction(gate.site_id),
+      semanticAction: CTMS_GREENLIGHT_CERTIFY_SEMANTIC_ACTION,
+    });
     const updated = await ctmsApi.certifySiteGreenlight(
-      singleGate.value.site_id,
-      singleGate.value.study_id,
-      certifyReason.value.trim(),
-      singleGate.value.country_code
+      gate.site_id,
+      gate.study_id,
+      reason,
+      gate.country_code,
+      verifyRes.sig_token
     );
     singleGate.value = updated;
     certifyReason.value = "";
@@ -382,7 +510,7 @@ async function certifySingleSite() {
       message: "Startup greenlight certification recorded.",
     });
     await loadReadiness();
-    void handoffFocus("#ctms-greenlight-title");
+    void certifyFocusHandoff.handoff("#ctms-greenlight-title");
   } catch (err) {
     toasts.apiError("Site certification failed", err);
   } finally {
@@ -392,24 +520,36 @@ async function certifySingleSite() {
 
 async function certifyBatch() {
   const study = studyInput.value.trim();
+  const reason = batchReason.value.trim();
+  const password = batchCredential.value;
+  batchCredential.value = "";
   if (
     !study ||
     !selectedMatrixSites.value.length ||
-    !batchReason.value.trim() ||
+    !reason ||
+    !password ||
     !canCertify.value
   ) {
     return;
   }
   certifying.value = true;
   try {
+    const verifyRes = await requestStepUpSignature({
+      username: signerUsername.value,
+      password,
+      totp: null,
+      action: CTMS_GREENLIGHT_BATCH_CERTIFY_ACTION,
+      semanticAction: CTMS_GREENLIGHT_BATCH_CERTIFY_SEMANTIC_ACTION,
+    });
     const res = await ctmsApi.batchCertifyCountrySites(
       {
         study_id: study,
         country_code: countryCode.value,
         site_ids: selectedMatrixSites.value,
-        meaning: batchReason.value.trim(),
+        meaning: reason,
       },
-      batchReason.value.trim()
+      reason,
+      verifyRes.sig_token
     );
     batchReason.value = "";
     selectedMatrixSites.value = [];
@@ -419,13 +559,18 @@ async function certifyBatch() {
       message: `Country ${res.country_code} startup greenlight updated.`,
     });
     await loadReadiness();
-    void handoffFocus("#ctms-greenlight-title");
+    void certifyFocusHandoff.handoff("#ctms-greenlight-title");
   } catch (err) {
     toasts.apiError("Batch certification failed", err);
   } finally {
     certifying.value = false;
   }
 }
+
+onBeforeUnmount(() => {
+  certifyCredential.value = "";
+  batchCredential.value = "";
+});
 
 onMounted(() => {
   if (studyInput.value.trim()) {
@@ -465,6 +610,7 @@ onMounted(() => {
   font-weight: 700;
 }
 
+.gate-approved,
 .gate-certified,
 .gate-ready {
   background: var(--semantic-color-success-bg);
@@ -529,20 +675,48 @@ onMounted(() => {
   font-weight: 600;
 }
 
+.certify-attestation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 12px;
+  background: var(--semantic-color-surface);
+  border: 1px solid var(--semantic-color-border);
+  border-radius: 6px;
+}
+
+.certify-signer-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--semantic-color-text-secondary);
+}
+
 .certify-box {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
-  margin-top: 8px;
 }
 
 .certify-box :deep(.certify-input-field) {
-  flex: 1 1 240px;
+  flex: 1 1 220px;
   min-width: 0;
   max-width: 100%;
   margin-bottom: 0;
   box-sizing: border-box;
+}
+
+.certify-box :deep(.certify-rationale-field) {
+  flex: 2 1 280px;
+}
+
+.certify-box :deep(.certify-credential-field) {
+  flex: 1 1 200px;
 }
 
 .subsection-title {

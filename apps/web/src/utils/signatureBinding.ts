@@ -15,6 +15,30 @@ export function ctmsDoaExportPdfAction(siteId: string): string {
 }
 export const CTMS_DOA_EXPORT_PDF_SEMANTIC_ACTION = "ctms.doa.export_pdf";
 
+/** Builds the step-up action path and semantic action for single-site startup greenlight certification. */
+export function ctmsGreenlightCertifyAction(siteId: string): string {
+  return `/api/v1/ctms/startup/sites/${encodeURIComponent(siteId)}/greenlight/certify`;
+}
+export const CTMS_GREENLIGHT_CERTIFY_SEMANTIC_ACTION =
+  "ctms.greenlight.certify";
+
+/** The action and semantic action a CTMS country-level batch greenlight certification token is bound to. */
+export const CTMS_GREENLIGHT_BATCH_CERTIFY_ACTION =
+  "/api/v1/ctms/startup/matrix/batch-certify";
+export const CTMS_GREENLIGHT_BATCH_CERTIFY_SEMANTIC_ACTION =
+  "ctms.greenlight.batch_certify";
+
+/** Builds the step-up action path and semantic action for supervisory sign-off on a monitoring visit. */
+export function ctmsMonitoringVisitSignOffAction(visitId: string): string {
+  return `/api/v1/ctms/monitoring-visits/${encodeURIComponent(visitId)}/sign-off`;
+}
+export const CTMS_MONITORING_VISIT_SIGN_OFF_SEMANTIC_ACTION =
+  "ctms.monitoring_visit.sign_off";
+
+/** The action and semantic action a finalized CTMS monitoring visit letter compilation token is bound to. */
+export const CTMS_LETTER_COMPILE_ACTION = "/api/v1/ctms/letters/compile";
+export const CTMS_LETTER_COMPILE_SEMANTIC_ACTION = "ctms.letter.compile";
+
 /** Builds the step-up action path and semantic action for personal protocol training attestation. */
 export function trainingAssignmentCompleteAction(assignmentId: string): string {
   return `/api/v1/training/assignments/${encodeURIComponent(assignmentId)}/complete`;

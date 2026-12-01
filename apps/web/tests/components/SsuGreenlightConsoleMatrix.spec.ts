@@ -6,6 +6,7 @@ import {
   ctmsApi,
   type SiteGreenlightGateResponse,
 } from "../../src/api/ctmsApi";
+import * as signatureVerification from "../../src/api/signatureVerification";
 import SsuGreenlightConsole from "../../src/components/clinical/SsuGreenlightConsole.vue";
 import { useAuthStore } from "../../src/stores/auth";
 import { useToastStore } from "../../src/stores/toasts";
@@ -65,6 +66,11 @@ describe("SsuGreenlightConsole Country-Level Multi-Site Activation Matrix", () =
     signInAs(useAuthStore(), ["Data Manager"], { username: "sponsor_dm_01" });
     vi.spyOn(ctmsApi, "getCountryMatrix").mockResolvedValue(
       structuredClone(SAMPLE_MATRIX)
+    );
+    vi.spyOn(signatureVerification, "requestStepUpSignature").mockResolvedValue(
+      {
+        sig_token: "sig-tok-ssu-batch",
+      }
     );
     vi.spyOn(ctmsApi, "batchCertifyCountrySites").mockResolvedValue({
       success: true,
@@ -159,11 +165,21 @@ describe("SsuGreenlightConsole Country-Level Multi-Site Activation Matrix", () =
     await wrapper.find(".btn-batch-certify").trigger("click");
     await nextTick();
 
+    await wrapper.find("#batch-sig-password").setValue("SponsorPass123!"); // pragma: allowlist secret
     await wrapper.find(".btn-submit-batch-certify").trigger("click");
     await flushPromises();
     await nextTick();
 
+    expect(signatureVerification.requestStepUpSignature).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "/api/v1/ctms/startup/matrix/batch-certify",
+        semanticAction: "ctms.greenlight.batch_certify",
+      })
+    );
     expect(ctmsApi.batchCertifyCountrySites).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(ctmsApi.batchCertifyCountrySites).mock.calls[0]?.[2]).toBe(
+      "sig-tok-ssu-batch"
+    );
     expect(wrapper.find(".matrix-table").text()).toContain(
       "Greenlight Certified"
     );
