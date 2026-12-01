@@ -128,7 +128,7 @@ updates:
       vue-vite:
         patterns:
           - "vue"
-          - "vue-*"
+          - "vue-router"
           - "vue-tsc"
           - "@vue/*"
           - "pinia"

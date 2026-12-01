@@ -71,7 +71,7 @@ describe("vite.config.js manualChunks split", () => {
     }
   });
 
-  it("leaves clinical store and usdm-schemas ungrouped and isolates vendor chunks", () => {
+  it("leaves clinical store, usdm-schemas, and removed demo vendors ungrouped while isolating active vendor chunks", () => {
     expect(
       resolveManualChunk("/repo/apps/web/src/stores/clinical.ts")
     ).toBeUndefined();
@@ -84,13 +84,24 @@ describe("vite.config.js manualChunks split", () => {
       )
     ).toBe("vendor-vue");
     expect(
+      resolveManualChunk("/repo/node_modules/keycloak-js/lib/keycloak.js")
+    ).toBe("vendor-auth");
+    expect(
       resolveManualChunk("/repo/node_modules/vuedraggable/src/vuedraggable.js")
-    ).toBe("vendor-vuedraggable");
+    ).toBeUndefined();
     expect(
       resolveManualChunk(
         "/repo/node_modules/sortablejs/modular/sortable.esm.js"
       )
-    ).toBe("vendor-vuedraggable");
+    ).toBeUndefined();
+    expect(
+      resolveManualChunk("/repo/node_modules/vue-i18n/dist/vue-i18n.mjs")
+    ).toBeUndefined();
+    expect(
+      resolveManualChunk(
+        "/repo/node_modules/@intlify/core-base/dist/core-base.mjs"
+      )
+    ).toBeUndefined();
     expect(
       resolveManualChunk("/repo/node_modules/zod/index.js")
     ).toBeUndefined();

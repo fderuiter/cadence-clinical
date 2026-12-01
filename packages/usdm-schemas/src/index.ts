@@ -1,338 +1,343 @@
-// This file is auto-generated from USDM models and OpenAPI specs. DO NOT EDIT DIRECTLY.
-import { z } from "zod";
+// Zero-dependency TypeScript validators for CDISC USDM v3 and v4 models.
+import {
+  type BaseSchema,
+  type InferSchema,
+  isPlainObject,
+  v,
+} from "./validator.js";
 
-z.config({ jitless: true });
+export type { SafeParseResult, ValidationIssue } from "./validator.js";
+export { UsdmValidationError } from "./validator.js";
 
-export const CodeSchema = z.object({
-  code: z.string(),
-  codeSystem: z.string(),
-  codeSystemVersion: z.string().nullable().optional(),
-  decode: z.string(),
+export const CodeSchema = v.object({
+  code: v.string(),
+  codeSystem: v.string(),
+  codeSystemVersion: v.string().nullable().optional(),
+  decode: v.string(),
 });
-export type Code = z.infer<typeof CodeSchema>;
+export type Code = InferSchema<typeof CodeSchema>;
 
-export const SyntaxTemplateSchema = z.object({
-  id: z.string(),
-  name: z.string().nullable().optional(),
-  text: z.string(),
-  notes: z.array(z.string()).default([]),
+export const SyntaxTemplateSchema = v.object({
+  id: v.string(),
+  name: v.string().nullable().optional(),
+  text: v.string(),
+  notes: v.array(v.string()).default([]),
 });
-export type SyntaxTemplate = z.infer<typeof SyntaxTemplateSchema>;
+export type SyntaxTemplate = InferSchema<typeof SyntaxTemplateSchema>;
 
-export const EligibilityCriterionSchema = z.object({
-  id: z.string(),
-  name: z.string().default(""),
-  criterionType: z.string().default("Inclusion"),
-  identifier: z.string().nullable().optional(),
-  category: z.string().nullable().optional(),
-  text: z.string().nullable().optional(),
-  textExpression: z.string().nullable().optional(),
-  logicalExpression: z.string().nullable().optional(),
+export const EligibilityCriterionSchema = v.object({
+  id: v.string(),
+  name: v.string().default(""),
+  criterionType: v.string().default("Inclusion"),
+  identifier: v.string().nullable().optional(),
+  category: v.string().nullable().optional(),
+  text: v.string().nullable().optional(),
+  textExpression: v.string().nullable().optional(),
+  logicalExpression: v.string().nullable().optional(),
   template: SyntaxTemplateSchema.nullable().optional(),
 });
-export type EligibilityCriterion = z.infer<typeof EligibilityCriterionSchema>;
+export type EligibilityCriterion = InferSchema<
+  typeof EligibilityCriterionSchema
+>;
 
-export const BiomedicalConceptPropertySchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  label: z.string().nullable().optional(),
-  cdashVariable: z.string().nullable().optional(),
-  dataType: z.string().default("text"),
-  mandatory: z.boolean().default(false),
-  range: z.string().nullable().optional(),
-  options: z.array(z.string()).default([]),
-  config: z.record(z.string(), z.any()),
-  gridSpan: z.number().int().default(12),
-  unit: z.string().nullable().optional(),
+export const BiomedicalConceptPropertySchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  label: v.string().nullable().optional(),
+  cdashVariable: v.string().nullable().optional(),
+  dataType: v.string().default("text"),
+  mandatory: v.boolean().default(false),
+  range: v.string().nullable().optional(),
+  options: v.array(v.string()).default([]),
+  config: v.recordStringAny(),
+  gridSpan: v.number().int().default(12),
+  unit: v.string().nullable().optional(),
 });
-export type BiomedicalConceptProperty = z.infer<
+export type BiomedicalConceptProperty = InferSchema<
   typeof BiomedicalConceptPropertySchema
 >;
 
-export const BiomedicalConceptSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  label: z.string().nullable().optional(),
-  conceptCode: z.string().nullable().optional(),
-  displayName: z.string().nullable().optional(),
-  definition: z.string().nullable().optional(),
-  cdashDomain: z.string().nullable().optional(),
-  cdashVariable: z.string().nullable().optional(),
-  dataType: z.string().default("text"),
-  allowableUnits: z.array(z.string()).default([]),
-  codelist: z.array(z.string()).default([]),
-  properties: z.array(BiomedicalConceptPropertySchema).default([]),
+export const BiomedicalConceptSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  label: v.string().nullable().optional(),
+  conceptCode: v.string().nullable().optional(),
+  displayName: v.string().nullable().optional(),
+  definition: v.string().nullable().optional(),
+  cdashDomain: v.string().nullable().optional(),
+  cdashVariable: v.string().nullable().optional(),
+  dataType: v.string().default("text"),
+  allowableUnits: v.array(v.string()).default([]),
+  codelist: v.array(v.string()).default([]),
+  properties: v.array(BiomedicalConceptPropertySchema).default([]),
 });
-export type BiomedicalConcept = z.infer<typeof BiomedicalConceptSchema>;
+export type BiomedicalConcept = InferSchema<typeof BiomedicalConceptSchema>;
 
-export const ActivitySchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  description: z.string().nullable().optional(),
-  cdashDomain: z.string().nullable().optional(),
-  biomedicalConceptCode: z.string().nullable().optional(),
-  biomedicalConceptIds: z.array(z.string()).default([]),
-  biomedicalConcepts: z.array(BiomedicalConceptSchema).default([]),
-  assignedVisitNames: z.array(z.string()).default([]),
-  assignedEncounterIds: z.array(z.string()).default([]),
-  definedProcedures: z.array(z.record(z.string(), z.any())).default([]),
+export const ActivitySchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  description: v.string().nullable().optional(),
+  cdashDomain: v.string().nullable().optional(),
+  biomedicalConceptCode: v.string().nullable().optional(),
+  biomedicalConceptIds: v.array(v.string()).default([]),
+  biomedicalConcepts: v.array(BiomedicalConceptSchema).default([]),
+  assignedVisitNames: v.array(v.string()).default([]),
+  assignedEncounterIds: v.array(v.string()).default([]),
+  definedProcedures: v.array(v.recordStringAny()).default([]),
 });
-export type Activity = z.infer<typeof ActivitySchema>;
+export type Activity = InferSchema<typeof ActivitySchema>;
 
-export const EncounterSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  encounterType: z.string().default("Visit"),
-  targetDay: z.number().int().nullable().optional(),
-  windowLower: z.number().int().nullable().optional(),
-  windowUpper: z.number().int().nullable().optional(),
-  windowLowerDays: z.number().int().nullable().optional(),
-  windowUpperDays: z.number().int().nullable().optional(),
-  isMandatory: z.boolean().default(true),
-  epochId: z.string().nullable().optional(),
-  epochName: z.string().nullable().optional(),
-  startDate: z.string().nullable().optional(),
-  endDate: z.string().nullable().optional(),
+export const EncounterSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  encounterType: v.string().default("Visit"),
+  targetDay: v.number().int().nullable().optional(),
+  windowLower: v.number().int().nullable().optional(),
+  windowUpper: v.number().int().nullable().optional(),
+  windowLowerDays: v.number().int().nullable().optional(),
+  windowUpperDays: v.number().int().nullable().optional(),
+  isMandatory: v.boolean().default(true),
+  epochId: v.string().nullable().optional(),
+  epochName: v.string().nullable().optional(),
+  startDate: v.string().nullable().optional(),
+  endDate: v.string().nullable().optional(),
 });
-export type Encounter = z.infer<typeof EncounterSchema>;
+export type Encounter = InferSchema<typeof EncounterSchema>;
 
-export const StudyArmSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  armType: z.string().default("Treatment"),
-  description: z.string().nullable().optional(),
-  targetSampleSize: z.number().int().nullable().optional(),
+export const StudyArmSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  armType: v.string().default("Treatment"),
+  description: v.string().nullable().optional(),
+  targetSampleSize: v.number().int().nullable().optional(),
 });
-export type StudyArm = z.infer<typeof StudyArmSchema>;
+export type StudyArm = InferSchema<typeof StudyArmSchema>;
 
-export const StudyEpochSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  epochType: z.string().default("Screening"),
-  sequenceNumber: z.number().int().default(1),
-  sequenceIndex: z.number().int().default(1),
+export const StudyEpochSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  epochType: v.string().default("Screening"),
+  sequenceNumber: v.number().int().default(1),
+  sequenceIndex: v.number().int().default(1),
 });
-export type StudyEpoch = z.infer<typeof StudyEpochSchema>;
+export type StudyEpoch = InferSchema<typeof StudyEpochSchema>;
 
-export const StudyDesignSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  designType: z.string().nullable().optional(),
-  arms: z.array(StudyArmSchema).default([]),
-  epochs: z.array(StudyEpochSchema).default([]),
-  encounters: z.array(EncounterSchema).default([]),
-  activities: z.array(ActivitySchema).default([]),
-  biomedicalConcepts: z.array(BiomedicalConceptSchema).default([]),
-  eligibilityCriteria: z.array(EligibilityCriterionSchema).default([]),
+export const StudyDesignSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  designType: v.string().nullable().optional(),
+  arms: v.array(StudyArmSchema).default([]),
+  epochs: v.array(StudyEpochSchema).default([]),
+  encounters: v.array(EncounterSchema).default([]),
+  activities: v.array(ActivitySchema).default([]),
+  biomedicalConcepts: v.array(BiomedicalConceptSchema).default([]),
+  eligibilityCriteria: v.array(EligibilityCriterionSchema).default([]),
 });
-export type StudyDesign = z.infer<typeof StudyDesignSchema>;
+export type StudyDesign = InferSchema<typeof StudyDesignSchema>;
 
-export const StudyVersionSchema = z.object({
-  id: z.string(),
-  versionTag: z.string().default("1.0"),
-  status: z.string().default("DRAFT"),
-  versionIndex: z.number().int().default(1),
-  studyDesigns: z.array(StudyDesignSchema).default([]),
+export const StudyVersionSchema = v.object({
+  id: v.string(),
+  versionTag: v.string().default("1.0"),
+  status: v.string().default("DRAFT"),
+  versionIndex: v.number().int().default(1),
+  studyDesigns: v.array(StudyDesignSchema).default([]),
 });
-export type StudyVersion = z.infer<typeof StudyVersionSchema>;
+export type StudyVersion = InferSchema<typeof StudyVersionSchema>;
 
-export const UsdmV4VersionStringSchema = z
+export const UsdmV4VersionStringSchema = v
   .string()
-  .refine((v) => v.trim().split(".")[0] === "4", {
+  .refine((val) => val.trim().split(".")[0] === "4", {
     message: "usdmVersion is not supported; USDM v4 Wrapper requires 4.x.",
   });
 
-export const UsdmV4CodeSchema = z
+export const UsdmV4CodeSchema = v
   .object({
-    id: z.string().nullable().optional(),
-    code: z.string().min(1),
-    codeSystem: z.string().nullable().optional(),
-    codeSystemVersion: z.string().nullable().optional(),
-    decode: z.string().nullable().optional(),
-    instanceType: z.string().nullable().optional(),
+    id: v.string().nullable().optional(),
+    code: v.string().min(1),
+    codeSystem: v.string().nullable().optional(),
+    codeSystemVersion: v.string().nullable().optional(),
+    decode: v.string().nullable().optional(),
+    instanceType: v.string().nullable().optional(),
   })
   .passthrough();
-export type UsdmV4Code = z.infer<typeof UsdmV4CodeSchema>;
+export type UsdmV4Code = InferSchema<typeof UsdmV4CodeSchema>;
 
-export const UsdmV4AliasCodeSchema = z
+export const UsdmV4AliasCodeSchema = v
   .object({
-    id: z.string().nullable().optional(),
+    id: v.string().nullable().optional(),
     standardCode: UsdmV4CodeSchema.nullable().optional(),
-    standardCodeAliases: z.array(UsdmV4CodeSchema).optional(),
-    code: z.string().nullable().optional(),
-    decode: z.string().nullable().optional(),
-    instanceType: z.string().nullable().optional(),
+    standardCodeAliases: v.array(UsdmV4CodeSchema).optional(),
+    code: v.string().nullable().optional(),
+    decode: v.string().nullable().optional(),
+    instanceType: v.string().nullable().optional(),
   })
   .passthrough();
-export type UsdmV4AliasCode = z.infer<typeof UsdmV4AliasCodeSchema>;
+export type UsdmV4AliasCode = InferSchema<typeof UsdmV4AliasCodeSchema>;
 
-export const UsdmV4ResponseCodeSchema = z
+export const UsdmV4ResponseCodeSchema = v
   .object({
-    id: z.string().nullable().optional(),
-    name: z.string().nullable().optional(),
-    label: z.string().nullable().optional(),
-    isEnabled: z.boolean().nullable().optional(),
-    code: z
+    id: v.string().nullable().optional(),
+    name: v.string().nullable().optional(),
+    label: v.string().nullable().optional(),
+    isEnabled: v.boolean().nullable().optional(),
+    code: v
       .union([UsdmV4CodeSchema, UsdmV4AliasCodeSchema])
       .nullable()
       .optional(),
-    instanceType: z.string().nullable().optional(),
+    instanceType: v.string().nullable().optional(),
   })
   .passthrough();
-export type UsdmV4ResponseCode = z.infer<typeof UsdmV4ResponseCodeSchema>;
+export type UsdmV4ResponseCode = InferSchema<typeof UsdmV4ResponseCodeSchema>;
 
-export const UsdmV4BiomedicalConceptPropertySchema = z
+export const UsdmV4BiomedicalConceptPropertySchema = v
   .object({
-    id: z.string().min(1),
-    name: z.string().nullable().optional(),
-    label: z.string().nullable().optional(),
-    isRequired: z.boolean().nullable().optional(),
-    isEnabled: z.boolean().nullable().optional(),
-    datatype: z.string().nullable().optional(),
-    responseCodes: z.array(UsdmV4ResponseCodeSchema).optional(),
-    code: z
+    id: v.string().min(1),
+    name: v.string().nullable().optional(),
+    label: v.string().nullable().optional(),
+    isRequired: v.boolean().nullable().optional(),
+    isEnabled: v.boolean().nullable().optional(),
+    datatype: v.string().nullable().optional(),
+    responseCodes: v.array(UsdmV4ResponseCodeSchema).optional(),
+    code: v
       .union([UsdmV4AliasCodeSchema, UsdmV4CodeSchema])
       .nullable()
       .optional(),
-    unit: z
-      .union([z.string(), UsdmV4AliasCodeSchema, UsdmV4CodeSchema])
+    unit: v
+      .union([v.string(), UsdmV4AliasCodeSchema, UsdmV4CodeSchema])
       .nullable()
       .optional(),
-    instanceType: z.string().nullable().optional(),
+    instanceType: v.string().nullable().optional(),
   })
   .passthrough();
-export type UsdmV4BiomedicalConceptProperty = z.infer<
+export type UsdmV4BiomedicalConceptProperty = InferSchema<
   typeof UsdmV4BiomedicalConceptPropertySchema
 >;
 
-export const UsdmV4BiomedicalConceptSchema = z
+export const UsdmV4BiomedicalConceptSchema = v
   .object({
-    id: z.string().min(1),
-    name: z.string().nullable().optional(),
-    label: z.string().nullable().optional(),
-    reference: z.string().nullable().optional(),
-    code: z
+    id: v.string().min(1),
+    name: v.string().nullable().optional(),
+    label: v.string().nullable().optional(),
+    reference: v.string().nullable().optional(),
+    code: v
       .union([UsdmV4AliasCodeSchema, UsdmV4CodeSchema])
       .nullable()
       .optional(),
-    properties: z.array(UsdmV4BiomedicalConceptPropertySchema).optional(),
-    instanceType: z.string().nullable().optional(),
+    properties: v.array(UsdmV4BiomedicalConceptPropertySchema).optional(),
+    instanceType: v.string().nullable().optional(),
   })
   .passthrough();
-export type UsdmV4BiomedicalConcept = z.infer<
+export type UsdmV4BiomedicalConcept = InferSchema<
   typeof UsdmV4BiomedicalConceptSchema
 >;
 
-export const UsdmV4StudyTitleSchema = z
+export const UsdmV4StudyTitleSchema = v
   .object({
-    id: z.string().nullable().optional(),
-    text: z.string(),
-    type: z
-      .union([UsdmV4CodeSchema, UsdmV4AliasCodeSchema, z.string()])
+    id: v.string().nullable().optional(),
+    text: v.string(),
+    type: v
+      .union([UsdmV4CodeSchema, UsdmV4AliasCodeSchema, v.string()])
       .nullable()
       .optional(),
-    instanceType: z.string().nullable().optional(),
+    instanceType: v.string().nullable().optional(),
   })
   .passthrough();
-export type UsdmV4StudyTitle = z.infer<typeof UsdmV4StudyTitleSchema>;
+export type UsdmV4StudyTitle = InferSchema<typeof UsdmV4StudyTitleSchema>;
 
-export const UsdmV4StudyDesignSchema = z
+export const UsdmV4StudyDesignSchema = v
   .object({
-    id: z.string().min(1),
-    name: z.string().nullable().optional(),
-    label: z.string().nullable().optional(),
-    description: z.string().nullable().optional(),
-    arms: z.array(z.record(z.string(), z.any())).optional(),
-    epochs: z.array(z.record(z.string(), z.any())).optional(),
-    encounters: z.array(z.record(z.string(), z.any())).optional(),
-    activities: z.array(z.record(z.string(), z.any())).optional(),
-    scheduleTimelines: z.array(z.record(z.string(), z.any())).optional(),
-    objectives: z.array(z.record(z.string(), z.any())).optional(),
-    estimands: z.array(z.record(z.string(), z.any())).optional(),
-    eligibilityCriteria: z.array(z.record(z.string(), z.any())).optional(),
-    analysisPopulations: z.array(z.record(z.string(), z.any())).optional(),
-    studyCells: z.array(z.record(z.string(), z.any())).optional(),
-    elements: z.array(z.record(z.string(), z.any())).optional(),
-    studyInterventionIds: z.array(z.string()).optional(),
-    instanceType: z.string().nullable().optional(),
+    id: v.string().min(1),
+    name: v.string().nullable().optional(),
+    label: v.string().nullable().optional(),
+    description: v.string().nullable().optional(),
+    arms: v.array(v.recordStringAny()).optional(),
+    epochs: v.array(v.recordStringAny()).optional(),
+    encounters: v.array(v.recordStringAny()).optional(),
+    activities: v.array(v.recordStringAny()).optional(),
+    scheduleTimelines: v.array(v.recordStringAny()).optional(),
+    objectives: v.array(v.recordStringAny()).optional(),
+    estimands: v.array(v.recordStringAny()).optional(),
+    eligibilityCriteria: v.array(v.recordStringAny()).optional(),
+    analysisPopulations: v.array(v.recordStringAny()).optional(),
+    studyCells: v.array(v.recordStringAny()).optional(),
+    elements: v.array(v.recordStringAny()).optional(),
+    studyInterventionIds: v.array(v.string()).optional(),
+    instanceType: v.string().nullable().optional(),
   })
   .passthrough();
-export type UsdmV4StudyDesign = z.infer<typeof UsdmV4StudyDesignSchema>;
+export type UsdmV4StudyDesign = InferSchema<typeof UsdmV4StudyDesignSchema>;
 
-export const UsdmV4StudyVersionSchema = z
+export const UsdmV4StudyVersionSchema = v
   .object({
-    id: z.string().min(1),
-    versionIdentifier: z.string().nullable().optional(),
-    rationale: z.string().nullable().optional(),
-    titles: z.array(UsdmV4StudyTitleSchema).optional(),
-    biomedicalConcepts: z.array(UsdmV4BiomedicalConceptSchema).optional(),
-    eligibilityCriterionItems: z
-      .array(z.record(z.string(), z.any()))
-      .optional(),
-    studyInterventions: z.array(z.record(z.string(), z.any())).optional(),
-    studyDesigns: z
+    id: v.string().min(1),
+    versionIdentifier: v.string().nullable().optional(),
+    rationale: v.string().nullable().optional(),
+    titles: v.array(UsdmV4StudyTitleSchema).optional(),
+    biomedicalConcepts: v.array(UsdmV4BiomedicalConceptSchema).optional(),
+    eligibilityCriterionItems: v.array(v.recordStringAny()).optional(),
+    studyInterventions: v.array(v.recordStringAny()).optional(),
+    studyDesigns: v
       .array(UsdmV4StudyDesignSchema)
       .min(1, "The study version must contain at least one study design."),
-    instanceType: z.string().nullable().optional(),
+    instanceType: v.string().nullable().optional(),
   })
   .passthrough();
-export type UsdmV4StudyVersion = z.infer<typeof UsdmV4StudyVersionSchema>;
+export type UsdmV4StudyVersion = InferSchema<typeof UsdmV4StudyVersionSchema>;
 
-export const UsdmV4StudySchema = z
+export const UsdmV4StudySchema = v
   .object({
-    id: z.string().nullable().optional(),
-    name: z.string().nullable().optional(),
-    description: z.string().nullable().optional(),
-    label: z.string().nullable().optional(),
-    versions: z
+    id: v.string().nullable().optional(),
+    name: v.string().nullable().optional(),
+    description: v.string().nullable().optional(),
+    label: v.string().nullable().optional(),
+    versions: v
       .array(UsdmV4StudyVersionSchema)
       .min(1, "The study must contain at least one study version."),
-    documentedBy: z.array(z.record(z.string(), z.any())).optional(),
-    instanceType: z.string().nullable().optional(),
+    documentedBy: v.array(v.recordStringAny()).optional(),
+    instanceType: v.string().nullable().optional(),
   })
   .passthrough();
-export type UsdmV4Study = z.infer<typeof UsdmV4StudySchema>;
+export type UsdmV4Study = InferSchema<typeof UsdmV4StudySchema>;
 
-export const WrapperSchema = z
+export const WrapperSchema = v
   .object({
     study: UsdmV4StudySchema,
     usdmVersion: UsdmV4VersionStringSchema,
-    systemName: z.string().nullable().optional(),
-    systemVersion: z.string().nullable().optional(),
+    systemName: v.string().nullable().optional(),
+    systemVersion: v.string().nullable().optional(),
   })
   .passthrough();
-export type Wrapper = z.infer<typeof WrapperSchema>;
+export type Wrapper = InferSchema<typeof WrapperSchema>;
 
-export const USDMV3StudySchema = z.object({
-  id: z.string(),
-  name: z.string().default(""),
-  protocolTitle: z.string().default(""),
-  protocolId: z.string().nullable().optional(),
-  phase: z.string().nullable().optional(),
-  therapeuticArea: z.string().nullable().optional(),
-  usdmVersion: z
+export const USDMV3StudySchema = v.object({
+  id: v.string(),
+  name: v.string().default(""),
+  protocolTitle: v.string().default(""),
+  protocolId: v.string().nullable().optional(),
+  phase: v.string().nullable().optional(),
+  therapeuticArea: v.string().nullable().optional(),
+  usdmVersion: v
     .string()
     .default("3.0")
-    .refine((v) => v.trim().split(".")[0] === "3", {
+    .refine((val) => val.trim().split(".")[0] === "3", {
       message:
         "USDM v3 root study payload requires usdmVersion 3.x; USDM 4.x payloads must use a Wrapper with 'study'.",
     }),
-  studyVersions: z.array(StudyVersionSchema).default([]),
-  studyDesigns: z.array(StudyDesignSchema).default([]),
-  biomedicalConcepts: z.array(BiomedicalConceptSchema).default([]),
+  studyVersions: v.array(StudyVersionSchema).default([]),
+  studyDesigns: v.array(StudyDesignSchema).default([]),
+  biomedicalConcepts: v.array(BiomedicalConceptSchema).default([]),
 });
-export type USDMV3Study = z.infer<typeof USDMV3StudySchema>;
+export type USDMV3Study = InferSchema<typeof USDMV3StudySchema>;
 
 function isUsdmV4Candidate(input: unknown): boolean {
-  if (!input || typeof input !== "object" || Array.isArray(input)) {
+  if (!isPlainObject(input)) {
     return false;
   }
-  const obj = input as Record<string, unknown>;
-  if ("study" in obj) {
+  if ("study" in input) {
     return true;
   }
-  if (typeof obj.usdmVersion === "string") {
-    const major = obj.usdmVersion.trim().split(".")[0];
+  if (typeof input.usdmVersion === "string") {
+    const major = input.usdmVersion.trim().split(".")[0];
     if (major !== "3") {
       return true;
     }
@@ -340,36 +345,26 @@ function isUsdmV4Candidate(input: unknown): boolean {
   return false;
 }
 
-export const USDMStudySchema: z.ZodType<Wrapper | USDMV3Study> = z
-  .any()
-  .superRefine((val, ctx) => {
-    if (!val || typeof val !== "object" || Array.isArray(val)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "The document is not a USDM Study or Wrapper object.",
-      });
-      return;
-    }
-    const targetSchema = isUsdmV4Candidate(val)
-      ? WrapperSchema
-      : USDMV3StudySchema;
-    const parsed = targetSchema.safeParse(val);
-    if (!parsed.success) {
-      for (const issue of parsed.error.issues) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: issue.message,
-          path: issue.path,
-        });
-      }
-    }
-  })
-  .transform((val) =>
-    isUsdmV4Candidate(val)
-      ? WrapperSchema.parse(val)
-      : USDMV3StudySchema.parse(val)
-  );
-export type USDMStudy = z.infer<typeof USDMStudySchema>;
+export const USDMStudySchema: BaseSchema<Wrapper | USDMV3Study> = v.custom<
+  Wrapper | USDMV3Study
+>((val, path) => {
+  if (!isPlainObject(val)) {
+    return {
+      ok: false,
+      issues: [
+        {
+          code: "custom",
+          path,
+          message: "The document is not a USDM Study or Wrapper object.",
+        },
+      ],
+    };
+  }
+  return isUsdmV4Candidate(val)
+    ? WrapperSchema._parse(val, path)
+    : USDMV3StudySchema._parse(val, path);
+});
+export type USDMStudy = InferSchema<typeof USDMStudySchema>;
 
 export * from "./graph-validator.js";
 export * from "./epro.js";

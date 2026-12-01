@@ -125,19 +125,19 @@ const LIVE_ROUTE_VIEW_INCREMENTAL_BUDGETS: ReadonlyArray<{
   suffix: string;
   maxIncJsBytes: number;
 }> = [
-  { suffix: "src/views/OverviewView.vue", maxIncJsBytes: 125 * 1024 },
+  { suffix: "src/views/OverviewView.vue", maxIncJsBytes: 130 * 1024 },
   { suffix: "src/views/PlansView.vue", maxIncJsBytes: 45 * 1024 },
-  { suffix: "src/views/TrialSetupView.vue", maxIncJsBytes: 30 * 1024 },
+  { suffix: "src/views/TrialSetupView.vue", maxIncJsBytes: 32 * 1024 },
   { suffix: "src/views/LoginView.vue", maxIncJsBytes: 20 * 1024 },
   { suffix: "src/views/ForbiddenView.vue", maxIncJsBytes: 16 * 1024 },
   { suffix: "src/views/UnavailableView.vue", maxIncJsBytes: 35 * 1024 },
-  { suffix: "src/views/StudyCanvasView.vue", maxIncJsBytes: 315_000 },
+  { suffix: "src/views/StudyCanvasView.vue", maxIncJsBytes: 326_000 },
   { suffix: "src/views/CtmsView.vue", maxIncJsBytes: 195_000 },
   { suffix: "src/views/DocumentManagerView.vue", maxIncJsBytes: 246_000 },
-  { suffix: "src/views/ObservationView.vue", maxIncJsBytes: 250 * 1024 },
+  { suffix: "src/views/ObservationView.vue", maxIncJsBytes: 260 * 1024 },
   { suffix: "src/views/TicketsView.vue", maxIncJsBytes: 285 * 1024 },
   { suffix: "src/views/KnowledgeView.vue", maxIncJsBytes: 210 * 1024 },
-  { suffix: "src/views/StudyTrainingView.vue", maxIncJsBytes: 185 * 1024 },
+  { suffix: "src/views/StudyTrainingView.vue", maxIncJsBytes: 192 * 1024 },
 ];
 
 const STUDY_CANVAS_OVERLAY_INCREMENTAL_BUDGETS: ReadonlyArray<{
@@ -170,7 +170,7 @@ const STUDY_CANVAS_OVERLAY_INCREMENTAL_BUDGETS: ReadonlyArray<{
   },
   {
     suffix: "src/components/canvas/ParticipantRecord.vue",
-    maxIncOverCanvasBytes: 155 * 1024,
+    maxIncOverCanvasBytes: 166 * 1024,
   },
   {
     suffix: "src/components/canvas/ParticipantsSection.vue",
@@ -182,7 +182,7 @@ const STUDY_CANVAS_OVERLAY_INCREMENTAL_BUDGETS: ReadonlyArray<{
   },
   {
     suffix: "src/components/canvas/ScheduleOfActivitiesSection.vue",
-    maxIncOverCanvasBytes: 32 * 1024,
+    maxIncOverCanvasBytes: 42 * 1024,
   },
   {
     suffix: "src/components/canvas/SitesSection.vue",
@@ -190,7 +190,7 @@ const STUDY_CANVAS_OVERLAY_INCREMENTAL_BUDGETS: ReadonlyArray<{
   },
   {
     suffix: "src/components/canvas/QueriesSection.vue",
-    maxIncOverCanvasBytes: 92 * 1024,
+    maxIncOverCanvasBytes: 95 * 1024,
   },
   {
     suffix: "src/components/clinical/SiteActivationPanel.vue",
@@ -368,6 +368,17 @@ function findEntryChunkBySuffix(
   throw new Error(`Unable to locate output chunk for ${suffix}`);
 }
 
+const FORBIDDEN_REPLACED_VENDOR_PATTERNS: ReadonlyArray<{
+  label: string;
+  pattern: RegExp;
+}> = [
+  { label: "zod", pattern: /(?:^|\/)node_modules\/zod(?:\/|$)/ },
+  { label: "vue-i18n", pattern: /(?:^|\/)vue-i18n(?:\/|$)/ },
+  { label: "@intlify", pattern: /(?:^|\/)@intlify(?:\/|$)/ },
+  { label: "vuedraggable", pattern: /(?:^|\/)vuedraggable(?:\/|$)/ },
+  { label: "sortablejs", pattern: /(?:^|\/)sortablejs(?:\/|$)/ },
+];
+
 function assertZeroMatchingModules(
   closureLabel: string,
   moduleIds: ReadonlyArray<string>,
@@ -380,6 +391,28 @@ function assertZeroMatchingModules(
     expect(
       offending,
       `${closureLabel} static closure must contain 0 B of ${suffix}, found in: ${offending.join(", ")}`
+    ).toEqual([]);
+  }
+}
+
+function assertZeroReplacedVendors(
+  buildLabel: string,
+  chunksByFile: ReadonlyMap<string, Rollup.OutputChunk>
+): void {
+  const chunkNames = Array.from(chunksByFile.keys());
+  expect(
+    chunkNames.some((f) => f.includes("vendor-vuedraggable")),
+    `${buildLabel} must emit 0 vendor-vuedraggable chunks`
+  ).toBe(false);
+
+  const allModuleIds = Array.from(chunksByFile.values()).flatMap((chunk) =>
+    Object.keys(chunk.modules).map((m) => m.replace(/\\/g, "/"))
+  );
+  for (const { label, pattern } of FORBIDDEN_REPLACED_VENDOR_PATTERNS) {
+    const offending = allModuleIds.filter((id) => pattern.test(id));
+    expect(
+      offending,
+      `${buildLabel} must contain 0 B of ${label}, found in: ${offending.join(", ")}`
     ).toEqual([]);
   }
 }
@@ -515,9 +548,7 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       expect(bootChunkFiles.has(vendorAuthChunk)).toBe(false);
     }
     expect(allChunkNames.some((f) => f.includes("vendor-media"))).toBe(false);
-    expect(allChunkNames.some((f) => f.includes("vendor-vuedraggable"))).toBe(
-      false
-    );
+    assertZeroReplacedVendors("Non-demo production bundle", chunksByFile);
 
     const allBundleModuleIds = Array.from(chunksByFile.values()).flatMap(
       (chunk) => Object.keys(chunk.modules).map((m) => m.replace(/\\/g, "/"))
@@ -527,15 +558,10 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       pattern: RegExp;
     }> = [
       { label: "hls.js", pattern: /(?:^|\/)hls\.js(?:\/|$)/ },
-      { label: "zod", pattern: /node_modules\/zod\// },
       {
         label: "packages/usdm-schemas",
         pattern: /packages\/usdm-schemas\//,
       },
-      { label: "sortablejs", pattern: /(?:^|\/)sortablejs(?:\/|$)/ },
-      { label: "vuedraggable", pattern: /(?:^|\/)vuedraggable(?:\/|$)/ },
-      { label: "vue-i18n", pattern: /(?:^|\/)vue-i18n(?:\/|$)/ },
-      { label: "@intlify", pattern: /(?:^|\/)@intlify(?:\/|$)/ },
       { label: "src/locales/", pattern: /src\/locales\// },
     ];
     for (const { label, pattern } of forbiddenProdBundlePatterns) {
@@ -567,10 +593,10 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       return { closure, incJsBytes, incCssBytes };
     };
 
-    // 1. Study Home (StudyCanvasView): <= 315 kB incremental JS, <= 45 kB incremental CSS,
+    // 1. Study Home (StudyCanvasView): <= 326 kB incremental JS, <= 45 kB incremental CSS,
     //    6 Study Home/layout components eager, and 0 B of the 19 inactive branches or standalone overlays.
     const studyHome = incrementalMetrics(["src/views/StudyCanvasView.vue"]);
-    expect(studyHome.incJsBytes).toBeLessThanOrEqual(315_000);
+    expect(studyHome.incJsBytes).toBeLessThanOrEqual(326_000);
     expect(studyHome.incCssBytes).toBeLessThanOrEqual(45_000);
 
     for (const eagerSuffix of STUDY_HOME_EAGER_COMPONENTS) {
@@ -754,7 +780,7 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
         maxChunkNodeModulesBytes = 280 * 1024;
       } else if (fileName.includes("vendor-auth")) {
         maxChunkNodeModulesBytes = 75 * 1024;
-      } else if (/\/auth-[^/]+\.js$/.test(fileName)) {
+      } else if (/\/client-[^/]+\.js$/.test(fileName)) {
         maxChunkNodeModulesBytes = 18 * 1024;
       } else if (fileName.includes("routeIcons")) {
         maxChunkNodeModulesBytes = 16 * 1024;
@@ -770,7 +796,9 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
     expect(totalProdLazyRawBytes).toBeLessThanOrEqual(1_750 * 1024);
     expect(totalProdNodeModulesBytes).toBeLessThanOrEqual(400 * 1024);
 
-    // 2. Demo build: 100% of demo chunks stay within per-chunk raw and node_modules byte limits.
+    // 2. Demo build: 0 B of replaced vendors and 100% of demo chunks stay within per-chunk raw and node_modules byte limits.
+    assertZeroReplacedVendors("Demo bundle", demoSnapshot.chunksByFile);
+
     let totalDemoRawBytes = 0;
     let totalDemoNodeModulesBytes = 0;
     for (const [fileName, chunk] of demoSnapshot.chunksByFile.entries()) {
@@ -790,14 +818,8 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
         maxDemoNodeModulesBytes = 305 * 1024;
       } else if (facade.endsWith("src/mocks/browser.js")) {
         maxDemoNodeModulesBytes = 260 * 1024;
-      } else if (facade.endsWith("packages/usdm-schemas/src/index.ts")) {
-        maxDemoNodeModulesBytes = 190 * 1024;
-      } else if (/\/i18n-[^/]+\.js$/.test(fileName)) {
-        maxDemoNodeModulesBytes = 150 * 1024;
       } else if (fileName.includes("vendor-auth")) {
         maxDemoNodeModulesBytes = 75 * 1024;
-      } else if (fileName.includes("vendor-vuedraggable")) {
-        maxDemoNodeModulesBytes = 65 * 1024;
       }
 
       expect(

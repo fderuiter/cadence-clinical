@@ -70,4 +70,66 @@ describe("USDM v4 WrapperSchema and USDMStudySchema (v3 + v4)", () => {
       expect(USDMStudySchema.safeParse(candidate).success).toBe(false);
     }
   });
+
+  it("preserves .parse, cloned defaults, integer checks, and v4 passthrough keys without zod", () => {
+    const firstV3 = USDMV3StudySchema.parse({ id: "STUDY-MIN-1" });
+    const secondV3 = USDMV3StudySchema.parse({ id: "STUDY-MIN-2" });
+    expect(firstV3.usdmVersion).toBe("3.0");
+    expect(firstV3.name).toBe("");
+    expect(firstV3.protocolTitle).toBe("");
+    expect(firstV3.studyDesigns).toEqual([]);
+    firstV3.studyDesigns.push({
+      id: "SD-1",
+      name: "Design 1",
+      arms: [],
+      epochs: [],
+      encounters: [],
+      activities: [],
+      biomedicalConcepts: [],
+      eligibilityCriteria: [],
+    });
+    expect(secondV3.studyDesigns).toEqual([]);
+
+    expect(() =>
+      USDMV3StudySchema.parse({
+        id: "STUDY-BAD-INT",
+        studyDesigns: [
+          {
+            id: "SD-1",
+            name: "Design 1",
+            epochs: [{ id: "EP-1", name: "Screening", sequenceNumber: 1.5 }],
+          },
+        ],
+      })
+    ).toThrow(/integer/i);
+
+    const parsedV4 = WrapperSchema.parse({
+      usdmVersion: "4.0.0",
+      customWrapperMeta: "keep-wrapper-key",
+      study: {
+        id: "STUDY-V4-PASS",
+        extensionAttributes: [{ id: "EXT-1", value: "preserved" }],
+        versions: [
+          {
+            id: "SV-1",
+            customVersionTag: "v4-draft",
+            studyDesigns: [
+              {
+                id: "SD-1",
+                customDesignField: 42,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(parsedV4.customWrapperMeta).toBe("keep-wrapper-key");
+    expect(parsedV4.study.extensionAttributes).toEqual([
+      { id: "EXT-1", value: "preserved" },
+    ]);
+    expect(parsedV4.study.versions[0].customVersionTag).toBe("v4-draft");
+    expect(parsedV4.study.versions[0].studyDesigns[0].customDesignField).toBe(
+      42
+    );
+  });
 });

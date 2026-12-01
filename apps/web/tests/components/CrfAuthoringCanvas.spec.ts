@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import CrfAuthoringCanvas from "../../src/components/crf/CrfAuthoringCanvas.vue";
@@ -8,32 +8,6 @@ import {
   useDesignerStore,
   type DesignerSection,
 } from "../../src/stores/designer";
-
-// Mock draggable to make tests synchronous and easier to test without full sortablejs drag interactions
-vi.mock("vuedraggable", () => {
-  return {
-    default: {
-      name: "draggable",
-      props: [
-        "modelValue",
-        "itemKey",
-        "forceFallback",
-        "fallbackTolerance",
-        "scrollSensitivity",
-        "handle",
-        "group",
-      ],
-      emits: ["update:modelValue", "change"],
-      template: `
-        <div class="mock-draggable">
-          <div v-for="(item, index) in modelValue" :key="item[itemKey]">
-            <slot name="item" :element="item" :index="index"></slot>
-          </div>
-        </div>
-      `,
-    },
-  };
-});
 
 describe("CrfAuthoringCanvas.vue & Drag-and-Drop Authoring Component Suite", () => {
   let pinia: any;
@@ -496,32 +470,171 @@ describe("CrfAuthoringCanvas.vue & Drag-and-Drop Authoring Component Suite", () 
     });
   });
 
-  describe("Touch Drag Fallbacks & Action Button Reordering", () => {
-    it("configures touch drag fallback properties on draggable instances", () => {
+  describe("Native HTML5 Handle-Gated Drag & Action Button Reordering", () => {
+    it("reorders sections via handle-gated HTML5 drag events and ignores non-handle drags", async () => {
+      const store = useDesignerStore();
       const formSchema = {
-        id: "form-touch-1",
-        name: "Touch Fallback Test Form",
+        id: "form-html5-sec-drag",
+        name: "Section HTML5 Drag Test",
         sections: [
           {
             id: "sec-1",
             name: "Section 1",
             items: [{ id: "f-1", label: "Field 1", type: "text" }],
           },
+          {
+            id: "sec-2",
+            name: "Section 2",
+            items: [{ id: "f-2", label: "Field 2", type: "text" }],
+          },
         ],
       };
+      store.activeForm = JSON.parse(JSON.stringify(formSchema));
 
       const wrapper = mount(CrfAuthoringCanvas, {
-        props: { formSchema, selectedFieldId: null },
+        props: { formSchema: store.activeForm!, selectedFieldId: null },
       });
 
-      const draggables = wrapper.findAllComponents({ name: "draggable" });
-      expect(draggables.length).toBeGreaterThanOrEqual(2);
+      const sectionEls = wrapper.findAll(".form-section-container");
+      expect(sectionEls.length).toBe(2);
+      expect(sectionEls[0].attributes("draggable")).toBe("true");
 
-      draggables.forEach((drg) => {
-        expect(drg.props("forceFallback")).toBe(true);
-        expect(drg.props("fallbackTolerance")).toBe(5);
-        expect(drg.props("scrollSensitivity")).toBe("30");
+      // Non-handle drag attempt on section header title must be prevented
+      const nonHandleDragStart = new Event("dragstart", {
+        bubbles: true,
+        cancelable: true,
       });
+      sectionEls[0]
+        .find(".section-title")
+        .element.dispatchEvent(nonHandleDragStart);
+      expect(nonHandleDragStart.defaultPrevented).toBe(true);
+      await sectionEls[1].trigger("drop");
+      expect(store.activeForm!.sections.map((s) => s.id)).toEqual([
+        "sec-1",
+        "sec-2",
+      ]);
+
+      // Handle-gated drag from Section 1 handle onto Section 2
+      await sectionEls[0].find(".section-drag-handle").trigger("mousedown");
+      await sectionEls[0].trigger("dragstart");
+      await sectionEls[1].trigger("dragover");
+      await sectionEls[1].trigger("drop");
+      await sectionEls[0].trigger("dragend");
+
+      expect(store.activeForm!.sections.map((s) => s.id)).toEqual([
+        "sec-2",
+        "sec-1",
+      ]);
+      const schemaEmits = wrapper.emitted("update-schema");
+      expect(schemaEmits).toBeTruthy();
+      const latestSchema = schemaEmits![schemaEmits!.length - 1][0] as any;
+      expect(latestSchema.sections.map((s: any) => s.id)).toEqual([
+        "sec-2",
+        "sec-1",
+      ]);
+    });
+
+    it("reorders fields within a section and moves fields across sections via handle-gated HTML5 drag events", async () => {
+      const store = useDesignerStore();
+      const formSchema = {
+        id: "form-html5-field-drag",
+        name: "Field HTML5 Drag Test",
+        sections: [
+          {
+            id: "sec-source",
+            name: "Source Section",
+            isCollapsed: false,
+            items: [
+              { id: "f-a", label: "Field A", type: "text", gridSpan: 12 },
+              { id: "f-b", label: "Field B", type: "numeric", gridSpan: 12 },
+            ],
+          },
+          {
+            id: "sec-target",
+            name: "Target Empty Section",
+            isCollapsed: false,
+            items: [],
+          },
+        ],
+      };
+      store.activeForm = JSON.parse(JSON.stringify(formSchema));
+
+      const wrapper = mount(CrfAuthoringCanvas, {
+        props: { formSchema: store.activeForm!, selectedFieldId: null },
+      });
+
+      let sourceWrappers = wrapper
+        .findAllComponents(FormSectionContainer)[0]
+        .findAll(".field-item-wrapper");
+      expect(sourceWrappers.length).toBe(2);
+
+      // Non-handle drag attempt on field label must be prevented
+      const nonHandleFieldDrag = new Event("dragstart", {
+        bubbles: true,
+        cancelable: true,
+      });
+      sourceWrappers[0]
+        .find(".field-label-text")
+        .element.dispatchEvent(nonHandleFieldDrag);
+      expect(nonHandleFieldDrag.defaultPrevented).toBe(true);
+
+      // 1. Intra-section reorder: drag f-a onto f-b
+      await sourceWrappers[0].find(".field-drag-handle").trigger("mousedown");
+      await sourceWrappers[0].trigger("dragstart");
+      await sourceWrappers[1].trigger("dragover");
+      await sourceWrappers[1].trigger("drop");
+      await sourceWrappers[0].trigger("dragend");
+
+      await wrapper.setProps({ formSchema: store.activeForm! });
+      expect(store.activeForm!.sections[0].items.map((f) => f.id)).toEqual([
+        "f-b",
+        "f-a",
+      ]);
+
+      // 2. Cross-section move into empty dropzone: drag f-b from sec-source into sec-target
+      sourceWrappers = wrapper
+        .findAllComponents(FormSectionContainer)[0]
+        .findAll(".field-item-wrapper");
+      const emptyDropzone = wrapper
+        .findAllComponents(FormSectionContainer)[1]
+        .find(".empty-dropzone-placeholder");
+      expect(emptyDropzone.exists()).toBe(true);
+
+      await sourceWrappers[0].find(".field-drag-handle").trigger("mousedown");
+      await sourceWrappers[0].trigger("dragstart");
+      await emptyDropzone.trigger("dragover");
+      await emptyDropzone.trigger("drop");
+      await sourceWrappers[0].trigger("dragend");
+
+      await wrapper.setProps({ formSchema: store.activeForm! });
+      expect(store.activeForm!.sections[0].items.map((f) => f.id)).toEqual([
+        "f-a",
+      ]);
+      expect(store.activeForm!.sections[1].items.map((f) => f.id)).toEqual([
+        "f-b",
+      ]);
+
+      // 3. Cross-section move onto existing field: drag f-a onto f-b (index 0 in sec-target)
+      sourceWrappers = wrapper
+        .findAllComponents(FormSectionContainer)[0]
+        .findAll(".field-item-wrapper");
+      const targetWrappers = wrapper
+        .findAllComponents(FormSectionContainer)[1]
+        .findAll(".field-item-wrapper");
+      expect(targetWrappers.length).toBe(1);
+
+      await sourceWrappers[0].find(".field-drag-handle").trigger("mousedown");
+      await sourceWrappers[0].trigger("dragstart");
+      await targetWrappers[0].trigger("dragover");
+      await targetWrappers[0].trigger("drop");
+      await sourceWrappers[0].trigger("dragend");
+
+      await wrapper.setProps({ formSchema: store.activeForm! });
+      expect(store.activeForm!.sections[0].items).toEqual([]);
+      expect(store.activeForm!.sections[1].items.map((f) => f.id)).toEqual([
+        "f-a",
+        "f-b",
+      ]);
     });
 
     it("reorders form sections when move action buttons are clicked and respects boundary limits", async () => {

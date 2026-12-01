@@ -7,7 +7,6 @@
 @babel/parser
 @babel/types
 @types/estree
-@vue/devtools-api
 ast-kit
 confbox
 entities

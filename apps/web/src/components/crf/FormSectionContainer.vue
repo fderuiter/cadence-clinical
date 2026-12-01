@@ -63,7 +63,13 @@
     </div>
 
     <!-- Section Body: Draggable Nested Items List -->
-    <div v-show="!section.isCollapsed" class="section-body">
+    <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
+    <div
+      v-show="!section.isCollapsed"
+      class="section-body"
+      @dragover="onFieldDragOver"
+      @drop="onSectionBodyDrop"
+    >
       <!-- Visual Dropzone Indicator when empty -->
       <div
         v-if="!section.items || section.items.length === 0"
@@ -72,43 +78,42 @@
         Drag and drop clinical field widgets here or click "+ Add Field"
       </div>
 
-      <!-- Nested Draggable with group fields for inter-section field moves -->
-      <draggable
-        v-model="items"
-        item-key="id"
-        group="fields"
-        handle=".field-drag-handle"
-        :force-fallback="true"
-        :fallback-tolerance="5"
-        scroll-sensitivity="30"
+      <!-- Grid container with handle-gated HTML5 drag events for intra- and cross-section field moves -->
+      <div
         class="crf-grid-container"
         :class="{ 'dragging-active': isDragging }"
-        @start="isDragging = true"
-        @end="isDragging = false"
       >
-        <template #item="{ element: field, index }">
-          <div
-            :class="gridSpanClass(field.gridSpan)"
-            class="field-item-wrapper"
-          >
-            <CanvasFieldWidget
-              :field="field"
-              :selected-field-id="selectedFieldId"
-              :has-warning="fieldHasWarning(field)"
-              :warning-message="getFieldWarningMessage(field)"
-              :field-index="index"
-              :total-fields="items.length"
-              :is-first="index === 0"
-              :is-last="index === items.length - 1"
-              @select-field="onSelectField"
-              @delete-field="onDeleteField"
-              @duplicate-field="onDuplicateField"
-              @move-field-up="moveFieldUp(index)"
-              @move-field-down="moveFieldDown(index)"
-            />
-          </div>
-        </template>
-      </draggable>
+        <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
+        <div
+          v-for="(field, index) in items"
+          :key="field.id"
+          :class="gridSpanClass(field.gridSpan)"
+          class="field-item-wrapper"
+          draggable="true"
+          @mousedown="onFieldMouseDown($event, field.id)"
+          @mouseup="disarmFieldHandle"
+          @dragstart.stop="onFieldDragStart($event, field, index)"
+          @dragover="onFieldDragOver"
+          @drop.stop="onFieldDrop($event, index)"
+          @dragend.stop="onFieldDragEnd"
+        >
+          <CanvasFieldWidget
+            :field="field"
+            :selected-field-id="selectedFieldId"
+            :has-warning="fieldHasWarning(field)"
+            :warning-message="getFieldWarningMessage(field)"
+            :field-index="index"
+            :total-fields="items.length"
+            :is-first="index === 0"
+            :is-last="index === items.length - 1"
+            @select-field="onSelectField"
+            @delete-field="onDeleteField"
+            @duplicate-field="onDuplicateField"
+            @move-field-up="moveFieldUp(index)"
+            @move-field-down="moveFieldDown(index)"
+          />
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -122,9 +127,16 @@ import { ClinicalIcon } from "ui";
  * Manages intra-section and inter-section dragging operations, row appending, collapsing,
  * and passes viewport alerts downstream to individual CanvasFieldWidgets.
  */
-import { ref, computed, toRaw } from "vue";
-import draggable from "vuedraggable";
+import { ref, computed, getCurrentInstance, toRaw } from "vue";
 import CanvasFieldWidget from "./CanvasFieldWidget.vue";
+import {
+  activeCrfDrag,
+  clearCrfDragPayload,
+  isEventFromHandle,
+  moveFieldAcrossSections,
+  readCrfDragPayload,
+  writeCrfDragPayload,
+} from "./crfDragState";
 import { useDesignerStore } from "../../stores/designer.js";
 import { vKeyboardClick } from "../../directives/keyboardClick.js";
 import {
@@ -163,12 +175,15 @@ const props = defineProps({
 const emit = defineEmits([
   "select-field",
   "update-section",
+  "move-field-across",
   "move-section-up",
   "move-section-down",
 ]);
 
+const instance = getCurrentInstance();
 const designerStore = useDesignerStore();
-const isDragging = ref(false);
+const armedFieldId = ref(null);
+const isDragging = computed(() => activeCrfDrag.value?.kind === "field");
 
 const viewportWidth = computed(() => {
   const vp = designerStore.viewport || "desktop";
@@ -328,6 +343,124 @@ function moveFieldDown(index) {
   currentItems[index] = currentItems[index + 1];
   currentItems[index + 1] = temp;
   items.value = currentItems;
+}
+
+function onFieldMouseDown(event, fieldId) {
+  armedFieldId.value = isEventFromHandle(event, ".field-drag-handle")
+    ? fieldId
+    : null;
+}
+
+function disarmFieldHandle() {
+  armedFieldId.value = null;
+}
+
+function onFieldDragStart(event, field, index) {
+  const handleAllowed =
+    armedFieldId.value === field.id ||
+    isEventFromHandle(event, ".field-drag-handle");
+  if (!handleAllowed) {
+    event.preventDefault();
+    armedFieldId.value = null;
+    return;
+  }
+  writeCrfDragPayload(event, {
+    kind: "field",
+    sourceSectionId: props.section.id,
+    fieldId: field.id,
+    fieldIndex: index,
+  });
+}
+
+function onFieldDragOver(event) {
+  const payload = readCrfDragPayload(event);
+  if (payload?.kind !== "field") return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = "move";
+  }
+}
+
+function commitCrossSectionFieldMove(payload, targetIndex) {
+  const moveRequest = {
+    sourceSectionId: payload.sourceSectionId,
+    fieldId: payload.fieldId,
+    targetSectionId: props.section.id,
+    targetIndex,
+  };
+  if (instance?.vnode.props?.onMoveFieldAcross) {
+    emit("move-field-across", moveRequest);
+  } else if (designerStore.activeForm?.sections) {
+    const updated = moveFieldAcrossSections(
+      designerStore.activeForm.sections,
+      payload.sourceSectionId,
+      payload.fieldId,
+      props.section.id,
+      targetIndex
+    );
+    if (updated) {
+      designerStore.activeForm.sections = updated;
+      itemsRevision.value++;
+    }
+  }
+}
+
+function onFieldDrop(event, targetIndex) {
+  const payload = readCrfDragPayload(event);
+  if (payload?.kind !== "field") return;
+  event.preventDefault();
+
+  if (payload.sourceSectionId === props.section.id) {
+    const fromIndex = items.value.findIndex((f) => f.id === payload.fieldId);
+    const resolvedFrom = fromIndex !== -1 ? fromIndex : payload.fieldIndex;
+    if (
+      resolvedFrom >= 0 &&
+      resolvedFrom < items.value.length &&
+      targetIndex >= 0 &&
+      targetIndex < items.value.length &&
+      resolvedFrom !== targetIndex
+    ) {
+      const updatedItems = [...items.value];
+      const [moved] = updatedItems.splice(resolvedFrom, 1);
+      updatedItems.splice(targetIndex, 0, moved);
+      items.value = updatedItems;
+    }
+  } else {
+    commitCrossSectionFieldMove(payload, targetIndex);
+  }
+
+  clearCrfDragPayload();
+  armedFieldId.value = null;
+}
+
+function onSectionBodyDrop(event) {
+  const payload = readCrfDragPayload(event);
+  if (payload?.kind !== "field") return;
+  event.preventDefault();
+  event.stopPropagation();
+
+  if (payload.sourceSectionId === props.section.id) {
+    const fromIndex = items.value.findIndex((f) => f.id === payload.fieldId);
+    const resolvedFrom = fromIndex !== -1 ? fromIndex : payload.fieldIndex;
+    const lastIndex = items.value.length - 1;
+    if (resolvedFrom >= 0 && resolvedFrom < lastIndex) {
+      const updatedItems = [...items.value];
+      const [moved] = updatedItems.splice(resolvedFrom, 1);
+      updatedItems.push(moved);
+      items.value = updatedItems;
+    }
+  } else {
+    commitCrossSectionFieldMove(payload, items.value.length);
+  }
+
+  clearCrfDragPayload();
+  armedFieldId.value = null;
+}
+
+function onFieldDragEnd() {
+  clearCrfDragPayload();
+  armedFieldId.value = null;
 }
 </script>
 

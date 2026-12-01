@@ -866,7 +866,7 @@ export function createDemoFixturesPlugin(appDir) {
 
 /**
  * Constant-folds zero-argument `isDemoBuild()` calls during `vite build` so Rollup
- * dead-code-eliminates OIDC (`keycloak-js`) branches in demo bundles and `vue-i18n`
+ * dead-code-eliminates OIDC (`keycloak-js`) branches in demo bundles and localization
  * / demo tab-icon branches in non-demo production bundles while preserving
  * `isDemoBuild(env)` overrides and `vi.stubEnv` in Vitest.
  *

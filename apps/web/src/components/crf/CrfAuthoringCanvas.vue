@@ -69,31 +69,30 @@
           }"
           :style="{ maxWidth: canvasMaxWidthStyle, margin: '0 auto' }"
         >
-          <draggable
-            v-model="sections"
-            item-key="id"
-            handle=".section-drag-handle"
-            :force-fallback="true"
-            :fallback-tolerance="5"
-            scroll-sensitivity="30"
-            class="sections-drag-list"
-            @change="handleSectionReorder"
-          >
-            <template #item="{ element: section, index }">
-              <FormSectionContainer
-                :section="section"
-                :selected-field-id="selectedFieldId"
-                :section-index="index"
-                :total-sections="sections.length"
-                :is-first="index === 0"
-                :is-last="index === sections.length - 1"
-                @select-field="onSelectField"
-                @update-section="onUpdateSection"
-                @move-section-up="moveSectionUp(index)"
-                @move-section-down="moveSectionDown(index)"
-              />
-            </template>
-          </draggable>
+          <div class="sections-drag-list">
+            <FormSectionContainer
+              v-for="(section, index) in sections"
+              :key="section.id"
+              :section="section"
+              :selected-field-id="selectedFieldId"
+              :section-index="index"
+              :total-sections="sections.length"
+              :is-first="index === 0"
+              :is-last="index === sections.length - 1"
+              draggable="true"
+              @mousedown="onSectionMouseDown($event, section.id)"
+              @mouseup="disarmSectionHandle"
+              @dragstart="onSectionDragStart($event, section, index)"
+              @dragover="onSectionDragOver($event)"
+              @drop="onSectionDrop($event, index)"
+              @dragend="onSectionDragEnd"
+              @select-field="onSelectField"
+              @update-section="onUpdateSection"
+              @move-field-across="onMoveFieldAcross"
+              @move-section-up="moveSectionUp(index)"
+              @move-section-down="moveSectionDown(index)"
+            />
+          </div>
         </div>
 
         <!-- Simulation Mode Live Embedded Preview Stage -->
@@ -506,10 +505,16 @@ import { ClinicalIcon } from "ui";
  * width validation, property inspector synchronizations, and compiler quality gating rules.
  */
 import { computed, ref, reactive } from "vue";
-import draggable from "vuedraggable";
 import FormSectionContainer from "./FormSectionContainer.vue";
 import HeadlessFormRenderer from "./HeadlessFormRenderer.vue";
 import RuleTracerPanel from "./RuleTracerPanel.vue";
+import {
+  clearCrfDragPayload,
+  isEventFromHandle,
+  moveFieldAcrossSections,
+  readCrfDragPayload,
+  writeCrfDragPayload,
+} from "./crfDragState";
 import { useDesignerStore } from "../../stores/designer.js";
 
 const props = defineProps({
@@ -688,10 +693,94 @@ function compileForm() {
   }
 }
 
-const handleSectionReorder = (evt) => {
-  console.log("Section reordered:", evt);
-  compilationStatus.value = null;
-};
+const armedSectionId = ref(null);
+
+function onSectionMouseDown(event, sectionId) {
+  armedSectionId.value = isEventFromHandle(event, ".section-drag-handle")
+    ? sectionId
+    : null;
+}
+
+function disarmSectionHandle() {
+  armedSectionId.value = null;
+}
+
+function onSectionDragStart(event, section, index) {
+  if (isEventFromHandle(event, ".field-drag-handle")) {
+    return;
+  }
+  const handleAllowed =
+    armedSectionId.value === section.id ||
+    isEventFromHandle(event, ".section-drag-handle");
+  if (!handleAllowed) {
+    event.preventDefault();
+    armedSectionId.value = null;
+    return;
+  }
+  writeCrfDragPayload(event, {
+    kind: "section",
+    sectionId: section.id,
+    sectionIndex: index,
+  });
+}
+
+function onSectionDragOver(event) {
+  const payload = readCrfDragPayload(event);
+  if (payload?.kind !== "section") return;
+  event.preventDefault();
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = "move";
+  }
+}
+
+function onSectionDrop(event, targetIndex) {
+  const payload = readCrfDragPayload(event);
+  if (payload?.kind !== "section") return;
+  event.preventDefault();
+
+  const fromIndex = sections.value.findIndex((s) => s.id === payload.sectionId);
+  const resolvedFrom = fromIndex !== -1 ? fromIndex : payload.sectionIndex;
+  if (
+    resolvedFrom >= 0 &&
+    resolvedFrom < sections.value.length &&
+    targetIndex >= 0 &&
+    targetIndex < sections.value.length &&
+    resolvedFrom !== targetIndex
+  ) {
+    const updated = [...sections.value];
+    const [moved] = updated.splice(resolvedFrom, 1);
+    updated.splice(targetIndex, 0, moved);
+    sections.value = updated;
+    compilationStatus.value = null;
+  }
+
+  clearCrfDragPayload();
+  armedSectionId.value = null;
+}
+
+function onSectionDragEnd() {
+  clearCrfDragPayload();
+  armedSectionId.value = null;
+}
+
+function onMoveFieldAcross({
+  sourceSectionId,
+  fieldId,
+  targetSectionId,
+  targetIndex,
+}) {
+  const updated = moveFieldAcrossSections(
+    sections.value,
+    sourceSectionId,
+    fieldId,
+    targetSectionId,
+    targetIndex
+  );
+  if (updated) {
+    sections.value = updated;
+    compilationStatus.value = null;
+  }
+}
 
 function moveSectionUp(index) {
   if (index <= 0) return;

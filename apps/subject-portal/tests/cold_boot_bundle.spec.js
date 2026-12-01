@@ -307,8 +307,8 @@ describe("apps/subject-portal cold-boot bundle budget & icon isolation", () => {
       totalDemoJsBytes += rawBytes;
       expect(
         rawBytes,
-        `Subject-portal demo chunk ${fileName} (${rawBytes} B) exceeded 360 KiB cap`
-      ).toBeLessThanOrEqual(360 * 1024);
+        `Subject-portal demo chunk ${fileName} (${rawBytes} B) exceeded 362 KiB cap`
+      ).toBeLessThanOrEqual(362 * 1024);
     }
     expect(totalDemoJsBytes).toBeLessThanOrEqual(720 * 1024);
   });

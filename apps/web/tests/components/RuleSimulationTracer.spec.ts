@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import CrfAuthoringCanvas from "../../src/components/crf/CrfAuthoringCanvas.vue";
@@ -9,14 +9,6 @@ import {
   renderFormFromJSON,
   traceASTEvaluation,
 } from "../../src/evaluator.js";
-
-vi.mock("vuedraggable", () => ({
-  default: {
-    name: "draggable",
-    props: ["modelValue", "itemKey"],
-    template: `<div class="mock-draggable"><slot name="item" v-for="(item, index) in modelValue" :element="item" :index="index"></slot></div>`,
-  },
-}));
 
 describe("Client-Side Embedded Rule Simulation Canvas & Live Execution Tracer", () => {
   let pinia: any;

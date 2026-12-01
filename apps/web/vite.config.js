@@ -194,13 +194,6 @@ export default defineConfig({
         find: "pinia",
         replacement: path.resolve(__dirname, "node_modules/pinia"),
       },
-      {
-        find: /^vuedraggable$/,
-        replacement: path.resolve(
-          __dirname,
-          "node_modules/vuedraggable/src/vuedraggable.js"
-        ),
-      },
       { find: "vue", replacement: path.resolve(__dirname, "node_modules/vue") },
     ],
   },
@@ -261,12 +254,6 @@ export default defineConfig({
               }
               if (pkgPath.startsWith("keycloak-js/")) {
                 return "vendor-auth";
-              }
-              if (
-                pkgPath.startsWith("vuedraggable/") ||
-                pkgPath.startsWith("sortablejs/")
-              ) {
-                return "vendor-vuedraggable";
               }
               return undefined;
             },

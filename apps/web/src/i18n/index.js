@@ -1,4 +1,4 @@
-import { createI18n } from "vue-i18n";
+import { reactive, ref } from "vue";
 
 export const SUPPORTED_LOCALES = ["en", "es", "fr", "de"];
 export const DEFAULT_LOCALE = "en";
@@ -25,19 +25,127 @@ export function getStoredLocale() {
   return DEFAULT_LOCALE;
 }
 
-export const i18n = createI18n({
-  legacy: false,
-  globalInjection: true,
-  locale: getStoredLocale(),
-  fallbackLocale: DEFAULT_LOCALE,
-  messages: {},
-  missingWarn: globalThis.process
-    ? globalThis.process.env?.NODE_ENV !== "production"
-    : !import.meta.env?.PROD,
-  fallbackWarn: globalThis.process
-    ? globalThis.process.env?.NODE_ENV !== "production"
-    : !import.meta.env?.PROD,
-});
+function resolveDotPath(dictionary, key) {
+  if (
+    !dictionary ||
+    typeof dictionary !== "object" ||
+    typeof key !== "string"
+  ) {
+    return undefined;
+  }
+  if (Object.prototype.hasOwnProperty.call(dictionary, key)) {
+    const direct = dictionary[key];
+    if (typeof direct === "string") {
+      return direct;
+    }
+  }
+  const segments = key.split(".");
+  let cursor = dictionary;
+  for (const segment of segments) {
+    if (
+      cursor == null ||
+      typeof cursor !== "object" ||
+      !Object.prototype.hasOwnProperty.call(cursor, segment)
+    ) {
+      return undefined;
+    }
+    cursor = cursor[segment];
+  }
+  return typeof cursor === "string" ? cursor : undefined;
+}
+
+function interpolateTemplate(template, params) {
+  if (!params || typeof params !== "object") {
+    return template;
+  }
+  return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (match, token) => {
+    if (!Object.prototype.hasOwnProperty.call(params, token)) {
+      return match;
+    }
+    const value = params[token];
+    return value === undefined || value === null ? "" : String(value);
+  });
+}
+
+function createNativeI18n() {
+  const localeRef = ref(getStoredLocale());
+  const fallbackLocaleRef = ref(DEFAULT_LOCALE);
+  const messagesStore = reactive({});
+
+  function setLocaleMessage(locale, dictionary) {
+    messagesStore[locale] =
+      dictionary && typeof dictionary === "object" ? dictionary : {};
+  }
+
+  function getLocaleMessage(locale) {
+    return messagesStore[locale] || {};
+  }
+
+  function te(key, targetLocale) {
+    const active = targetLocale || localeRef.value || DEFAULT_LOCALE;
+    return resolveDotPath(messagesStore[active], key) !== undefined;
+  }
+
+  function t(key, paramsOrDefault, maybeParams) {
+    if (typeof key !== "string" || key.length === 0) {
+      return "";
+    }
+
+    const defaultMsg =
+      typeof paramsOrDefault === "string" ? paramsOrDefault : undefined;
+    const params =
+      paramsOrDefault &&
+      typeof paramsOrDefault === "object" &&
+      !Array.isArray(paramsOrDefault)
+        ? paramsOrDefault
+        : maybeParams &&
+            typeof maybeParams === "object" &&
+            !Array.isArray(maybeParams)
+          ? maybeParams
+          : undefined;
+
+    const activeLocale = localeRef.value || DEFAULT_LOCALE;
+    const fallbackLocale = fallbackLocaleRef.value || DEFAULT_LOCALE;
+
+    let template = resolveDotPath(messagesStore[activeLocale], key);
+    if (template === undefined && activeLocale !== fallbackLocale) {
+      template = resolveDotPath(messagesStore[fallbackLocale], key);
+    }
+    if (template === undefined) {
+      template = defaultMsg !== undefined ? defaultMsg : key;
+    }
+
+    return interpolateTemplate(template, params);
+  }
+
+  const globalComposer = {
+    locale: localeRef,
+    fallbackLocale: fallbackLocaleRef,
+    messages: messagesStore,
+    get availableLocales() {
+      return Object.keys(messagesStore);
+    },
+    setLocaleMessage,
+    getLocaleMessage,
+    t,
+    te,
+  };
+
+  return {
+    mode: "composition",
+    global: globalComposer,
+    install(app) {
+      if (!app || !app.config || !app.config.globalProperties) {
+        return;
+      }
+      app.config.globalProperties.$t = (key, ...args) =>
+        globalComposer.t(key, ...args);
+      app.config.globalProperties.$i18n = globalComposer;
+    },
+  };
+}
+
+export const i18n = createNativeI18n();
 
 export function loadLocaleMessages(locale) {
   const targetLocale = SUPPORTED_LOCALES.includes(locale)
@@ -84,11 +192,7 @@ export async function ensureI18nInstalled(app, requestedLocale) {
       ? [DEFAULT_LOCALE]
       : [DEFAULT_LOCALE, activeLocale];
   await Promise.all(localesToLoad.map((loc) => loadLocaleMessages(loc)));
-  if (i18n.mode === "legacy") {
-    i18n.global.locale = activeLocale;
-  } else {
-    i18n.global.locale.value = activeLocale;
-  }
+  i18n.global.locale.value = activeLocale;
   if (typeof document !== "undefined") {
     document.documentElement.lang = activeLocale;
   }
@@ -101,11 +205,7 @@ export async function ensureI18nInstalled(app, requestedLocale) {
 export function setGlobalLocale(locale) {
   if (!SUPPORTED_LOCALES.includes(locale)) return Promise.resolve();
   const applyLocale = () => {
-    if (i18n.mode === "legacy") {
-      i18n.global.locale = locale;
-    } else {
-      i18n.global.locale.value = locale;
-    }
+    i18n.global.locale.value = locale;
     if (typeof localStorage !== "undefined") {
       localStorage.setItem("user_locale", locale);
       localStorage.setItem("locale", locale);
