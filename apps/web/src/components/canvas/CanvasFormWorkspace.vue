@@ -46,7 +46,7 @@
       </div>
     </header>
 
-    <template v-if="!formId && recordLoading">
+    <template v-if="!formId && hasParticipantTarget && recordLoading">
       <p id="canvas-form-loading-enrollment" class="status-line" role="status">
         Loading {{ participant?.subject_id || "participant" }}'s enrollment…
       </p>
@@ -64,7 +64,7 @@
       </div>
     </template>
 
-    <template v-else-if="!formId && !enrollmentId">
+    <template v-else-if="!formId && !enrollmentId && hasParticipantTarget">
       <p id="canvas-form-no-enrollment" class="status-line" role="status">
         There is no enrollment for
         {{ participant?.subject_id || "this participant" }} visible to your
@@ -118,10 +118,11 @@
         ref="ecrfFormPanelRef"
         :form-id="formId"
         :study-code="studyCode"
-        :site-code="participant?.site_id ?? null"
+        :site-code="effectiveSiteCode"
         :collection-spec-id="collectionSpecId"
         :planned-activity-id="plannedActivityId"
         :enrollment-context="enrollmentContext"
+        :schedule-options="effectiveSchedule"
         :schedule-loading="!formId && canvas.scheduleLoading"
         :schedule-error="!formId ? canvas.scheduleError : null"
         :can-manage-queries="canManageQueries"
@@ -132,6 +133,7 @@
         :form-location="formLocation"
         :observation-location="observationLocation"
         @retry-schedule="onRetrySchedule"
+        @enrollment-change="emit('enrollment-change', $event)"
         @dirty-change="emit('dirty-change', $event)"
         @form-loaded="emit('form-loaded', $event)"
         @closed="emit('closed')"
@@ -152,6 +154,7 @@ import {
 } from "../../api/ecrfFormsApi";
 import type { SubjectSummary } from "../../api/executionApi";
 import { formatNodeRef, tryNodeRef } from "../../canvas/nodeRef";
+import { getNodeDisplay } from "../../canvas/nodeResolver";
 import { useScopedNavigation } from "../../composables/useScopedNavigation";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
 import { isDemoBuild } from "../../utils/demoMode";
@@ -163,7 +166,9 @@ import ParticipantFormsPanel from "./ParticipantFormsPanel.vue";
 
 const props = defineProps<{
   studyCode: string;
+  siteCode?: string | null;
   participant: SubjectSummary | null;
+  hasParticipantScope?: boolean;
   enrollmentId: string | null;
   recordLoading?: boolean;
   /** UUID of an existing form to load, or null when opening a new form. */
@@ -194,8 +199,19 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: "dirty-change", dirty: boolean): void;
   (e: "form-loaded", loaded: EcrfForm): void;
+  (
+    e: "enrollment-change",
+    payload: { enrollmentId: string; siteCode: string | null }
+  ): void;
   (e: "closed"): void;
 }>();
+
+const hasParticipantTarget = computed(() =>
+  Boolean(props.participant || props.hasParticipantScope)
+);
+const effectiveSiteCode = computed(
+  () => props.participant?.site_id ?? props.siteCode ?? null
+);
 
 const canvas = useStudyCanvasStore();
 const { scopedStudyLocation } = useScopedNavigation(() => props.studyCode);
@@ -280,7 +296,7 @@ onUnmounted(() => {
 });
 
 watch(
-  () => [props.studyCode, props.participant?.site_id, props.formId] as const,
+  () => [props.studyCode, effectiveSiteCode.value, props.formId] as const,
   ([code, siteId, formId]) => {
     if (code && !formId) {
       void canvas.loadScheduleOptions(code, { siteCode: siteId ?? null });
@@ -304,10 +320,7 @@ watch(
 );
 
 function onRetrySchedule() {
-  void canvas.retryScheduleOptions(
-    props.studyCode,
-    props.participant?.site_id ?? null
-  );
+  void canvas.retryScheduleOptions(props.studyCode, effectiveSiteCode.value);
   if (
     props.enrollmentId &&
     typeof canvas.loadEnrollmentSchedule === "function"
@@ -322,7 +335,7 @@ const workspaceTitle = computed(() => {
 });
 
 const scheduleForStudy = computed(() =>
-  canvas.getScheduleFor(props.studyCode, props.participant?.site_id ?? null)
+  canvas.getScheduleFor(props.studyCode, effectiveSiteCode.value)
 );
 
 const enrollmentSchedule = computed(() => {
@@ -357,9 +370,15 @@ const resolvedNewFormCellLocation = computed(() => {
 const enrollmentContext = computed<CanvasFormEnrollmentContext | null>(() => {
   if (!props.enrollmentId) return null;
   const active = effectiveSchedule.value;
+  const fallbackDisplay = getNodeDisplay(`enrollment:${props.enrollmentId}`);
+  const resolvedSubjectCode =
+    props.participant?.subject_id ||
+    (!fallbackDisplay.masked && fallbackDisplay.code
+      ? fallbackDisplay.code
+      : undefined);
   return {
     enrollmentId: props.enrollmentId,
-    subjectCode: props.participant?.subject_id,
+    subjectCode: resolvedSubjectCode,
     governanceStatus: active?.governanceStatus,
     guidance: active?.guidance ?? null,
     collectionSpecs: active?.collectionSpecs ?? [],

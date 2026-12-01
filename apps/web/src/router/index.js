@@ -321,9 +321,13 @@ const routes = [
     component: () => import("../views/EcrfView.vue"),
     beforeEnter: async (to) => {
       if (!isDemoBuild()) {
+        const scope = resolveActiveWorkspaceScope(
+          to,
+          getActivePinia()?.state.value?.studyCanvas
+        );
         const { buildCanvasLocationFromEcrfQuery } =
           await import("../canvas/ecrfRedirect");
-        return buildCanvasLocationFromEcrfQuery(to.query);
+        return buildCanvasLocationFromEcrfQuery(to.query, scope);
       }
       return true;
     },

@@ -895,6 +895,339 @@ describe("Casebook matrix, inline form workspace, context handoff, and monitor r
     wrapper.unmount();
   });
 
+  it("preserves Pinia workspace scope, enrollmentId, and form query parameters across non-demo /ecrf redirects and /studies selection", async () => {
+    const { router: appRouter } = await import("../../src/router/index.js");
+    const { clearSynchronizedWorkspaceScope, syncWorkspaceScope } =
+      await import("../../src/stores/workspaceScope");
+    const { buildCanvasLocationFromEcrfQuery } =
+      await import("../../src/canvas/ecrfRedirect");
+
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const auth = useAuthStore();
+    auth.isAuthenticated = true;
+    auth.rawRoles = ["crc"];
+
+    const ecrfRoute = appRouter.options.routes.find((r) => r.path === "/ecrf");
+    expect(ecrfRoute?.beforeEnter).toBeTypeOf("function");
+    const runEcrfGuard = ecrfRoute!.beforeEnter as (to: {
+      path: string;
+      params: Record<string, string>;
+      query: Record<string, string>;
+    }) => Promise<unknown>;
+
+    syncWorkspaceScope({
+      studyId: "CADENCE-101",
+      siteId: "SITE-101",
+    });
+
+    const scopedRedirect = await runEcrfGuard({
+      path: "/ecrf",
+      params: {},
+      query: {
+        form: "new",
+        collectionSpecId: "cs.vitals",
+        plannedActivityId: "pa.screening",
+        highlightItemId: "systolic_bp",
+      },
+    });
+    expect(scopedRedirect).toEqual({
+      name: "study",
+      params: { studyCode: "CADENCE-101" },
+      query: {
+        stage: "conduct",
+        site: "SITE-101",
+        form: "new",
+        spec: "cs.vitals",
+        visit: "pa.screening",
+        item: "systolic_bp",
+      },
+    });
+
+    // Ignore Pinia siteId fallback when /ecrf targets a different study than the active study.
+    const crossStudyRedirect = await runEcrfGuard({
+      path: "/ecrf",
+      params: {},
+      query: {
+        studyId: "CADENCE-202",
+        form: "new",
+        spec: "cs.vitals",
+      },
+    });
+    expect(crossStudyRedirect).toEqual({
+      name: "study",
+      params: { studyCode: "CADENCE-202" },
+      query: {
+        stage: "conduct",
+        form: "new",
+        spec: "cs.vitals",
+      },
+    });
+    expect(
+      buildCanvasLocationFromEcrfQuery(
+        { studyCode: "CADENCE-202", form: "new" },
+        { studyCode: "CADENCE-101", siteId: "SITE-101" }
+      )
+    ).toEqual({
+      name: "study",
+      params: { studyCode: "CADENCE-202" },
+      query: {
+        stage: "conduct",
+        form: "new",
+      },
+    });
+
+    // Preserve form, spec, visit, site, enrollmentId/participant, and item even when studyId is absent.
+    clearSynchronizedWorkspaceScope();
+    const unscopedEnrollmentRedirect = await runEcrfGuard({
+      path: "/ecrf",
+      params: {},
+      query: {
+        form: "new",
+        spec: "cs.vitals",
+        visit: "pa.screening",
+        site: "SITE-101",
+        enrollmentId: ENROLLMENT_ID,
+        item: "systolic_bp",
+      },
+    });
+    expect(unscopedEnrollmentRedirect).toEqual({
+      name: "study",
+      query: {
+        stage: "conduct",
+        site: "SITE-101",
+        participant: `enrollment:${ENROLLMENT_ID}`,
+        form: "new",
+        spec: "cs.vitals",
+        visit: "pa.screening",
+        item: "systolic_bp",
+      },
+    });
+    expect(
+      buildCanvasLocationFromEcrfQuery({
+        participant: PARTICIPANT_ID,
+        form: FORM_COMPLETE_ID,
+      })
+    ).toEqual({
+      name: "study",
+      query: {
+        stage: "conduct",
+        participant: `participant:${PARTICIPANT_ID}`,
+        form: `collection_instance:${FORM_COMPLETE_ID}`,
+      },
+    });
+
+    // Selecting a study on /studies preserves Conduct query parameters.
+    mockKernelProtocolAndStudy();
+    vi.spyOn(kernelApi, "listStudies").mockResolvedValue([
+      {
+        ref: STUDY_REF,
+        code: "CADENCE-101",
+        title: "CADENCE-101 Study",
+        phase: "Phase II",
+        sponsor_code: "CADENCE",
+        sponsor_name: "Cadence",
+        site_count: 1,
+        status: "Active",
+        mask: null,
+      },
+    ] as never);
+    vi.spyOn(kernelApi, "listProposals").mockResolvedValue([]);
+    vi.spyOn(executionApi, "listSubjects").mockResolvedValue({
+      items: [PARTICIPANT],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    } as never);
+    vi.spyOn(ecrfFormsApi, "listForEnrollment").mockResolvedValue([] as never);
+    vi.spyOn(ecrfQueriesApi, "listForEnrollment").mockResolvedValue([]);
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          path: "/studies/:studyCode?",
+          name: "study",
+          component: StudyCanvasView,
+          meta: { layout: "canvas" },
+        },
+      ],
+    });
+    await router.push(
+      `/studies?stage=conduct&site=SITE-101&participant=enrollment:${ENROLLMENT_ID}&form=new&spec=cs.vitals&visit=pa.screening&item=systolic_bp`
+    );
+    await router.isReady();
+
+    const wrapper = mount(
+      { template: "<router-view />" },
+      { global: { plugins: [pinia, router] }, attachTo: document.body }
+    );
+    await flushPromises();
+
+    await wrapper.find("#btn-open-study-CADENCE-101").trigger("click");
+    await flushPromises();
+
+    expect(router.currentRoute.value.path).toBe("/studies/CADENCE-101");
+    expect(router.currentRoute.value.query).toMatchObject({
+      stage: "conduct",
+      site: "SITE-101",
+      participant: `enrollment:${ENROLLMENT_ID}`,
+      form: "new",
+      spec: "cs.vitals",
+      visit: "pa.screening",
+      item: "systolic_bp",
+    });
+
+    wrapper.unmount();
+  });
+
+  it("renders standalone site and participant pickers on ?stage=conduct&site=SITE-101&form=new and syncs selected enrollment to Canvas URL and breadcrumbs", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const auth = useAuthStore();
+    auth.isAuthenticated = true;
+    auth.rawRoles = ["crc"];
+
+    mockKernelProtocolAndStudy();
+    vi.spyOn(kernelApi, "listStudies").mockResolvedValue([
+      {
+        ref: STUDY_REF,
+        code: "CADENCE-101",
+        title: "CADENCE-101 Study",
+        status: "Active",
+        mask: null,
+      },
+    ] as never);
+    vi.spyOn(kernelApi, "listProposals").mockResolvedValue([]);
+    vi.spyOn(executionApi, "getSubjectDetail").mockResolvedValue(
+      PARTICIPANT as never
+    );
+    vi.spyOn(executionApi, "listSubjects").mockResolvedValue({
+      items: [PARTICIPANT],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    } as never);
+    vi.spyOn(ecrfFormsApi, "listForEnrollment").mockResolvedValue([] as never);
+    vi.spyOn(ecrfQueriesApi, "listForEnrollment").mockResolvedValue([]);
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          path: "/studies/:studyCode?",
+          name: "study",
+          component: StudyCanvasView,
+          meta: { layout: "canvas" },
+        },
+      ],
+    });
+
+    await router.push(
+      "/studies/CADENCE-101?stage=conduct&site=SITE-101&form=new"
+    );
+    await router.isReady();
+
+    const wrapper = mount(
+      { template: "<router-view />" },
+      { global: { plugins: [pinia, router] }, attachTo: document.body }
+    );
+    await flushPromises();
+    await flushPromises();
+
+    expect(wrapper.find("#canvas-form-no-enrollment").exists()).toBe(false);
+    const siteSelect = wrapper.find("#ecrf-site-select");
+    const enrollmentSelect = wrapper.find("#ecrf-enrollment-select");
+    expect(siteSelect.exists()).toBe(true);
+    expect(enrollmentSelect.exists()).toBe(true);
+    expect((siteSelect.element as HTMLSelectElement).value).toBe(SITE_REF);
+    expect(
+      enrollmentSelect.findAll("option").map((opt) => opt.attributes("value"))
+    ).toEqual(["", ENROLLMENT_ID]);
+
+    await enrollmentSelect.setValue(ENROLLMENT_ID);
+    await flushPromises();
+    await flushPromises();
+
+    expect(router.currentRoute.value.path).toBe("/studies/CADENCE-101");
+    expect(router.currentRoute.value.query).toMatchObject({
+      stage: "conduct",
+      site: "SITE-101",
+      participant: `enrollment:${ENROLLMENT_ID}`,
+      form: "new",
+    });
+    expect(wrapper.find("#zoom-site").text()).toContain("SITE-101");
+    expect(wrapper.find("#zoom-participant").text()).toBe("SUBJ-101");
+    expect(wrapper.find("#canvas-form-back").text()).toContain(
+      "Back to SUBJ-101"
+    );
+
+    wrapper.unmount();
+  });
+
+  it("keeps #canvas-form-no-enrollment when a URL names a specific participant without a visible enrollment", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const auth = useAuthStore();
+    auth.isAuthenticated = true;
+    auth.rawRoles = ["crc"];
+
+    mockKernelProtocolAndStudy();
+    vi.spyOn(kernelApi, "lookupEnrollment").mockRejectedValue(
+      Object.assign(new Error("Not found"), { status: 404 })
+    );
+    vi.spyOn(kernelApi, "getChildren").mockImplementation(async (ref) => {
+      if (ref === STUDY_REF) {
+        return [
+          makeChild("study_site", SITE_REF, "SITE-101", "SITE-101", "Active"),
+        ];
+      }
+      return [];
+    });
+    vi.spyOn(kernelApi, "listProposals").mockResolvedValue([]);
+    vi.spyOn(executionApi, "getSubjectDetail").mockResolvedValue(
+      PARTICIPANT as never
+    );
+    vi.spyOn(executionApi, "listSubjects").mockResolvedValue({
+      items: [PARTICIPANT],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    } as never);
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          path: "/studies/:studyCode?",
+          name: "study",
+          component: StudyCanvasView,
+          meta: { layout: "canvas" },
+        },
+      ],
+    });
+
+    await router.push(
+      `/studies/CADENCE-101?stage=conduct&participant=participant:${PARTICIPANT_ID}&form=new`
+    );
+    await router.isReady();
+
+    const wrapper = mount(
+      { template: "<router-view />" },
+      { global: { plugins: [pinia, router] }, attachTo: document.body }
+    );
+    await flushPromises();
+    await flushPromises();
+
+    expect(wrapper.find("#canvas-form-no-enrollment").exists()).toBe(true);
+    expect(wrapper.find("#canvas-form-no-enrollment").text()).toContain(
+      "SUBJ-101"
+    );
+    expect(wrapper.find("#ecrf-site-select").exists()).toBe(false);
+
+    wrapper.unmount();
+  });
+
   it("preserves standalone form handoff links in static demo builds (VITE_DEMO_MODE=true)", async () => {
     vi.stubEnv("VITE_DEMO_MODE", "true");
     try {

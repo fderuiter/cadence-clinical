@@ -3039,6 +3039,173 @@ describe("EcrfFormPanel: source data verification, lock scopes, and item highlig
     expect(wrapper.find('[data-testid="ecrf-form-id"]').text()).toBe(FORM_ID);
   });
 
+  it("prefills #ecrf-site-select from siteCode, loads site enrollments, and emits enrollment-change with enrollmentId and siteCode", async () => {
+    const studyRef = "study:0192f3c4-5e6a-7b8c-9d0e-000000009901";
+    const site101Ref = "study_site:0192f3c4-5e6a-7b8c-9d0e-000000009902";
+    const site202Ref = "study_site:0192f3c4-5e6a-7b8c-9d0e-000000009903";
+    const enrollmentUuid = "0192f3c4-5e6a-7b8c-9d0e-00000000e101";
+
+    const listStudiesSpy = vi
+      .spyOn(kernelApi, "listStudies")
+      .mockResolvedValue([
+        {
+          ref: studyRef,
+          code: "CADENCE-101",
+          title: "CADENCE-101 Study",
+          status: "Active",
+          mask: null,
+        },
+      ] as never);
+    const getChildrenSpy = vi
+      .spyOn(kernelApi, "getChildren")
+      .mockImplementation(async (ref) => {
+        if (ref === studyRef) {
+          return [
+            {
+              node: {
+                ref: site101Ref,
+                kind: "study_site",
+                code: "SITE-101",
+                title: "Site 101",
+                status: "Active",
+                mask: null,
+              },
+              child_count: 1,
+              group: null,
+            },
+            {
+              node: {
+                ref: site202Ref,
+                kind: "study_site",
+                code: "SITE-202",
+                title: "Site 202",
+                status: "Active",
+                mask: null,
+              },
+              child_count: 0,
+              group: null,
+            },
+          ] as never;
+        }
+        if (ref === site101Ref) {
+          return [
+            {
+              node: {
+                ref: `enrollment:${enrollmentUuid}@1`,
+                kind: "enrollment",
+                code: "SUBJ-101",
+                title: "SUBJ-101",
+                status: "Screened",
+                mask: null,
+              },
+              child_count: 0,
+              group: null,
+            },
+          ] as never;
+        }
+        return [] as never;
+      });
+
+    try {
+      wrapper = mount(EcrfFormPanel, {
+        props: {
+          studyCode: "CADENCE-101",
+          siteCode: "SITE-101",
+          scheduleOptions: {
+            collectionSpecs: [
+              { id: "VS", name: "Vital Signs", plannedActivityIds: ["SCR"] },
+            ],
+            plannedActivities: [{ id: "SCR", name: "Screening", studyDay: -7 }],
+          },
+        },
+      });
+      await flushPromises();
+
+      expect(listStudiesSpy).toHaveBeenCalledTimes(1);
+      const siteSelect = wrapper.find("#ecrf-site-select");
+      const enrollmentSelect = wrapper.find("#ecrf-enrollment-select");
+      expect((siteSelect.element as HTMLSelectElement).value).toBe(site101Ref);
+      expect(
+        enrollmentSelect.findAll("option").map((opt) => opt.attributes("value"))
+      ).toEqual(["", enrollmentUuid]);
+      expect(
+        wrapper
+          .find("#ecrf-collection-spec")
+          .findAll("option")
+          .map((opt) => opt.attributes("value"))
+      ).toEqual(["", "VS"]);
+
+      await enrollmentSelect.setValue(enrollmentUuid);
+      await flushPromises();
+
+      expect(wrapper.emitted("enrollment-change")).toEqual([
+        [{ enrollmentId: enrollmentUuid, siteCode: "SITE-101" }],
+      ]);
+    } finally {
+      listStudiesSpy.mockRestore();
+      getChildrenSpy.mockRestore();
+    }
+  });
+
+  it("skips eager kernelApi.listStudies calls on mount when siteCode is empty and loads sites lazily on #ecrf-site-select focus", async () => {
+    const studyRef = "study:0192f3c4-5e6a-7b8c-9d0e-000000009901";
+    const site101Ref = "study_site:0192f3c4-5e6a-7b8c-9d0e-000000009902";
+
+    const listStudiesSpy = vi
+      .spyOn(kernelApi, "listStudies")
+      .mockResolvedValue([
+        {
+          ref: studyRef,
+          code: "CADENCE-101",
+          title: "CADENCE-101 Study",
+          status: "Active",
+          mask: null,
+        },
+      ] as never);
+    const getChildrenSpy = vi
+      .spyOn(kernelApi, "getChildren")
+      .mockResolvedValue([
+        {
+          node: {
+            ref: site101Ref,
+            kind: "study_site",
+            code: "SITE-101",
+            title: "Site 101",
+            status: "Active",
+            mask: null,
+          },
+          child_count: 0,
+          group: null,
+        },
+      ] as never);
+
+    try {
+      wrapper = mount(EcrfFormPanel, {
+        props: {
+          studyCode: "CADENCE-101",
+          siteCode: null,
+        },
+      });
+      await flushPromises();
+
+      expect(listStudiesSpy).not.toHaveBeenCalled();
+
+      await wrapper.find("#ecrf-site-select").trigger("focus");
+      await flushPromises();
+
+      expect(listStudiesSpy).toHaveBeenCalledTimes(1);
+      expect(
+        wrapper
+          .find("#ecrf-site-select")
+          .findAll("option")
+          .map((opt) => opt.attributes("value"))
+      ).toEqual(["", site101Ref]);
+    } finally {
+      listStudiesSpy.mockRestore();
+      getChildrenSpy.mockRestore();
+    }
+  });
+
   it("aborts superseded in-flight draft previews on rapid edits and ignores AbortError without clearing newer warnings", async () => {
     vi.useFakeTimers();
     vi.mocked(ecrfFormsApi.getForm).mockResolvedValue(form() as never);

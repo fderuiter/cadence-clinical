@@ -18,37 +18,73 @@ function firstString(value: unknown): string {
   return "";
 }
 
+export interface EcrfRedirectScope {
+  studyCode?: string | null;
+  siteId?: string | null;
+}
+
 /**
- * Translates legacy `/ecrf` query parameters (`studyId`, `subjectId`, `siteId`, `collectionSpecId`, `plannedActivityId`,
- * `visitId`, `highlightItemId`, `formId`, etc.) into an addressable Clinical Canvas location (`/studies/:studyCode` or
- * `/studies`) preserving participant, site, spec, visit, item, and form state.
+ * Translates legacy `/ecrf` query parameters (`studyId`, `subjectId`, `enrollmentId`, `siteId`, `collectionSpecId`,
+ * `plannedActivityId`, `visitId`, `highlightItemId`, `formId`, etc.) and optional workspace scope into an addressable
+ * Clinical Canvas location (`/studies/:studyCode` or `/studies`) preserving participant, site, spec, visit, item, and
+ * form state.
  */
 export function buildCanvasLocationFromEcrfQuery(
-  query: LocationQuery | Record<string, unknown> | null | undefined
+  query: LocationQuery | Record<string, unknown> | null | undefined,
+  fallbackScope?: EcrfRedirectScope | null
 ): RouteLocationRaw {
-  const studyCode =
+  const explicitStudyCode =
     firstString(query?.studyId) ||
     firstString(query?.studyCode) ||
     firstString(query?.study);
-
-  if (!studyCode) {
-    return { name: "study" };
-  }
+  const fallbackStudyCode = firstString(fallbackScope?.studyCode);
+  const studyCode = explicitStudyCode || fallbackStudyCode;
+  const canUseFallbackSite =
+    !explicitStudyCode ||
+    (Boolean(fallbackStudyCode) &&
+      explicitStudyCode.toUpperCase() === fallbackStudyCode.toUpperCase());
 
   const canvasQuery: LocationQueryRaw = {
     stage: "conduct",
   };
 
-  const site = firstString(query?.siteId) || firstString(query?.site);
+  const site =
+    firstString(query?.siteId) ||
+    firstString(query?.site) ||
+    (canUseFallbackSite ? firstString(fallbackScope?.siteId) : "");
   if (site) {
     canvasQuery.site = site;
   }
 
+  const rawParticipantParam = firstString(query?.participant);
+  const parsedExplicitParticipant = rawParticipantParam
+    ? (parseNodeRef(rawParticipantParam.toLowerCase()) ??
+      tryNodeRef("participant", rawParticipantParam.toLowerCase()))
+    : null;
+  const rawEnrollment = firstString(query?.enrollmentId);
+  const parsedEnrollment = rawEnrollment
+    ? (parseNodeRef(rawEnrollment.toLowerCase()) ??
+      tryNodeRef("enrollment", rawEnrollment.toLowerCase()))
+    : null;
   const rawParticipant =
-    firstString(query?.participant) ||
+    rawParticipantParam ||
     firstString(query?.subjectId) ||
     firstString(query?.subject);
-  if (rawParticipant) {
+
+  if (
+    parsedExplicitParticipant?.kind === "enrollment" ||
+    parsedExplicitParticipant?.kind === "participant"
+  ) {
+    canvasQuery.participant = formatNodeRef({
+      kind: parsedExplicitParticipant.kind,
+      id: parsedExplicitParticipant.id,
+    });
+  } else if (parsedEnrollment?.kind === "enrollment") {
+    canvasQuery.participant = formatNodeRef({
+      kind: "enrollment",
+      id: parsedEnrollment.id,
+    });
+  } else if (rawParticipant) {
     const parsedParticipant =
       parseNodeRef(rawParticipant.toLowerCase()) ??
       tryNodeRef("participant", rawParticipant.toLowerCase());
@@ -99,9 +135,14 @@ export function buildCanvasLocationFromEcrfQuery(
     canvasQuery.section = "participants";
   }
 
-  return {
-    name: "study",
-    params: { studyCode },
-    query: canvasQuery,
-  };
+  return studyCode
+    ? {
+        name: "study",
+        params: { studyCode },
+        query: canvasQuery,
+      }
+    : {
+        name: "study",
+        query: canvasQuery,
+      };
 }

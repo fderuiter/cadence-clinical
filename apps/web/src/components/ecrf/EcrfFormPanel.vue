@@ -7,6 +7,8 @@
     <EcrfFormOpener
       v-if="!form"
       :form-id="formId"
+      :study-code="studyCode"
+      :site-code="siteCode"
       :enrollment-id="enrollmentId"
       :collection-spec-id="collectionSpecId"
       :planned-activity-id="plannedActivityId"
@@ -22,7 +24,7 @@
       @open-form="onOpenForm"
       @retry-load="formState.retryLoad"
       @retry-schedule="emit('retry-schedule')"
-      @enrollment-change="formState.openError = null"
+      @enrollment-change="onEnrollmentChange"
     />
 
     <template v-else>
@@ -342,6 +344,10 @@ const props = withDefaults(
 const emit = defineEmits<{
   (e: "dirty-change", dirty: boolean): void;
   (e: "form-loaded", loaded: EcrfForm): void;
+  (
+    e: "enrollment-change",
+    payload: { enrollmentId: string; siteCode: string | null }
+  ): void;
   (e: "closed"): void;
   (e: "retry-schedule"): void;
 }>();
@@ -469,6 +475,16 @@ function handoffAfterFormOpen() {
     "#canvas-form-workspace-title",
     "#ecrf-form-title",
   ]);
+}
+
+function onEnrollmentChange(payload: {
+  enrollmentId: string;
+  siteCode: string | null;
+}) {
+  formState.openError = null;
+  if (payload?.enrollmentId) {
+    emit("enrollment-change", payload);
+  }
 }
 
 async function onLoadForm(id: string) {

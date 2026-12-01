@@ -260,6 +260,7 @@
               v-if="
                 isNewForm &&
                 recordRef &&
+                recordRef.kind !== 'enrollment' &&
                 !recordParticipant &&
                 isRecordParticipantLoading
               "
@@ -271,7 +272,12 @@
               Loading participant…
             </p>
             <p
-              v-else-if="isNewForm && recordRef && !recordParticipant"
+              v-else-if="
+                isNewForm &&
+                recordRef &&
+                recordRef.kind !== 'enrollment' &&
+                !recordParticipant
+              "
               id="record-not-loaded"
               class="stage-empty"
               tabindex="-1"
@@ -291,7 +297,13 @@
             <CanvasFormWorkspace
               v-else
               :study-code="studyCode"
+              :site-code="
+                activeFormParticipant?.site_id ?? (siteFilter || null)
+              "
               :participant="activeFormParticipant"
+              :has-participant-scope="
+                hasRecordScope || Boolean(rawParticipantQuery)
+              "
               :enrollment-id="activeEnrollmentId"
               :record-loading="canvas.record.loading"
               :form-id="openFormId"
@@ -326,6 +338,7 @@
                   : undefined
               "
               :observation-location="observationLocationFromForm"
+              @enrollment-change="onFormEnrollmentChange"
               @dirty-change="formWorkspaceDirty = $event"
               @form-loaded="onFormLoaded"
               @closed="onFormClosed"
@@ -1165,6 +1178,7 @@ import {
   formatNodeRef,
   observationNodeRef,
   parseNodeRef,
+  tryNodeRef,
   type NodeRef,
 } from "../canvas/nodeRef";
 import {
@@ -1713,6 +1727,17 @@ function openStudyByCode(code: string) {
         {
           stage: stage.value?.id,
           section: section.value?.id,
+          status: statusFilter.value || undefined,
+          site: siteFilter.value || undefined,
+          q: participantSearchFilter.value || undefined,
+          subject: single(route.query.subject).trim() || undefined,
+          node: single(route.query.node).trim() || undefined,
+          participant: rawParticipantQuery.value || undefined,
+          form: formQuery.value || undefined,
+          spec: initialSpecId.value || undefined,
+          visit: initialVisitId.value || undefined,
+          item: highlightItemQuery.value || undefined,
+          observation: openObservationRef.value || undefined,
         },
         clean
       )
@@ -2373,6 +2398,12 @@ const zoomParticipantCode = computed(() => {
   if (zoomParticipant.value?.subject_id) {
     return zoomParticipant.value.subject_id;
   }
+  if (recordRef.value?.kind === "enrollment") {
+    const display = getNodeDisplay(formatNodeRef(recordRef.value));
+    if (!display.masked && display.code) {
+      return display.code;
+    }
+  }
   if (
     participantCodeQuery.value &&
     isSubjectCompatibleWithSite(
@@ -2698,6 +2729,13 @@ const zoomParticipantLocation = computed(() => {
     }
     return base;
   }
+  if (recordRef.value?.kind === "enrollment") {
+    return studyLocation({
+      stage: "conduct",
+      site: zoomSite.value || undefined,
+      participant: formatNodeRef(recordRef.value),
+    });
+  }
   if (participantCodeQuery.value) {
     return studyLocation({
       stage: "conduct",
@@ -2721,6 +2759,7 @@ const zoomFormLocation = computed(() => {
   }
   return studyLocation({
     stage: "conduct",
+    site: siteFilter.value || undefined,
     participant: activeParticipantNodeText.value || undefined,
     form: "new",
   });
@@ -2737,6 +2776,13 @@ const formBackLocation = computed(() => {
   if (activeFormParticipant.value) {
     return recordLocationFor(activeFormParticipant.value);
   }
+  if (recordRef.value?.kind === "enrollment") {
+    return studyLocation({
+      stage: "conduct",
+      site: siteFilter.value || zoomSite.value || undefined,
+      participant: formatNodeRef(recordRef.value),
+    });
+  }
   return studyLocation({
     stage: "conduct",
     section: "participants",
@@ -2750,6 +2796,9 @@ const formBackLabel = computed(() => {
   }
   if (activeFormParticipant.value) {
     return `Back to ${activeFormParticipant.value.subject_id}`;
+  }
+  if (recordRef.value?.kind === "enrollment" && zoomParticipantCode.value) {
+    return `Back to ${zoomParticipantCode.value}`;
   }
   if (zoomSite.value) return `Back to Site ${zoomSite.value} participants`;
   return `Back to ${studyCode.value} participants`;
@@ -2834,6 +2883,41 @@ async function resolveEnrollmentLineage(
     // Keep whatever scope context is already known in the URL.
   }
   return null;
+}
+
+function onFormEnrollmentChange(payload: {
+  enrollmentId: string;
+  siteCode: string | null;
+}) {
+  const rawId = (payload?.enrollmentId || "").trim().toLowerCase();
+  if (!rawId) return;
+  const parsed = parseNodeRef(rawId) ?? tryNodeRef("enrollment", rawId);
+  if (parsed?.kind !== "enrollment") return;
+  const participantRef = formatNodeRef({ kind: "enrollment", id: parsed.id });
+  const nextSite =
+    payload.siteCode !== undefined
+      ? (payload.siteCode || "").trim() || undefined
+      : siteFilter.value || zoomSite.value || undefined;
+  if (
+    single(route.query.participant).trim() === participantRef &&
+    (nextSite || "") === siteFilter.value
+  ) {
+    return;
+  }
+  void router.replace(
+    studyLocation({
+      stage: isDataWorklistSection.value
+        ? "data"
+        : stage.value?.id || "conduct",
+      section: isDataWorklistSection.value ? section.value!.id : undefined,
+      site: nextSite,
+      participant: participantRef,
+      form: formQuery.value || "new",
+      spec: initialSpecId.value || undefined,
+      visit: initialVisitId.value || undefined,
+      item: highlightItemQuery.value || undefined,
+    })
+  );
 }
 
 function onFormLoaded(form: EcrfForm) {
@@ -3120,8 +3204,7 @@ async function goToPaletteTarget(target: PaletteTarget) {
 }
 
 function openTypedStudy() {
-  const code = typedStudy.value.trim();
-  if (code) router.push(studyLocation({}, code));
+  openStudyByCode(typedStudy.value);
 }
 
 // Switching study drops everything read for the previous one.
@@ -3764,6 +3847,7 @@ const workspaceBranch = computed<WorkspaceBranchSnapshot>(() => {
     if (
       isNewForm.value &&
       recordRef.value &&
+      recordRef.value.kind !== "enrollment" &&
       !recordParticipant.value &&
       isRecordParticipantLoading.value
     ) {
@@ -3775,7 +3859,12 @@ const workspaceBranch = computed<WorkspaceBranchSnapshot>(() => {
         ...baseContext,
       };
     }
-    if (isNewForm.value && recordRef.value && !recordParticipant.value) {
+    if (
+      isNewForm.value &&
+      recordRef.value &&
+      recordRef.value.kind !== "enrollment" &&
+      !recordParticipant.value
+    ) {
       return {
         key: `study:${code}:form:record-not-loaded`,
         groupKey: `study:${code}:form`,

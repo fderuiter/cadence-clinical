@@ -343,13 +343,15 @@ import { computed, getCurrentInstance, ref, watch } from "vue";
 import { getActivePinia } from "pinia";
 import { ecrfFormsApi } from "../../api/ecrfFormsApi";
 import { kernelApi, type KernelChild } from "../../api/kernelApi";
-import { parseNodeRef } from "../../canvas/nodeRef";
+import { parseNodeRef, tryNodeRef } from "../../canvas/nodeRef";
 import { getNodeDisplay, seedNodeSummary } from "../../canvas/nodeResolver";
 import SupportDetails from "../canvas/SupportDetails.vue";
 import SkeletonLoader from "../common/SkeletonLoader.vue";
 
 const props = defineProps<{
   formId?: string | null;
+  studyCode?: string | null;
+  siteCode?: string | null;
   enrollmentId?: string | null;
   collectionSpecId?: string | null;
   plannedActivityId?: string | null;
@@ -376,7 +378,10 @@ const emit = defineEmits<{
   ): void;
   (e: "retry-load"): void;
   (e: "retry-schedule"): void;
-  (e: "enrollment-change"): void;
+  (
+    e: "enrollment-change",
+    payload: { enrollmentId: string; siteCode: string | null }
+  ): void;
 }>();
 
 const reuseId = ref(props.formId ?? "");
@@ -417,12 +422,14 @@ function getActiveWorkspaceContext(): {
   studyCode: string | null;
   subjectCode: string | null;
 } {
+  const propStudyCode = (props.studyCode || "").trim();
   try {
     const stores = resolveActivePiniaStores();
     const canvas = stores?.get("studyCanvas");
     const clinicalScope = stores?.get("clinicalScope");
     const clinical = stores?.get("clinical");
     const studyCode =
+      propStudyCode ||
       (typeof canvas?.studyCode === "string" && canvas.studyCode) ||
       (typeof clinicalScope?.activeStudyId === "string" &&
         clinicalScope.activeStudyId) ||
@@ -437,7 +444,7 @@ function getActiveWorkspaceContext(): {
       null;
     return { studyCode, subjectCode };
   } catch {
-    return { studyCode: null, subjectCode: null };
+    return { studyCode: propStudyCode || null, subjectCode: null };
   }
 }
 
@@ -447,11 +454,15 @@ const existingFormsLoading = ref(false);
 
 const standaloneSitesLoaded = ref(false);
 const standaloneSitesLoading = ref(false);
-const standaloneSites = ref<Array<{ ref: string; label: string }>>([]);
+const standaloneSites = ref<
+  Array<{ ref: string; code: string; label: string }>
+>([]);
 const selectedStandaloneSiteRef = ref("");
 const standaloneEnrollmentsLoading = ref(false);
 const standaloneSiteEnrollments = ref<KernelChild[]>([]);
 const selectedStandaloneEnrollmentId = ref(localEnrollmentId.value);
+let syncingEnrollmentFromProps = false;
+let standaloneSitesPromise: Promise<void> | null = null;
 
 const UUID_ONLY_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -534,66 +545,83 @@ async function refreshAvailableFormsForEnrollment(targetEnrollmentId: string) {
   }
 }
 
-async function ensureStandaloneSitesLoaded() {
+function resolveSelectedSiteCode(): string | null {
+  if (selectedStandaloneSiteRef.value) {
+    const matched = standaloneSites.value.find(
+      (s) => s.ref === selectedStandaloneSiteRef.value
+    );
+    return matched?.code || null;
+  }
+  const fallbackSite = (props.siteCode || "").trim();
+  return fallbackSite || null;
+}
+
+function normalizeEnrollmentUuid(raw: string): string {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return "";
+  const parsed = parseNodeRef(trimmed) ?? tryNodeRef("enrollment", trimmed);
+  return parsed?.kind === "enrollment" ? parsed.id : "";
+}
+
+async function ensureStandaloneSitesLoaded(): Promise<void> {
+  if (standaloneSitesLoaded.value) return;
+  if (standaloneSitesPromise) return standaloneSitesPromise;
   if (
-    standaloneSitesLoaded.value ||
-    standaloneSitesLoading.value ||
     typeof kernelApi.listStudies !== "function" ||
     typeof kernelApi.getChildren !== "function"
   ) {
     return;
   }
   standaloneSitesLoading.value = true;
-  try {
-    const studies = await kernelApi.listStudies();
-    const activeCode = getActiveWorkspaceContext().studyCode;
-    const matchedStudy =
-      studies.find((s) => Boolean(activeCode) && s.code === activeCode) ??
-      studies[0];
-    if (!matchedStudy?.ref) return;
-    const children = await kernelApi.getChildren(matchedStudy.ref);
-    standaloneSites.value = (children ?? [])
-      .filter(
-        (c) =>
-          Boolean(c.node.ref) &&
-          !c.node.mask &&
-          c.node.ref!.startsWith("study_site:")
-      )
-      .map((c) => {
-        seedNodeSummary(c.node.ref!, {
-          kind: c.node.kind,
-          code: c.node.code,
-          title: c.node.title,
-          status: c.node.status,
+  standaloneSitesPromise = (async () => {
+    try {
+      const studies = await kernelApi.listStudies();
+      const activeCode = getActiveWorkspaceContext().studyCode;
+      const matchedStudy =
+        studies.find((s) => Boolean(activeCode) && s.code === activeCode) ??
+        studies[0];
+      if (!matchedStudy?.ref) return;
+      const children = await kernelApi.getChildren(matchedStudy.ref);
+      standaloneSites.value = (children ?? [])
+        .filter(
+          (c) =>
+            Boolean(c.node.ref) &&
+            !c.node.mask &&
+            c.node.ref!.startsWith("study_site:")
+        )
+        .map((c) => {
+          seedNodeSummary(c.node.ref!, {
+            kind: c.node.kind,
+            code: c.node.code,
+            title: c.node.title,
+            status: c.node.status,
+          });
+          return {
+            ref: c.node.ref as string,
+            code: (c.node.code || "").trim(),
+            label:
+              c.node.code || c.node.title || getNodeDisplay(c.node.ref!).label,
+          };
         });
-        return {
-          ref: c.node.ref as string,
-          label:
-            c.node.code || c.node.title || getNodeDisplay(c.node.ref!).label,
-        };
-      });
-    standaloneSitesLoaded.value = true;
-  } catch {
-    standaloneSites.value = [];
-  } finally {
-    standaloneSitesLoading.value = false;
-  }
+      standaloneSitesLoaded.value = true;
+    } catch {
+      standaloneSites.value = [];
+    } finally {
+      standaloneSitesLoading.value = false;
+      standaloneSitesPromise = null;
+    }
+  })();
+  return standaloneSitesPromise;
 }
 
-async function onStandaloneSiteChange() {
+async function loadStandaloneSiteEnrollments(siteRef: string) {
   standaloneSiteEnrollments.value = [];
-  selectedStandaloneEnrollmentId.value = "";
-  if (
-    !selectedStandaloneSiteRef.value ||
-    typeof kernelApi.getChildren !== "function"
-  ) {
+  if (!siteRef || typeof kernelApi.getChildren !== "function") {
     return;
   }
   standaloneEnrollmentsLoading.value = true;
   try {
-    const children = await kernelApi.getChildren(
-      selectedStandaloneSiteRef.value
-    );
+    const children = await kernelApi.getChildren(siteRef);
     standaloneSiteEnrollments.value = children ?? [];
     for (const child of standaloneSiteEnrollments.value) {
       if (child.node.ref && !child.node.mask) {
@@ -612,18 +640,66 @@ async function onStandaloneSiteChange() {
   }
 }
 
+async function onStandaloneSiteChange() {
+  selectedStandaloneEnrollmentId.value = "";
+  await loadStandaloneSiteEnrollments(selectedStandaloneSiteRef.value);
+}
+
 function onStandaloneEnrollmentChange() {
   localEnrollmentId.value = selectedStandaloneEnrollmentId.value;
 }
 
 watch(
+  () => (props.studyCode || "").trim(),
+  (next, prev) => {
+    if (prev !== undefined && next !== prev) {
+      standaloneSitesLoaded.value = false;
+      standaloneSites.value = [];
+      selectedStandaloneSiteRef.value = "";
+      standaloneSiteEnrollments.value = [];
+      selectedStandaloneEnrollmentId.value = "";
+    }
+  }
+);
+
+watch(
+  [
+    () => (props.studyCode || "").trim(),
+    () => (props.siteCode || "").trim(),
+    () => Boolean(props.enrollmentContext),
+    () => props.formId ?? "",
+  ],
+  async ([, rawSiteCode, hasEnrollmentCtx, formId]) => {
+    if (hasEnrollmentCtx || formId || !rawSiteCode) {
+      return;
+    }
+    await ensureStandaloneSitesLoaded();
+    const targetUpper = rawSiteCode.toUpperCase();
+    const matchedSite = standaloneSites.value.find(
+      (s) =>
+        s.code.toUpperCase() === targetUpper ||
+        s.label.toUpperCase() === targetUpper
+    );
+    if (matchedSite && selectedStandaloneSiteRef.value !== matchedSite.ref) {
+      selectedStandaloneSiteRef.value = matchedSite.ref;
+      await loadStandaloneSiteEnrollments(matchedSite.ref);
+    }
+  },
+  { immediate: true }
+);
+
+watch(
   localEnrollmentId,
   (next, prev) => {
-    selectedStandaloneEnrollmentId.value = next;
-    if (prev !== undefined && next !== prev) {
-      emit("enrollment-change");
+    const canonicalUuid = normalizeEnrollmentUuid(next);
+    selectedStandaloneEnrollmentId.value = canonicalUuid || next;
+    if (prev !== undefined && next !== prev && !syncingEnrollmentFromProps) {
+      emit("enrollment-change", {
+        enrollmentId: canonicalUuid,
+        siteCode: resolveSelectedSiteCode(),
+      });
     }
-    void refreshAvailableFormsForEnrollment(next.trim());
+    void refreshAvailableFormsForEnrollment(canonicalUuid || next.trim());
   },
   { immediate: true }
 );
@@ -796,7 +872,9 @@ watch(
 watch(
   () => props.enrollmentContext?.enrollmentId ?? props.enrollmentId ?? "",
   (next) => {
+    syncingEnrollmentFromProps = true;
     localEnrollmentId.value = next;
+    syncingEnrollmentFromProps = false;
   }
 );
 
