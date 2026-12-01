@@ -721,6 +721,11 @@ public sealed class CommercialAndOnboardingUnitTests
             g.Grantee == Actor.Person(subjectId)
             && g.IdempotencyKey.EndsWith(":grant:site-investigator", StringComparison.Ordinal)
             && g.WithGrantOption);
+        issuedGrants.Should().ContainSingle(g =>
+            g.Grantee == Actor.Person(subjectId)
+            && g.Scope == AuthorityScope.Tenant()
+            && g.IdempotencyKey.EndsWith(":grant:trial-data-manager", StringComparison.Ordinal)
+            && g.WithGrantOption);
 
         sender.Commands.OfType<DefineQualificationRequirement>()
             .Select(r => r.Capability)
@@ -748,6 +753,7 @@ public sealed class CommercialAndOnboardingUnitTests
             "attestation.sign",
             "simulation.run",
             "lock.release",
+            "subscription.switch_tier",
         ]);
         demoDesigner.Capabilities.Should().NotContain("lock.apply");
 
@@ -763,6 +769,7 @@ public sealed class CommercialAndOnboardingUnitTests
             "simulation.run",
             "lock.apply",
             "observation.review",
+            "subscription.switch_tier",
         ]);
         demoDm.Capabilities.Should().NotContain("lock.release");
     }
@@ -822,6 +829,16 @@ public sealed class CommercialAndOnboardingUnitTests
         freshDemoSender.Commands.OfType<IssueGrant>()
             .Where(g => g.Capability == SimulationCapabilities.Run.Token)
             .Should().BeEmpty("fresh demo roles already include simulation.run");
+        freshDemoSender.Commands.OfType<ProvisionSubscription>()
+            .Should().ContainSingle().Which.Should().Match<ProvisionSubscription>(ps =>
+                ps.Tier == CommercialTier.Complete
+                && ps.Status == SubscriptionStatus.Active
+                && ps.TrialEndsAt == null);
+        freshDemoSender.Commands.OfType<IssueGrant>()
+            .Should().ContainSingle(
+                g => g.Scope == AuthorityScope.Tenant()
+                    && g.IdempotencyKey.EndsWith(":grant:dm.lead", StringComparison.Ordinal),
+                "dm.lead receives a tenant-scoped DEMO_DATA_MANAGER grant so subscription.switch_tier works on /plans");
 
         var legacyDemoSender = new RecordingDemoSeedSender(conflictRoleCodes: ["DEMO_DESIGNER", "DEMO_DATA_MANAGER"]);
         await RunDemoSeedAsync(legacyDemoSender, ct);
@@ -833,6 +850,13 @@ public sealed class CommercialAndOnboardingUnitTests
             "development-demo:grant:designer_demo:simulation.run",
             "development-demo:grant:designer.lead:simulation.run",
             "development-demo:grant:dm.lead:simulation.run");
+        legacyDemoSender.Commands.OfType<IssueGrant>()
+            .Where(g => g.Capability == "subscription.switch_tier")
+            .Select(g => g.IdempotencyKey)
+            .Should().BeEquivalentTo(
+                "development-demo:grant:designer_demo:subscription.switch_tier",
+                "development-demo:grant:designer.lead:subscription.switch_tier",
+                "development-demo:grant:dm.lead:subscription.switch_tier");
     }
 
     [Fact(DisplayName = "DeclareEffectivity_EnforcesContractedCountriesAndStudyDurationHorizon_InKernelCommandPipeline")]
@@ -1216,6 +1240,7 @@ public sealed class CommercialAndOnboardingUnitTests
                 LinkSiteToStudy lss => lss.StudySiteId,
                 RegisterPerson rp => rp.PersonId,
                 RegisterTenantMembership rtm => rtm.TenantMembershipId,
+                ProvisionSubscription ps => ps.SubscriptionId,
                 DefineConcept dc => new ConceptRef(dc.ConceptId, 1),
                 CreateProtocolDraft cpd => new ProtocolVersionState(cpd.ProtocolVersionId, cpd.StudyId, 1, ProtocolVersionStatus.Draft, null),
                 SubmitProtocolVersionForReview spv => new ProtocolVersionState(spv.ProtocolVersionId, default, 1, ProtocolVersionStatus.InReview, "sha256:0000000000000000000000000000000000000000000000000000000000000000"),

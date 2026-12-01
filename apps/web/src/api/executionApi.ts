@@ -20,6 +20,7 @@ export type {
   RandomizeSubjectRequest,
   SeedInventoryRequest,
   SiteIpKitInventoryItem,
+  SiteReadinessAttestationRequest,
   SubjectConsentRequest,
   SubjectConsentResponse,
 } from "./execution/rtsm";
@@ -78,6 +79,7 @@ const RTSM_METHODS = [
   "assignSubjectSite",
   "getSiteComplianceStatus",
   "activateSite",
+  "attestSiteReadiness",
   "reconcileIpKitBatch",
   "getSiteIpKitInventory",
   "seedSiteIpKitInventory",

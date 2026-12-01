@@ -531,8 +531,17 @@ public class CadenceSecurityUnitTests
         });
         captureRan.Should().BeTrue();
 
-        // 2. Orbit / Vigil / Assure routes fail closed with 403 K.Commercial.ProductFamilyNotEntitled on Individual workspace.
-        foreach (string unentitledPath in new[] { "/api/v1/ctms/milestones", "/api/v1/org/tenants", "/api/v1/safety/cases", "/api/v1/quality/capas" })
+        // 2. Orbit / Vigil / Assure routes (including eTMF webhook and /api/v1/etmf) fail closed with 403 K.Commercial.ProductFamilyNotEntitled on Individual workspace.
+        foreach (string unentitledPath in new[]
+        {
+            "/api/v1/ctms/milestones",
+            "/api/v1/etmf/documents",
+            "/api/v1/execution/webhooks/etmf",
+            "/api/v1/execution/webhooks/etmf/batch",
+            "/api/v1/org/tenants",
+            "/api/v1/safety/cases",
+            "/api/v1/quality/capas",
+        })
         {
             var deniedContext = new DefaultHttpContext();
             deniedContext.Request.Path = unentitledPath;
@@ -544,11 +553,50 @@ public class CadenceSecurityUnitTests
                 deniedRan = true;
                 return Task.CompletedTask;
             });
-            deniedRan.Should().BeFalse();
+            deniedRan.Should().BeFalse($"{unentitledPath} must remain restricted from Individual workspaces");
             deniedContext.Response.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
             deniedContext.Response.Body.Position = 0;
             using var problem = await JsonDocument.ParseAsync(deniedContext.Response.Body, cancellationToken: TestContext.Current.CancellationToken);
             problem.RootElement.GetProperty("code").GetString().Should().Be("K.Commercial.ProductFamilyNotEntitled");
+        }
+
+        // 2b. Site compliance and self-attested readiness routes succeed on Capture OR Orbit workspaces, and fail closed without either.
+        var orbitOnlyPrincipal = individualPrincipal with { ProductFamilies = ["Orbit"] };
+        var blueprintOnlyPrincipal = individualPrincipal with { ProductFamilies = ["Blueprint"] };
+        foreach (string siteReadinessPath in new[]
+        {
+            "/api/v1/execution/sites/SITE-101/compliance-status",
+            "/api/v1/execution/sites/SITE-101/activate",
+            "/api/v1/execution/sites/SITE-101/attest-readiness",
+            "/api/v1/execution/site-compliance",
+        })
+        {
+            foreach (var entitledPrincipal in new[] { individualPrincipal, orbitOnlyPrincipal })
+            {
+                var allowedSiteCtx = new DefaultHttpContext();
+                allowedSiteCtx.Request.Path = siteReadinessPath;
+                allowedSiteCtx.Items[GatewayAuthenticationHandler.PrincipalItemKey] = entitledPrincipal;
+                bool allowedSiteRan = false;
+                await guard.InvokeAsync(allowedSiteCtx, _ =>
+                {
+                    allowedSiteRan = true;
+                    return Task.CompletedTask;
+                });
+                allowedSiteRan.Should().BeTrue($"{siteReadinessPath} should allow Capture or Orbit workspaces");
+            }
+
+            var deniedSiteCtx = new DefaultHttpContext();
+            deniedSiteCtx.Request.Path = siteReadinessPath;
+            deniedSiteCtx.Items[GatewayAuthenticationHandler.PrincipalItemKey] = blueprintOnlyPrincipal;
+            deniedSiteCtx.Response.Body = new MemoryStream();
+            bool deniedSiteRan = false;
+            await guard.InvokeAsync(deniedSiteCtx, _ =>
+            {
+                deniedSiteRan = true;
+                return Task.CompletedTask;
+            });
+            deniedSiteRan.Should().BeFalse();
+            deniedSiteCtx.Response.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
         }
 
         // 3. Baseline kernel/signature routes (/api/v1/kernel/entitlements, /api/v1/kernel/locks, /api/v1/kernel/enrollments/lookup, /api/v1/kernel/studies/.../exports, /api/v1/kernel/sites GET, /api/v1/kernel/studies/.../sites GET, /api/v1/signatures) always pass regardless of module entitlements.

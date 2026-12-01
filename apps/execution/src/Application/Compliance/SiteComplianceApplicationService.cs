@@ -23,7 +23,7 @@ namespace Cadence.Apps.Execution.Application.Compliance;
 /// <list type="bullet">
 /// <item><see cref="ApplyEtmfWebhookAsync(EtmfCompletenessWebhookPayload, CancellationToken)"/> writes an <c>ETMF_COMPLIANCE_UPDATE</c> audit entry whenever it
 /// changes a row, attributed to the calling eTMF integration (#4767; the legacy wrote none).</item>
-/// <item><see cref="ActivateSiteAsync"/>'s blocked path writes its <c>BLOCKED_ACTIVATION</c> audit entry (and
+/// <item><see cref="ActivateSiteAsync(string, SiteActivationRequest, CancellationToken)"/>'s blocked path writes its <c>BLOCKED_ACTIVATION</c> audit entry (and
 /// commits it via <see cref="ISiteComplianceRepository.SaveChangesAsync"/>) <b>before</b> returning the
 /// failure result — matching the legacy's "own nested session, committed independently of the outer one"
 /// note.</item>
@@ -202,11 +202,49 @@ public sealed class SiteComplianceApplicationService(
         return true;
     }
 
-    public async Task<Result<bool>> ActivateSiteAsync(string siteId, SiteActivationRequest request, CancellationToken ct)
+    public Task<Result<bool>> ActivateSiteAsync(string siteId, SiteActivationRequest request, CancellationToken ct) =>
+        ActivateSiteAsync(siteId, request.StudyId, attestation: null, workspaceHasOrbit: false, ct);
+
+    public Task<Result<bool>> AttestSiteReadinessAsync(
+        string siteId,
+        SiteReadinessAttestationRequest request,
+        bool workspaceHasOrbit,
+        CancellationToken ct) =>
+        ActivateSiteAsync(siteId, request.StudyId.Value, attestation: request, workspaceHasOrbit, ct);
+
+    private async Task<Result<bool>> ActivateSiteAsync(
+        string siteId,
+        string studyId,
+        SiteReadinessAttestationRequest? attestation,
+        bool workspaceHasOrbit,
+        CancellationToken ct)
     {
+        IReadOnlyList<string> verifiedArtifacts = Array.Empty<string>();
+        if (attestation is not null)
+        {
+            if (workspaceHasOrbit)
+            {
+                return DomainError.Conflict(
+                    "ORBIT_ETMF_REQUIRED",
+                    "Manual site readiness attestation is not permitted when ProductFamily.Orbit is enabled; site activation requires automated eTMF completeness.");
+            }
+
+            if (string.IsNullOrWhiteSpace(studyId))
+            {
+                return DomainError.Validation("STUDY_ID_REQUIRED", "study_id is required.");
+            }
+
+            if (!SiteReadinessAttestationRequest.TryNormalizeVerifiedArtifacts(attestation.VerifiedArtifacts, out verifiedArtifacts))
+            {
+                return DomainError.Validation(
+                    "INCOMPLETE_READINESS_CHECKLIST",
+                    "All four external regulatory readiness artifacts must be verified before activating a site without Orbit.");
+            }
+        }
+
         if (lockGuard is not null)
         {
-            var lockCheck = await lockGuard.EnsureUnlockedAsync(request.StudyId, siteId, cancellationToken: ct)
+            var lockCheck = await lockGuard.EnsureUnlockedAsync(studyId, siteId, cancellationToken: ct)
                 .ConfigureAwait(false);
             if (lockCheck.IsFailure)
             {
@@ -214,41 +252,91 @@ public sealed class SiteComplianceApplicationService(
             }
         }
 
-        var studyCode = new StudyCode(request.StudyId);
+        var studyCode = new StudyCode(studyId);
         var siteCode = new SiteCode(siteId);
 
         var gate = await compliance.GetAsync(studyCode, siteCode, SiteActivationMilestone, ct);
-        if (gate is not { IsComplete: true })
+        if (attestation is not null)
         {
-            // The BLOCKED_ACTIVATION audit entry must be written -- and committed -- before the failure
-            // result is returned (01_spec.md §1.1, raise site #9). IAuditLogWriter.WriteAsync does not
-            // itself call SaveChangesAsync, so the explicit SaveChangesAsync below is what actually commits
-            // it; both calls are awaited in order, ahead of the `return`.
-            await auditLog.WriteAsync(SiteComplianceEntityName, siteId, "BLOCKED_ACTIVATION",
-                auditContext.UserId, auditContext.ChangeReason, oldValues: null, newValues: null, ct);
-            await compliance.SaveChangesAsync(ct);
-
-            return SubjectErrors.BlockedActivation(siteId);
-        }
-
-        // Activation is stateful and idempotent: if already activated, return success without writing a
-        // duplicate SITE_ACTIVATION audit row. ActivateSiteAsync never flips IsComplete or increments Version.
-        if (!gate.MarkActivated(clock.UtcNow, auditContext.UserId))
-        {
-            return true;
-        }
-
-        gate.ReasonForChange = auditContext.ChangeReason;
-        await compliance.RecordActivationPeriodAsync(gate, clock.UtcNow, auditContext.ChangeReason, ct);
-        await auditLog.WriteAsync(SiteComplianceEntityName, gate.Id.ToString(), "SITE_ACTIVATION",
-            auditContext.UserId, auditContext.ChangeReason, oldValues: null,
-            newValues: new Dictionary<string, object?>
+            if (gate is { IsComplete: true, IsActivated: true } && gate.MissingDocuments.Count == 0)
             {
-                ["site_id"] = siteId,
-                ["is_activated"] = true,
-                ["activated_at"] = gate.ActivatedAt,
-                ["activated_by"] = gate.ActivatedBy,
-            }, ct);
+                return true;
+            }
+
+            DateTimeOffset now = clock.UtcNow;
+            if (gate is not null)
+            {
+                gate.ApplyWebhookUpdate(isComplete: true, Array.Empty<string>());
+            }
+            else
+            {
+                gate = SiteComplianceCache.Create(
+                    studyCode,
+                    siteCode,
+                    SiteActivationMilestone,
+                    isComplete: true,
+                    Array.Empty<string>());
+                await compliance.AddAsync(gate, ct);
+            }
+
+            gate.MarkActivated(now, auditContext.UserId);
+            gate.ReasonForChange = auditContext.ChangeReason;
+            await compliance.RecordActivationPeriodAsync(gate, now, auditContext.ChangeReason, ct);
+            await auditLog.WriteAsync(
+                SiteComplianceEntityName,
+                gate.Id.ToString(),
+                "SPONSOR_READINESS_ATTESTATION",
+                auditContext.UserId,
+                auditContext.ChangeReason,
+                oldValues: null,
+                newValues: new Dictionary<string, object?>
+                {
+                    ["study_id"] = studyCode.Value,
+                    ["site_id"] = siteId,
+                    ["milestone"] = SiteActivationMilestone,
+                    ["is_complete"] = true,
+                    ["is_activated"] = gate.IsActivated,
+                    ["activated_at"] = gate.ActivatedAt,
+                    ["activated_by"] = gate.ActivatedBy,
+                    ["verified_artifacts"] = verifiedArtifacts,
+                },
+                ct);
+        }
+        else
+        {
+            if (gate is not { IsComplete: true })
+            {
+                // The BLOCKED_ACTIVATION audit entry must be written -- and committed -- before the failure
+                // result is returned (01_spec.md §1.1, raise site #9). IAuditLogWriter.WriteAsync does not
+                // itself call SaveChangesAsync, so the explicit SaveChangesAsync below is what actually commits
+                // it; both calls are awaited in order, ahead of the `return`.
+                await auditLog.WriteAsync(SiteComplianceEntityName, siteId, "BLOCKED_ACTIVATION",
+                    auditContext.UserId, auditContext.ChangeReason, oldValues: null, newValues: null, ct);
+                await compliance.SaveChangesAsync(ct);
+
+                return SubjectErrors.BlockedActivation(siteId);
+            }
+
+            // Activation is stateful and idempotent: if already activated, return success without writing a
+            // duplicate SITE_ACTIVATION audit row. ActivateSiteAsync never flips IsComplete or increments Version.
+            if (!gate.MarkActivated(clock.UtcNow, auditContext.UserId))
+            {
+                return true;
+            }
+
+            gate.ReasonForChange = auditContext.ChangeReason;
+            await compliance.RecordActivationPeriodAsync(gate, clock.UtcNow, auditContext.ChangeReason, ct);
+            await auditLog.WriteAsync(SiteComplianceEntityName, gate.Id.ToString(), "SITE_ACTIVATION",
+                auditContext.UserId, auditContext.ChangeReason, oldValues: null,
+                newValues: new Dictionary<string, object?>
+                {
+                    ["site_id"] = siteId,
+                    ["is_activated"] = true,
+                    ["activated_at"] = gate.ActivatedAt,
+                    ["activated_by"] = gate.ActivatedBy,
+                }, ct);
+        }
+
         await compliance.SaveChangesAsync(ct);
 
         return true;

@@ -133,7 +133,8 @@
         "qualification.record",
         "qualification.revoke",
         "qualification_requirement.define",
-        "qualification_requirement.retire"
+        "qualification_requirement.retire",
+        "subscription.switch_tier"
       ]
     },
     {
@@ -177,7 +178,8 @@
         "qualification.record",
         "qualification.revoke",
         "qualification_requirement.define",
-        "qualification_requirement.retire"
+        "qualification_requirement.retire",
+        "subscription.switch_tier"
       ]
     },
     {

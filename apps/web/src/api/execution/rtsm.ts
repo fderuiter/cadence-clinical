@@ -6,6 +6,8 @@ type Schemas = components["schemas"];
 
 export type Subject = Schemas["Execution_SubjectResponse"];
 export type ComplianceStatus = Schemas["Execution_ComplianceStatusResponse"];
+export type SiteReadinessAttestationRequest =
+  Schemas["Execution_SiteReadinessAttestationRequest"];
 export type OperationEnvelope = Schemas["Execution_OperationEnvelopeResponse"];
 export type RandomizationScheme =
   Schemas["Execution_RandomizationSchemeResponse"];
@@ -191,6 +193,24 @@ export const executionRtsmApi = {
       client.POST("/api/v1/execution/sites/{siteId}/activate", {
         params: { path: { siteId } },
         body: { study_id: studyId },
+        headers: { "X-Change-Reason": encodeChangeReason(changeReason) },
+      })
+    );
+  },
+
+  attestSiteReadiness(
+    siteId: string,
+    studyId: string,
+    verifiedArtifacts: string[],
+    changeReason: string
+  ): Promise<OperationEnvelope> {
+    return unwrapResponse(
+      client.POST("/api/v1/execution/sites/{siteId}/attest-readiness", {
+        params: { path: { siteId } },
+        body: {
+          study_id: studyId,
+          verified_artifacts: verifiedArtifacts,
+        },
         headers: { "X-Change-Reason": encodeChangeReason(changeReason) },
       })
     );

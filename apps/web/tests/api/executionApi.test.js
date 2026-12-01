@@ -215,6 +215,45 @@ describe("executionApi site activation", () => {
       "UTF-8''IRB%20approved%20%E2%80%94%20%E6%89%BF%E8%AA%8D"
     );
   });
+
+  it("attests site readiness with verified_artifacts in the body and X-Change-Reason header", async () => {
+    fetchSpy.mockResolvedValueOnce(
+      jsonResponse(200, {
+        status: "success",
+        message: "Site SITE-102 readiness attested and activated successfully.",
+      })
+    );
+    const verifiedArtifacts = [
+      "IRB_IEC_APPROVAL",
+      "INVESTIGATOR_PROTOCOL_SIGNATURE",
+      "DELEGATION_QUALIFICATION_LOG",
+      "SITE_INITIATION_READINESS",
+    ];
+
+    const result = await executionApi.attestSiteReadiness(
+      "SITE-102",
+      "CAD-101",
+      verifiedArtifacts,
+      "External regulatory binder verified"
+    );
+
+    expect(result).toEqual({
+      status: "success",
+      message: "Site SITE-102 readiness attested and activated successfully.",
+    });
+    const request = fetchSpy.mock.calls[0][0];
+    expect(request.method).toBe("POST");
+    expect(new URL(request.url).pathname).toBe(
+      "/api/v1/execution/sites/SITE-102/attest-readiness"
+    );
+    expect(request.headers.get("X-Change-Reason")).toBe(
+      "External regulatory binder verified"
+    );
+    expect(await request.json()).toEqual({
+      study_id: "CAD-101",
+      verified_artifacts: verifiedArtifacts,
+    });
+  });
 });
 
 describe("executionApi: adding participants and changing their state", () => {

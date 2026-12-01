@@ -74,6 +74,7 @@ public sealed class ProductFamilyGuardMiddleware : IMiddleware
     private static readonly ProductFamily[] VigilOnly = [ProductFamily.Vigil];
     private static readonly ProductFamily[] LensOnly = [ProductFamily.Lens];
     private static readonly ProductFamily[] AssureOnly = [ProductFamily.Assure];
+    private static readonly ProductFamily[] SiteReadinessFamilies = [ProductFamily.Capture, ProductFamily.Orbit];
     private static readonly ProductFamily[] StudyCreationFamilies = [ProductFamily.Blueprint, ProductFamily.Capture, ProductFamily.Orbit];
     private static readonly ProductFamily[] ValidationReadFamilies = [ProductFamily.Blueprint, ProductFamily.Capture, ProductFamily.Assure];
     private static readonly ProductFamily[] AllFamilies =
@@ -443,11 +444,15 @@ public sealed class ProductFamilyGuardMiddleware : IMiddleware
             return LensOnly;
         }
 
-        if (StartsWithSegment(trimmed, "/api/v1/execution/webhooks/etmf")
-            || StartsWithSegment(trimmed, "/api/v1/execution/sites")
-            || StartsWithSegment(trimmed, "/api/v1/execution/site-compliance"))
+        if (StartsWithSegment(trimmed, "/api/v1/execution/webhooks/etmf"))
         {
             return OrbitOnly;
+        }
+
+        if (StartsWithSegment(trimmed, "/api/v1/execution/sites")
+            || StartsWithSegment(trimmed, "/api/v1/execution/site-compliance"))
+        {
+            return SiteReadinessFamilies;
         }
 
         return CaptureOnly;

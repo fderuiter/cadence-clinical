@@ -55,6 +55,18 @@ public interface ISiteComplianceApplicationService
     Task<Result<bool>> ActivateSiteAsync(string siteId, SiteActivationRequest request, CancellationToken ct);
 
     /// <summary>
+    /// Records self-attested external regulatory <c>SITE_ACTIVATION</c> readiness and activates <paramref name="siteId"/>
+    /// for non-<c>Orbit</c> workspaces, writing a bitemporal <c>SiteActivationPeriod</c> and an immutable
+    /// <c>SPONSOR_READINESS_ATTESTATION</c> audit entry. Rejects with <c>409 Conflict</c> when
+    /// <paramref name="workspaceHasOrbit"/> is <see langword="true"/>.
+    /// </summary>
+    Task<Result<bool>> AttestSiteReadinessAsync(
+        string siteId,
+        SiteReadinessAttestationRequest request,
+        bool workspaceHasOrbit,
+        CancellationToken ct);
+
+    /// <summary>
     /// Always returns HTTP 200: a missing cache row is reported as <c>IsComplete: false</c>,
     /// <c>MissingDocuments: []</c> rather than a 404. Has no failure path — hence no <c>Result&lt;T&gt;</c>
     /// wrapper, unlike every other method in this slice.

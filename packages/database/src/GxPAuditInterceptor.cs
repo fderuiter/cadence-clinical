@@ -103,10 +103,14 @@ public class GxPAuditInterceptor(
         {
             string entityName = entry.Metadata.ClrType.Name;
             string entityId = BuildEntityId(entry);
-            string changesJson = JsonSerializer.Serialize(
-                entry.Properties.ToDictionary(p => p.Metadata.Name, p => p.CurrentValue));
-
             AuditAction? action = TakeAction(actions, entityName, entityId);
+            var snapshot = entry.Properties.ToDictionary(p => p.Metadata.Name, p => p.CurrentValue);
+            if (action?.ChangesJson is { Length: > 0 } actionChangesJson)
+            {
+                snapshot["_action_changes"] = JsonSerializer.Deserialize<JsonElement>(actionChangesJson);
+            }
+
+            string changesJson = JsonSerializer.Serialize(snapshot);
             string resolvedReason = ResolveReasonForChange(
                 action?.ReasonForChange,
                 entry.Entity.ReasonForChange,

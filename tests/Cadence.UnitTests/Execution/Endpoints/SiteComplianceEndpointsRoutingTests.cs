@@ -260,6 +260,86 @@ public sealed class SiteComplianceEndpointsRoutingTests : IDisposable
     }
 
     // ================================================================================================
+    // POST /api/v1/execution/sites/{siteId}/attest-readiness (AttestSiteReadiness)
+    // ================================================================================================
+
+    [Fact]
+    public async Task AttestSiteReadiness_GivenCaptureWorkspaceAndAuthorizedCaller_Returns200AndPassesFalseWorkspaceHasOrbit()
+    {
+        using var captureDm = _factory.CreateSignedClient(TestSecurityContext.Identity("sponsor-dm-1", "Data Manager") with
+        {
+            ProductFamilies = ["Blueprint", "Capture"],
+            SiteIds = ["SITE-001"],
+            StudyIds = ["STUDY-001"],
+            ChangeReason = "External regulatory binder verified",
+        });
+        var request = new SiteReadinessAttestationRequest(new StudyCode("STUDY-001"), SiteReadinessAttestationRequest.RequiredArtifacts);
+
+        var response = await SendJsonAsync(HttpMethod.Post, "/api/v1/execution/sites/SITE-001/attest-readiness", request, captureDm);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        _factory.Service.AttestSiteReadinessAsyncCalls.Should().Be(1);
+        _factory.Service.LastAttestSiteId.Should().Be("SITE-001");
+        _factory.Service.LastAttestWorkspaceHasOrbit.Should().BeFalse();
+        var body = await response.Content.ReadFromJsonAsync<OperationEnvelopeResponse>(JsonOptions, TestContext.Current.CancellationToken);
+        body.Should().Be(new OperationEnvelopeResponse("success", "Site SITE-001 readiness attested and activated successfully."));
+    }
+
+    [Fact]
+    public async Task AttestSiteReadiness_EnforcesSiteComplianceActivatePermissionSiteScopeAndChangeReason()
+    {
+        var request = new SiteReadinessAttestationRequest(new StudyCode("STUDY-001"), SiteReadinessAttestationRequest.RequiredArtifacts);
+
+        using var crcClient = _factory.CreateSignedClient(TestSecurityContext.Identity("crc-01", "CRC") with
+        {
+            ProductFamilies = ["Blueprint", "Capture"],
+            SiteIds = ["SITE-001"],
+            StudyIds = ["STUDY-001"],
+            ChangeReason = "CRC cannot self-attest sponsor readiness",
+        });
+        var crcRes = await SendJsonAsync(HttpMethod.Post, "/api/v1/execution/sites/SITE-001/attest-readiness", request, crcClient);
+        crcRes.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var wrongSiteClient = _factory.CreateSignedClient(TestSecurityContext.Identity("sponsor-dm-1", "Data Manager") with
+        {
+            ProductFamilies = ["Blueprint", "Capture"],
+            SiteIds = ["SITE-999"],
+            StudyIds = ["STUDY-001"],
+            ChangeReason = "Wrong site scope",
+        });
+        var wrongSiteRes = await SendJsonAsync(HttpMethod.Post, "/api/v1/execution/sites/SITE-001/attest-readiness", request, wrongSiteClient);
+        wrongSiteRes.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var missingReasonClient = _factory.CreateSignedClient(TestSecurityContext.Identity("sponsor-dm-1", "Data Manager") with
+        {
+            ProductFamilies = ["Blueprint", "Capture"],
+            SiteIds = ["SITE-001"],
+            StudyIds = ["STUDY-001"],
+            ChangeReason = null,
+        });
+        var missingReasonRes = await SendJsonAsync(HttpMethod.Post, "/api/v1/execution/sites/SITE-001/attest-readiness", request, missingReasonClient);
+        missingReasonRes.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        _factory.Service.AttestSiteReadinessAsyncCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AttestSiteReadiness_GivenConflictResult_Surfaces409ProblemDetails()
+    {
+        _factory.Service.AttestSiteReadinessResult = DomainError.Conflict(
+            "ORBIT_ETMF_REQUIRED",
+            "Manual site readiness attestation is disabled when the workspace holds Orbit.");
+        var request = new SiteReadinessAttestationRequest(new StudyCode("STUDY-001"), SiteReadinessAttestationRequest.RequiredArtifacts);
+
+        var response = await SendJsonAsync(HttpMethod.Post, "/api/v1/execution/sites/SITE-001/attest-readiness", request);
+
+        await AssertProblemDetailAsync(
+            response,
+            HttpStatusCode.Conflict,
+            "Manual site readiness attestation is disabled when the workspace holds Orbit.");
+    }
+
+    // ================================================================================================
     // GET /api/v1/execution/sites/{siteId}/compliance-status (GetSiteComplianceStatus)
     // ================================================================================================
 
@@ -366,9 +446,17 @@ public sealed class SiteComplianceEndpointsRoutingTests : IDisposable
 
         public int ActivateSiteAsyncCalls { get; private set; }
 
+        public int AttestSiteReadinessAsyncCalls { get; private set; }
+
         public int GetComplianceStatusAsyncCalls { get; private set; }
 
         public string? LastActivateSiteId { get; private set; }
+
+        public string? LastAttestSiteId { get; private set; }
+
+        public SiteReadinessAttestationRequest? LastAttestationRequest { get; private set; }
+
+        public bool? LastAttestWorkspaceHasOrbit { get; private set; }
 
         public string? LastComplianceStatusSiteId { get; private set; }
 
@@ -377,6 +465,8 @@ public sealed class SiteComplianceEndpointsRoutingTests : IDisposable
         public string? LastComplianceStatusMilestone { get; private set; }
 
         public Result<bool>? ActivateSiteResult { get; set; }
+
+        public Result<bool>? AttestSiteReadinessResult { get; set; }
 
         public ComplianceStatusResponse? ComplianceStatusResult { get; set; }
 
@@ -404,6 +494,20 @@ public sealed class SiteComplianceEndpointsRoutingTests : IDisposable
             LastActivateSiteId = siteId;
             ct.ThrowIfCancellationRequested();
             return Task.FromResult(ActivateSiteResult ?? Result<bool>.Success(true));
+        }
+
+        public Task<Result<bool>> AttestSiteReadinessAsync(
+            string siteId,
+            SiteReadinessAttestationRequest request,
+            bool workspaceHasOrbit,
+            CancellationToken ct)
+        {
+            AttestSiteReadinessAsyncCalls++;
+            LastAttestSiteId = siteId;
+            LastAttestationRequest = request;
+            LastAttestWorkspaceHasOrbit = workspaceHasOrbit;
+            ct.ThrowIfCancellationRequested();
+            return Task.FromResult(AttestSiteReadinessResult ?? Result<bool>.Success(true));
         }
 
         public Task<ComplianceStatusResponse> GetComplianceStatusAsync(string siteId, string studyId, string milestone, CancellationToken ct)
@@ -656,6 +760,50 @@ public sealed class ExecutionProgramStartupTests : IDisposable
         statusDoc.RootElement.GetProperty("is_activated").GetBoolean().Should().BeTrue();
         statusDoc.RootElement.GetProperty("activated_by").GetString().Should().Be("sponsor-dm-9");
         statusDoc.RootElement.GetProperty("activated_at").GetString().Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public async Task AttestSiteReadiness_EndToEnd_RejectsOrbitWorkspaceWith409_AndActivatesCaptureWorkspace()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var request = new SiteReadinessAttestationRequest(new StudyCode("STUDY-ATTEST-E2E"), SiteReadinessAttestationRequest.RequiredArtifacts);
+
+        // 1. Orbit-entitled workspace fails closed with 409 Conflict (ORBIT_ETMF_REQUIRED).
+        using var orbitDm = _factory.CreateSignedClient(TestSecurityContext.Identity("sponsor-dm-orbit", "Data Manager") with
+        {
+            ProductFamilies = ["Blueprint", "Capture", "Orbit"],
+            ChangeReason = "Attempt manual readiness attestation in Orbit workspace",
+        });
+        var conflictRes = await orbitDm.PostAsJsonAsync(
+            "/api/v1/execution/sites/SITE-ATTEST-E2E/attest-readiness",
+            request,
+            ExecutionProgramTestFactory.JsonOptions,
+            ct);
+        conflictRes.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        using var conflictDoc = JsonDocument.Parse(await conflictRes.Content.ReadAsStringAsync(ct));
+        conflictDoc.RootElement.GetProperty("code").GetString().Should().Be("ORBIT_ETMF_REQUIRED");
+
+        // 2. Capture-only / Individual workspace succeeds and persists completeness + activation.
+        using var captureDm = _factory.CreateSignedClient(TestSecurityContext.Identity("sponsor-dm-capture", "Data Manager") with
+        {
+            ProductFamilies = ["Blueprint", "Capture"],
+            ChangeReason = "External regulatory readiness verified for SITE-ATTEST-E2E",
+        });
+        var okRes = await captureDm.PostAsJsonAsync(
+            "/api/v1/execution/sites/SITE-ATTEST-E2E/attest-readiness",
+            request,
+            ExecutionProgramTestFactory.JsonOptions,
+            ct);
+        okRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var statusRes = await captureDm.GetAsync(
+            "/api/v1/execution/sites/SITE-ATTEST-E2E/compliance-status?study_id=STUDY-ATTEST-E2E",
+            ct);
+        statusRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var statusDoc = JsonDocument.Parse(await statusRes.Content.ReadAsStringAsync(ct));
+        statusDoc.RootElement.GetProperty("is_complete").GetBoolean().Should().BeTrue();
+        statusDoc.RootElement.GetProperty("is_activated").GetBoolean().Should().BeTrue();
+        statusDoc.RootElement.GetProperty("activated_by").GetString().Should().Be("sponsor-dm-capture");
     }
 
     /// <summary>

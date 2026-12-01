@@ -311,6 +311,30 @@ export function createSubjectsAndSitesDomain(ctx) {
     };
   }
 
+  function markSiteComplianceActivated(siteId, studyId = "DEMO-01") {
+    const existing = state.siteCompliance.get(siteId);
+    const alreadyActivated = Boolean(
+      existing?.is_activated ?? existing?.activated
+    );
+    const snapshot = {
+      study_id: studyId,
+      site_id: siteId,
+      milestone: "SITE_ACTIVATION",
+      is_complete: true,
+      missing_documents: [],
+      activated: true,
+      is_activated: true,
+      activated_at: alreadyActivated
+        ? existing.activated_at || demoNowIso()
+        : demoNowIso(),
+      activated_by: alreadyActivated
+        ? existing.activated_by || "usr-dm-01"
+        : "usr-dm-01",
+    };
+    state.siteCompliance.set(siteId, snapshot);
+    return snapshot;
+  }
+
   function getSiteCompliance(
     siteId,
     studyId = "DEMO-01",
@@ -528,27 +552,7 @@ export function createSubjectsAndSitesDomain(ctx) {
           },
         };
       }
-      const existing = state.siteCompliance.get(siteId);
-      const alreadyActivated = Boolean(
-        existing?.is_activated ?? existing?.activated
-      );
-      const activatedAt = alreadyActivated
-        ? existing.activated_at || demoNowIso()
-        : demoNowIso();
-      const activatedBy = alreadyActivated
-        ? existing.activated_by || "usr-dm-01"
-        : "usr-dm-01";
-      state.siteCompliance.set(siteId, {
-        study_id: studyId,
-        site_id: siteId,
-        milestone: "SITE_ACTIVATION",
-        is_complete: true,
-        missing_documents: [],
-        activated: true,
-        is_activated: true,
-        activated_at: activatedAt,
-        activated_by: activatedBy,
-      });
+      markSiteComplianceActivated(siteId, studyId);
       for (const matrix of state.startupMatrices.values()) {
         const match = matrix.find((s) => s.site_id === siteId);
         if (match) {
@@ -570,6 +574,51 @@ export function createSubjectsAndSitesDomain(ctx) {
         data: {
           status: "ACTIVATED",
           message: `Site ${siteId} activated for study ${studyId}.`,
+        },
+      };
+    },
+
+    attestSiteReadiness(siteId, studyId = "DEMO-01", verifiedArtifacts = []) {
+      const requiredArtifacts = [
+        "IRB_IEC_APPROVAL",
+        "INVESTIGATOR_PROTOCOL_SIGNATURE",
+        "DELEGATION_QUALIFICATION_LOG",
+        "SITE_INITIATION_READINESS",
+      ];
+      const submitted = new Set(
+        Array.isArray(verifiedArtifacts)
+          ? verifiedArtifacts.map((item) =>
+              String(item || "")
+                .trim()
+                .toUpperCase()
+            )
+          : []
+      );
+      const missing = requiredArtifacts.filter((code) => !submitted.has(code));
+      if (missing.length > 0) {
+        return {
+          blocked: true,
+          problem: {
+            title: "Bad Request",
+            status: 400,
+            code: "INCOMPLETE_READINESS_CHECKLIST",
+            detail: `Self-attested site readiness requires all external regulatory checklist items to be verified. Missing: ${missing.join(", ")}.`,
+          },
+        };
+      }
+      const snapshot = markSiteComplianceActivated(siteId, studyId);
+      ctx.recordActivity(
+        "execution.site.readiness_attested",
+        "execution",
+        "study_site",
+        `study_site:${siteId}`,
+        snapshot.activated_by
+      );
+      return {
+        blocked: false,
+        data: {
+          status: "success",
+          message: `Site ${siteId} readiness attested and activated successfully.`,
         },
       };
     },

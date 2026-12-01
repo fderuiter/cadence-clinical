@@ -4937,6 +4937,76 @@
         }
       }
     },
+    "/api/v1/execution/sites/{siteId}/attest-readiness": {
+      "post": {
+        "tags": [
+          "SiteCompliance"
+        ],
+        "operationId": "AttestSiteReadiness",
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Execution_SiteReadinessAttestationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Execution_OperationEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Execution_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Execution_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Execution_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/execution/sites/{siteId}/compliance-status": {
       "get": {
         "tags": [
@@ -33642,6 +33712,27 @@
       },
       "Execution_SiteCode": {
         "type": "string"
+      },
+      "Execution_SiteReadinessAttestationRequest": {
+        "required": [
+          "study_id",
+          "verified_artifacts"
+        ],
+        "type": "object",
+        "properties": {
+          "study_id": {
+            "$ref": "#/components/schemas/Execution_StudyCode"
+          },
+          "verified_artifacts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "Execution_StagedAdverseEventActionRequest": {
         "required": [

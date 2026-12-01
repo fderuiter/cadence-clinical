@@ -22,6 +22,7 @@ using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Simulation;
 using Cadence.Kernel.Standards;
+using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
 using Cadence.Kernel.Validation;
@@ -37,21 +38,37 @@ internal static partial class DevelopmentDemoData
     /// <summary>Sends each command in its own scope as the bootstrap's service account; a refusal stops the host.</summary>
     private sealed class Sender(TenantId tenant, IServiceScopeFactory scopes)
     {
-        public async Task<(RoleId RoleId, bool CoversSimulationRun)> EnsureRoleAsync(DefineRole command, CancellationToken cancellationToken)
+        public async Task<(RoleId RoleId, bool CoversSimulationRun, bool CoversSubscriptionSwitchTier)> EnsureRoleAsync(DefineRole command, CancellationToken cancellationToken)
         {
             var result = await TrySendAsOperatorAsync(command, cancellationToken).ConfigureAwait(false);
             if (result.IsSuccess)
             {
                 return (
                     result.Value!.RoleId,
-                    result.Value.Capabilities.Contains(SimulationCapabilities.Run.Token, StringComparer.Ordinal));
+                    result.Value.Capabilities.Contains(SimulationCapabilities.Run.Token, StringComparer.Ordinal),
+                    result.Value.Capabilities.Contains("subscription.switch_tier", StringComparer.Ordinal));
             }
 
             if (result.Error?.Code == KernelErrors.AlreadyExists.Code
                 || result.Error?.Code == AuthorityErrors.RoleCodeTaken.Code
                 || result.Error?.Code == KernelErrors.IdempotencyConflict.Code)
             {
-                return (command.RoleId, false);
+                return (command.RoleId, false, false);
+            }
+
+            throw new InvalidOperationException(
+                $"Could not seed the demo study in tenant {tenant}: {command.GetType().Name} was refused with {result.Error?.Code} ({result.Error?.Message}).");
+        }
+
+        public async Task EnsureSubscriptionAsync(ProvisionSubscription command, CancellationToken cancellationToken)
+        {
+            var result = await TrySendAsOperatorAsync(command, cancellationToken).ConfigureAwait(false);
+            if (result.IsSuccess
+                || result.Error?.Code == KernelErrors.AlreadyExists.Code
+                || result.Error?.Code == CommercialErrors.SubscriptionAlreadyProvisioned.Code
+                || result.Error?.Code == KernelErrors.IdempotencyConflict.Code)
+            {
+                return;
             }
 
             throw new InvalidOperationException(
@@ -144,6 +161,8 @@ internal static partial class DevelopmentDemoData
         public WorkQueueDefinitionId WorkQueueDefinition(string name) => WorkQueueDefinitionId.FromGuid(Derive("work-queue-definition", name));
 
         public PersonId Person(string name) => PersonId.FromGuid(Derive("person", name));
+
+        public SubscriptionId Subscription(string name) => SubscriptionId.FromGuid(Derive("subscription", name));
 
         public TenantMembershipId TenantMembership(string name) => TenantMembershipId.FromGuid(Derive("tenant-membership", name));
 

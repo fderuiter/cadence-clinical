@@ -56,6 +56,7 @@ Generated from `docs/openapi/execution_openapi.json` by `pnpm cadence generate-a
 | `POST` | `/api/v1/execution/rtsm/kits/seed-inventory` |  |  |
 | `POST` | `/api/v1/execution/rtsm/kits/validate-scan` |  |  |
 | `POST` | `/api/v1/execution/sites/{siteId}/activate` | ActivateSite |  |
+| `POST` | `/api/v1/execution/sites/{siteId}/attest-readiness` | AttestSiteReadiness |  |
 | `GET` | `/api/v1/execution/sites/{siteId}/compliance-status` | GetSiteComplianceStatus |  |
 | `GET` | `/api/v1/execution/subjects` | ListSubjects | Lists one page of a study's subjects in enrollment order. |
 | `POST` | `/api/v1/execution/subjects` | CreateSubject |  |

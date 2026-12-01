@@ -86,7 +86,7 @@
         class="btn btn-secondary"
         :disabled="!canCheck || loading"
       >
-        Check eTMF status
+        {{ hasOrbitEntitlement ? "Check eTMF status" : "Check site readiness" }}
       </button>
       <button
         v-if="canQuickCreateSite"
@@ -237,8 +237,11 @@
     </div>
 
     <p v-if="!checked" id="site-compliance-status" class="status" role="status">
-      Enter a study and site to see whether eTMF reports the site's activation
-      documents complete.
+      {{
+        hasOrbitEntitlement
+          ? "Enter a study and site to see whether eTMF reports the site's activation documents complete."
+          : "Enter a study and site to review external regulatory readiness or activation status."
+      }}
     </p>
     <p
       v-else-if="loading"
@@ -246,7 +249,11 @@
       class="status"
       role="status"
     >
-      Checking eTMF status...
+      {{
+        hasOrbitEntitlement
+          ? "Checking eTMF status..."
+          : "Checking site readiness..."
+      }}
     </p>
     <div
       v-else-if="scopeGuidance"
@@ -264,7 +271,11 @@
       class="status status-error"
       role="status"
     >
-      The eTMF status couldn't be loaded, so activation is unavailable.
+      {{
+        hasOrbitEntitlement
+          ? "The eTMF status couldn't be loaded, so activation is unavailable."
+          : "Site readiness status couldn't be loaded, so activation is unavailable."
+      }}
     </p>
     <div v-else-if="compliance" id="site-compliance-status" role="status">
       <div
@@ -288,8 +299,17 @@
       </div>
 
       <p v-if="compliance.is_complete" class="status status-complete">
-        Complete: eTMF reports every activation document for site
-        {{ compliance.site_id }} in {{ compliance.study_id }} approved.
+        {{
+          hasOrbitEntitlement
+            ? `Complete: eTMF reports every activation document for site ${compliance.site_id} in ${compliance.study_id} approved.`
+            : `Complete: external regulatory readiness verified for site ${compliance.site_id} in ${compliance.study_id}.`
+        }}
+      </p>
+      <p v-else-if="!hasOrbitEntitlement" class="status status-incomplete">
+        Pending sponsor readiness attestation: confirm external regulatory
+        artifacts on file to activate site
+        <span class="mono-id">{{ compliance.site_id }}</span> for
+        <span class="mono-id">{{ compliance.study_id }}</span>.
       </p>
       <template v-else-if="compliance.missing_documents.length">
         <p class="status status-incomplete">
@@ -308,14 +328,76 @@
     </div>
 
     <div v-if="compliance && !compliance.is_activated" class="activate">
-      <template v-if="isActivationAllowed">
+      <fieldset
+        v-if="showReadinessChecklist"
+        id="site-readiness-checklist"
+        class="readiness-checklist"
+        aria-labelledby="site-readiness-checklist-legend"
+        aria-describedby="site-readiness-checklist-hint"
+      >
+        <legend id="site-readiness-checklist-legend" class="readiness-legend">
+          External regulatory readiness checklist
+        </legend>
+        <p id="site-readiness-checklist-hint" class="readiness-hint">
+          Verify each required regulatory artifact is approved and maintained in
+          your external investigator site file before activating enrollment.
+          Binary document uploads and automated completeness checks require
+          Orbit eTMF.
+        </p>
+        <div class="readiness-grid">
+          <label
+            v-for="item in READINESS_CHECKLIST_ITEMS"
+            :key="item.code"
+            :for="`readiness-item-${item.code}`"
+            class="readiness-item"
+            :class="{
+              'readiness-item--checked': checkedArtifacts.includes(item.code),
+              'readiness-item--disabled': !isAttestationAllowed || activating,
+            }"
+          >
+            <input
+              :id="`readiness-item-${item.code}`"
+              v-model="checkedArtifacts"
+              type="checkbox"
+              class="readiness-checkbox"
+              :value="item.code"
+              :disabled="!isAttestationAllowed || activating"
+              :aria-describedby="`readiness-desc-${item.code}`"
+            />
+            <span class="readiness-item-copy">
+              <span class="readiness-item-title">{{ item.label }}</span>
+              <span
+                :id="`readiness-desc-${item.code}`"
+                class="readiness-item-desc"
+              >
+                {{ item.description }}
+              </span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+
+      <template
+        v-if="
+          isActivationAllowed ||
+          (showReadinessChecklist && isAttestationAllowed)
+        "
+      >
         <ClinicalInput
           id="site-activation-reason"
           v-model="reason"
           as="textarea"
-          label="Reason for activation"
+          :label="
+            showReadinessChecklist
+              ? 'Reason for readiness attestation & activation'
+              : 'Reason for activation'
+          "
           :rows="2"
-          placeholder="Why the site is being activated (recorded in the audit trail)"
+          :placeholder="
+            showReadinessChecklist
+              ? 'Document sponsor readiness review rationale (recorded in the audit trail)'
+              : 'Why the site is being activated (recorded in the audit trail)'
+          "
           density="compact"
           :show-query-flag="false"
         />
@@ -330,6 +412,21 @@
       </p>
       <div class="activate-actions">
         <button
+          v-if="showReadinessChecklist"
+          id="btn-attest-site-readiness"
+          type="button"
+          class="btn btn-primary"
+          :disabled="!canSubmitAttestation"
+          @click="attestReadiness"
+        >
+          {{
+            activating
+              ? "Attesting & activating..."
+              : `Attest readiness & activate ${compliance.site_id}`
+          }}
+        </button>
+        <button
+          v-else
           id="btn-activate-site"
           type="button"
           class="btn btn-primary"
@@ -342,7 +439,10 @@
         </button>
         <button
           v-if="
-            !isActivationAllowed || Boolean(canI.decision.value?.explanation)
+            (showReadinessChecklist
+              ? !canSubmitAttestation
+              : !isActivationAllowed) ||
+            Boolean(canI.decision.value?.explanation)
           "
           id="btn-explain-site-activation"
           type="button"
@@ -566,6 +666,7 @@ import {
   findKernelStudyRef,
   findStudySites,
   invalidateStudySitesCache,
+  syncCallerSiteScope,
 } from "../../canvas/kernelStudy";
 import { useKernelCanI } from "../../composables/useKernelCanI";
 import { useAuthStore } from "../../stores/auth";
@@ -588,6 +689,33 @@ import PlansRoadmapLink from "./PlansRoadmapLink.vue";
  * sponsor_dm) can submit activation.
  */
 const DEFAULT_KNOWN_SITES = ["SITE-101", "SITE-102"];
+
+const READINESS_CHECKLIST_ITEMS = Object.freeze([
+  {
+    code: "IRB_IEC_APPROVAL",
+    label: "IRB / IEC protocol approval",
+    description:
+      "Current ethics committee approval letter on file for the governing protocol version.",
+  },
+  {
+    code: "INVESTIGATOR_PROTOCOL_SIGNATURE",
+    label: "Investigator protocol signature & FDA 1572",
+    description:
+      "Signed protocol signature page and regulatory investigator undertaking on file.",
+  },
+  {
+    code: "DELEGATION_QUALIFICATION_LOG",
+    label: "Site delegation & qualification log",
+    description:
+      "Principal Investigator delegation of duties and staff CVs/GCP certificates verified.",
+  },
+  {
+    code: "SITE_INITIATION_READINESS",
+    label: "Site initiation & greenlight confirmation",
+    description:
+      "Site initiation completed and investigational site cleared to begin enrollment.",
+  },
+]);
 
 const props = defineProps({
   /** Fixes the study (the Clinical Canvas passes the study it shows); without it the user types the study. */
@@ -644,12 +772,59 @@ const loading = ref(false);
 const loadError = ref(false);
 const scopeGuidance = ref("");
 const reason = ref("");
+const checkedArtifacts = ref([]);
 const activating = ref(false);
 const showExplanation = ref(false);
 const canI = useKernelCanI();
 
+const hasOrbitEntitlement = computed(() => {
+  if (Array.isArray(authStore.entitlements?.product_families)) {
+    return authStore.entitlements.product_families.includes("Orbit");
+  }
+  if (
+    route?.path?.startsWith("/ctms") ||
+    compliance.value?.missing_documents?.length
+  ) {
+    return true;
+  }
+  return (
+    Array.isArray(authStore.entitledFamilies) &&
+    authStore.entitledFamilies.includes("Orbit")
+  );
+});
+
 const isKernelPermitted = computed(() =>
   canI.decision.value ? Boolean(canI.decision.value.permitted) : true
+);
+
+const showReadinessChecklist = computed(() =>
+  Boolean(
+    compliance.value &&
+    !compliance.value.is_complete &&
+    !compliance.value.is_activated &&
+    !hasOrbitEntitlement.value
+  )
+);
+
+const isAttestationAllowed = computed(() =>
+  Boolean(
+    showReadinessChecklist.value && canActivate.value && isKernelPermitted.value
+  )
+);
+
+const allChecklistItemsVerified = computed(() =>
+  READINESS_CHECKLIST_ITEMS.every((item) =>
+    checkedArtifacts.value.includes(item.code)
+  )
+);
+
+const canSubmitAttestation = computed(() =>
+  Boolean(
+    isAttestationAllowed.value &&
+    allChecklistItemsVerified.value &&
+    reason.value.trim() &&
+    !activating.value
+  )
 );
 
 const isActivationAllowed = computed(() =>
@@ -668,7 +843,21 @@ const unmetConditions = computed(() => {
     items.push(SITE_ACTIVATION_ROLE_REASON);
   }
   if (!compliance.value.is_complete) {
-    if (compliance.value.missing_documents?.length) {
+    if (showReadinessChecklist.value) {
+      const unchecked = READINESS_CHECKLIST_ITEMS.filter(
+        (item) => !checkedArtifacts.value.includes(item.code)
+      ).map((item) => item.label);
+      if (unchecked.length > 0) {
+        items.push(
+          `Confirm external regulatory checklist items: ${unchecked.join(", ")}.`
+        );
+      }
+      if (!reason.value.trim()) {
+        items.push(
+          "Provide a signed reason for readiness attestation and site activation."
+        );
+      }
+    } else if (compliance.value.missing_documents?.length) {
       items.push(
         `Missing required activation documents: ${compliance.value.missing_documents.join(", ")}.`
       );
@@ -791,6 +980,7 @@ async function linkSiteInKernel() {
     });
     kernelSiteReason.value = "";
     invalidateStudySitesCache(studyCode.value);
+    await syncCallerSiteScope(authStore, linked.site_code || site);
     await refreshKernelSites(studyCode.value);
     void loadKernelLinkedSites();
     kernelSiteFeedback.value = `Linked site ${linked.site_code || site} to study (${linked.status}).`;
@@ -970,6 +1160,7 @@ async function submitQuickSite() {
       invalidateStudySitesCache(study);
       void refreshKernelSites(study);
     }
+    await syncCallerSiteScope(authStore, created.code);
 
     const label =
       created.name && created.name !== created.code
@@ -1019,6 +1210,7 @@ watch(
     checked.value = false;
     loadError.value = false;
     scopeGuidance.value = "";
+    checkedArtifacts.value = [];
     showExplanation.value = false;
     canI.reset();
     kernelStudyRef.value = "";
@@ -1035,6 +1227,7 @@ watch(
   (value) => {
     if (!value) return;
     siteCode.value = value;
+    checkedArtifacts.value = [];
   }
 );
 
@@ -1072,6 +1265,7 @@ async function checkStatus() {
   loadError.value = false;
   scopeGuidance.value = "";
   compliance.value = null;
+  checkedArtifacts.value = [];
   showExplanation.value = false;
   void canI.probeStudySiteActivate(study, site);
   try {
@@ -1088,59 +1282,47 @@ async function checkStatus() {
       });
     } else {
       loadError.value = true;
-      toasts.apiError("Couldn't load the site's eTMF status", err);
+      toasts.apiError(
+        hasOrbitEntitlement.value
+          ? "Couldn't load the site's eTMF status"
+          : "Couldn't load the site's readiness status",
+        err
+      );
     }
   } finally {
     loading.value = false;
   }
 }
 
-async function activate() {
-  if (!isActivationAllowed.value) return;
-  const current = compliance.value;
-  const why = reason.value.trim();
-  if (
-    !isActivationAllowed.value ||
-    !current?.is_complete ||
-    current?.is_activated ||
-    !why ||
-    !current.site_id
-  ) {
-    return;
-  }
+async function runSiteActivationMutation(
+  current,
+  performMutation,
+  fallbackPatch
+) {
   activating.value = true;
   try {
-    const result = await executionApi.activateSite(
-      current.site_id,
-      current.study_id,
-      why
-    );
+    const result = await performMutation();
     toasts.push({
       tone: "success",
       title: `Site ${current.site_id} activated`,
       message: result.message,
     });
     reason.value = "";
+    checkedArtifacts.value = [];
+    const fallbackState = {
+      ...current,
+      ...fallbackPatch,
+      is_activated: true,
+      activated_by: authStore.userId || current.activated_by || null,
+    };
     try {
       const refreshed = await executionApi.getSiteComplianceStatus(
         current.site_id,
         current.study_id
       );
-      if (refreshed) {
-        compliance.value = refreshed;
-      } else {
-        compliance.value = {
-          ...current,
-          is_activated: true,
-          activated_by: authStore.userId || current.activated_by || null,
-        };
-      }
+      compliance.value = refreshed || fallbackState;
     } catch {
-      compliance.value = {
-        ...current,
-        is_activated: true,
-        activated_by: authStore.userId || current.activated_by || null,
-      };
+      compliance.value = fallbackState;
     }
     void handoffFocus(["#site-activated-summary", "#site-activation-title"]);
   } catch (err) {
@@ -1162,8 +1344,62 @@ async function activate() {
   }
 }
 
+async function activate() {
+  if (!isActivationAllowed.value) return;
+  const current = compliance.value;
+  const why = reason.value.trim();
+  if (
+    !isActivationAllowed.value ||
+    !current?.is_complete ||
+    current?.is_activated ||
+    !why ||
+    !current.site_id
+  ) {
+    return;
+  }
+  await runSiteActivationMutation(
+    current,
+    () => executionApi.activateSite(current.site_id, current.study_id, why),
+    {}
+  );
+}
+
+async function attestReadiness() {
+  if (!canSubmitAttestation.value) return;
+  const current = compliance.value;
+  const why = reason.value.trim();
+  if (
+    !current ||
+    current.is_activated ||
+    !why ||
+    !current.site_id ||
+    !allChecklistItemsVerified.value
+  ) {
+    return;
+  }
+  const verified = [...checkedArtifacts.value];
+  await runSiteActivationMutation(
+    current,
+    () =>
+      executionApi.attestSiteReadiness(
+        current.site_id,
+        current.study_id,
+        verified,
+        why
+      ),
+    { is_complete: true, missing_documents: [] }
+  );
+}
+
 // Opened for a study and site (CTMS reads ?studyId= and ?siteId=, or token claims provide assigned scope): show status straight away.
 onMounted(() => {
+  if (
+    authStore.isAuthenticated &&
+    !authStore.entitlementsLoaded &&
+    typeof authStore.loadEntitlements === "function"
+  ) {
+    void authStore.loadEntitlements();
+  }
   if (props.studyCode) {
     loadKernelLinkedSites();
   }
@@ -1265,6 +1501,109 @@ defineExpose({ checkStatus, loadStudySites });
   padding: 8px;
   border: 1px solid var(--border);
   border-radius: 4px;
+  font-size: 1rem;
+}
+
+.mono-id {
+  font-family: var(--font-mono);
+}
+
+.readiness-checklist {
+  margin: 0;
+  padding: var(--spacing-md, 16px);
+  border: 1px solid var(--semantic-color-border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--semantic-color-surface-muted);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm, 12px);
+}
+
+.readiness-legend {
+  padding: 0 4px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--semantic-color-text);
+}
+
+.readiness-hint {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--semantic-color-text-secondary);
+}
+
+.readiness-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-sm, 12px);
+}
+
+@media (max-width: 767px) {
+  .readiness-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.readiness-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 2.75rem;
+  padding: 12px;
+  border: 1px solid var(--semantic-color-border);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--semantic-color-surface);
+  cursor: pointer;
+  font-weight: 400;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.readiness-item:focus-within {
+  outline: var(--focus-ring-width, 3px) solid
+    var(--focus-ring-color, var(--semantic-color-accent));
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+.readiness-item--checked {
+  border-color: var(--semantic-color-primary);
+  background: var(--semantic-color-primary-light);
+}
+
+.readiness-item--disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.readiness-checkbox {
+  width: 1.125rem;
+  height: 1.125rem;
+  min-width: 1.125rem;
+  margin-top: 2px;
+  font-size: 1rem;
+  accent-color: var(--semantic-color-primary);
+  cursor: inherit;
+}
+
+.readiness-item-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.readiness-item-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--semantic-color-text);
+}
+
+.readiness-item-desc {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--semantic-color-text-secondary);
 }
 
 .activate button {

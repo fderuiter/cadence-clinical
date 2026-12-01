@@ -19,6 +19,7 @@ using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Simulation;
 using Cadence.Kernel.Standards;
+using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
 using Cadence.Kernel.Validation;
@@ -104,6 +105,7 @@ internal static partial class DevelopmentDemoData
         "study.declare_standards",
         "work_queue.define",
         "person.register",
+        "subscription.provision",
         "tenant.enroll_member",
         "qualification.record",
         "qualification_requirement.define",
@@ -147,6 +149,17 @@ internal static partial class DevelopmentDemoData
             new IssueGrant(tenant, ids.Grant("seeder"), DevelopmentTenantBootstrap.Operator, null, seederRole.RoleId, AuthorityScope.Tenant(), Epoch, null, false, Key("grant:seeder"), Reason),
             cancellationToken).ConfigureAwait(false);
 
+        await seeder.EnsureSubscriptionAsync(
+            new ProvisionSubscription(
+                tenant,
+                ids.Subscription("commercial"),
+                CommercialTier.Complete,
+                SubscriptionStatus.Active,
+                TrialEndsAt: null,
+                Key("subscription:commercial"),
+                Reason),
+            cancellationToken).ConfigureAwait(false);
+
         var sponsor = await seeder.SendAsync(
             new RegisterOrganization(tenant, ids.Organization("sponsor"), Seed.Sponsor.Code, Seed.Sponsor.Name, OrganizationKind.Sponsor, Key("organization:sponsor"), Reason),
             cancellationToken).ConfigureAwait(false);
@@ -166,7 +179,7 @@ internal static partial class DevelopmentDemoData
                 new LinkSiteToStudy(tenant, ids.StudySite(siteSeed.Code), study, site, Key($"study-site:{siteSeed.Code}"), Reason), cancellationToken).ConfigureAwait(false);
         }
 
-        var roles = new Dictionary<string, (RoleId RoleId, bool CoversSimulationRun)>(StringComparer.Ordinal);
+        var roles = new Dictionary<string, (RoleId RoleId, bool CoversSimulationRun, bool CoversSubscriptionSwitchTier)>(StringComparer.Ordinal);
         var roleSeedsByCode = Seed.Roles.ToDictionary(r => r.Code, StringComparer.Ordinal);
         foreach (var roleSeed in Seed.Roles)
         {
@@ -199,7 +212,8 @@ internal static partial class DevelopmentDemoData
             {
                 scope = AuthorityScope.StudySite(studySites[userSeed.Site]);
             }
-            else if (string.Equals(userSeed.Role, "DEMO_DESIGNER", StringComparison.Ordinal))
+            else if (string.Equals(userSeed.Role, "DEMO_DESIGNER", StringComparison.Ordinal)
+                || string.Equals(userSeed.Role, "DEMO_DATA_MANAGER", StringComparison.Ordinal))
             {
                 scope = AuthorityScope.Tenant();
             }
@@ -231,6 +245,25 @@ internal static partial class DevelopmentDemoData
                         null,
                         false,
                         Key($"grant:{userSeed.Username}:simulation.run"),
+                        Reason),
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            if (!assignedRole.CoversSubscriptionSwitchTier
+                && roleSeedsByCode[userSeed.Role].Capabilities.Contains("subscription.switch_tier", StringComparer.Ordinal))
+            {
+                await seeder.EnsureGrantAsync(
+                    new IssueGrant(
+                        tenant,
+                        ids.Grant($"{userSeed.Username}:subscription.switch_tier"),
+                        Actor.Person(userSeed.Subject),
+                        "subscription.switch_tier",
+                        null,
+                        AuthorityScope.Tenant(),
+                        Epoch,
+                        null,
+                        false,
+                        Key($"grant:{userSeed.Username}:subscription.switch_tier"),
                         Reason),
                     cancellationToken).ConfigureAwait(false);
             }

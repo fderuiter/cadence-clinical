@@ -10,6 +10,8 @@ using Cadence.Apps.Execution.Application.Compliance;
 using Cadence.Apps.Execution.Domain.Subjects;
 using Cadence.Apps.Execution.Endpoints.Filters;
 using Cadence.Apps.Execution.Infrastructure.Security;
+using Cadence.Kernel.Tenancy;
+using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 
@@ -75,14 +77,24 @@ public static class SiteComplianceEndpoints
             .RequireChangeReasonHeader()
             .AddEndpointFilter<ValidationFilter<EtmfCompletenessBatchWebhookPayload>>();
 
-        app.MapPost("/api/v1/execution/sites/{siteId}/activate", ActivateSiteAsync)
+        var siteActivationRoutes = app.MapGroup("/api/v1/execution/sites/{siteId}")
             .WithTags("SiteCompliance")
+            .RequirePermission("site_compliance:activate")
+            .RequireSiteScope("siteId");
+
+        siteActivationRoutes.MapPost("/activate", ActivateSiteAsync)
             .WithName("ActivateSite")
             .Produces<OperationEnvelopeResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .RequirePermission("site_compliance:activate")
-            .RequireSiteScope("siteId")
+            .RequireChangeReasonHeader();
+
+        siteActivationRoutes.MapPost("/attest-readiness", AttestSiteReadinessAsync)
+            .WithName("AttestSiteReadiness")
+            .Produces<OperationEnvelopeResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireChangeReasonHeader();
 
         app.MapGet("/api/v1/execution/sites/{siteId}/compliance-status", GetSiteComplianceStatusAsync)
@@ -216,6 +228,43 @@ public static class SiteComplianceEndpoints
         var result = await svc.ActivateSiteAsync(siteId, request, ct).ConfigureAwait(false);
         return result.Match(
             onSuccess: _ => Results.Ok(new OperationEnvelopeResponse("success", $"Site {siteId} activated successfully.")),
+            onFailure: e => e.ToProblemResult());
+    }
+
+    /// <summary>
+    /// <c>POST /api/v1/execution/sites/{siteId}/attest-readiness</c>. Records self-attested external regulatory
+    /// readiness for <c>SITE_ACTIVATION</c> and activates <paramref name="siteId"/> when the signed gateway posture
+    /// does not include <see cref="ProductFamily.Orbit"/>; rejects <c>Orbit</c> workspaces with <c>409 Conflict</c>
+    /// so automated eTMF completeness cannot be bypassed.
+    /// </summary>
+    public static async Task<IResult> AttestSiteReadinessAsync(
+        string siteId,
+        SiteReadinessAttestationRequest request,
+        ISiteComplianceApplicationService svc,
+        CancellationToken ct,
+        HttpContext? http = null,
+        [FromServices] IKernelLockGuard? lockGuard = null)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        string studyCode = request.StudyId.Value;
+        if (ClinicalScopeGuard.RequireStudyAndSite(http, studyCode, siteId, ClinicalScopeGuard.ForbiddenCode, requireVerifiedTenant: true) is { } denied)
+        {
+            return denied;
+        }
+
+        bool workspaceHasOrbit = http?.Items[GatewayAuthenticationHandler.PrincipalItemKey] is Principal principal
+            && principal.HasProductFamily(ProductFamily.Orbit);
+
+        if (!workspaceHasOrbit
+            && await ExecutionLockGuard.EnsureUnlockedAsync(lockGuard, studyCode, siteId, cancellationToken: ct).ConfigureAwait(false) is { } locked)
+        {
+            return locked;
+        }
+
+        var result = await svc.AttestSiteReadinessAsync(siteId, request, workspaceHasOrbit, ct).ConfigureAwait(false);
+        return result.Match(
+            onSuccess: _ => Results.Ok(new OperationEnvelopeResponse("success", $"Site {siteId} readiness attested and activated successfully.")),
             onFailure: e => e.ToProblemResult());
     }
 

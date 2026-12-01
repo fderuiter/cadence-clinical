@@ -568,6 +568,141 @@ public class SiteComplianceApplicationServiceTests
         auditLog.Calls.Should().BeEmpty();
     }
 
+    // ---- AttestSiteReadinessAsync: Capture self-attested readiness & Orbit conflict ------------------
+
+    [Fact]
+    [GxPRequirement("PRD-SYS-001")]
+    public async Task AttestSiteReadinessAsync_InNonOrbitWorkspace_PersistsCompletenessPeriodAndAudit_AndUnblocksSubjectEnrollment()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        string databaseName = Guid.NewGuid().ToString();
+        var clock = new FakeClock(FixedActivatedAt);
+
+        await using (var context = new ExecutionDbContext(new DbContextOptionsBuilder<ExecutionDbContext>()
+            .UseInMemoryDatabase(databaseName)
+            .AddInterceptors(new GxPAuditInterceptor(() => "sponsor-dm-1", clock))
+            .Options))
+        {
+            var service = new SiteComplianceApplicationService(
+                new SiteComplianceRepository(context),
+                new EfAuditLogWriter(context),
+                new FakeCurrentAuditContextAccessor("sponsor-dm-1", "Verified external ISF regulatory binder"),
+                clock);
+
+            var attestResult = await service.AttestSiteReadinessAsync(
+                SiteId,
+                new SiteReadinessAttestationRequest(
+                    Study,
+                    [
+                        SiteReadinessAttestationRequest.IrbIecApproval,
+                        SiteReadinessAttestationRequest.InvestigatorProtocolSignature,
+                        SiteReadinessAttestationRequest.DelegationQualificationLog,
+                        SiteReadinessAttestationRequest.SiteInitiationReadiness,
+                    ]),
+                workspaceHasOrbit: false,
+                ct);
+
+            attestResult.IsSuccess.Should().BeTrue(attestResult.Error?.Description);
+        }
+
+        await using var verifyContext = CreateContext(databaseName);
+        var cache = await verifyContext.SiteComplianceCaches.AsNoTracking().SingleAsync(ct);
+        cache.IsComplete.Should().BeTrue();
+        cache.MissingDocuments.Should().BeEmpty();
+        cache.IsActivated.Should().BeTrue();
+        cache.ActivatedBy.Should().Be("sponsor-dm-1");
+        cache.ActivatedAt.Should().Be(FixedActivatedAt);
+
+        var periods = await verifyContext.SiteActivationPeriods.AsNoTracking()
+            .Where(p => p.SiteComplianceCacheId == cache.Id)
+            .ToListAsync(ct);
+        periods.Should().ContainSingle();
+        periods[0].IsComplete.Should().BeTrue();
+        periods[0].IsActivated.Should().BeTrue();
+        periods[0].ActivatedBy.Should().Be("sponsor-dm-1");
+        periods[0].ReasonForChange.Should().Be("Verified external ISF regulatory binder");
+
+        var auditEntry = await verifyContext.AuditLogEntries.AsNoTracking()
+            .SingleAsync(e => e.Action == "SPONSOR_READINESS_ATTESTATION", ct);
+        auditEntry.EntityId.Should().Be(cache.Id.ToString());
+        auditEntry.UserId.Should().Be("sponsor-dm-1");
+        auditEntry.ChangesJson.Should().Contain(SiteReadinessAttestationRequest.IrbIecApproval)
+            .And.Contain(SiteReadinessAttestationRequest.InvestigatorProtocolSignature)
+            .And.Contain(SiteReadinessAttestationRequest.DelegationQualificationLog)
+            .And.Contain(SiteReadinessAttestationRequest.SiteInitiationReadiness);
+
+        // Verify a screened subject at the attested site can now transition to ENROLLED via SubjectApplicationService.
+        var subjectService = new Cadence.Apps.Execution.Application.Subjects.SubjectApplicationService(
+            new SubjectRepository(verifyContext),
+            new ConsentRepository(verifyContext),
+            new SiteComplianceRepository(verifyContext),
+            new Cadence.UnitTests.Fixtures.Execution.FakeDemographicsEncryptionService(),
+            new RecordingAuditLogWriter(),
+            new FakeCurrentAuditContextAccessor("crc-1", "Enroll screened participant"));
+
+        var created = await subjectService.CreateAsync(
+            new Cadence.Apps.Execution.Application.Subjects.SubjectCreateRequest("SUBJ-ATTEST-01", Study.Value, SiteId, null),
+            ct);
+        created.IsSuccess.Should().BeTrue();
+
+        var enrolled = await subjectService.AdvanceStateAsync(
+            "SUBJ-ATTEST-01",
+            new Cadence.Apps.Execution.Application.Subjects.SubjectStateUpdateRequest("ENROLLED", null),
+            "Enroll screened participant",
+            ct);
+        enrolled.IsSuccess.Should().BeTrue(enrolled.Error?.Description);
+        enrolled.Value!.Status.Should().Be("ENROLLED");
+    }
+
+    [Fact]
+    public async Task AttestSiteReadinessAsync_WhenWorkspaceHoldsOrbit_RejectsWithConflictAndWritesNothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        string databaseName = Guid.NewGuid().ToString();
+        var auditLog = new RecordingAuditLogWriter();
+
+        await using var context = CreateContext(databaseName);
+        var service = CreateService(context, auditLog);
+
+        var result = await service.AttestSiteReadinessAsync(
+            SiteId,
+            new SiteReadinessAttestationRequest(Study, SiteReadinessAttestationRequest.RequiredArtifacts),
+            workspaceHasOrbit: true,
+            ct);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("ORBIT_ETMF_REQUIRED");
+        result.Error.Type.Should().Be(Cadence.Core.Domain.ErrorType.Conflict);
+        (await context.SiteComplianceCaches.CountAsync(ct)).Should().Be(0);
+        (await context.SiteActivationPeriods.CountAsync(ct)).Should().Be(0);
+        auditLog.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AttestSiteReadinessAsync_WhenChecklistIsIncomplete_RejectsWithValidationErrorAndWritesNothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        string databaseName = Guid.NewGuid().ToString();
+        var auditLog = new RecordingAuditLogWriter();
+
+        await using var context = CreateContext(databaseName);
+        var service = CreateService(context, auditLog);
+
+        var result = await service.AttestSiteReadinessAsync(
+            SiteId,
+            new SiteReadinessAttestationRequest(
+                Study,
+                [SiteReadinessAttestationRequest.IrbIecApproval]),
+            workspaceHasOrbit: false,
+            ct);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("INCOMPLETE_READINESS_CHECKLIST");
+        result.Error.Type.Should().Be(Cadence.Core.Domain.ErrorType.Validation);
+        (await context.SiteComplianceCaches.CountAsync(ct)).Should().Be(0);
+        auditLog.Calls.Should().BeEmpty();
+    }
+
     private sealed class AlwaysLockedGuard : IKernelLockGuard
     {
         public Task<Cadence.Core.Domain.Result<bool>> EnsureUnlockedAsync(

@@ -77,6 +77,36 @@ export function createExecutionSubjectsAndFormsHandlers(store) {
         return HttpResponse.json(result.data);
       }
     ),
+    http.post(
+      "*/api/v1/execution/sites/:siteId/attest-readiness",
+      async ({ params, request }) => {
+        const reason = decodeReasonHeader(request);
+        if (!reason || !reason.trim()) {
+          return HttpResponse.json(
+            {
+              title: "Bad Request",
+              status: 400,
+              code: "MISSING_CHANGE_REASON",
+              detail: "X-Change-Reason header is required.",
+            },
+            { status: 400 }
+          );
+        }
+        const body = await readJsonBody(request);
+        const result = store.attestSiteReadiness(
+          decodeURIComponent(String(params.siteId)),
+          body?.study_id || "DEMO-01",
+          body?.verified_artifacts
+        );
+        if (result.conflict) {
+          return HttpResponse.json(result.problem, { status: 409 });
+        }
+        if (result.blocked) {
+          return HttpResponse.json(result.problem, { status: 400 });
+        }
+        return HttpResponse.json(result.data);
+      }
+    ),
 
     // Register specific `/queries` routes BEFORE `:formId` catch-alls
     http.get("*/api/v1/execution/forms/queries/digests", ({ request }) => {

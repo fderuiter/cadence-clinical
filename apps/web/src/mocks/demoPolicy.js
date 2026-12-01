@@ -1236,7 +1236,11 @@ export async function evaluateDemoRequestPolicy(request, store) {
   }
 
   // 6. Site activation & CTMS mutations
-  if (/\/api\/v1\/execution\/sites\/[^/]+\/activate$/.test(pathname)) {
+  if (
+    /\/api\/v1\/execution\/sites\/[^/]+\/(activate|attest-readiness)$/.test(
+      pathname
+    )
+  ) {
     if (!hasAnyRole(caller, SITE_ACTIVATION_ROLES)) {
       return {
         status: 403,
