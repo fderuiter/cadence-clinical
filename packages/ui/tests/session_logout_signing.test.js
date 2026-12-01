@@ -604,7 +604,22 @@ describe("Shared Part 11 step-up verification & credential helpers (signing.js)"
       )
     ).rejects.toThrow("Nothing was saved.");
 
-    post.mockResolvedValueOnce({ sig_token: "   " });
+    post.mockResolvedValueOnce({ signature_token: "ticket-raw-token" });
+    await expect(
+      requestStepUpSignature(
+        {
+          username: "support.lead",
+          password: "ValidPassword123!", // pragma: allowlist secret
+          action: "/api/v1/tickets/TKT-1/sign",
+          semanticAction: "tickets.ticket.sign",
+        },
+        { post }
+      )
+    ).rejects.toThrow(
+      "Signature verification did not return a signature token."
+    );
+
+    post.mockResolvedValueOnce({ sig_token: "" });
     await expect(
       requestStepUpSignature(
         {

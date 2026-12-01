@@ -26,12 +26,18 @@ export interface WebStepUpSignatureOptions {
  * Dispatches a 21 CFR Part 11 step-up verification request (`POST /api/v1/auth/signature-verification`)
  * via the typed gateway HTTP client without pulling domain-specific API clients into caller chunks.
  */
-export function requestStepUpSignature<TResponse = StepUpSignatureResponse>(
+export async function requestStepUpSignature<
+  TResponse = StepUpSignatureResponse,
+>(
   input: StepUpSignatureRequestInput,
   options: WebStepUpSignatureOptions = {}
 ): Promise<TResponse> {
-  const { requestOptions = {}, requireSigToken, missingTokenMessage } = options;
-  return requestSharedStepUpSignature<TResponse>(input, {
+  const {
+    requestOptions = {},
+    requireSigToken,
+    missingTokenMessage = "Signature verification did not return a signature token.",
+  } = options;
+  const response = await requestSharedStepUpSignature<TResponse>(input, {
     requireSigToken,
     missingTokenMessage,
     post: (path, body) =>
@@ -42,4 +48,11 @@ export function requestStepUpSignature<TResponse = StepUpSignatureResponse>(
         })
       ),
   });
+  if (requireSigToken !== false) {
+    const sigToken = (response as Record<string, unknown> | null)?.sig_token;
+    if (typeof sigToken !== "string" || !sigToken.trim()) {
+      throw new Error(missingTokenMessage);
+    }
+  }
+  return response;
 }

@@ -772,7 +772,7 @@ export async function requestStepUpSignature(input = {}, options = {}) {
 
   if (requireSigToken !== false) {
     const sigToken = response?.sig_token;
-    if (typeof sigToken !== "string" || sigToken.trim().length === 0) {
+    if (typeof sigToken !== "string" || sigToken.length === 0) {
       throw new Error(missingTokenMessage);
     }
   }
