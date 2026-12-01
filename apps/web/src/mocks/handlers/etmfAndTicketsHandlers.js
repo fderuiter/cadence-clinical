@@ -267,6 +267,7 @@ export function createEtmfAndTicketsHandlers(store) {
           assigned_queue: url.searchParams.get("assigned_queue") || undefined,
           study_id: url.searchParams.get("study_id") || undefined,
           site_id: url.searchParams.get("site_id") || undefined,
+          subject_id: url.searchParams.get("subject_id") || undefined,
           search: url.searchParams.get("search") || undefined,
         })
       );

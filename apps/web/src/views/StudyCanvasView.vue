@@ -1196,7 +1196,10 @@ import { useEntityPeekDrawer } from "../composables/useEntityPeekDrawer";
 import { useKnowledgeStore } from "../stores/knowledge.js";
 import { useUnsavedNavigationGuard } from "../composables/useUnsavedNavigationGuard";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
-import { syncWorkspaceScope } from "../stores/workspaceScope";
+import {
+  isSubjectCompatibleWithSite,
+  syncWorkspaceScope,
+} from "../stores/workspaceScope";
 import {
   enrollmentIdFromParticipant,
   participantNodeRef,
@@ -1926,9 +1929,17 @@ const siteFilter = computed(() =>
   (single(route.query.site) || single(route.query.siteId)).trim()
 );
 const participantSearchFilter = computed(() => single(route.query.q).trim());
-const queryParticipantFilter = computed(() =>
-  single(route.query.subject).trim()
-);
+const queryParticipantFilter = computed(() => {
+  const rawSubject = single(route.query.subject).trim();
+  if (!rawSubject) return "";
+  if (
+    siteFilter.value &&
+    !isSubjectCompatibleWithSite(studyCode.value, siteFilter.value, rawSubject)
+  ) {
+    return "";
+  }
+  return rawSubject;
+});
 const queryChangedFilter = computed(() => {
   const changed = single(route.query.changed).toLowerCase();
   return changed === "true" || changed === "false" ? changed : "";
@@ -2322,9 +2333,12 @@ const canUnblindParticipants = computed(() => canUnblindParticipant(authStore));
 const callerAuthKey = computed(() =>
   [
     authStore.isAuthenticated ? "1" : "0",
+    authStore.currentPersona ?? "",
     authStore.user?.id ?? "",
     authStore.user?.username ?? "",
     ...(authStore.rawRoles ?? []),
+    ...(authStore.assignedSiteIds ?? []),
+    ...(authStore.assignedStudyIds ?? []),
   ].join("|")
 );
 const canReadDocuments = computed(() =>
@@ -2337,25 +2351,54 @@ const navigatorStages = computed(() =>
   stage.value ? [stage.value] : STAGES.filter((s) => s.sections.length)
 );
 
-const zoomParticipant = computed(
-  () =>
+function participantMatchesActiveSite(
+  participant: Pick<SubjectSummary, "site_id"> | null | undefined,
+  targetSite = siteFilter.value
+): boolean {
+  const activeSite = (targetSite || "").trim();
+  const participantSite = (participant?.site_id || "").trim();
+  if (!activeSite || !participantSite) return true;
+  return participantSite.toUpperCase() === activeSite.toUpperCase();
+}
+
+const zoomParticipant = computed(() => {
+  const candidate =
     recordParticipant.value ??
     loadedFormParticipant.value ??
     selectedParticipant.value ??
-    lineageParticipant.value
-);
-const zoomParticipantCode = computed(
-  () =>
-    zoomParticipant.value?.subject_id ||
-    participantCodeQuery.value ||
-    resolvedLineage.value?.subjectCode ||
-    ""
-);
+    lineageParticipant.value;
+  return participantMatchesActiveSite(candidate) ? candidate : null;
+});
+const zoomParticipantCode = computed(() => {
+  if (zoomParticipant.value?.subject_id) {
+    return zoomParticipant.value.subject_id;
+  }
+  if (
+    participantCodeQuery.value &&
+    isSubjectCompatibleWithSite(
+      studyCode.value,
+      siteFilter.value,
+      participantCodeQuery.value
+    )
+  ) {
+    return participantCodeQuery.value;
+  }
+  if (
+    resolvedLineage.value?.subjectCode &&
+    (!siteFilter.value ||
+      !resolvedLineage.value.siteCode ||
+      resolvedLineage.value.siteCode.toUpperCase() ===
+        siteFilter.value.toUpperCase())
+  ) {
+    return resolvedLineage.value.subjectCode;
+  }
+  return "";
+});
 const zoomSite = computed(
   () =>
+    siteFilter.value ||
     zoomParticipant.value?.site_id ||
     resolvedLineage.value?.siteCode ||
-    siteFilter.value ||
     ""
 );
 const zoomCurrent = computed(() => {
@@ -2420,13 +2463,42 @@ function studyLocation(query: StudyQuery = {}, code = studyCode.value) {
 }
 
 const activeParticipantScopeParam = computed(() => {
-  if (recordRef.value) return formatNodeRef(recordRef.value);
-  return participantCodeQuery.value || "";
+  if (recordRef.value) {
+    if (
+      recordParticipant.value &&
+      !participantMatchesActiveSite(recordParticipant.value)
+    ) {
+      return "";
+    }
+    return formatNodeRef(recordRef.value);
+  }
+  if (
+    participantCodeQuery.value &&
+    isSubjectCompatibleWithSite(
+      studyCode.value,
+      siteFilter.value,
+      participantCodeQuery.value
+    )
+  ) {
+    return participantCodeQuery.value;
+  }
+  return "";
 });
 
 const activeInspectorParticipantNodeParam = computed(() => {
-  if (selectedNode.value) return formatNodeRef(selectedNode.value);
+  if (selectedNode.value) {
+    if (
+      selectedParticipant.value &&
+      !participantMatchesActiveSite(selectedParticipant.value)
+    ) {
+      return "";
+    }
+    return formatNodeRef(selectedNode.value);
+  }
   if (!activeParticipantScopeParam.value && activeParticipantNodeText.value) {
+    if (siteFilter.value && !zoomParticipant.value) {
+      return "";
+    }
     return activeParticipantNodeText.value;
   }
   return "";
@@ -2939,19 +3011,44 @@ function applyParticipantFilter(filter: {
   q?: string;
 }) {
   const nextSearch = (filter.q ?? "").trim();
+  const siteChanged = filter.siteId !== siteFilter.value;
+  const currentNode = single(route.query.node);
+  const parsedNode = parseNodeRef(currentNode);
+  const isParticipantNode =
+    parsedNode?.kind === "enrollment" || parsedNode?.kind === "participant";
+  const shouldDropNode =
+    (siteChanged && isParticipantNode) ||
+    (Boolean(filter.siteId) &&
+      Boolean(selectedParticipant.value) &&
+      !participantMatchesActiveSite(selectedParticipant.value, filter.siteId));
+  if (
+    siteChanged &&
+    canvas.record.subjectCode &&
+    !isSubjectCompatibleWithSite(
+      studyCode.value,
+      filter.siteId,
+      canvas.record.subjectCode
+    )
+  ) {
+    canvas.clearActiveRecord();
+  }
+  syncWorkspaceScope({
+    studyId: studyCode.value,
+    siteId: filter.siteId,
+  });
   const location = studyLocation({
     stage: "conduct",
     section: "participants",
     status: filter.status,
     site: filter.siteId,
     q: nextSearch,
-    node: single(route.query.node),
+    node: shouldDropNode ? undefined : currentNode,
   });
   const onlySearchChanged =
     filter.status === statusFilter.value &&
-    filter.siteId === siteFilter.value &&
+    !siteChanged &&
     nextSearch !== participantSearchFilter.value;
-  if (onlySearchChanged) {
+  if (onlySearchChanged || siteChanged) {
     router.replace(location);
   } else {
     router.push(location);
@@ -3069,15 +3166,25 @@ watch(callerAuthKey, (next, prev) => {
 });
 
 watch(
-  [studyCode, siteFilter, () => canvas.studyCode],
-  ([code, site, openCanvasCode]) => {
+  [
+    studyCode,
+    siteFilter,
+    zoomSite,
+    zoomParticipantCode,
+    () => canvas.studyCode,
+  ],
+  ([code, site, resolvedZoomSite, participantCode, openCanvasCode], prev) => {
+    const prevParticipant = prev?.[3] ?? "";
     if (code && !authStore.isLoggingOut && !authStore.sessionExpired) {
       if (openCanvasCode !== code) {
         canvas.openStudy(code);
       }
       syncWorkspaceScope({
         studyId: code,
-        siteId: site,
+        siteId: site || resolvedZoomSite,
+        ...(participantCode || prevParticipant
+          ? { subjectId: participantCode }
+          : {}),
       });
     }
   },
@@ -3283,6 +3390,129 @@ watch(
   { immediate: true }
 );
 
+watch(
+  [
+    siteFilter,
+    selectedParticipant,
+    recordParticipant,
+    participantCodeQuery,
+    () => single(route.query.subject),
+  ],
+  ([activeSite, selected, record, codeParam, rawSubject]) => {
+    if (!activeSite) return;
+    if (
+      canvas.record.subjectCode &&
+      !isSubjectCompatibleWithSite(
+        studyCode.value,
+        activeSite,
+        canvas.record.subjectCode
+      )
+    ) {
+      canvas.clearActiveRecord();
+    }
+    const mismatchedNode = Boolean(
+      selectedNode.value &&
+      selected &&
+      !participantMatchesActiveSite(selected, activeSite)
+    );
+    const mismatchedParticipant = Boolean(
+      (recordRef.value &&
+        record &&
+        !participantMatchesActiveSite(record, activeSite)) ||
+      (codeParam &&
+        !isSubjectCompatibleWithSite(studyCode.value, activeSite, codeParam))
+    );
+    const cleanSubject = rawSubject.trim();
+    const mismatchedSubject = Boolean(
+      cleanSubject &&
+      !isSubjectCompatibleWithSite(studyCode.value, activeSite, cleanSubject)
+    );
+    if (!mismatchedNode && !mismatchedParticipant && !mismatchedSubject) return;
+    const nextQuery: LocationQueryRaw = { ...route.query };
+    if (mismatchedNode) delete nextQuery.node;
+    if (mismatchedParticipant) delete nextQuery.participant;
+    if (mismatchedSubject) delete nextQuery.subject;
+    void router.replace({
+      name: "study",
+      params: { studyCode: studyCode.value },
+      query: nextQuery,
+    });
+  },
+  { immediate: true }
+);
+
+watch(callerAuthKey, (_next, prev) => {
+  if (!prev || !authStore.isAuthenticated || !studyCode.value) return;
+  const allowedStudies: string[] = authStore.assignedStudyIds ?? [];
+  if (
+    !authStore.hasAllStudiesScope &&
+    allowedStudies.length > 0 &&
+    !allowedStudies.some(
+      (code) => code.toUpperCase() === studyCode.value.toUpperCase()
+    )
+  ) {
+    void router.replace(studyLocation({}, ""));
+    return;
+  }
+  const allowedSites: string[] = authStore.assignedSiteIds ?? [];
+  if (allowedSites.length === 0) return;
+  const isSiteAllowed = (candidate?: string | null) => {
+    const clean = (candidate || "").trim();
+    if (!clean) return true;
+    return allowedSites.some(
+      (site) => site.toUpperCase() === clean.toUpperCase()
+    );
+  };
+  const nextQuery: LocationQueryRaw = { ...route.query };
+  let changed = false;
+  if (siteFilter.value && !isSiteAllowed(siteFilter.value)) {
+    delete nextQuery.site;
+    delete nextQuery.siteId;
+    changed = true;
+  }
+  if (
+    selectedParticipant.value?.site_id &&
+    !isSiteAllowed(selectedParticipant.value.site_id)
+  ) {
+    delete nextQuery.node;
+    changed = true;
+  }
+  if (
+    (recordParticipant.value?.site_id &&
+      !isSiteAllowed(recordParticipant.value.site_id)) ||
+    (participantCodeQuery.value &&
+      allowedSites.every(
+        (site) =>
+          !isSubjectCompatibleWithSite(
+            studyCode.value,
+            site,
+            participantCodeQuery.value
+          )
+      ))
+  ) {
+    delete nextQuery.participant;
+    changed = true;
+  }
+  const cleanSubject = single(route.query.subject).trim();
+  if (
+    cleanSubject &&
+    allowedSites.every(
+      (site) =>
+        !isSubjectCompatibleWithSite(studyCode.value, site, cleanSubject)
+    )
+  ) {
+    delete nextQuery.subject;
+    changed = true;
+  }
+  if (changed) {
+    void router.replace({
+      name: "study",
+      params: { studyCode: studyCode.value },
+      query: nextQuery,
+    });
+  }
+});
+
 // Load what the current view shows, once per study and filter.
 watch(
   [
@@ -3293,6 +3523,7 @@ watch(
     siteFilter,
     participantSearchFilter,
     isParticipantRecordOpen,
+    callerAuthKey,
   ],
   () => {
     if (
@@ -3431,9 +3662,13 @@ watch(
     stage: stage.value?.id || "",
     section: section.value?.id || "",
     siteCode: zoomSite.value || "",
-    subjectCode: zoomParticipantCode.value || canvas.record.subjectCode || "",
-    nodeRef: inspectedNodeText.value || "",
-    participantNodeRef: activeParticipantNodeText.value || "",
+    subjectCode: zoomParticipantCode.value || "",
+    nodeRef:
+      selectedParticipant.value &&
+      !participantMatchesActiveSite(selectedParticipant.value)
+        ? ""
+        : inspectedNodeText.value || "",
+    participantNodeRef: activeParticipantScopeParam.value || "",
     form: formQuery.value || "",
     formId: openFormId.value || "",
     formSpecId:
@@ -3969,6 +4204,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--semantic-color-surface-muted);
   color: var(--text-main);
   font-family: var(--semantic-font-family);
@@ -3977,6 +4213,7 @@ onUnmounted(() => {
 .canvas.canvas-in-shell {
   --canvas-sticky-offset: var(--shell-header-height, 52px);
   min-height: calc(100vh - var(--canvas-sticky-offset));
+  min-height: calc(100dvh - var(--canvas-sticky-offset));
 }
 
 .skip-link {
@@ -4247,6 +4484,7 @@ onUnmounted(() => {
   top: var(--canvas-pane-top);
   align-self: start;
   max-height: calc(100vh - var(--canvas-pane-top));
+  max-height: calc(100dvh - var(--canvas-pane-top));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -4352,6 +4590,7 @@ onUnmounted(() => {
   scroll-margin-top: 0;
   align-self: start;
   max-height: calc(100vh - var(--canvas-pane-top));
+  max-height: calc(100dvh - var(--canvas-pane-top));
   overflow-y: auto;
   background: var(--semantic-color-surface);
 }
