@@ -135,7 +135,12 @@ public sealed class CadenceDataProtectionOptions
             return false;
         }
 
-        string? serverTypeName = server?.GetType().FullName;
+        if (server is null)
+        {
+            return true;
+        }
+
+        string? serverTypeName = server.GetType().FullName;
         return string.Equals(serverTypeName, TestServerTypeName, StringComparison.Ordinal);
     }
 
