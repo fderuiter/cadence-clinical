@@ -32,4 +32,4 @@ the Tier 1 external pilot gate.
   A signed proposal reconciles to the exact approved revision and execution result.
 
 Phase 4 acceptance links the four AI and real-path findings in
-[ADR-001](../adr/ADR-001-Product-Taxonomy-and-Branding.md).
+[Product Taxonomy and Branding ADR](../adr/platform/2026-12-01-product-taxonomy-and-branding.md).

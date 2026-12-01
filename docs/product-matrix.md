@@ -1,6 +1,6 @@
 # Cadence Clinical product matrix
 
-[ADR-001](adr/ADR-001-Product-Taxonomy-and-Branding.md) locks the 2+8 taxonomy.
+[Product Taxonomy and Branding ADR](adr/platform/2026-12-01-product-taxonomy-and-branding.md) locks the 2+8 taxonomy.
 This matrix owns product names, approved responsibilities, accents, target database
 schemas, route namespaces, and migration destinations. Each namespace below is a
 target contract. The existing paths identify source ownership. Phase 1 keeps

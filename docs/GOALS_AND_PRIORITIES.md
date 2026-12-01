@@ -1,7 +1,7 @@
 # Goals and priorities
 
 > [!NOTE]
-> Archived priorities. [ADR-001](adr/ADR-001-Product-Taxonomy-and-Branding.md)
+> Archived priorities. [Product Taxonomy and Branding ADR](adr/platform/2026-12-01-product-taxonomy-and-branding.md)
 > and the [product matrix](product-matrix.md) govern delivery gates, priority
 > allocation and product scope. The verification links below retain historical evidence.
 

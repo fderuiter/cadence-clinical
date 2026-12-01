@@ -1,7 +1,7 @@
 # Cadence: proposed product packaging and licensing
 
 > [!NOTE]
-> Archived packaging proposal. [ADR-001](../adr/ADR-001-Product-Taxonomy-and-Branding.md)
+> Archived packaging proposal. [Product Taxonomy and Branding ADR](../adr/platform/2026-12-01-product-taxonomy-and-branding.md)
 > and the [product matrix](../product-matrix.md) supersede the taxonomy and scope below.
 
 **Status: commercial design proposal.** Marketing names, suite name and trademarks are provisional and require clearance. The existing development system is pre-release and not validated for live clinical studies. Implementation and verification are organized in [one repository](../adr/2026-11-19-keep-cadence-in-one-repository.md).

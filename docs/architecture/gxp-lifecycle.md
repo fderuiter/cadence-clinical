@@ -34,4 +34,4 @@ data capture, queries, corrections, and verification workflows.
   snapshot. Verify integrity, signer attribution and authorized retrieval.
 
 See the [testing guide](../TESTING.md) for requirement tags and qualification
-evidence, and [ADR-001](../adr/ADR-001-Product-Taxonomy-and-Branding.md) for gates.
+evidence, and [Product Taxonomy and Branding ADR](../adr/platform/2026-12-01-product-taxonomy-and-branding.md) for gates.

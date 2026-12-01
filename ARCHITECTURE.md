@@ -1,7 +1,7 @@
 # Cadence Architecture
 
 > [!NOTE]
-> Archived architecture narrative. [ADR-001](docs/adr/ADR-001-Product-Taxonomy-and-Branding.md)
+> Archived architecture narrative. [Product Taxonomy and Branding ADR](docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md)
 > and the [product matrix](docs/product-matrix.md) govern target topology, product
 > ownership, naming and delivery gates. The service inventory below records the
 > runtime layout used at the start of the migration.

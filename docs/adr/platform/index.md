@@ -8,5 +8,4 @@ Active Architectural Decision Records for **1. Core Platform & Execution Engine*
 
 ## Decisions
 
-[ADR-001](../ADR-001-Product-Taxonomy-and-Branding.md) defines the current product
-taxonomy and target platform topology.
+- [ADR-PLATFORM-20261201-product-taxonomy-and-branding: Product Taxonomy and Branding](2026-12-01-product-taxonomy-and-branding.md) (2026-12-01)

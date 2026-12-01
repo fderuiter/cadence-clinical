@@ -1,6 +1,6 @@
 # Clinical Kernel charter
 
-[ADR-001](../adr/ADR-001-Product-Taxonomy-and-Branding.md) sets delivery priorities.
+[Product Taxonomy and Branding ADR](../adr/platform/2026-12-01-product-taxonomy-and-branding.md) sets delivery priorities.
 The [Clinical Kernel specification](../kernel/CLINICAL_KERNEL_SPECIFICATION.md)
 defines clinical semantics and invariants.
 

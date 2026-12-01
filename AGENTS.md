@@ -5,7 +5,7 @@ These rules apply to every change. `CLAUDE.md` points here.
 ## Read in this order
 
 1. [Clinical Kernel specification v0.2](docs/kernel/CLINICAL_KERNEL_SPECIFICATION.md) for clinical semantics and every `K-…` invariant.
-2. [ADR-001](docs/adr/ADR-001-Product-Taxonomy-and-Branding.md) and the [product matrix](docs/product-matrix.md) for the approved roadmap, ownership, schemas and routes.
+2. [Product Taxonomy and Branding ADR](docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md) and the [product matrix](docs/product-matrix.md) for the approved roadmap, ownership, schemas and routes.
 3. [Domain charters](docs/architecture/INDEX.md) for acceptance evidence and boundary controls.
 4. [Contributing](CONTRIBUTING.md), [testing](docs/TESTING.md), [CI](docs/CI.md) and [issue management](docs/ISSUE_MANAGEMENT.md) for exact workflow and qualification details.
 5. [Architecture](ARCHITECTURE.md) for the running service inventory and [context](CONTEXT.md) for historical terms. Use the kernel for normative vocabulary.

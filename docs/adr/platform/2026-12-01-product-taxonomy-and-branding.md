@@ -1,4 +1,4 @@
-# ADR-001: Product Taxonomy and Branding
+# ADR-PLATFORM-20261201-product-taxonomy-and-branding: Product Taxonomy and Branding
 
 - **Status:** Accepted
 - **Date:** 2026-12-01
@@ -7,7 +7,7 @@
 ## 1. Context & Problem Statement
 
 Cadence Clinical needs a single product and delivery contract while the existing
-services converge on the Clinical Kernel. The [kernel specification](../kernel/CLINICAL_KERNEL_SPECIFICATION.md)
+services converge on the Clinical Kernel. The [kernel specification](../../kernel/CLINICAL_KERNEL_SPECIFICATION.md)
 governs clinical truth and invariants. This decision governs packaging, target
 topology, priorities, and migration ownership.
 
@@ -29,7 +29,7 @@ topology, priorities, and migration ownership.
 ## 4. Decision Outcome
 
 Adopt option 2. **Cadence Core** and **Cadence Workspace** are always included.
-The [product matrix](../product-matrix.md) is the canonical inventory of names,
+The [product matrix](../../product-matrix.md) is the canonical inventory of names,
 ownership, accents, schemas, routes, and destination paths.
 
 | Lifecycle pillar | Products |

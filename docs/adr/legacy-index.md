@@ -1,10 +1,6 @@
 # Frozen Legacy Architectural Decision Records (ADR-049–ADR-2899)
 
-> **Frozen Index:** Legacy sequential `ADR-NNNN` records in `docs/adr/*.md` are frozen here so existing citations and `K001`–`K037` kernel references never break. Scaffold new ADRs into domain shards under [`docs/adr/<domain>/index.md`](index.md#numbering-rules) with `pnpm cadence scaffold adr --domain <domain> "<title>"`.
-
-## Phase 1 foundation decision
-
-- [ADR-001: Product Taxonomy and Branding](ADR-001-Product-Taxonomy-and-Branding.md) (2026-12-01)
+> **Frozen Index:** Legacy sequential `ADR-NNNN` records in `docs/adr/*.md` are frozen here so existing citations and `K001`–`K037` kernel references never break. Do not add new entries to this file; scaffold new ADRs into domain shards under [`docs/adr/<domain>/index.md`](index.md#numbering-rules) with `pnpm cadence scaffold adr --domain <domain> "<title>"`.
 
 ## Historical Block Reservations (Closed)
 

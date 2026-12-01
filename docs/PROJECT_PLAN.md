@@ -1,7 +1,7 @@
 # Cadence Clinical project plan
 
 > [!NOTE]
-> Archived delivery plan. [ADR-001](adr/ADR-001-Product-Taxonomy-and-Branding.md)
+> Archived delivery plan. [Product Taxonomy and Branding ADR](adr/platform/2026-12-01-product-taxonomy-and-branding.md)
 > and the [product matrix](product-matrix.md) govern the five-phase roadmap and
 > migration ownership. The issue links below retain historical evidence.
 
