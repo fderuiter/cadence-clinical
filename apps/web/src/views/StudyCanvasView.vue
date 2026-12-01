@@ -5,8 +5,11 @@
     :class="{ 'canvas-in-shell': inAppShell }"
     :style="{ '--canvas-topbar-height': `${effectiveTopbarHeight}px` }"
   >
-    <a v-if="!inAppShell" class="skip-link" href="#canvas-workspace"
-      >Skip to workspace</a
+    <ClinicalAnchorLink
+      v-if="!inAppShell"
+      class="skip-link"
+      href="#canvas-workspace"
+      >Skip to workspace</ClinicalAnchorLink
     >
 
     <component
@@ -1161,7 +1164,12 @@ import {
   syncInstantiatedClinicalScope,
   type PaletteTarget,
 } from "../canvas/palette";
-import { handoffFocus, hasActiveModalFocusTrap, useSignOutGuard } from "ui";
+import {
+  ClinicalAnchorLink,
+  handoffFocus,
+  hasActiveModalFocusTrap,
+  useSignOutGuard,
+} from "ui";
 import { useAuthStore } from "../stores/auth";
 import { useCanvasSelection } from "../composables/useCanvasSelection";
 import { useKnowledgeStore } from "../stores/knowledge.js";

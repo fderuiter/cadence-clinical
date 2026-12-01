@@ -685,10 +685,10 @@
       <AlertTriangle class="ecrf-inline-icon" :size="16" aria-hidden="true" />
       <div>
         <strong>Signed form notice:</strong>
-        This form has a Current signature (<a
+        This form has a Current signature (<ClinicalAnchorLink
           href="#ecrf-form-signatures-section"
           class="ecrf-signed-notice-link"
-          >{{ currentSignatureSummary }}</a
+          >{{ currentSignatureSummary }}</ClinicalAnchorLink
         >). Saving {{ formState.editedItems.length }}
         {{ formState.editedItems.length === 1 ? "change" : "changes" }} will
         supersede the Current attestation and require re-signing.
@@ -808,7 +808,7 @@ import {
   type UnwrapNestedRefs,
 } from "vue";
 import { AlertCircle, AlertTriangle } from "lucide-vue-next";
-import { ClinicalDataTable, handoffFocus } from "ui";
+import { ClinicalAnchorLink, ClinicalDataTable, handoffFocus } from "ui";
 import type { RouteLocationRaw } from "vue-router";
 import { isUnrecordedValue, MISSING_REASONS } from "../../api/observationValue";
 import type { EcrfFormItem } from "../../api/ecrfFormsApi";

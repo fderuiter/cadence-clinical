@@ -10,13 +10,13 @@
     >
       <div class="modal-header">
         <div class="header-details">
-          <h3>
+          <h2>
             <span class="secure-icon" aria-hidden="true"
               ><ClinicalIcon name="lock" :size="16"
             /></span>
             Secure Regulated Viewer -
             {{ document.filename }}
-          </h3>
+          </h2>
           <p class="gxp-tracking-subtitle">
             System ID: <code>{{ document.id }}</code> | Version:
             <strong>v{{ document.version_index }}.0</strong>
@@ -36,7 +36,7 @@
         <!-- Sidebar with GxP Provenance Ledger Metadata -->
         <aside class="metadata-sidebar" aria-label="Document Metadata">
           <div class="meta-section">
-            <h4>Record Details</h4>
+            <h3>Record Details</h3>
             <div v-if="document.artifact_type" class="meta-row">
               <span class="meta-label">Artifact Type:</span>
               <span class="meta-value">{{ document.artifact_type }}</span>
@@ -73,9 +73,9 @@
           </div>
 
           <div class="meta-section border-top">
-            <h4>21 CFR Part 11 Audit Trail</h4>
+            <h3>21 CFR Part 11 Audit Trail</h3>
             <div class="change-reason-block">
-              <h5>Change Justification:</h5>
+              <h4>Change Justification:</h4>
               <p class="reason-text">
                 {{
                   document.reason_for_change ||
@@ -84,13 +84,13 @@
               </p>
             </div>
             <div v-if="effectiveSha256" class="checksum-block">
-              <h5>
+              <h4>
                 {{
                   verifiedSha256
                     ? "Verified SHA-256 Digest:"
                     : "SHA-256 Digest:"
                 }}
-              </h5>
+              </h4>
               <code
                 id="pdf-preview-sha256"
                 class="checksum-text"
@@ -101,7 +101,7 @@
               </code>
             </div>
             <div v-else class="checksum-block">
-              <h5>Verification Integrity:</h5>
+              <h4>Verification Integrity:</h4>
               <span
                 id="pdf-preview-unverified"
                 class="checksum-unverified text-muted"
@@ -113,7 +113,7 @@
 
           <!-- Electronic Signature Manifestation -->
           <div class="meta-section border-top manifestation-section">
-            <h4>Digital Signature Manifestation</h4>
+            <h3>Digital Signature Manifestation</h3>
             <div
               v-if="document.signer && document.signing_timestamp"
               class="manifest-card signed"
@@ -146,7 +146,7 @@
             v-if="document.is_redacted"
             class="meta-section border-top redaction-manifest-section"
           >
-            <h4>Redaction Manifest</h4>
+            <h3>Redaction Manifest</h3>
             <div class="manifest-card redacted">
               <p class="redact-status">HIPAA/GDPR COMPLIANT</p>
               <p
@@ -510,6 +510,7 @@ function getStatusClass(status) {
   padding-top: 16px;
 }
 
+.meta-section h3,
 .meta-section h4 {
   margin: 0 0 12px 0;
   font-size: 0.95rem;
@@ -551,6 +552,8 @@ function getStatusClass(status) {
   color: var(--semantic-color-error);
 }
 
+.change-reason-block h4,
+.checksum-block h4,
 .change-reason-block h5,
 .checksum-block h5 {
   margin: 0 0 6px;

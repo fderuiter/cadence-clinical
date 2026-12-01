@@ -1,7 +1,7 @@
 <template>
   <div id="section-notifications" class="dashboard-section active">
     <div class="section-header">
-      <h2>Notifications & Action-Items</h2>
+      <h1>Notifications & Action-Items</h1>
       <p>
         Authorized notification and task management queue with 21 CFR Part 11
         compliant state transitions.
@@ -123,11 +123,16 @@
           ><ClinicalIcon name="x-circle" :size="16"
         /></span>
         <div>
-          <h3
-            style="color: var(--error); font-weight: bold; margin-bottom: 8px"
+          <h2
+            style="
+              color: var(--error);
+              font-weight: bold;
+              font-size: 1.15rem;
+              margin: 0 0 8px;
+            "
           >
             Access Denied (403 Forbidden)
-          </h3>
+          </h2>
           <p style="color: var(--neutral-dark); font-size: 0.95rem">
             You do not have the required permissions or context to access these
             notification resources.
@@ -152,11 +157,16 @@
           ><ClinicalIcon name="alert-triangle" :size="16"
         /></span>
         <div>
-          <h3
-            style="color: var(--warning); font-weight: bold; margin-bottom: 8px"
+          <h2
+            style="
+              color: var(--warning);
+              font-weight: bold;
+              font-size: 1.15rem;
+              margin: 0 0 8px;
+            "
           >
             Failed to Load Notifications
-          </h3>
+          </h2>
           <p style="color: var(--neutral-dark); font-size: 0.95rem">
             {{ store.error }}
           </p>
