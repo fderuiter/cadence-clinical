@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,6 +12,8 @@ using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Http.Metadata;
 
 namespace Cadence.Security.Authentication;
 
@@ -21,7 +24,23 @@ namespace Cadence.Security.Authentication;
 /// </summary>
 public sealed class SubscriptionScopingGuardMiddleware : IMiddleware
 {
-    private const int MaxInspectedJsonBytes = 65_536;
+    /// <summary>
+    /// Fallback maximum inspectable JSON request body size (30 MB, matching Kestrel's default request body limit)
+    /// when neither <see cref="IRequestSizeLimitMetadata"/> nor <see cref="IHttpMaxRequestBodySizeFeature"/> specifies an explicit cap.
+    /// </summary>
+    public const long DefaultMaxInspectedJsonBytes = 30_000_000;
+
+    private const long MaxUnboundedJsonBytes = 64L * 1024 * 1024;
+    private const int ReadChunkBytes = 16 * 1024;
+    private const int MaxJsonDepth = 64;
+    private const int MaxEmbeddedJsonDepth = 8;
+
+    private static readonly JsonDocumentOptions InspectionJsonOptions = new()
+    {
+        AllowTrailingCommas = true,
+        CommentHandling = JsonCommentHandling.Skip,
+        MaxDepth = MaxJsonDepth,
+    };
 
     private static readonly string RegulatedExportPolicy =
         PermissionPolicyProvider.PolicyName("etmf_document:export");
@@ -156,104 +175,340 @@ public sealed class SubscriptionScopingGuardMiddleware : IMiddleware
 
     private static async Task<string?> CheckJsonPayloadScopingAsync(HttpContext context, TenantScopingCaps scoping)
     {
-        string? contentType = context.Request.ContentType;
-        if (string.IsNullOrWhiteSpace(contentType)
-            || !contentType.Contains("json", StringComparison.OrdinalIgnoreCase)
-            || context.Request.ContentLength is <= 0 or > MaxInspectedJsonBytes)
+        if (!IsJsonContentType(context.Request.ContentType))
         {
             return null;
         }
 
-        context.Request.EnableBuffering();
-        if (!context.Request.Body.CanSeek)
+        long maxBytes = ResolveMaxInspectedJsonBytes(context);
+        if (context.Request.ContentLength is < 0)
         {
-            return null;
+            return "JSON request payload carries an invalid Content-Length and cannot be verified against workspace subscription scoping caps.";
         }
 
-        context.Request.Body.Position = 0;
-        byte[] buffer;
-        using (var ms = new MemoryStream())
+        if (context.Request.ContentLength is { } declaredLength && declaredLength > maxBytes)
         {
-            await context.Request.Body.CopyToAsync(ms, context.RequestAborted);
-            context.Request.Body.Position = 0;
-            if (ms.Length is 0 or > MaxInspectedJsonBytes)
-            {
-                return null;
-            }
-
-            buffer = ms.ToArray();
+            return $"JSON request payload ({declaredLength} bytes) exceeds the maximum inspectable request size ({maxBytes} bytes) for a scoped workspace subscription.";
         }
 
         try
         {
-            using var doc = JsonDocument.Parse(buffer);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            context.Request.EnableBuffering();
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException or ObjectDisposedException)
+        {
+            return "JSON request payload could not be buffered for workspace subscription scoping inspection.";
+        }
+
+        if (!context.Request.Body.CanSeek)
+        {
+            return "JSON request payload stream is non-seekable and cannot be verified against workspace subscription scoping caps.";
+        }
+
+        int initialCapacity = context.Request.ContentLength is > 0 and <= 65_536
+            ? (int)context.Request.ContentLength.Value
+            : 0;
+        using var ms = initialCapacity > 0 ? new MemoryStream(initialCapacity) : new MemoryStream();
+        byte[] scratch = ArrayPool<byte>.Shared.Rent(ReadChunkBytes);
+        bool exceededLimit = false;
+        try
+        {
+            context.Request.Body.Position = 0;
+            long totalRead = 0;
+            while (true)
             {
-                return null;
-            }
-
-            return InspectJsonObject(doc.RootElement, scoping);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static string? InspectJsonObject(JsonElement root, TenantScopingCaps scoping)
-    {
-        if ((TryGetNonBlankString(root, "country", out string? country)
-                || TryGetNonBlankString(root, "country_code", out country))
-            && !IsContractedCountry(country!, scoping.Countries))
-        {
-            return $"Country '{country}' is outside the workspace subscription's contracted countries ({string.Join(", ", scoping.Countries)}).";
-        }
-
-        if (root.TryGetProperty("countries", out JsonElement countriesEl) && countriesEl.ValueKind == JsonValueKind.Array)
-        {
-            foreach (JsonElement item in countriesEl.EnumerateArray())
-            {
-                if (item.ValueKind == JsonValueKind.String
-                    && item.GetString() is { } entry
-                    && !string.IsNullOrWhiteSpace(entry)
-                    && !IsContractedCountry(entry.Trim(), scoping.Countries))
+                int read = await context.Request.Body.ReadAsync(
+                    scratch.AsMemory(0, ReadChunkBytes),
+                    context.RequestAborted).ConfigureAwait(false);
+                if (read == 0)
                 {
-                    return $"Country '{entry.Trim()}' is outside the workspace subscription's contracted countries ({string.Join(", ", scoping.Countries)}).";
+                    break;
+                }
+
+                totalRead += read;
+                if (totalRead > maxBytes)
+                {
+                    exceededLimit = true;
+                    break;
+                }
+
+                await ms.WriteAsync(scratch.AsMemory(0, read), context.RequestAborted).ConfigureAwait(false);
+            }
+        }
+        catch (BadHttpRequestException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException or ObjectDisposedException)
+        {
+            return "JSON request payload could not be read for workspace subscription scoping inspection.";
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(scratch);
+            if (context.Request.Body.CanSeek)
+            {
+                try
+                {
+                    context.Request.Body.Position = 0;
+                }
+                catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException or ObjectDisposedException)
+                {
+                    exceededLimit = true;
                 }
             }
         }
 
-        if ((TryGetNonBlankString(root, "study_phase", out string? phase)
-                || TryGetNonBlankString(root, "phase", out phase))
-            && !string.Equals(phase, scoping.StudyPhase, StringComparison.OrdinalIgnoreCase))
+        if (exceededLimit)
         {
-            return $"Study phase '{phase}' does not match the workspace subscription's contracted phase ('{scoping.StudyPhase}').";
+            return $"JSON request payload exceeds the maximum inspectable request size ({maxBytes} bytes) for a scoped workspace subscription.";
         }
 
-        if ((TryGetPositiveInt(root, "study_duration_months", out int duration)
-                || TryGetPositiveInt(root, "planned_duration_months", out duration))
+        if (!ms.TryGetBuffer(out ArraySegment<byte> segment))
+        {
+            return null;
+        }
+
+        ReadOnlyMemory<byte> payload = segment.AsMemory();
+        if (payload.Span.StartsWith("\uFEFF"u8))
+        {
+            payload = payload[3..];
+        }
+
+        if (IsAsciiWhitespaceOnly(payload.Span))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(payload, InspectionJsonOptions);
+            return InspectJsonElement(doc.RootElement, scoping, parentPropertyName: null, embeddedDepth: 0);
+        }
+        catch (JsonException)
+        {
+            return "JSON request payload is malformed or exceeds maximum nesting depth and cannot be verified against workspace subscription scoping caps.";
+        }
+    }
+
+    private static bool IsJsonContentType(string? contentType)
+    {
+        if (string.IsNullOrWhiteSpace(contentType))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> mediaType = contentType.AsSpan();
+        int semicolonIndex = mediaType.IndexOf(';');
+        if (semicolonIndex >= 0)
+        {
+            mediaType = mediaType[..semicolonIndex];
+        }
+
+        mediaType = mediaType.Trim();
+        return mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
+            || mediaType.Equals("text/json", StringComparison.OrdinalIgnoreCase)
+            || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static long ResolveMaxInspectedJsonBytes(HttpContext context)
+    {
+        if (context.GetEndpoint()?.Metadata.GetMetadata<IRequestSizeLimitMetadata>() is { } endpointLimit)
+        {
+            return endpointLimit.MaxRequestBodySize is { } explicitEndpointMax
+                ? Math.Clamp(explicitEndpointMax, 0L, MaxUnboundedJsonBytes)
+                : MaxUnboundedJsonBytes;
+        }
+
+        if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { MaxRequestBodySize: { } featureMax })
+        {
+            return Math.Clamp(featureMax, 0L, MaxUnboundedJsonBytes);
+        }
+
+        return DefaultMaxInspectedJsonBytes;
+    }
+
+    private static bool IsAsciiWhitespaceOnly(ReadOnlySpan<byte> utf8)
+    {
+        for (int i = 0; i < utf8.Length; i++)
+        {
+            byte b = utf8[i];
+            if (b is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string? InspectJsonElement(
+        JsonElement element,
+        TenantScopingCaps scoping,
+        string? parentPropertyName,
+        int embeddedDepth)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                {
+                    string? violation = InspectJsonObjectProperties(element, scoping);
+                    if (violation is not null)
+                    {
+                        return violation;
+                    }
+
+                    foreach (JsonProperty prop in element.EnumerateObject())
+                    {
+                        violation = InspectJsonElement(prop.Value, scoping, prop.Name, embeddedDepth);
+                        if (violation is not null)
+                        {
+                            return violation;
+                        }
+                    }
+
+                    return null;
+                }
+
+            case JsonValueKind.Array:
+                {
+                    foreach (JsonElement item in element.EnumerateArray())
+                    {
+                        string? violation = InspectJsonElement(item, scoping, parentPropertyName: null, embeddedDepth);
+                        if (violation is not null)
+                        {
+                            return violation;
+                        }
+                    }
+
+                    return null;
+                }
+
+            case JsonValueKind.String:
+                return InspectEmbeddedJsonString(element, scoping, parentPropertyName, embeddedDepth);
+
+            default:
+                return null;
+        }
+    }
+
+    private static string? InspectEmbeddedJsonString(
+        JsonElement element,
+        TenantScopingCaps scoping,
+        string? parentPropertyName,
+        int embeddedDepth)
+    {
+        if (element.GetString() is not { } raw || string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        bool isExplicitJsonCarrier = IsExplicitJsonCarrierProperty(parentPropertyName);
+        ReadOnlySpan<char> trimmed = raw.AsSpan().Trim();
+        bool looksLikeJsonPayload = trimmed.Length >= 2
+            && ((trimmed[0] == '{' && trimmed[^1] == '}')
+                || (trimmed[0] == '[' && trimmed[^1] == ']')
+                || (trimmed[0] == '"' && trimmed[^1] == '"' && (trimmed.Contains('{') || trimmed.Contains('['))));
+
+        if (!isExplicitJsonCarrier && !looksLikeJsonPayload)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var embeddedDoc = JsonDocument.Parse(raw, InspectionJsonOptions);
+            if (embeddedDoc.RootElement.ValueKind is JsonValueKind.Object or JsonValueKind.Array or JsonValueKind.String)
+            {
+                if (embeddedDepth >= MaxEmbeddedJsonDepth)
+                {
+                    return "Embedded JSON payload exceeds maximum nesting depth for workspace subscription scoping inspection.";
+                }
+
+                return InspectJsonElement(embeddedDoc.RootElement, scoping, parentPropertyName: null, embeddedDepth + 1);
+            }
+
+            return null;
+        }
+        catch (JsonException ex)
+        {
+            if (isExplicitJsonCarrier || ex.Message.Contains("depth", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Embedded JSON payload is malformed or exceeds maximum nesting depth and cannot be verified against workspace subscription scoping caps.";
+            }
+
+            return null;
+        }
+    }
+
+    private static bool IsExplicitJsonCarrierProperty(string? propertyName) =>
+        propertyName is not null
+        && (string.Equals(propertyName, "usdmJson", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(propertyName, "usdm_json", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(propertyName, "rawUsdmJson", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(propertyName, "raw_usdm_json", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(propertyName, "protocolJson", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(propertyName, "protocol_json", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(propertyName, "designJson", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(propertyName, "design_json", StringComparison.OrdinalIgnoreCase));
+
+    private static string? InspectJsonObjectProperties(JsonElement obj, TenantScopingCaps scoping)
+    {
+        if (scoping.Countries.Count > 0)
+        {
+            string? countryViolation = InspectCountryProperties(obj, scoping.Countries);
+            if (countryViolation is not null)
+            {
+                return countryViolation;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(scoping.StudyPhase))
+        {
+            string? phaseViolation = InspectStudyPhaseProperties(obj, scoping.StudyPhase);
+            if (phaseViolation is not null)
+            {
+                return phaseViolation;
+            }
+        }
+
+        if ((TryGetPositiveInt(obj, "study_duration_months", out int duration)
+                || TryGetPositiveInt(obj, "studyDurationMonths", out duration)
+                || TryGetPositiveInt(obj, "planned_duration_months", out duration)
+                || TryGetPositiveInt(obj, "plannedDurationMonths", out duration))
             && duration > scoping.StudyDurationMonths)
         {
             return $"Study duration ({duration} months) exceeds the workspace subscription's contracted cap ({scoping.StudyDurationMonths} months).";
         }
 
-        if ((TryGetPositiveInt(root, "planned_sites", out int sites)
-                || TryGetPositiveInt(root, "target_site_count", out sites)
-                || TryGetPositiveInt(root, "site_count", out sites))
+        if ((TryGetPositiveInt(obj, "planned_sites", out int sites)
+                || TryGetPositiveInt(obj, "plannedSites", out sites)
+                || TryGetPositiveInt(obj, "target_site_count", out sites)
+                || TryGetPositiveInt(obj, "targetSiteCount", out sites)
+                || TryGetPositiveInt(obj, "site_count", out sites)
+                || TryGetPositiveInt(obj, "siteCount", out sites))
             && sites > scoping.SiteCount)
         {
             return $"Planned site count ({sites}) exceeds the workspace subscription's contracted cap ({scoping.SiteCount}).";
         }
 
-        if ((TryGetPositiveInt(root, "planned_enrollment", out int participants)
-                || TryGetPositiveInt(root, "target_enrollment", out participants)
-                || TryGetPositiveInt(root, "participant_count", out participants))
+        if ((TryGetPositiveInt(obj, "planned_enrollment", out int participants)
+                || TryGetPositiveInt(obj, "plannedEnrollment", out participants)
+                || TryGetPositiveInt(obj, "target_enrollment", out participants)
+                || TryGetPositiveInt(obj, "targetEnrollment", out participants)
+                || TryGetPositiveInt(obj, "participant_count", out participants)
+                || TryGetPositiveInt(obj, "participantCount", out participants))
             && participants > scoping.ParticipantCount)
         {
             return $"Planned participant count ({participants}) exceeds the workspace subscription's contracted cap ({scoping.ParticipantCount}).";
         }
 
-        if (TryGetPositiveInt(root, "active_study_count", out int activeStudies)
+        if ((TryGetPositiveInt(obj, "active_study_count", out int activeStudies)
+                || TryGetPositiveInt(obj, "activeStudyCount", out activeStudies))
             && activeStudies > scoping.ActiveStudyCount)
         {
             return $"Active study count ({activeStudies}) exceeds the workspace subscription's contracted cap ({scoping.ActiveStudyCount}).";
@@ -261,6 +516,123 @@ public sealed class SubscriptionScopingGuardMiddleware : IMiddleware
 
         return null;
     }
+
+    private static string? InspectCountryProperties(JsonElement obj, IReadOnlyList<string> allowedCountries)
+    {
+        ReadOnlySpan<string> countryKeys = ["country", "country_code", "countryCode", "iso_country_code", "isoCountryCode"];
+        foreach (string key in countryKeys)
+        {
+            if (!obj.TryGetProperty(key, out JsonElement prop))
+            {
+                continue;
+            }
+
+            if (prop.ValueKind == JsonValueKind.String
+                && prop.GetString() is { } rawCountry
+                && !string.IsNullOrWhiteSpace(rawCountry))
+            {
+                string trimmed = rawCountry.Trim();
+                if (!IsContractedCountry(trimmed, allowedCountries))
+                {
+                    return FormatCountryViolation(trimmed, allowedCountries);
+                }
+            }
+            else if (prop.ValueKind == JsonValueKind.Object
+                && TryExtractUsdmCodeCandidates(prop, out List<string> candidates)
+                && !candidates.Any(c => IsContractedCountry(c, allowedCountries)))
+            {
+                return FormatCountryViolation(candidates[0], allowedCountries);
+            }
+        }
+
+        if (obj.TryGetProperty("countries", out JsonElement countriesEl) && countriesEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement item in countriesEl.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String
+                    && item.GetString() is { } entry
+                    && !string.IsNullOrWhiteSpace(entry)
+                    && !IsContractedCountry(entry.Trim(), allowedCountries))
+                {
+                    return FormatCountryViolation(entry.Trim(), allowedCountries);
+                }
+
+                if (item.ValueKind == JsonValueKind.Object
+                    && TryExtractUsdmCodeCandidates(item, out List<string> candidates)
+                    && !candidates.Any(c => IsContractedCountry(c, allowedCountries)))
+                {
+                    return FormatCountryViolation(candidates[0], allowedCountries);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string? InspectStudyPhaseProperties(JsonElement obj, string contractedPhase)
+    {
+        ReadOnlySpan<string> phaseKeys = ["study_phase", "studyPhase", "phase"];
+        foreach (string key in phaseKeys)
+        {
+            if (!obj.TryGetProperty(key, out JsonElement prop))
+            {
+                continue;
+            }
+
+            if (prop.ValueKind == JsonValueKind.String
+                && prop.GetString() is { } rawPhase
+                && !string.IsNullOrWhiteSpace(rawPhase))
+            {
+                string trimmed = rawPhase.Trim();
+                if (!string.Equals(trimmed, contractedPhase, StringComparison.OrdinalIgnoreCase))
+                {
+                    return $"Study phase '{trimmed}' does not match the workspace subscription's contracted phase ('{contractedPhase}').";
+                }
+            }
+            else if (prop.ValueKind == JsonValueKind.Object
+                && !string.Equals(key, "phase", StringComparison.Ordinal)
+                && TryExtractUsdmCodeCandidates(prop, out List<string> candidates)
+                && !candidates.Any(c => string.Equals(c, contractedPhase, StringComparison.OrdinalIgnoreCase)))
+            {
+                return $"Study phase '{candidates[0]}' does not match the workspace subscription's contracted phase ('{contractedPhase}').";
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryExtractUsdmCodeCandidates(JsonElement codeOrAliasObj, out List<string> candidates)
+    {
+        candidates = [];
+        if (codeOrAliasObj.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        if (codeOrAliasObj.TryGetProperty("standardCode", out JsonElement stdCode) && stdCode.ValueKind == JsonValueKind.Object)
+        {
+            AppendCodeAndDecode(stdCode, candidates);
+        }
+
+        AppendCodeAndDecode(codeOrAliasObj, candidates);
+        return candidates.Count > 0;
+    }
+
+    private static void AppendCodeAndDecode(JsonElement codeObj, List<string> candidates)
+    {
+        if (TryGetNonBlankString(codeObj, "decode", out string? decode) && !candidates.Contains(decode!, StringComparer.OrdinalIgnoreCase))
+        {
+            candidates.Add(decode!);
+        }
+
+        if (TryGetNonBlankString(codeObj, "code", out string? code) && !candidates.Contains(code!, StringComparer.OrdinalIgnoreCase))
+        {
+            candidates.Add(code!);
+        }
+    }
+
+    private static string FormatCountryViolation(string candidate, IReadOnlyList<string> allowedCountries) =>
+        $"Country '{candidate}' is outside the workspace subscription's contracted countries ({string.Join(", ", allowedCountries)}).";
 
     private static bool IsContractedCountry(string candidate, IReadOnlyList<string> allowed) =>
         allowed.Any(c => string.Equals(c, candidate, StringComparison.OrdinalIgnoreCase));

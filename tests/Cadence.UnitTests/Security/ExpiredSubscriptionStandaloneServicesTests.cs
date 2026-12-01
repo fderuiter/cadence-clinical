@@ -576,6 +576,455 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
             $"all 20 /api/v1/<surface> backend surfaces must enforce SubscriptionScoping caps (verified: {string.Join(", ", scopingSurfacesVerified.OrderBy(s => s))})");
     }
 
+    [Fact(DisplayName = "AllTwentyBackendSurfaces_RejectOversizedJsonPayloadsAbove64KiB_WithUncontractedCountryOrPhase")]
+    public async Task AllTwentyBackendSurfacesRejectOversizedJsonPayloadsAbove64KiBWithUncontractedCountryOrPhase()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        byte[] secret = GatewayIdentity.EncodeSecret(TestSecurityContext.GatewaySecret);
+        var now = Cadence.Kernel.Time.SystemClock.Instance.UtcNow;
+        var scoping = new TenantScopingCaps("Phase I", 12, ["US"], SiteCount: 1, ParticipantCount: 1, ActiveStudyCount: 1);
+        string pad = new('x', 70_000);
+
+        string[] oversizedPayloads =
+        [
+            $$"""{"pad":"{{pad}}","country_code":"DE"}""",
+            $$$"""{"pad":"{{{pad}}}","nested":{"items":[{"country":"JP"}]}}""",
+            $$"""{"pad":"{{pad}}","study_phase":"Phase III"}""",
+        ];
+
+        var verifiedSurfaces = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (host, boot) in ServiceHosts.All)
+        {
+            var tenantResolver = new DeterministicTenantCodeResolver();
+            await using var booted = boot(services =>
+            {
+                CadenceDatabaseExtensions.AddCadenceInMemoryTenancy(services, tenantResolver);
+                services.AddSingleton<IAuthorizationMiddlewareResultHandler, ExpiryProbeResultHandler>();
+            });
+
+            using var client = booted.CreateUnsignedClient();
+            var candidates = booted.Endpoints
+                .Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is null)
+                .ToList();
+
+            foreach (var endpoint in candidates)
+            {
+                string method = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods.FirstOrDefault() ?? HttpMethods.Get;
+                string url = MaterializeRoute(endpoint.RoutePattern);
+                string? surface = ExtractApiV1Surface(url);
+                if (surface is null || verifiedSurfaces.Contains(surface))
+                {
+                    continue;
+                }
+
+                bool isMutating = !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method);
+                string? permission = ExtractFirstPermission(endpoint);
+                bool isScopingExempt = endpoint.Metadata.GetMetadata<AllowBaselineProductFamilyMetadata>() is not null
+                    || endpoint.Metadata.GetMetadata<AllowExpiredTenantWriteMetadata>() is not null
+                    || string.Equals(permission, "etmf_document:export", StringComparison.Ordinal)
+                    || url.StartsWith("/api/v1/kernel/entitlements", StringComparison.OrdinalIgnoreCase)
+                    || url.StartsWith("/api/v1/kernel/locks", StringComparison.OrdinalIgnoreCase);
+
+                if (!isMutating || isScopingExempt)
+                {
+                    continue;
+                }
+
+                GatewayIdentity baseCaller = permission is not null
+                    ? CallerHolding(permission)
+                    : TestSecurityContext.Identity($"holder-large-{surface}", "Sponsor Admin");
+
+                var caller = baseCaller with
+                {
+                    TenantId = $"scoped-large-{surface}",
+                    StudyIds = ["*"],
+                    SiteIds = ["SITE-101"],
+                    ProductFamilies = TestSecurityContext.AllProductFamilies,
+                    TenantScoping = scoping,
+                    ChangeReason = "Verify >64 KiB fail-closed JSON scoping inspection",
+                };
+
+                foreach (string oversizedJson in oversizedPayloads)
+                {
+                    Encoding.UTF8.GetByteCount(oversizedJson).Should().BeGreaterThan(65_536);
+                    using var req = new HttpRequestMessage(new HttpMethod(method), url)
+                    {
+                        Content = new StringContent(oversizedJson, Encoding.UTF8, "application/json"),
+                    };
+                    req.Headers.Add(ProbeHeader, "1");
+                    foreach (var (key, value) in caller.ToSignedHeaders(now, secret))
+                    {
+                        req.Headers.TryAddWithoutValidation(key, value);
+                    }
+
+                    using var res = await client.SendAsync(req, ct);
+                    string body = await res.Content.ReadAsStringAsync(ct);
+                    res.StatusCode.Should().Be(
+                        HttpStatusCode.Forbidden,
+                        $"surface '{surface}' ({host} {method} {url}) must reject >64 KiB JSON scoping violation with 403. Body: {body}");
+                    using var problem = JsonDocument.Parse(body);
+                    problem.RootElement.GetProperty("code").GetString().Should().Be("K.Commercial.ScopingCapExceeded");
+                }
+
+                verifiedSurfaces.Add(surface);
+            }
+        }
+
+        foreach ((string hostKey, string surface) in new[]
+        {
+            ("eisf", "eisf"),
+            ("fileshare", "fileshare"),
+            ("org", "org"),
+            ("quality", "quality"),
+            ("knowledge", "knowledge"),
+        })
+        {
+            await using var booted = ServiceHosts.All[hostKey](services =>
+            {
+                CadenceDatabaseExtensions.AddCadenceInMemoryTenancy(services, new DeterministicTenantCodeResolver());
+            });
+
+            var scopingGuard = booted.Services.GetRequiredService<SubscriptionScopingGuardMiddleware>();
+            foreach (string oversizedJson in oversizedPayloads)
+            {
+                byte[] payload = Encoding.UTF8.GetBytes(oversizedJson);
+                payload.Length.Should().BeGreaterThan(65_536);
+
+                var scopedCtx = new DefaultHttpContext();
+                scopedCtx.Request.Method = HttpMethods.Post;
+                scopedCtx.Request.Path = $"/api/v1/{surface}/items";
+                scopedCtx.Request.ContentType = "application/json";
+                scopedCtx.Request.Body = new System.IO.MemoryStream(payload);
+                scopedCtx.Request.ContentLength = payload.Length;
+                scopedCtx.Response.Body = new System.IO.MemoryStream();
+                scopedCtx.Items[GatewayAuthenticationHandler.PrincipalItemKey] = new Principal
+                {
+                    UserId = $"holder-large-{surface}",
+                    TenantId = $"scoped-large-{surface}",
+                    Roles = ["sponsor_admin"],
+                    ProductFamilies = TestSecurityContext.AllProductFamilies,
+                    TenantScoping = scoping,
+                };
+
+                bool nextRan = false;
+                await scopingGuard.InvokeAsync(scopedCtx, _ =>
+                {
+                    nextRan = true;
+                    return Task.CompletedTask;
+                });
+
+                nextRan.Should().BeFalse();
+                scopedCtx.Response.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+                scopedCtx.Response.Body.Position = 0;
+                using var problem = await JsonDocument.ParseAsync(scopedCtx.Response.Body, cancellationToken: ct);
+                problem.RootElement.GetProperty("code").GetString().Should().Be("K.Commercial.ScopingCapExceeded");
+            }
+
+            verifiedSurfaces.Add(surface);
+        }
+
+        verifiedSurfaces.Count.Should().Be(20);
+    }
+
+    [Fact(DisplayName = "EndToEndScopingHarness_EnforcesPaddedBatchCertify_UnmodifiedGreenlightCountry_SiteCap_SitelessParticipantCap_AndPreservesDicomBinary")]
+    public async Task EndToEndScopingHarnessEnforcesPaddedBatchCertifyUnmodifiedGreenlightCountrySiteCapSitelessParticipantCapAndPreservesDicomBinary()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        byte[] secret = GatewayIdentity.EncodeSecret(TestSecurityContext.GatewaySecret);
+        var now = Cadence.Kernel.Time.SystemClock.Instance.UtcNow;
+        var scoping = new TenantScopingCaps("Phase I", 12, ["US"], SiteCount: 1, ParticipantCount: 1, ActiveStudyCount: 1);
+
+        // 1 & 2 & 3. CTMS verification:
+        //    (a) > 65,536-byte padded JSON on POST /api/v1/ctms/startup/matrix/batch-certify with "country_code":"DE" -> 403 K.Commercial.ScopingCapExceeded
+        //    (b) Modifying an existing CtmsSiteGreenlightGate whose CountryCode is "DE" (without touching CountryCode) -> 403 K.Commercial.ScopingCapExceeded
+        //    (c) Distinct CTMS site_id cap (SiteCount: 1) allows multiple milestones on SITE-CAP-1 and blocks SITE-CAP-2 with 403 K.Commercial.ScopingCapExceeded
+        var ctmsTenantResolver = new DeterministicTenantCodeResolver();
+        string ctmsDbName = $"ctms-scoping-e2e-{Guid.NewGuid():N}";
+        await using (var ctmsHost = ServiceHosts.All["ctms"](services =>
+        {
+            CadenceDatabaseExtensions.AddCadenceInMemoryTenancy(services, ctmsTenantResolver);
+            TestSupport.TestEfServiceProviders.ReplaceWithInMemoryDbContext<Cadence.Apps.Ctms.Infrastructure.Persistence.CtmsDbContext>(services, ctmsDbName);
+            foreach (var existing in services.Where(d => d.ServiceType == typeof(ISigTokenUseStore)).ToList())
+            {
+                services.Remove(existing);
+            }
+
+            services.AddSingleton<ISigTokenUseStore, ProbeSigTokenUseStore>();
+        }))
+        {
+            using var ctmsClient = ctmsHost.CreateUnsignedClient();
+
+            // 1a. Oversized padded batch-certify JSON (> 65,536 bytes, both trailing whitespace padding and string padding) with "country_code":"DE"
+            string unpaddedJson = """{"study_id":"STUDY-01","country_code":"DE","site_ids":["SITE-DE-1"],"meaning":"Inert baseline check"}""";
+            string whitespacePaddedJson = unpaddedJson[..^1] + new string(' ', 66_000) + "}";
+            string stringPaddedJson = $$"""{"study_id":"STUDY-01","country_code":"DE","site_ids":["SITE-DE-1"],"meaning":"{{new string('x', 70_000)}}"}""";
+            Encoding.UTF8.GetByteCount(whitespacePaddedJson).Should().BeGreaterThan(65_536);
+            Encoding.UTF8.GetByteCount(stringPaddedJson).Should().BeGreaterThan(65_536);
+
+            const string batchCertifyPath = "/api/v1/ctms/startup/matrix/batch-certify";
+            var certifyCaller = CallerHolding("ctms_greenlight:certify") with
+            {
+                TenantId = "tenant-ctms-greenlight-cap",
+                StudyIds = ["STUDY-01"],
+                SiteIds = ["SITE-DE-1"],
+                ProductFamilies = TestSecurityContext.AllProductFamilies,
+                TenantScoping = scoping,
+                ChangeReason = "Attempt oversized out-of-scope batch certification",
+                SigToken = TestSecurityContext.CreateSigToken(
+                    userId: CallerHolding("ctms_greenlight:certify").UserId,
+                    action: batchCertifyPath,
+                    semanticAction: "ctms.greenlight.batch_certify",
+                    issuedAt: now),
+            };
+
+            foreach (string candidatePaddedJson in new[] { whitespacePaddedJson, stringPaddedJson })
+            {
+                using var paddedReq = new HttpRequestMessage(HttpMethod.Post, batchCertifyPath)
+                {
+                    Content = new StringContent(candidatePaddedJson, Encoding.UTF8, "application/json"),
+                };
+                foreach (var (key, value) in certifyCaller.ToSignedHeaders(now, secret))
+                {
+                    paddedReq.Headers.TryAddWithoutValidation(key, value);
+                }
+
+                using var paddedRes = await ctmsClient.SendAsync(paddedReq, ct);
+                string paddedBody = await paddedRes.Content.ReadAsStringAsync(ct);
+                paddedRes.StatusCode.Should().Be(HttpStatusCode.Forbidden, paddedBody);
+                using var problem = JsonDocument.Parse(paddedBody);
+                problem.RootElement.GetProperty("code").GetString().Should().Be("K.Commercial.ScopingCapExceeded");
+            }
+
+            // 1b. Seed a pre-existing CtmsSiteGreenlightGate with CountryCode = "DE" under system scope, then certify it
+            //     via POST /api/v1/ctms/startup/sites/SITE-DE-1/greenlight/certify?study_id=STUDY-01 (CountryCode unmodified on Modified entity).
+            Guid greenlightTenantGuid = DeterministicTenantCodeResolver.ComputeDeterministicGuid("tenant-ctms-greenlight-cap");
+            await using (var seedScope = ctmsHost.Services.CreateAsyncScope())
+            {
+                var tenantScope = seedScope.ServiceProvider.GetRequiredService<ITenantScope>();
+                using var bound = tenantScope.Bind(greenlightTenantGuid);
+                var db = seedScope.ServiceProvider.GetRequiredService<Cadence.Apps.Ctms.Infrastructure.Persistence.CtmsDbContext>();
+                db.CtmsSiteGreenlightGates.Add(new Cadence.Apps.Ctms.Domain.CtmsSiteGreenlightGate("gate-de-1")
+                {
+                    StudyId = "STUDY-01",
+                    SiteId = "SITE-DE-1",
+                    SiteName = "Charite Berlin",
+                    CountryCode = "DE",
+                    ReadinessPercentage = 100,
+                    FacetRegulatoryIrb = true,
+                    FacetCtaBudget = true,
+                    FacetEisfBaseline = true,
+                    FacetDoaLog = true,
+                    FacetStaffTraining = true,
+                    FacetIpRelease = true,
+                    CreatedAt = now.UtcDateTime,
+                    CreatedBy = "seed",
+                    ReasonForChange = "Pre-existing gate prior to scoped subscription",
+                });
+                await db.SaveChangesAsync(ct);
+            }
+
+            const string singleCertifyAction = "/api/v1/ctms/startup/sites/SITE-DE-1/greenlight/certify";
+            var singleCertifyCaller = certifyCaller with
+            {
+                ChangeReason = "Certify pre-existing DE greenlight gate without modifying CountryCode",
+                SigToken = TestSecurityContext.CreateSigToken(
+                    userId: certifyCaller.UserId,
+                    action: singleCertifyAction,
+                    semanticAction: "ctms.greenlight.certify",
+                    issuedAt: now),
+            };
+
+            using (var modReq = new HttpRequestMessage(HttpMethod.Post, $"{singleCertifyAction}?study_id=STUDY-01"))
+            {
+                foreach (var (key, value) in singleCertifyCaller.ToSignedHeaders(now, secret))
+                {
+                    modReq.Headers.TryAddWithoutValidation(key, value);
+                }
+
+                using var modRes = await ctmsClient.SendAsync(modReq, ct);
+                string modBody = await modRes.Content.ReadAsStringAsync(ct);
+                modRes.StatusCode.Should().Be(HttpStatusCode.Forbidden, modBody);
+                using var problem = JsonDocument.Parse(modBody);
+                problem.RootElement.GetProperty("code").GetString().Should().Be("K.Commercial.ScopingCapExceeded");
+            }
+
+            // 2. Distinct CTMS site cap (SiteCount: 1) on a clean tenant
+            var milestoneCaller = CallerHolding("ctms_site_milestone:create") with
+            {
+                TenantId = "tenant-ctms-site-cap",
+                StudyIds = ["STUDY-01"],
+                SiteIds = ["SITE-CAP-1"],
+                ProductFamilies = TestSecurityContext.AllProductFamilies,
+                TenantScoping = scoping,
+                ChangeReason = "Create site milestone under SiteCount=1",
+            };
+
+            async Task<HttpResponseMessage> PostSiteMilestoneAsync(string siteId, string milestoneType)
+            {
+                var perSiteCaller = milestoneCaller with { SiteIds = [siteId] };
+                var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/ctms/site-milestones")
+                {
+                    Content = new StringContent(
+                        $$"""{"site_id":"{{siteId}}","study_id":"STUDY-01","milestone_type":"{{milestoneType}}","status":"PLANNED","reason_for_change":"Create site milestone under SiteCount=1"}""",
+                        Encoding.UTF8,
+                        "application/json"),
+                };
+                foreach (var (key, value) in perSiteCaller.ToSignedHeaders(now, secret))
+                {
+                    req.Headers.TryAddWithoutValidation(key, value);
+                }
+
+                return await ctmsClient.SendAsync(req, ct);
+            }
+
+            using (var site1First = await PostSiteMilestoneAsync("SITE-CAP-1", "IRB_APPROVAL"))
+            {
+                site1First.StatusCode.Should().Be(HttpStatusCode.Created, await site1First.Content.ReadAsStringAsync(ct));
+            }
+
+            using (var site1Second = await PostSiteMilestoneAsync("SITE-CAP-1", "SITE_INITIATED"))
+            {
+                site1Second.StatusCode.Should().Be(HttpStatusCode.Created, await site1Second.Content.ReadAsStringAsync(ct));
+            }
+
+            using (var site2Blocked = await PostSiteMilestoneAsync("SITE-CAP-2", "IRB_APPROVAL"))
+            {
+                string site2Body = await site2Blocked.Content.ReadAsStringAsync(ct);
+                site2Blocked.StatusCode.Should().Be(HttpStatusCode.Forbidden, site2Body);
+                using var problem = JsonDocument.Parse(site2Body);
+                problem.RootElement.GetProperty("code").GetString().Should().Be("K.Commercial.ScopingCapExceeded");
+            }
+
+            // CtmsDoaTaskEndorsement (KernelSiteCode + TenantId value objects) also enforces distinct SiteCount=1.
+            Guid siteCapTenantGuid = DeterministicTenantCodeResolver.ComputeDeterministicGuid("tenant-ctms-site-cap");
+            await using (var doaScope = ctmsHost.Services.CreateAsyncScope())
+            {
+                var tenantScope = doaScope.ServiceProvider.GetRequiredService<ITenantScope>();
+                using var bound = tenantScope.Bind(siteCapTenantGuid);
+                using var boundScoping = tenantScope.BindScoping(scoping);
+                var db = doaScope.ServiceProvider.GetRequiredService<Cadence.Apps.Ctms.Infrastructure.Persistence.CtmsDbContext>();
+
+                db.CtmsDoaTaskEndorsements.Add(new Cadence.Apps.Ctms.Domain.CtmsDoaTaskEndorsement("doa-cap-same")
+                {
+                    StudyId = "STUDY-01",
+                    SiteId = "SITE-CAP-1",
+                    StaffUserId = "staff-01",
+                    TaskCodes = "[\"EC_INFORMED_CONSENT\"]",
+                    StartDate = "2026-01-15",
+                    CreatedAt = now.UtcDateTime,
+                    CreatedBy = "svc:scoping-unit-test",
+                    ReasonForChange = "Admit DOA endorsement on contracted site",
+                });
+                await db.SaveChangesAsync(ct);
+
+                db.CtmsDoaTaskEndorsements.Add(new Cadence.Apps.Ctms.Domain.CtmsDoaTaskEndorsement("doa-cap-exceeded")
+                {
+                    StudyId = "STUDY-01",
+                    SiteId = "SITE-CAP-3",
+                    StaffUserId = "staff-02",
+                    TaskCodes = "[\"EC_INFORMED_CONSENT\"]",
+                    StartDate = "2026-01-15",
+                    CreatedAt = now.UtcDateTime,
+                    CreatedBy = "svc:scoping-unit-test",
+                    ReasonForChange = "Attempt DOA endorsement on uncontracted site count",
+                });
+                Func<Task> saveOverCapDoa = () => db.SaveChangesAsync(ct);
+                (await saveOverCapDoa.Should().ThrowAsync<InvalidOperationException>())
+                    .Which.Message.Should().StartWith("K.Commercial.ScopingCapExceeded:");
+            }
+        }
+
+        // 3. Siteless participant cap (ParticipantCount: 1) on ExecutionDbContext
+        var execTenantResolver = new DeterministicTenantCodeResolver();
+        string execDbName = $"exec-scoping-e2e-{Guid.NewGuid():N}";
+        await using (var execHost = ServiceHosts.All["execution"](services =>
+        {
+            CadenceDatabaseExtensions.AddCadenceInMemoryTenancy(services, execTenantResolver);
+            TestSupport.TestEfServiceProviders.ReplaceWithInMemoryDbContext<Cadence.Apps.Execution.Infrastructure.Persistence.ExecutionDbContext>(services, execDbName);
+            foreach (var existing in services.Where(d => d.ServiceType == typeof(Cadence.Apps.Execution.Application.Abstractions.IKernelLockGuard)).ToList())
+            {
+                services.Remove(existing);
+            }
+        }))
+        {
+            using var execClient = execHost.CreateUnsignedClient();
+            var subjectCaller = TestSecurityContext.Identity("inv-cap-01", "investigator") with
+            {
+                TenantId = "tenant-exec-participant-cap",
+                StudyIds = ["STUDY-01"],
+                SiteIds = ["SITE-CAP-1"],
+                ProductFamilies = TestSecurityContext.AllProductFamilies,
+                TenantScoping = scoping,
+                ChangeReason = "Enroll siteless decentralized participant",
+            };
+
+            async Task<HttpResponseMessage> PostSitelessSubjectAsync(string subjectCode)
+            {
+                var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/execution/subjects")
+                {
+                    Content = new StringContent(
+                        $$"""{"subject_id":"{{subjectCode}}","study_id":"STUDY-01","site_id":null,"demographics":null}""",
+                        Encoding.UTF8,
+                        "application/json"),
+                };
+                foreach (var (key, value) in subjectCaller.ToSignedHeaders(now, secret))
+                {
+                    req.Headers.TryAddWithoutValidation(key, value);
+                }
+
+                return await execClient.SendAsync(req, ct);
+            }
+
+            using (var subj1 = await PostSitelessSubjectAsync("SUBJ-CAP-001"))
+            {
+                subj1.StatusCode.Should().Be(HttpStatusCode.Created, await subj1.Content.ReadAsStringAsync(ct));
+            }
+
+            using var subj2 = await PostSitelessSubjectAsync("SUBJ-CAP-002");
+            string subj2Body = await subj2.Content.ReadAsStringAsync(ct);
+            subj2.StatusCode.Should().Be(HttpStatusCode.Forbidden, subj2Body);
+            using var subj2Problem = JsonDocument.Parse(subj2Body);
+            subj2Problem.RootElement.GetProperty("code").GetString().Should().Be("K.Commercial.ScopingCapExceeded");
+        }
+
+        // 4. Non-JSON DICOM binary stream (> 65,536 bytes) on /api/v1/imaging/studies is NOT inspected or blocked by SubscriptionScopingGuardMiddleware
+        await using var imagingHost = ServiceHosts.All["imaging"](services =>
+        {
+            CadenceDatabaseExtensions.AddCadenceInMemoryTenancy(services, new DeterministicTenantCodeResolver());
+            services.AddSingleton<IAuthorizationMiddlewareResultHandler, ExpiryProbeResultHandler>();
+        });
+
+        using var imagingClient = imagingHost.CreateUnsignedClient();
+        var imagingCaller = CallerHolding("imaging_study:upload") with
+        {
+            TenantId = "tenant-imaging-dicom",
+            StudyIds = ["STUDY-01"],
+            SiteIds = ["SITE-CAP-1"],
+            ProductFamilies = TestSecurityContext.AllProductFamilies,
+            TenantScoping = scoping,
+            ChangeReason = "Upload binary DICOM instance",
+        };
+
+        byte[] dicomBytes = new byte[80_000];
+        Encoding.ASCII.GetBytes("""{"country_code":"DE"}""").CopyTo(dicomBytes, 128);
+        var dicomContent = new ByteArrayContent(dicomBytes);
+        dicomContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/dicom");
+
+        using var dicomReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/imaging/studies?studyId=STUDY-01&siteId=SITE-CAP-1&subjectId=SUBJ-CAP-001")
+        {
+            Content = dicomContent,
+        };
+        dicomReq.Headers.Add(ProbeHeader, "1");
+        foreach (var (key, value) in imagingCaller.ToSignedHeaders(now, secret))
+        {
+            dicomReq.Headers.TryAddWithoutValidation(key, value);
+        }
+
+        using var dicomRes = await imagingClient.SendAsync(dicomReq, ct);
+        dicomRes.StatusCode.Should().Be(HttpStatusCode.NoContent, "non-JSON application/dicom streams must pass through SubscriptionScopingGuardMiddleware untouched");
+    }
+
     private static string? ExtractApiV1Surface(string path)
     {
         const string prefix = "/api/v1/";

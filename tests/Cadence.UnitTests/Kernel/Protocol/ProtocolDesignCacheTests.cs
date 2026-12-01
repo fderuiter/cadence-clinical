@@ -23,6 +23,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
@@ -177,9 +178,13 @@ public sealed class ProtocolDesignCacheTests
             v.ReturnToDraft().Should().BeNull();
             v.Revise(jsonB, amendment: null).Should().BeNull();
         }));
+        await using var readerProvider1 = new ServiceCollection()
+            .AddEntityFrameworkInMemoryDatabase()
+            .AddSingleton<IInterceptor>(interceptor1)
+            .BuildServiceProvider();
         var readerOptions1 = new DbContextOptionsBuilder<KernelDbContext>()
             .UseInMemoryDatabase(dbName1, dbRoot1)
-            .AddInterceptors(interceptor1)
+            .UseInternalServiceProvider(readerProvider1)
             .Options;
         var reader1 = new KernelProtocolVersionReader(new KernelTenantDbContextFactory(new FixedOptionsContextFactory(readerOptions1)), cache1);
 
@@ -218,9 +223,13 @@ public sealed class ProtocolDesignCacheTests
             v.SubmitForReview().Should().BeNull();
             newFrozenHashC = v.ContentHash;
         }));
+        await using var readerProvider2 = new ServiceCollection()
+            .AddEntityFrameworkInMemoryDatabase()
+            .AddSingleton<IInterceptor>(interceptor2)
+            .BuildServiceProvider();
         var readerOptions2 = new DbContextOptionsBuilder<KernelDbContext>()
             .UseInMemoryDatabase(dbName2, dbRoot2)
-            .AddInterceptors(interceptor2)
+            .UseInternalServiceProvider(readerProvider2)
             .Options;
         var reader2 = new KernelProtocolVersionReader(new KernelTenantDbContextFactory(new FixedOptionsContextFactory(readerOptions2)), cache2);
 

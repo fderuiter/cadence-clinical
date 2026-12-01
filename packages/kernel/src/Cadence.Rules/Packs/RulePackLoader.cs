@@ -63,7 +63,10 @@ public sealed class RulePackLoader(IStandardsRegistry? registry = null, int maxC
             return new(null, RuleErrors.PackUnknown);
         }
 
-        var header = await registry.FindLibraryItemHeaderAsync(tenant, id, cancellationToken).ConfigureAwait(false);
+        var header = await registry.FindLibraryItemHeaderAsync(tenant, id, cancellationToken).ConfigureAwait(false)
+            ?? (await registry.FindLibraryItemAsync(tenant, id, cancellationToken).ConfigureAwait(false) is { } fallbackItem
+                ? LibraryItemHeader.FromView(fallbackItem)
+                : null);
         if (header is null)
         {
             return new(null, RuleErrors.PackUnknown);
@@ -121,6 +124,21 @@ public sealed class RulePackLoader(IStandardsRegistry? registry = null, int maxC
         }
 
         var headersById = await registry.FindLibraryItemHeadersAsync(tenant, profile.LibraryPins, cancellationToken).ConfigureAwait(false);
+        if (headersById.Count == 0)
+        {
+            var fallbackItems = await registry.FindLibraryItemsAsync(tenant, profile.LibraryPins, cancellationToken).ConfigureAwait(false);
+            if (fallbackItems.Count > 0)
+            {
+                var projected = new Dictionary<LibraryItemId, LibraryItemHeader>(fallbackItems.Count);
+                foreach (var (id, item) in fallbackItems)
+                {
+                    projected[id] = LibraryItemHeader.FromView(item);
+                }
+
+                headersById = projected;
+            }
+        }
+
         var resolvedByPin = new Dictionary<LibraryItemId, LoadedRulePack>(profile.LibraryPins.Count);
         List<LibraryItemId>? uncachedPins = null;
 

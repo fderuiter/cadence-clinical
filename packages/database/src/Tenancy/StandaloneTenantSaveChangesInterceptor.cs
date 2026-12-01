@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,6 +16,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Cadence.Database.Tenancy;
 
@@ -24,6 +28,31 @@ namespace Cadence.Database.Tenancy;
 public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesInterceptor
 {
     public static readonly StandaloneTenantSaveChangesInterceptor Instance = new();
+
+    private const string ParticipantCapAdvisoryLockNamespace = "standalone:participant_cap";
+    private const string SiteCapAdvisoryLockNamespace = "standalone:site_cap";
+
+    private static readonly ConcurrentDictionary<IModel, string?> CtmsDistinctSitesSqlCache = new();
+
+    private static readonly MethodInfo CountByGuidTenantAsyncMethod =
+        typeof(NonNpgsqlCapQueries).GetMethod(
+            nameof(NonNpgsqlCapQueries.CountByGuidTenantAsync),
+            BindingFlags.Public | BindingFlags.Static)!;
+
+    private static readonly MethodInfo CountByGuidTenantSyncMethod =
+        typeof(NonNpgsqlCapQueries).GetMethod(
+            nameof(NonNpgsqlCapQueries.CountByGuidTenantSync),
+            BindingFlags.Public | BindingFlags.Static)!;
+
+    private static readonly MethodInfo ReadSitesByTenantAsyncMethod =
+        typeof(NonNpgsqlCapQueries).GetMethod(
+            nameof(NonNpgsqlCapQueries.ReadSitesByTenantAsync),
+            BindingFlags.Public | BindingFlags.Static)!;
+
+    private static readonly MethodInfo ReadSitesByTenantSyncMethod =
+        typeof(NonNpgsqlCapQueries).GetMethod(
+            nameof(NonNpgsqlCapQueries.ReadSitesByTenantSync),
+            BindingFlags.Public | BindingFlags.Static)!;
 
     private static readonly ProductFamily[] BlueprintFamilies = [ProductFamily.Blueprint];
     private static readonly ProductFamily[] OrbitFamilies = [ProductFamily.Orbit];
@@ -60,7 +89,13 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
         {
             var ext = context.GetService<IDbContextOptions>()?.FindExtension<StandaloneTenantOptionsExtension>();
             Guid? tenantId = ext?.TenantAccessor?.GetCurrentTenantId();
-            StampTenantIds(context, ext, tenantId, forceResolveForAuditEntries: false);
+            (Guid targetTenantId, List<EntityEntry> tenantEntries) = StampTenantIdsCore(context, ext, tenantId, forceResolveForAuditEntries: false);
+            if (tenantEntries.Count > 0
+                && ext?.TenantAccessor is { IsSystemSuppressed: false, IsHttpWriteExemptFromExpiry: false, CurrentTenantScoping: { } scoping })
+            {
+                EnforceTenantRowCountCapsSync(context, targetTenantId, tenantEntries, scoping);
+            }
+
             Cadence.Database.Concurrency.StandaloneConcurrencyTokenInterceptor.IncrementConcurrencyTokens(context);
         }
 
@@ -97,7 +132,14 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
         Guid? tenantId = ext?.TenantAccessor is not null
             ? await ext.TenantAccessor.GetCurrentTenantIdAsync(cancellationToken).ConfigureAwait(false)
             : null;
-        return StampTenantIds(context, ext, tenantId, forceResolveForAuditEntries);
+        (Guid targetTenantId, List<EntityEntry> tenantEntries) = StampTenantIdsCore(context, ext, tenantId, forceResolveForAuditEntries);
+        if (tenantEntries.Count > 0
+            && ext?.TenantAccessor is { IsSystemSuppressed: false, IsHttpWriteExemptFromExpiry: false, CurrentTenantScoping: { } scoping })
+        {
+            await EnforceTenantRowCountCapsAsync(context, targetTenantId, tenantEntries, scoping, cancellationToken).ConfigureAwait(false);
+        }
+
+        return targetTenantId;
     }
 
     internal static void StampAuditEntries(
@@ -122,7 +164,7 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
         }
     }
 
-    private static Guid StampTenantIds(
+    private static (Guid TargetTenantId, List<EntityEntry> TenantEntries) StampTenantIdsCore(
         DbContext context,
         StandaloneTenantOptionsExtension? ext,
         Guid? resolvedTenantId,
@@ -163,7 +205,7 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
 
         if (tenantEntries.Count == 0 && !auditTableIsTenantScoped)
         {
-            return Guid.Empty;
+            return (Guid.Empty, tenantEntries);
         }
 
         if (tenantEntries.Count > 0
@@ -209,7 +251,7 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
             }
         }
 
-        return targetTenantId;
+        return (targetTenantId, tenantEntries);
     }
 
     private static void StampAddedTenantProperty(PropertyEntry prop, Guid targetTenantId)
@@ -283,9 +325,9 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
         {
             if (scoping.Countries.Count > 0)
             {
-                string? country = TryReadMutatedString(entry, "Country")
-                    ?? TryReadMutatedString(entry, "CountryCode")
-                    ?? TryReadMutatedString(entry, "IsoCountryCode");
+                string? country = TryReadCurrentOrOriginalString(entry, "Country")
+                    ?? TryReadCurrentOrOriginalString(entry, "CountryCode")
+                    ?? TryReadCurrentOrOriginalString(entry, "IsoCountryCode");
                 if (country is not null
                     && !scoping.Countries.Any(c => string.Equals(c, country, StringComparison.OrdinalIgnoreCase)))
                 {
@@ -296,8 +338,8 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
 
             if (!string.IsNullOrWhiteSpace(scoping.StudyPhase))
             {
-                string? phase = TryReadMutatedString(entry, "StudyPhase")
-                    ?? TryReadMutatedString(entry, "Phase");
+                string? phase = TryReadCurrentOrOriginalString(entry, "StudyPhase")
+                    ?? TryReadCurrentOrOriginalString(entry, "Phase");
                 if (phase is not null
                     && !string.Equals(phase, scoping.StudyPhase, StringComparison.OrdinalIgnoreCase))
                 {
@@ -334,21 +376,561 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
         }
     }
 
-    private static string? TryReadMutatedString(EntityEntry entry, string propertyName)
+    private static async ValueTask EnforceTenantRowCountCapsAsync(
+        DbContext context,
+        Guid targetTenantId,
+        IReadOnlyList<EntityEntry> tenantEntries,
+        TenantScopingCaps scoping,
+        CancellationToken cancellationToken)
     {
-        if (entry.Metadata.FindProperty(propertyName) is not { } propMeta || propMeta.ClrType != typeof(string))
+        string contextName = context.GetType().Name;
+        if (string.Equals(contextName, "ExecutionDbContext", StringComparison.Ordinal))
+        {
+            await EnforceExecutionParticipantCapAsync(context, targetTenantId, tenantEntries, scoping, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        else if (string.Equals(contextName, "CtmsDbContext", StringComparison.Ordinal))
+        {
+            await EnforceCtmsSiteCapAsync(context, targetTenantId, tenantEntries, scoping, cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    private static void EnforceTenantRowCountCapsSync(
+        DbContext context,
+        Guid targetTenantId,
+        IReadOnlyList<EntityEntry> tenantEntries,
+        TenantScopingCaps scoping)
+    {
+        string contextName = context.GetType().Name;
+        if (string.Equals(contextName, "ExecutionDbContext", StringComparison.Ordinal))
+        {
+            EnforceExecutionParticipantCapSync(context, targetTenantId, tenantEntries, scoping);
+        }
+        else if (string.Equals(contextName, "CtmsDbContext", StringComparison.Ordinal))
+        {
+            EnforceCtmsSiteCapSync(context, targetTenantId, tenantEntries, scoping);
+        }
+    }
+
+    private static async ValueTask EnforceExecutionParticipantCapAsync(
+        DbContext context,
+        Guid targetTenantId,
+        IReadOnlyList<EntityEntry> tenantEntries,
+        TenantScopingCaps scoping,
+        CancellationToken cancellationToken)
+    {
+        int addedSubjects = tenantEntries.Count(static e =>
+            e.State == EntityState.Added
+            && string.Equals(e.Metadata.ClrType.Name, "ClinicalSubject", StringComparison.Ordinal));
+        if (addedSubjects == 0)
+        {
+            return;
+        }
+
+        IEntityType? subjectEntityType = context.Model.GetEntityTypes().FirstOrDefault(static t =>
+            string.Equals(t.ClrType.Name, "ClinicalSubject", StringComparison.Ordinal));
+        if (subjectEntityType is null)
+        {
+            return;
+        }
+
+        int persistedCount;
+        if (context.Database.IsNpgsql())
+        {
+            EnsureActiveNpgsqlTransaction(context);
+            string tenantKey = targetTenantId.ToString("D");
+            string lockNamespace = ParticipantCapAdvisoryLockNamespace;
+            await context.Database
+                .ExecuteSqlInterpolatedAsync(
+                    $"SELECT pg_advisory_xact_lock(hashtext({tenantKey}), hashtext({lockNamespace}))",
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            string countSql = BuildTenantRowCountSql(subjectEntityType);
+            persistedCount = await context.Database
+                .SqlQueryRaw<int>(countSql, targetTenantId)
+                .SingleAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        else
+        {
+            var task = (Task<int>)CountByGuidTenantAsyncMethod
+                .MakeGenericMethod(subjectEntityType.ClrType)
+                .Invoke(null, [context, targetTenantId, cancellationToken])!;
+            persistedCount = await task.ConfigureAwait(false);
+        }
+
+        int projectedTotal = persistedCount + addedSubjects;
+        if (projectedTotal > scoping.ParticipantCount)
+        {
+            throw new InvalidOperationException(
+                $"{CommercialErrors.ScopingCapExceeded.Code}: Workspace participant count ({projectedTotal}) exceeds the subscription cap ({scoping.ParticipantCount}). Upgrade your workspace subscription to enroll additional participants.");
+        }
+    }
+
+    private static void EnforceExecutionParticipantCapSync(
+        DbContext context,
+        Guid targetTenantId,
+        IReadOnlyList<EntityEntry> tenantEntries,
+        TenantScopingCaps scoping)
+    {
+        int addedSubjects = tenantEntries.Count(static e =>
+            e.State == EntityState.Added
+            && string.Equals(e.Metadata.ClrType.Name, "ClinicalSubject", StringComparison.Ordinal));
+        if (addedSubjects == 0)
+        {
+            return;
+        }
+
+        IEntityType? subjectEntityType = context.Model.GetEntityTypes().FirstOrDefault(static t =>
+            string.Equals(t.ClrType.Name, "ClinicalSubject", StringComparison.Ordinal));
+        if (subjectEntityType is null)
+        {
+            return;
+        }
+
+        int persistedCount;
+        if (context.Database.IsNpgsql())
+        {
+            EnsureActiveNpgsqlTransaction(context);
+            string tenantKey = targetTenantId.ToString("D");
+            string lockNamespace = ParticipantCapAdvisoryLockNamespace;
+            context.Database.ExecuteSqlInterpolated(
+                $"SELECT pg_advisory_xact_lock(hashtext({tenantKey}), hashtext({lockNamespace}))");
+
+            string countSql = BuildTenantRowCountSql(subjectEntityType);
+            persistedCount = context.Database
+                .SqlQueryRaw<int>(countSql, targetTenantId)
+                .Single();
+        }
+        else
+        {
+            persistedCount = (int)CountByGuidTenantSyncMethod
+                .MakeGenericMethod(subjectEntityType.ClrType)
+                .Invoke(null, [context, targetTenantId])!;
+        }
+
+        int projectedTotal = persistedCount + addedSubjects;
+        if (projectedTotal > scoping.ParticipantCount)
+        {
+            throw new InvalidOperationException(
+                $"{CommercialErrors.ScopingCapExceeded.Code}: Workspace participant count ({projectedTotal}) exceeds the subscription cap ({scoping.ParticipantCount}). Upgrade your workspace subscription to enroll additional participants.");
+        }
+    }
+
+    private static async ValueTask EnforceCtmsSiteCapAsync(
+        DbContext context,
+        Guid targetTenantId,
+        IReadOnlyList<EntityEntry> tenantEntries,
+        TenantScopingCaps scoping,
+        CancellationToken cancellationToken)
+    {
+        HashSet<string> incomingSites = CollectIncomingOperationalSites(tenantEntries);
+        if (incomingSites.Count == 0)
+        {
+            return;
+        }
+
+        List<string?> persistedSites;
+        if (context.Database.IsNpgsql())
+        {
+            EnsureActiveNpgsqlTransaction(context);
+            string tenantKey = targetTenantId.ToString("D");
+            string lockNamespace = SiteCapAdvisoryLockNamespace;
+            await context.Database
+                .ExecuteSqlInterpolatedAsync(
+                    $"SELECT pg_advisory_xact_lock(hashtext({tenantKey}), hashtext({lockNamespace}))",
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            string? unionSql = CtmsDistinctSitesSqlCache.GetOrAdd(context.Model, BuildCtmsDistinctSitesUnionSql);
+            persistedSites = unionSql is not null
+                ? (await context.Database
+                    .SqlQueryRaw<string>(unionSql, targetTenantId)
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false))
+                    .Cast<string?>()
+                    .ToList()
+                : [];
+        }
+        else
+        {
+            persistedSites = await QueryDistinctTenantSitesNonNpgsqlAsync(context, targetTenantId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        AssertDistinctSiteCap(incomingSites, persistedSites, scoping.SiteCount);
+    }
+
+    private static void EnforceCtmsSiteCapSync(
+        DbContext context,
+        Guid targetTenantId,
+        IReadOnlyList<EntityEntry> tenantEntries,
+        TenantScopingCaps scoping)
+    {
+        HashSet<string> incomingSites = CollectIncomingOperationalSites(tenantEntries);
+        if (incomingSites.Count == 0)
+        {
+            return;
+        }
+
+        List<string?> persistedSites;
+        if (context.Database.IsNpgsql())
+        {
+            EnsureActiveNpgsqlTransaction(context);
+            string tenantKey = targetTenantId.ToString("D");
+            string lockNamespace = SiteCapAdvisoryLockNamespace;
+            context.Database.ExecuteSqlInterpolated(
+                $"SELECT pg_advisory_xact_lock(hashtext({tenantKey}), hashtext({lockNamespace}))");
+
+            string? unionSql = CtmsDistinctSitesSqlCache.GetOrAdd(context.Model, BuildCtmsDistinctSitesUnionSql);
+            persistedSites = unionSql is not null
+                ? context.Database
+                    .SqlQueryRaw<string>(unionSql, targetTenantId)
+                    .ToList()
+                    .Cast<string?>()
+                    .ToList()
+                : [];
+        }
+        else
+        {
+            persistedSites = QueryDistinctTenantSitesNonNpgsqlSync(context, targetTenantId);
+        }
+
+        AssertDistinctSiteCap(incomingSites, persistedSites, scoping.SiteCount);
+    }
+
+    private static HashSet<string> CollectIncomingOperationalSites(IReadOnlyList<EntityEntry> tenantEntries)
+    {
+        var incomingSites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (EntityEntry entry in tenantEntries)
+        {
+            if (StandaloneTenantModelExtensions.IsImmutableStandaloneHistoryEntity(entry.Metadata))
+            {
+                continue;
+            }
+
+            string? siteValue = TryReadCurrentOrOriginalString(entry, "SiteId")
+                ?? TryReadCurrentOrOriginalString(entry, "SiteCode");
+            if (!string.IsNullOrWhiteSpace(siteValue))
+            {
+                incomingSites.Add(siteValue);
+            }
+        }
+
+        return incomingSites;
+    }
+
+    private static void AssertDistinctSiteCap(
+        HashSet<string> incomingSites,
+        List<string?> persistedSites,
+        int siteCap)
+    {
+        var distinctSites = new HashSet<string>(incomingSites, StringComparer.OrdinalIgnoreCase);
+        foreach (string? site in persistedSites)
+        {
+            if (!string.IsNullOrWhiteSpace(site))
+            {
+                distinctSites.Add(site.Trim());
+            }
+        }
+
+        if (distinctSites.Count > siteCap)
+        {
+            throw new InvalidOperationException(
+                $"{CommercialErrors.ScopingCapExceeded.Code}: Workspace distinct site count ({distinctSites.Count}) exceeds the subscription cap ({siteCap}). Upgrade your workspace subscription to activate additional sites.");
+        }
+    }
+
+    private static void EnsureActiveNpgsqlTransaction(DbContext context)
+    {
+        if (context.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException(
+                $"{CommercialErrors.ScopingCapExceeded.Code}: standalone row-count cap enforcement on PostgreSQL requires an active database transaction.");
+        }
+    }
+
+    private static string BuildTenantRowCountSql(IEntityType entityType)
+    {
+        string tableName = entityType.GetTableName()
+            ?? throw new InvalidOperationException($"Entity '{entityType.Name}' has no mapped relational table.");
+        string? schema = entityType.GetSchema();
+        var storeObject = StoreObjectIdentifier.Table(tableName, schema);
+        IProperty tenantProp = entityType.FindProperty(StandaloneTenantModelExtensions.TenantPropertyName)
+            ?? throw new InvalidOperationException($"Entity '{entityType.Name}' is missing TenantId metadata.");
+        string tenantCol = tenantProp.GetColumnName(storeObject) ?? StandaloneTenantModelExtensions.TenantColumnName;
+        string qualifiedTable = QualifyTable(schema, tableName);
+        return $"SELECT COUNT(*)::int AS \"Value\" FROM {qualifiedTable} WHERE {QuotePgIdentifier(tenantCol)} = {{0}}";
+    }
+
+    private static string? BuildCtmsDistinctSitesUnionSql(IModel model)
+    {
+        var branches = new List<string>();
+        foreach (IEntityType entityType in GetOperationalSiteEntityTypes(model))
+        {
+            string? tableName = entityType.GetTableName();
+            if (string.IsNullOrWhiteSpace(tableName))
+            {
+                continue;
+            }
+
+            string? schema = entityType.GetSchema();
+            var storeObject = StoreObjectIdentifier.Table(tableName, schema);
+            IProperty? tenantProp = entityType.FindProperty(StandaloneTenantModelExtensions.TenantPropertyName);
+            IProperty? siteProp = ResolveSiteProperty(entityType);
+            if (tenantProp is null || siteProp is null)
+            {
+                continue;
+            }
+
+            string tenantCol = tenantProp.GetColumnName(storeObject) ?? StandaloneTenantModelExtensions.TenantColumnName;
+            string? siteCol = siteProp.GetColumnName(storeObject);
+            if (string.IsNullOrWhiteSpace(siteCol))
+            {
+                continue;
+            }
+
+            string qualifiedTable = QualifyTable(schema, tableName);
+            string quotedTenantCol = QuotePgIdentifier(tenantCol);
+            string quotedSiteCol = QuotePgIdentifier(siteCol);
+            branches.Add(
+                $"SELECT DISTINCT btrim({quotedSiteCol}) AS \"Value\" FROM {qualifiedTable} WHERE {quotedTenantCol} = {{0}} AND {quotedSiteCol} IS NOT NULL AND btrim({quotedSiteCol}) <> ''");
+        }
+
+        return branches.Count == 0 ? null : string.Join(" UNION ", branches);
+    }
+
+    private static async Task<List<string?>> QueryDistinctTenantSitesNonNpgsqlAsync(
+        DbContext context,
+        Guid targetTenantId,
+        CancellationToken cancellationToken)
+    {
+        var results = new List<string?>();
+        foreach (IEntityType entityType in GetOperationalSiteEntityTypes(context.Model))
+        {
+            IProperty? tenantProp = entityType.FindProperty(StandaloneTenantModelExtensions.TenantPropertyName);
+            IProperty? siteProp = ResolveSiteProperty(entityType);
+            if (tenantProp is null || siteProp is null)
+            {
+                continue;
+            }
+
+            object tenantFilterValue = ResolveTenantClrFilterValue(tenantProp.ClrType, targetTenantId);
+            var task = (Task<List<string?>>)ReadSitesByTenantAsyncMethod
+                .MakeGenericMethod(entityType.ClrType, tenantProp.ClrType, siteProp.ClrType)
+                .Invoke(null, [context, tenantFilterValue, siteProp.Name, cancellationToken])!;
+            List<string?> rows = await task.ConfigureAwait(false);
+            results.AddRange(rows);
+        }
+
+        return results;
+    }
+
+    private static List<string?> QueryDistinctTenantSitesNonNpgsqlSync(DbContext context, Guid targetTenantId)
+    {
+        var results = new List<string?>();
+        foreach (IEntityType entityType in GetOperationalSiteEntityTypes(context.Model))
+        {
+            IProperty? tenantProp = entityType.FindProperty(StandaloneTenantModelExtensions.TenantPropertyName);
+            IProperty? siteProp = ResolveSiteProperty(entityType);
+            if (tenantProp is null || siteProp is null)
+            {
+                continue;
+            }
+
+            object tenantFilterValue = ResolveTenantClrFilterValue(tenantProp.ClrType, targetTenantId);
+            var rows = (List<string?>)ReadSitesByTenantSyncMethod
+                .MakeGenericMethod(entityType.ClrType, tenantProp.ClrType, siteProp.ClrType)
+                .Invoke(null, [context, tenantFilterValue, siteProp.Name])!;
+            results.AddRange(rows);
+        }
+
+        return results;
+    }
+
+    private static object ResolveTenantClrFilterValue(Type tenantClrType, Guid targetTenantId)
+    {
+        if (tenantClrType == typeof(Guid))
+        {
+            return targetTenantId;
+        }
+
+        if (tenantClrType == typeof(TenantId))
+        {
+            return TenantId.FromGuid(targetTenantId);
+        }
+
+        if (tenantClrType == typeof(string))
+        {
+            return targetTenantId.ToString("D");
+        }
+
+        throw new InvalidOperationException($"Unsupported TenantId CLR type '{tenantClrType.FullName}'.");
+    }
+
+    private static IEnumerable<IEntityType> GetOperationalSiteEntityTypes(IModel model)
+    {
+        foreach (IEntityType entityType in model.GetEntityTypes())
+        {
+            if (entityType.IsOwned()
+                || entityType.BaseType is not null
+                || entityType.HasSharedClrType
+                || entityType.FindPrimaryKey() is null
+                || StandaloneTenantModelExtensions.IsImmutableStandaloneHistoryEntity(entityType)
+                || entityType.FindProperty(StandaloneTenantModelExtensions.TenantPropertyName) is null)
+            {
+                continue;
+            }
+
+            if (ResolveSiteProperty(entityType) is not null)
+            {
+                yield return entityType;
+            }
+        }
+    }
+
+    private static IProperty? ResolveSiteProperty(IEntityType entityType)
+    {
+        if (entityType.FindProperty("SiteId") is { } siteIdProp
+            && (siteIdProp.ClrType == typeof(string) || siteIdProp.ClrType == typeof(KernelSiteCode)))
+        {
+            return siteIdProp;
+        }
+
+        if (entityType.FindProperty("SiteCode") is { } siteCodeProp
+            && (siteCodeProp.ClrType == typeof(string) || siteCodeProp.ClrType == typeof(KernelSiteCode)))
+        {
+            return siteCodeProp;
+        }
+
+        return null;
+    }
+
+    private static string QualifyTable(string? schema, string tableName) =>
+        string.IsNullOrWhiteSpace(schema)
+            ? QuotePgIdentifier(tableName)
+            : $"{QuotePgIdentifier(schema)}.{QuotePgIdentifier(tableName)}";
+
+    private static string QuotePgIdentifier(string identifier) =>
+        $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+
+    private static class NonNpgsqlCapQueries
+    {
+        public static Task<int> CountByGuidTenantAsync<TEntity>(
+            DbContext context,
+            Guid targetTenantId,
+            CancellationToken cancellationToken)
+            where TEntity : class =>
+            context.Set<TEntity>()
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .CountAsync(
+                    e => EF.Property<Guid>(e, StandaloneTenantModelExtensions.TenantPropertyName) == targetTenantId,
+                    cancellationToken);
+
+        public static int CountByGuidTenantSync<TEntity>(DbContext context, Guid targetTenantId)
+            where TEntity : class =>
+            context.Set<TEntity>()
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Count(e => EF.Property<Guid>(e, StandaloneTenantModelExtensions.TenantPropertyName) == targetTenantId);
+
+        public static async Task<List<string?>> ReadSitesByTenantAsync<TEntity, TTenant, TSite>(
+            DbContext context,
+            TTenant targetTenantValue,
+            string sitePropertyName,
+            CancellationToken cancellationToken)
+            where TEntity : class
+        {
+            List<TSite> values = await QueryTenantSiteValues<TEntity, TTenant, TSite>(
+                    context,
+                    targetTenantValue,
+                    sitePropertyName)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return values.Select(static v => ExtractTrimmedSiteOrString(v)).ToList();
+        }
+
+        public static List<string?> ReadSitesByTenantSync<TEntity, TTenant, TSite>(
+            DbContext context,
+            TTenant targetTenantValue,
+            string sitePropertyName)
+            where TEntity : class =>
+            QueryTenantSiteValues<TEntity, TTenant, TSite>(context, targetTenantValue, sitePropertyName)
+                .AsEnumerable()
+                .Select(static v => ExtractTrimmedSiteOrString(v))
+                .ToList();
+
+        private static IQueryable<TSite> QueryTenantSiteValues<TEntity, TTenant, TSite>(
+            DbContext context,
+            TTenant targetTenantValue,
+            string sitePropertyName)
+            where TEntity : class =>
+            context.Set<TEntity>()
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(BuildTenantPredicate<TEntity, TTenant>(targetTenantValue))
+                .Select(BuildSiteSelector<TEntity, TSite>(sitePropertyName));
+
+        private static Expression<Func<TEntity, bool>> BuildTenantPredicate<TEntity, TTenant>(TTenant targetTenantValue)
+        {
+            ParameterExpression param = Expression.Parameter(typeof(TEntity), "e");
+            MethodCallExpression efProp = Expression.Call(
+                typeof(EF),
+                nameof(EF.Property),
+                [typeof(TTenant)],
+                param,
+                Expression.Constant(StandaloneTenantModelExtensions.TenantPropertyName));
+            BinaryExpression body = Expression.Equal(efProp, Expression.Constant(targetTenantValue, typeof(TTenant)));
+            return Expression.Lambda<Func<TEntity, bool>>(body, param);
+        }
+
+        private static Expression<Func<TEntity, TSite>> BuildSiteSelector<TEntity, TSite>(string sitePropertyName)
+        {
+            ParameterExpression param = Expression.Parameter(typeof(TEntity), "e");
+            MethodCallExpression efProp = Expression.Call(
+                typeof(EF),
+                nameof(EF.Property),
+                [typeof(TSite)],
+                param,
+                Expression.Constant(sitePropertyName));
+            return Expression.Lambda<Func<TEntity, TSite>>(efProp, param);
+        }
+    }
+
+    private static string? TryReadCurrentOrOriginalString(EntityEntry entry, string propertyName)
+    {
+        if (entry.Metadata.FindProperty(propertyName) is not { } propMeta
+            || (propMeta.ClrType != typeof(string) && propMeta.ClrType != typeof(KernelSiteCode)))
         {
             return null;
         }
 
         PropertyEntry prop = entry.Property(propertyName);
-        if (entry.State != EntityState.Added && !prop.IsModified)
+        if (ExtractTrimmedSiteOrString(prop.CurrentValue) is { } current)
         {
-            return null;
+            return current;
         }
 
-        return prop.CurrentValue is string raw && !string.IsNullOrWhiteSpace(raw) ? raw.Trim() : null;
+        if (entry.State == EntityState.Modified
+            && !prop.IsModified
+            && ExtractTrimmedSiteOrString(prop.OriginalValue) is { } original)
+        {
+            return original;
+        }
+
+        return null;
     }
+
+    private static string? ExtractTrimmedSiteOrString(object? raw) =>
+        raw switch
+        {
+            string s when !string.IsNullOrWhiteSpace(s) => s.Trim(),
+            KernelSiteCode code => code.TrimmedOrNull,
+            _ => null,
+        };
 
     private static bool TryReadMutatedPositiveInt(EntityEntry entry, string propertyName, out int value)
     {
