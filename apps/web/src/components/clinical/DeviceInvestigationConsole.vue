@@ -15,9 +15,9 @@
             <span class="badge badge-regulatory">FDA UDI 21 CFR 830</span>
             <span class="badge badge-audit">21 CFR Part 11</span>
           </div>
-          <h2 class="console-title">
+          <h1 class="console-title">
             Medical Device &amp; IVD Investigation Suite
-          </h2>
+          </h1>
           <p class="console-subtitle">
             Serialized UDI accountability, structured deficiency eCRF capture,
             automated ADE/SADE safety investigations, and programmatic RTSM
@@ -138,7 +138,7 @@
     </nav>
 
     <!-- Main Workspace Panes -->
-    <main class="main-content">
+    <div class="main-content">
       <!-- TAB 1: UDI Inventory & RTSM Accountability -->
       <section
         v-if="activeTab === 'inventory'"
@@ -148,7 +148,7 @@
         <!-- Barcode Scanner & Intake Section -->
         <div class="pane-card scanner-panel">
           <div class="panel-header">
-            <h3 class="panel-title">UDI Barcode Scanner &amp; Intake Engine</h3>
+            <h2 class="panel-title">UDI Barcode Scanner &amp; Intake Engine</h2>
             <span class="badge badge-outline"
               >GS1-128 / GS1-DataMatrix / HIBCC</span
             >
@@ -270,7 +270,7 @@
         <div class="pane-card">
           <div class="panel-header">
             <div class="header-with-filters">
-              <h3 class="panel-title">Serialized Device Inventory Ledger</h3>
+              <h2 class="panel-title">Serialized Device Inventory Ledger</h2>
               <div class="filter-pills">
                 <button
                   class="tabular-nums"
@@ -433,9 +433,9 @@
         <div class="pane-card form-pane">
           <div class="panel-header">
             <div>
-              <h3 class="panel-title">
+              <h2 class="panel-title">
                 Structured Device Deficiency / Malfunction eCRF
-              </h3>
+              </h2>
               <p class="panel-subtitle">
                 ISO 14155:2020 Clause 3.15 deficiency reporting and root-cause
                 classification.
@@ -554,9 +554,9 @@
 
             <!-- ISO 14155 Clinical Triage Box -->
             <div class="triage-box">
-              <h4 class="triage-title">
+              <h3 class="triage-title">
                 ISO 14155 / MDR Safety Triage &amp; SADE Risk Assessment
-              </h4>
+              </h3>
               <div class="triage-row">
                 <label class="checkbox-label">
                   <input
@@ -700,7 +700,7 @@
 
         <!-- Deficiencies History Table -->
         <div class="pane-card mt-4">
-          <h3 class="panel-title">Reported Device Deficiencies Log</h3>
+          <h2 class="panel-title">Reported Device Deficiencies Log</h2>
           <div class="table-responsive">
             <table class="data-table">
               <thead>
@@ -777,9 +777,9 @@
         <div class="pane-card">
           <div class="panel-header">
             <div>
-              <h3 class="panel-title">
+              <h2 class="panel-title">
                 Active RTSM Inventory Quarantine Records
-              </h3>
+              </h2>
               <p class="panel-subtitle">
                 Immediate dispensation lockouts preventing subject allocation of
                 compromised devices.
@@ -867,9 +867,9 @@
         <div class="pane-card mt-4">
           <div class="panel-header">
             <div>
-              <h3 class="panel-title">
+              <h2 class="panel-title">
                 Adverse Device Effect (ADE / SADE / USADE) Safety Inquiries
-              </h3>
+              </h2>
               <p class="panel-subtitle">
                 ISO 14155 &amp; EU MDR vigilance countdown tracking with Safety
                 Physician e-signature signoff.
@@ -986,9 +986,9 @@
         <div class="pane-card export-pane">
           <div class="panel-header">
             <div>
-              <h3 class="panel-title">
+              <h2 class="panel-title">
                 CDISC SDTM &amp; EU MDR/IVDR Incident Reporting Compiler
-              </h3>
+              </h2>
               <p class="panel-subtitle">
                 Export compliant CDISC SDTM DD (Device Deficiencies), DO (Device
                 Tracking), and MIR v7.2 XML/JSON.
@@ -1007,7 +1007,7 @@
             <!-- Left: SDTM DD Preview -->
             <div class="export-box">
               <div class="box-header">
-                <h4 class="box-title">CDISC SDTM DD (Device Deficiencies)</h4>
+                <h3 class="box-title">CDISC SDTM DD (Device Deficiencies)</h3>
                 <button class="btn btn-sm btn-secondary" @click="exportSdtmDD">
                   Export DD (.json)
                 </button>
@@ -1020,9 +1020,9 @@
             <!-- Right: SDTM DO Preview -->
             <div class="export-box">
               <div class="box-header">
-                <h4 class="box-title">
+                <h3 class="box-title">
                   CDISC SDTM DO (Device Tracking &amp; Operations)
-                </h4>
+                </h3>
                 <button class="btn btn-sm btn-secondary" @click="exportSdtmDO">
                   Export DO (.json)
                 </button>
@@ -1036,9 +1036,9 @@
           <!-- Bottom: EU MDR MIR Form Viewer -->
           <div class="pane-card mt-4 mir-viewer-card">
             <div class="panel-header">
-              <h4 class="panel-title">
+              <h3 class="panel-title">
                 EU EU MDR 2017/745 Manufacturer Incident Report (MIR v7.2 XML)
-              </h4>
+              </h3>
               <button class="btn btn-sm btn-secondary" @click="copyMirXml">
                 Copy XML
               </button>
@@ -1049,7 +1049,7 @@
           </div>
         </div>
       </section>
-    </main>
+    </div>
 
     <!-- MODAL: Dispense Device -->
     <div
@@ -1060,7 +1060,7 @@
       aria-modal="true"
     >
       <div class="modal-card">
-        <h3 class="modal-title">Dispense Investigational Device to Subject</h3>
+        <h2 class="modal-title">Dispense Investigational Device to Subject</h2>
         <p class="modal-subtitle">
           Device: <strong>{{ activeModalDevice?.brand_name }}</strong> (SN:
           {{ activeModalDevice?.serial_number }})
@@ -1119,7 +1119,7 @@
       aria-modal="true"
     >
       <div class="modal-card">
-        <h3 class="modal-title text-danger">Initiate Device Quarantine</h3>
+        <h2 class="modal-title text-danger">Initiate Device Quarantine</h2>
         <p class="modal-subtitle">
           Target: <strong>{{ activeModalDevice?.brand_name }}</strong> (Lot:
           {{ activeModalDevice?.lot_number }})
@@ -1183,7 +1183,7 @@
       aria-modal="true"
     >
       <div class="modal-card">
-        <h3 class="modal-title">Release Device Quarantine</h3>
+        <h2 class="modal-title">Release Device Quarantine</h2>
         <p class="modal-subtitle">
           Quarantine ID: {{ activeModalQuarantine?.id }}
         </p>
@@ -1244,7 +1244,7 @@
       aria-modal="true"
     >
       <div class="modal-card">
-        <h3 class="modal-title">Safety Physician Formal Adjudication</h3>
+        <h2 class="modal-title">Safety Physician Formal Adjudication</h2>
         <p class="modal-subtitle">
           Case: {{ activeModalCase?.case_number }} | Device:
           {{ activeModalCase?.device_name }}

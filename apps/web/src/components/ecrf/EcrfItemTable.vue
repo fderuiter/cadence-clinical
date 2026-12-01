@@ -61,6 +61,7 @@
           :value="formState.entries[item.item_id]?.text ?? ''"
           :disabled="
             formState.locked ||
+            !formState.canRecord ||
             formState.saving ||
             !!formState.entries[item.item_id]?.missing
           "
@@ -115,6 +116,7 @@
           :data-tabular-nums="item.value_kind !== 'text' ? 'true' : undefined"
           :disabled="
             formState.locked ||
+            !formState.canRecord ||
             formState.saving ||
             !!formState.entries[item.item_id]?.missing
           "
@@ -148,7 +150,7 @@
             }}</span>
           </div>
           <button
-            v-if="!formState.locked"
+            v-if="!formState.locked && formState.canRecord"
             :id="`ecrf-revert-${item.item_id}`"
             :data-testid="`ecrf-revert-${item.item_id}`"
             type="button"
@@ -192,7 +194,9 @@
               ? `ecrf-item-${item.item_id}-guidance`
               : undefined
           "
-          :disabled="formState.locked || formState.saving"
+          :disabled="
+            formState.locked || !formState.canRecord || formState.saving
+          "
           @change="
             emit(
               'entry-missing',
@@ -237,7 +241,9 @@
             autocomplete="off"
             placeholder="Specify detail (e.g. equipment failure)"
             :value="formState.entries[item.item_id]?.detail ?? ''"
-            :disabled="formState.locked || formState.saving"
+            :disabled="
+              formState.locked || !formState.canRecord || formState.saving
+            "
             @input="
               emit(
                 'entry-detail',
@@ -295,6 +301,13 @@
               Needs re-verification
             </span>
             <span
+              v-else-if="hasRecordedValue(item) && !sdv.isSdvRequired(item)"
+              class="clinical-badge clinical-badge--draft ecrf-sdv-badge"
+              :data-testid="`ecrf-sdv-status-${item.item_id}`"
+            >
+              SDV not required
+            </span>
+            <span
               v-else-if="hasRecordedValue(item)"
               class="clinical-badge clinical-badge--draft ecrf-sdv-badge ecrf-sdv-badge--unverified"
               :data-testid="`ecrf-sdv-status-${item.item_id}`"
@@ -308,6 +321,41 @@
             >
               No value
             </span>
+            <span
+              v-if="
+                hasRecordedValue(item) &&
+                sdv.isSdvRequired(item) &&
+                !sdv.activeVerification(item) &&
+                sdv.hasOpenQuery(item)
+              "
+              class="clinical-badge clinical-badge--queried ecrf-sdv-badge ecrf-sdv-badge--wrap"
+              :data-testid="`ecrf-sdv-query-blocked-${item.item_id}`"
+            >
+              Open query — close before SDV
+            </span>
+            <span
+              v-if="sdv.activeReview(item)"
+              class="clinical-badge clinical-badge--verified ecrf-sdv-badge"
+              :data-testid="`ecrf-review-status-${item.item_id}`"
+            >
+              Reviewed (rev {{ item.revision }})
+            </span>
+            <span
+              v-else-if="sdv.needsRereview(item)"
+              class="clinical-badge clinical-badge--warning ecrf-sdv-badge"
+              :data-testid="`ecrf-review-status-${item.item_id}`"
+            >
+              Needs re-review
+            </span>
+            <span
+              v-else-if="
+                hasRecordedValue(item) && sdv.isMedicalReviewRequired(item)
+              "
+              class="clinical-badge clinical-badge--draft ecrf-sdv-badge"
+              :data-testid="`ecrf-review-status-${item.item_id}`"
+            >
+              Medical review required
+            </span>
           </div>
           <span
             v-if="sdv.activeVerification(item) && formState.isEdited(item)"
@@ -319,46 +367,97 @@
             {{ item.revision }}; unsaved draft is not verified.
           </span>
           <div
-            v-if="canVerifySource && hasRecordedValue(item)"
+            v-if="
+              hasRecordedValue(item) &&
+              ((canVerifySource &&
+                (sdv.isSdvRequired(item) ||
+                  Boolean(sdv.activeVerification(item)))) ||
+                canReviewSource)
+            "
             class="ecrf-sdv-actions"
           >
-            <template v-if="!sdv.activeVerification(item)">
-              <input
-                :id="`ecrf-sdv-select-${item.item_id}`"
-                type="checkbox"
-                :checked="sdv.isSdvSelected(item.item_id)"
-                :value="item.item_id"
-                :disabled="sdv.sdvBusy || formState.assertionsLocked"
-                :aria-label="`Select ${item.item_id} for source verification`"
-                @change="
-                  sdv.toggleSdvItem(
-                    item.item_id,
-                    ($event.target as HTMLInputElement).checked
-                  )
-                "
-              />
+            <template
+              v-if="
+                canVerifySource &&
+                (sdv.isSdvRequired(item) ||
+                  Boolean(sdv.activeVerification(item)))
+              "
+            >
+              <template v-if="!sdv.activeVerification(item)">
+                <input
+                  :id="`ecrf-sdv-select-${item.item_id}`"
+                  type="checkbox"
+                  :checked="sdv.isSdvSelected(item.item_id)"
+                  :value="item.item_id"
+                  :disabled="
+                    sdv.sdvBusy ||
+                    formState.assertionsLocked ||
+                    sdv.hasOpenQuery(item)
+                  "
+                  :aria-label="`Select ${item.item_id} for source verification`"
+                  @change="
+                    sdv.toggleSdvItem(
+                      item.item_id,
+                      ($event.target as HTMLInputElement).checked
+                    )
+                  "
+                />
+                <button
+                  :id="`ecrf-verify-${item.item_id}`"
+                  class="btn btn-secondary"
+                  type="button"
+                  :disabled="
+                    sdv.sdvBusy ||
+                    formState.assertionsLocked ||
+                    sdv.hasOpenQuery(item)
+                  "
+                  @click="sdv.beginVerify(item)"
+                >
+                  Verify<span class="sr-only"> {{ item.item_id }}</span>
+                </button>
+              </template>
               <button
-                :id="`ecrf-verify-${item.item_id}`"
+                v-else
+                :id="`ecrf-unverify-${item.item_id}`"
                 class="btn btn-secondary"
                 type="button"
                 :disabled="sdv.sdvBusy || formState.assertionsLocked"
-                @click="sdv.beginVerify(item)"
+                @click="sdv.beginRetract(item, sdv.activeVerification(item)!)"
               >
-                Verify<span class="sr-only"> {{ item.item_id }}</span>
+                Withdraw verification<span class="sr-only">
+                  for {{ item.item_id }}</span
+                >
               </button>
             </template>
-            <button
-              v-else
-              :id="`ecrf-unverify-${item.item_id}`"
-              class="btn btn-secondary"
-              type="button"
-              :disabled="sdv.sdvBusy || formState.assertionsLocked"
-              @click="sdv.beginRetract(item, sdv.activeVerification(item)!)"
-            >
-              Withdraw verification<span class="sr-only">
-                for {{ item.item_id }}</span
+
+            <template v-if="canReviewSource">
+              <button
+                v-if="!sdv.activeReview(item)"
+                :id="`ecrf-review-${item.item_id}`"
+                class="btn btn-secondary"
+                type="button"
+                :disabled="
+                  sdv.sdvBusy ||
+                  formState.assertionsLocked ||
+                  sdv.hasOpenQuery(item)
+                "
+                @click="sdv.beginReview(item)"
               >
-            </button>
+                Review<span class="sr-only"> {{ item.item_id }}</span>
+              </button>
+              <button
+                v-else
+                :id="`ecrf-unreview-${item.item_id}`"
+                class="btn btn-secondary"
+                type="button"
+                :disabled="sdv.sdvBusy || formState.assertionsLocked"
+                @click="sdv.beginRetractReview(item, sdv.activeReview(item)!)"
+              >
+                Withdraw review<span class="sr-only">
+                  for {{ item.item_id }}</span
+                >
+              </button>
+            </template>
           </div>
         </div>
       </template>
@@ -410,6 +509,15 @@
                   {{ sdv.pendingSdv.item_id }} (revision
                   {{ sdv.pendingSdv.revision }})
                 </template>
+                <template v-else-if="sdv.pendingSdv.mode === 'review'">
+                  Reason for reviewing
+                  {{ sdv.pendingSdv.item_id }} (revision
+                  {{ sdv.pendingSdv.revision }})
+                </template>
+                <template v-else-if="sdv.pendingSdv.mode === 'retract-review'">
+                  Reason for withdrawing review on
+                  {{ sdv.pendingSdv.item_id }}
+                </template>
                 <template v-else>
                   Reason for withdrawing verification on
                   {{ sdv.pendingSdv.item_id }}
@@ -432,14 +540,18 @@
                 :disabled="
                   sdv.sdvBusy ||
                   formState.assertionsLocked ||
-                  !sdv.sdvReason.trim()
+                  sdv.sdvReason.trim().length < MINIMUM_CHANGE_REASON_LENGTH
                 "
                 @click="sdv.confirmSdv()"
               >
                 {{
                   sdv.pendingSdv.mode === "verify"
                     ? "Confirm verification"
-                    : "Withdraw verification"
+                    : sdv.pendingSdv.mode === "review"
+                      ? "Confirm review"
+                      : sdv.pendingSdv.mode === "retract-review"
+                        ? "Withdraw review"
+                        : "Withdraw verification"
                 }}
               </button>
               <button
@@ -508,7 +620,9 @@
                 class="btn btn-primary"
                 type="button"
                 :disabled="
-                  queries.busy || !raiseText.trim() || !raiseReason.trim()
+                  queries.busy ||
+                  !raiseText.trim() ||
+                  raiseReason.trim().length < MINIMUM_CHANGE_REASON_LENGTH
                 "
                 @click="confirmRaise"
               >
@@ -571,44 +685,52 @@
       <AlertTriangle class="ecrf-inline-icon" :size="16" aria-hidden="true" />
       <div>
         <strong>Signed form notice:</strong>
-        This form has a Current signature ({{ currentSignatureSummary }}).
-        Saving changes will supersede the Current attestation and require
-        re-signing.
+        This form has a Current signature (<ClinicalAnchorLink
+          href="#ecrf-form-signatures-section"
+          class="ecrf-signed-notice-link"
+          >{{ currentSignatureSummary }}</ClinicalAnchorLink
+        >). Saving {{ formState.editedItems.length }}
+        {{ formState.editedItems.length === 1 ? "change" : "changes" }} will
+        supersede the Current attestation and require re-signing.
       </div>
     </div>
 
-    <div v-if="!formState.locked" class="ecrf-form-row">
+    <div v-if="!formState.locked" class="ecrf-form-row ecrf-form-row--save">
       <label for="ecrf-save-reason">Reason for change</label>
-      <input
-        id="ecrf-save-reason"
-        v-model="reason"
-        type="text"
-        autocomplete="off"
-        placeholder="Initial data entry"
-        aria-describedby="ecrf-save-reason-counter"
-      />
-      <span
-        id="ecrf-save-reason-counter"
-        data-testid="ecrf-save-reason-counter"
-        :class="[
-          'ecrf-reason-counter',
-          'tabular-nums',
-          {
-            'ecrf-reason-counter--short':
-              trimmedReasonLength > 0 &&
-              trimmedReasonLength < MINIMUM_CHANGE_REASON_LENGTH,
-          },
-        ]"
-      >
-        {{ trimmedReasonLength }} / {{ MINIMUM_CHANGE_REASON_LENGTH }} min
-        characters
-      </span>
+      <div class="ecrf-reason-input-group">
+        <input
+          id="ecrf-save-reason"
+          v-model="reason"
+          type="text"
+          autocomplete="off"
+          :disabled="!formState.canRecord || formState.saving"
+          placeholder="Initial data entry"
+          aria-describedby="ecrf-save-reason-counter"
+        />
+        <span
+          id="ecrf-save-reason-counter"
+          data-testid="ecrf-save-reason-counter"
+          :class="[
+            'ecrf-reason-counter',
+            'tabular-nums',
+            {
+              'ecrf-reason-counter--short':
+                trimmedReasonLength > 0 &&
+                trimmedReasonLength < MINIMUM_CHANGE_REASON_LENGTH,
+            },
+          ]"
+        >
+          {{ trimmedReasonLength }} / {{ MINIMUM_CHANGE_REASON_LENGTH }} min
+          characters
+        </span>
+      </div>
       <button
         id="ecrf-form-save"
         class="btn btn-primary"
         type="submit"
         :disabled="
           formState.saving ||
+          !formState.canRecord ||
           !formState.dirty ||
           formState.hasIncompleteEdits ||
           trimmedReasonLength < MINIMUM_CHANGE_REASON_LENGTH
@@ -686,7 +808,7 @@ import {
   type UnwrapNestedRefs,
 } from "vue";
 import { AlertCircle, AlertTriangle } from "lucide-vue-next";
-import { ClinicalDataTable, handoffFocus } from "ui";
+import { ClinicalAnchorLink, ClinicalDataTable, handoffFocus } from "ui";
 import type { RouteLocationRaw } from "vue-router";
 import { isUnrecordedValue, MISSING_REASONS } from "../../api/observationValue";
 import type { EcrfFormItem } from "../../api/ecrfFormsApi";
@@ -726,6 +848,7 @@ const props = defineProps<{
   queries: UnwrapNestedRefs<ReturnType<typeof useFormQueries>>;
   highlightItemId?: string | null;
   canVerifySource?: boolean;
+  canReviewSource?: boolean;
   canManageQueries?: boolean;
   itemObservationLink: (
     observationId: string | null | undefined,
@@ -838,7 +961,14 @@ async function confirmRaise() {
   const text = raiseText.value.trim();
   const changeReason = raiseReason.value.trim();
   const assignee = raiseAssignee.value.trim();
-  if (!props.formState.form || !target || !text || !changeReason) return;
+  if (
+    !props.formState.form ||
+    !target ||
+    !text ||
+    changeReason.length < MINIMUM_CHANGE_REASON_LENGTH
+  ) {
+    return;
+  }
   const wasUnasked = !target.observation_id;
   const options = {
     ...(raiseOwnerRole.value !== "site"
@@ -1085,6 +1215,11 @@ function formatUnsavedEntry(entry: EcrfUnsavedItem): string {
   align-items: center;
   gap: 6px;
 }
+.ecrf-sdv-badge--wrap {
+  white-space: normal;
+  text-align: left;
+  line-height: 1.3;
+}
 .ecrf-sdv-draft-note {
   color: var(--semantic-color-text-secondary);
   font-size: 0.75rem;
@@ -1092,6 +1227,7 @@ function formatUnsavedEntry(entry: EcrfUnsavedItem): string {
 }
 .ecrf-sdv-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -1158,6 +1294,11 @@ function formatUnsavedEntry(entry: EcrfUnsavedItem): string {
   box-sizing: border-box;
   font-size: 0.8rem;
 }
+@media (hover: none) and (pointer: coarse), (max-width: 768px) {
+  .ecrf-missing-detail-input {
+    font-size: 1rem;
+  }
+}
 .ecrf-signed-notice {
   display: flex;
   align-items: flex-start;
@@ -1170,8 +1311,28 @@ function formatUnsavedEntry(entry: EcrfUnsavedItem): string {
   color: var(--warning);
   font-size: 0.85rem;
 }
+.ecrf-signed-notice-link {
+  color: inherit;
+  font-family: var(--semantic-font-mono);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.ecrf-form-row--save {
+  align-items: flex-start;
+}
+.ecrf-form-row--save > label {
+  padding-top: 6px;
+}
+.ecrf-reason-input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: min(18rem, 100%);
+}
 .ecrf-reason-counter {
+  font-family: var(--semantic-font-mono);
   font-size: 0.75rem;
+  text-align: right;
   color: var(--semantic-color-text-secondary);
 }
 .ecrf-reason-counter--short {

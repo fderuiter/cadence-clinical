@@ -173,6 +173,9 @@ public sealed record KernelAuthorityOptions(IReadOnlySet<string> PlatformOperato
     /// <summary>Dedicated service account for commercial billing operations.</summary>
     public static readonly Actor CommercialBillingOperator = CommercialOperators.BillingOperator;
 
+    /// <summary>Dedicated service account for verified Knowledge training artifact and qualification recording.</summary>
+    public static readonly Actor KnowledgeTrainingOperator = TrustOperators.KnowledgeTrainingOperator;
+
     /// <summary>Dedicated host-local module service account projecting Execution form queries into kernel assertions.</summary>
     public static readonly Actor ExecutionQueryProjectionOperator = Actor.ServiceAccount("execution-queries");
 
@@ -187,6 +190,13 @@ public sealed record KernelAuthorityOptions(IReadOnlySet<string> PlatformOperato
         "subscription.expire",
         "entitlement.grant",
         "entitlement.revoke");
+
+    /// <summary>The training evidence capabilities held exclusively by <see cref="KnowledgeTrainingOperator"/> when registered as a host operator.</summary>
+    public static readonly FrozenSet<string> KnowledgeTrainingCapabilities = FrozenSet.Create(
+        StringComparer.Ordinal,
+        "artifact.register",
+        "artifact.add_version",
+        "qualification.record");
 
     /// <summary>The observation assertion capabilities held by <see cref="ExecutionQueryProjectionOperator"/> when registered in the host.</summary>
     public static readonly FrozenSet<string> ExecutionQueryProjectionCapabilities = FrozenSet.Create(
@@ -235,6 +245,9 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
 
     /// <summary>Condition: the actor is the dedicated commercial billing operator.</summary>
     public const string CommercialBillingOperatorCondition = "actor.commercial_billing_operator";
+
+    /// <summary>Condition: the actor is the dedicated Knowledge training qualification operator.</summary>
+    public const string KnowledgeTrainingOperatorCondition = "actor.knowledge_training_operator";
 
     /// <summary>Condition: the actor is the host-local Execution query projection service account.</summary>
     public const string ExecutionQueryProjectionOperatorCondition = "actor.execution_query_projection_operator";
@@ -294,6 +307,13 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
             {
                 return AuthorizationDecision.Permit(
                     conditions: EvaluatedCondition.Satisfied(CommercialBillingOperatorCondition, $"{request.Actor.Id} operates commercial billing"));
+            }
+
+            if (request.Actor == TrustOperators.KnowledgeTrainingOperator
+                && KernelAuthorityOptions.KnowledgeTrainingCapabilities.Contains(token))
+            {
+                return AuthorizationDecision.Permit(
+                    conditions: EvaluatedCondition.Satisfied(KnowledgeTrainingOperatorCondition, $"{request.Actor.Id} records verified training qualifications"));
             }
 
             if (request.Actor == KernelAuthorityOptions.ExecutionQueryProjectionOperator
@@ -363,6 +383,14 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
             {
                 var permitted = AuthorizationDecision.Permit(
                     conditions: EvaluatedCondition.Satisfied(CommercialBillingOperatorCondition, $"{actor.Id} operates commercial billing"));
+                return distinct.ToDictionary(r => r, _ => permitted);
+            }
+
+            if (actor == TrustOperators.KnowledgeTrainingOperator
+                && KernelAuthorityOptions.KnowledgeTrainingCapabilities.Contains(token))
+            {
+                var permitted = AuthorizationDecision.Permit(
+                    conditions: EvaluatedCondition.Satisfied(KnowledgeTrainingOperatorCondition, $"{actor.Id} records verified training qualifications"));
                 return distinct.ToDictionary(r => r, _ => permitted);
             }
 

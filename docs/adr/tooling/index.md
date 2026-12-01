@@ -8,4 +8,5 @@ Active Architectural Decision Records for **7. DevOps, Tooling & CI/CD**.
 
 ## Decisions
 
+- [ADR-TOOLING-20261130-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2: Compile portal SVGs internally and upgrade VitePress to v2](2026-11-30-compile-portal-svgs-internally-and-upgrade-vitepress-to-v2.md) (2026-11-30)
 - [ADR-TOOLING-20261130-isolate-ef-core-design-tooling-in-databasemigrator-and-retire-scalaraspnetcore: Isolate EF Core design tooling in DatabaseMigrator and retire Scalar.AspNetCore](2026-11-30-isolate-ef-core-design-tooling-in-databasemigrator-and-retire-scalaraspnetcore.md) (2026-11-30)

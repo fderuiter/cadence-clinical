@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -38,6 +39,11 @@ public sealed class CollectionValidationService(
     IConceptRegistry? concepts = null,
     IBlindedTreatmentClassifier? blindingClassifier = null) : ICollectionValidationService
 {
+    private static readonly ConditionalWeakTable<RulePack, Dictionary<string, Rule>> RulesByPack = [];
+    private static readonly ConditionalWeakTable<RulePack, Dictionary<string, Rule>>.CreateValueCallback CreateRulesById = BuildRulesById;
+    private static readonly IReadOnlyDictionary<ConceptId, BlindedConceptMetadata> EmptyConceptMetadata =
+        new Dictionary<ConceptId, BlindedConceptMetadata>(0);
+
     private readonly IBlindedTreatmentClassifier _blinding = blindingClassifier ?? BlindedTreatmentClassifier.Instance;
 
     /// <inheritdoc />
@@ -60,13 +66,65 @@ public sealed class CollectionValidationService(
     {
         ArgumentNullException.ThrowIfNull(draftValues);
 
-        var target = await collections.FindAsync(tenant, formId, cancellationToken).ConfigureAwait(false);
-        if (target is null)
+        var header = await collections.FindHeaderAsync(tenant, formId, cancellationToken).ConfigureAwait(false);
+        if (header is null)
         {
             return [];
         }
 
-        return await PreviewFormAsync(tenant, target, draftValues, asOf, unblinded, cancellationToken).ConfigureAwait(false);
+        return await PreviewFormAsync(tenant, header, draftValues, asOf, unblinded, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<CollectionPreviewWarning>> PreviewFormAsync(
+        TenantId tenant,
+        CollectionInstanceHeader target,
+        IReadOnlyDictionary<string, ObservationValue?> draftValues,
+        DateOnly asOf,
+        CancellationToken cancellationToken = default) =>
+        PreviewFormAsync(tenant, target, draftValues, asOf, unblinded: true, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<CollectionPreviewWarning>> PreviewFormAsync(
+        TenantId tenant,
+        CollectionInstanceHeader target,
+        IReadOnlyDictionary<string, ObservationValue?> draftValues,
+        DateOnly asOf,
+        bool unblinded,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(draftValues);
+
+        var packs = await loader.LoadForStudyAsync(tenant, target.StudyId, cancellationToken).ConfigureAwait(false);
+        if (packs.Count == 0)
+        {
+            return [];
+        }
+
+        var enrollmentForms = await collections.ListRuleInputsForEnrollmentAsync(tenant, target.EnrollmentId, cancellationToken).ConfigureAwait(false);
+        CollectionRuleInput? targetInput = null;
+        for (var i = 0; i < enrollmentForms.Count; i++)
+        {
+            if (enrollmentForms[i].CollectionInstanceId == target.CollectionInstanceId)
+            {
+                targetInput = enrollmentForms[i];
+                break;
+            }
+        }
+
+        IReadOnlyList<CollectionRuleInput> siblings;
+        if (targetInput is not null)
+        {
+            siblings = enrollmentForms;
+        }
+        else
+        {
+            targetInput = await CreateFallbackRuleInputAsync(tenant, target, cancellationToken).ConfigureAwait(false);
+            siblings = enrollmentForms.Count > 0 ? [.. enrollmentForms, targetInput] : [targetInput];
+        }
+
+        return await PreviewFormCoreAsync(tenant, targetInput, siblings, packs, draftValues, asOf, unblinded, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -99,21 +157,19 @@ public sealed class CollectionValidationService(
         var targetInput = CollectionRuleInput.From(target);
         var enrollmentForms = await collections.ListRuleInputsForEnrollmentAsync(tenant, target.EnrollmentId, cancellationToken).ConfigureAwait(false);
         var siblings = enrollmentForms.Count > 0 ? enrollmentForms : [targetInput];
+        return await PreviewFormCoreAsync(tenant, targetInput, siblings, packs, draftValues, asOf, unblinded, cancellationToken).ConfigureAwait(false);
+    }
 
-        IReadOnlyList<ProtocolDesign> designs = [];
-        IReadOnlyDictionary<ConceptId, BlindedConceptMetadata> conceptMap = new Dictionary<ConceptId, BlindedConceptMetadata>();
-        if (!unblinded)
-        {
-            designs = await LoadDesignsAsync(tenant, target.StudyId, siblings.Select(s => s.ProtocolVersionId), cancellationToken).ConfigureAwait(false);
-            conceptMap = await LoadConceptsAsync(tenant, siblings.SelectMany(s => s.Items), designs, cancellationToken).ConfigureAwait(false);
-        }
-
-        var targetOwnValues = BuildServiceOwnItemValues(
-            targetInput,
-            draftValues,
-            unblinded: unblinded,
-            designs,
-            conceptMap);
+    private async Task<IReadOnlyList<CollectionPreviewWarning>> PreviewFormCoreAsync(
+        TenantId tenant,
+        CollectionRuleInput targetInput,
+        IReadOnlyList<CollectionRuleInput> siblings,
+        IReadOnlyList<LoadedRulePack> packs,
+        IReadOnlyDictionary<string, ObservationValue?> draftValues,
+        DateOnly asOf,
+        bool unblinded,
+        CancellationToken cancellationToken)
+    {
         var latestSiblings = SelectLatestFormsBySpec(
             siblings,
             static f => f.CollectionInstanceId,
@@ -121,25 +177,86 @@ public sealed class CollectionValidationService(
             static f => f.OpenedAt,
             targetInput.CollectionInstanceId,
             targetInput.CollectionSpecId);
+
+        IReadOnlyList<ProtocolDesign> designs = [];
+        var conceptMap = EmptyConceptMetadata;
+        if (!unblinded)
+        {
+            var versionIds = CollectPreviewProtocolVersionIds(targetInput, latestSiblings);
+            designs = await LoadDesignsAsync(tenant, targetInput.StudyId, versionIds, cancellationToken).ConfigureAwait(false);
+            var referencedConcepts = CollectReferencedPreviewConcepts(targetInput, latestSiblings, draftValues, packs, designs);
+            if (referencedConcepts.Count > 0)
+            {
+                conceptMap = await BlindedConceptMetadata.ResolveManyAsync(concepts, tenant, referencedConcepts, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        var structuralItemCache = unblinded ? null : new Dictionary<StructuralRuleItemKey, bool>();
+        var targetOwnValues = BuildServiceOwnItemValues(
+            targetInput,
+            draftValues,
+            unblinded: unblinded,
+            designs,
+            conceptMap,
+            structuralItemCache);
         var siblingIndex = BuildSiblingIndex(
             latestSiblings,
             static sibling => sibling.CollectionSpecId,
-            sibling => BuildServiceOwnItemValues(sibling, draftOverlay: null, unblinded: unblinded, designs, conceptMap));
+            sibling => BuildServiceOwnItemValues(sibling, draftOverlay: null, unblinded: unblinded, designs, conceptMap, structuralItemCache));
         IndexedCollectionForm[] singleForm =
         [
-            new IndexedCollectionForm(target, targetOwnValues, siblingIndex, unblinded),
+            new IndexedCollectionForm(
+                targetInput.CollectionInstanceId,
+                targetInput.CollectionSpecId,
+                targetInput.Items,
+                targetOwnValues,
+                siblingIndex,
+                unblinded),
         ];
 
         var context = new RuleEvaluationContext(ValidationStage.Collection, asOf);
+        var cursor = new CollectionFormCursor(singleForm);
         var warnings = new List<CollectionPreviewWarning>();
-        foreach (var pack in packs)
+        for (var i = 0; i < packs.Count; i++)
         {
-            var rulesById = BuildRulesById(pack.Pack);
-            var sink = new FormPreviewWarningSink(this, pack.Key, target, rulesById, unblinded, designs, conceptMap, warnings);
-            evaluator.Evaluate(pack.Pack, context, new CollectionFormCursor(singleForm), sink);
+            var pack = packs[i];
+            cursor.Reset();
+            var rulesById = GetRulesById(pack.Pack);
+            var sink = new FormPreviewWarningSink(this, pack.Key, targetInput, rulesById, unblinded, designs, conceptMap, warnings);
+            evaluator.Evaluate(pack.Pack, context, cursor, sink);
         }
 
         return warnings;
+    }
+
+    private async Task<CollectionRuleInput> CreateFallbackRuleInputAsync(
+        TenantId tenant,
+        CollectionInstanceHeader target,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<CollectionItem> items = [];
+        string? collectionTitle = null;
+        if (protocols is not null && !target.ProtocolVersionId.IsEmpty)
+        {
+            var design = await protocols.GetDesignAsync(tenant, target.ProtocolVersionId, cancellationToken).ConfigureAwait(false);
+            var spec = design?.CollectionSpecs.FirstOrDefault(s => string.Equals(s.Id, target.CollectionSpecId, StringComparison.Ordinal));
+            if (spec is not null)
+            {
+                items = spec.Items;
+                collectionTitle = string.IsNullOrWhiteSpace(spec.Name) ? null : spec.Name;
+            }
+        }
+
+        return new CollectionRuleInput(
+            target.CollectionInstanceId,
+            target.EnrollmentId,
+            target.StudyId,
+            target.ProtocolVersionId,
+            target.CollectionSpecId,
+            target.OpenedAt,
+            items,
+            [],
+            collectionTitle);
     }
 
     /// <inheritdoc />
@@ -222,13 +339,8 @@ public sealed class CollectionValidationService(
             return null;
         }
 
-        var (pack, problems) = RulePackJson.Read(item.Content);
-        if (pack is null || problems.Count > 0)
-        {
-            return null;
-        }
-
-        return (item, pack);
+        var pack = loader.GetOrParsePreviewPack(tenant, rulePackId, item.ContentHash, item.Content);
+        return pack is null ? null : (item, pack);
     }
 
     private async Task<CollectionRulePackPreviewResult> PreviewLoadedRulePackAsync(
@@ -289,7 +401,7 @@ public sealed class CollectionValidationService(
             masks,
             structuralItemCache);
 
-        var rulesById = BuildRulesById(pack);
+        var rulesById = GetRulesById(pack);
         var context = new RuleEvaluationContext(ValidationStage.Collection, asOf);
         var violations = new List<CollectionRulePackPreviewViolation>();
         var cursor = new CollectionFormCursor(indexedForms);
@@ -513,11 +625,11 @@ public sealed class CollectionValidationService(
     };
 
     private static string? ResolvePrimaryItemId(
-        CollectionInstanceRecord target,
+        string specId,
+        IReadOnlyList<CollectionItem> targetItems,
         Dictionary<string, RuleValue> targetOwnValues,
         ReadOnlySpan<RuleObservedValue> observed)
     {
-        var specId = target.CollectionSpecId;
         for (var i = 0; i < observed.Length; i++)
         {
             var variable = observed[i].Variable;
@@ -532,9 +644,9 @@ public sealed class CollectionValidationService(
             }
         }
 
-        if (target.Items.Count > 0)
+        if (targetItems.Count > 0)
         {
-            return target.Items[0].Id;
+            return targetItems[0].Id;
         }
 
         var fallback = observed.Length > 0 ? observed[0].Variable : null;
@@ -615,7 +727,9 @@ public sealed class CollectionValidationService(
         {
             var instance = instances[i];
             indexedForms[i] = new IndexedCollectionForm(
-                instance,
+                instance.CollectionInstanceId,
+                instance.CollectionSpecId,
+                instance.Items,
                 ownValuesByFormId[instance.CollectionInstanceId],
                 siblingIndexByEnrollment[instance.EnrollmentId],
                 unblindedByEnrollment[instance.EnrollmentId]);
@@ -794,7 +908,8 @@ public sealed class CollectionValidationService(
         IReadOnlyDictionary<string, ObservationValue?>? draftOverlay,
         bool unblinded,
         IReadOnlyList<ProtocolDesign> designs,
-        IReadOnlyDictionary<ConceptId, BlindedConceptMetadata> conceptMap)
+        IReadOnlyDictionary<ConceptId, BlindedConceptMetadata> conceptMap,
+        Dictionary<StructuralRuleItemKey, bool>? structuralItemCache = null)
     {
         var recordedByItem = new Dictionary<string, ObservationValue?>(
             form.Values.Count + (draftOverlay?.Count ?? 0),
@@ -823,7 +938,7 @@ public sealed class CollectionValidationService(
             }
 
             recordedByItem.TryGetValue(specItem.Id, out var raw);
-            var converted = !unblinded && IsBlindedItemFast(form.ProtocolVersionId, form.CollectionSpecId, form.CollectionTitle, specItem.Id, specItem, raw, observationId: null, designs, conceptMap, masks: null)
+            var converted = !unblinded && IsBlindedItemFast(form.ProtocolVersionId, form.CollectionSpecId, form.CollectionTitle, specItem.Id, specItem, raw, observationId: null, designs, conceptMap, masks: null, blindedItemIds: null, structuralItemCache)
                 ? RuleValue.Null
                 : ToRuleValue(raw);
             ownValues.Add(specItem.Id, converted);
@@ -836,7 +951,7 @@ public sealed class CollectionValidationService(
                 continue;
             }
 
-            var converted = !unblinded && IsBlindedItemFast(form.ProtocolVersionId, form.CollectionSpecId, form.CollectionTitle, itemId, specItem: null, raw, observationId: null, designs, conceptMap, masks: null)
+            var converted = !unblinded && IsBlindedItemFast(form.ProtocolVersionId, form.CollectionSpecId, form.CollectionTitle, itemId, specItem: null, raw, observationId: null, designs, conceptMap, masks: null, blindedItemIds: null, structuralItemCache)
                 ? RuleValue.Null
                 : ToRuleValue(raw);
             ownValues.Add(itemId, converted);
@@ -953,6 +1068,9 @@ public sealed class CollectionValidationService(
 
         return new EnrollmentSiblingIndex(qualifiedValues, unqualifiedValues);
     }
+
+    private static Dictionary<string, Rule> GetRulesById(RulePack pack) =>
+        RulesByPack.GetValue(pack, CreateRulesById);
 
     private static Dictionary<string, Rule> BuildRulesById(RulePack pack)
     {
@@ -1186,6 +1304,134 @@ public sealed class CollectionValidationService(
                 .Concat(designs.SelectMany(d => d.CollectionSpecs).SelectMany(s => s.Items).Select(i => i.Concept)),
             cancellationToken);
 
+    private static List<ProtocolVersionId> CollectPreviewProtocolVersionIds(
+        CollectionRuleInput targetInput,
+        List<CollectionRuleInput> latestSiblings)
+    {
+        var ids = new List<ProtocolVersionId>(1 + latestSiblings.Count) { targetInput.ProtocolVersionId };
+        for (var i = 0; i < latestSiblings.Count; i++)
+        {
+            ids.Add(latestSiblings[i].ProtocolVersionId);
+        }
+
+        return ids;
+    }
+
+    private static HashSet<ConceptRef> CollectReferencedPreviewConcepts(
+        CollectionRuleInput targetInput,
+        List<CollectionRuleInput> latestSiblings,
+        IReadOnlyDictionary<string, ObservationValue?> draftValues,
+        IReadOnlyList<LoadedRulePack> packs,
+        IReadOnlyList<ProtocolDesign> designs)
+    {
+        var refs = new HashSet<ConceptRef>();
+        var referencedSpecItems = new HashSet<(string SpecId, string ItemId)>();
+
+        AddFormConceptsAndItems(targetInput, refs, referencedSpecItems);
+        foreach (var itemId in draftValues.Keys)
+        {
+            referencedSpecItems.Add((targetInput.CollectionSpecId, itemId));
+        }
+
+        for (var i = 0; i < latestSiblings.Count; i++)
+        {
+            AddFormConceptsAndItems(latestSiblings[i], refs, referencedSpecItems);
+        }
+
+        for (var p = 0; p < packs.Count; p++)
+        {
+            var rules = packs[p].Pack.Rules;
+            for (var r = 0; r < rules.Count; r++)
+            {
+                var rule = rules[r];
+                if (rule.Applicability.Stage != ValidationStage.Collection)
+                {
+                    continue;
+                }
+
+                if (rule.Applicability.Dataset is not null
+                    && !string.Equals(rule.Applicability.Dataset, targetInput.CollectionSpecId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var variables = RuleExpressionJson.Variables(rule.Condition);
+                for (var v = 0; v < variables.Count; v++)
+                {
+                    var variable = variables[v];
+                    if (TrySplitQualifiedVariable(variable, out var varSpec, out var varItem))
+                    {
+                        referencedSpecItems.Add((varSpec, varItem));
+                    }
+                    else if (!string.IsNullOrWhiteSpace(variable))
+                    {
+                        referencedSpecItems.Add((targetInput.CollectionSpecId, variable));
+                    }
+                }
+            }
+        }
+
+        if (designs.Count > 0 && referencedSpecItems.Count > 0)
+        {
+            for (var d = 0; d < designs.Count; d++)
+            {
+                var specs = designs[d].CollectionSpecs;
+                for (var s = 0; s < specs.Count; s++)
+                {
+                    var spec = specs[s];
+                    var items = spec.Items;
+                    for (var i = 0; i < items.Count; i++)
+                    {
+                        var item = items[i];
+                        if (!item.Concept.ConceptId.IsEmpty && referencedSpecItems.Contains((spec.Id, item.Id)))
+                        {
+                            refs.Add(item.Concept);
+                        }
+                    }
+                }
+            }
+        }
+
+        return refs;
+    }
+
+    private static void AddFormConceptsAndItems(
+        CollectionRuleInput form,
+        HashSet<ConceptRef> refs,
+        HashSet<(string SpecId, string ItemId)> referencedSpecItems)
+    {
+        for (var i = 0; i < form.Items.Count; i++)
+        {
+            var item = form.Items[i];
+            if (!item.Concept.ConceptId.IsEmpty)
+            {
+                refs.Add(item.Concept);
+            }
+
+            referencedSpecItems.Add((form.CollectionSpecId, item.Id));
+        }
+
+        for (var i = 0; i < form.Values.Count; i++)
+        {
+            referencedSpecItems.Add((form.CollectionSpecId, form.Values[i].ItemId));
+        }
+    }
+
+    private static bool TrySplitQualifiedVariable(string variable, out string specId, out string itemId)
+    {
+        var dot = variable.IndexOf('.', StringComparison.Ordinal);
+        if (dot > 0 && dot < variable.Length - 1)
+        {
+            specId = variable[..dot];
+            itemId = variable[(dot + 1)..];
+            return true;
+        }
+
+        specId = string.Empty;
+        itemId = string.Empty;
+        return false;
+    }
+
     private static ValidationRunId DeriveRunId(TenantId tenant, StudyId study, string idempotencyKey)
     {
         var input = $"collection_validation_run/v1|{tenant}|{study}|{idempotencyKey}";
@@ -1282,16 +1528,22 @@ public sealed class CollectionValidationService(
     }
 
     private sealed class IndexedCollectionForm(
-        CollectionInstanceRecord form,
+        CollectionInstanceId collectionInstanceId,
+        string collectionSpecId,
+        IReadOnlyList<CollectionItem> items,
         Dictionary<string, RuleValue> ownValues,
         EnrollmentSiblingIndex siblings,
         bool unblinded)
     {
         private string? _key;
 
-        public CollectionInstanceRecord Form { get; } = form;
+        public CollectionInstanceId CollectionInstanceId { get; } = collectionInstanceId;
 
-        public string Key => _key ??= Form.CollectionInstanceId.Value.ToString("D");
+        public string CollectionSpecId { get; } = collectionSpecId;
+
+        public IReadOnlyList<CollectionItem> Items { get; } = items;
+
+        public string Key => _key ??= CollectionInstanceId.Value.ToString("D");
 
         public Dictionary<string, RuleValue> OwnValues { get; } = ownValues;
 
@@ -1308,7 +1560,7 @@ public sealed class CollectionValidationService(
 
         public bool IsEmpty => forms.Length == 0;
 
-        public string Dataset => CurrentForm!.Form.CollectionSpecId;
+        public string Dataset => CurrentForm!.CollectionSpecId;
 
         public string Key => CurrentForm!.Key;
 
@@ -1317,7 +1569,7 @@ public sealed class CollectionValidationService(
             get
             {
                 var current = CurrentForm!;
-                return current.Siblings.ResolveVariable(current.Form.CollectionSpecId, current.OwnValues, name);
+                return current.Siblings.ResolveVariable(current.CollectionSpecId, current.OwnValues, name);
             }
         }
 
@@ -1346,7 +1598,7 @@ public sealed class CollectionValidationService(
     private sealed class FormPreviewWarningSink(
         CollectionValidationService owner,
         string packKey,
-        CollectionInstanceRecord target,
+        CollectionRuleInput target,
         Dictionary<string, Rule> rulesById,
         bool unblinded,
         IReadOnlyList<ProtocolDesign> designs,
@@ -1374,7 +1626,7 @@ public sealed class CollectionValidationService(
         }
 
         private static string? ResolveTargetPrimaryItemId(
-            CollectionInstanceRecord targetRecord,
+            CollectionRuleInput targetRecord,
             ReadOnlySpan<RuleObservedValue> observed)
         {
             var specId = targetRecord.CollectionSpecId;
@@ -1401,7 +1653,7 @@ public sealed class CollectionValidationService(
             return fallback is not null && fallback.Length <= FindingTarget.MaxNameLength ? fallback : null;
         }
 
-        private static bool HasTargetItem(CollectionInstanceRecord targetRecord, string itemId)
+        private static bool HasTargetItem(CollectionRuleInput targetRecord, string itemId)
         {
             for (var i = 0; i < targetRecord.Items.Count; i++)
             {
@@ -1448,10 +1700,10 @@ public sealed class CollectionValidationService(
                 return;
             }
 
-            var itemId = ResolvePrimaryItemId(targetForm.Form, targetForm.OwnValues, violation.Observed);
+            var itemId = ResolvePrimaryItemId(targetForm.CollectionSpecId, targetForm.Items, targetForm.OwnValues, violation.Observed);
             rulesById.TryGetValue(violation.RuleId, out var rule);
             violations.Add(new CollectionRulePackPreviewViolation(
-                targetForm.Form.CollectionInstanceId,
+                targetForm.CollectionInstanceId,
                 packKey,
                 violation.RuleId,
                 violation.RuleVersion,
@@ -1479,7 +1731,7 @@ public sealed class CollectionValidationService(
             var targetForm = ResolveTargetForm(violation.RecordKey, cursor, forms, ref _formsByKey);
             var primaryVariable = targetForm is null
                 ? null
-                : ResolvePrimaryItemId(targetForm.Form, targetForm.OwnValues, violation.Observed);
+                : ResolvePrimaryItemId(targetForm.CollectionSpecId, targetForm.Items, targetForm.OwnValues, violation.Observed);
             var target = new FindingTarget(FindingTargetKind.DatasetRecord, violation.Dataset, violation.RecordKey, primaryVariable);
             var identity = new FindingIdentity(studyId, ValidationStage.Collection, packKey, violation.RuleId, target);
             if (!seenIdentities.Add(ValidationFindingId.For(tenant, identity)))

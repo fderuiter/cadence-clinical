@@ -1,3 +1,7 @@
+import {
+  consistentHeadingHierarchy,
+  noUnguardedFragmentLinks,
+} from "./heading-and-anchor-gates.mjs";
 import { noAriaLabelMismatchRule } from "./no-aria-label-mismatch.mjs";
 import { noCustomFontStackRule } from "./no-custom-font-stack.mjs";
 import { noEmojiGlyphsRule } from "./no-emoji-glyphs.mjs";
@@ -21,6 +25,8 @@ import { requireTabularNumsRule } from "./require-tabular-nums.mjs";
 
 export const customVuePlugin = {
   rules: {
+    "no-unguarded-fragment-links": noUnguardedFragmentLinks,
+    "consistent-heading-hierarchy": consistentHeadingHierarchy,
     "no-inline-hex": noInlineHexRule,
     "no-undefined-css-vars": noUndefinedCssVarsRule,
     "no-misused-ai-tokens": noMisusedAiTokensRule,
