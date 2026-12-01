@@ -11,7 +11,7 @@ Clinical trial management scaffold. It holds the CTMS persistence model (monitor
 - `Domain/`: EF Core entity classes (monitoring visits, site milestones, delegation records, investigator grants, budget line items, audit log).
   Every timestamp is a `DateTimeOffset`; the ones a writer must supply are `required` with no default, and the project bans `DateTime.Now/UtcNow` (K-TIME-3, #4784), so time comes from `Cadence.Kernel.Time.IClock`.
 - `Infrastructure/Persistence/`: `CtmsDbContext`, a design-time `CtmsDbContextFactory`, and `Configurations/` (Fluent API mappings).
-- `Infrastructure/Persistence/Migrations/`: schema, audit cascade restrictions, visit letter PDF/dispatch fields, greenlight gates, transactional outbox, tenant RLS, and persisted `StudyId`/`SiteId` scope columns (`20261122171757_AddCtmsStudyAndSiteScopeColumns`).
+- `Infrastructure/Persistence/Migrations/`: schema, audit cascade restrictions, visit letter PDF/dispatch fields, greenlight gates, transactional outbox, tenant RLS, persisted `StudyId`/`SiteId` scope columns (`20261122171757_AddCtmsStudyAndSiteScopeColumns`), and verified DOA task endorsement + bitemporal period migration (`20261128061949_RetireStandaloneDoaTables`, which backfills legacy `ctms_delegations`, `ctms_delegation_periods`, `doa_delegation_records`, and `doa_delegation_periods` into `ctms_doa_task_endorsements` and `ctms_doa_task_endorsement_periods` and fails closed with `KD001` if reconciliation is incomplete).
 - `../Templates/`: Liquid templates (`confirmation_letter.html.liquid`, `follow_up_letter.html.liquid`) embedded into the assembly and rendered via `Cadence.Kernel.Templating`.
 
 ## HTTP surface

@@ -2,10 +2,12 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Tenancy;
 using Cadence.Security.Authentication;
@@ -42,14 +44,14 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
             nameof(NonNpgsqlCapQueries.CountByGuidTenantSync),
             BindingFlags.Public | BindingFlags.Static)!;
 
-    private static readonly MethodInfo ReadSitesByGuidTenantAsyncMethod =
+    private static readonly MethodInfo ReadSitesByTenantAsyncMethod =
         typeof(NonNpgsqlCapQueries).GetMethod(
-            nameof(NonNpgsqlCapQueries.ReadSitesByGuidTenantAsync),
+            nameof(NonNpgsqlCapQueries.ReadSitesByTenantAsync),
             BindingFlags.Public | BindingFlags.Static)!;
 
-    private static readonly MethodInfo ReadSitesByGuidTenantSyncMethod =
+    private static readonly MethodInfo ReadSitesByTenantSyncMethod =
         typeof(NonNpgsqlCapQueries).GetMethod(
-            nameof(NonNpgsqlCapQueries.ReadSitesByGuidTenantSync),
+            nameof(NonNpgsqlCapQueries.ReadSitesByTenantSync),
             BindingFlags.Public | BindingFlags.Static)!;
 
     private static readonly ProductFamily[] BlueprintFamilies = [ProductFamily.Blueprint];
@@ -265,11 +267,11 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
                 prop.CurrentValue = Guid.Empty.ToString("D");
             }
         }
-        else if (prop.Metadata.ClrType == typeof(Cadence.Kernel.TenantId))
+        else if (prop.Metadata.ClrType == typeof(TenantId))
         {
-            if (targetTenantId != Guid.Empty || prop.CurrentValue is not Cadence.Kernel.TenantId existingTenant || existingTenant.IsEmpty)
+            if (targetTenantId != Guid.Empty || prop.CurrentValue is not TenantId existingTenantId || existingTenantId.IsEmpty)
             {
-                prop.CurrentValue = Cadence.Kernel.TenantId.FromGuid(targetTenantId);
+                prop.CurrentValue = TenantId.FromGuid(targetTenantId);
             }
         }
         else
@@ -708,15 +710,17 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
         var results = new List<string?>();
         foreach (IEntityType entityType in GetOperationalSiteEntityTypes(context.Model))
         {
+            IProperty? tenantProp = entityType.FindProperty(StandaloneTenantModelExtensions.TenantPropertyName);
             IProperty? siteProp = ResolveSiteProperty(entityType);
-            if (siteProp is null)
+            if (tenantProp is null || siteProp is null)
             {
                 continue;
             }
 
-            var task = (Task<List<string?>>)ReadSitesByGuidTenantAsyncMethod
-                .MakeGenericMethod(entityType.ClrType)
-                .Invoke(null, [context, targetTenantId, siteProp.Name, cancellationToken])!;
+            object tenantFilterValue = ResolveTenantClrFilterValue(tenantProp.ClrType, targetTenantId);
+            var task = (Task<List<string?>>)ReadSitesByTenantAsyncMethod
+                .MakeGenericMethod(entityType.ClrType, tenantProp.ClrType, siteProp.ClrType)
+                .Invoke(null, [context, tenantFilterValue, siteProp.Name, cancellationToken])!;
             List<string?> rows = await task.ConfigureAwait(false);
             results.AddRange(rows);
         }
@@ -729,19 +733,41 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
         var results = new List<string?>();
         foreach (IEntityType entityType in GetOperationalSiteEntityTypes(context.Model))
         {
+            IProperty? tenantProp = entityType.FindProperty(StandaloneTenantModelExtensions.TenantPropertyName);
             IProperty? siteProp = ResolveSiteProperty(entityType);
-            if (siteProp is null)
+            if (tenantProp is null || siteProp is null)
             {
                 continue;
             }
 
-            var rows = (List<string?>)ReadSitesByGuidTenantSyncMethod
-                .MakeGenericMethod(entityType.ClrType)
-                .Invoke(null, [context, targetTenantId, siteProp.Name])!;
+            object tenantFilterValue = ResolveTenantClrFilterValue(tenantProp.ClrType, targetTenantId);
+            var rows = (List<string?>)ReadSitesByTenantSyncMethod
+                .MakeGenericMethod(entityType.ClrType, tenantProp.ClrType, siteProp.ClrType)
+                .Invoke(null, [context, tenantFilterValue, siteProp.Name])!;
             results.AddRange(rows);
         }
 
         return results;
+    }
+
+    private static object ResolveTenantClrFilterValue(Type tenantClrType, Guid targetTenantId)
+    {
+        if (tenantClrType == typeof(Guid))
+        {
+            return targetTenantId;
+        }
+
+        if (tenantClrType == typeof(TenantId))
+        {
+            return TenantId.FromGuid(targetTenantId);
+        }
+
+        if (tenantClrType == typeof(string))
+        {
+            return targetTenantId.ToString("D");
+        }
+
+        throw new InvalidOperationException($"Unsupported TenantId CLR type '{tenantClrType.FullName}'.");
     }
 
     private static IEnumerable<IEntityType> GetOperationalSiteEntityTypes(IModel model)
@@ -767,12 +793,14 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
 
     private static IProperty? ResolveSiteProperty(IEntityType entityType)
     {
-        if (entityType.FindProperty("SiteId") is { } siteIdProp && siteIdProp.ClrType == typeof(string))
+        if (entityType.FindProperty("SiteId") is { } siteIdProp
+            && (siteIdProp.ClrType == typeof(string) || siteIdProp.ClrType == typeof(KernelSiteCode)))
         {
             return siteIdProp;
         }
 
-        if (entityType.FindProperty("SiteCode") is { } siteCodeProp && siteCodeProp.ClrType == typeof(string))
+        if (entityType.FindProperty("SiteCode") is { } siteCodeProp
+            && (siteCodeProp.ClrType == typeof(string) || siteCodeProp.ClrType == typeof(KernelSiteCode)))
         {
             return siteCodeProp;
         }
@@ -809,55 +837,100 @@ public sealed class StandaloneTenantSaveChangesInterceptor : SaveChangesIntercep
                 .AsNoTracking()
                 .Count(e => EF.Property<Guid>(e, StandaloneTenantModelExtensions.TenantPropertyName) == targetTenantId);
 
-        public static Task<List<string?>> ReadSitesByGuidTenantAsync<TEntity>(
+        public static async Task<List<string?>> ReadSitesByTenantAsync<TEntity, TTenant, TSite>(
             DbContext context,
-            Guid targetTenantId,
+            TTenant targetTenantValue,
             string sitePropertyName,
             CancellationToken cancellationToken)
-            where TEntity : class =>
-            context.Set<TEntity>()
-                .IgnoreQueryFilters()
-                .AsNoTracking()
-                .Where(e => EF.Property<Guid>(e, StandaloneTenantModelExtensions.TenantPropertyName) == targetTenantId)
-                .Select(e => EF.Property<string?>(e, sitePropertyName))
-                .ToListAsync(cancellationToken);
+            where TEntity : class
+        {
+            List<TSite> values = await QueryTenantSiteValues<TEntity, TTenant, TSite>(
+                    context,
+                    targetTenantValue,
+                    sitePropertyName)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return values.Select(static v => ExtractTrimmedSiteOrString(v)).ToList();
+        }
 
-        public static List<string?> ReadSitesByGuidTenantSync<TEntity>(
+        public static List<string?> ReadSitesByTenantSync<TEntity, TTenant, TSite>(
             DbContext context,
-            Guid targetTenantId,
+            TTenant targetTenantValue,
+            string sitePropertyName)
+            where TEntity : class =>
+            QueryTenantSiteValues<TEntity, TTenant, TSite>(context, targetTenantValue, sitePropertyName)
+                .AsEnumerable()
+                .Select(static v => ExtractTrimmedSiteOrString(v))
+                .ToList();
+
+        private static IQueryable<TSite> QueryTenantSiteValues<TEntity, TTenant, TSite>(
+            DbContext context,
+            TTenant targetTenantValue,
             string sitePropertyName)
             where TEntity : class =>
             context.Set<TEntity>()
                 .IgnoreQueryFilters()
                 .AsNoTracking()
-                .Where(e => EF.Property<Guid>(e, StandaloneTenantModelExtensions.TenantPropertyName) == targetTenantId)
-                .Select(e => EF.Property<string?>(e, sitePropertyName))
-                .ToList();
+                .Where(BuildTenantPredicate<TEntity, TTenant>(targetTenantValue))
+                .Select(BuildSiteSelector<TEntity, TSite>(sitePropertyName));
+
+        private static Expression<Func<TEntity, bool>> BuildTenantPredicate<TEntity, TTenant>(TTenant targetTenantValue)
+        {
+            ParameterExpression param = Expression.Parameter(typeof(TEntity), "e");
+            MethodCallExpression efProp = Expression.Call(
+                typeof(EF),
+                nameof(EF.Property),
+                [typeof(TTenant)],
+                param,
+                Expression.Constant(StandaloneTenantModelExtensions.TenantPropertyName));
+            BinaryExpression body = Expression.Equal(efProp, Expression.Constant(targetTenantValue, typeof(TTenant)));
+            return Expression.Lambda<Func<TEntity, bool>>(body, param);
+        }
+
+        private static Expression<Func<TEntity, TSite>> BuildSiteSelector<TEntity, TSite>(string sitePropertyName)
+        {
+            ParameterExpression param = Expression.Parameter(typeof(TEntity), "e");
+            MethodCallExpression efProp = Expression.Call(
+                typeof(EF),
+                nameof(EF.Property),
+                [typeof(TSite)],
+                param,
+                Expression.Constant(sitePropertyName));
+            return Expression.Lambda<Func<TEntity, TSite>>(efProp, param);
+        }
     }
 
     private static string? TryReadCurrentOrOriginalString(EntityEntry entry, string propertyName)
     {
-        if (entry.Metadata.FindProperty(propertyName) is not { } propMeta || propMeta.ClrType != typeof(string))
+        if (entry.Metadata.FindProperty(propertyName) is not { } propMeta
+            || (propMeta.ClrType != typeof(string) && propMeta.ClrType != typeof(KernelSiteCode)))
         {
             return null;
         }
 
         PropertyEntry prop = entry.Property(propertyName);
-        if (prop.CurrentValue is string current && !string.IsNullOrWhiteSpace(current))
+        if (ExtractTrimmedSiteOrString(prop.CurrentValue) is { } current)
         {
-            return current.Trim();
+            return current;
         }
 
         if (entry.State == EntityState.Modified
             && !prop.IsModified
-            && prop.OriginalValue is string original
-            && !string.IsNullOrWhiteSpace(original))
+            && ExtractTrimmedSiteOrString(prop.OriginalValue) is { } original)
         {
-            return original.Trim();
+            return original;
         }
 
         return null;
     }
+
+    private static string? ExtractTrimmedSiteOrString(object? raw) =>
+        raw switch
+        {
+            string s when !string.IsNullOrWhiteSpace(s) => s.Trim(),
+            KernelSiteCode code => code.TrimmedOrNull,
+            _ => null,
+        };
 
     private static bool TryReadMutatedPositiveInt(EntityEntry entry, string propertyName, out int value)
     {

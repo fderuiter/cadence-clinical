@@ -245,7 +245,8 @@ public sealed class StandaloneScopingRowCapsPostgresTests(ThrowawayPostgresDatab
                 .Which.Message.Should().StartWith(CommercialErrors.ScopingCapExceeded.Code + ":");
         }
 
-        // Adding a second milestone on the SAME winning site succeeds because distinct site count stays 1.
+        // Adding a second milestone and a DOA task endorsement (KernelSiteCode + TenantId) on the SAME winning site succeed,
+        // while a DOA task endorsement on a second distinct site fails closed.
         using (accessor.Bind(alphaTenantId))
         using (accessor.BindScoping(scoping))
         {
@@ -260,7 +261,36 @@ public sealed class StandaloneScopingRowCapsPostgresTests(ThrowawayPostgresDatab
                 ReasonForChange = "Follow-up milestone on already-admitted site",
                 VersionIndex = 1,
             });
+            sameSiteDb.CtmsDoaTaskEndorsements.Add(new CtmsDoaTaskEndorsement("doa-pg-same-site")
+            {
+                StudyId = "STUDY-PG-CTMS",
+                SiteId = winningSite,
+                StaffUserId = "staff-pg-01",
+                TaskCodes = "[\"EC_INFORMED_CONSENT\"]",
+                StartDate = "2026-01-15",
+                CreatedAt = now.UtcDateTime,
+                CreatedBy = "svc:scoping-postgres-test",
+                ReasonForChange = "DOA endorsement on already-admitted site",
+                VersionIndex = 1,
+            });
             await sameSiteDb.SaveChangesAsync(Ct);
+
+            await using var overCapDoaDb = new CtmsDbContext(BuildCtmsOptions());
+            overCapDoaDb.CtmsDoaTaskEndorsements.Add(new CtmsDoaTaskEndorsement("doa-pg-over-cap")
+            {
+                StudyId = "STUDY-PG-CTMS",
+                SiteId = "SITE-PG-DOA-OVERCAP",
+                StaffUserId = "staff-pg-02",
+                TaskCodes = "[\"EC_INFORMED_CONSENT\"]",
+                StartDate = "2026-01-15",
+                CreatedAt = now.UtcDateTime,
+                CreatedBy = "svc:scoping-postgres-test",
+                ReasonForChange = "Attempt DOA endorsement on second distinct site",
+                VersionIndex = 1,
+            });
+            Func<Task> overCapDoaAct = () => overCapDoaDb.SaveChangesAsync(Ct);
+            (await overCapDoaAct.Should().ThrowAsync<InvalidOperationException>())
+                .Which.Message.Should().StartWith(CommercialErrors.ScopingCapExceeded.Code + ":");
         }
 
         // 2. Seed a pre-existing greenlight gate on the winning site with CountryCode = "DE" while unscoped,

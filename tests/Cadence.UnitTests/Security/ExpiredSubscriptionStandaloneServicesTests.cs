@@ -895,6 +895,44 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
                 using var problem = JsonDocument.Parse(site2Body);
                 problem.RootElement.GetProperty("code").GetString().Should().Be("K.Commercial.ScopingCapExceeded");
             }
+
+            // CtmsDoaTaskEndorsement (KernelSiteCode + TenantId value objects) also enforces distinct SiteCount=1.
+            Guid siteCapTenantGuid = DeterministicTenantCodeResolver.ComputeDeterministicGuid("tenant-ctms-site-cap");
+            await using (var doaScope = ctmsHost.Services.CreateAsyncScope())
+            {
+                var tenantScope = doaScope.ServiceProvider.GetRequiredService<ITenantScope>();
+                using var bound = tenantScope.Bind(siteCapTenantGuid);
+                using var boundScoping = tenantScope.BindScoping(scoping);
+                var db = doaScope.ServiceProvider.GetRequiredService<Cadence.Apps.Ctms.Infrastructure.Persistence.CtmsDbContext>();
+
+                db.CtmsDoaTaskEndorsements.Add(new Cadence.Apps.Ctms.Domain.CtmsDoaTaskEndorsement("doa-cap-same")
+                {
+                    StudyId = "STUDY-01",
+                    SiteId = "SITE-CAP-1",
+                    StaffUserId = "staff-01",
+                    TaskCodes = "[\"EC_INFORMED_CONSENT\"]",
+                    StartDate = "2026-01-15",
+                    CreatedAt = now.UtcDateTime,
+                    CreatedBy = "svc:scoping-unit-test",
+                    ReasonForChange = "Admit DOA endorsement on contracted site",
+                });
+                await db.SaveChangesAsync(ct);
+
+                db.CtmsDoaTaskEndorsements.Add(new Cadence.Apps.Ctms.Domain.CtmsDoaTaskEndorsement("doa-cap-exceeded")
+                {
+                    StudyId = "STUDY-01",
+                    SiteId = "SITE-CAP-3",
+                    StaffUserId = "staff-02",
+                    TaskCodes = "[\"EC_INFORMED_CONSENT\"]",
+                    StartDate = "2026-01-15",
+                    CreatedAt = now.UtcDateTime,
+                    CreatedBy = "svc:scoping-unit-test",
+                    ReasonForChange = "Attempt DOA endorsement on uncontracted site count",
+                });
+                Func<Task> saveOverCapDoa = () => db.SaveChangesAsync(ct);
+                (await saveOverCapDoa.Should().ThrowAsync<InvalidOperationException>())
+                    .Which.Message.Should().StartWith("K.Commercial.ScopingCapExceeded:");
+            }
         }
 
         // 3. Siteless participant cap (ParticipantCount: 1) on ExecutionDbContext

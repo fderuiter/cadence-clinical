@@ -1,5 +1,9 @@
 <template>
-  <main :id="viewId" class="canvas-consolidated-view">
+  <component
+    :is="inAppShell ? 'div' : 'main'"
+    :id="viewId"
+    class="canvas-consolidated-view"
+  >
     <header class="consolidated-header">
       <div>
         <h1>{{ title }}</h1>
@@ -51,11 +55,11 @@
     <slot v-else-if="selectedStudyCode" :study-code="selectedStudyCode" />
 
     <slot name="modals" />
-  </main>
+  </component>
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed, inject, watch } from "vue";
 import { useConsolidatedStudyList } from "../../composables/useConsolidatedStudyList";
 import {
   useScopedNavigation,
@@ -77,6 +81,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: "study-change", studyCode: string): void;
 }>();
+
+const inAppShell = inject<boolean>("inAppShell", false);
 
 const { studies, studiesLoading, studiesError, selectedStudyCode } =
   useConsolidatedStudyList();

@@ -1,6 +1,6 @@
 <template>
   <div id="wallet-expense-claims" class="card wallet-section-card--spaced">
-    <h3 class="wallet-card-heading">Expense Reimbursement Claims</h3>
+    <h2 class="wallet-card-heading">Expense Reimbursement Claims</h2>
     <p
       v-if="
         !Array.isArray(wallet.expenseClaims) ||

@@ -2,9 +2,9 @@
   <div class="audit-trail-viewer">
     <!-- Filter Panel -->
     <div class="card" style="padding: 16px; margin-bottom: 20px">
-      <h3 style="margin-top: 0; margin-bottom: 12px; font-size: 15px">
+      <h2 style="margin-top: 0; margin-bottom: 12px; font-size: 15px">
         Search &amp; Filter Logs
-      </h3>
+      </h2>
       <div
         style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end"
       >

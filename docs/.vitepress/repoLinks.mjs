@@ -8,6 +8,7 @@ import {
   isDraftBlogPostFile,
   parseBlogFrontmatter,
 } from "./blog.mjs";
+import { compileMermaidToSvg } from "./mermaidCompiler.mjs";
 import rootDocsModule from "./rootDocs.cjs";
 
 const { STAGED_ROOT_DOCS } = rootDocsModule;
@@ -208,8 +209,8 @@ export function mermaidFencePlugin(md) {
     const info = token.info ? md.utils.unescapeAll(token.info).trim() : "";
     const lang = info.split(/\s+/)[0]?.toLowerCase();
     if (lang === "mermaid" || lang === "mmd") {
-      const encoded = encodeURIComponent(token.content);
-      return `<div class="mermaid" v-pre data-mermaid-code="${encoded}"></div>\n`;
+      const svg = compileMermaidToSvg(token.content);
+      return `<div class="mermaid" v-pre>${svg}</div>\n`;
     }
     return defaultFence(tokens, idx, options, env, self);
   };

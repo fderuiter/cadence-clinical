@@ -7,7 +7,12 @@
         class="etmf-role-restricted-card"
         role="status"
       >
-        <h3>Regulated Document Access Restricted</h3>
+        <h1 v-if="!props.studyId" class="etmf-restricted-heading">
+          Regulated Document Access Restricted
+        </h1>
+        <h2 v-else class="etmf-restricted-heading">
+          Regulated Document Access Restricted
+        </h2>
         <p>{{ ETMF_READ_ROLE_REASON }}</p>
       </div>
     </template>
@@ -19,7 +24,10 @@
           @select-artifact="handleArtifactSelect"
         />
       </aside>
-      <main class="document-content-area">
+      <div class="document-content-area">
+        <div v-if="!props.studyId" class="etmf-standalone-header">
+          <h1 class="etmf-page-title">Electronic Trial Master File (eTMF)</h1>
+        </div>
         <div class="etmf-workspace-bar">
           <ClinicalTabs
             v-model="activeWorkspaceTab"
@@ -129,7 +137,7 @@
         >
           <CraQcQueue v-if="activeWorkspaceTab === 'qc-queue'" />
         </div>
-      </main>
+      </div>
     </template>
 
     <!-- Document Metadata Inspection Drawer -->
@@ -149,9 +157,9 @@
               ><ClinicalIcon name="clipboard-list" :size="16"
             /></span>
             <div>
-              <h3 :id="titleId" style="margin: 0; font-size: 16px">
+              <h2 :id="titleId" style="margin: 0; font-size: 16px">
                 Document Metadata &amp; 21 CFR Part 11 Manifest
-              </h3>
+              </h2>
               <p
                 style="
                   margin: 2px 0 0 0;
@@ -179,7 +187,7 @@
       <template v-if="inspectedDoc">
         <!-- DIA Reference Model Taxonomy Section -->
         <div class="drawer-section">
-          <h4 class="section-heading">DIA Reference Model Taxonomy</h4>
+          <h3 class="section-heading">DIA Reference Model Taxonomy</h3>
           <div class="meta-grid">
             <div class="meta-item">
               <span class="meta-label">Artifact Code</span>
@@ -211,7 +219,7 @@
 
         <!-- 21 CFR Part 11 Audit Trail & Change Justification -->
         <div class="drawer-section">
-          <h4 class="section-heading">21 CFR Part 11 Audit Record</h4>
+          <h3 class="section-heading">21 CFR Part 11 Audit Record</h3>
           <div class="reason-box">
             <strong>Mandatory Reason for Change:</strong>
             <p
@@ -244,7 +252,7 @@
 
         <!-- Cryptographic SHA-256 Checksum & Seal -->
         <div class="drawer-section">
-          <h4 class="section-heading">Cryptographic Integrity</h4>
+          <h3 class="section-heading">Cryptographic Integrity</h3>
           <div class="crypto-seal-card">
             <div
               style="
@@ -288,7 +296,7 @@
 
         <!-- De-Identification / Redaction Manifest -->
         <div class="drawer-section">
-          <h4 class="section-heading">HIPAA / GDPR De-identification</h4>
+          <h3 class="section-heading">HIPAA / GDPR De-identification</h3>
           <div class="redaction-info">
             <span v-if="inspectedDoc.is_redacted" class="badge status-approved">
               De-Identified Copy (PHI/PII Scrubber Applied)
@@ -301,7 +309,7 @@
 
         <!-- Multimodal DIA Document Intelligence & Lifecycle Transitions -->
         <div class="drawer-section">
-          <h4 class="section-heading">DIA Document Intelligence</h4>
+          <h3 class="section-heading">DIA Document Intelligence</h3>
           <div class="intelligence-card">
             <div
               style="
@@ -1085,7 +1093,7 @@ defineExpose({
   color: var(--semantic-color-text);
 }
 
-.etmf-role-restricted-card h3 {
+.etmf-restricted-heading {
   margin: 0 0 8px 0;
   font-size: 1rem;
 }
@@ -1094,6 +1102,19 @@ defineExpose({
   margin: 0;
   font-size: 0.9rem;
   color: var(--semantic-color-text-secondary);
+}
+
+.etmf-standalone-header {
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--semantic-color-surface);
+}
+
+.etmf-page-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--semantic-color-text);
 }
 
 .sidebar-binder-tree {

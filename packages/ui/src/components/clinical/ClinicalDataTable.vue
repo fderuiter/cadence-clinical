@@ -37,6 +37,11 @@ const props = defineProps({
     type: String,
     default: "Clinical Dataset",
   },
+  headingLevel: {
+    type: String,
+    default: "h3",
+    validator: (val) => ["h2", "h3", "h4"].includes(val),
+  },
   caption: {
     type: String,
     default: "",
@@ -740,9 +745,9 @@ const handleRowKeydown = (event, row, idx) => {
     ]"
   >
     <div v-if="!hideHeader" class="table-header">
-      <h3 :id="headingId" class="table-title">
+      <component :is="headingLevel" :id="headingId" class="table-title">
         {{ effectiveTitle }}
-      </h3>
+      </component>
       <div class="table-header-right">
         <slot name="header-actions" />
         <span class="table-meta">{{ displayTotalCount }} total record(s)</span>
