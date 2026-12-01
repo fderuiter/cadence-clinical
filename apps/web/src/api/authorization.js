@@ -462,5 +462,6 @@ export function installAuthorizedFetch(target = globalThis) {
     return response;
   };
   authorizedFetch.__cadenceAuthorized = true;
+  authorizedFetch.__cadenceOriginalFetch = original;
   target.fetch = authorizedFetch;
 }

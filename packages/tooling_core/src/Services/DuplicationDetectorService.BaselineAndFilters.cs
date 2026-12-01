@@ -19,7 +19,7 @@ public static partial class DuplicationDetectorService
 
     private static readonly string[] IgnoredPathKeywords =
     [
-        "node_modules", "tests", ".venv", ".cadence", "__pycache__", "dist", "build", "bin", "obj", "coverage", "Migrations", "migrations", ".git", "mockServiceWorker.js"
+        "node_modules", "tests", ".venv", ".cadence", "__pycache__", "dist", "build", "bin", "obj", "coverage", "Migrations", "migrations", ".git"
     ];
 
     private static readonly HashSet<string> SupportedDuplicationExtensions = new(StringComparer.OrdinalIgnoreCase)

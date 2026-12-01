@@ -1,4 +1,4 @@
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse } from "ui/testing";
 import { readJsonBody } from "./shared.js";
 
 export function createAmendmentsAndSoaHandlers(store) {

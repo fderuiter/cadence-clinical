@@ -95,7 +95,6 @@ const demoPreviewServer = {
   timeout: 120000,
   env: {
     CADENCE_E2E_BUILD: "1",
-    VITE_E2E_IN_PROCESS_MSW: "true",
   },
 };
 

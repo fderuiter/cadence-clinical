@@ -1,273 +1,92 @@
-import { getResponse, isPassthroughResponse } from "msw";
-import { setupWorker } from "msw/browser";
-import {
-  createMswWorkerStarter,
-  ensureServiceWorkerController,
-  normalizeMswBasePath,
-  resolveMswServiceWorkerOptions,
-} from "ui/testing";
+import { installMockFetchRouter, normalizeMockBasePath } from "ui/testing";
 import {
   applyDemoIdentityHeaders,
   getBearerToken,
+  installAuthorizedFetch,
   isGatewayRequest,
 } from "../api/authorization.js";
 import { isDemoBuild } from "../utils/demoMode.js";
 import { gatewayHandlers } from "./handlers.js";
 
-export { ensureServiceWorkerController };
-
 export function normalizeBasePath(baseUrl = import.meta.env?.BASE_URL) {
-  return normalizeMswBasePath(baseUrl, "/");
+  return normalizeMockBasePath(baseUrl, "/");
 }
 
-export function resolveWebServiceWorkerOptions(
-  baseUrl = import.meta.env?.BASE_URL
-) {
-  return resolveMswServiceWorkerOptions(baseUrl, {
-    workerScript: "mockServiceWorker.js",
-    fallbackBase: "/",
-  });
-}
-
-let workerInstance = null;
-if (typeof window !== "undefined" && import.meta.env?.MODE !== "test") {
-  try {
-    workerInstance = setupWorker(...gatewayHandlers);
-  } catch {
-    // Ignored in jsdom/node test environment
-  }
-}
-
-export const worker = workerInstance;
-
-export function installInProcessMswFallback(target = window) {
-  if (
-    !target ||
-    typeof target.fetch !== "function" ||
-    target.fetch.__cadenceMswFallback
-  ) {
+export async function prepareWebGatewayRequest({
+  url,
+  headers,
+  target = globalThis,
+}) {
+  if (!isGatewayRequest(url.href, target?.location)) {
     return;
   }
-  const previousFetch = target.fetch.bind(target);
-  const wrappedFetch = async (input, init) => {
-    const baseHref =
-      target.location?.href ||
-      (typeof window !== "undefined" && window.location?.href) ||
-      "https://cadence.example/";
-    const rawUrl = input instanceof Request ? input.url : String(input);
-    const resolvedUrl = new URL(rawUrl, baseHref).href;
-    const baseReq =
-      input instanceof Request
-        ? new Request(resolvedUrl, input)
-        : new Request(resolvedUrl, init);
-    const headers = new Headers(init?.headers || baseReq.headers);
-    if (isGatewayRequest(resolvedUrl, target.location)) {
-      if (!headers.has("Authorization")) {
-        const token = await getBearerToken();
-        if (token) {
-          headers.set("Authorization", `Bearer ${token}`);
-        }
-      }
-      if (isDemoBuild()) {
-        applyDemoIdentityHeaders(headers);
-      }
+  if (!headers.has("Authorization")) {
+    const token = await getBearerToken();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
     }
-    const hasBody = baseReq.method !== "GET" && baseReq.method !== "HEAD";
-    const bodyPayload =
-      init?.body !== undefined
-        ? init.body
-        : hasBody
-          ? await baseReq.clone().arrayBuffer()
-          : undefined;
-    const mswReq = new Request(resolvedUrl, {
-      method: init?.method || baseReq.method,
-      headers,
-      body:
-        bodyPayload instanceof ArrayBuffer && bodyPayload.byteLength === 0
-          ? undefined
-          : bodyPayload,
-    });
-
-    const mocked = await getResponse(gatewayHandlers, mswReq, {
-      baseUrl: target.location?.origin,
-    });
-    if (!mocked || isPassthroughResponse(mocked)) {
-      return previousFetch(input, init);
-    }
-    return mocked;
-  };
-  wrappedFetch.__cadenceMswFallback = true;
-  target.fetch = wrappedFetch;
-
-  if (
-    typeof target.XMLHttpRequest === "function" &&
-    !target.XMLHttpRequest.__cadenceMswFallback
-  ) {
-    const NativeXhr = target.XMLHttpRequest;
-    class MswFallbackXmlHttpRequest extends NativeXhr {
-      constructor() {
-        super();
-        this._mswMethod = "GET";
-        this._mswUrl = "";
-        this._mswAsync = true;
-        this._mswOpenArgs = [];
-        this._mswHeaders = new Headers();
-        this._mswMockedHeaders = null;
-      }
-
-      open(method, url, async = true, ...rest) {
-        this._mswMethod = String(method || "GET").toUpperCase();
-        this._mswUrl = String(url || "");
-        this._mswAsync = async !== false;
-        this._mswOpenArgs = [method, url, async, ...rest];
-        this._mswHeaders = new Headers();
-        this._mswMockedHeaders = null;
-        if (!this._mswAsync) {
-          super.open(method, url, async, ...rest);
-        }
-      }
-
-      setRequestHeader(name, value) {
-        this._mswHeaders.append(name, value);
-        if (!this._mswAsync) {
-          super.setRequestHeader(name, value);
-        }
-      }
-
-      getResponseHeader(name) {
-        if (this._mswMockedHeaders) {
-          return this._mswMockedHeaders.get(name);
-        }
-        return super.getResponseHeader(name);
-      }
-
-      getAllResponseHeaders() {
-        if (this._mswMockedHeaders) {
-          const lines = [];
-          this._mswMockedHeaders.forEach((val, key) => {
-            lines.push(`${key}: ${val}\r\n`);
-          });
-          return lines.join("");
-        }
-        return super.getAllResponseHeaders();
-      }
-
-      send(body) {
-        if (!this._mswAsync) {
-          super.send(body);
-          return;
-        }
-
-        const baseHref =
-          target.location?.href ||
-          (typeof window !== "undefined" && window.location?.href) ||
-          "https://cadence.example/";
-        const resolvedUrl = new URL(this._mswUrl, baseHref).href;
-        const hasBody =
-          this._mswMethod !== "GET" &&
-          this._mswMethod !== "HEAD" &&
-          body !== undefined &&
-          body !== null;
-
-        (async () => {
-          const headers = new Headers(this._mswHeaders);
-          if (isGatewayRequest(resolvedUrl, target.location)) {
-            if (!headers.has("Authorization")) {
-              const token = await getBearerToken();
-              if (token) {
-                headers.set("Authorization", `Bearer ${token}`);
-              }
-            }
-            if (isDemoBuild()) {
-              applyDemoIdentityHeaders(headers);
-            }
-          }
-          const mswReq = new Request(resolvedUrl, {
-            method: this._mswMethod,
-            headers,
-            body: hasBody ? body : undefined,
-          });
-          return getResponse(gatewayHandlers, mswReq, {
-            baseUrl: target.location?.origin,
-          });
-        })()
-          .then(async (mocked) => {
-            if (!mocked || isPassthroughResponse(mocked)) {
-              super.open(...this._mswOpenArgs);
-              this._mswHeaders.forEach((val, key) => {
-                super.setRequestHeader(key, val);
-              });
-              super.send(body);
-              return;
-            }
-
-            this._mswMockedHeaders = mocked.headers;
-            const respType = this.responseType || "";
-            let responsePayload;
-            let responseTextPayload = "";
-            if (respType === "arraybuffer") {
-              responsePayload = await mocked.arrayBuffer();
-            } else if (respType === "blob") {
-              responsePayload = await mocked.blob();
-            } else if (respType === "json") {
-              responsePayload = await mocked.json().catch(() => null);
-            } else {
-              responseTextPayload = await mocked.text();
-              responsePayload = responseTextPayload;
-            }
-
-            Object.defineProperties(this, {
-              readyState: { value: 4, configurable: true },
-              status: { value: mocked.status, configurable: true },
-              statusText: {
-                value: mocked.statusText || "OK",
-                configurable: true,
-              },
-              responseURL: { value: resolvedUrl, configurable: true },
-              response: { value: responsePayload, configurable: true },
-              ...(respType === "" || respType === "text"
-                ? {
-                    responseText: {
-                      value: responseTextPayload,
-                      configurable: true,
-                    },
-                  }
-                : {}),
-            });
-
-            this.dispatchEvent(new Event("readystatechange"));
-            this.dispatchEvent(new ProgressEvent("progress"));
-            this.dispatchEvent(new ProgressEvent("load"));
-            this.dispatchEvent(new ProgressEvent("loadend"));
-          })
-          .catch(() => {
-            this.dispatchEvent(new ProgressEvent("error"));
-            this.dispatchEvent(new ProgressEvent("loadend"));
-          });
-      }
-    }
-    MswFallbackXmlHttpRequest.__cadenceMswFallback = true;
-    target.XMLHttpRequest = MswFallbackXmlHttpRequest;
+  }
+  if (isDemoBuild()) {
+    applyDemoIdentityHeaders(headers);
   }
 }
 
-export const startMswWorker = createMswWorkerStarter({
-  getWorker: () => worker,
-  resolveServiceWorkerOptions: resolveWebServiceWorkerOptions,
-  isDemoBuild,
-  beforeStart(customOptions = {}) {
-    const env = customOptions.env ?? import.meta.env;
-    if (
-      typeof window !== "undefined" &&
-      !customOptions.worker &&
-      env?.VITE_E2E_IN_PROCESS_MSW === "true"
-    ) {
-      installInProcessMswFallback(window);
-      return { scope: normalizeBasePath(customOptions.baseUrl) };
+export async function startMswWorker(customOptions = {}) {
+  const target =
+    customOptions.target ?? (typeof window !== "undefined" ? window : null);
+  if (!target || typeof target.fetch !== "function") {
+    return null;
+  }
+
+  if (target.fetch.__cadenceMockWrappedAuthorized) {
+    return target.fetch.__cadenceMockWrappedAuthorized;
+  }
+
+  const wasAuthorized = Boolean(
+    target.fetch.__cadenceAuthorized &&
+    typeof target.fetch.__cadenceOriginalFetch === "function"
+  );
+  if (wasAuthorized) {
+    target.fetch = target.fetch.__cadenceOriginalFetch;
+  }
+
+  const resolvedEnv = customOptions.env ?? import.meta.env;
+  const scope = normalizeBasePath(customOptions.baseUrl);
+  const controller = await installMockFetchRouter({
+    target,
+    baseUrl: customOptions.baseUrl,
+    handlers: customOptions.handlers ?? gatewayHandlers,
+    prepareRequest: prepareWebGatewayRequest,
+    onUnhandledRequest: isDemoBuild(resolvedEnv) ? "error" : "bypass",
+    quiet: Boolean(customOptions.quiet),
+    startedLogMessage:
+      "[MockGateway] In-process fetch router started for Web App API Gateway simulation.",
+  });
+
+  if (!controller) {
+    if (wasAuthorized) {
+      installAuthorizedFetch(target);
     }
-    return undefined;
-  },
-  startedLogMessage:
-    "[MSW] Mock Service Worker started for Web App API Gateway simulation.",
-  warningLogPrefix: "[MSW] Web app service worker startup warning:",
-});
+    return null;
+  }
+
+  controller.scope = scope;
+  if (wasAuthorized) {
+    const innerStop = controller.stop.bind(controller);
+    installAuthorizedFetch(target);
+    target.fetch.__cadenceMockWrappedAuthorized = controller;
+    controller.stop = () => {
+      if (
+        target.fetch?.__cadenceAuthorized &&
+        typeof target.fetch.__cadenceOriginalFetch === "function"
+      ) {
+        target.fetch = target.fetch.__cadenceOriginalFetch;
+      }
+      innerStop();
+      installAuthorizedFetch(target);
+    };
+  }
+  return controller;
+}
+
+export const startMockGateway = startMswWorker;

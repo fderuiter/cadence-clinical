@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
-import { setupServer } from "msw/node";
+import { setupMockServer } from "ui/testing";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { executionApi } from "../../src/api/executionApi";
@@ -407,7 +407,7 @@ describe("Design RBAC gating, NodeRef deep-links, 7-section Simulate, 6-metric I
 
   it("resolves every NodeRef emitted by MSW protocolDesignHandlers via MSW kernelGraphHandlers getNode with HTTP 200", async () => {
     const store = createWebDemoStore();
-    const server = setupServer(
+    const server = setupMockServer(
       ...buildWebGatewayHandlers({ forceDemo: true, store })
     );
     server.listen();

@@ -380,7 +380,7 @@ describe("ecrfQueriesApi (#5461, ADR-2625)", () => {
 describe("MSW demo RBAC & reset alignment for query SLA digests, escalation, and reassignment", () => {
   it("enforces QUERY_MANAGE_ROLES on /queries/escalate & /reassign, scopes aging digests by site persona, evaluates query can-i capabilities, and resets queryDigests on store.reset()", async () => {
     vi.stubEnv("VITE_DEMO_MODE", "true");
-    const { setupServer } = await import("msw/node");
+    const { setupMockServer } = await import("ui/testing");
     const { installAuthorizedFetch } =
       await import("../../src/api/authorization.js");
     const { createWebDemoStore } = await import("../../src/mocks/demoStore.js");
@@ -394,7 +394,7 @@ describe("MSW demo RBAC & reset alignment for query SLA digests, escalation, and
       store.listQueryDigests({}).find((d) => d.scope_key === "study")
         ?.escalated_count ?? 0;
     store.reset();
-    const server = setupServer(
+    const server = setupMockServer(
       ...buildWebGatewayHandlers({ forceDemo: true, store })
     );
     server.listen({ onUnhandledRequest: "error" });

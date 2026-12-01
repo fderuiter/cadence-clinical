@@ -5,11 +5,16 @@ import {
   validateGatewayRequest,
   isWhitelistedSubjectRoute,
   isPathSignatureGated,
+  normalizeMockBasePath,
   normalizeMswBasePath,
-  resolveMswServiceWorkerOptions,
-  waitForMswController,
-  ensureServiceWorkerController,
-  createMswWorkerStarter,
+  matchMockRoutePattern,
+  HttpResponse,
+  passthrough,
+  isPassthroughResponse,
+  http,
+  getResponse,
+  installMockFetchRouter,
+  setupMockServer,
   evaluateDemoBoundaryRequest,
 } from "../mockGateway.js";
 import { generateGatewaySignature } from "../signing.js";
@@ -219,10 +224,15 @@ describe("Mock Gateway Simulator Unit Tests", () => {
       expect(uiRoot).not.toHaveProperty("GATEWAY_SECRET");
       expect(uiRoot).not.toHaveProperty("validateGatewayRequest");
       expect(uiRoot).not.toHaveProperty("isGatewayApiCall");
-      expect(uiRoot).not.toHaveProperty("resolveMswServiceWorkerOptions");
-      expect(uiRoot).not.toHaveProperty("ensureServiceWorkerController");
-      expect(uiRoot).not.toHaveProperty("createMswWorkerStarter");
+      expect(uiRoot).not.toHaveProperty("http");
+      expect(uiRoot).not.toHaveProperty("HttpResponse");
+      expect(uiRoot).not.toHaveProperty("installMockFetchRouter");
+      expect(uiRoot).not.toHaveProperty("setupMockServer");
       expect(mockGatewayModule).toHaveProperty("verifyGatewaySignature");
+      expect(mockGatewayModule).toHaveProperty("http");
+      expect(mockGatewayModule).toHaveProperty("HttpResponse");
+      expect(mockGatewayModule).toHaveProperty("installMockFetchRouter");
+      expect(mockGatewayModule).toHaveProperty("setupMockServer");
       expect(mockGatewayModule).not.toHaveProperty("generateGatewaySignature");
       expect(mockGatewayModule).not.toHaveProperty(
         "generateCanonicalSignature"
@@ -298,209 +308,249 @@ describe("isGatewayApiCall", () => {
   });
 });
 
-describe("MSW Service Worker Options & Controller Synchronization", () => {
-  const originalServiceWorker = Object.getOwnPropertyDescriptor(
-    globalThis.navigator ?? {},
-    "serviceWorker"
-  );
-
-  afterEach(() => {
-    if (globalThis.navigator) {
-      if (originalServiceWorker) {
-        Object.defineProperty(
-          globalThis.navigator,
-          "serviceWorker",
-          originalServiceWorker
-        );
-      } else {
-        delete globalThis.navigator.serviceWorker;
-      }
-    }
-  });
-
-  it("normalizes base paths and resolves serviceWorker url and scope", () => {
-    expect(normalizeMswBasePath(undefined)).toBe("/");
-    expect(normalizeMswBasePath("demo/web")).toBe("/demo/web/");
-    expect(normalizeMswBasePath("/demo/portal/")).toBe("/demo/portal/");
-
-    expect(resolveMswServiceWorkerOptions("/cadence/demo/")).toEqual({
-      url: "/cadence/demo/mockServiceWorker.js",
-      options: { scope: "/cadence/demo/" },
-    });
-
-    expect(
-      resolveMswServiceWorkerOptions("demo/portal", "/sw.js?msw=1")
-    ).toEqual({
-      url: "/demo/portal/sw.js?msw=1",
-      options: { scope: "/demo/portal/" },
-    });
-
-    expect(
-      resolveMswServiceWorkerOptions("", {
-        workerScript: "sw.js?msw=1",
-        fallbackBase: "/portal",
-      })
-    ).toEqual({
-      url: "/portal/sw.js?msw=1",
-      options: { scope: "/portal/" },
-    });
-  });
-
-  it("returns immediately when serviceWorker is unavailable or controller is already attached", async () => {
-    Object.defineProperty(globalThis.navigator, "serviceWorker", {
-      configurable: true,
-      value: { controller: { state: "activated" } },
-    });
-    await expect(waitForMswController(25)).resolves.toBeUndefined();
-    await expect(ensureServiceWorkerController(25)).resolves.toBeUndefined();
-  });
-
-  it("waits for controllerchange when serviceWorker.ready resolves before controller claims page", async () => {
-    const listeners = new Set();
-    const fakeServiceWorker = {
-      controller: null,
-      ready: Promise.resolve({ active: { state: "activated" } }),
-      addEventListener: vi.fn((event, handler) => {
-        if (event === "controllerchange") {
-          listeners.add(handler);
-        }
-      }),
-      removeEventListener: vi.fn((event, handler) => {
-        if (event === "controllerchange") {
-          listeners.delete(handler);
-        }
-      }),
-    };
-    Object.defineProperty(globalThis.navigator, "serviceWorker", {
-      configurable: true,
-      value: fakeServiceWorker,
-    });
-
-    // waitForMswController resolves on ready, while ensureServiceWorkerController waits for controllerchange
-    await waitForMswController(200);
-    expect(fakeServiceWorker.controller).toBeNull();
-
-    setTimeout(() => {
-      fakeServiceWorker.controller = { scriptURL: "/mockServiceWorker.js" };
-      for (const listener of [...listeners]) {
-        listener();
-      }
-    }, 10);
-
-    await ensureServiceWorkerController(200);
-    expect(fakeServiceWorker.controller).toEqual({
-      scriptURL: "/mockServiceWorker.js",
-    });
-  });
-
-  it("resolves cleanly after timeout when controller never attaches", async () => {
-    Object.defineProperty(globalThis.navigator, "serviceWorker", {
-      configurable: true,
-      value: {
-        controller: null,
-        ready: new Promise(() => {}),
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      },
-    });
-    await expect(waitForMswController(10)).resolves.toBeUndefined();
-    await expect(ensureServiceWorkerController(10)).resolves.toBeUndefined();
-  });
-});
-
-describe("createMswWorkerStarter & evaluateDemoBoundaryRequest", () => {
+describe("In-Process Fetch Router, Route Matching & Mock Server", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("memoizes default worker startup, respects beforeStart, and resets startPromise on failure", async () => {
+  it("normalizes base paths and matches wildcard, subpath, and URL-encoded :param patterns", () => {
+    expect(normalizeMockBasePath(undefined)).toBe("/");
+    expect(normalizeMockBasePath("demo/web")).toBe("/demo/web/");
+    expect(normalizeMswBasePath("/demo/portal/")).toBe("/demo/portal/");
+
+    expect(
+      matchMockRoutePattern("*", "https://example.org/any/path?a=1")
+    ).toEqual({});
+    expect(
+      matchMockRoutePattern(
+        "*/health",
+        "http://127.0.0.1:3002/cadence-clinical/demo/health"
+      )
+    ).toEqual({});
+    expect(
+      matchMockRoutePattern("*/health", "http://127.0.0.1:3002/healthcheck")
+    ).toBeNull();
+    expect(
+      matchMockRoutePattern(
+        "*/api/v1/kernel/observations/:observationRef/corrections",
+        "http://localhost:8000/api/v1/kernel/observations/observation%3A0001%401/corrections?studyId=CAD-101"
+      )
+    ).toEqual({
+      observationRef: "observation:0001@1",
+    });
+    expect(
+      matchMockRoutePattern(
+        "/api/v1/studies/:studyId/sites/:siteId",
+        "http://localhost:3000/api/v1/studies/CAD-101/sites/SITE%2F101"
+      )
+    ).toEqual({
+      studyId: "CAD-101",
+      siteId: "SITE/101",
+    });
+    // Malformed percent encoding falls back to raw segment without throwing
+    expect(
+      matchMockRoutePattern(
+        "/api/v1/items/:itemId",
+        "http://localhost:3000/api/v1/items/%E0%A4%A"
+      )
+    ).toEqual({
+      itemId: "%E0%A4%A",
+    });
+  });
+
+  it("supports HttpResponse serializers, binary bodies, passthrough detection, and undefined fallthrough", async () => {
+    const jsonRes = HttpResponse.json(
+      { ok: true },
+      { status: 201, headers: { "X-Custom": "1" } }
+    );
+    expect(jsonRes.status).toBe(201);
+    expect(jsonRes.headers.get("Content-Type")).toBe("application/json");
+    expect(jsonRes.headers.get("X-Custom")).toBe("1");
+    expect(await jsonRes.json()).toEqual({ ok: true });
+
+    const textRes = HttpResponse.text("plain");
+    expect(textRes.headers.get("Content-Type")).toContain("text/plain");
+    expect(await textRes.text()).toBe("plain");
+
+    const htmlRes = HttpResponse.html("<p>ok</p>");
+    expect(htmlRes.headers.get("Content-Type")).toContain("text/html");
+    expect(await htmlRes.text()).toBe("<p>ok</p>");
+
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    const binRes = new HttpResponse(bytes, {
+      status: 200,
+      headers: { "Content-Type": "application/octet-stream" },
+    });
+    expect(new Uint8Array(await binRes.arrayBuffer())).toEqual(bytes);
+    expect(HttpResponse.arrayBuffer(bytes.buffer).status).toBe(200);
+    expect(HttpResponse.error().type).toBe("error");
+
+    const passRes = passthrough();
+    expect(isPassthroughResponse(passRes)).toBe(true);
+    expect(passRes.headers.get("x-msw-intention")).toBe("passthrough");
+    expect(isPassthroughResponse(jsonRes)).toBe(false);
+
+    const handlers = [
+      http.get("*/api/v1/econsent/*", ({ request }) => {
+        if (new URL(request.url).pathname.endsWith("/special")) {
+          return undefined;
+        }
+        return HttpResponse.json({ source: "generic" });
+      }),
+      http.get("*/api/v1/econsent/special", () =>
+        HttpResponse.json({ source: "specialized" })
+      ),
+    ];
+
+    const fallthroughRes = await getResponse(
+      handlers,
+      new Request("http://localhost:8000/api/v1/econsent/special")
+    );
+    expect(await fallthroughRes.json()).toEqual({ source: "specialized" });
+
+    const unmatchedRes = await getResponse(
+      handlers,
+      new Request("http://localhost:8000/api/v1/other", { method: "POST" })
+    );
+    expect(unmatchedRes).toBeUndefined();
+  });
+
+  it("installs an idempotent fetch router with prepareRequest, passthrough delegation, and stop teardown", async () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const underlyingFetch = vi.fn(async (input) =>
+      HttpResponse.json({ upstream: String(input) })
+    );
+    const fakeTarget = {
+      location: { href: "http://127.0.0.1:3002/cadence-clinical/demo/" },
+      fetch: underlyingFetch,
+    };
 
     try {
-      const startFn = vi
-        .fn()
-        .mockRejectedValueOnce(new Error("sw registration failed"))
-        .mockResolvedValue({ scope: "/demo/" });
-
-      const defaultWorker = { start: startFn };
-      const startMswWorker = createMswWorkerStarter({
-        getWorker: () => defaultWorker,
-        resolveServiceWorkerOptions: (baseUrl) =>
-          resolveMswServiceWorkerOptions(baseUrl, "sw.js?msw=1"),
-        isDemoBuild: (env) => env?.MODE === "demo",
-        beforeStart: (opts) => (opts.shortcut ? "in-process" : undefined),
-        startedLogMessage: "[MSW] Custom started",
-        warningLogPrefix: "[MSW] Custom warning:",
-        controllerTimeoutMs: 5,
-      });
-
-      // Returns null when window is undefined (SSR / Node environment)
-      expect(await startMswWorker({ env: { MODE: "demo" } })).toBeNull();
-      expect(startFn).not.toHaveBeenCalled();
-
-      vi.stubGlobal("window", {});
-
-      expect(await startMswWorker({ shortcut: true })).toBe("in-process");
-      expect(startFn).not.toHaveBeenCalled();
-
-      // First call fails and logs warning outside test mode, resetting startPromise
-      const failed = await startMswWorker({
-        baseUrl: "/demo/",
-        env: { MODE: "demo" },
-      });
-      expect(failed).toBeNull();
-      expect(warnSpy).toHaveBeenCalledWith(
-        "[MSW] Custom warning:",
-        expect.any(Error)
-      );
-
-      // Second call succeeds and memoizes singleton startPromise
-      const [first, second] = await Promise.all([
-        startMswWorker({
-          baseUrl: "/demo/",
-          quiet: true,
-          env: { MODE: "demo" },
-        }),
-        startMswWorker({
-          baseUrl: "/demo/",
-          quiet: true,
-          env: { MODE: "demo" },
-        }),
-      ]);
-      expect(first).toEqual({ scope: "/demo/" });
-      expect(second).toBe(first);
-      expect(startFn).toHaveBeenCalledTimes(2);
-      expect(startFn).toHaveBeenLastCalledWith({
-        onUnhandledFrame: "error",
-        quiet: true,
-        serviceWorker: {
-          url: "/demo/sw.js?msw=1",
-          options: { scope: "/demo/" },
+      const controller = await installMockFetchRouter({
+        target: fakeTarget,
+        startedLogMessage: "[MockRouter] Ready",
+        prepareRequest: ({ headers }) => {
+          headers.set("X-Prepared-Auth", "demo-token");
         },
+        handlers: [
+          http.get("*/api/v1/studies/:studyId", ({ params, request }) =>
+            HttpResponse.json({
+              studyId: params.studyId,
+              auth: request.headers.get("X-Prepared-Auth"),
+            })
+          ),
+          http.get("*/assets/*", () => passthrough()),
+        ],
       });
-      expect(logSpy).toHaveBeenCalledWith("[MSW] Custom started");
 
-      // Custom worker bypasses memoized singleton and uses warn outside demo mode
-      const customWorker = {
-        start: vi.fn().mockResolvedValue({ scope: "/custom/" }),
-      };
-      const customReg = await startMswWorker({
-        worker: customWorker,
-        env: { MODE: "development" },
-      });
-      expect(customReg).toEqual({ scope: "/custom/" });
-      expect(customWorker.start).toHaveBeenCalledWith(
-        expect.objectContaining({ onUnhandledFrame: "warn", quiet: false })
+      const duplicate = await installMockFetchRouter({ target: fakeTarget });
+      expect(duplicate).toBe(controller);
+      expect(logSpy).toHaveBeenCalledTimes(1);
+
+      const apiRes = await fakeTarget.fetch("/api/v1/studies/CADENCE-101");
+      expect(apiRes.url).toBe(
+        "http://127.0.0.1:3002/api/v1/studies/CADENCE-101"
       );
+      expect(await apiRes.json()).toEqual({
+        studyId: "CADENCE-101",
+        auth: "demo-token",
+      });
+      expect(underlyingFetch).not.toHaveBeenCalled();
 
-      // Null worker returns null cleanly
-      const emptyStarter = createMswWorkerStarter();
-      expect(await emptyStarter()).toBeNull();
+      const assetRes = await fakeTarget.fetch("./assets/chunk.js");
+      expect(await assetRes.json()).toEqual({
+        upstream: "./assets/chunk.js",
+      });
+      expect(underlyingFetch).toHaveBeenCalledTimes(1);
+
+      controller.stop();
+      expect(fakeTarget.fetch).toBe(underlyingFetch);
     } finally {
       logSpy.mockRestore();
-      warnSpy.mockRestore();
     }
+  });
+
+  it("supports setupMockServer listen, runtime use overrides, resetHandlers, unhandled error mode, and close", async () => {
+    const originalFetch = globalThis.fetch;
+    const server = setupMockServer(
+      http.get("*/api/v1/ping", () => HttpResponse.json({ version: 1 })),
+      http.post("*/api/v1/items", () =>
+        HttpResponse.json({ created: true }, { status: 201 })
+      ),
+      http.put("*/api/v1/items/:id", ({ params }) =>
+        HttpResponse.json({ updated: params.id })
+      ),
+      http.patch("*/api/v1/items/:id", ({ params }) =>
+        HttpResponse.json({ patched: params.id })
+      ),
+      http.delete(
+        "*/api/v1/items/:id",
+        () => new HttpResponse(null, { status: 204 })
+      ),
+      http.head("*/api/v1/ping", () => new HttpResponse(null, { status: 200 })),
+      http.options(
+        "*/api/v1/ping",
+        () => new HttpResponse(null, { status: 204 })
+      )
+    );
+
+    server.listen({ onUnhandledRequest: "error" });
+    try {
+      const initial = await fetch("http://localhost:8000/api/v1/ping");
+      expect(await initial.json()).toEqual({ version: 1 });
+
+      server.use(
+        http.get("*/api/v1/ping", () => HttpResponse.json({ version: 2 }))
+      );
+      const overridden = await fetch("http://localhost:8000/api/v1/ping");
+      expect(await overridden.json()).toEqual({ version: 2 });
+
+      server.resetHandlers();
+      const restored = await fetch("http://localhost:8000/api/v1/ping");
+      expect(await restored.json()).toEqual({ version: 1 });
+
+      expect(
+        (await fetch("http://localhost:8000/api/v1/items", { method: "POST" }))
+          .status
+      ).toBe(201);
+      expect(
+        (await fetch("http://localhost:8000/api/v1/items/9", { method: "PUT" }))
+          .status
+      ).toBe(200);
+      expect(
+        (
+          await fetch("http://localhost:8000/api/v1/items/9", {
+            method: "PATCH",
+          })
+        ).status
+      ).toBe(200);
+      expect(
+        (
+          await fetch("http://localhost:8000/api/v1/items/9", {
+            method: "DELETE",
+          })
+        ).status
+      ).toBe(204);
+      expect(
+        (await fetch("http://localhost:8000/api/v1/ping", { method: "HEAD" }))
+          .status
+      ).toBe(200);
+      expect(
+        (
+          await fetch("http://localhost:8000/api/v1/ping", {
+            method: "OPTIONS",
+          })
+        ).status
+      ).toBe(204);
+
+      await expect(
+        fetch("http://localhost:8000/api/v1/unknown")
+      ).rejects.toThrow(/Unhandled GET/);
+    } finally {
+      server.close();
+    }
+
+    expect(globalThis.fetch).toBe(originalFetch);
   });
 
   it("evaluates demo boundary requests for off-origin, invalid gateway, unmocked demo, and live passthrough", async () => {

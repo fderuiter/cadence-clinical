@@ -466,8 +466,16 @@ public static partial class PublicBundleValidatorService
     private static bool IsStandaloneDemoBundleDirectory(string fullDir)
     {
         string normalized = fullDir.Replace('\\', '/').TrimEnd('/');
-        return File.Exists(Path.Combine(fullDir, "mockServiceWorker.js")) ||
-               normalized.EndsWith("/demo", StringComparison.OrdinalIgnoreCase) ||
-               normalized.EndsWith("/docs/.vitepress/dist/subject-portal", StringComparison.OrdinalIgnoreCase);
+        if (normalized.EndsWith("/demo", StringComparison.OrdinalIgnoreCase) ||
+            normalized.EndsWith("/docs/.vitepress/dist/subject-portal", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        string assetsDir = Path.Combine(fullDir, "assets");
+        return Directory.Exists(assetsDir) &&
+               Directory.EnumerateFiles(assetsDir, "*", SearchOption.AllDirectories)
+                   .Where(IsJavaScriptAsset)
+                   .Any(static file => File.ReadAllText(file).Contains("DEMO_UNMOCKED_ENDPOINT", StringComparison.Ordinal));
     }
 }

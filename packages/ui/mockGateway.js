@@ -445,7 +445,7 @@ const GATEWAY_API_PREFIXES = [
 
 /**
  * Whether a request URL targets the API gateway (port 8000) or a service path,
- * so the mock service worker should intercept it instead of passing it through.
+ * so the in-process mock fetch router intercepts it instead of passing it through.
  * @param {URL} url
  * @returns {boolean}
  */
@@ -457,175 +457,617 @@ export function isGatewayApiCall(url) {
 }
 
 /**
- * Normalizes a Vite BASE_URL into a leading-and-trailing-slash Service Worker scope.
+ * Normalizes a Vite BASE_URL into a leading-and-trailing-slash base path.
  * @param {string|undefined} baseUrl
  * @param {string} [fallback="/"]
  * @returns {string}
  */
-export function normalizeMswBasePath(baseUrl, fallback = "/") {
+export function normalizeMockBasePath(baseUrl, fallback = "/") {
   const raw =
     typeof baseUrl === "string" && baseUrl.trim() ? baseUrl : fallback;
   const withLeading = raw.startsWith("/") ? raw : `/${raw}`;
   return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;
 }
 
-/**
- * Resolves base-aware MSW `serviceWorker` registration options (`url` and `{ scope }`).
- * @param {string|undefined} baseUrl
- * @param {{ workerScript?: string, fallbackBase?: string }|string} [config]
- * @returns {{ url: string, options: { scope: string } }}
- */
-export function resolveMswServiceWorkerOptions(baseUrl, config = {}) {
-  const resolvedConfig =
-    typeof config === "string" ? { workerScript: config } : config || {};
-  const fallbackBase = resolvedConfig.fallbackBase || "/";
-  const rawScript = resolvedConfig.workerScript || "mockServiceWorker.js";
-  const cleanScript = rawScript.replace(/^\/+/, "");
-  const scope = normalizeMswBasePath(baseUrl, fallbackBase);
-  return {
-    url: `${scope}${cleanScript}`,
-    options: { scope },
-  };
+export const normalizeMswBasePath = normalizeMockBasePath;
+
+const PASSTHROUGH_SYMBOL = Symbol.for("cadence.mockGateway.passthrough");
+const MOCK_ROUTER_CONTROLLER_SYMBOL = Symbol.for(
+  "cadence.mockGateway.routerController"
+);
+const COMPILED_ROUTE_CACHE = new Map();
+let mockRequestSequence = 0;
+
+function nextMockRequestId() {
+  mockRequestSequence += 1;
+  return `mock-req-${mockRequestSequence}`;
 }
 
-/**
- * Waits until the active Service Worker controls the page (or ready/timeout).
- * @param {number} [timeoutMs=1500]
- */
-export async function waitForMswController(timeoutMs = 1500) {
-  if (
-    typeof navigator === "undefined" ||
-    !("serviceWorker" in navigator) ||
-    navigator.serviceWorker.controller
-  ) {
-    return;
+function safeDecodeSegment(segment) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
   }
-  await Promise.race([
-    new Promise((resolve) => {
-      navigator.serviceWorker.addEventListener("controllerchange", resolve, {
-        once: true,
-      });
-    }),
-    navigator.serviceWorker.ready,
-    new Promise((resolve) => setTimeout(resolve, timeoutMs)),
-  ]);
 }
 
-/**
- * Waits specifically for `navigator.serviceWorker.controller` attachment (`controllerchange` or timeout)
- * when `navigator.serviceWorker.ready` resolved before the active worker claimed control of the client.
- * @param {number} [timeoutMs=1500]
- */
-export async function ensureServiceWorkerController(timeoutMs = 1500) {
-  if (
-    typeof navigator === "undefined" ||
-    !("serviceWorker" in navigator) ||
-    typeof navigator.serviceWorker?.addEventListener !== "function" ||
-    navigator.serviceWorker.controller
-  ) {
-    return;
+function compileMockRoutePattern(pattern) {
+  const rawPattern = String(pattern || "*");
+  const cached = COMPILED_ROUTE_CACHE.get(rawPattern);
+  if (cached) {
+    return cached;
   }
-  await new Promise((resolve) => {
-    let timer = null;
-    const done = () => {
-      if (timer !== null) {
-        clearTimeout(timer);
-      }
-      navigator.serviceWorker?.removeEventListener?.("controllerchange", done);
-      resolve();
+
+  const cleanPattern = rawPattern.split("?")[0];
+  if (cleanPattern === "*") {
+    const catchAll = {
+      matchFullUrl: true,
+      isCatchAll: true,
+      regex: null,
+      paramNames: [],
     };
-    navigator.serviceWorker.addEventListener("controllerchange", done, {
-      once: true,
-    });
-    if (navigator.serviceWorker.controller) {
-      done();
-      return;
+    COMPILED_ROUTE_CACHE.set(rawPattern, catchAll);
+    return catchAll;
+  }
+
+  const matchFullUrl =
+    cleanPattern.startsWith("http://") ||
+    cleanPattern.startsWith("https://") ||
+    cleanPattern.startsWith("*");
+
+  const paramNames = [];
+  let regexSource = "^";
+  let idx = 0;
+
+  while (idx < cleanPattern.length) {
+    const ch = cleanPattern[idx];
+    if (ch === "*") {
+      regexSource += "(?:.*)";
+      idx += 1;
+      continue;
     }
-    timer = setTimeout(done, timeoutMs);
-  });
-}
 
-/**
- * Creates a memoized MSW browser worker `startMswWorker` function without importing `msw` in `ui`.
- * @param {{
- *   getWorker?: () => { start: (options: Record<string, any>) => Promise<any> } | null | undefined,
- *   resolveServiceWorkerOptions?: (baseUrl?: string) => { url: string, options: { scope: string } },
- *   isDemoBuild?: (env?: Record<string, any>) => boolean,
- *   beforeStart?: (customOptions: Record<string, any>) => any,
- *   startedLogMessage?: string,
- *   warningLogPrefix?: string,
- *   controllerTimeoutMs?: number,
- * }} [config]
- */
-export function createMswWorkerStarter(config = {}) {
-  const {
-    getWorker = () => null,
-    resolveServiceWorkerOptions = (baseUrl) =>
-      resolveMswServiceWorkerOptions(baseUrl),
-    isDemoBuild = (env) =>
-      env?.MODE === "demo" || env?.VITE_DEMO_MODE === "true",
-    beforeStart,
-    startedLogMessage = "[MSW] Mock Service Worker started.",
-    warningLogPrefix = "[MSW] Service worker startup warning:",
-    controllerTimeoutMs = 1500,
-  } = config;
-
-  let startPromise = null;
-
-  return async function startMswWorker(customOptions = {}) {
-    if (typeof beforeStart === "function") {
-      const shortcut = await beforeStart(customOptions);
-      if (shortcut !== undefined) {
-        return shortcut;
+    if (ch === ":") {
+      const rest = cleanPattern.slice(idx + 1);
+      const paramMatch = /^([A-Za-z_][A-Za-z0-9_]*)/.exec(rest);
+      if (paramMatch) {
+        paramNames.push(paramMatch[1]);
+        regexSource += "([^/]+)";
+        idx += 1 + paramMatch[1].length;
+        continue;
       }
     }
 
-    const activeWorker = customOptions.worker ?? getWorker();
-    if (typeof window === "undefined" || !activeWorker) {
-      return null;
+    if ("\\^$.|+?()[]{}".includes(ch)) {
+      regexSource += `\\${ch}`;
+    } else {
+      regexSource += ch;
     }
-    if (startPromise && !customOptions.worker) {
-      return startPromise;
+    idx += 1;
+  }
+
+  regexSource += "$";
+  const compiled = {
+    matchFullUrl,
+    isCatchAll: false,
+    regex: new RegExp(regexSource),
+    paramNames,
+  };
+  COMPILED_ROUTE_CACHE.set(rawPattern, compiled);
+  return compiled;
+}
+
+/**
+ * Matches a request URL against an `http.*` route pattern (`*`, prefix/suffix `*`, and `:param` segments).
+ * Returns decoded `params` on match or `null` when unmatched.
+ * @param {string} pattern
+ * @param {string|URL} requestUrl
+ * @returns {Record<string, string>|null}
+ */
+export function matchMockRoutePattern(pattern, requestUrl) {
+  const compiled = compileMockRoutePattern(pattern);
+  if (compiled.isCatchAll) {
+    return {};
+  }
+
+  const parsed =
+    requestUrl instanceof URL
+      ? requestUrl
+      : new URL(String(requestUrl), "http://localhost");
+  const candidate = compiled.matchFullUrl
+    ? `${parsed.origin}${parsed.pathname}`
+    : parsed.pathname;
+
+  const match = compiled.regex.exec(candidate);
+  if (!match) {
+    return null;
+  }
+
+  const params = {};
+  for (let i = 0; i < compiled.paramNames.length; i += 1) {
+    params[compiled.paramNames[i]] = safeDecodeSegment(match[i + 1] ?? "");
+  }
+  return params;
+}
+
+/**
+ * Zero-dependency `Response` subclass with static serialization helpers for mock handlers.
+ */
+export class HttpResponse extends Response {
+  constructor(body = null, init = undefined) {
+    super(body ?? null, init);
+  }
+
+  static json(body, init = undefined) {
+    const headers = new Headers(init?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
     }
+    const serialized = JSON.stringify(body === undefined ? null : body);
+    return new HttpResponse(serialized, { ...init, headers });
+  }
 
-    const serviceWorker = resolveServiceWorkerOptions(customOptions.baseUrl);
-    const onUnhandledFrame = isDemoBuild(customOptions.env) ? "error" : "warn";
+  static text(body, init = undefined) {
+    const headers = new Headers(init?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "text/plain;charset=UTF-8");
+    }
+    return new HttpResponse(body == null ? "" : String(body), {
+      ...init,
+      headers,
+    });
+  }
 
-    const runStart = async () => {
-      try {
-        const registration = await activeWorker.start({
-          onUnhandledFrame,
-          quiet: Boolean(customOptions.quiet),
-          serviceWorker,
-        });
-        await waitForMswController(controllerTimeoutMs);
-        await ensureServiceWorkerController(controllerTimeoutMs);
-        if (startedLogMessage) {
-          console.log(startedLogMessage);
-        }
-        return registration;
-      } catch (err) {
-        if (!customOptions.worker) {
-          startPromise = null;
-        }
-        const resolvedEnv = customOptions.env ?? import.meta.env;
-        if (resolvedEnv?.MODE !== "test") {
-          console.warn(warningLogPrefix, err);
-        }
+  static html(body, init = undefined) {
+    const headers = new Headers(init?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "text/html;charset=UTF-8");
+    }
+    return new HttpResponse(body == null ? "" : String(body), {
+      ...init,
+      headers,
+    });
+  }
+
+  static arrayBuffer(body, init = undefined) {
+    const headers = new Headers(init?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/octet-stream");
+    }
+    return new HttpResponse(body, { ...init, headers });
+  }
+
+  static error() {
+    return Response.error();
+  }
+}
+
+/**
+ * Signals that the matched mock handler intentionally delegates the request to the underlying `fetch`.
+ * @returns {Response}
+ */
+export function passthrough() {
+  const response = new HttpResponse(null, {
+    status: 302,
+    statusText: "Passthrough",
+    headers: {
+      "x-msw-intention": "passthrough",
+    },
+  });
+  Object.defineProperty(response, PASSTHROUGH_SYMBOL, {
+    value: true,
+    enumerable: false,
+  });
+  return response;
+}
+
+/**
+ * Returns `true` when `response` was produced by `passthrough()`.
+ * @param {Response|null|undefined} response
+ * @returns {boolean}
+ */
+export function isPassthroughResponse(response) {
+  return Boolean(
+    response &&
+    (response[PASSTHROUGH_SYMBOL] === true ||
+      response.headers?.get?.("x-msw-intention") === "passthrough")
+  );
+}
+
+/**
+ * @typedef {{
+ *   request: Request,
+ *   params: Record<string, string>,
+ *   requestId: string,
+ * }} MockResolverContext
+ */
+
+/**
+ * @typedef {(ctx: MockResolverContext) => Promise<Response|void|null|undefined>|Response|void|null|undefined} MockRouteResolver
+ */
+
+/**
+ * @typedef {{
+ *   info: { header: string, method: string, path: string },
+ *   method: string,
+ *   pattern: string,
+ *   resolver: MockRouteResolver,
+ *   run: (ctx: { request: Request, requestId?: string }) => Promise<{ response: Response, params: Record<string, string> }|null>,
+ * }} MockHttpHandler
+ */
+
+/**
+ * @param {string} method
+ * @param {string} pattern
+ * @param {MockRouteResolver} resolver
+ * @returns {MockHttpHandler}
+ */
+function createHttpHandler(method, pattern, resolver) {
+  const normalizedMethod = String(method || "ALL").toUpperCase();
+  const routePattern = String(pattern || "*");
+
+  return {
+    info: {
+      header: `${normalizedMethod} ${routePattern}`,
+      method: normalizedMethod,
+      path: routePattern,
+    },
+    method: normalizedMethod,
+    pattern: routePattern,
+    resolver,
+    async run({ request, requestId } = {}) {
+      if (!request) {
         return null;
       }
-    };
+      const reqMethod = String(request.method || "GET").toUpperCase();
+      if (normalizedMethod !== "ALL" && reqMethod !== normalizedMethod) {
+        return null;
+      }
+      const params = matchMockRoutePattern(routePattern, request.url);
+      if (!params) {
+        return null;
+      }
+      const resolved = await resolver({
+        request,
+        params,
+        requestId: requestId || nextMockRequestId(),
+      });
+      if (resolved === undefined || resolved === null) {
+        return null;
+      }
+      return {
+        response: resolved,
+        params,
+      };
+    },
+  };
+}
 
-    if (customOptions.worker) {
-      return runStart();
+export const http = Object.freeze({
+  all: (pattern, resolver) => createHttpHandler("ALL", pattern, resolver),
+  get: (pattern, resolver) => createHttpHandler("GET", pattern, resolver),
+  post: (pattern, resolver) => createHttpHandler("POST", pattern, resolver),
+  put: (pattern, resolver) => createHttpHandler("PUT", pattern, resolver),
+  patch: (pattern, resolver) => createHttpHandler("PATCH", pattern, resolver),
+  delete: (pattern, resolver) => createHttpHandler("DELETE", pattern, resolver),
+  head: (pattern, resolver) => createHttpHandler("HEAD", pattern, resolver),
+  options: (pattern, resolver) =>
+    createHttpHandler("OPTIONS", pattern, resolver),
+});
+
+/**
+ * Evaluates `request` sequentially against `handlers`, returning the first `Response`
+ * or `undefined` when no handler matches (or matched handlers return `undefined` to fall through).
+ * @param {Array<{ run: (ctx: { request: Request, requestId?: string }) => Promise<{ response?: Response }|null> }>} handlers
+ * @param {Request} request
+ * @returns {Promise<Response|undefined>}
+ */
+export async function getResponse(handlers, request) {
+  const requestId = nextMockRequestId();
+  for (const handler of handlers || []) {
+    if (!handler || typeof handler.run !== "function") {
+      continue;
     }
-    startPromise = runStart();
-    return startPromise;
+    const result = await handler.run({ request, requestId });
+    if (result?.response) {
+      return result.response;
+    }
+  }
+  return undefined;
+}
+
+function resolveRuntimeOriginBase(baseUrl, target) {
+  if (
+    typeof baseUrl === "string" &&
+    (baseUrl.startsWith("http://") || baseUrl.startsWith("https://"))
+  ) {
+    return baseUrl;
+  }
+  const targetHref = target?.location?.href;
+  if (
+    typeof targetHref === "string" &&
+    (targetHref.startsWith("http://") || targetHref.startsWith("https://"))
+  ) {
+    return targetHref;
+  }
+  const globalHref = globalThis.location?.href;
+  if (
+    typeof globalHref === "string" &&
+    (globalHref.startsWith("http://") || globalHref.startsWith("https://"))
+  ) {
+    return globalHref;
+  }
+  return "http://localhost/";
+}
+
+function buildInterceptedRequest(input, init, fallbackBase) {
+  if (input instanceof Request) {
+    return init === undefined ? input.clone() : new Request(input, init);
+  }
+  const resolvedHref =
+    input instanceof URL
+      ? input.href
+      : new URL(String(input), fallbackBase).href;
+  return new Request(resolvedHref, init);
+}
+
+function attachResponseUrl(response, requestUrl) {
+  if (response && !response.url) {
+    try {
+      Object.defineProperty(response, "url", {
+        value: requestUrl,
+        configurable: true,
+      });
+    } catch {
+      // Ignore immutable Response implementations.
+    }
+  }
+  return response;
+}
+
+function throwIfAborted(signal) {
+  if (!signal?.aborted) {
+    return;
+  }
+  if (signal.reason !== undefined) {
+    throw signal.reason;
+  }
+  const abortError = new Error("The operation was aborted.");
+  abortError.name = "AbortError";
+  throw abortError;
+}
+
+function createMockFetchDispatcher({
+  resolveHandlers,
+  resolveUnhandledStrategy,
+  getUnderlyingFetch,
+  target,
+  baseUrl,
+  prepareRequest,
+}) {
+  return async function mockRouterFetch(input, init) {
+    const fallbackBase = resolveRuntimeOriginBase(baseUrl, target);
+    let request = buildInterceptedRequest(input, init, fallbackBase);
+    throwIfAborted(request.signal);
+
+    if (typeof prepareRequest === "function") {
+      const maybeReplaced = await prepareRequest({
+        request,
+        url: new URL(request.url),
+        headers: request.headers,
+        target,
+      });
+      if (maybeReplaced instanceof Request) {
+        request = maybeReplaced;
+      }
+    }
+
+    const activeHandlers = resolveHandlers();
+    const matchedResponse = await getResponse(activeHandlers, request);
+    throwIfAborted(request.signal);
+
+    if (matchedResponse && !isPassthroughResponse(matchedResponse)) {
+      return attachResponseUrl(matchedResponse, request.url);
+    }
+
+    const underlyingFetch = getUnderlyingFetch();
+    if (!matchedResponse) {
+      const strategyOption = resolveUnhandledStrategy();
+      const strategy =
+        typeof strategyOption === "function"
+          ? strategyOption(request)
+          : strategyOption || "bypass";
+
+      if (strategy === "error") {
+        throw new Error(
+          `[MockFetchRouter] Unhandled ${request.method} ${request.url} (onUnhandledRequest: "error").`
+        );
+      }
+      if (strategy === "warn") {
+        console.warn(
+          `[MockFetchRouter] Unhandled ${request.method} ${request.url}`
+        );
+      }
+    }
+
+    if (typeof underlyingFetch !== "function") {
+      throw new TypeError(
+        `[MockFetchRouter] Underlying fetch is unavailable for passthrough request ${request.method} ${request.url}.`
+      );
+    }
+    return underlyingFetch(input, init);
   };
 }
 
 /**
- * Evaluates an unhandled request at the MSW catch-all boundary.
+ * Installs an idempotent in-process `fetch` router on `target` (defaults to `globalThis`).
+ * @param {{
+ *   handlers?: Array<any>,
+ *   getHandlers?: () => Array<any>,
+ *   target?: typeof globalThis,
+ *   baseUrl?: string,
+ *   prepareRequest?: (ctx: { request: Request, url: URL, headers: Headers, target: any }) => Promise<Request|void>|Request|void,
+ *   onUnhandledRequest?: "bypass"|"warn"|"error"|((request: Request) => "bypass"|"warn"|"error"|void),
+ *   startedLogMessage?: string,
+ *   quiet?: boolean,
+ * }} [options]
+ */
+export async function installMockFetchRouter(options = {}) {
+  const {
+    handlers = [],
+    getHandlers,
+    target = globalThis,
+    baseUrl,
+    prepareRequest,
+    onUnhandledRequest = "bypass",
+    startedLogMessage = "",
+    quiet = false,
+  } = options;
+
+  if (!target || typeof target.fetch !== "function") {
+    return null;
+  }
+
+  const existingController = target.fetch[MOCK_ROUTER_CONTROLLER_SYMBOL];
+  if (existingController) {
+    return existingController;
+  }
+
+  const previousFetch = target.fetch.bind(target);
+  const rawPreviousFetch = target.fetch;
+  const resolveHandlers =
+    typeof getHandlers === "function" ? getHandlers : () => handlers;
+
+  const routerFetch = createMockFetchDispatcher({
+    resolveHandlers,
+    resolveUnhandledStrategy: () => onUnhandledRequest,
+    getUnderlyingFetch: () => previousFetch,
+    target,
+    baseUrl,
+    prepareRequest,
+  });
+
+  const controller = {
+    active: true,
+    target,
+    stop() {
+      if (!controller.active) {
+        return;
+      }
+      controller.active = false;
+      if (target.fetch === routerFetch) {
+        target.fetch = rawPreviousFetch;
+      }
+      if (
+        typeof window !== "undefined" &&
+        target === globalThis &&
+        window.fetch === routerFetch
+      ) {
+        window.fetch = rawPreviousFetch;
+      }
+    },
+  };
+
+  Object.defineProperty(routerFetch, MOCK_ROUTER_CONTROLLER_SYMBOL, {
+    value: controller,
+    enumerable: false,
+  });
+
+  target.fetch = routerFetch;
+  if (typeof window !== "undefined" && target === globalThis) {
+    window.fetch = routerFetch;
+  }
+
+  if (!quiet && startedLogMessage) {
+    console.log(startedLogMessage);
+  }
+
+  return controller;
+}
+
+/**
+ * Creates a lightweight Vitest/Node/jsdom mock server wrapping `globalThis.fetch` without Service Workers or `@mswjs/interceptors`.
+ * @param {...any} initialHandlers
+ */
+export function setupMockServer(...initialHandlers) {
+  let baseHandlers = [...initialHandlers];
+  let runtimeHandlers = [];
+  let listening = false;
+  let unhandledStrategy = "bypass";
+  let savedGlobalFetch = null;
+  let savedBoundFetch = null;
+  let savedWindowFetch = null;
+  let installedFetch = null;
+
+  const listHandlers = () => [...runtimeHandlers, ...baseHandlers];
+
+  return {
+    listen(options = {}) {
+      unhandledStrategy = options?.onUnhandledRequest || "bypass";
+      if (listening) {
+        return;
+      }
+      savedGlobalFetch = globalThis.fetch;
+      savedBoundFetch =
+        typeof savedGlobalFetch === "function"
+          ? savedGlobalFetch.bind(globalThis)
+          : null;
+      savedWindowFetch =
+        typeof window !== "undefined" ? window.fetch : undefined;
+
+      installedFetch = createMockFetchDispatcher({
+        resolveHandlers: listHandlers,
+        resolveUnhandledStrategy: () => unhandledStrategy,
+        getUnderlyingFetch: () => savedBoundFetch,
+        target: globalThis,
+      });
+
+      globalThis.fetch = installedFetch;
+      if (typeof window !== "undefined") {
+        window.fetch = installedFetch;
+      }
+      listening = true;
+    },
+
+    use(...extraHandlers) {
+      runtimeHandlers = [...extraHandlers, ...runtimeHandlers];
+    },
+
+    resetHandlers(...nextHandlers) {
+      runtimeHandlers = [];
+      if (nextHandlers.length > 0) {
+        baseHandlers = [...nextHandlers];
+      }
+    },
+
+    restoreHandlers() {
+      // Stateless handlers need no one-shot restoration; included for test harness parity.
+    },
+
+    listHandlers,
+
+    close() {
+      runtimeHandlers = [];
+      if (!listening) {
+        return;
+      }
+      if (globalThis.fetch === installedFetch || savedGlobalFetch) {
+        globalThis.fetch = savedGlobalFetch;
+      }
+      if (typeof window !== "undefined" && savedWindowFetch !== undefined) {
+        window.fetch = savedWindowFetch;
+      }
+      savedGlobalFetch = null;
+      savedBoundFetch = null;
+      savedWindowFetch = null;
+      installedFetch = null;
+      listening = false;
+    },
+  };
+}
+
+/**
+ * Evaluates an unhandled request at the demo gateway catch-all boundary.
  * Fails closed with 501/503 in isolated demo builds while preserving passthrough in live dev/test modes.
  * @param {Request} request
  * @param {{ demoActive?: boolean, appLabel?: string }} [options]

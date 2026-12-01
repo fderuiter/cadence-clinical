@@ -752,12 +752,21 @@ public sealed partial class ContainerImagePinTests
             "@vue/test-utils",
             "jsdom",
             "fake-indexeddb",
-            "msw",
         })
         {
             AssertMalformedManifestFails(
                 "packages/ui/package.json",
                 $$"""{ "dependencies": { "{{testPackage}}": "catalog:" } }""");
+        }
+
+        foreach (string retiredPackage in new[] { "msw", "@mswjs/interceptors" })
+        {
+            AssertMalformedManifestFails(
+                "packages/ui/package.json",
+                $$"""{ "dependencies": { "{{retiredPackage}}": "^2.13.0" } }""");
+            AssertMalformedManifestFails(
+                "packages/ui/package.json",
+                $$"""{ "devDependencies": { "{{retiredPackage}}": "^2.13.0" } }""");
         }
 
         string cleanDevDepsDir = CreateTempDir();
@@ -775,8 +784,7 @@ public sealed partial class ContainerImagePinTests
                     "vitest": "catalog:",
                     "@vue/test-utils": "catalog:",
                     "jsdom": "catalog:",
-                    "fake-indexeddb": "catalog:",
-                    "msw": "catalog:"
+                    "fake-indexeddb": "catalog:"
                   }
                 }
                 """);

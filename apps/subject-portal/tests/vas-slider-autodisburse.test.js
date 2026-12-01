@@ -1,5 +1,16 @@
 import "fake-indexeddb/auto";
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from "vitest";
+import { setupMockServer } from "ui/testing";
+import { gatewayHandlers } from "../src/mocks/handlers.js";
 import {
   state,
   startQuestionnaire,
@@ -16,7 +27,16 @@ import {
 } from "../src/sync-queue.js";
 
 describe("Visual Analog Scale Sliders and Auto-Disbursement Engine", () => {
+  const server = setupMockServer(...gatewayHandlers);
   const mockUserId = "subject_vas_001";
+
+  beforeAll(() => {
+    server.listen({ onUnhandledRequest: "bypass" });
+  });
+
+  afterAll(() => {
+    server.close();
+  });
 
   beforeEach(async () => {
     state.session.userId = mockUserId;
@@ -42,6 +62,7 @@ describe("Visual Analog Scale Sliders and Auto-Disbursement Engine", () => {
   afterEach(async () => {
     clearSessionKey(mockUserId);
     await clearAllSubmissions();
+    server.resetHandlers();
     vi.restoreAllMocks();
   });
 

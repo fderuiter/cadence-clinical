@@ -1129,13 +1129,13 @@ describe("Targeted SDV flags, medical review (SDR), open-query exclusion, and cr
   });
 
   it("enforces final-lock source-data review on unflagged standalone observations in MSW demo mode while keeping InterimCut exempt", async () => {
-    const { setupServer } = await import("msw/node");
+    const { setupMockServer } = await import("ui/testing");
     const { createWebDemoStore } = await import("../../src/mocks/demoStore.js");
     const { buildWebGatewayHandlers } =
       await import("../../src/mocks/handlers.js");
 
     const store = createWebDemoStore();
-    const server = setupServer(
+    const server = setupMockServer(
       ...buildWebGatewayHandlers({ forceDemo: true, store })
     );
     server.listen();

@@ -3,8 +3,18 @@
  */
 
 import "fake-indexeddb/auto";
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from "vitest";
 import { createApp, nextTick } from "vue";
+import { setupMockServer } from "ui/testing";
 import App from "../src/App.vue";
 import {
   state,
@@ -19,7 +29,10 @@ import {
   clearSessionKey,
   clearAllSubmissions,
 } from "../src/sync-queue.js";
-import { resetMockWalletLedger } from "../src/mocks/handlers.js";
+import {
+  gatewayHandlers,
+  resetMockWalletLedger,
+} from "../src/mocks/handlers.js";
 
 function buildReceiptSvgFile(lines, fileName, mimeType = "image/svg+xml") {
   const textNodes = lines
@@ -33,8 +46,17 @@ function buildReceiptSvgFile(lines, fileName, mimeType = "image/svg+xml") {
 }
 
 describe("Mobile Receipt OCR & Direct ACH Reimbursement Engine", () => {
+  const server = setupMockServer(...gatewayHandlers);
   const mockUserId = "subject_ocr_001";
   let activeApp = null;
+
+  beforeAll(() => {
+    server.listen({ onUnhandledRequest: "bypass" });
+  });
+
+  afterAll(() => {
+    server.close();
+  });
 
   beforeEach(async () => {
     state.session.userId = mockUserId;
@@ -101,6 +123,7 @@ describe("Mobile Receipt OCR & Direct ACH Reimbursement Engine", () => {
     }
     clearSessionKey(mockUserId);
     await clearAllSubmissions();
+    server.resetHandlers();
     vi.restoreAllMocks();
   });
 

@@ -1,4 +1,4 @@
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse } from "ui/testing";
 import { resolveDemoCaller } from "../demoPolicy.js";
 import { decodeReasonHeader, readJsonBody } from "./shared.js";
 

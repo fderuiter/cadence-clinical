@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
-test.describe("Staged /cadence-clinical/demo/ Subpath Bundle & MSW Verification", () => {
-  test("boots with MSW service worker and Rollup chunking active while downloading 0 bytes of axe-core, keycloak-js, and hls.js on #/documents", async ({
+test.describe("Staged /cadence-clinical/demo/ Subpath Bundle & In-Process Demo Router Verification", () => {
+  test("boots with in-process fetch router, zero Service Worker registrations, and Rollup chunking active while downloading 0 bytes of msw, axe-core, keycloak-js, and hls.js on #/documents", async ({
     page,
   }) => {
     const requestedUrls: string[] = [];
@@ -20,14 +20,12 @@ test.describe("Staged /cadence-clinical/demo/ Subpath Bundle & MSW Verification"
     await page.goto("/cadence-clinical/demo/");
     await expect(page.locator("#main-content")).toBeVisible();
 
-    const activeWorkerUrl = await page.evaluate(async () => {
-      if (!("serviceWorker" in navigator)) return null;
-      const reg = await navigator.serviceWorker.ready;
-      return reg.active?.scriptURL || null;
+    const workerRegistrations = await page.evaluate(async () => {
+      if (!("serviceWorker" in navigator)) return [];
+      const regs = await navigator.serviceWorker.getRegistrations();
+      return regs.map((reg) => reg.active?.scriptURL || reg.scope);
     });
-    expect(activeWorkerUrl).toContain(
-      "/cadence-clinical/demo/mockServiceWorker.js"
-    );
+    expect(workerRegistrations).toEqual([]);
 
     const jsChunkUrls = requestedUrls.filter((u) =>
       /\/cadence-clinical\/demo\/assets\/[^?]+\.js(?:$|\?)/.test(u)
@@ -48,8 +46,13 @@ test.describe("Staged /cadence-clinical/demo/ Subpath Bundle & MSW Verification"
 
     expect(failedAssetUrls).toEqual([]);
 
+    const mockWorkerRequests = requestedUrls.filter((u) =>
+      u.includes("mockServiceWorker")
+    );
+    expect(mockWorkerRequests).toEqual([]);
+
     const contaminatedRequests = requestedUrls.filter((u) =>
-      /\/assets\/(?:axe|axe-core|keycloak|vendor-auth|hls|vendor-media)(?:[-.][^/?]+)?\.m?js\b/i.test(
+      /\/assets\/(?:axe|axe-core|keycloak|vendor-auth|hls|vendor-media|msw)(?:[-.][^/?]+)?\.m?js\b/i.test(
         u
       )
     );

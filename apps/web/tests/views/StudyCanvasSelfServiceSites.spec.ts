@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { setupServer } from "msw/node";
+import { setupMockServer } from "ui/testing";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -25,16 +25,16 @@ vi.mock("../../src/api/executionApi", () => ({
 describe("Self-service trial site workflows across StudyCanvasView, Participants, and SiteActivationPanel", () => {
   let pinia: ReturnType<typeof createPinia>;
   let router: ReturnType<typeof createRouter>;
-  let server: ReturnType<typeof setupServer>;
+  let server: ReturnType<typeof setupMockServer>;
 
   beforeEach(() => {
     vi.stubEnv("VITE_DEMO_MODE", "true");
     localStorage.clear();
     webDemoStore.reset();
-    server = setupServer(
+    server = setupMockServer(
       ...buildWebGatewayHandlers({ forceDemo: true, store: webDemoStore })
     );
-    server.listen({ onUnhandledFrame: "error" });
+    server.listen({ onUnhandledRequest: "error" });
     pinia = createPinia();
     setActivePinia(pinia);
     router = createRouter({

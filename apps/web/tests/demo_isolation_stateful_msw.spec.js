@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { setupServer } from "msw/node";
+import { setupMockServer } from "ui/testing";
 import { createPinia, setActivePinia } from "pinia";
-import { getApiBaseUrl } from "../src/api/authorization.js";
+import {
+  getApiBaseUrl,
+  installAuthorizedFetch,
+} from "../src/api/authorization.js";
 import { createOpenApiClient, getBaseUrl } from "../src/api/client";
 import ProposalReview from "../src/components/ai/ProposalReview.vue";
 import {
-  ensureServiceWorkerController,
   normalizeBasePath,
-  resolveWebServiceWorkerOptions,
+  prepareWebGatewayRequest,
+  startMockGateway,
   startMswWorker,
 } from "../src/mocks/browser.js";
 import { createWebDemoStore } from "../src/mocks/demoStore.js";
@@ -28,32 +31,24 @@ const DEMO_HEADERS = {
 
 describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
   afterEach(() => {
+    setActivePinia(undefined);
+    window.localStorage.clear();
+    window.sessionStorage.clear();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
-  describe("Base-aware MSW worker registration & startup", () => {
-    it("resolves mockServiceWorker.js relative to BASE_URL with matching scope", () => {
+  describe("Base-aware in-process mock gateway startup", () => {
+    it("normalizes BASE_URL scopes cleanly across root and GitHub Pages subpaths", () => {
       expect(normalizeBasePath("/cadence-clinical/")).toBe(
         "/cadence-clinical/"
       );
       expect(normalizeBasePath("cadence-clinical")).toBe("/cadence-clinical/");
       expect(normalizeBasePath("")).toBe("/");
-
-      expect(resolveWebServiceWorkerOptions("/cadence-clinical/")).toEqual({
-        url: "/cadence-clinical/mockServiceWorker.js",
-        options: { scope: "/cadence-clinical/" },
-      });
-      expect(resolveWebServiceWorkerOptions("/")).toEqual({
-        url: "/mockServiceWorker.js",
-        options: { scope: "/" },
-      });
-      expect(resolveWebServiceWorkerOptions("/cadence-clinical/demo/")).toEqual(
-        {
-          url: "/cadence-clinical/demo/mockServiceWorker.js",
-          options: { scope: "/cadence-clinical/demo/" },
-        }
+      expect(normalizeBasePath("/cadence-clinical/demo/")).toBe(
+        "/cadence-clinical/demo/"
       );
+      expect(startMockGateway).toBe(startMswWorker);
     });
 
     it("uses hash history in demo builds for subpath deep-link safety and web history in standard builds", () => {
@@ -71,96 +66,134 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       expect(prodHistory.base).not.toContain("#");
     });
 
-    it("awaits worker.start with error unhandled-frame mode in demo builds", async () => {
-      let markStarted;
-      const startBarrier = new Promise((resolve) => {
-        markStarted = resolve;
-      });
-      const fakeWorker = {
-        start: vi.fn(() => startBarrier),
+    it("installs the in-process fetch router with fail-closed demo error handling and restores fetch on stop()", async () => {
+      const fallbackFetch = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ ok: true }), { status: 200 })
+        );
+      const fakeTarget = {
+        location: { origin: "https://fderuiter.github.io" },
+        fetch: fallbackFetch,
       };
+      const store = createWebDemoStore();
 
-      let settled = false;
-      const startup = startMswWorker({
-        worker: fakeWorker,
-        baseUrl: "/cadence-clinical/",
+      const controller = await startMswWorker({
+        target: fakeTarget,
+        baseUrl: "/cadence-clinical/demo/",
         env: { MODE: "demo" },
+        handlers: buildWebGatewayHandlers({ forceDemo: true, store }),
         quiet: true,
-      }).then((res) => {
-        settled = true;
-        return res;
       });
 
-      expect(settled).toBe(false);
-      markStarted({ scope: "/cadence-clinical/" });
-      const registration = await startup;
+      expect(controller).not.toBeNull();
+      expect(controller.scope).toBe("/cadence-clinical/demo/");
+      expect(fakeTarget.fetch).not.toBe(fallbackFetch);
 
-      expect(settled).toBe(true);
-      expect(registration).toEqual({ scope: "/cadence-clinical/" });
-      expect(fakeWorker.start).toHaveBeenCalledWith({
-        onUnhandledFrame: "error",
-        quiet: true,
-        serviceWorker: {
-          url: "/cadence-clinical/mockServiceWorker.js",
-          options: { scope: "/cadence-clinical/" },
-        },
-      });
+      const healthRes = await fakeTarget.fetch(
+        "https://fderuiter.github.io/health"
+      );
+      expect(healthRes.status).toBe(200);
+      expect(fallbackFetch).not.toHaveBeenCalled();
+
+      const unmockedRes = await fakeTarget.fetch(
+        "https://fderuiter.github.io/api/v1/unimplemented/demo-check",
+        { headers: DEMO_HEADERS }
+      );
+      expect(unmockedRes.status).toBe(501);
+      expect((await unmockedRes.json()).error).toBe("DEMO_UNMOCKED_ENDPOINT");
+
+      controller.stop();
+      expect(fakeTarget.fetch).toBe(fallbackFetch);
     });
 
-    it("waits for controllerchange when navigator.serviceWorker.ready resolves before controller is set", async () => {
-      const originalDescriptor = Object.getOwnPropertyDescriptor(
-        globalThis.navigator,
-        "serviceWorker"
-      );
-      const listeners = new Set();
-      const fakeServiceWorker = {
-        controller: null,
-        ready: Promise.resolve({ active: {} }),
-        addEventListener: vi.fn((event, cb) => {
-          if (event === "controllerchange") {
-            listeners.add(cb);
-          }
-        }),
-        removeEventListener: vi.fn((event, cb) => {
-          if (event === "controllerchange") {
-            listeners.delete(cb);
-          }
-        }),
-      };
+    it("layers underneath a pre-installed installAuthorizedFetch wrapper so X-Change-Reason and demo headers reach handlers", async () => {
+      vi.stubEnv("VITE_DEMO_MODE", "true");
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const authStore = useAuthStore();
+      authStore.startDemoSession("site_crc");
 
-      Object.defineProperty(globalThis.navigator, "serviceWorker", {
-        configurable: true,
-        value: fakeServiceWorker,
+      const fallbackFetch = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ ok: true }), { status: 200 })
+        );
+      const fakeTarget = {
+        location: window.location,
+        fetch: fallbackFetch,
+      };
+      installAuthorizedFetch(fakeTarget);
+      const initialAuthorizedFetch = fakeTarget.fetch;
+      expect(initialAuthorizedFetch.__cadenceAuthorized).toBe(true);
+
+      let capturedReason = null;
+      let capturedPersona = null;
+      const store = createWebDemoStore();
+      const baseHandlers = buildWebGatewayHandlers({ forceDemo: true, store });
+      const { http, HttpResponse } = await import("ui/testing");
+      const probeHandler = http.post(
+        "*/api/v1/probe-authorized-layering",
+        ({ request }) => {
+          capturedReason = request.headers.get("X-Change-Reason");
+          capturedPersona = request.headers.get("X-Demo-Persona");
+          return HttpResponse.json({ ok: true });
+        }
+      );
+
+      const controller = await startMswWorker({
+        target: fakeTarget,
+        env: { MODE: "demo" },
+        handlers: [probeHandler, ...baseHandlers],
+        quiet: true,
       });
 
-      try {
-        let settled = false;
-        const waitPromise = ensureServiceWorkerController(1000).then(() => {
-          settled = true;
-        });
-
-        await Promise.resolve();
-        await Promise.resolve();
-        expect(settled).toBe(false);
-
-        fakeServiceWorker.controller = { scriptURL: "/mockServiceWorker.js" };
-        for (const cb of [...listeners]) {
-          cb();
+      expect(fakeTarget.fetch.__cadenceAuthorized).toBe(true);
+      const probeRes = await fakeTarget.fetch(
+        `${window.location.origin}/api/v1/probe-authorized-layering`,
+        {
+          method: "POST",
+          changeReason:
+            "Verify pre-installed authorizedFetch layering — Part 11",
+          body: JSON.stringify({ check: 1 }),
         }
+      );
+      expect(probeRes.status).toBe(200);
+      expect(capturedReason).toBe(
+        "UTF-8''Verify%20pre-installed%20authorizedFetch%20layering%20%E2%80%94%20Part%2011"
+      );
+      expect(capturedPersona).toBe("site_crc");
+      expect(fallbackFetch).not.toHaveBeenCalled();
 
-        await waitPromise;
-        expect(settled).toBe(true);
-      } finally {
-        if (originalDescriptor) {
-          Object.defineProperty(
-            globalThis.navigator,
-            "serviceWorker",
-            originalDescriptor
-          );
-        } else {
-          delete globalThis.navigator.serviceWorker;
-        }
-      }
+      controller.stop();
+      expect(fakeTarget.fetch.__cadenceAuthorized).toBe(true);
+      await fakeTarget.fetch("https://example.org/passthrough");
+      expect(fallbackFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("injects demo persona and bearer headers for gateway requests via prepareWebGatewayRequest", async () => {
+      vi.stubEnv("VITE_DEMO_MODE", "true");
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const authStore = useAuthStore();
+      authStore.startDemoSession("site_crc");
+
+      const gatewayHeaders = new Headers();
+      await prepareWebGatewayRequest({
+        url: new URL(`${window.location.origin}/api/v1/kernel/studies`),
+        headers: gatewayHeaders,
+        target: window,
+      });
+      expect(gatewayHeaders.get("X-Demo-Persona")).toBe("site_crc");
+      expect(gatewayHeaders.get("X-Site-Id")).toBe("SITE-101");
+
+      const offOriginHeaders = new Headers();
+      await prepareWebGatewayRequest({
+        url: new URL("https://example.org/external"),
+        headers: offOriginHeaders,
+        target: window,
+      });
+      expect(offOriginHeaders.get("X-Demo-Persona")).toBeNull();
     });
   });
 
@@ -185,7 +218,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
 
     beforeEach(() => {
       store = createWebDemoStore();
-      server = setupServer(
+      server = setupMockServer(
         ...buildWebGatewayHandlers({ forceDemo: true, store })
       );
       server.listen({ onUnhandledRequest: "error" });
@@ -839,7 +872,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
     beforeEach(() => {
       vi.stubEnv("VITE_DEMO_MODE", "true");
       store = createWebDemoStore();
-      server = setupServer(
+      server = setupMockServer(
         ...buildWebGatewayHandlers({ forceDemo: true, store })
       );
       server.listen({ onUnhandledRequest: "error" });

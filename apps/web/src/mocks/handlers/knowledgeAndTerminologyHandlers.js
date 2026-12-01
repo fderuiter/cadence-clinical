@@ -1,4 +1,4 @@
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse } from "ui/testing";
 import { compileSopMarkdownToHtml } from "../../api/knowledge";
 import { readJsonBody } from "./shared.js";
 

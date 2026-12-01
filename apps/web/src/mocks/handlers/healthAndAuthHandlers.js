@@ -2,8 +2,8 @@ import {
   buildDemoHealthPayload,
   buildSignatureVerificationOutcome,
 } from "demo-fixtures/mocks";
-import { http, HttpResponse } from "msw";
 import { isValidSemanticAction, isValidStepUpAction } from "ui";
+import { http, HttpResponse } from "ui/testing";
 import { evaluateDemoRequestPolicy } from "../demoPolicy.js";
 import { readJsonBody } from "./shared.js";
 

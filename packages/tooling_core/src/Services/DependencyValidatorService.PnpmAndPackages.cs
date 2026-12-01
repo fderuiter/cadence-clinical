@@ -12,6 +12,7 @@ public static partial class DependencyValidatorService
 {
     private static readonly string[] WorkspaceContainers = ["apps", "packages"];
     private static readonly string[] ForbiddenPackages = ["node-forge", "elliptic", "jose"];
+    private static readonly string[] RetiredNpmPackages = ["msw", "@mswjs/interceptors"];
     private static readonly string[] ForbiddenRuntimeTestPackages =
     [
         "axe-core",
@@ -20,7 +21,6 @@ public static partial class DependencyValidatorService
         "@vue/test-utils",
         "jsdom",
         "fake-indexeddb",
-        "msw",
     ];
     private static readonly string[] DependencySections =
     [
@@ -131,6 +131,13 @@ public static partial class DependencyValidatorService
             if (key.Length == 0 || value.Length == 0)
             {
                 Console.WriteLine($"[ERROR] {relativePath} catalog entry '{rawLine.Trim()}' must specify a non-empty package name and version.");
+                errors++;
+                continue;
+            }
+
+            if (RetiredNpmPackages.Contains(key, StringComparer.Ordinal))
+            {
+                Console.WriteLine($"[DEPENDENCY VIOLATION] Retired npm package '{key}' is forbidden in {relativePath} catalog.");
                 errors++;
                 continue;
             }
@@ -270,6 +277,15 @@ public static partial class DependencyValidatorService
             if (depsObj.TryGetProperty(forbidden, out _))
             {
                 Console.WriteLine($"[SECURITY VIOLATION] Forbidden client-side crypto package '{forbidden}' detected in {relativePath} ({section}).");
+                errors++;
+            }
+        }
+
+        foreach (string retired in RetiredNpmPackages)
+        {
+            if (depsObj.TryGetProperty(retired, out _))
+            {
+                Console.WriteLine($"[DEPENDENCY VIOLATION] Retired npm package '{retired}' is forbidden in {relativePath} ({section}); use the in-process fetch router in 'ui/testing'.");
                 errors++;
             }
         }

@@ -12,10 +12,13 @@ public static partial class PublicBundleValidatorService
     [GeneratedRegex(@"^(?:axe|axe-core)(?:[-.][A-Za-z0-9_-]+)?\.(?:m?js|cjs)$", RegexOptions.IgnoreCase)]
     private static partial Regex AxeChunkFileNameRegex();
 
+    [GeneratedRegex(@"^(?:msw|mockServiceWorker)(?:[-.][A-Za-z0-9_-]+)?\.(?:m?js|cjs)$", RegexOptions.IgnoreCase)]
+    private static partial Regex MswChunkFileNameRegex();
+
     [GeneratedRegex(@"^(?:keycloak|keycloak-js|vendor-auth)(?:[-.][A-Za-z0-9_-]+)?\.(?:m?js|cjs)$", RegexOptions.IgnoreCase)]
     private static partial Regex KeycloakChunkFileNameRegex();
 
-    [GeneratedRegex(@"^(?:vendor-auth|vendor-media|keycloak|keycloak-js|axe|axe-core|hls)(?:[-.][A-Za-z0-9_-]+)?\.(?:m?js|cjs)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:vendor-auth|vendor-media|keycloak|keycloak-js|axe|axe-core|hls|msw)(?:[-.][A-Za-z0-9_-]+)?\.(?:m?js|cjs)$", RegexOptions.IgnoreCase)]
     private static partial Regex ForbiddenDemoPreloadFileNameRegex();
 
     [GeneratedRegex(@"(?:\bfrom\s*|\bimport\s*)['""](?<rel>\.\.?/[^'""\r\n]+\.(?:m?js|cjs))['""]", RegexOptions.CultureInvariant)]
@@ -63,7 +66,7 @@ public static partial class PublicBundleValidatorService
                     continue;
                 }
 
-                if (AxeChunkFileNameRegex().IsMatch(assetFileName))
+                if (AxeChunkFileNameRegex().IsMatch(assetFileName) || MswChunkFileNameRegex().IsMatch(assetFileName))
                 {
                     (int line, int column) = LineAndColumn(content, tagMatch.Index);
                     findings.Add(new PublicBundleFinding(
@@ -71,7 +74,7 @@ public static partial class PublicBundleValidatorService
                         line,
                         column,
                         "bundle_contamination",
-                        $"HTML <{tagName}> references test-only axe-core chunk '{assetFileName}'"));
+                        $"HTML <{tagName}> references forbidden test/mock chunk '{assetFileName}'"));
                 }
 
                 if (isDemoBundle && KeycloakChunkFileNameRegex().IsMatch(assetFileName))
@@ -113,18 +116,18 @@ public static partial class PublicBundleValidatorService
         }
 
         string fileName = Path.GetFileName(relativeInsideBundle);
-        if (AxeChunkFileNameRegex().IsMatch(fileName))
+        if (AxeChunkFileNameRegex().IsMatch(fileName) || MswChunkFileNameRegex().IsMatch(fileName))
         {
             findings.Add(new PublicBundleFinding(
                 displayPath,
                 1,
                 1,
                 "bundle_contamination",
-                $"Test-only axe-core chunk '{fileName}' emitted in runtime bundle"));
+                $"Forbidden test/mock chunk '{fileName}' emitted in runtime bundle"));
         }
         else if (TryFindContaminationMarker(
                      content,
-                     ["\"axe-core\"", "'axe-core'", "axe._tree", "axe._audit", "axe.commons", "axe._load"],
+                     ["\"axe-core\"", "'axe-core'", "axe._tree", "axe._audit", "axe.commons", "axe._load", "\"@mswjs/interceptors\"", "'@mswjs/interceptors'", "mockServiceWorker.js"],
                      out int axeOffset))
         {
             (int line, int column) = LineAndColumn(content, axeOffset);
@@ -133,7 +136,7 @@ public static partial class PublicBundleValidatorService
                 line,
                 column,
                 "bundle_contamination",
-                "Bundled axe-core runtime payload detected in application bundle"));
+                "Bundled test/mock runtime payload (axe-core or msw) detected in application bundle"));
         }
 
         if (!isDemoBundle)

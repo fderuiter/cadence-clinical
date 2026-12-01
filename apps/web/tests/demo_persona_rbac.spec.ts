@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { setupServer } from "msw/node";
+import { setupMockServer } from "ui/testing";
 import { createPinia, setActivePinia } from "pinia";
 import { DEMO_PARTICIPANTS, DEMO_SITES } from "demo-fixtures";
 import {
@@ -214,18 +214,18 @@ describe("Demo persona RBAC scoping, blinding, sign-out & sandbox reset", () => 
     });
   });
 
-  describe("MSW RBAC policy evaluator & K-AUTH-4 / PX-20 masking", () => {
+  describe("Mock gateway RBAC policy evaluator & K-AUTH-4 / PX-20 masking", () => {
     let store: ReturnType<typeof createWebDemoStore>;
-    let server: ReturnType<typeof setupServer>;
+    let server: ReturnType<typeof setupMockServer>;
     const origin = window.location.origin;
 
     beforeEach(() => {
       vi.stubEnv("VITE_DEMO_MODE", "true");
       store = createWebDemoStore();
-      server = setupServer(
+      server = setupMockServer(
         ...buildWebGatewayHandlers({ forceDemo: true, store })
       );
-      server.listen({ onUnhandledFrame: "error" });
+      server.listen({ onUnhandledRequest: "error" });
       installAuthorizedFetch(globalThis);
     });
 

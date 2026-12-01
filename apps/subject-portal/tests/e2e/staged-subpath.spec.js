@@ -6,8 +6,9 @@ const STAGED_PORTAL_URL =
 test.describe("Staged /cadence-clinical/subject-portal/ Subpath Bundle & Service Worker Verification", () => {
   test.use({ serviceWorkers: "allow" });
 
-  test("boots under /cadence-clinical/subject-portal/ with sw.js?msw=1 active and zero axe-core or keycloak-js chunks", async ({
+  test("boots under /cadence-clinical/subject-portal/ with standalone sw.js active, offline shell reload, and zero msw, axe-core, or keycloak-js chunks", async ({
     page,
+    context,
   }) => {
     const requestedUrls = [];
     const failedSubpathUrls = [];
@@ -33,9 +34,8 @@ test.describe("Staged /cadence-clinical/subject-portal/ Subpath Bundle & Service
       const reg = await navigator.serviceWorker.ready;
       return reg.active?.scriptURL || null;
     });
-    expect(activeWorkerUrl).toContain(
-      "/cadence-clinical/subject-portal/sw.js?msw=1"
-    );
+    expect(activeWorkerUrl).toContain("/cadence-clinical/subject-portal/sw.js");
+    expect(activeWorkerUrl).not.toContain("msw");
 
     const pinSetupModal = page.locator("#portal-pin-setup-modal");
     if (
@@ -51,11 +51,26 @@ test.describe("Staged /cadence-clinical/subject-portal/ Subpath Bundle & Service
     }
 
     await expect(page.locator("#main-content")).toBeVisible();
+    await expect(page.locator(".portal-container")).toContainText(
+      "SUBJ-101-001"
+    );
+    await expect(page.locator(".portal-container")).toContainText(
+      "Cadence Cardiovascular Outcomes Study"
+    );
 
     // Deep-link navigation and full reload under /cadence-clinical/subject-portal/
     await page.goto(`${STAGED_PORTAL_URL}#/wallet`);
     await page.reload();
     await expect(page.locator("#app .skip-link")).toBeAttached();
+
+    // Verify offline PWA shell reload via standalone sw.js
+    await context.setOffline(true);
+    try {
+      await page.reload();
+      await expect(page.locator("#app .skip-link")).toBeAttached();
+    } finally {
+      await context.setOffline(false);
+    }
 
     expect(failedSubpathUrls).toEqual([]);
 
@@ -64,8 +79,13 @@ test.describe("Staged /cadence-clinical/subject-portal/ Subpath Bundle & Service
     );
     expect(portalChunkUrls.length).toBeGreaterThanOrEqual(2);
 
+    const mockWorkerRequests = requestedUrls.filter((u) =>
+      u.includes("mockServiceWorker")
+    );
+    expect(mockWorkerRequests).toEqual([]);
+
     const contaminatedRequests = requestedUrls.filter((u) =>
-      /\/assets\/(?:axe|axe-core|keycloak|vendor-auth)(?:[-.][^/?]+)?\.m?js\b/i.test(
+      /\/assets\/(?:axe|axe-core|keycloak|vendor-auth|msw)(?:[-.][^/?]+)?\.m?js\b/i.test(
         u
       )
     );
