@@ -19,7 +19,7 @@
       >
         ← Back to My Tasks
       </button>
-      <h2 id="questionnaire-title" tabindex="-1">Questionnaire</h2>
+      <h1 id="questionnaire-title" tabindex="-1">Questionnaire</h1>
       <p id="questionnaire-desc">Please answer all questions accurately.</p>
     </div>
 
@@ -78,9 +78,9 @@
       tabindex="-1"
     >
       <div class="modal">
-        <div id="cancel-confirm-title" class="modal-header">
+        <h2 id="cancel-confirm-title" class="modal-header">
           Discard Survey Draft?
-        </div>
+        </h2>
         <div class="modal-body">
           <p id="cancel-confirm-desc">
             Canceling will discard your entered answers for this survey. If you

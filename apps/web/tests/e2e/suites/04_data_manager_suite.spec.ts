@@ -33,7 +33,7 @@ test.describe("Suite 4: Clinical Data Manager Golden Path", () => {
     );
 
     // Verify Interactive Rules Designer
-    await expect(page.locator("h2")).toContainText(
+    await expect(page.locator("h1")).toContainText(
       "Interactive Rules Designer"
     );
     await demoPause(page, 500);

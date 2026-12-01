@@ -812,17 +812,19 @@ describe("TicketsView - Live API Mode (VITE_DEMO_MODE=false)", () => {
 
   it("verifies POST /api/v1/auth/signature-verification returns sig_token in ticketsApi.verifyTicketSignature", async () => {
     const { ticketsApi } = await import("../../src/api/ticketsApi");
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      status: 200,
-      headers: new Headers({ "content-type": "application/json" }),
-      json: async () => ({
-        sig_token: "jwt-step-up-sig-001",
-        expires_at: "2026-11-30T12:05:00Z",
-        jti: "jti-001",
-      }),
-      text: async () => "",
-    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          sig_token: "jwt-step-up-sig-001",
+          expires_in: 300,
+          jti: "jti-001",
+        }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }
+      )
+    );
 
     const res = await ticketsApi.verifyTicketSignature({
       ticketId: "tkt-live-01",

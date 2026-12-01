@@ -21,6 +21,13 @@ public static class IntelligenceErrors
     public static readonly KernelError ProviderUnavailable =
         new("M.Intelligence.Provider.Unavailable", 503, "The AI provider for this task is not configured. The work can be done without AI.");
 
+    /// <summary>Live camera biometric anti-spoofing verification is not configured or reachable; authorized coordinator fallback remains available (K-AI-8).</summary>
+    public static readonly KernelError BiometricLivenessUnavailable =
+        new(
+            "M.Intelligence.BiometricLiveness.Unavailable",
+            503,
+            "Live camera biometric liveness verification is unavailable. Signing remains gated until an authorized study coordinator completes an in-person or video identity check.");
+
     /// <summary>
     /// The tenant's inference policy, its residency or the suppliers' status leave no provider the task may use
     /// (ADR-2636 §4.2). Nothing was sent.

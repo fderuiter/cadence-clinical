@@ -14,7 +14,7 @@ Live clinical workspaces exhibited three operational and regulatory governance g
 
 1. **Ticket closure signature token mismatch and core profile gap (PRD-TCK-001, PRD-TCK-002, SRS-SYS-005):** The gateway step-up verification endpoint (`/api/v1/auth/signature-verification`) issues a single-use JWT under the JSON property `sig_token`, whereas `ticketsApi.verifyTicketSignature` previously disabled strict `sig_token` enforcement and read an undefined `signature_token` field, causing live resolved-ticket sign-offs (`POST /api/v1/tickets/{ticket_id}/sign`) to fail with HTTP `401`. In addition, `ServiceTopology` marked `tickets` as `Core: false` while `knowledge` ran in `Core: true`, resulting in `502` errors when escalating support issues from the contextual help drawer in `core` topologies, and `RequireCallerStudyAndSiteScope` blocked newly onboarded founders with empty `AssignedStudies` from filing `ACCESS_CONTROL` or `SYSTEM_SUPPORT` recovery tickets.
 2. **Incomplete live ticket triage and verified audit export (PRD-TCK-001, PRD-TCK-002):** `PATCH /api/v1/tickets/{ticket_id}` only updated titles, `Ticket` lacked a persisted `updated_at` column, SLA amber warnings were not dynamically evaluated against elapsed acknowledge/resolve windows, and audit exports were stubbed on the client.
-3. **Read-only SOP service and disconnected study training assignment (PRD-KNB-001, PRD-KNB-002, SRS-SYS-005):** `apps/knowledge` exposed read-only contextual help and catalog endpoints without server-backed category creation, SOP draft authoring, immutable revision snapshots on edits/transitions, four-eyes 21 CFR Part 11 approval and publication signatures, study/site SOP scoping, or automatic `PENDING` training assignment for delegated staff on linked study curricula.
+3. **Read-only SOP service and disconnected study training assignment (PRD-KNB-001, PRD-KNB-002, SRS-SYS-005):** `apps/knowledge` exposed read-only contextual help and catalog endpoints without server-backed category creation, SOP draft authoring, immutable revision snapshots on edits/transitions, four-eyes 21 CFR Part 11 approval and publication signatures, study/site SOP scoping, or automatic `PENDING` training assignment for granted study personnel on linked study curricula.
 
 ## 2. Decision Drivers & Constraints
 
@@ -30,7 +30,7 @@ Live clinical workspaces exhibited three operational and regulatory governance g
 - **Pros:**
   - Satisfies PRD-TCK-001, PRD-TCK-002, PRD-KNB-001, PRD-KNB-002, and SRS-SYS-005 with verified server persistence and Merkle-chained audit trails.
   - Preserves strict tenant, study, site, and reporter isolation without weakening clinical scope boundaries on clinical ticket categories.
-  - Maintains insert-only immutability on `knowledge_article_versions` and connects published SOP revisions directly to study delegation training assignments.
+  - Maintains insert-only immutability on `knowledge_article_versions` and connects published SOP revisions directly to Kernel-granted study training assignments.
 - **Cons:**
   - Increases the default `core` profile service footprint by one lightweight Minimal API microservice (`tickets` on port `8009`).
 
@@ -49,8 +49,8 @@ Live clinical workspaces exhibited three operational and regulatory governance g
 
 ## 5. Consequences & Trade-offs
 
-- **Positive Impact:** Every visible control in live `/tickets` and `/knowledge` workspaces is backed by a verified `.NET` endpoint, 10-character minimum `X-Change-Reason` audit justification, single-use Part 11 `X-Sig-Token` verification where required, and deterministic delegation-log training assignment.
-- **Negative Impact / Technical Debt:** Binary ticket file attachments, batch ticket transitions, and cross-service Kernel `Qualification` synchronization remain explicitly deferred to dedicated future capabilities and hidden in live builds.
+- **Positive Impact:** Every visible control in live `/tickets` and `/knowledge` workspaces is backed by a verified `.NET` endpoint, 10-character minimum `X-Change-Reason` audit justification, single-use Part 11 `X-Sig-Token` verification where required, and deterministic Kernel site-grant training assignment.
+- **Negative Impact / Technical Debt:** Binary ticket file attachments and batch ticket transitions remain explicitly deferred to dedicated future capabilities and hidden in live builds.
 - **Mitigation Strategy:** Automated xUnit endpoint tests, PostgreSQL migration/trigger integration tests, architecture RBAC baseline checks, OpenAPI contract synchronization, and Vitest live-mode suites enforce end-to-end parity.
 
 ## 6. Implementation & Verification

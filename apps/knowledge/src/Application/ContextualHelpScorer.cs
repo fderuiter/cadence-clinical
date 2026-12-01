@@ -132,14 +132,6 @@ public static class ContextualHelpScorer
             : underscored.ToLowerInvariant();
     }
 
-    /// <summary>
-    /// Computes the route specificity score for <paramref name="rawPattern"/> against <paramref name="route"/>,
-    /// including explicit query-string filter bonuses when present on <paramref name="rawPattern"/>,
-    /// or returns <c>-1</c> when the pattern does not match.
-    /// </summary>
-    public static int ScoreRoutePattern(string route, string? rawPattern) =>
-        ScoreRoutePatternDetailed(route, rawPattern).Score;
-
     private static (int Score, int ExactQueryMatches) ScoreRoutePatternDetailed(string route, string? rawPattern)
     {
         if (string.IsNullOrWhiteSpace(rawPattern))

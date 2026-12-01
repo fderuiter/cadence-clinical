@@ -82,6 +82,11 @@ describe("subject-portal non-demo production bundle stripping", () => {
           /lucide-vue-next\/.*\/wallet\.(?:m?js|cjs)/.test(id)
         )
       ).toBe(true);
+
+      const combinedCode = chunks.map((chunk) => chunk.code).join("\n");
+      expect(combinedCode).not.toContain(
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91Jpz"
+      );
     } finally {
       if (previousDemoMode === undefined) {
         delete process.env.VITE_DEMO_MODE;

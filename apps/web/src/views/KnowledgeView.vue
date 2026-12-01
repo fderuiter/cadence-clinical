@@ -9,7 +9,7 @@
           <span class="badge badge-standard">GxP Controlled Documents</span>
           <span class="badge badge-standard">Tamper-Evident Ledger</span>
         </div>
-        <h2 class="view-title">Knowledge &amp; Support Hub</h2>
+        <h1 class="view-title">Knowledge &amp; Support Hub</h1>
         <p class="view-subtitle">
           Centralized, role-aware clinical standard operating procedure (SOP)
           repository, regulatory guidance, and contextual platform documentation
@@ -130,12 +130,12 @@
       <!-- Column 1: Categories & Taxonomy Sidebar -->
       <aside id="knowledge-sidebar" class="knowledge-sidebar">
         <div class="sidebar-box-header">
-          <h4 class="sidebar-heading">
+          <h2 class="sidebar-heading">
             <span class="heading-icon"
               ><ClinicalIcon name="folder" :size="16"
             /></span>
             Categories
-          </h4>
+          </h2>
           <span
             v-if="!isSuperAdmin"
             class="badge badge-persona-filter"
@@ -297,7 +297,7 @@
           <div class="empty-icon">
             <ClinicalIcon name="file-text" :size="20" />
           </div>
-          <h4>No SOPs Found</h4>
+          <h2>No SOPs Found</h2>
           <p v-if="searchQuery || selectedTag || activeStatusFilter !== 'ALL'">
             No articles match your current search or status filters.
           </p>
@@ -384,12 +384,16 @@
       </section>
 
       <!-- Column 3: Article Reader & GxP Inspection Pane -->
-      <main id="knowledge-reader-pane" class="article-reader-pane">
+      <section
+        id="knowledge-reader-pane"
+        class="article-reader-pane"
+        aria-label="SOP document reader"
+      >
         <div v-if="!selectedArticle" class="reader-empty-state">
           <div class="empty-icon">
             <ClinicalIcon name="book-open" :size="20" />
           </div>
-          <h3>Select an SOP or Guideline</h3>
+          <h2>Select an SOP or Guideline</h2>
           <p>
             Choose an article from the directory on the left to read guidance,
             inspect historical version snapshots, or review the 21 CFR Part 11
@@ -706,7 +710,7 @@
             tabindex="0"
           >
             <div class="tab-section-header">
-              <h4>Immutable Snapshot Versions</h4>
+              <h3>Immutable Snapshot Versions</h3>
               <p class="section-desc">
                 Controlled snapshot archive of all historical versions under 21
                 CFR Part 11.
@@ -782,7 +786,7 @@
             tabindex="0"
           >
             <div class="tab-section-header">
-              <h4>21 CFR Part 11 Electronic Audit Ledger</h4>
+              <h3>21 CFR Part 11 Electronic Audit Ledger</h3>
               <p class="section-desc">
                 Append-only tamper-evident transaction log with SHA-256
                 cryptographic hashes.
@@ -852,7 +856,7 @@
             </div>
           </div>
         </div>
-      </main>
+      </section>
     </div>
 
     <!-- Modal 1: Create New Article Modal -->
@@ -865,7 +869,7 @@
       aria-labelledby="create-art-modal-title"
     >
       <template #header>
-        <h3 id="create-art-modal-title">Author New Knowledge SOP Article</h3>
+        <h2 id="create-art-modal-title">Author New Knowledge SOP Article</h2>
       </template>
 
       <form @submit.prevent="handleCreateArticle">
@@ -1028,7 +1032,7 @@
       aria-labelledby="edit-draft-modal-title"
     >
       <template #header>
-        <h3 id="edit-draft-modal-title">Edit Working Draft SOP</h3>
+        <h2 id="edit-draft-modal-title">Edit Working Draft SOP</h2>
       </template>
 
       <form @submit.prevent="handleSaveDraft">
@@ -1177,9 +1181,9 @@
       aria-labelledby="reason-modal-title"
     >
       <template #header>
-        <h3 id="reason-modal-title">
+        <h2 id="reason-modal-title">
           {{ actionModalTitle }}
-        </h3>
+        </h2>
       </template>
 
       <form @submit.prevent="executeActionWithReason">
@@ -1304,7 +1308,7 @@
       aria-labelledby="create-cat-modal-title"
     >
       <template #header>
-        <h3 id="create-cat-modal-title">Create Knowledge Category</h3>
+        <h2 id="create-cat-modal-title">Create Knowledge Category</h2>
       </template>
 
       <form @submit.prevent="handleCreateCategory">
@@ -3588,6 +3592,7 @@ export default {
   margin-bottom: 16px;
 }
 
+.tab-section-header h3,
 .tab-section-header h4 {
   font-size: 1.05rem;
   font-weight: 700;
@@ -3833,6 +3838,7 @@ export default {
   align-items: center;
 }
 
+.modal-header h2,
 .modal-header h3 {
   font-size: 1.1rem;
   font-weight: 700;

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 
 using Cadence.Apps.Knowledge.Domain;
 using Cadence.Apps.Knowledge.Endpoints;
+using Cadence.Apps.Knowledge.Infrastructure;
 using Cadence.Apps.Knowledge.Infrastructure.Persistence;
 using Cadence.Database;
 using Cadence.Database.Concurrency;
@@ -72,6 +73,7 @@ public interface IKnowledgeAuthoringService
 public sealed partial class KnowledgeAuthoringService(
     KnowledgeDbContext db,
     IKnowledgeUnitOfWork unitOfWork,
+    IKnowledgeKernelTrustClient kernelTrustClient,
     IClock clock) : IKnowledgeAuthoringService
 {
     private static readonly string[] DefaultPersonaVisibility =
@@ -822,7 +824,7 @@ public sealed partial class KnowledgeAuthoringService(
             curriculum = resolvedCurriculum;
             if (string.IsNullOrWhiteSpace(article.StudyCode) && curriculum is not null)
             {
-                article.StudyCode = curriculum.StudyId;
+                article.StudyCode = curriculum.StudyId.Value;
             }
         }
 
@@ -873,9 +875,10 @@ public sealed partial class KnowledgeAuthoringService(
         int assignedTrainingCount = 0;
         if (curriculum is not null)
         {
-            assignedTrainingCount = await AutoAssignCurriculumToDelegatedStaffAsync(
+            assignedTrainingCount = await AutoAssignCurriculumToStudyStaffAsync(
                 article,
                 curriculum,
+                httpContext,
                 principal,
                 actorId,
                 CallerScope.Roles(httpContext),
@@ -1005,9 +1008,10 @@ public sealed partial class KnowledgeAuthoringService(
         return TypedResults.Ok(KnowledgeDtoMapper.ToArticleDto(article, category?.Name, transitionSnapshot, curriculumTitle));
     }
 
-    private async Task<int> AutoAssignCurriculumToDelegatedStaffAsync(
+    private async Task<int> AutoAssignCurriculumToStudyStaffAsync(
         KnowledgeArticle article,
         TrainingCurriculum curriculum,
+        HttpContext httpContext,
         Principal principal,
         string actorId,
         string actorRole,
@@ -1015,25 +1019,20 @@ public sealed partial class KnowledgeAuthoringService(
         DateTimeOffset now,
         CancellationToken ct)
     {
-        IQueryable<DelegationRecord> delegationQuery = db.DelegationRecords
-            .AsNoTracking()
-            .Where(d => d.StudyId == curriculum.StudyId
-                        && d.Status != "REVOKED"
-                        && d.Status != "INACTIVE");
+        var (tenantId, tenantCode) = await TrainingCurriculumService.ResolveTenantContextAsync(httpContext, ct)
+            .ConfigureAwait(false);
+        var staffGrants = await kernelTrustClient
+            .ListStudyStaffGrantsAsync(tenantId, tenantCode, curriculum.StudyId.Value, ct)
+            .ConfigureAwait(false);
 
-        if (!string.IsNullOrWhiteSpace(article.SiteCode))
-        {
-            string targetSite = article.SiteCode.Trim();
-            delegationQuery = delegationQuery.Where(d => d.SiteId == targetSite);
-        }
-
-        var delegatedStaff = await delegationQuery.ToListAsync(ct).ConfigureAwait(false);
-        var candidates = delegatedStaff
-            .Where(d => SiteAccessEvaluator.CanAccessSite(principal, d.SiteId))
-            .GroupBy(d => (d.StaffUserId, d.SiteId))
-            .Select(g => g.OrderBy(d => d.Id, StringComparer.Ordinal).First())
-            .OrderBy(d => d.SiteId, StringComparer.Ordinal)
-            .ThenBy(d => d.StaffUserId, StringComparer.Ordinal)
+        string? targetSite = string.IsNullOrWhiteSpace(article.SiteCode) ? null : article.SiteCode.Trim();
+        var candidates = staffGrants
+            .Where(d => targetSite is null || string.Equals(d.SiteId.Value, targetSite, StringComparison.Ordinal))
+            .Where(d => SiteAccessEvaluator.CanAccessSite(principal, d.SiteId.Value))
+            .GroupBy(d => (d.UserId, d.SiteId.Value))
+            .Select(g => g.OrderBy(d => d.GrantId).First())
+            .OrderBy(d => d.SiteId.Value, StringComparer.Ordinal)
+            .ThenBy(d => d.UserId, StringComparer.Ordinal)
             .ToList();
 
         if (candidates.Count == 0)
@@ -1053,8 +1052,8 @@ public sealed partial class KnowledgeAuthoringService(
         foreach (var candidate in candidates)
         {
             bool alreadyOpen = existingOpenAssignments.Any(a =>
-                string.Equals(a.UserId, candidate.StaffUserId, StringComparison.Ordinal)
-                && string.Equals(a.SiteId, candidate.SiteId, StringComparison.Ordinal));
+                string.Equals(a.UserId, candidate.UserId, StringComparison.Ordinal)
+                && string.Equals(a.SiteId.Value, candidate.SiteId.Value, StringComparison.Ordinal));
             if (alreadyOpen)
             {
                 continue;
@@ -1063,11 +1062,12 @@ public sealed partial class KnowledgeAuthoringService(
             var assignment = new TrainingAssignment
             {
                 Id = Guid.NewGuid().ToString("D"),
+                TenantId = tenantId,
                 CurriculumId = curriculum.Id,
                 StudyId = curriculum.StudyId,
                 SiteId = candidate.SiteId,
-                UserId = candidate.StaffUserId,
-                UserName = candidate.StaffName,
+                UserId = candidate.UserId,
+                UserName = candidate.UserName,
                 UserRole = candidate.Role,
                 Status = "PENDING",
                 BatchTransactionId = batchTxId,
@@ -1089,8 +1089,8 @@ public sealed partial class KnowledgeAuthoringService(
                     article_id = article.Id,
                     article_slug = article.Slug,
                     curriculum_id = curriculum.Id,
-                    study_code = assignment.StudyId,
-                    site_code = assignment.SiteId,
+                    study_code = assignment.StudyId.Value,
+                    site_code = assignment.SiteId.Value,
                     staff_user_id = assignment.UserId,
                     status = assignment.Status,
                     batch_transaction_id = batchTxId,
@@ -1107,7 +1107,7 @@ public sealed partial class KnowledgeAuthoringService(
             Action = "training.curriculum.sop_publish_assign",
             RecordId = article.Id,
             BatchTransactionId = batchTxId,
-            Details = $"SOP '{article.Slug}' ({article.VersionLabel}) publication assigned curriculum '{curriculum.Id}' to {createdCount} delegated staff members.",
+            Details = $"SOP '{article.Slug}' ({article.VersionLabel}) publication assigned curriculum '{curriculum.Id}' to {createdCount} granted study staff members.",
             ReasonForChange = changeReason,
         });
 
@@ -1140,7 +1140,7 @@ public sealed partial class KnowledgeAuthoringService(
                 .AsNoTracking()
                 .FirstOrDefaultAsync(c => c.Id == curriculumId, ct)
                 .ConfigureAwait(false);
-            if (curriculum is null || !CallerScope.CanAccessStudy(httpContext, curriculum.StudyId))
+            if (curriculum is null || !CallerScope.CanAccessStudy(httpContext, curriculum.StudyId.Value))
             {
                 return (null, null, null, Results.Problem(
                     title: "Training curriculum not found",
@@ -1156,15 +1156,15 @@ public sealed partial class KnowledgeAuthoringService(
                     statusCode: StatusCodes.Status409Conflict));
             }
 
-            if (studyCode is not null && !string.Equals(studyCode, curriculum.StudyId, StringComparison.Ordinal))
+            if (studyCode is not null && !string.Equals(studyCode, curriculum.StudyId.Value, StringComparison.Ordinal))
             {
                 return (null, null, null, Results.Problem(
                     title: "SOP study scope mismatch",
-                    detail: $"Curriculum '{curriculumId}' belongs to study '{curriculum.StudyId}', which conflicts with study scope '{studyCode}'.",
+                    detail: $"Curriculum '{curriculumId}' belongs to study '{curriculum.StudyId.Value}', which conflicts with study scope '{studyCode}'.",
                     statusCode: StatusCodes.Status400BadRequest));
             }
 
-            studyCode ??= curriculum.StudyId;
+            studyCode ??= curriculum.StudyId.Value;
         }
 
         if (studyCode is not null && ClinicalScopeGuard.RequireStudy(httpContext, studyCode) is { } studyDenied)

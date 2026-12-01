@@ -228,6 +228,8 @@ export function closeSignatureModal() {
       state.currentView === "view-consent" && state.consentSigned
         ? document.getElementById("consent-signed-heading")
         : null,
+    () => document.querySelector(".portal-view.active .view-header h1"),
+    () => document.querySelector(".portal-view.active h1"),
     () => document.querySelector(".portal-view.active .view-header h2"),
     () => document.querySelector(".portal-view.active h2"),
     "#main-content",
@@ -342,7 +344,12 @@ export async function verifyAndSubmitSignature() {
     const captureActionPath = `/api/v1/econsent/templates/${encodeURIComponent(templateId)}/versions/${versionIndex}/capture-consent`;
 
     if (isAuthenticatedSession()) {
-      if (!state.consentLivenessToken) {
+      const isDisallowedSyntheticLivenessToken = () =>
+        !isDemoModeActive() &&
+        typeof state.consentLivenessToken === "string" &&
+        state.consentLivenessToken.trim().startsWith("mock_liveness_token_");
+
+      if (!state.consentLivenessToken || isDisallowedSyntheticLivenessToken()) {
         expireConsentLiveness();
         displayModalOrToastError(
           errorBanner,
@@ -362,7 +369,11 @@ export async function verifyAndSubmitSignature() {
         const sigToken = tokenResponse.sig_token;
 
         // Re-check liveness freshness immediately before posting to capture-consent
-        if (isConsentLivenessExpired() || !state.consentLivenessToken) {
+        if (
+          isConsentLivenessExpired() ||
+          !state.consentLivenessToken ||
+          isDisallowedSyntheticLivenessToken()
+        ) {
           expireConsentLiveness();
           displayModalOrToastError(
             errorBanner,

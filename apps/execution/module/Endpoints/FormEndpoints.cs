@@ -45,6 +45,7 @@ internal static class FormEndpoints
     public const string IdempotencyKeyHeader = "Idempotency-Key";
 
     private static readonly Capability SignFormCapability = new("collection.sign", VerbClass.Execute);
+    private static readonly Capability RecordFormCapability = new("collection.record", VerbClass.Execute);
 
     public static IEndpointRouteBuilder MapFormEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -325,6 +326,11 @@ internal static class FormEndpoints
             SignFormCapability,
             enrollmentNode,
             cancellationToken).ConfigureAwait(false);
+        var (canRecord, captureExplanation) = await access.ExplainExerciseAsync(
+            tenant,
+            RecordFormCapability,
+            enrollmentNode,
+            cancellationToken).ConfigureAwait(false);
         if (!evaluatedUnblind)
         {
             canUnblind = await access.CanUnblindAsync(tenant, record.EnrollmentId, cancellationToken).ConfigureAwait(false);
@@ -357,7 +363,9 @@ internal static class FormEndpoints
             blindedObservationIds,
             openQueryCount,
             answeredQueryCount,
-            assessment));
+            assessment,
+            canRecord,
+            captureExplanation));
     }
 
     internal static async Task<Results<Ok<FormPreviewResponse>, ProblemHttpResult>> PreviewAsync(
@@ -376,27 +384,12 @@ internal static class FormEndpoints
 
         var tenant = KernelRequestTenant.Get(context);
         var id = CollectionInstanceId.FromGuid(formId);
-        var canUnblind = false;
-        var evaluatedUnblind = false;
-        if (await forms.FindForReaderAsync(
-            tenant,
-            id,
-            async (enrollmentId, ct) =>
-            {
-                canUnblind = await access.CanUnblindAsync(tenant, enrollmentId, ct).ConfigureAwait(false);
-                evaluatedUnblind = true;
-                return canUnblind;
-            },
-            cancellationToken).ConfigureAwait(false) is not { } record)
+        if (await forms.FindHeaderAsync(tenant, id, cancellationToken).ConfigureAwait(false) is not { } header)
         {
             return NotFound(formId);
         }
 
-        var enrollmentNode = NodeRef.For(record.EnrollmentId);
-        var previewNodes = new List<NodeRef>(1 + record.Values.Count) { enrollmentNode };
-        previewNodes.AddRange(record.Values.Where(v => !v.ObservationId.IsEmpty).Select(v => NodeRef.For(v.ObservationId)));
-        var masks = await access.MaskAsync(tenant, previewNodes, cancellationToken).ConfigureAwait(false);
-        if (masks.ContainsKey(enrollmentNode))
+        if (!await access.CanSeeAsync(tenant, NodeRef.For(header.EnrollmentId), cancellationToken).ConfigureAwait(false))
         {
             return TypedResults.Problem(
                 title: "Not visible", detail: $"You may not see form {formId:D}.", statusCode: StatusCodes.Status403Forbidden);
@@ -408,12 +401,7 @@ internal static class FormEndpoints
             return TypedResults.Ok(new FormPreviewResponse(formId, []));
         }
 
-        if (!evaluatedUnblind)
-        {
-            canUnblind = await access.CanUnblindAsync(tenant, record.EnrollmentId, cancellationToken).ConfigureAwait(false);
-        }
-
-        var unblinded = canUnblind && !masks.Values.Any(reason => reason == MaskReason.Blinded);
+        var unblinded = await access.CanUnblindAsync(tenant, header.EnrollmentId, cancellationToken).ConfigureAwait(false);
 
         var overlay = new Dictionary<string, ObservationValue?>(StringComparer.Ordinal);
         foreach (var entry in request.Values)
@@ -422,7 +410,7 @@ internal static class FormEndpoints
         }
 
         var asOf = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
-        var warnings = await validation.PreviewFormAsync(tenant, record, overlay, asOf, unblinded, cancellationToken).ConfigureAwait(false);
+        var warnings = await validation.PreviewFormAsync(tenant, header, overlay, asOf, unblinded, cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(new FormPreviewResponse(
             formId,
             [.. warnings.Select(FormPreviewWarningResponse.From)]));
@@ -530,6 +518,13 @@ internal static class FormEndpoints
                     SignFormCapability,
                     enrollmentNode,
                     cancellationToken).ConfigureAwait(false);
+            var (canRecord, captureExplanation) = access is null
+                ? (true, null)
+                : await access.ExplainExerciseAsync(
+                    tenant,
+                    RecordFormCapability,
+                    enrollmentNode,
+                    cancellationToken).ConfigureAwait(false);
             if (access is not null)
             {
                 if (!evaluatedSaveUnblind)
@@ -581,7 +576,17 @@ internal static class FormEndpoints
                 context.RequestServices,
                 cancellationToken).ConfigureAwait(false);
 
-            hydrated = FormResponse.From(updated, layout, canSign, blindedItemIds, blindedObservationIds, openQueryCount, answeredQueryCount, saveAssessment);
+            hydrated = FormResponse.From(
+                updated,
+                layout,
+                canSign,
+                blindedItemIds,
+                blindedObservationIds,
+                openQueryCount,
+                answeredQueryCount,
+                saveAssessment,
+                canRecord,
+                captureExplanation);
         }
 
         return TypedResults.Ok(FormSavedResponse.From(state, hydrated, blindedItemIds, blindedObservationIds));

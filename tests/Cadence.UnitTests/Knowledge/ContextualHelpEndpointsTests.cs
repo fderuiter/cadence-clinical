@@ -507,6 +507,7 @@ public sealed class ContextualHelpEndpointsTests : IAsyncDisposable
         var t0 = _clock.UtcNow.AddDays(-10);
         var options = new DbContextOptionsBuilder<KnowledgeDbContext>()
             .UseSqlite(legacyConn)
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.Sqlite)
             .AddInterceptors(new GxPAuditInterceptor(() => "svc:knowledge-sop-catalog", _clock))
             .Options;
 
@@ -772,6 +773,7 @@ public sealed class ContextualHelpEndpointsTests : IAsyncDisposable
         var t0 = _clock.UtcNow.AddDays(-5);
         var options = new DbContextOptionsBuilder<KnowledgeDbContext>()
             .UseSqlite(upgradeConn)
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.Sqlite)
             .AddInterceptors(new GxPAuditInterceptor(() => "svc:knowledge-sop-catalog", _clock))
             .Options;
 

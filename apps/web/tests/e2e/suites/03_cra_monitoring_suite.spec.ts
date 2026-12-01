@@ -33,7 +33,7 @@ test.describe("Suite 3: CRA Clinical Monitor Golden Path", () => {
     );
 
     // Verify CTMS Site Readiness Header & KPIs
-    await expect(page.locator("h2")).toContainText("Site readiness");
+    await expect(page.locator("h1")).toContainText("Site readiness");
     await expect(
       page.locator("#kpi-total-subjects, .stat-card").first()
     ).toBeVisible();

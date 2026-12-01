@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -9,6 +10,7 @@ using Cadence.Apps.Etmf.Domain;
 using Cadence.Apps.Etmf.Endpoints;
 using Cadence.Apps.Etmf.Infrastructure.Persistence;
 using Cadence.Apps.Etmf.Services;
+using Cadence.Kernel.Explanations;
 using Cadence.Kernel.Time;
 using Cadence.Security.Rbac;
 using Cadence.Storage;
@@ -383,6 +385,51 @@ public sealed class EtmfDocumentService(
             return scopeDenied;
         }
 
+        bool isDraft = string.Equals(doc.Status, TmfDocumentLifecycleState.Draft, StringComparison.OrdinalIgnoreCase);
+        bool isTechnicalQc = string.Equals(doc.Status, TmfDocumentLifecycleState.TechnicalQc, StringComparison.OrdinalIgnoreCase);
+        if (!isDraft && !isTechnicalQc)
+        {
+            return TypedResults.Problem(
+                title: "Document taxonomy is locked",
+                detail: $"Cannot update taxonomy for document '{documentId}' in '{doc.Status}' status. Taxonomy overrides are only permitted in 'DRAFT' or 'TECHNICAL_QC' status.",
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "ETMF_TAXONOMY_LOCKED",
+                });
+        }
+
+        if (isTechnicalQc
+            && !PermissionMatrix.HasPermission(ClinicalScopeGuard.ResolvePrincipal(httpContext), "etmf_document:transition_clinical_qc"))
+        {
+            const string detail = "Updating taxonomy on a document staged in Technical QC requires a Clinical Research Associate, Clinical Monitor, Sponsor Data Manager, or System Administrator role.";
+            return TypedResults.Problem(
+                title: "Forbidden",
+                detail: detail,
+                statusCode: StatusCodes.Status403Forbidden,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "FORBIDDEN_PERMISSION",
+                    ["explanation"] = ProblemExplanation.From(new Explanation(
+                        Claim: detail,
+                        Producer: RbacExplanationBuilder.RbacProducer,
+                        Subject: null,
+                        Steps: [new ExplanationStep(detail, [])],
+                        Conditions:
+                        [
+                            EvaluatedCondition.Unsatisfied(
+                                RbacExplanationBuilder.RolePermissionCondition,
+                                "Assign a Clinical Research Associate, Clinical Monitor, Sponsor Data Manager, or System Administrator role to reclassify documents during Technical QC."),
+                        ],
+                        NextActions:
+                        [
+                            new NextAction(
+                                "Ask an assigned Clinical Research Associate or Sponsor Data Manager to reclassify this document during Technical QC review.",
+                                Capability: "etmf_document:transition_clinical_qc"),
+                        ])),
+                });
+        }
+
         int targetZone = request.Zone ?? doc.Zone;
         string targetSection = !string.IsNullOrWhiteSpace(request.Section) ? request.Section.Trim() : doc.Section;
         string targetArtifactCode = !string.IsNullOrWhiteSpace(request.ArtifactCode) ? request.ArtifactCode.Trim() : doc.ArtifactCode;
@@ -411,7 +458,22 @@ public sealed class EtmfDocumentService(
 
         long baselineVersion = dbContext.Entry(doc).Property(x => x.VersionIndex).OriginalValue;
         var previous = $"Z{doc.Zone}/{doc.Section}/{doc.ArtifactCode} ({doc.ArtifactType})";
-        doc.OverrideTaxonomy(targetZone, targetSection, targetArtifactType, targetArtifactCode);
+        try
+        {
+            doc.OverrideTaxonomy(targetZone, targetSection, targetArtifactType, targetArtifactCode);
+        }
+        catch (InvalidStateTransitionException ex)
+        {
+            return TypedResults.Problem(
+                title: "Document taxonomy is locked",
+                detail: ex.Message,
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "ETMF_TAXONOMY_LOCKED",
+                });
+        }
+
         doc.ReasonForChange = reason;
         doc.VersionIndex = baselineVersion + 1;
 

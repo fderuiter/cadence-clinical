@@ -2,26 +2,36 @@ using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Apps.Interop.Application;
 using Cadence.Apps.Interop.Application.Services;
 using Cadence.Apps.Interop.Endpoints;
 using Cadence.Apps.Interop.Infrastructure.Persistence;
 using Cadence.Apps.Interop.Infrastructure.Security;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
+using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 using Cadence.Testing;
+using Cadence.Testing.Hosting;
+using Cadence.Testing.Security;
 using Cadence.Testing.Time;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
 using Xunit;
@@ -56,25 +66,15 @@ public class EsourceReconciliationTests
             new InteropUnitOfWork(db),
             clock ?? new FakeClock(new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero)));
 
-    private static HttpContext CreateMockHttpContext(string userName = "crc_coordinator_john", string role = "crc", params string[] studies)
-    {
-        var context = new DefaultHttpContext();
-        var claims = new[]
-        {
-            new Claim(ClaimTypes.Name, userName),
-            new Claim(ClaimTypes.NameIdentifier, userName),
-            new Claim(ClaimTypes.Role, role)
-        };
-        context.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth"));
-        context.Items[GatewayAuthenticationHandler.PrincipalItemKey] = new Principal
-        {
-            UserId = userName,
-            Roles = [role],
-            AssignedStudies = studies.Length == 0 ? ["*"] : studies,
-            AssignedSites = string.Equals(role, "crc", StringComparison.OrdinalIgnoreCase) ? ["SITE-01"] : [],
-        };
-        return context;
-    }
+    private const string DefaultTenantId = "tenant-test";
+
+    private static HttpContext CreateMockHttpContext(string userName = "crc_coordinator_john", string role = "crc", params string[] studies) =>
+        CreateSiteScopedHttpContext(
+            userName,
+            role,
+            studies.Length == 0 ? ["*"] : studies,
+            string.Equals(role, "crc", StringComparison.OrdinalIgnoreCase) ? ["SITE-01"] : [],
+            DefaultTenantId);
 
     /// <summary>
     /// A FHIR bundle with a systolic blood pressure and a glucose Observation, plus one Observation without a supported
@@ -128,12 +128,14 @@ public class EsourceReconciliationTests
             PublicKeyJwksUrl: "https://fhir.metrogeneral.org/.well-known/jwks.json",
             Scopes: ["system/Observation.read", "system/Patient.read"],
             PollingIntervalSec: 300,
-            ReasonForChange: "Initial endpoint setup for Trial STUDY-101");
+            ReasonForChange: "Initial endpoint setup for Trial STUDY-101",
+            StudyId: "STUDY-101",
+            SiteId: "SITE-01");
 
         // Act
         var service = CreateIngestionService(db, clock);
         var createResult = await EsourceEndpoints.RegisterEhrEndpointAsync(request, service, httpContext, TestContext.Current.CancellationToken);
-        var listResult = await EsourceEndpoints.ListEhrEndpointsAsync(active_only: true, service, TestContext.Current.CancellationToken);
+        var listResult = await EsourceEndpoints.ListEhrEndpointsAsync(active_only: true, service, httpContext, TestContext.Current.CancellationToken);
 
         // Assert
         createResult.Should().NotBeNull();
@@ -142,23 +144,37 @@ public class EsourceReconciliationTests
         listObj!.Endpoints.Should().HaveCount(1);
         listObj.Endpoints[0].Name.Should().Be("Metro General Hospital FHIR");
         listObj.Endpoints[0].SystemType.Should().Be("EPIC");
+        listObj.Endpoints[0].StudyId.Should().Be("STUDY-101");
+        listObj.Endpoints[0].SiteId.Should().Be("SITE-01");
     }
 
     private const string TokenUrl = "https://ehr.hospital.org/oauth2/token";
 
     private static ConfigurationSmartSigningKeys Keys(params (string Ref, string Pem)[] keys) =>
+        TenantKeys(keys.Select(k => (DefaultTenantId, k.Ref, k.Pem)).ToArray());
+
+    private static ConfigurationSmartSigningKeys TenantKeys(params (string TenantId, string Ref, string Pem)[] keys) =>
         new(new ConfigurationBuilder()
-            .AddInMemoryCollection(keys.ToDictionary(k => $"{ConfigurationSmartSigningKeys.SectionName}:{k.Ref}", k => (string?)k.Pem))
+            .AddInMemoryCollection(keys.ToDictionary(
+                k => $"{ConfigurationSmartSigningKeys.SectionName}:{k.TenantId}:{k.Ref}",
+                k => (string?)k.Pem))
             .Build());
 
-    private static async Task<string> RegisterSmartEndpointAsync(InteropDbContext db, FakeClock clock, string? keyRef)
+    private static async Task<string> RegisterSmartEndpointAsync(
+        InteropDbContext db,
+        FakeClock clock,
+        string? keyRef,
+        string studyId = "STUDY-101",
+        string? siteId = "SITE-01",
+        HttpContext? callerContext = null)
     {
         var created = await EsourceEndpoints.RegisterEhrEndpointAsync(
             new EhrEndpointCreateRequest(
                 Name: "Metro General", SystemType: "EPIC", FhirBaseUrl: "https://ehr.hospital.org/r4", TokenUrl: TokenUrl,
                 ClientId: "cadence-client-99", PublicKeyJwksUrl: null, Scopes: null, PollingIntervalSec: 300,
-                ReasonForChange: "SMART endpoint", SigningKeyRef: keyRef, SigningKeyId: "key-1"),
-            CreateIngestionService(db, clock), CreateMockHttpContext(), TestContext.Current.CancellationToken);
+                ReasonForChange: "SMART endpoint", SigningKeyRef: keyRef, SigningKeyId: "key-1",
+                StudyId: studyId, SiteId: siteId),
+            CreateIngestionService(db, clock), callerContext ?? CreateMockHttpContext(), TestContext.Current.CancellationToken);
         return created.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Created<Cadence.Apps.Interop.Domain.EhrEndpointRecord>>().Subject.Value!.Id;
     }
 
@@ -173,12 +189,13 @@ public class EsourceReconciliationTests
         var ct = TestContext.Current.CancellationToken;
         using var db = CreateDbContext($"Smart_{Guid.NewGuid():N}");
         var clock = new FakeClock(new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero));
+        var caller = CreateMockHttpContext();
         using var rsa = RSA.Create(2048);
         var keys = Keys(("METRO_GENERAL", rsa.ExportPkcs8PrivateKeyPem()));
-        string endpointId = await RegisterSmartEndpointAsync(db, clock, "METRO_GENERAL");
+        string endpointId = await RegisterSmartEndpointAsync(db, clock, "METRO_GENERAL", callerContext: caller);
 
         var service = CreateIngestionService(db, clock, keys);
-        var generated = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(endpointId, 300), service, ct);
+        var generated = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(endpointId, 300), service, caller, ct);
         var assertion = generated.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<SmartAssertionResponse>>().Subject.Value!;
 
         assertion.ClientAssertionType.Should().Be("urn:ietf:params:oauth:client-assertion-type:jwt-bearer");
@@ -195,7 +212,7 @@ public class EsourceReconciliationTests
         jwt.Header.Kid.Should().Be("key-1");
         jwt.Subject.Should().Be("cadence-client-99");
 
-        var verified = await EsourceEndpoints.VerifyClientAssertionAsync(new SmartVerifyRequest(assertion.ClientAssertionToken, endpointId), service, ct);
+        var verified = await EsourceEndpoints.VerifyClientAssertionAsync(new SmartVerifyRequest(assertion.ClientAssertionToken, endpointId), service, caller, ct);
         verified.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<SmartVerifyResponse>>().Subject.Value!.IsValid.Should().BeTrue();
     }
 
@@ -206,21 +223,22 @@ public class EsourceReconciliationTests
         var ct = TestContext.Current.CancellationToken;
         using var db = CreateDbContext($"SmartForeign_{Guid.NewGuid():N}");
         var clock = new FakeClock(new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero));
+        var caller = CreateMockHttpContext();
         using var endpointKey = RSA.Create(2048);
         using var otherKey = RSA.Create(2048);
-        string endpointId = await RegisterSmartEndpointAsync(db, clock, "METRO_GENERAL");
+        string endpointId = await RegisterSmartEndpointAsync(db, clock, "METRO_GENERAL", callerContext: caller);
         var keys = Keys(("METRO_GENERAL", endpointKey.ExportPkcs8PrivateKeyPem()));
         var foreignKeys = Keys(("METRO_GENERAL", otherKey.ExportPkcs8PrivateKeyPem()));
 
-        var foreign = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(endpointId, 60), CreateIngestionService(db, clock, foreignKeys), ct);
+        var foreign = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(endpointId, 60), CreateIngestionService(db, clock, foreignKeys), caller, ct);
         string foreignToken = foreign.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<SmartAssertionResponse>>().Subject.Value!.ClientAssertionToken;
         var ownService = CreateIngestionService(db, clock, keys);
-        var own = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(endpointId, 60), ownService, ct);
+        var own = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(endpointId, 60), ownService, caller, ct);
         string ownToken = own.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<SmartAssertionResponse>>().Subject.Value!.ClientAssertionToken;
 
-        var foreignResult = await EsourceEndpoints.VerifyClientAssertionAsync(new SmartVerifyRequest(foreignToken, endpointId), ownService, ct);
+        var foreignResult = await EsourceEndpoints.VerifyClientAssertionAsync(new SmartVerifyRequest(foreignToken, endpointId), ownService, caller, ct);
         clock.Advance(TimeSpan.FromSeconds(61));
-        var expiredResult = await EsourceEndpoints.VerifyClientAssertionAsync(new SmartVerifyRequest(ownToken, endpointId), ownService, ct);
+        var expiredResult = await EsourceEndpoints.VerifyClientAssertionAsync(new SmartVerifyRequest(ownToken, endpointId), ownService, caller, ct);
 
         foreignResult.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<SmartVerifyResponse>>().Subject.Value!.IsValid.Should().BeFalse();
         expiredResult.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<SmartVerifyResponse>>().Subject.Value!.IsValid.Should().BeFalse();
@@ -240,6 +258,7 @@ public class EsourceReconciliationTests
         var ct = TestContext.Current.CancellationToken;
         using var db = CreateDbContext($"SmartNoKey_{Guid.NewGuid():N}");
         var clock = new FakeClock(new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero));
+        var caller = CreateMockHttpContext();
         using var rsa = RSA.Create(2048);
         // The case names stand in for the PEMs, so no private-key header reaches the test results the secret scanner reads.
         string? configured = key switch
@@ -249,9 +268,9 @@ public class EsourceReconciliationTests
             _ => null,
         };
         var keys = configured is null ? Keys() : Keys(("METRO_GENERAL", configured));
-        string endpointId = await RegisterSmartEndpointAsync(db, clock, keyRef);
+        string endpointId = await RegisterSmartEndpointAsync(db, clock, keyRef, callerContext: caller);
 
-        var result = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(endpointId, 300), CreateIngestionService(db, clock, keys), ct);
+        var result = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(endpointId, 300), CreateIngestionService(db, clock, keys), caller, ct);
 
         result.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(422);
     }
@@ -263,20 +282,299 @@ public class EsourceReconciliationTests
         var ct = TestContext.Current.CancellationToken;
         using var db = CreateDbContext($"SmartBad_{Guid.NewGuid():N}");
         var clock = new FakeClock(new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero));
+        var caller = CreateMockHttpContext();
         using var rsa = RSA.Create(2048);
         var keys = Keys(("METRO_GENERAL", rsa.ExportPkcs8PrivateKeyPem()));
-        string endpointId = await RegisterSmartEndpointAsync(db, clock, "METRO_GENERAL");
+        string endpointId = await RegisterSmartEndpointAsync(db, clock, "METRO_GENERAL", callerContext: caller);
 
         var service = CreateIngestionService(db, clock, keys);
-        var unknown = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest("no-such-endpoint", 300), service, ct);
-        var tooLong = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(endpointId, 301), service, ct);
+        var unknown = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest("no-such-endpoint", 300), service, caller, ct);
+        var tooLong = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(endpointId, 301), service, caller, ct);
         var badRef = await EsourceEndpoints.RegisterEhrEndpointAsync(
-            new EhrEndpointCreateRequest("X", null, "https://x/r4", null, null, null, null, 300, null, SigningKeyRef: "../etc/passwd"),
-            service, CreateMockHttpContext(), ct);
+            new EhrEndpointCreateRequest("X", null, "https://x/r4", null, null, null, null, 300, null, SigningKeyRef: "../etc/passwd", StudyId: "STUDY-101", SiteId: "SITE-01"),
+            service, caller, ct);
 
         unknown.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(404);
         tooLong.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(400);
         badRef.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(400);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("tenant:a")]
+    [InlineData("tenant__a")]
+    [InlineData("../tenant-a")]
+    [InlineData("tenant/a")]
+    public void ConfigurationSmartSigningKeys_RejectsBlankOrInvalidTenantIds_FailClosed(string? invalidTenantId)
+    {
+        using var rsa = RSA.Create(2048);
+        var keys = new ConfigurationSmartSigningKeys(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [$"{ConfigurationSmartSigningKeys.SectionName}:CANARY_KEY"] = rsa.ExportPkcs8PrivateKeyPem(),
+                [$"{ConfigurationSmartSigningKeys.SectionName}:tenant-a:CANARY_KEY"] = rsa.ExportPkcs8PrivateKeyPem(),
+            })
+            .Build());
+
+        bool resolved = keys.TryGetPrivateKey(invalidTenantId, "CANARY_KEY", out var key, out string error);
+
+        resolved.Should().BeFalse();
+        key.Should().BeNull();
+        error.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public async Task SmartAssertion_CrossTenantKeyRef_Returns422AndSignsNothing_WhileOwningTenantSucceeds()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var db = CreateDbContext($"SmartCrossTenant_{Guid.NewGuid():N}");
+        var clock = new FakeClock(new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero));
+        using var tenantARsa = RSA.Create(2048);
+        var keys = TenantKeys(("tenant-a", "CANARY_TENANT_A_EHR_KEY", tenantARsa.ExportPkcs8PrivateKeyPem()));
+        var service = CreateIngestionService(db, clock, keys);
+
+        var tenantADm = CreateSiteScopedHttpContext("dm_a", "sponsor_dm", ["STUDY-A1"], [], "tenant-a");
+        var tenantBDm = CreateSiteScopedHttpContext("dm_b", "sponsor_dm", ["STUDY-B1"], [], "tenant-b");
+        var tenantlessDm = CreateSiteScopedHttpContext("dm_none", "sponsor_dm", ["STUDY-A1"], [], tenantId: null);
+
+        string idA = await RegisterSmartEndpointAsync(
+            db, clock, "CANARY_TENANT_A_EHR_KEY", studyId: "STUDY-A1", siteId: null, callerContext: tenantADm);
+        var createdB = await EsourceEndpoints.RegisterEhrEndpointAsync(
+            new EhrEndpointCreateRequest(
+                "Canary", "EPIC", "http://127.0.0.1/fhir", "http://127.0.0.1/token",
+                "canary-forged-client-id", null, ["system/*.read"], 300, "probe",
+                "CANARY_TENANT_A_EHR_KEY", "kid", "STUDY-B1"),
+            service, tenantBDm, ct);
+        string idB = createdB.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Created<Cadence.Apps.Interop.Domain.EhrEndpointRecord>>().Subject.Value!.Id;
+
+        var ownAssertionResult = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(idA, 60), service, tenantADm, ct);
+        string ownToken = ownAssertionResult.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<SmartAssertionResponse>>().Subject.Value!.ClientAssertionToken;
+        var ownVerify = await EsourceEndpoints.VerifyClientAssertionAsync(new SmartVerifyRequest(ownToken, idA), service, tenantADm, ct);
+        ownVerify.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<SmartVerifyResponse>>().Subject.Value!.IsValid.Should().BeTrue();
+
+        var crossTenantAssertion = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(idB, 60), service, tenantBDm, ct);
+        var crossTenantVerify = await EsourceEndpoints.VerifyClientAssertionAsync(new SmartVerifyRequest(ownToken, idB), service, tenantBDm, ct);
+
+        crossTenantAssertion.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(422);
+        crossTenantVerify.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(422);
+
+        (await EsourceEndpoints.RegisterEhrEndpointAsync(
+            new EhrEndpointCreateRequest("NoTenant", "EPIC", "https://ehr/r4", null, null, null, null, 300, null, StudyId: "STUDY-A1"),
+            service, tenantlessDm, ct))
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(403);
+        (await EsourceEndpoints.ListEhrEndpointsAsync(true, service, tenantlessDm, ct))
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(403);
+        (await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(idA, 60), service, tenantlessDm, ct))
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(403);
+        (await EsourceEndpoints.VerifyClientAssertionAsync(new SmartVerifyRequest(ownToken, idA), service, tenantlessDm, ct))
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(403);
+    }
+
+    [Fact]
+    public async Task EhrEndpoints_EnforceStudyAndSiteScope_WhileKeepingStudyWideEndpointsAccessibleToAssignedSiteStaff()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var db = CreateDbContext($"SmartScope_{Guid.NewGuid():N}");
+        var clock = new FakeClock(new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero));
+        using var rsa = RSA.Create(2048);
+        var keys = TenantKeys(("tenant-a", "TENANT_A_KEY", rsa.ExportPkcs8PrivateKeyPem()));
+        var service = CreateIngestionService(db, clock, keys);
+
+        var dmA1 = CreateSiteScopedHttpContext("dm_a1", "sponsor_dm", ["STUDY-A1"], [], "tenant-a");
+        var dmA2 = CreateSiteScopedHttpContext("dm_a2", "sponsor_dm", ["STUDY-A2"], [], "tenant-a");
+        var crcA1Site1 = CreateSiteScopedHttpContext("crc_a1_s1", "crc", ["STUDY-A1"], ["SITE-A1"], "tenant-a");
+        var crcA2Site2 = CreateSiteScopedHttpContext("crc_a2_s2", "crc", ["STUDY-A2"], ["SITE-A2"], "tenant-a");
+
+        // Missing StudyId -> 400; registering outside study or site -> 403.
+        (await EsourceEndpoints.RegisterEhrEndpointAsync(
+            new EhrEndpointCreateRequest("MissingStudy", "EPIC", "https://ehr/r4", null, null, null, null, 300, null),
+            service, dmA1, ct))
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(400);
+        (await EsourceEndpoints.RegisterEhrEndpointAsync(
+            new EhrEndpointCreateRequest("WrongStudy", "EPIC", "https://ehr/r4", null, null, null, null, 300, null, StudyId: "STUDY-A1"),
+            service, dmA2, ct))
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(403);
+        (await EsourceEndpoints.RegisterEhrEndpointAsync(
+            new EhrEndpointCreateRequest("SiteBoundStudyWide", "EPIC", "https://ehr/r4", null, null, null, null, 300, null, StudyId: "STUDY-A1", SiteId: null),
+            service, crcA1Site1, ct))
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(403);
+        (await EsourceEndpoints.RegisterEhrEndpointAsync(
+            new EhrEndpointCreateRequest("WrongSite", "EPIC", "https://ehr/r4", null, null, null, null, 300, null, StudyId: "STUDY-A1", SiteId: "SITE-A2"),
+            service, crcA1Site1, ct))
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(403);
+
+        string idA1Wide = await RegisterSmartEndpointAsync(
+            db, clock, "TENANT_A_KEY", studyId: "STUDY-A1", siteId: null, callerContext: dmA1);
+        string idA1Site1 = await RegisterSmartEndpointAsync(
+            db, clock, "TENANT_A_KEY", studyId: "STUDY-A1", siteId: "SITE-A1", callerContext: dmA1);
+        string idA1Site2 = await RegisterSmartEndpointAsync(
+            db, clock, "TENANT_A_KEY", studyId: "STUDY-A1", siteId: "SITE-A2", callerContext: dmA1);
+
+        // Caller scoped to STUDY-A2/SITE-A2 lists endpoints or mints/verifies for STUDY-A1 -> empty list and 404.
+        var listA2 = await EsourceEndpoints.ListEhrEndpointsAsync(true, service, crcA2Site2, ct);
+        listA2.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<EhrEndpointListResponse>>()
+            .Subject.Value!.Endpoints.Should().BeEmpty();
+
+        (await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(idA1Wide, 60), service, dmA2, ct))
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(404);
+        (await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(idA1Site1, 60), service, dmA2, ct))
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(404);
+
+        // Assigned site staff in STUDY-A1/SITE-A1 see and use study-wide (SiteId == null) and SITE-A1 endpoints, but NOT SITE-A2.
+        var listA1Site1 = await EsourceEndpoints.ListEhrEndpointsAsync(true, service, crcA1Site1, ct);
+        listA1Site1.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<EhrEndpointListResponse>>()
+            .Subject.Value!.Endpoints.Select(e => e.Id).Should().BeEquivalentTo(idA1Wide, idA1Site1);
+
+        var wideAssertionResult = await EsourceEndpoints.GenerateClientAssertionAsync(
+            new SmartAssertionRequest(idA1Wide, 60), service, crcA1Site1, ct);
+        string wideToken = wideAssertionResult.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<SmartAssertionResponse>>()
+            .Subject.Value!.ClientAssertionToken;
+        var wideVerify = await EsourceEndpoints.VerifyClientAssertionAsync(
+            new SmartVerifyRequest(wideToken, idA1Wide), service, crcA1Site1, ct);
+        wideVerify.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<SmartVerifyResponse>>()
+            .Subject.Value!.IsValid.Should().BeTrue();
+
+        (await EsourceEndpoints.VerifyClientAssertionAsync(new SmartVerifyRequest(wideToken, idA1Wide), service, dmA2, ct))
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(404);
+        (await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(idA1Site2, 60), service, crcA1Site1, ct))
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(404);
+        (await EsourceEndpoints.VerifyClientAssertionAsync(new SmartVerifyRequest(wideToken, idA1Site2), service, crcA1Site1, ct))
+            .Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>().Which.StatusCode.Should().Be(404);
+    }
+
+    [Fact]
+    public async Task GenerateAndVerifySmartAssertion_RepeatedSigning_DoesNotThrowObjectDisposedException()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var db = CreateDbContext($"SmartRepeated_{Guid.NewGuid():N}");
+        var clock = new FakeClock(new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero));
+        var caller = CreateMockHttpContext();
+        using var rsa = RSA.Create(2048);
+        var keys = Keys(("METRO_GENERAL", rsa.ExportPkcs8PrivateKeyPem()));
+        string endpointId = await RegisterSmartEndpointAsync(db, clock, "METRO_GENERAL", callerContext: caller);
+        var service = CreateIngestionService(db, clock, keys);
+
+        var jtis = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < 5; i++)
+        {
+            var generated = await EsourceEndpoints.GenerateClientAssertionAsync(new SmartAssertionRequest(endpointId, 120), service, caller, ct);
+            var assertion = generated.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<SmartAssertionResponse>>().Subject.Value!;
+            var jwt = new JwtSecurityTokenHandler().ReadJwtToken(assertion.ClientAssertionToken);
+            jtis.Add(jwt.Id).Should().BeTrue();
+
+            var verified = await EsourceEndpoints.VerifyClientAssertionAsync(new SmartVerifyRequest(assertion.ClientAssertionToken, endpointId), service, caller, ct);
+            verified.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<SmartVerifyResponse>>().Subject.Value!.IsValid.Should().BeTrue();
+        }
+    }
+
+    [Fact]
+    public async Task EsourceSmartHttpPipeline_BlocksCrossTenantKeyUseAndCrossStudyScope_EndToEnd()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var tenantARsa = RSA.Create(2048);
+        var clock = new FakeClock(new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero));
+        string dbName = $"SmartHttp_{Guid.NewGuid():N}";
+
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer().UseTestGatewaySecret();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"{ConfigurationSmartSigningKeys.SectionName}:tenant-a:CANARY_TENANT_A_EHR_KEY"] = tenantARsa.ExportPkcs8PrivateKeyPem(),
+        });
+        builder.Services.AddLogging();
+        builder.Services.AddProblemDetails();
+        builder.Services.AddCadenceSecurity();
+        builder.Services.AddSingleton<ISmartSigningKeys, ConfigurationSmartSigningKeys>();
+        builder.Services.AddSingleton<IClock>(clock);
+        builder.Services.AddDbContext<InteropDbContext>(options => options.UseInMemoryDatabase(dbName));
+        builder.Services.AddScoped<IInteropUnitOfWork, InteropUnitOfWork>();
+        builder.Services.AddScoped<IEsourceIngestionService, EsourceIngestionService>();
+        builder.Services.AddScoped<IEsourceReconciliationService, EsourceReconciliationService>();
+
+        await using var app = builder.Build();
+        app.UseCadenceSecurity();
+        app.MapEsourceEndpoints();
+        await app.StartAsync(ct);
+
+        HttpClient CreateSignedClient(GatewayIdentity identity)
+        {
+            var handler = new TestSecurityContext.GatewaySigningHandler(identity)
+            {
+                InnerHandler = app.GetTestServer().CreateHandler(),
+            };
+            return new HttpClient(handler) { BaseAddress = new Uri("http://localhost") };
+        }
+
+        using var clientTenantADmA1 = CreateSignedClient(new GatewayIdentity(
+            "dm-a1", ["sponsor_dm"], [], TenantId: "tenant-a", StudyIds: ["STUDY-A1"], ProductFamilies: TestSecurityContext.AllProductFamilies));
+        using var clientTenantADmA2 = CreateSignedClient(new GatewayIdentity(
+            "dm-a2", ["sponsor_dm"], [], TenantId: "tenant-a", StudyIds: ["STUDY-A2"], ProductFamilies: TestSecurityContext.AllProductFamilies));
+        using var clientTenantACrcA1 = CreateSignedClient(new GatewayIdentity(
+            "crc-a1", ["crc"], ["SITE-A1"], TenantId: "tenant-a", StudyIds: ["STUDY-A1"], ProductFamilies: TestSecurityContext.AllProductFamilies));
+        using var clientTenantACrcA2 = CreateSignedClient(new GatewayIdentity(
+            "crc-a2", ["crc"], ["SITE-A2"], TenantId: "tenant-a", StudyIds: ["STUDY-A2"], ProductFamilies: TestSecurityContext.AllProductFamilies));
+        using var clientTenantB = CreateSignedClient(new GatewayIdentity(
+            "dm-b1", ["sponsor_dm"], [], TenantId: "tenant-b", StudyIds: ["STUDY-B1"], ProductFamilies: TestSecurityContext.AllProductFamilies));
+
+        // Tenant B registers Tenant A's key ref and requests a SMART assertion (must return 422, not 200).
+        var createB = await clientTenantB.PostAsJsonAsync(
+            "/api/v1/interop/esource/endpoints",
+            new EhrEndpointCreateRequest(
+                "Canary", "EPIC", "http://127.0.0.1/fhir", "http://127.0.0.1/token",
+                "canary-forged-client-id", null, ["system/*.read"], 300, "probe",
+                "CANARY_TENANT_A_EHR_KEY", "kid", "STUDY-B1"),
+            ct);
+        createB.StatusCode.Should().Be(HttpStatusCode.Created, await createB.Content.ReadAsStringAsync(ct));
+        var createdRecordB = await createB.Content.ReadFromJsonAsync<Cadence.Apps.Interop.Domain.EhrEndpointRecord>(cancellationToken: ct);
+        string idB = createdRecordB!.Id;
+
+        var assertionB = await clientTenantB.PostAsJsonAsync(
+            "/api/v1/interop/esource/smart/assertion",
+            new SmartAssertionRequest(idB, 60),
+            ct);
+        assertionB.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+
+        // Tenant A registers a study-wide endpoint in STUDY-A1 and mints twice without ObjectDisposedException.
+        var createA1 = await clientTenantADmA1.PostAsJsonAsync(
+            "/api/v1/interop/esource/endpoints",
+            new EhrEndpointCreateRequest(
+                "Study A1 Wide", "EPIC", "https://ehr.a1.org/r4", TokenUrl,
+                "client-a1", null, ["system/*.read"], 300, "setup",
+                "CANARY_TENANT_A_EHR_KEY", "kid-a1", "STUDY-A1", SiteId: null),
+            ct);
+        createA1.StatusCode.Should().Be(HttpStatusCode.Created, await createA1.Content.ReadAsStringAsync(ct));
+        string idA1 = (await createA1.Content.ReadFromJsonAsync<Cadence.Apps.Interop.Domain.EhrEndpointRecord>(cancellationToken: ct))!.Id;
+
+        var assertionA1First = await clientTenantADmA1.PostAsJsonAsync(
+            "/api/v1/interop/esource/smart/assertion",
+            new SmartAssertionRequest(idA1, 60),
+            ct);
+        var assertionA1Second = await clientTenantADmA1.PostAsJsonAsync(
+            "/api/v1/interop/esource/smart/assertion",
+            new SmartAssertionRequest(idA1, 60),
+            ct);
+        assertionA1First.StatusCode.Should().Be(HttpStatusCode.OK);
+        assertionA1Second.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Assigned site staff in STUDY-A1 see the study-wide endpoint (SiteId == null).
+        var listCrcA1 = await clientTenantACrcA1.GetFromJsonAsync<EhrEndpointListResponse>(
+            "/api/v1/interop/esource/endpoints?active_only=true",
+            ct);
+        listCrcA1!.Endpoints.Select(e => e.Id).Should().Equal(idA1);
+
+        // Caller scoped to STUDY-A2/SITE-A2 lists endpoints or mints for STUDY-A1 (must return empty list and 404).
+        var listCrcA2 = await clientTenantACrcA2.GetFromJsonAsync<EhrEndpointListResponse>(
+            "/api/v1/interop/esource/endpoints?active_only=true",
+            ct);
+        listCrcA2!.Endpoints.Should().BeEmpty();
+
+        var crossStudyMint = await clientTenantADmA2.PostAsJsonAsync(
+            "/api/v1/interop/esource/smart/assertion",
+            new SmartAssertionRequest(idA1, 60),
+            ct);
+        crossStudyMint.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     /// <summary>
@@ -696,7 +994,8 @@ public class EsourceReconciliationTests
         string userName,
         string role,
         IReadOnlyList<string> studies,
-        IReadOnlyList<string> sites)
+        IReadOnlyList<string> sites,
+        string? tenantId = DefaultTenantId)
     {
         var context = new DefaultHttpContext();
         var claims = new[]
@@ -709,6 +1008,7 @@ public class EsourceReconciliationTests
         context.Items[GatewayAuthenticationHandler.PrincipalItemKey] = new Principal
         {
             UserId = userName,
+            TenantId = tenantId,
             Roles = [role],
             AssignedStudies = studies,
             AssignedSites = sites,

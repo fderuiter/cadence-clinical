@@ -85,7 +85,7 @@
           :disabled="
             busy ||
             assertionsLocked ||
-            !bulkReason.trim() ||
+            bulkReason.trim().length < MINIMUM_CHANGE_REASON_LENGTH ||
             (actionTakesText(bulkAction) && !bulkNote.trim())
           "
         >
@@ -153,6 +153,7 @@ export const QUERY_ACTION_TEXT: Record<
 </script>
 
 <script setup lang="ts">
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../composables/useEcrfForm";
 import type { FormQueryBatchItemResult } from "../../composables/useFormQueries";
 
 defineProps<{

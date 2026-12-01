@@ -1,7 +1,7 @@
 <template>
   <div id="section-mdr" class="dashboard-section active">
     <div class="section-header">
-      <h2>MDR / Protocol Visualizer &amp; Interactive SoA Builder</h2>
+      <h1>MDR / Protocol Visualizer &amp; Interactive SoA Builder</h1>
       <p>
         Unify upstream clinical study definitions (USDM metadata) directly into
         a visual Schedule of Activities matrix or author elements directly.
@@ -90,7 +90,7 @@
               flex-wrap: wrap;
             "
           >
-            <h3
+            <h2
               style="
                 font-weight: 800;
                 margin: 0;
@@ -103,7 +103,7 @@
             >
               <span><ClinicalIcon name="alert-triangle" :size="16" /></span>
               Zero-Click USDM Study Ingestion &amp; Synthesis Metrics
-            </h3>
+            </h2>
             <span class="badge lookup-valid" style="font-weight: 600"
               >✓ Synthesis Ready</span
             >
@@ -433,9 +433,9 @@
             gap: 12px;
           "
         >
-          <h3 style="font-weight: bold; margin: 0; color: var(--primary)">
+          <h2 style="font-weight: bold; margin: 0; color: var(--primary)">
             SoA Authoring &amp; Builder Workspace
-          </h3>
+          </h2>
           <button
             class="btn btn-builder-toggle"
             :class="builderMode ? 'btn-primary' : 'btn-secondary'"
@@ -1054,7 +1054,7 @@
       <div class="grid-asymmetric-responsive">
         <!-- Concept Search / Browse -->
         <div style="border-right: 1px solid var(--border); padding-right: 24px">
-          <h3
+          <h2
             style="
               font-weight: bold;
               font-size: 1rem;
@@ -1063,7 +1063,7 @@
             "
           >
             Search Concept Codes
-          </h3>
+          </h2>
           <div class="form-group" style="margin-bottom: 16px">
             <label for="concept-search-input"
               >Search Term (e.g. "Arm", "Encounter")</label
@@ -1158,7 +1158,7 @@
 
         <!-- Create or Edit Concept Form -->
         <div>
-          <h3
+          <h2
             style="
               font-weight: bold;
               font-size: 1rem;
@@ -1171,7 +1171,7 @@
                 ? "Edit Concept Definition"
                 : "Author New Concept"
             }}
-          </h3>
+          </h2>
           <div style="display: flex; flex-direction: column; gap: 12px">
             <div class="form-group">
               <label for="concept-code-input">Concept Code</label>
@@ -1372,7 +1372,7 @@
         </div>
       </div>
 
-      <h3
+      <h2
         style="
           font-weight: bold;
           font-size: 1.1rem;
@@ -1381,7 +1381,7 @@
         "
       >
         Detected Structural Differences / Amendments
-      </h3>
+      </h2>
       <div
         v-if="differences.length === 0"
         style="

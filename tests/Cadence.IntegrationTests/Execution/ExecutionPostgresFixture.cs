@@ -9,6 +9,7 @@ using Cadence.Database.Tenancy;
 using Cadence.IntegrationTests.Database;
 using Cadence.Kernel.Time;
 using Cadence.Testing.Persistence;
+using Cadence.TestSupport.Database;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -76,10 +77,9 @@ public sealed class ExecutionPostgresFixture : IAsyncLifetime
                 NpgsqlConnection.ClearPool(scopedConn);
             }
 
-            await using var admin = new NpgsqlConnection(_adminConnectionString);
-            await admin.OpenAsync().ConfigureAwait(false);
-            await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{_databaseName}\" WITH (FORCE)", admin);
-            await drop.ExecuteNonQueryAsync().ConfigureAwait(false);
+            await PostgresTestServer.ExecuteAdminDdlAsync(
+                _adminConnectionString,
+                $"DROP DATABASE IF EXISTS \"{_databaseName}\" WITH (FORCE)").ConfigureAwait(false);
         }
 
         if (_container != null)
@@ -94,12 +94,9 @@ public sealed class ExecutionPostgresFixture : IAsyncLifetime
         _adminConnectionString = adminConnectionString;
         _databaseName = $"cadence_it_{Guid.NewGuid():N}";
 
-        await using (var admin = new NpgsqlConnection(adminConnectionString))
-        {
-            await admin.OpenAsync().ConfigureAwait(false);
-            await using var create = new NpgsqlCommand($"CREATE DATABASE \"{_databaseName}\"", admin);
-            await create.ExecuteNonQueryAsync().ConfigureAwait(false);
-        }
+        await PostgresTestServer.ExecuteAdminDdlAsync(
+            adminConnectionString,
+            $"CREATE DATABASE \"{_databaseName}\"").ConfigureAwait(false);
 
         ConnectionString = new NpgsqlConnectionStringBuilder(adminConnectionString) { Database = _databaseName }.ConnectionString;
     }

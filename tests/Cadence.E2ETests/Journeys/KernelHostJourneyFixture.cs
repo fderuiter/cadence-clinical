@@ -296,13 +296,8 @@ public sealed class KernelHostJourneyFixture : IAsyncLifetime
         return events;
     }
 
-    private static async Task ExecuteAsync(string connectionString, string sql)
-    {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-        await using var command = new NpgsqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-    }
+    private static Task ExecuteAsync(string connectionString, string sql) =>
+        PostgresTestServer.ExecuteAdminDdlAsync(connectionString, sql);
 
     /// <summary>One kernel audit-chain entry.</summary>
     public sealed record AuditRow(string ActorId, string Action, string? AggregateType, string? AggregateId, string ReasonForChange);

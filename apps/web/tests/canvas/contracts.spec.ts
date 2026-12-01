@@ -37,6 +37,7 @@ import {
   canReconcileIpKits,
   canRecordChainOfCustody,
   canReviewEtmfQc,
+  canReviewSource,
   canScheduleMonitoringVisits,
   canSeedIpKits,
   canSignForms,
@@ -436,6 +437,11 @@ describe("Canvas authority mirror & all 34 can* helpers", () => {
         permission: "sdv:update",
       },
       {
+        name: "canReviewSource",
+        fn: canReviewSource,
+        permission: "observation:review",
+      },
+      {
         name: "canActivateSite",
         fn: canActivateSite,
         permission: "site_compliance:activate",
@@ -637,10 +643,10 @@ describe("Canvas authority mirror & all 34 can* helpers", () => {
       ...matrixBackedChecks.map((c) => c.name),
       ...serviceBackedChecks.map((c) => c.name),
     ].sort();
-    expect(exportedCanNames).toHaveLength(34);
+    expect(exportedCanNames).toHaveLength(35);
     expect(testedNames).toEqual(exportedCanNames);
 
-    // Verify all 26 PermissionMatrix-backed helpers against C# PermissionMatrix*.cs across every canonical role
+    // Verify all 27 PermissionMatrix-backed helpers against C# PermissionMatrix*.cs across every canonical role
     for (const { name, fn, permission } of matrixBackedChecks) {
       const grantedSet = new Set(csharpPermissionRoles[permission] ?? []);
       expect(grantedSet.size, `${name} (${permission})`).toBeGreaterThan(0);

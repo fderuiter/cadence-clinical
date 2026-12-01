@@ -10,9 +10,13 @@ using System.Threading.Tasks;
 using Cadence.Apps.Knowledge.Application;
 using Cadence.Apps.Knowledge.Domain;
 using Cadence.Apps.Knowledge.Endpoints;
+using Cadence.Apps.Knowledge.Infrastructure;
 using Cadence.Apps.Knowledge.Infrastructure.Persistence;
 using Cadence.Core.Domain.Audit;
 using Cadence.Database;
+using Cadence.Database.Tenancy;
+using Cadence.Kernel;
+using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
 using Cadence.Security.Rbac;
@@ -389,63 +393,53 @@ public sealed class KnowledgeAuthoringAndTrainingTests : IAsyncDisposable
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<KnowledgeDbContext>();
+            var trustClient = scope.ServiceProvider.GetRequiredService<InMemoryKnowledgeKernelTrustClient>();
+            var seededTenantId = TenantId.FromGuid(
+                DeterministicTenantCodeResolver.ComputeDeterministicGuid(TestSecurityContext.TenantCode));
+
+            trustClient.SeedGrant(
+                tenantId: seededTenantId,
+                studyCode: studyId,
+                siteCode: "SITE-01",
+                userId: "usr-crc-site01",
+                userName: "Elena Vance",
+                role: "Clinical Research Coordinator");
+            trustClient.SeedGrant(
+                tenantId: seededTenantId,
+                studyCode: studyId,
+                siteCode: "SITE-01",
+                userId: "usr-pi-site01",
+                userName: "Dr. Marcus Sterling",
+                role: "Principal Investigator");
+            trustClient.SeedGrant(
+                tenantId: seededTenantId,
+                studyCode: studyId,
+                siteCode: "SITE-02",
+                userId: "usr-crc-site02",
+                userName: "Jordan Lee",
+                role: "Clinical Research Coordinator");
+
             using (KnowledgeAuditActorScope.Begin("svc:knowledge-test-seed"))
             {
                 db.TrainingCurricula.Add(new TrainingCurriculum
                 {
                     Id = curriculumId,
-                    StudyId = studyId,
+                    TenantId = seededTenantId,
+                    StudyId = new KernelStudyCode(studyId),
                     ProtocolVersion = "2.0",
                     Title = "CADENCE-101 Site Operations & Safety Curriculum",
                     IsActive = true,
                     CreatedAt = _clock.UtcNow,
                 });
 
-                db.DelegationRecords.AddRange(
-                    new DelegationRecord
-                    {
-                        Id = "del-crc-site01",
-                        StudyId = studyId,
-                        SiteId = "SITE-01",
-                        StaffUserId = "usr-crc-site01",
-                        StaffName = "Elena Vance",
-                        Role = "Clinical Research Coordinator",
-                        TaskCode = "SAE_REPORTING",
-                        Duties = "Expedited SAE data entry",
-                        CreatedAt = _clock.UtcNow,
-                    },
-                    new DelegationRecord
-                    {
-                        Id = "del-pi-site01",
-                        StudyId = studyId,
-                        SiteId = "SITE-01",
-                        StaffUserId = "usr-pi-site01",
-                        StaffName = "Dr. Marcus Sterling",
-                        Role = "Principal Investigator",
-                        TaskCode = "PI_OVERSIGHT",
-                        Duties = "Investigator safety sign-off",
-                        CreatedAt = _clock.UtcNow,
-                    },
-                    new DelegationRecord
-                    {
-                        Id = "del-crc-site02",
-                        StudyId = studyId,
-                        SiteId = "SITE-02",
-                        StaffUserId = "usr-crc-site02",
-                        StaffName = "Jordan Lee",
-                        Role = "Clinical Research Coordinator",
-                        TaskCode = "SAE_REPORTING",
-                        Duties = "Site 02 SAE entry",
-                        CreatedAt = _clock.UtcNow,
-                    });
-
                 // Pre-existing open PENDING assignment for PI at SITE-01 to verify duplicate skipping
                 db.TrainingAssignments.Add(new TrainingAssignment
                 {
                     Id = "asn-existing-pi",
+                    TenantId = seededTenantId,
                     CurriculumId = curriculumId,
-                    StudyId = studyId,
-                    SiteId = "SITE-01",
+                    StudyId = new KernelStudyCode(studyId),
+                    SiteId = new KernelSiteCode("SITE-01"),
                     UserId = "usr-pi-site01",
                     UserName = "Dr. Marcus Sterling",
                     UserRole = "Principal Investigator",
@@ -549,7 +543,7 @@ public sealed class KnowledgeAuthoringAndTrainingTests : IAsyncDisposable
             assignments.Should().HaveCount(2);
             var newlyAssigned = assignments.Should().ContainSingle(a => a.UserId == "usr-crc-site01").Subject;
             newlyAssigned.Status.Should().Be("PENDING");
-            newlyAssigned.SiteId.Should().Be("SITE-01");
+            newlyAssigned.SiteId.Value.Should().Be("SITE-01");
             newlyAssigned.CreatedAt.Should().Be(_clock.UtcNow);
             assignments.Should().NotContain(a => a.UserId == "usr-crc-site02");
 

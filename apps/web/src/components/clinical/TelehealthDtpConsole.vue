@@ -14,9 +14,9 @@
           >
           <span class="badge badge-stream">Decentralized Clinical Trials</span>
         </div>
-        <h2 class="console-title">
+        <h1 class="console-title">
           GxP Telehealth Consultations &amp; Direct-to-Patient (DTP) Logistics
-        </h2>
+        </h1>
         <p class="console-subtitle">
           End-to-end encrypted WebRTC video visits with GxP archived recording
           seals, synchronized eConsent co-viewing, tiered pediatric assent &amp;
@@ -180,7 +180,7 @@
     </nav>
 
     <!-- Main Workspace Content -->
-    <main class="console-body">
+    <div class="console-body">
       <!-- Loading State -->
       <div v-if="isLoading" class="loading-state">
         <div class="spinner" />
@@ -191,9 +191,9 @@
       <section v-else-if="activeTab === 'telehealth'" class="tab-panel">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               WebRTC Telehealth Video Consultations &amp; GxP Archival
-            </h3>
+            </h2>
             <p class="panel-desc">
               End-to-end encrypted video rooms, role authorization tokens,
               signaling channels, and 21 CFR Part 11 SHA-256 recording digital
@@ -290,9 +290,9 @@
           <div class="room-sim-header">
             <div>
               <span class="badge badge-gxp">LIVE WebRTC Session</span>
-              <h4>
+              <h3>
                 {{ activeRoomSession.title }} ({{ activeRoomSession.room_id }})
-              </h4>
+              </h3>
             </div>
             <button
               type="button"
@@ -384,9 +384,9 @@
       <section v-else-if="activeTab === 'assent'" class="tab-panel">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Interactive eConsent Co-Viewing &amp; Tiered Pediatric Assent
-            </h3>
+            </h2>
             <p class="panel-desc">
               Synchronized presenter scrolling, age-appropriate pediatric
               storyboards, and Legally Authorized Representative (LAR)
@@ -440,7 +440,7 @@
                 class="clause-box"
                 :class="{ highlighted: currentClause === 'scope' }"
               >
-                <h5>1. Purpose &amp; Overview of the Clinical Trial</h5>
+                <h3>1. Purpose &amp; Overview of the Clinical Trial</h3>
                 <p>
                   This clinical trial investigates the efficacy and safety of
                   Investigational Medicinal Product CAD-4404 in subjects with
@@ -453,7 +453,7 @@
                 class="clause-box highlighted"
                 :class="{ highlighted: currentClause === 'procedures' }"
               >
-                <h5>2. Decentralized &amp; In-Home Study Procedures</h5>
+                <h3>2. Decentralized &amp; In-Home Study Procedures</h3>
                 <p>
                   Procedures will be conducted either at the research clinic,
                   via secure telehealth consultations, or during in-home
@@ -467,7 +467,7 @@
                 class="clause-box"
                 :class="{ highlighted: currentClause === 'risks' }"
               >
-                <h5>3. Foreseeable Risks &amp; Discomforts</h5>
+                <h3>3. Foreseeable Risks &amp; Discomforts</h3>
                 <p>
                   Expected risks include mild injection site reactions,
                   transient fatigue, or minor bruising from blood draws.
@@ -480,7 +480,7 @@
                 class="clause-box"
                 :class="{ highlighted: currentClause === 'assent' }"
               >
-                <h5>4. Pediatric Assent &amp; Parental/LAR Authorization</h5>
+                <h3>4. Pediatric Assent &amp; Parental/LAR Authorization</h3>
                 <p>
                   For participants under 18 years of age, age-tailored assent
                   has been reviewed and paired with simultaneous Legally
@@ -492,9 +492,9 @@
 
           <!-- Pediatric Assent Manifest Table -->
           <div class="assent-history-card">
-            <h4 class="card-subtitle">
+            <h3 class="card-subtitle">
               Executed Pediatric Assent &amp; LAR Bundles
-            </h4>
+            </h3>
             <div class="table-container">
               <table class="data-table" aria-label="Pediatric Assents Table">
                 <thead>
@@ -576,9 +576,9 @@
       <section v-else-if="activeTab === 'dtp'" class="tab-panel">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Direct-to-Patient (DTP) Investigational Product Dispatch Tracking
-            </h3>
+            </h2>
             <p class="panel-desc">
               Multi-zone cold chain monitoring, Arrhenius Mean Kinetic
               Temperature (MKT) calculations, chain of custody handoffs, and
@@ -688,10 +688,10 @@
       <section v-else-if="activeTab === 'home_health'" class="tab-panel">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Decentralized In-Home Healthcare Nurse Visits &amp; Offline eCRF
               Sync
-            </h3>
+            </h2>
             <p class="panel-desc">
               Visiting nurse credentials, protocol task checklists (PK draws, IP
               dosing, ECGs), and mobile eCRF offline cache synchronization.
@@ -796,7 +796,7 @@
           </table>
         </div>
       </section>
-    </main>
+    </div>
 
     <!-- Modal 1: Schedule Telehealth Session -->
     <div
@@ -808,7 +808,7 @@
     >
       <div class="modal-card">
         <div class="modal-header">
-          <h3>Schedule WebRTC Telehealth Consultation</h3>
+          <h2>Schedule WebRTC Telehealth Consultation</h2>
           <ClinicalIconButton
             class="btn-close"
             label="Close schedule telehealth consultation dialog"
@@ -884,7 +884,7 @@
     >
       <div class="modal-card">
         <div class="modal-header">
-          <h3>Dispatch Direct-to-Patient (DTP) Drug Kit</h3>
+          <h2>Dispatch Direct-to-Patient (DTP) Drug Kit</h2>
           <ClinicalIconButton
             class="btn-close"
             label="Close dispatch direct-to-patient drug kit dialog"
@@ -1724,6 +1724,7 @@ onMounted(() => {
   margin-bottom: 12px;
 }
 
+.room-sim-header h3,
 .room-sim-header h4 {
   margin: 4px 0 0 0;
   font-size: 15px;
@@ -1845,6 +1846,7 @@ onMounted(() => {
   border-color: var(--semantic-color-warning-border);
 }
 
+.clause-box h4,
 .clause-box h5 {
   margin: 0 0 4px 0;
   font-size: 13px;
@@ -1893,6 +1895,7 @@ onMounted(() => {
   border-bottom: 1px solid var(--border);
 }
 
+.modal-header h2,
 .modal-header h3 {
   margin: 0;
   font-size: 16px;

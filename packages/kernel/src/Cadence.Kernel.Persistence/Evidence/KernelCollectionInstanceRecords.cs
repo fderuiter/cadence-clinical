@@ -11,6 +11,7 @@ using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Domain.Knowledge;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Persistence.Protocol;
 using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Persistence.Validation;
 using Cadence.Kernel.Protocol.Design;
@@ -30,7 +31,8 @@ namespace Cadence.Kernel.Persistence.Evidence;
 internal sealed class KernelCollectionInstanceRecords(
     KernelTenantDbContextFactory contexts,
     IAuthorizationProbe? authorizationProbe = null,
-    IBlindedTreatmentClassifier? blindingClassifier = null) : ICollectionInstanceRecords
+    IBlindedTreatmentClassifier? blindingClassifier = null,
+    ProtocolDesignCache? designCache = null) : ICollectionInstanceRecords
 {
     private static readonly Capability EnrollmentUnblindCapability = new("enrollment.unblind", VerbClass.Read);
 
@@ -40,17 +42,21 @@ internal sealed class KernelCollectionInstanceRecords(
             o.revision AS "Revision",
             {BlindedObservationSql.Predicate(includeMaskedRevisions: false)} AS "IsBlinded"
         FROM kernel.observations AS o
+        JOIN (SELECT @tenant AS tenant_id OFFSET 0) AS tc
+            ON o.tenant_id = tc.tenant_id
+        JOIN (SELECT DISTINCT req.id FROM unnest(@ids) AS req(id)) AS req
+            ON o.id = req.id
         LEFT JOIN kernel.collection_instance_members AS cim
             ON cim.tenant_id = o.tenant_id AND cim.observation_id = o.id
         LEFT JOIN kernel.collection_instances AS ci
             ON ci.tenant_id = cim.tenant_id AND ci.id = cim.collection_instance_id
         LEFT JOIN kernel.concepts AS c
             ON c.tenant_id = o.tenant_id AND c.id = o.concept_id
-        WHERE o.tenant_id = @tenant AND o.id = ANY(@ids)
         ORDER BY o.id, 3 DESC
         """;
 
     private readonly IBlindedTreatmentClassifier _blinding = blindingClassifier ?? BlindedTreatmentClassifier.Instance;
+    private readonly ProtocolDesignCache _designCache = designCache ?? ProtocolDesignCache.Shared;
 
     public async Task<CollectionInstanceRecord?> FindForReaderAsync(
         TenantId tenant,
@@ -894,6 +900,11 @@ internal sealed class KernelCollectionInstanceRecords(
         }
 
         await using var db = contexts.Create(tenant);
+        if (db.Database.IsRelational())
+        {
+            await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         var forms = await db.CollectionInstances.AsNoTracking()
             .Where(c => c.EnrollmentId == enrollment)
             .OrderBy(c => c.OpenedAt).ThenBy(c => c.Id)
@@ -915,14 +926,38 @@ internal sealed class KernelCollectionInstanceRecords(
         }
 
         var versionIds = forms.Select(f => f.ProtocolVersionId).Distinct().ToList();
-        var rawVersions = await db.ProtocolVersions.AsNoTracking()
+        var versionHeaders = await db.ProtocolVersions.AsNoTracking()
             .Where(v => versionIds.Contains(v.Id))
-            .Select(v => new { v.Id, v.Content })
+            .Select(v => new { v.Id, v.ContentHash })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        var specsByVersion = rawVersions.ToDictionary(
-            v => v.Id,
-            v => ProtocolDesignDocument.Read(v.Content).Design?.CollectionSpecs ?? []);
+        var specsByVersion = new Dictionary<ProtocolVersionId, IReadOnlyList<CollectionSpec>>(versionHeaders.Count);
+        List<ProtocolVersionId>? uncachedVersionIds = null;
+        foreach (var header in versionHeaders)
+        {
+            if (_designCache.TryGetFrozen(tenant, header.Id, header.ContentHash, out var cachedDesign))
+            {
+                specsByVersion[header.Id] = cachedDesign?.CollectionSpecs ?? [];
+            }
+            else
+            {
+                uncachedVersionIds ??= [];
+                uncachedVersionIds.Add(header.Id);
+            }
+        }
+
+        if (uncachedVersionIds is not null)
+        {
+            var rawVersions = await db.ProtocolVersions.AsNoTracking()
+                .Where(v => uncachedVersionIds.Contains(v.Id))
+                .Select(v => new { v.Id, v.ContentHash, v.Content })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var raw in rawVersions)
+            {
+                specsByVersion[raw.Id] = _designCache.GetOrParse(tenant, raw.Id, raw.ContentHash, raw.Content)?.CollectionSpecs ?? [];
+            }
+        }
 
         var allMemberIds = forms.SelectMany(f => f.Members.Select(m => m.ObservationId)).Distinct().ToList();
         var observations = allMemberIds.Count == 0
@@ -1659,19 +1694,6 @@ internal sealed class KernelCollectionInstanceRecords(
         return enrolledPeriod?.Period.Valid.Start ?? enrollment.StatusSince;
     }
 
-    internal static List<AssertionView> FilterFormAssertions(
-        IReadOnlyList<AssertionView> allAssertions,
-        IReadOnlySet<Guid> memberObservationGuids)
-    {
-        var formQueryGuids = allAssertions
-            .Where(a => a.Kind == AssertionKind.Queried && a.Target.Kind == NodeKinds.Observation && memberObservationGuids.Contains(a.Target.Id))
-            .Select(a => a.AssertionId.Value)
-            .ToHashSet();
-        return [.. allAssertions
-            .Where(a => (a.Target.Kind == NodeKinds.Observation && memberObservationGuids.Contains(a.Target.Id))
-                || (a.Target.Kind == NodeKinds.Assertion && formQueryGuids.Contains(a.Target.Id)))];
-    }
-
     internal static (IReadOnlySet<AssertionId> ActiveIds, IReadOnlySet<AssertionId> AnsweredIds) ExtractActiveQueryAssertionIds(
         IReadOnlyList<AssertionView> assertions)
     {
@@ -1881,54 +1903,6 @@ internal sealed class KernelCollectionInstanceRecords(
         return (
             blindedItems.Count == 0 ? FrozenSet<string>.Empty : blindedItems.ToFrozenSet(StringComparer.Ordinal),
             blindedObservations.Count == 0 ? FrozenSet<ObservationId>.Empty : blindedObservations.ToFrozenSet());
-    }
-
-    internal static (IReadOnlySet<string> BlindedItems, HashSet<ObservationId> BlindedObservations) ClassifyQueryTargetBlinding(
-        IBlindedTreatmentClassifier blinding,
-        QueryTargetFormRow form,
-        string? collectionTitle,
-        IReadOnlyList<CollectionItem> items,
-        IReadOnlyDictionary<ObservationId, QueryTargetObservationRow> observations,
-        IReadOnlyDictionary<ConceptId, BlindedConceptMetadata> concepts,
-        IReadOnlyList<ProtocolDesign> designs)
-    {
-        BlindedConceptMetadata? ResolveConcept(ConceptId id) =>
-            concepts.TryGetValue(id, out var foundMeta) ? foundMeta : null;
-
-        var (specBlinded, blindedItems) = ClassifySpecBlindedItems(
-            blinding,
-            form.CollectionSpecId,
-            collectionTitle,
-            items,
-            ResolveConcept,
-            designs);
-
-        var blindedObservations = new HashSet<ObservationId>();
-        foreach (var member in form.Members)
-        {
-            if (!observations.TryGetValue(member.ObservationId, out var obs))
-            {
-                continue;
-            }
-
-            if (specBlinded
-                || blindedItems.Contains(member.ItemId)
-                || blinding.IsBlindedObservation(
-                    obs.ConceptId,
-                    obs.Value,
-                    ResolveConcept(obs.ConceptId),
-                    form.CollectionSpecId,
-                    member.ItemId,
-                    designs))
-            {
-                blindedItems.Add(member.ItemId);
-                blindedObservations.Add(obs.Id);
-            }
-        }
-
-        return (
-            blindedItems.Count == 0 ? FrozenSet<string>.Empty : blindedItems.ToFrozenSet(StringComparer.Ordinal),
-            blindedObservations);
     }
 
     private static (bool SpecBlinded, HashSet<string> BlindedItems) ClassifySpecBlindedItems(

@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using Cadence.Apps.Ctms.Domain;
 using Cadence.Apps.Ctms.Infrastructure.Persistence;
 using Cadence.Apps.Designer.Endpoints;
+using Cadence.Apps.Econsent.Domain;
 using Cadence.Apps.Econsent.Infrastructure.Persistence;
 using Cadence.Apps.Etmf.Infrastructure.Persistence;
 using Cadence.Apps.Imaging.Infrastructure.Persistence;
@@ -180,7 +181,7 @@ public sealed class StandaloneServiceScopeAuthorizationTests(StandaloneScopePost
             ("etmf", fixture.Etmf.CreateSignedClient, HttpMethods.Get, "/api/v1/etmf/documents?study_id=STUDY-101&site_id=SITE-02", null),
             ("interop", fixture.Interop.CreateSignedClient, HttpMethods.Get, "/api/v1/interop/esource/candidates?study_id=STUDY-101&site_id=SITE-02&skip=0&limit=20", null),
             ("imaging", fixture.Imaging.CreateSignedClient, HttpMethods.Get, "/api/v1/imaging/studies/UID-DOES-NOT-EXIST", null),
-            ("knowledge", fixture.Knowledge.CreateSignedClient, HttpMethods.Get, "/api/v1/training/delegations?study_id=STUDY-101&site_id=SITE-02", null),
+            ("knowledge", fixture.Knowledge.CreateSignedClient, HttpMethods.Get, "/api/v1/training/assignments?study_id=STUDY-101&site_id=SITE-02", null),
         };
 
         // 1. Unassigned site scope (SiteIds = []) fails closed with 403 for ALL 5 site-scoped roles.
@@ -528,9 +529,30 @@ public sealed class StandaloneServiceScopeAuthorizationTests(StandaloneScopePost
         fixture.SkipIfUnavailable();
 
         // 1. eConsent capture stamps verified tenant code on ConsentAuditLog and resolved UUID on PostgreSQL tenant_id.
+        Guid expectedAlphaUuid = DeterministicTenantCodeResolver.ComputeDeterministicGuid("tenant-alpha");
+        await SeedEconsentTemplateAsync(expectedAlphaUuid, "tpl-rls-1", 1, "STUDY-EC-1", isPublished: true);
+
         string actionPath = "/api/v1/econsent/templates/tpl-rls-1/capture-consent";
+        string crossTenantToken = BiometricLivenessTokenService.IssueToken(
+            "SUBJ-EC-1",
+            0.99m,
+            true,
+            secret: TestSecurityContext.BiometricLivenessKeyBytes,
+            now: SystemClock.Instance.UtcNow,
+            tenantId: "tenant-beta",
+            issuerId: "SUBJ-EC-1",
+            studyId: "STUDY-EC-1",
+            siteId: "SITE-01");
         string livenessToken = BiometricLivenessTokenService.IssueToken(
-            "SUBJ-EC-1", 0.99m, true, secret: TestSecurityContext.BiometricLivenessKeyBytes, now: SystemClock.Instance.UtcNow);
+            "SUBJ-EC-1",
+            0.99m,
+            true,
+            secret: TestSecurityContext.BiometricLivenessKeyBytes,
+            now: SystemClock.Instance.UtcNow,
+            tenantId: "tenant-alpha",
+            issuerId: "crc-ec-alpha",
+            studyId: "STUDY-EC-1",
+            siteId: "SITE-01");
         var crcAlpha = new GatewayIdentity(
             UserId: "crc-ec-alpha",
             Roles: ["crc"],
@@ -538,6 +560,28 @@ public sealed class StandaloneServiceScopeAuthorizationTests(StandaloneScopePost
             TenantId: "tenant-alpha",
             StudyIds: ["STUDY-EC-1"],
             SigToken: TestSecurityContext.CreateSigToken("crc-ec-alpha", actionPath, "econsent.consent.capture", ["crc"]));
+
+        using (var ecCrossTenantClient = fixture.Econsent.CreateSignedClient(crcAlpha with
+        {
+            SigToken = TestSecurityContext.CreateSigToken("crc-ec-alpha", actionPath, "econsent.consent.capture", ["crc"]),
+        }))
+        {
+            var crossTenantResp = await ecCrossTenantClient.PostAsJsonAsync(
+                actionPath,
+                new
+                {
+                    subject_pseudonym = "SUBJ-EC-1",
+                    study_id = "STUDY-EC-1",
+                    site_id = "SITE-01",
+                    digest_sha256 = "a4f89d9e2b10a26d7c71e21b764c63286e9e4f215d2f6381014e7a83d7121289", // pragma: allowlist secret
+                    signature_data = "SIG-PART11-CROSS-TENANT",
+                    liveness_token = crossTenantToken,
+                },
+                Ct);
+
+            crossTenantResp.StatusCode.Should().Be(HttpStatusCode.BadRequest, await crossTenantResp.Content.ReadAsStringAsync(Ct));
+            (await crossTenantResp.Content.ReadAsStringAsync(Ct)).Should().Contain("liveness_token");
+        }
 
         using (var ecAlphaClient = fixture.Econsent.CreateSignedClient(crcAlpha))
         {
@@ -557,19 +601,19 @@ public sealed class StandaloneServiceScopeAuthorizationTests(StandaloneScopePost
             captureResp.StatusCode.Should().Be(HttpStatusCode.OK, await captureResp.Content.ReadAsStringAsync(Ct));
         }
 
-        Guid expectedAlphaUuid = DeterministicTenantCodeResolver.ComputeDeterministicGuid("tenant-alpha");
         await using (var adminConn = new NpgsqlConnection(fixture.AdminDatabaseConnectionString))
         {
             await adminConn.OpenAsync(Ct);
             await using var cmd = adminConn.CreateCommand();
             cmd.CommandText = """
-                SELECT "tenant_id"
+                SELECT "tenant_id", "ActorRole"
                 FROM "econsent"."consent_audit_logs"
                 WHERE "ActorId" = 'crc-ec-alpha'
                 """;
             await using var reader = await cmd.ExecuteReaderAsync(Ct);
             (await reader.ReadAsync(Ct)).Should().BeTrue();
             reader.GetGuid(0).Should().Be(expectedAlphaUuid).And.NotBe(Guid.Empty);
+            reader.GetString(1).Should().Be("crc");
         }
 
         // 2. Designer batch-validate stamps deterministic verified TenantId and isolates jobs across tenants.
@@ -632,6 +676,146 @@ public sealed class StandaloneServiceScopeAuthorizationTests(StandaloneScopePost
             $"/api/v1/studies/{studyRouteId}/rules/batch-validate/{report.JobId}",
             Ct);
         betaJobResp.StatusCode.Should().Be(HttpStatusCode.NotFound, "batch validation jobs must be isolated to the submitting tenant");
+    }
+
+    [Fact]
+    [GxPRequirement("PRD-CRF-013")]
+    public async Task EconsentCapture_EnforcesPublishedStudyScopedTemplateAndVerifiedSignerRoles()
+    {
+        fixture.SkipIfUnavailable();
+
+        Guid tenantAlpha = DeterministicTenantCodeResolver.ComputeDeterministicGuid("tenant-alpha");
+        await SeedEconsentTemplateAsync(tenantAlpha, "tpl-study-b-published", 1, "STUDY-B", isPublished: true);
+        await SeedEconsentTemplateAsync(tenantAlpha, "tpl-study-a-draft", 2, "STUDY-A", isPublished: false);
+        await SeedEconsentTemplateAsync(tenantAlpha, "tpl-study-a-published", 1, "STUDY-A", isPublished: true);
+
+        const string subjectPseudonym = "SUBJ-PROOF-EC-1";
+        string livenessToken = BiometricLivenessTokenService.IssueToken(
+            subjectPseudonym,
+            0.99m,
+            true,
+            secret: TestSecurityContext.BiometricLivenessKeyBytes,
+            now: SystemClock.Instance.UtcNow,
+            tenantId: "tenant-alpha",
+            issuerId: "crc-study-a");
+
+        HttpStatusCode crossStudyStatus = await PostCaptureConsentProbeAsync(
+            "crc-study-a",
+            "/api/v1/econsent/templates/tpl-study-b-published/versions/1/capture-consent",
+            subjectPseudonym,
+            "STUDY-A",
+            "Subject",
+            livenessToken);
+        crossStudyStatus.Should().Be(HttpStatusCode.Forbidden);
+
+        HttpStatusCode draftStatus = await PostCaptureConsentProbeAsync(
+            "crc-study-a",
+            "/api/v1/econsent/templates/tpl-study-a-draft/versions/2/capture-consent",
+            subjectPseudonym,
+            "STUDY-A",
+            "Subject",
+            livenessToken);
+        draftStatus.Should().Be(HttpStatusCode.BadRequest);
+
+        HttpStatusCode invalidSignerRoleStatus = await PostCaptureConsentProbeAsync(
+            "crc-study-a",
+            "/api/v1/econsent/templates/tpl-study-a-published/versions/1/capture-consent",
+            subjectPseudonym,
+            "STUDY-A",
+            "PRINCIPAL_INVESTIGATOR",
+            livenessToken);
+        invalidSignerRoleStatus.Should().Be(HttpStatusCode.BadRequest);
+
+        await using (var adminConn = new NpgsqlConnection(fixture.AdminDatabaseConnectionString))
+        {
+            await adminConn.OpenAsync(Ct);
+            await using var countCmd = adminConn.CreateCommand();
+            countCmd.CommandText = """SELECT COUNT(*) FROM "econsent"."subject_consents" WHERE "SubjectPseudonym" = 'SUBJ-PROOF-EC-1'""";
+            Convert.ToInt64(await countCmd.ExecuteScalarAsync(Ct)).Should().Be(0L);
+        }
+
+        HttpStatusCode validCaptureStatus = await PostCaptureConsentProbeAsync(
+            "crc-study-a",
+            "/api/v1/econsent/templates/tpl-study-a-published/versions/1/capture-consent",
+            subjectPseudonym,
+            "STUDY-A",
+            "Subject",
+            livenessToken);
+        validCaptureStatus.Should().Be(HttpStatusCode.OK);
+
+        await using (var adminConn = new NpgsqlConnection(fixture.AdminDatabaseConnectionString))
+        {
+            await adminConn.OpenAsync(Ct);
+            await using var roleCmd = adminConn.CreateCommand();
+            roleCmd.CommandText = """
+                SELECT "ActorRole"
+                FROM "econsent"."consent_audit_logs"
+                WHERE "ActorId" = 'crc-study-a'
+                """;
+            (await roleCmd.ExecuteScalarAsync(Ct)).Should().Be("crc");
+        }
+    }
+
+    private async Task<HttpStatusCode> PostCaptureConsentProbeAsync(
+        string userId,
+        string actionPath,
+        string subjectPseudonym,
+        string studyId,
+        string signerRole,
+        string livenessToken)
+    {
+        var identity = new GatewayIdentity(
+            UserId: userId,
+            Roles: ["crc"],
+            SiteIds: ["SITE-01"],
+            TenantId: "tenant-alpha",
+            StudyIds: ["STUDY-A"],
+            SigToken: TestSecurityContext.CreateSigToken(userId, actionPath, "econsent.consent.capture", ["crc"]));
+        using var client = fixture.Econsent.CreateSignedClient(identity);
+        using var response = await client.PostAsJsonAsync(
+            actionPath,
+            new
+            {
+                subject_pseudonym = subjectPseudonym,
+                study_id = studyId,
+                site_id = "SITE-01",
+                signer_role = signerRole,
+                digest_sha256 = "a4f89d9e2b10a26d7c71e21b764c63286e9e4f215d2f6381014e7a83d7121289", // pragma: allowlist secret
+                signature_data = "SIG-PROOF-ALPHA",
+                liveness_token = livenessToken,
+            },
+            Ct);
+        return response.StatusCode;
+    }
+
+    private async Task SeedEconsentTemplateAsync(
+        Guid tenantUuid,
+        string templateId,
+        int versionIndex,
+        string studyId,
+        bool isPublished)
+    {
+        await using var scope = fixture.Econsent.Services.CreateAsyncScope();
+        using var actorBinding = scope.ServiceProvider.GetRequiredService<Cadence.Database.Audit.IAuditActorScope>().Begin("svc:test-seeder", "Test fixture seeding");
+        var tenantScope = scope.ServiceProvider.GetRequiredService<ITenantScope>();
+        using var _ = tenantScope.Bind(tenantUuid);
+        var db = scope.ServiceProvider.GetRequiredService<EconsentDbContext>();
+
+        db.ConsentTemplates.Add(new ConsentTemplate
+        {
+            Id = Guid.NewGuid().ToString(),
+            TemplateId = templateId,
+            VersionIndex = versionIndex,
+            StudyId = studyId,
+            TemplateName = $"Template {templateId}",
+            ProtocolVersion = $"v{versionIndex}.0",
+            IsPublished = isPublished,
+            RequiresReconsent = false,
+            CreatedAt = FixedTime,
+            CreatedBy = "seed",
+            ReasonForChange = "Seed eConsent template",
+        });
+        await db.SaveChangesAsync(Ct).ConfigureAwait(false);
     }
 
     private async Task SeedCtmsGateAsync(

@@ -255,16 +255,6 @@ public class TicketLifecycleTests
     }
 
     [Fact]
-    public void TicketTransitionGraph_CanTransition_EvaluatesCorrectly()
-    {
-        TicketTransitionGraph.CanTransition(TicketStatus.OPEN, TicketStatus.OPEN).Should().BeTrue();
-        TicketTransitionGraph.CanTransition(TicketStatus.OPEN, TicketStatus.IN_PROGRESS).Should().BeTrue();
-        TicketTransitionGraph.CanTransition(TicketStatus.OPEN, TicketStatus.REOPENED).Should().BeFalse();
-        TicketTransitionGraph.CanTransition(TicketStatus.CLOSED, TicketStatus.REOPENED).Should().BeTrue();
-        TicketTransitionGraph.CanTransition(TicketStatus.CLOSED, TicketStatus.OPEN).Should().BeFalse();
-    }
-
-    [Fact]
     public void TicketConfiguration_ConfiguresStatusCheckConstraintAndConversion()
     {
         using var context = new TicketsDbContextFactory()

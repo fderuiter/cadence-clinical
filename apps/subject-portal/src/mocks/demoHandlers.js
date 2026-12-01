@@ -155,6 +155,52 @@ export function createPortalDemoHandlers(store = portalDemoStore) {
       });
       return HttpResponse.json(outcome.body, { status: outcome.status });
     }),
+    http.post("*/api/v1/ai/biometrics/verify-liveness", async ({ request }) => {
+      const body = await request.json().catch(() => ({}));
+      if (body.fallback_mode) {
+        return HttpResponse.json(
+          {
+            title: "Forbidden",
+            status: 403,
+            detail:
+              "Coordinator biometric liveness fallback requires econsent_consent:capture permission.",
+          },
+          { status: 403 }
+        );
+      }
+
+      const subject = body.subject_pseudonym || DEFAULT_DEMO_SUBJECT_ID;
+      const frames = Array.isArray(body.video_frames)
+        ? body.video_frames.filter(
+            (frame) => typeof frame === "string" && frame.trim().length > 0
+          )
+        : [];
+      const isLive = frames.length > 0;
+      const score = isLive ? 0.98 : 0.15;
+      const nowMs = demoNowMs(nextSeq());
+      const expiresAt = new Date(nowMs + 15 * 60 * 1000).toISOString();
+
+      if (!isLive) {
+        return HttpResponse.json(
+          {
+            liveness_token: "",
+            is_live: false,
+            anti_spoof_score: score,
+            expires_at: expiresAt,
+            status: "REJECTED",
+          },
+          { status: 400 }
+        );
+      }
+
+      return HttpResponse.json({
+        liveness_token: `mock_liveness_token_${subject}_camera_${nowMs}`,
+        is_live: true,
+        anti_spoof_score: score,
+        expires_at: expiresAt,
+        status: "VERIFIED",
+      });
+    }),
     http.get("*/api/v1/interop/assignments/subject/:subjectId", ({ params }) =>
       HttpResponse.json(
         store.state.assignments.map((item) => ({

@@ -136,6 +136,12 @@ else
 // Services backed by PostgreSQL get ConnectionStrings__cadence from the database reference and apply their own migrations
 // on start, as in docker compose.
 var routes = new List<(string Variable, IResourceBuilder<ProjectResource> Service)>();
+string trustedProxies = builder.Configuration["CADENCE_TRUSTED_PROXIES"] is { Length: > 0 } configuredTrustedProxies
+    ? configuredTrustedProxies
+    : "127.0.0.1,::1";
+string allowedHosts = builder.Configuration["CADENCE_ALLOWED_HOSTS"] is { Length: > 0 } configuredAllowedHosts
+    ? configuredAllowedHosts
+    : "localhost,127.0.0.1,[::1]";
 
 IResourceBuilder<ProjectResource> Service(IResourceBuilder<ProjectResource> project)
 {
@@ -144,7 +150,9 @@ IResourceBuilder<ProjectResource> Service(IResourceBuilder<ProjectResource> proj
         .WithHttpEndpoint(port: service.Port, name: "http")
         .WithHttpHealthCheck("/healthz/ready")
         .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
-        .WithEnvironment("AUDIT_LOG_SECRET_KEY", auditLogSecretKey);
+        .WithEnvironment("AUDIT_LOG_SECRET_KEY", auditLogSecretKey)
+        .WithEnvironment("CADENCE_TRUSTED_PROXIES", trustedProxies)
+        .WithEnvironment("CADENCE_ALLOWED_HOSTS", allowedHosts);
 
     if (service.Database)
     {
@@ -162,13 +170,13 @@ var execution = Service(builder.AddProject<Projects.Cadence_Apps_Execution>("exe
     .WithEnvironment("CGT_BARCODE_HMAC_KEY", cgtBarcodeHmacKey);
 string etmfStorageRoot = builder.Configuration["Storage:RootPath"]
     ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cadence-etmf-storage");
-Service(builder.AddProject<Projects.Cadence_Apps_Etmf>("etmf"))
+var etmf = Service(builder.AddProject<Projects.Cadence_Apps_Etmf>("etmf"))
     .WithEnvironment("EXECUTION_SERVICE_URL", execution.GetEndpoint("http"))
     .WithEnvironment("Storage__Provider", "filesystem")
     .WithEnvironment("Storage__RootPath", etmfStorageRoot);
-Service(builder.AddProject<Projects.Cadence_Apps_Ctms>("ctms"));
+var ctms = Service(builder.AddProject<Projects.Cadence_Apps_Ctms>("ctms"));
 Service(builder.AddProject<Projects.Cadence_Apps_Tickets>("tickets"));
-Service(builder.AddProject<Projects.Cadence_Apps_Knowledge>("knowledge"));
+var knowledge = Service(builder.AddProject<Projects.Cadence_Apps_Knowledge>("knowledge"));
 // The local realm's users sign in with tenant code cadence-local (ADR-2514); the kernel host provisions that tenant on
 // start, in Development only (ADR-2542), with the demo study and the realm users' grants (ADR-2543). A project resource
 // does not inherit the AppHost's environment, so the kernel is given it, and the tenant settings only when that
@@ -178,6 +186,10 @@ var kernel = Service(builder.AddProject<Projects.Cadence_Kernel_Host>("kernel"))
     .WithEnvironment("CADENCE_BIOMETRIC_LIVENESS_KEY", biometricLivenessKey);
 useKeycloakAdminOnKernel(kernel);
 execution.WithEnvironment("KERNEL_SERVICE_URL", kernel.GetEndpoint("http"));
+ctms.WithEnvironment("KERNEL_SERVICE_URL", kernel.GetEndpoint("http"));
+knowledge
+    .WithEnvironment("KERNEL_SERVICE_URL", kernel.GetEndpoint("http"))
+    .WithEnvironment("ETMF_SERVICE_URL", etmf.GetEndpoint("http"));
 if (builder.Environment.IsDevelopment())
 {
     kernel.WithEnvironment("Kernel__DevelopmentTenant__Code", "cadence-local");
@@ -233,7 +245,9 @@ if (full)
 var gateway = builder.AddProject<Projects.Cadence_Apps_Gateway>("gateway")
     .WithHttpEndpoint(port: ServiceTopology.GatewayPort, name: "http")
     .WithHttpHealthCheck("/healthz/live")
-    .WithEnvironment("GATEWAY_SECRET", gatewaySecret);
+    .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
+    .WithEnvironment("CADENCE_TRUSTED_PROXIES", trustedProxies)
+    .WithEnvironment("CADENCE_ALLOWED_HOSTS", allowedHosts);
 useOidcOnGateway(gateway);
 var routed = new HashSet<string>(StringComparer.Ordinal);
 foreach (var (variable, service) in routes)

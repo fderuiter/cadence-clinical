@@ -1,389 +1,402 @@
 <template>
   <div class="documents-hub-layout">
-    <!-- Left Navigation Panel: Folder Tree -->
-    <aside class="hub-sidebar" aria-label="Clinical Folder Tree">
-      <DocumentsFolderTree
-        :studies-tree="fileshareStore.filteredStudiesTree"
-        :initial-study-id="initialStudyId"
-        @select-node="handleTreeNodeSelect"
-      />
-    </aside>
+    <!-- Full-Width Top Header Band -->
+    <div class="hub-header-bar">
+      <div class="header-left-col">
+        <h1 class="hub-page-title">Documents Hub</h1>
+        <p class="hub-page-subtitle">
+          Cross-study unified clinical fileshare, protected media viewer &amp;
+          permission delegation vault
+        </p>
+      </div>
 
-    <!-- Main Workspace: Search Bar, Toolbar & Documents Grid -->
-    <main class="hub-content-area" aria-label="Documents Grid Workspace">
-      <!-- Top Action Bar -->
-      <div class="hub-header-bar">
-        <div class="header-left-col">
-          <h2 class="hub-page-title">Documents Hub</h2>
-          <p class="hub-page-subtitle">
-            Cross-study unified clinical fileshare, protected media viewer &amp;
-            permission delegation vault
-          </p>
-        </div>
-
-        <div
-          class="header-right-col"
-          style="display: flex; align-items: center; gap: 8px"
+      <div class="header-right-col">
+        <button
+          type="button"
+          class="btn btn-primary btn-batch-upload"
+          style="font-size: 13px; font-weight: 600; padding: 6px 14px"
+          @click="isBatchDrawerOpen = true"
         >
-          <button
-            type="button"
-            class="btn btn-primary btn-batch-upload"
-            style="font-size: 13px; font-weight: 600; padding: 6px 14px"
-            @click="isBatchDrawerOpen = true"
-          >
-            Batch Ingestion
-          </button>
-          <button
-            type="button"
-            class="btn btn-outline-secondary btn-qc-queue"
-            style="font-size: 13px; font-weight: 600; padding: 6px 14px"
-            @click="showQcQueue = !showQcQueue"
-          >
-            CRA QC Queue
-          </button>
+          Batch Ingestion
+        </button>
+        <button
+          type="button"
+          class="btn btn-outline-secondary btn-qc-queue"
+          style="font-size: 13px; font-weight: 600; padding: 6px 14px"
+          @click="showQcQueue = !showQcQueue"
+        >
+          CRA QC Queue
+        </button>
 
-          <!-- Search Bar -->
-          <div class="search-input-wrapper">
-            <ClinicalInput
-              id="documents-hub-search"
-              v-model="searchInput"
-              label="Search all documents"
-              hide-label
-              density="compact"
-              :show-query-flag="false"
-              control-class="hub-search-input"
-              placeholder="Search by filename, study, uploader, or site..."
-              :attributes="{ 'aria-label': 'Search all documents' }"
-              @input="onSearchInput"
-            />
-            <button
-              v-if="searchInput"
-              type="button"
-              class="clear-search-btn"
-              aria-label="Clear search"
-              @click="clearSearch"
+        <!-- Search Bar -->
+        <div class="search-input-wrapper">
+          <ClinicalInput
+            id="documents-hub-search"
+            v-model="searchInput"
+            label="Search all documents"
+            hide-label
+            density="compact"
+            :show-query-flag="false"
+            control-class="hub-search-input"
+            placeholder="Search by filename, study, uploader, or site..."
+            :attributes="{ 'aria-label': 'Search all documents' }"
+            @input="onSearchInput"
+          />
+          <button
+            v-if="searchInput"
+            type="button"
+            class="clear-search-btn"
+            aria-label="Clear search"
+            @click="clearSearch"
+          >
+            ×
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="hub-workspace-body">
+      <!-- Left Navigation Panel: Folder Tree -->
+      <aside class="hub-sidebar" aria-label="Clinical Folder Tree">
+        <DocumentsFolderTree
+          :studies-tree="fileshareStore.filteredStudiesTree"
+          :initial-study-id="initialStudyId"
+          @select-node="handleTreeNodeSelect"
+        />
+      </aside>
+
+      <!-- Workspace Section: Toolbar & Documents Grid -->
+      <section
+        class="hub-content-area"
+        aria-labelledby="documents-hub-grid-heading"
+      >
+        <h2 id="documents-hub-grid-heading" class="sr-only">
+          Controlled documents directory
+        </h2>
+        <!-- CRA Quality Control Review Queue Panel -->
+        <CraQcQueue v-if="showQcQueue" style="margin-bottom: 20px" />
+
+        <!-- Active Filters & Bulk Actions Ribbon -->
+        <div class="hub-filter-ribbon">
+          <div class="active-filter-pills">
+            <span
+              v-if="fileshareStore.activeFilters.studyId"
+              class="filter-pill study-pill"
             >
-              ×
+              Study: <strong>{{ fileshareStore.activeFilters.studyId }}</strong>
+              <ClinicalIconButton
+                class="remove-pill-btn"
+                :label="`Remove study filter ${fileshareStore.activeFilters.studyId}`"
+                @click="clearFilter('studyId')"
+              >
+                ×
+              </ClinicalIconButton>
+            </span>
+
+            <span
+              v-if="fileshareStore.activeFilters.siteId"
+              class="filter-pill site-pill"
+            >
+              Site: <strong>{{ fileshareStore.activeFilters.siteId }}</strong>
+              <ClinicalIconButton
+                class="remove-pill-btn"
+                :label="`Remove site filter ${fileshareStore.activeFilters.siteId}`"
+                @click="clearFilter('siteId')"
+              >
+                ×
+              </ClinicalIconButton>
+            </span>
+
+            <span
+              v-if="fileshareStore.activeFilters.zoneCode"
+              class="filter-pill zone-pill"
+            >
+              Zone: <strong>{{ fileshareStore.activeFilters.zoneCode }}</strong>
+              <ClinicalIconButton
+                class="remove-pill-btn"
+                :label="`Remove zone filter ${fileshareStore.activeFilters.zoneCode}`"
+                @click="clearFilter('zoneCode')"
+              >
+                ×
+              </ClinicalIconButton>
+            </span>
+
+            <span
+              v-if="fileshareStore.activeFilters.sectionCode"
+              class="filter-pill section-pill"
+            >
+              Section:
+              <strong>{{ fileshareStore.activeFilters.sectionCode }}</strong>
+              <ClinicalIconButton
+                class="remove-pill-btn"
+                :label="`Remove section filter ${fileshareStore.activeFilters.sectionCode}`"
+                @click="clearFilter('sectionCode')"
+              >
+                ×
+              </ClinicalIconButton>
+            </span>
+
+            <button
+              v-if="hasActiveFilter"
+              type="button"
+              class="btn btn-sm btn-outline-secondary btn-reset-all"
+              @click="resetAllFilters"
+            >
+              Reset All Filters
+            </button>
+          </div>
+
+          <!-- Bulk Selection Action Ribbon -->
+          <div v-if="selectedFiles.length > 0" class="bulk-actions-toolbar">
+            <span class="selection-count-badge tabular-nums">
+              {{ selectedFiles.length }} Selected
+            </span>
+            <button
+              type="button"
+              class="btn btn-sm btn-primary btn-bulk-share"
+              @click="openBulkShareDrawer"
+            >
+              Bulk Share ({{ selectedFiles.length }})
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-secondary btn-deselect-all"
+              @click="fileshareStore.clearSelection()"
+            >
+              Deselect All
             </button>
           </div>
         </div>
-      </div>
 
-      <!-- CRA Quality Control Review Queue Panel -->
-      <CraQcQueue v-if="showQcQueue" style="margin-bottom: 20px" />
+        <!-- Main Data Table -->
+        <ClinicalDataTable
+          title="Documents Hub"
+          hide-header
+          plain
+          sticky-header
+          external-pagination
+          external-sort
+          :initial-sort-key="sortField"
+          :initial-sort-order="sortDirection"
+          :columns="documentColumns"
+          :data="paginatedDocuments"
+          row-key="id"
+          :page="currentPage"
+          :page-size="itemsPerPage"
+          :total-records="totalItems"
+          container-class="hub-data-table-shell"
+          wrapper-class="table-responsive hub-table-container"
+          table-class="documents-table"
+          :row-class="resolveDocumentRowClass"
+          @sort-change="handleSortChange"
+        >
+          <template #head-select>
+            <input
+              type="checkbox"
+              :checked="isAllSelected"
+              :indeterminate="isPartiallySelected"
+              aria-label="Select all visible documents"
+              @change="toggleSelectAll"
+            />
+          </template>
 
-      <!-- Active Filters & Bulk Actions Ribbon -->
-      <div class="hub-filter-ribbon">
-        <div class="active-filter-pills">
-          <span
-            v-if="fileshareStore.activeFilters.studyId"
-            class="filter-pill study-pill"
-          >
-            Study: <strong>{{ fileshareStore.activeFilters.studyId }}</strong>
-            <ClinicalIconButton
-              class="remove-pill-btn"
-              :label="`Remove study filter ${fileshareStore.activeFilters.studyId}`"
-              @click="clearFilter('studyId')"
-            >
-              ×
-            </ClinicalIconButton>
-          </span>
+          <template #cell-select="{ row }">
+            <input
+              type="checkbox"
+              :checked="isFileSelected(row.id)"
+              :aria-label="'Select document ' + row.filename"
+              @click.stop
+              @change="fileshareStore.toggleFileSelection(row.id)"
+            />
+          </template>
 
-          <span
-            v-if="fileshareStore.activeFilters.siteId"
-            class="filter-pill site-pill"
-          >
-            Site: <strong>{{ fileshareStore.activeFilters.siteId }}</strong>
-            <ClinicalIconButton
-              class="remove-pill-btn"
-              :label="`Remove site filter ${fileshareStore.activeFilters.siteId}`"
-              @click="clearFilter('siteId')"
-            >
-              ×
-            </ClinicalIconButton>
-          </span>
-
-          <span
-            v-if="fileshareStore.activeFilters.zoneCode"
-            class="filter-pill zone-pill"
-          >
-            Zone: <strong>{{ fileshareStore.activeFilters.zoneCode }}</strong>
-            <ClinicalIconButton
-              class="remove-pill-btn"
-              :label="`Remove zone filter ${fileshareStore.activeFilters.zoneCode}`"
-              @click="clearFilter('zoneCode')"
-            >
-              ×
-            </ClinicalIconButton>
-          </span>
-
-          <span
-            v-if="fileshareStore.activeFilters.sectionCode"
-            class="filter-pill section-pill"
-          >
-            Section:
-            <strong>{{ fileshareStore.activeFilters.sectionCode }}</strong>
-            <ClinicalIconButton
-              class="remove-pill-btn"
-              :label="`Remove section filter ${fileshareStore.activeFilters.sectionCode}`"
-              @click="clearFilter('sectionCode')"
-            >
-              ×
-            </ClinicalIconButton>
-          </span>
-
-          <button
-            v-if="hasActiveFilter"
-            type="button"
-            class="btn btn-sm btn-outline-secondary btn-reset-all"
-            @click="resetAllFilters"
-          >
-            Reset All Filters
-          </button>
-        </div>
-
-        <!-- Bulk Selection Action Ribbon -->
-        <div v-if="selectedFiles.length > 0" class="bulk-actions-toolbar">
-          <span class="selection-count-badge tabular-nums">
-            {{ selectedFiles.length }} Selected
-          </span>
-          <button
-            type="button"
-            class="btn btn-sm btn-primary btn-bulk-share"
-            @click="openBulkShareDrawer"
-          >
-            Bulk Share ({{ selectedFiles.length }})
-          </button>
-          <button
-            type="button"
-            class="btn btn-sm btn-outline-secondary btn-deselect-all"
-            @click="fileshareStore.clearSelection()"
-          >
-            Deselect All
-          </button>
-        </div>
-      </div>
-
-      <!-- Main Data Table -->
-      <ClinicalDataTable
-        title="Documents Hub"
-        hide-header
-        plain
-        sticky-header
-        external-pagination
-        external-sort
-        :initial-sort-key="sortField"
-        :initial-sort-order="sortDirection"
-        :columns="documentColumns"
-        :data="paginatedDocuments"
-        row-key="id"
-        :page="currentPage"
-        :page-size="itemsPerPage"
-        :total-records="totalItems"
-        container-class="hub-data-table-shell"
-        wrapper-class="table-responsive hub-table-container"
-        table-class="documents-table"
-        :row-class="resolveDocumentRowClass"
-        @sort-change="handleSortChange"
-      >
-        <template #head-select>
-          <input
-            type="checkbox"
-            :checked="isAllSelected"
-            :indeterminate="isPartiallySelected"
-            aria-label="Select all visible documents"
-            @change="toggleSelectAll"
-          />
-        </template>
-
-        <template #cell-select="{ row }">
-          <input
-            type="checkbox"
-            :checked="isFileSelected(row.id)"
-            :aria-label="'Select document ' + row.filename"
-            @click.stop
-            @change="fileshareStore.toggleFileSelection(row.id)"
-          />
-        </template>
-
-        <template #cell-filename="{ row }">
-          <button
-            type="button"
-            class="filename-col-inner"
-            @click="openPreview(row)"
-          >
-            <span class="mime-icon" :title="row.mime_type"
-              ><ClinicalIcon :name="getMimeIcon(row)" :size="16"
-            /></span>
-            <span class="filename-text" :title="row.filename">{{
-              row.filename
-            }}</span>
-            <span v-if="row.version_index > 1" class="version-pill"
-              >v{{ row.version_index }}.0</span
-            >
-          </button>
-        </template>
-
-        <template #cell-study_id="{ row }">
-          <span class="study-badge">{{ row.study_id }}</span>
-        </template>
-
-        <template #cell-site_id="{ row }">
-          <span v-if="row.site_id" class="site-badge">{{ row.site_id }}</span>
-          <span v-else class="text-muted">Global</span>
-        </template>
-
-        <template #cell-uploaded_by="{ row }">
-          <span class="uploader-name">{{
-            row.uploaded_by || row.created_by
-          }}</span>
-        </template>
-
-        <template #cell-uploaded_at="{ row }">
-          {{ formatDate(row.uploaded_at || row.created_at) }}
-        </template>
-
-        <template #cell-status="{ row }">
-          <span
-            v-if="row.is_on_hold"
-            class="status-pill status-hold"
-            :title="row.hold_reason || 'File is under retention hold.'"
-          >
-            <ClinicalIcon name="lock" :size="16" />
-            {{ row.status === "ON_HOLD" ? "ON HOLD" : row.status || "ON HOLD" }}
-          </span>
-          <span v-else class="status-pill" :class="getStatusClass(row.status)">
-            {{ row.status || "ACTIVE" }}
-          </span>
-        </template>
-
-        <template #cell-shared="{ row }">
-          <span
-            v-if="row.grant_count > 0"
-            class="shared-badge has-grants"
-            :title="`${row.grant_count} active share delegations`"
-          >
-            {{ row.grant_count }} Shared
-          </span>
-          <span
-            v-else
-            class="shared-badge private"
-            title="Private to study team"
-          >
-            Private
-          </span>
-        </template>
-
-        <template #cell-actions="{ row }">
-          <div class="action-btn-group" @click.stop>
+          <template #cell-filename="{ row }">
             <button
               type="button"
-              class="btn btn-sm btn-outline-primary btn-preview-action"
-              title="View Protected Preview"
-              :aria-label="'Preview ' + row.filename"
+              class="filename-col-inner"
               @click="openPreview(row)"
             >
-              Preview
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm btn-outline-secondary btn-share-action"
-              title="Manage Share Permissions"
-              :aria-label="'Share ' + row.filename"
-              @click="openShareDrawerForFile(row)"
-            >
-              Share
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm btn-outline-info btn-activity-action"
-              title="View Document Activity Feed"
-              :aria-label="'Activity for ' + row.filename"
-              @click="openActivityDrawerForFile(row)"
-            >
-              Activity
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm btn-outline-danger btn-delete-action"
-              :disabled="row.is_on_hold"
-              :title="
-                row.is_on_hold
-                  ? 'File is under retention hold.'
-                  : 'Delete document'
-              "
-              :aria-label="'Delete ' + row.filename"
-              @click="handleDeleteFile(row)"
-            >
-              Delete
-            </button>
-          </div>
-        </template>
-
-        <template #empty>
-          <div class="empty-state-box">
-            <h4>No clinical documents match your search or filter criteria.</h4>
-            <p>
-              Try resetting filters or expanding other study branches in the
-              folder tree.
-            </p>
-          </div>
-        </template>
-
-        <template #pagination>
-          <div v-if="totalItems > 0" class="hub-pagination-bar">
-            <div class="pagination-info">
-              Showing
-              <span class="font-bold">{{
-                Math.min((currentPage - 1) * itemsPerPage + 1, totalItems)
+              <span class="mime-icon" :title="row.mime_type"
+                ><ClinicalIcon :name="getMimeIcon(row)" :size="16"
+              /></span>
+              <span class="filename-text" :title="row.filename">{{
+                row.filename
               }}</span>
-              to
-              <span class="font-bold">{{
-                Math.min(currentPage * itemsPerPage, totalItems)
-              }}</span>
-              of
-              <span class="font-bold">{{ totalItems }}</span> documents
-            </div>
+              <span v-if="row.version_index > 1" class="version-pill"
+                >v{{ row.version_index }}.0</span
+              >
+            </button>
+          </template>
 
-            <div class="pagination-buttons">
+          <template #cell-study_id="{ row }">
+            <span class="study-badge">{{ row.study_id }}</span>
+          </template>
+
+          <template #cell-site_id="{ row }">
+            <span v-if="row.site_id" class="site-badge">{{ row.site_id }}</span>
+            <span v-else class="text-muted">Global</span>
+          </template>
+
+          <template #cell-uploaded_by="{ row }">
+            <span class="uploader-name">{{
+              row.uploaded_by || row.created_by
+            }}</span>
+          </template>
+
+          <template #cell-uploaded_at="{ row }">
+            {{ formatDate(row.uploaded_at || row.created_at) }}
+          </template>
+
+          <template #cell-status="{ row }">
+            <span
+              v-if="row.is_on_hold"
+              class="status-pill status-hold"
+              :title="row.hold_reason || 'File is under retention hold.'"
+            >
+              <ClinicalIcon name="lock" :size="16" />
+              {{
+                row.status === "ON_HOLD" ? "ON HOLD" : row.status || "ON HOLD"
+              }}
+            </span>
+            <span
+              v-else
+              class="status-pill"
+              :class="getStatusClass(row.status)"
+            >
+              {{ row.status || "ACTIVE" }}
+            </span>
+          </template>
+
+          <template #cell-shared="{ row }">
+            <span
+              v-if="row.grant_count > 0"
+              class="shared-badge has-grants"
+              :title="`${row.grant_count} active share delegations`"
+            >
+              {{ row.grant_count }} Shared
+            </span>
+            <span
+              v-else
+              class="shared-badge private"
+              title="Private to study team"
+            >
+              Private
+            </span>
+          </template>
+
+          <template #cell-actions="{ row }">
+            <div class="action-btn-group" @click.stop>
               <button
                 type="button"
-                class="btn btn-sm btn-outline-secondary prev-btn"
-                :disabled="currentPage === 1"
-                aria-label="Previous page"
-                @click="currentPage--"
+                class="btn btn-sm btn-outline-primary btn-preview-action"
+                title="View Protected Preview"
+                :aria-label="'Preview ' + row.filename"
+                @click="openPreview(row)"
               >
-                Previous
+                Preview
               </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-secondary btn-share-action"
+                title="Manage Share Permissions"
+                :aria-label="'Share ' + row.filename"
+                @click="openShareDrawerForFile(row)"
+              >
+                Share
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-info btn-activity-action"
+                title="View Document Activity Feed"
+                :aria-label="'Activity for ' + row.filename"
+                @click="openActivityDrawerForFile(row)"
+              >
+                Activity
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-danger btn-delete-action"
+                :disabled="row.is_on_hold"
+                :title="
+                  row.is_on_hold
+                    ? 'File is under retention hold.'
+                    : 'Delete document'
+                "
+                :aria-label="'Delete ' + row.filename"
+                @click="handleDeleteFile(row)"
+              >
+                Delete
+              </button>
+            </div>
+          </template>
 
-              <div class="page-numbers">
-                <button
-                  v-for="page in totalPages"
-                  :key="page"
-                  type="button"
-                  class="btn btn-sm page-num-btn"
-                  :class="{ active: currentPage === page }"
-                  :aria-label="'Go to page ' + page"
-                  @click="currentPage = page"
-                >
-                  {{ page }}
-                </button>
+          <template #empty>
+            <div class="empty-state-box">
+              <h3>
+                No clinical documents match your search or filter criteria.
+              </h3>
+              <p>
+                Try resetting filters or expanding other study branches in the
+                folder tree.
+              </p>
+            </div>
+          </template>
+
+          <template #pagination>
+            <div v-if="totalItems > 0" class="hub-pagination-bar">
+              <div class="pagination-info">
+                Showing
+                <span class="font-bold">{{
+                  Math.min((currentPage - 1) * itemsPerPage + 1, totalItems)
+                }}</span>
+                to
+                <span class="font-bold">{{
+                  Math.min(currentPage * itemsPerPage, totalItems)
+                }}</span>
+                of
+                <span class="font-bold">{{ totalItems }}</span> documents
               </div>
 
-              <button
-                type="button"
-                class="btn btn-sm btn-outline-secondary next-btn"
-                :disabled="currentPage === totalPages"
-                aria-label="Next page"
-                @click="currentPage++"
-              >
-                Next
-              </button>
+              <div class="pagination-buttons">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary prev-btn"
+                  :disabled="currentPage === 1"
+                  aria-label="Previous page"
+                  @click="currentPage--"
+                >
+                  Previous
+                </button>
+
+                <div class="page-numbers">
+                  <button
+                    v-for="page in totalPages"
+                    :key="page"
+                    type="button"
+                    class="btn btn-sm page-num-btn"
+                    :class="{ active: currentPage === page }"
+                    :aria-label="'Go to page ' + page"
+                    @click="currentPage = page"
+                  >
+                    {{ page }}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary next-btn"
+                  :disabled="currentPage === totalPages"
+                  aria-label="Next page"
+                  @click="currentPage++"
+                >
+                  Next
+                </button>
+              </div>
             </div>
-          </div>
-        </template>
-      </ClinicalDataTable>
-    </main>
+          </template>
+        </ClinicalDataTable>
+      </section>
+    </div>
 
     <!-- Slide-in Share Management Drawer -->
     <ShareDrawer
@@ -771,17 +784,26 @@ async function handleDeleteFile(file) {
 <style scoped>
 .documents-hub-layout {
   display: flex;
+  flex-direction: column;
   height: calc(100vh - 120px);
-  background-color: var(--semantic-color-surface-muted);
+  background-color: var(--semantic-color-surface);
   margin: -20px;
   overflow: hidden;
   position: relative;
 }
 
+.hub-workspace-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--semantic-color-surface-muted);
+}
+
 /* Sidebar Folder Tree */
 .hub-sidebar {
-  width: 340px;
-  min-width: 300px;
+  width: 320px;
+  min-width: 280px;
   background-color: var(--semantic-color-surface);
   height: 100%;
   overflow: hidden;
@@ -803,16 +825,25 @@ async function handleDeleteFile(file) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px 24px;
+  flex-wrap: wrap;
+  padding: 18px 24px;
   border-bottom: 1px solid var(--border);
   background-color: var(--semantic-color-surface);
   gap: 16px;
 }
 
+.header-right-col {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .hub-page-title {
   margin: 0;
-  font-size: 1.3rem;
+  font-size: 1.5rem;
   font-weight: 800;
+  letter-spacing: -0.015em;
   color: var(--text-main);
 }
 
@@ -1130,10 +1161,42 @@ async function handleDeleteFile(file) {
   opacity: 0.6;
 }
 
+.empty-state-box h3,
 .empty-state-box h4 {
   margin: 0;
   font-size: 1rem;
   color: var(--semantic-color-text-body);
+}
+
+@media (max-width: 900px) {
+  .documents-hub-layout {
+    height: auto;
+    min-height: calc(100vh - 120px);
+    overflow: visible;
+  }
+
+  .hub-workspace-body {
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .hub-sidebar {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    max-height: 320px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .hub-content-area {
+    height: auto;
+    overflow: visible;
+  }
+
+  .search-input-wrapper {
+    width: 100%;
+    max-width: 100%;
+  }
 }
 
 .empty-state-box p {

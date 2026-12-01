@@ -25,6 +25,29 @@
   --vp-code-link-color: var(--color-primary-dark);
   --vp-code-link-hover-color: var(--color-primary);
   --vp-code-lang-color: var(--color-text-muted);
+  --mermaid-surface: var(--color-surface);
+  --mermaid-surface-muted: var(--color-surface-muted);
+  --mermaid-subgraph-bg: var(--semantic-color-surface-subtle);
+  --mermaid-subgraph-border: var(--color-border-control);
+  --mermaid-node-bg: var(--color-surface);
+  --mermaid-node-border: var(--color-primary);
+  --mermaid-node-text: var(--color-text);
+  --mermaid-text-muted: var(--color-text-muted);
+  --mermaid-edge: var(--color-border-control);
+  --mermaid-edge-label-bg: var(--color-surface);
+  --mermaid-edge-label-border: var(--color-border);
+  --mermaid-accent-bg: var(--color-primary-light);
+  --mermaid-accent-border: var(--color-primary);
+  --mermaid-error-bg: var(--semantic-color-error-bg);
+  --mermaid-error-border: var(--semantic-color-error-border);
+  --mermaid-success-bg: var(--semantic-color-success-bg);
+  --mermaid-success-border: var(--semantic-color-success-border);
+  --mermaid-indigo-bg: var(--semantic-badge-signed-bg);
+  --mermaid-indigo-border: var(--semantic-badge-signed-text);
+  --mermaid-warning-bg: var(--semantic-color-warning-bg);
+  --mermaid-warning-border: var(--semantic-color-warning-border);
+  --mermaid-info-bg: var(--semantic-color-info-bg);
+  --mermaid-info-border: var(--semantic-color-info-border);
 }
 
 .dark {
@@ -46,6 +69,8 @@
   --vp-code-link-color: var(--color-primary-dark);
   --vp-code-link-hover-color: var(--color-primary);
   --vp-code-lang-color: var(--color-text-muted);
+  --mermaid-subgraph-bg: var(--color-surface-muted);
+  --mermaid-indigo-border: var(--semantic-badge-signed-border);
 }
 
 /* Responsive navbar compaction so menu triggers and theme controls fit at 768px+ */
@@ -56,6 +81,7 @@
 
   .VPNavBar .VPNavBarSearch {
     padding-left: var(--spacing-xs);
+    padding-inline-start: var(--spacing-xs);
   }
 
   .VPNavBar .DocSearch-Button {
@@ -67,11 +93,16 @@
     padding: 0 6px;
     font-size: var(--font-size-xs);
   }
+
+  .VPNavBar .VPFlyout .text {
+    font-size: var(--font-size-xs);
+  }
 }
 
 @media (min-width: 960px) and (max-width: 1100px) {
   .VPNavBar .VPNavBarSearch {
     padding-left: var(--spacing-sm);
+    padding-inline-start: var(--spacing-sm);
   }
 
   .VPNavBar .VPNavBarMenuLink,
@@ -553,6 +584,223 @@
 
 .mermaid-btn:active {
   transform: scale(0.95);
+}
+
+/* Static Build-Time Mermaid SVG Token Mapping (WCAG 2.2 AA Light & Dark) */
+.mermaid-svg {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  color: var(--mermaid-node-text);
+}
+
+.mermaid-svg .mermaid-subgraph-box {
+  fill: var(--mermaid-subgraph-bg);
+  stroke: var(--mermaid-subgraph-border);
+  stroke-width: 1.25px;
+  stroke-dasharray: 4 3;
+}
+
+.mermaid-svg .mermaid-subgraph-title {
+  fill: var(--mermaid-node-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.mermaid-svg .mermaid-node-shape,
+.mermaid-svg .mermaid-cylinder-cap {
+  fill: var(--mermaid-node-bg);
+  stroke: var(--mermaid-node-border);
+  stroke-width: 1.5px;
+}
+
+.mermaid-svg .mermaid-node--error .mermaid-node-shape,
+.mermaid-svg .mermaid-node--error .mermaid-cylinder-cap {
+  fill: var(--mermaid-error-bg);
+  stroke: var(--mermaid-error-border);
+  stroke-width: 2px;
+}
+
+.mermaid-svg .mermaid-node--success .mermaid-node-shape,
+.mermaid-svg .mermaid-node--success .mermaid-cylinder-cap {
+  fill: var(--mermaid-success-bg);
+  stroke: var(--mermaid-success-border);
+  stroke-width: 2px;
+}
+
+.mermaid-svg .mermaid-node--indigo .mermaid-node-shape,
+.mermaid-svg .mermaid-node--indigo .mermaid-cylinder-cap {
+  fill: var(--mermaid-indigo-bg);
+  stroke: var(--mermaid-indigo-border);
+  stroke-width: 2px;
+}
+
+.mermaid-svg .mermaid-node--warning .mermaid-node-shape,
+.mermaid-svg .mermaid-node--warning .mermaid-cylinder-cap {
+  fill: var(--mermaid-warning-bg);
+  stroke: var(--mermaid-warning-border);
+  stroke-width: 2px;
+}
+
+.mermaid-svg .mermaid-node--info .mermaid-node-shape,
+.mermaid-svg .mermaid-node--info .mermaid-cylinder-cap {
+  fill: var(--mermaid-info-bg);
+  stroke: var(--mermaid-info-border);
+  stroke-width: 2px;
+}
+
+.mermaid-svg .mermaid-node-text,
+.mermaid-svg .mermaid-seq-msg-text,
+.mermaid-svg .mermaid-gantt-task-label {
+  fill: var(--mermaid-node-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+
+.mermaid-svg .mermaid-diagram-title {
+  fill: var(--mermaid-node-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base);
+  font-weight: 700;
+}
+
+.mermaid-svg .mermaid-class-title,
+.mermaid-svg .mermaid-er-title {
+  fill: var(--mermaid-node-text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+.mermaid-svg .mermaid-class-member {
+  fill: var(--mermaid-node-text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+}
+
+.mermaid-svg .mermaid-class-divider {
+  stroke: var(--mermaid-node-border);
+  stroke-width: 1px;
+}
+
+.mermaid-svg .mermaid-edge {
+  fill: none;
+  stroke: var(--mermaid-edge);
+  stroke-width: 1.5px;
+}
+
+.mermaid-svg .mermaid-edge--dotted {
+  stroke-dasharray: 5 4;
+}
+
+.mermaid-svg .mermaid-arrowhead {
+  fill: var(--mermaid-edge);
+  stroke: var(--mermaid-edge);
+  stroke-width: 1px;
+}
+
+.mermaid-svg .mermaid-arrowhead--hollow {
+  fill: var(--mermaid-surface);
+  stroke: var(--mermaid-edge);
+  stroke-width: 1.5px;
+}
+
+.mermaid-svg .mermaid-arrowhead-open,
+.mermaid-svg .mermaid-er-marker {
+  fill: none;
+  stroke: var(--mermaid-edge);
+  stroke-width: 1.5px;
+}
+
+.mermaid-svg .mermaid-er-circle {
+  fill: var(--mermaid-surface);
+  stroke: var(--mermaid-edge);
+  stroke-width: 1.5px;
+}
+
+.mermaid-svg .mermaid-edge-label-bg {
+  fill: var(--mermaid-edge-label-bg);
+  stroke: var(--mermaid-edge-label-border);
+  stroke-width: 1px;
+}
+
+.mermaid-svg .mermaid-edge-label-text,
+.mermaid-svg .mermaid-cardinality-text,
+.mermaid-svg .mermaid-gantt-tick-text {
+  fill: var(--mermaid-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-2xs);
+  font-weight: 500;
+}
+
+.mermaid-svg .mermaid-state-start,
+.mermaid-svg .mermaid-state-end-inner {
+  fill: var(--mermaid-node-border);
+  stroke: none;
+}
+
+.mermaid-svg .mermaid-state-end-outer {
+  fill: var(--mermaid-surface);
+  stroke: var(--mermaid-node-border);
+  stroke-width: 2px;
+}
+
+.mermaid-svg .mermaid-seq-lifeline {
+  stroke: var(--mermaid-edge);
+  stroke-width: 1.25px;
+  stroke-dasharray: 5 4;
+}
+
+.mermaid-svg .mermaid-gantt-frame {
+  fill: var(--mermaid-surface);
+  stroke: var(--mermaid-edge-label-border);
+  stroke-width: 1px;
+}
+
+.mermaid-svg .mermaid-gantt-section-band {
+  fill: var(--mermaid-accent-bg);
+}
+
+.mermaid-svg .mermaid-gantt-section-title {
+  fill: var(--mermaid-node-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-2xs);
+  font-weight: 700;
+}
+
+.mermaid-svg .mermaid-gantt-alt-row {
+  fill: var(--mermaid-surface-muted);
+}
+
+.mermaid-svg .mermaid-gantt-divider {
+  stroke: var(--mermaid-edge);
+  stroke-width: 1px;
+}
+
+.mermaid-svg .mermaid-gantt-gridline {
+  stroke: var(--mermaid-edge-label-border);
+  stroke-width: 1px;
+  stroke-dasharray: 3 3;
+}
+
+.mermaid-svg .mermaid-gantt-bar {
+  fill: var(--mermaid-indigo-bg);
+  stroke: var(--mermaid-indigo-border);
+  stroke-width: 1.5px;
+}
+
+.mermaid-svg .mermaid-gantt-bar--active {
+  fill: var(--mermaid-accent-bg);
+  stroke: var(--mermaid-accent-border);
+  stroke-width: 2px;
+}
+
+.mermaid-svg .mermaid-gantt-bar--crit {
+  fill: var(--mermaid-error-bg);
+  stroke: var(--mermaid-error-border);
+  stroke-width: 2px;
 }
 
 /* Offset secondary GitHub-compatible heading alias anchors below the sticky navbar */
