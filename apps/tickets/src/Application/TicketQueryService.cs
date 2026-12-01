@@ -25,6 +25,7 @@ public interface ITicketQueryService
         string? assignedQueue,
         string? requestedStudy,
         string? requestedSite,
+        string? requestedSubject,
         string? search,
         int? limit,
         int? offset,
@@ -59,6 +60,7 @@ public sealed class TicketQueryService(TicketsDbContext db) : ITicketQueryServic
         string? assignedQueue,
         string? requestedStudy,
         string? requestedSite,
+        string? requestedSubject,
         string? search,
         int? limit,
         int? offset,
@@ -139,6 +141,7 @@ public sealed class TicketQueryService(TicketsDbContext db) : ITicketQueryServic
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
+        string? normSubject = TicketScopeAndMappingHelpers.NormalizeOptional(requestedSubject);
         string trimmedSearch = (search ?? string.Empty).Trim();
         int safeOffset = Math.Max(0, offset ?? 0);
         int safeLimit = Math.Clamp(limit ?? 100, 1, 500);
@@ -148,6 +151,8 @@ public sealed class TicketQueryService(TicketsDbContext db) : ITicketQueryServic
             .OrderByDescending(t => t.CreatedAt)
             .ThenByDescending(t => t.Reference, StringComparer.Ordinal)
             .Select(TicketScopeAndMappingHelpers.ToResponseDto)
+            .Where(dto => normSubject is null
+                          || string.Equals(dto.SubjectCode, normSubject, StringComparison.OrdinalIgnoreCase))
             .Where(dto => trimmedSearch.Length == 0
                           || dto.Title.Contains(trimmedSearch, StringComparison.OrdinalIgnoreCase)
                           || dto.Reference.Contains(trimmedSearch, StringComparison.OrdinalIgnoreCase)
