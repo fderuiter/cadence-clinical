@@ -166,6 +166,10 @@
       id-prefix="ctms-demo"
     />
 
+    <h2 v-if="!sectionMode && !props.studyCode" class="sr-only">
+      Site readiness workspace
+    </h2>
+
     <!-- Active Filter/Scope Info -->
     <div
       class="scope-info-bar"

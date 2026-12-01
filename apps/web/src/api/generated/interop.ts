@@ -784,12 +784,17 @@ export interface components {
       reasonForChange: null | string;
       signingKeyRef?: null | string;
       signingKeyId?: null | string;
+      /** @default  */
+      studyId: string;
+      siteId?: null | string;
     };
     Interop_EhrEndpointListResponse: {
       endpoints: components["schemas"]["Interop_EhrEndpointRecord"][];
     };
     Interop_EhrEndpointRecord: {
       id?: string;
+      studyId?: string;
+      siteId?: null | string;
       name?: string;
       systemType?: string;
       fhirBaseUrl?: string;

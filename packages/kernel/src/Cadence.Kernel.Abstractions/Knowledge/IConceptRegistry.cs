@@ -74,6 +74,60 @@ public interface IConceptRegistry
         return resolved;
     }
 
+    /// <summary>
+    /// Resolves <see cref="ConceptTextMetadata"/> in batch for every non-empty <see cref="ConceptRef"/> in
+    /// <paramref name="concepts"/>, falling back to the concept's current revision when a pinned revision is absent.
+    /// </summary>
+    async Task<IReadOnlyDictionary<ConceptId, ConceptTextMetadata>> ResolveTextMetadataManyAsync(
+        TenantId tenant,
+        IReadOnlyCollection<ConceptRef> concepts,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(concepts);
+        var distinctRefs = new List<ConceptRef>();
+        var seenRefs = new HashSet<ConceptRef>();
+        foreach (var concept in concepts)
+        {
+            if (!concept.ConceptId.IsEmpty && seenRefs.Add(concept))
+            {
+                distinctRefs.Add(concept);
+            }
+        }
+
+        if (distinctRefs.Count == 0)
+        {
+            return new Dictionary<ConceptId, ConceptTextMetadata>();
+        }
+
+        var resolved = new Dictionary<ConceptId, ConceptTextMetadata>(distinctRefs.Count);
+        var byRef = await ResolveManyAsync(tenant, distinctRefs, cancellationToken).ConfigureAwait(false);
+        foreach (var (conceptRef, view) in byRef)
+        {
+            resolved[conceptRef.ConceptId] = new ConceptTextMetadata(view.ExternalCode, view.PreferredLabel, view.Definition);
+        }
+
+        var unresolvedIds = new List<ConceptId>();
+        var seenIds = new HashSet<ConceptId>();
+        foreach (var conceptRef in distinctRefs)
+        {
+            if (!resolved.ContainsKey(conceptRef.ConceptId) && seenIds.Add(conceptRef.ConceptId))
+            {
+                unresolvedIds.Add(conceptRef.ConceptId);
+            }
+        }
+
+        if (unresolvedIds.Count > 0)
+        {
+            var currentById = await GetCurrentManyAsync(tenant, unresolvedIds, cancellationToken).ConfigureAwait(false);
+            foreach (var (conceptId, view) in currentById)
+            {
+                resolved[conceptId] = new ConceptTextMetadata(view.ExternalCode, view.PreferredLabel, view.Definition);
+            }
+        }
+
+        return resolved;
+    }
+
     /// <summary>The CDISC Biomedical Concept with this CDISC concept code, at its current version.</summary>
     Task<ConceptVersionView?> FindBiomedicalConceptAsync(TenantId tenant, string cdiscConceptCode, CancellationToken cancellationToken = default);
 
@@ -138,3 +192,15 @@ public sealed record ConceptMappingView(
     MappingRelation Relation,
     MappingStatus Status,
     string Evidence);
+
+/// <summary>
+/// Lightweight text metadata of a resolved concept revision (<see cref="ExternalCode"/>,
+/// <see cref="PreferredLabel"/>, and <see cref="Definition"/>) without mapping-derivation state.
+/// </summary>
+/// <param name="ExternalCode">Optional external terminology or concept code.</param>
+/// <param name="PreferredLabel">Human-readable preferred label.</param>
+/// <param name="Definition">Human-readable definition text.</param>
+public readonly record struct ConceptTextMetadata(
+    string? ExternalCode,
+    string? PreferredLabel,
+    string? Definition);

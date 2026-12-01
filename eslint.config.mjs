@@ -400,6 +400,14 @@ export default [
     rules: { "custom-vue/no-emoji-glyphs": "error" },
   },
   {
+    files: ["apps/*/src/**/*.vue", "packages/ui/src/**/*.vue"],
+    plugins: { "custom-vue": customVuePlugin },
+    rules: {
+      "custom-vue/no-unguarded-fragment-links": "error",
+      "custom-vue/consistent-heading-hierarchy": "error",
+    },
+  },
+  {
     files: [
       "apps/web/src/views/**/*.{vue,js,ts}",
       "apps/web/src/components/**/*.{vue,js,ts}",

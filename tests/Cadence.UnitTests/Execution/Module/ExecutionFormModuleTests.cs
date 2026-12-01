@@ -13,6 +13,7 @@ using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Evidence;
+using Cadence.Kernel.Explanations;
 using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Lineage;
 using Cadence.Kernel.Modules;
@@ -26,6 +27,7 @@ using Cadence.Kernel.Validation;
 using Cadence.Modules.Execution.Domain;
 using Cadence.Modules.Execution.Endpoints;
 using Cadence.Modules.Execution.Infrastructure;
+using Cadence.Testing;
 
 using FluentAssertions;
 
@@ -256,15 +258,19 @@ public sealed class ExecutionFormModuleTests
     }
 
     /// <summary>
-    /// Previewing form values loads the target record once and passes that <see cref="CollectionInstanceRecord"/> directly
-    /// to <see cref="ICollectionValidationService.PreviewFormAsync(TenantId, CollectionInstanceRecord, IReadOnlyDictionary{string, ObservationValue?}, DateOnly, CancellationToken)"/>.
+    /// Previewing form values resolves narrow header metadata through <see cref="ICollectionInstanceRecords.FindHeaderAsync"/>
+    /// without calling full <see cref="ICollectionInstanceRecords.FindAsync(TenantId, CollectionInstanceId, CancellationToken)"/>,
+    /// checks enrollment visibility on <see cref="CollectionInstanceHeader.EnrollmentId"/> only, and forwards the header
+    /// directly to <see cref="ICollectionValidationService.PreviewFormAsync(TenantId, CollectionInstanceHeader, IReadOnlyDictionary{string, ObservationValue?}, DateOnly, bool, CancellationToken)"/>.
     /// </summary>
-    [Fact(DisplayName = "FormEndpoints_PreviewAsync_ForwardsLoadedRecordWithoutSecondFindAsync")]
-    public async Task FormEndpointsPreviewAsyncForwardsLoadedRecordWithoutSecondFindAsync()
+    [Fact(DisplayName = "FormEndpoints_PreviewAsync_ForwardsNarrowHeaderWithoutFindAsync")]
+    public async Task FormEndpointsPreviewAsyncForwardsNarrowHeaderWithoutFindAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         var tenant = TenantId.New();
-        var record = Record([Item("sbp", required: true), Item("dbp", required: true)]);
+        var record = Record(
+            [Item("sbp", required: true), Item("dbp", required: true)],
+            Value("sbp", new QuantityValue(140m, "mm[Hg]")));
         var validation = new RecordingValidationService(
         [
             new CollectionPreviewWarning("vitals.pack", "R1", 1, ValidationSeverity.Warning, "cs.vitals", "sbp", "High systolic BP"),
@@ -274,17 +280,80 @@ public sealed class ExecutionFormModuleTests
             .BuildServiceProvider();
         var http = await ContextWithTenantAsync(tenant, services);
         var records = new StubCollectionInstanceRecords([], [record]);
+        var readAccess = new StubReadAccess(canSee: true, canUnblind: true);
         var request = new PreviewFormValuesRequest([new PreviewFormItemValueRequest("sbp", new QuantityValue(185m, "mm[Hg]"))]);
 
         var response = await FormEndpoints.PreviewAsync(
-            record.CollectionInstanceId.Value, request, http, records, new StubReadAccess(true), new FixedClock(At), ct);
+            record.CollectionInstanceId.Value, request, http, records, readAccess, new FixedClock(At), ct);
 
         var ok = response.Result.Should().BeOfType<Ok<FormPreviewResponse>>().Subject;
         ok.Value!.FormId.Should().Be(record.CollectionInstanceId.Value);
         ok.Value.Warnings.Should().ContainSingle().Which.RuleId.Should().Be("R1");
-        records.FindCalls.Should().Be(1);
-        validation.PreviewRecordCalls.Should().Be(1);
+        records.FindHeaderCalls.Should().Be(1);
+        records.FindCalls.Should().Be(0);
+        readAccess.CheckedNode.Should().Be(NodeRef.For(record.EnrollmentId));
+        validation.PreviewHeaderCalls.Should().Be(1);
+        validation.LastUnblinded.Should().BeTrue();
+        validation.PreviewRecordCalls.Should().Be(0);
         validation.PreviewByIdCalls.Should().Be(0);
+    }
+
+    /// <summary>
+    /// Previewing form values preserves 400/404/403 status codes and forwards blinded (<c>false</c>) when the caller
+    /// cannot exercise <c>enrollment.unblind</c>.
+    /// </summary>
+    [Fact(DisplayName = "FormEndpoints_PreviewAsync_EnforcesStatusCodesAndUnblindProbeOnHeader")]
+    public async Task FormEndpointsPreviewAsyncEnforcesStatusCodesAndUnblindProbeOnHeader()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tenant = TenantId.New();
+        var record = Record([Item("sbp", required: true)]);
+        var validation = new RecordingValidationService([]);
+        var services = new ServiceCollection()
+            .AddSingleton<ICollectionValidationService>(validation)
+            .BuildServiceProvider();
+        var http = await ContextWithTenantAsync(tenant, services);
+        var headers = new Dictionary<CollectionInstanceId, CollectionInstanceHeader>
+        {
+            [record.CollectionInstanceId] = CollectionInstanceHeader.From(record),
+        };
+        var records = new StubCollectionInstanceRecords([], headers: headers);
+        var clock = new FixedClock(At);
+
+        var badNull = await FormEndpoints.PreviewAsync(
+            record.CollectionInstanceId.Value, null, http, records, new StubReadAccess(true), clock, ct);
+        badNull.Result.Should().BeOfType<ProblemHttpResult>().Which.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+
+        var badBlankItem = await FormEndpoints.PreviewAsync(
+            record.CollectionInstanceId.Value,
+            new PreviewFormValuesRequest([new PreviewFormItemValueRequest("   ", new TextValue("x"))]),
+            http,
+            records,
+            new StubReadAccess(true),
+            clock,
+            ct);
+        badBlankItem.Result.Should().BeOfType<ProblemHttpResult>().Which.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+        records.FindHeaderCalls.Should().Be(0);
+
+        var validReq = new PreviewFormValuesRequest([new PreviewFormItemValueRequest("sbp", new QuantityValue(130m, "mm[Hg]"))]);
+        var missing = await FormEndpoints.PreviewAsync(
+            Guid.NewGuid(), validReq, http, records, new StubReadAccess(true), clock, ct);
+        missing.Result.Should().BeOfType<ProblemHttpResult>().Which.StatusCode.Should().Be(StatusCodes.Status404NotFound);
+
+        var hiddenAccess = new StubReadAccess(canSee: false);
+        var forbidden = await FormEndpoints.PreviewAsync(
+            record.CollectionInstanceId.Value, validReq, http, records, hiddenAccess, clock, ct);
+        forbidden.Result.Should().BeOfType<ProblemHttpResult>().Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        hiddenAccess.CheckedNode.Should().Be(NodeRef.For(record.EnrollmentId));
+        validation.PreviewHeaderCalls.Should().Be(0);
+
+        var blindedAccess = new StubReadAccess(canSee: true, canUnblind: false);
+        var blindedOk = await FormEndpoints.PreviewAsync(
+            record.CollectionInstanceId.Value, validReq, http, records, blindedAccess, clock, ct);
+        blindedOk.Result.Should().BeOfType<Ok<FormPreviewResponse>>();
+        validation.PreviewHeaderCalls.Should().Be(1);
+        validation.LastUnblinded.Should().BeFalse();
+        records.FindCalls.Should().Be(0);
     }
 
     /// <summary>
@@ -708,6 +777,59 @@ public sealed class ExecutionFormModuleTests
             && e.DaysOutsideWindow == 6);
     }
 
+    [Fact(DisplayName = "FormEndpoints_GetAsync_SurfacesCanRecordFalseAndCaptureExplanation_WhenQualificationMissing")]
+    [GxPRequirement("PRD-TRN-002")]
+    public async Task FormEndpointsGetAsyncSurfacesCanRecordFalseAndCaptureExplanationWhenQualificationMissing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tenant = TenantId.New();
+        var record = Record([Item("sbp", required: true)], Value("sbp", new QuantityValue(120m, "mm[Hg]")));
+        var contexts = new InMemoryFormContextFactory($"exec-forms-qual-{Guid.NewGuid():N}");
+        var http = await ContextWithTenantAsync(tenant);
+
+        var explanation = ProblemExplanation.From(
+            new Cadence.Kernel.Explanations.Explanation(
+                NodeRef.For(record.EnrollmentId),
+                "collection.record requires current protocol_training qualification (K-AUTH-6).",
+                "kernel.authorization",
+                [],
+                [
+                    new Cadence.Kernel.Explanations.EvaluatedCondition(
+                        "K-AUTH-6",
+                        "Actor lacks active Training qualification 'protocol_training' for Protocol V3.",
+                        false,
+                        []),
+                ],
+                []));
+
+        var gatedAccess = new StubReadAccess(canSee: true, canSign: false, canRecord: false, captureExplanation: explanation);
+        var gatedResult = await FormEndpoints.GetAsync(
+            record.CollectionInstanceId.Value,
+            http,
+            new StubCollectionInstanceRecords([], [record]),
+            contexts,
+            gatedAccess,
+            ct);
+
+        var gatedForm = gatedResult.Result.Should().BeOfType<Ok<FormResponse>>().Subject.Value!;
+        gatedForm.CanRecord.Should().BeFalse();
+        gatedForm.CaptureExplanation.Should().NotBeNull();
+        gatedForm.CaptureExplanation!.Conditions.Should().ContainSingle(c => c.Code == "K-AUTH-6" && !c.Met);
+
+        var qualifiedAccess = new StubReadAccess(canSee: true, canSign: true, canRecord: true);
+        var qualifiedResult = await FormEndpoints.GetAsync(
+            record.CollectionInstanceId.Value,
+            http,
+            new StubCollectionInstanceRecords([], [record]),
+            contexts,
+            qualifiedAccess,
+            ct);
+
+        var qualifiedForm = qualifiedResult.Result.Should().BeOfType<Ok<FormResponse>>().Subject.Value!;
+        qualifiedForm.CanRecord.Should().BeTrue();
+        qualifiedForm.CaptureExplanation.Should().BeNull();
+    }
+
     private static async Task<HttpContext> ContextWithTenantAsync(TenantId tenant, IServiceProvider? services = null)
     {
         var http = new DefaultHttpContext();
@@ -761,7 +883,12 @@ public sealed class ExecutionFormModuleTests
         public string? Read(HttpContext context) => reason;
     }
 
-    private sealed class StubReadAccess(bool canSee, bool canSign = false, bool? canUnblind = null) : IKernelReadAccess
+    private sealed class StubReadAccess(
+        bool canSee,
+        bool canSign = false,
+        bool? canUnblind = null,
+        bool canRecord = true,
+        ProblemExplanation? captureExplanation = null) : IKernelReadAccess
     {
         public NodeRef? CheckedNode { get; private set; }
 
@@ -771,8 +898,34 @@ public sealed class ExecutionFormModuleTests
             return ValueTask.FromResult(canSee);
         }
 
-        public ValueTask<bool> CanExerciseAsync(TenantId tenant, Capability capability, NodeRef resource, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(Capability.IsUnblinding(capability.Token) ? (canUnblind ?? canSign) : canSign);
+        public ValueTask<bool> CanExerciseAsync(TenantId tenant, Capability capability, NodeRef resource, CancellationToken cancellationToken)
+        {
+            if (Capability.IsUnblinding(capability.Token))
+            {
+                return ValueTask.FromResult(canUnblind ?? canSign);
+            }
+
+            if (capability.Token == "collection.record")
+            {
+                return ValueTask.FromResult(canRecord);
+            }
+
+            return ValueTask.FromResult(canSign);
+        }
+
+        public ValueTask<(bool Permitted, ProblemExplanation? Explanation)> ExplainExerciseAsync(
+            TenantId tenant,
+            Capability capability,
+            NodeRef resource,
+            CancellationToken cancellationToken)
+        {
+            if (capability.Token == "collection.record" && !canRecord)
+            {
+                return ValueTask.FromResult<(bool, ProblemExplanation?)>((false, captureExplanation));
+            }
+
+            return ValueTask.FromResult<(bool, ProblemExplanation?)>((true, null));
+        }
     }
 
     private sealed class InMemoryFormContextFactory(string dbName) : IModuleTenantContextFactory<ExecutionModuleDbContext>
@@ -991,7 +1144,9 @@ public sealed class ExecutionFormModuleTests
     private sealed class RecordingValidationService(IReadOnlyList<CollectionPreviewWarning> warnings) : ICollectionValidationService
     {
         public int PreviewByIdCalls { get; private set; }
+        public int PreviewHeaderCalls { get; private set; }
         public int PreviewRecordCalls { get; private set; }
+        public bool? LastUnblinded { get; private set; }
 
         public Task<IReadOnlyList<CollectionPreviewWarning>> PreviewFormAsync(
             TenantId tenant,
@@ -1001,6 +1156,19 @@ public sealed class ExecutionFormModuleTests
             CancellationToken cancellationToken = default)
         {
             PreviewByIdCalls++;
+            return Task.FromResult(warnings);
+        }
+
+        public Task<IReadOnlyList<CollectionPreviewWarning>> PreviewFormAsync(
+            TenantId tenant,
+            CollectionInstanceHeader target,
+            IReadOnlyDictionary<string, ObservationValue?> draftValues,
+            DateOnly asOf,
+            bool unblinded,
+            CancellationToken cancellationToken = default)
+        {
+            PreviewHeaderCalls++;
+            LastUnblinded = unblinded;
             return Task.FromResult(warnings);
         }
 

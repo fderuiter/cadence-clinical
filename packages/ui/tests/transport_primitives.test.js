@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CHANGE_REASON_HEADER,
   IDEMPOTENCY_KEY_HEADER,
+  MINIMUM_CHANGE_REASON_LENGTH,
   SIG_TOKEN_HEADER,
   buildAuditHeaders,
   buildMutationHeaders,
@@ -16,6 +17,7 @@ import {
 
 describe("packages/ui shared transport primitives", () => {
   it("encodes non-ASCII and control-character change reasons once per RFC 8187", () => {
+    expect(MINIMUM_CHANGE_REASON_LENGTH).toBe(10);
     expect(encodeChangeReason("")).toBe("");
     expect(encodeChangeReason("Routine SDV review")).toBe("Routine SDV review");
     const encoded = encodeChangeReason("IRB — 承認");

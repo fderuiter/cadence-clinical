@@ -11,9 +11,9 @@
           <span class="badge badge-regulatory"
             >CDISC LAB v1.0.1 / NCI-CTCAE v5.0 / DAIDS / CLIA</span
           >
-          <h2 class="console-title">
+          <h1 class="console-title">
             Lab Reference Range Governance & Toxicity Grading Console
-          </h2>
+          </h1>
         </div>
         <div class="header-metadata">
           <span class="meta-item"
@@ -111,7 +111,7 @@
     </nav>
 
     <!-- Main Content Panes -->
-    <main class="main-content">
+    <div class="main-content">
       <!-- TAB 1: Normal Reference Ranges Governance -->
       <section
         v-if="activeTab === 'ranges'"
@@ -407,9 +407,9 @@
       >
         <div class="pane-toolbar">
           <div class="title-sub">
-            <h3>
+            <h2>
               Local Laboratory Accreditations & CLIA/CAP Certification Tracking
-            </h3>
+            </h2>
             <p>
               Monitors laboratory accreditation expiration and enforces
               uncalibrated range safeguards.
@@ -500,7 +500,7 @@
         <div class="converter-grid">
           <!-- Live Interactive Unit Converter -->
           <div class="converter-card">
-            <h4>Real-Time LOINC Mathematical Unit Converter</h4>
+            <h3>Real-Time LOINC Mathematical Unit Converter</h3>
             <div class="form-group">
               <label for="conv-test">Analyte / Test Code:</label>
               <select
@@ -601,7 +601,7 @@
 
           <!-- Real-Time CTCAE / DAIDS Toxicity Evaluation Simulator -->
           <div class="converter-card">
-            <h4>Toxicity Evaluation & Hy's Law Simulator</h4>
+            <h3>Toxicity Evaluation & Hy's Law Simulator</h3>
             <div class="form-group">
               <label for="sim-scale">Grading System Standard:</label>
               <select
@@ -685,7 +685,7 @@
               "
               class="hys-law-inputs"
             >
-              <h5>Co-analytes for Hy's Law DILI Check:</h5>
+              <h4>Co-analytes for Hy's Law DILI Check:</h4>
               <div class="converter-row">
                 <div class="form-group">
                   <label for="sim-bili">Total Bilirubin (mg/dL):</label>
@@ -748,7 +748,7 @@
 
         <!-- LOINC Standard Master Dictionary Table -->
         <div class="loinc-catalog-section">
-          <h4>Standardized LOINC Domain Mapping Dictionary</h4>
+          <h3>Standardized LOINC Domain Mapping Dictionary</h3>
           <div class="table-responsive">
             <table class="data-table">
               <thead>
@@ -792,7 +792,7 @@
       >
         <div class="pane-toolbar">
           <div class="title-sub">
-            <h3>Central & Local Laboratory Feed Ingestion Log</h3>
+            <h2>Central & Local Laboratory Feed Ingestion Log</h2>
             <p>
               Real-time transaction tracking across HL7 v2.x, CDISC LAB v1.0.1,
               CSV/sFTP, and Local Lab batch entry.
@@ -973,7 +973,7 @@
         <!-- Interactive SVG Longitudinal Trend Chart -->
         <div class="trend-chart-card">
           <div class="chart-header">
-            <h4>Longitudinal Lab Trajectory & Reference Band Shading</h4>
+            <h3>Longitudinal Lab Trajectory & Reference Band Shading</h3>
             <div class="chart-legend">
               <span class="legend-item"
                 ><span class="legend-box normal-band" /> Normal Limits [LLN -
@@ -1210,7 +1210,7 @@
           </table>
         </div>
       </section>
-    </main>
+    </div>
 
     <!-- MODAL: Ingest Laboratory Batch -->
     <div
@@ -1222,7 +1222,7 @@
     >
       <div class="modal-box modal-lg">
         <div class="modal-header">
-          <h3>Ingest Laboratory Batch Feed</h3>
+          <h2>Ingest Laboratory Batch Feed</h2>
           <ClinicalIconButton
             class="close-btn"
             label="Close ingest laboratory batch dialog"
@@ -1335,10 +1335,10 @@
     >
       <div class="modal-box">
         <div class="modal-header">
-          <h3>
+          <h2>
             Investigator Sign-off: Grade
             {{ selectedReview.ctcae_grade }} Toxicity
-          </h3>
+          </h2>
           <ClinicalIconButton
             class="close-btn"
             label="Close investigator sign-off dialog"
@@ -1439,7 +1439,7 @@
     >
       <div class="modal-box modal-lg">
         <div class="modal-header">
-          <h3>Bulk Laboratory Reference Range Import (CSV / XLSX)</h3>
+          <h2>Bulk Laboratory Reference Range Import (CSV / XLSX)</h2>
           <ClinicalIconButton
             class="close-btn"
             label="Close bulk reference range import dialog"
@@ -1526,7 +1526,7 @@
 
           <!-- Pre-flight Dry-Run Results Section -->
           <div v-if="dryRunResult" class="dry-run-results">
-            <h4>Pre-Flight Validation Preview</h4>
+            <h3>Pre-Flight Validation Preview</h3>
             <div class="status-summary">
               <span
                 :class="[
@@ -1611,7 +1611,7 @@
               "
               class="error-summary"
             >
-              <h5>Validation Error Details</h5>
+              <h4>Validation Error Details</h4>
               <ul>
                 <li
                   v-for="(err, idx) in dryRunResult.validation_errors"
@@ -3252,6 +3252,7 @@ onMounted(() => {
   gap: 0.5rem;
 }
 
+.chart-header h3,
 .chart-header h4 {
   margin: 0;
   font-size: 1rem;
@@ -3362,6 +3363,7 @@ onMounted(() => {
   font-size: 0.85rem;
 }
 
+.error-summary h4,
 .error-summary h5 {
   margin: 0 0 0.5rem 0;
   font-size: 0.9rem;

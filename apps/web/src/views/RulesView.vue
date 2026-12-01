@@ -1,7 +1,7 @@
 <template>
   <div id="section-rules" class="dashboard-section active">
     <div class="section-header">
-      <h2>Interactive Rules Designer</h2>
+      <h1>Interactive Rules Designer</h1>
       <p>
         Declarative visual rule builder supporting skip logic, constraint
         checks, and cross-form edit validations, plus centralized Query
@@ -27,9 +27,9 @@
           ><ClinicalIcon name="x-circle" :size="16"
         /></span>
         <div>
-          <h3 class="rules-gating-title">
+          <h2 class="rules-gating-title">
             21 CFR Part 11 Role Gating - Access Denied
-          </h3>
+          </h2>
           <p class="rules-gating-text">
             You do not have the required <strong>STUDY_DESIGNER</strong> or
             <strong>DATA_MANAGER</strong> role to view or interact with clinical
@@ -470,7 +470,7 @@
             margin-bottom: 24px;
           "
         >
-          <h3
+          <h2
             style="
               font-weight: bold;
               font-size: 0.95rem;
@@ -479,7 +479,7 @@
             "
           >
             Coding Dictionary Lookup Tool
-          </h3>
+          </h2>
           <div style="display: flex; gap: 8px; margin-bottom: 12px">
             <input
               id="dm-dict-lookup-input"

@@ -3,7 +3,7 @@
     <!-- Header -->
     <div class="section-header">
       <div class="header-content">
-        <h2>AI-Native USDM Protocol Digitization &amp; eCRF Synthesis</h2>
+        <h1>AI-Native USDM Protocol Digitization &amp; eCRF Synthesis</h1>
         <p>
           Automated Digital Data Flow (DDF) pipeline: Ingest unstructured
           protocol documents (PDF/DOCX), compile CDISC USDM v4.0 study entities
@@ -113,9 +113,9 @@
           <div class="dropzone-icon">
             <ClinicalIcon name="file-text" :size="16" />
           </div>
-          <h4 class="dropzone-title">
+          <h2 class="dropzone-title">
             Drag &amp; Drop Protocol Document (PDF, DOCX)
-          </h4>
+          </h2>
           <p class="dropzone-hint">
             or click to browse your local filesystem. Automatically computes
             SHA-256 integrity hash.
@@ -187,7 +187,7 @@
     <div v-if="currentStep === 2" class="wizard-pane">
       <div class="card extraction-progress-card">
         <div class="extraction-header">
-          <h3>Clinical LLM &amp; USDM v4.0 Graph Compiler</h3>
+          <h2>Clinical LLM &amp; USDM v4.0 Graph Compiler</h2>
           <p>
             Extracting structured study design, arms, epochs, SoA schedule, and
             criteria.
@@ -241,7 +241,7 @@
           class="escalation-alert-card card card-alert"
         >
           <div class="escalation-header">
-            <h4>Escalation Required: Automated Schema Recovery Exhausted</h4>
+            <h3>Escalation Required: Automated Schema Recovery Exhausted</h3>
             <span class="badge badge-escalation">PENDING_REVIEW</span>
           </div>
           <p class="escalation-description">
@@ -319,7 +319,7 @@
 
           <!-- Part 11 Electronic Signature Section -->
           <div class="esignature-section">
-            <h5>21 CFR Part 11 Electronic Signature Verification</h5>
+            <h4>21 CFR Part 11 Electronic Signature Verification</h4>
             <div class="esignature-grid">
               <div class="form-group">
                 <label class="form-label" for="corr-signer-id"
@@ -399,14 +399,15 @@
           "
         >
           <div class="alert-content">
-            <h4
+            <h3
               style="
                 margin: 0 0 6px 0;
+                font-size: 1rem;
                 color: var(--semantic-color-warning-text);
               "
             >
               USDM Concept Staging Required
-            </h4>
+            </h3>
             <p
               style="
                 margin: 0 0 12px 0;
@@ -557,7 +558,7 @@
     <div v-if="currentStep === 4" class="wizard-pane">
       <div class="card commit-wizard-card">
         <div class="synthesis-header">
-          <h3>Automated CDASH eCRF Synthesis &amp; EDC Activation</h3>
+          <h2>Automated CDASH eCRF Synthesis &amp; EDC Activation</h2>
           <p>
             The synthesized forms below have been generated from extracted
             Schedule of Activities procedures. Confirm and commit to create the
@@ -583,9 +584,9 @@
                 >{{ form.items?.length || 0 }} CDASH Fields</span
               >
             </div>
-            <h5 class="form-title">
+            <h3 class="form-title">
               {{ form.form_name }}
-            </h5>
+            </h3>
 
             <!-- Sample items preview -->
             <ul class="form-items-preview">
@@ -646,9 +647,9 @@
             <ClinicalIcon name="file-text" :size="16" />
           </div>
           <div class="success-body">
-            <h4 class="success-title">
+            <h3 class="success-title">
               Study Protocol Digitization &amp; eCRF Synthesis Complete!
-            </h4>
+            </h3>
             <p class="success-desc">
               Successfully built the study design ({{
                 commitResult.nodes_created
@@ -1463,6 +1464,7 @@ const commitAndActivateEDC = async () => {
   padding: 24px;
 }
 
+.extraction-header h2,
 .extraction-header h3 {
   margin: 0 0 6px 0;
   font-weight: 700;
@@ -1638,6 +1640,7 @@ const commitAndActivateEDC = async () => {
   padding: 24px;
 }
 
+.synthesis-header h2,
 .synthesis-header h3 {
   margin: 0 0 6px 0;
   font-weight: 700;
@@ -1819,6 +1822,7 @@ const commitAndActivateEDC = async () => {
   margin-bottom: 12px;
 }
 
+.escalation-header h3,
 .escalation-header h4 {
   margin: 0;
   color: var(--semantic-color-warning-text);
@@ -1867,6 +1871,7 @@ const commitAndActivateEDC = async () => {
   padding: 16px;
 }
 
+.esignature-section h4,
 .esignature-section h5 {
   margin: 0 0 12px 0;
   color: var(--semantic-color-text-dark);

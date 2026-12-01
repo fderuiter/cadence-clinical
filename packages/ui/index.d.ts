@@ -529,6 +529,7 @@ export const ClinicalDataTable: DefineSlotsComponent<
     pageSize?: number;
     selectable?: boolean;
     title?: string;
+    headingLevel?: "h2" | "h3" | "h4" | string;
     caption?: string;
     hideHeader?: boolean;
     captionVisible?: boolean;
@@ -605,6 +606,26 @@ export const ClinicalDataTable: DefineSlotsComponent<
       totalRecords: number;
       goToPage: (page: number) => void;
     }) => any;
+  }
+>;
+
+export interface ClinicalAnchorLinkActivatePayload {
+  targetId: string;
+  href: string;
+  event: MouseEvent;
+}
+
+export const ClinicalAnchorLink: DefineSlotsComponent<
+  {
+    href: string;
+    scrollIfOffscreen?: boolean;
+    fallbackTargets?: Array<
+      string | HTMLElement | (() => HTMLElement | null) | null | undefined
+    >;
+    onActivate?: (payload: ClinicalAnchorLinkActivatePayload) => void;
+  },
+  {
+    default?: (props: Record<string, never>) => any;
   }
 >;
 
@@ -1666,6 +1687,7 @@ export function openEntityPeek(
 ): boolean;
 
 export const CHANGE_REASON_HEADER: "X-Change-Reason";
+export const MINIMUM_CHANGE_REASON_LENGTH: 10;
 export const IDEMPOTENCY_KEY_HEADER: "Idempotency-Key";
 export const SIG_TOKEN_HEADER: "X-Sig-Token";
 

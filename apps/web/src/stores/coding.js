@@ -1,6 +1,5 @@
 import { defineStore } from "pinia";
-
-const loadCodingApi = () => import("../api/codingApi").then((m) => m.codingApi);
+import { codingApi } from "../api/codingApi";
 
 function selectTargetVerbatimClusters(store, targetIds, targetKeys) {
   return store.verbatimClusters.filter((c) => {
@@ -551,7 +550,6 @@ export const useCodingStore = defineStore("coding", {
         }
 
         const queryString = params.toString();
-        const codingApi = await loadCodingApi();
         const data = await codingApi.listAssignments(
           queryString,
           "Fetch medical coding assignments queue"
@@ -673,7 +671,6 @@ export const useCodingStore = defineStore("coding", {
       this.error = null;
       try {
         const dictTypeUpper = (dictionaryType || "MEDDRA").toUpperCase();
-        const codingApi = await loadCodingApi();
         const res = await codingApi.searchDictionary({
           dictionaryType: dictTypeUpper,
           term,
@@ -715,7 +712,6 @@ export const useCodingStore = defineStore("coding", {
             reasonForChange || `Applied coding decision: ${action}`,
         };
 
-        const codingApi = await loadCodingApi();
         const updated = await codingApi.applyAssignmentAction(
           assignmentId,
           payload,
@@ -806,7 +802,6 @@ export const useCodingStore = defineStore("coding", {
 
         let res = null;
         try {
-          const codingApi = await loadCodingApi();
           res = await codingApi.batchAssignCoding(payload, payload.reason);
         } catch {
           // Fallback if endpoint unbacked in mock mode
@@ -1026,7 +1021,6 @@ export const useCodingStore = defineStore("coding", {
           reason: reason || "Coding discrepancy query escalation",
         };
 
-        const codingApi = await loadCodingApi();
         const res = await codingApi.raiseAssignmentQuery(
           assignmentId,
           payload,
@@ -1060,7 +1054,6 @@ export const useCodingStore = defineStore("coding", {
           new_version: newVersion,
         };
 
-        const codingApi = await loadCodingApi();
         const res = await codingApi.runImpactAnalysis(
           payload,
           `Dictionary upversioning impact analysis for ${dictionaryType} version ${newVersion}`
@@ -1198,7 +1191,6 @@ export const useCodingStore = defineStore("coding", {
           formData.append("study_id", studyId);
         }
 
-        const codingApi = await loadCodingApi();
         const report = await codingApi.validateSynonymFile(
           formData,
           `Bulk synonym file preflight validation: ${file.name}`
@@ -1234,7 +1226,6 @@ export const useCodingStore = defineStore("coding", {
           formData.append("reason_for_change", reasonForChange);
         }
 
-        const codingApi = await loadCodingApi();
         const res = await codingApi.importSynonymFile(
           formData,
           reasonForChange ||
@@ -1260,7 +1251,6 @@ export const useCodingStore = defineStore("coding", {
     async fetchActiveSynonymRules(studyId = null) {
       this.synonymImportError = null;
       try {
-        const codingApi = await loadCodingApi();
         const rules = await codingApi.listActiveSynonymRules(
           studyId,
           "Fetch active synonym rules"
@@ -1282,7 +1272,6 @@ export const useCodingStore = defineStore("coding", {
 
     async fetchSynonymImportJobs(studyId = null) {
       try {
-        const codingApi = await loadCodingApi();
         const jobs = await codingApi.listSynonymImportJobs(
           studyId,
           "Fetch bulk synonym import job audit history"
@@ -1304,7 +1293,6 @@ export const useCodingStore = defineStore("coding", {
       this.synonymImportLoading = true;
       this.synonymImportError = null;
       try {
-        const codingApi = await loadCodingApi();
         const res = await codingApi.deactivateSynonymRule(
           ruleId,
           reasonForChange

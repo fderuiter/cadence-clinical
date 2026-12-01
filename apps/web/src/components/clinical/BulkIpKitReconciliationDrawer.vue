@@ -242,7 +242,7 @@
       <!-- 21 CFR Part 11 Electronic Signature / Change Rationale -->
       <section v-if="scannedItems.length > 0" class="esign-section">
         <div class="esign-card">
-          <h4 class="esign-title">
+          <h3 class="esign-title">
             <FileSignature
               :size="16"
               aria-hidden="true"
@@ -252,7 +252,7 @@
             <span
               >21 CFR Part 11 Electronic Signature &amp; Audit Rationale</span
             >
-          </h4>
+          </h3>
           <div class="esign-form-grid">
             <div class="form-group">
               <ClinicalInput

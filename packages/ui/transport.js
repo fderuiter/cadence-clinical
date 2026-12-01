@@ -4,6 +4,7 @@
  */
 
 export const CHANGE_REASON_HEADER = "X-Change-Reason";
+export const MINIMUM_CHANGE_REASON_LENGTH = 10;
 export const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 export const SIG_TOKEN_HEADER = "X-Sig-Token";
 

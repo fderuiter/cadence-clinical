@@ -12,6 +12,7 @@
  */
 export {
   CHANGE_REASON_HEADER,
+  MINIMUM_CHANGE_REASON_LENGTH,
   encodeChangeReason,
   ensureEncodedChangeReasonHeader,
 } from "ui";

@@ -33,7 +33,7 @@ test.describe("Suite 6: Advanced Clinical, Devices & GxP Compliance Golden Path"
     );
 
     // Verify Medical Imaging Console
-    await expect(page.locator("h2")).toContainText("Medical Imaging");
+    await expect(page.locator("h1")).toContainText("Medical Imaging");
     await demoPause(page, 500);
 
     // Navigate to Device Investigation Console

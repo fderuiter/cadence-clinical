@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 using Cadence.Rules.Expressions;
 using Cadence.Rules.Packs;
@@ -13,8 +14,22 @@ namespace Cadence.Rules.Evaluation;
 /// </summary>
 public sealed class DotNetRuleEvaluator : IRuleEvaluator
 {
-    private static readonly ConditionalWeakTable<RulePack, CompiledRule[]>.CreateValueCallback CompilePack = Compile;
     private readonly ConditionalWeakTable<RulePack, CompiledRule[]> _compiled = [];
+    private readonly ConditionalWeakTable<RulePack, CompiledRule[]>.CreateValueCallback _compilePack;
+    private long _compiledPackCount;
+
+    /// <summary>Initializes a new <see cref="DotNetRuleEvaluator"/> with an empty per-pack delegate cache.</summary>
+    public DotNetRuleEvaluator()
+    {
+        _compilePack = pack =>
+        {
+            Interlocked.Increment(ref _compiledPackCount);
+            return Compile(pack);
+        };
+    }
+
+    /// <summary>Number of distinct <see cref="RulePack"/> instances compiled by this evaluator (for cache-hit verification).</summary>
+    public long CompiledPackCount => Interlocked.Read(ref _compiledPackCount);
 
     /// <inheritdoc/>
     public IReadOnlyList<RuleViolation> Evaluate(RulePack pack, RuleEvaluationContext context, IEnumerable<RuleRecord> records)
@@ -23,7 +38,7 @@ public sealed class DotNetRuleEvaluator : IRuleEvaluator
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(records);
 
-        var applicable = FilterApplicable(_compiled.GetValue(pack, CompilePack), context);
+        var applicable = FilterApplicable(_compiled.GetValue(pack, _compilePack), context);
         if (applicable.Length == 0)
         {
             return [];
@@ -57,7 +72,7 @@ public sealed class DotNetRuleEvaluator : IRuleEvaluator
         ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(sink);
 
-        var applicable = FilterApplicable(_compiled.GetValue(pack, CompilePack), context);
+        var applicable = FilterApplicable(_compiled.GetValue(pack, _compilePack), context);
         if (applicable.Length == 0)
         {
             return;
