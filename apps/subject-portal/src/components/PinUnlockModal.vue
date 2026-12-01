@@ -3,7 +3,7 @@
     id="portal-pin-unlock-modal"
     :is-open="sessionStore.pinUnlock.isOpen"
     :teleport="false"
-    :dismissible="false"
+    :dismissible="Boolean(sessionStore.pinUnlock.confirmingReset)"
     :close-on-backdrop="false"
     :show-close="false"
     dialog-class="portal-modal"
@@ -14,6 +14,7 @@
     "
     aria-labelledby="pin-unlock-title"
     initial-focus="#unlock-pin"
+    @close="handlePinUnlockClose"
   >
     <template #header>
       <h2 id="pin-unlock-title" class="modal-title">
@@ -194,6 +195,12 @@
     v-if="sessionStore.pinUnlock.isOpen"
     id="pin-unlock-signout-confirm-modal"
     :open="isSignOutConfirmOpen"
+    :restore-focus="restoreSignOutFocus"
+    :fallback-focus="
+      sessionStore.pinUnlock.confirmingReset
+        ? '#btn-pin-reset-signout'
+        : '#btn-pin-unlock-signout'
+    "
     title="Log Out With Unsaved or Unsent Survey Entries?"
     description="You have unsaved questionnaire drafts or locked offline survey submissions waiting to sync on this device. Logging out now will leave those entries unsent until you sign back in and unlock your PIN."
     stay-label="Stay & Unlock PIN"
@@ -222,8 +229,23 @@ import SiteContactLinks from "./SiteContactLinks.vue";
 
 const sessionStore = useSessionStore();
 
-const { isSignOutConfirmOpen, confirmSignOut, cancelSignOut, handleSignOut } =
-  usePinModalGuard();
+const {
+  isSignOutConfirmOpen,
+  signOutTriggerRef,
+  confirmSignOut,
+  cancelSignOut,
+  handleSignOut,
+} = usePinModalGuard();
+
+function restoreSignOutFocus() {
+  return signOutTriggerRef.value;
+}
+
+function handlePinUnlockClose() {
+  if (sessionStore.pinUnlock.confirmingReset) {
+    cancelPINReset();
+  }
+}
 
 const maxAttempts = computed(
   () => sessionStore.pinUnlock.maxAttempts || MAX_PIN_UNLOCK_ATTEMPTS

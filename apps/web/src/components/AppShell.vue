@@ -131,6 +131,7 @@
       v-if="hasActivatedSignOutModal"
       id="shell-signout-confirm-modal"
       v-model="isSignOutConfirmOpen"
+      fallback-focus="#btn-header-actions-menu"
       @confirm="confirmSignOut"
       @cancel="cancelSignOut"
     />

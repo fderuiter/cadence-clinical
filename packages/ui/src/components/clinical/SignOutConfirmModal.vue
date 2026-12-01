@@ -36,6 +36,14 @@ const props = defineProps({
     type: [Boolean, String],
     default: false,
   },
+  restoreFocus: {
+    type: [Boolean, String, Object, Function],
+    default: true,
+  },
+  fallbackFocus: {
+    type: [String, Object, Function],
+    default: null,
+  },
 });
 
 const emit = defineEmits([
@@ -73,6 +81,8 @@ function handleConfirm() {
     role="alertdialog"
     size="sm"
     :teleport="teleport"
+    :restore-focus="restoreFocus"
+    :fallback-focus="fallbackFocus"
     :initial-focus="`#${stayBtnId}`"
     :aria-describedby="descId"
     close-label="Stay signed in"

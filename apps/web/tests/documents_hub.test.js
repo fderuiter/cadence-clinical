@@ -409,6 +409,64 @@ describe("feat(fileshare): 10 — Documents Hub UI (#4317)", () => {
 
       expect(wrapper.emitted("grant-revoked")).toBeTruthy();
     });
+
+    it("closes only .suggestions-dropdown on Escape or Tab focusout while keeping ShareDrawer open", async () => {
+      const testFile = SEED_FILES[0];
+      const mountNode = document.createElement("div");
+      document.body.appendChild(mountNode);
+      const wrapper = mount(ShareDrawer, {
+        attachTo: mountNode,
+        props: {
+          isOpen: true,
+          files: [testFile],
+        },
+      });
+
+      try {
+        const userInput = wrapper.find("#share-user-input");
+        const permSelect = wrapper.find("#share-perm-select");
+
+        userInput.element.focus();
+        await userInput.trigger("focus");
+        await flushPromises();
+        expect(wrapper.find(".suggestions-dropdown").exists()).toBe(true);
+
+        // Escape closes ONLY .suggestions-dropdown and keeps ShareDrawer open with focus on #share-user-input
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+        await flushPromises();
+        expect(wrapper.find(".suggestions-dropdown").exists()).toBe(false);
+        expect(wrapper.emitted("close")).toBeFalsy();
+        expect(document.activeElement).toBe(userInput.element);
+
+        // Reopen suggestions and Tab out to #share-perm-select -> closes .suggestions-dropdown without closing ShareDrawer
+        await userInput.trigger("focus");
+        await flushPromises();
+        const firstSuggestion = wrapper.find(".suggestion-item");
+        expect(firstSuggestion.exists()).toBe(true);
+        firstSuggestion.element.focus();
+
+        permSelect.element.focus();
+        firstSuggestion.element.dispatchEvent(
+          new FocusEvent("focusout", {
+            bubbles: true,
+            relatedTarget: permSelect.element,
+          })
+        );
+        await flushPromises();
+        expect(wrapper.find(".suggestions-dropdown").exists()).toBe(false);
+        expect(wrapper.emitted("close")).toBeFalsy();
+        expect(document.activeElement).toBe(permSelect.element);
+      } finally {
+        wrapper.unmount();
+        mountNode.remove();
+      }
+    });
   });
 
   describe("MediaPreviewModal.vue Component", () => {

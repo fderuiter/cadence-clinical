@@ -374,6 +374,7 @@ const tourOverlayProps = computed(() =>
         ariaLabelledby: "onboarding-tour-title",
         popoverClass: "onboarding-popover-card",
         closeOnOutsidePointer: false,
+        closeOnFocusOut: false,
         restoreFocusOnEscape: false,
         style: popoverStyle.value,
         tabindex: "-1",

@@ -600,6 +600,7 @@
       aria-labelledby="approve-cluster-modal-title"
       close-label="Close"
       dialog-class="modal batch-dialog-card"
+      :fallback-focus="resolveCodingModalFallback"
       :dismissible="!isSubmittingClusterApprove"
       :teleport="false"
     >
@@ -670,6 +671,7 @@
       aria-labelledby="batch-cluster-modal-title"
       close-label="Close"
       dialog-class="modal batch-dialog-card"
+      :fallback-focus="resolveCodingModalFallback"
       :dismissible="!isSubmittingClusterCode"
       :teleport="false"
     >
@@ -760,6 +762,7 @@
       aria-labelledby="coding-query-modal-title"
       close-label="Close"
       dialog-class="modal query-dialog-card"
+      :fallback-focus="resolveCodingModalFallback"
       :dismissible="!isSubmittingQuery"
       :teleport="false"
     >
@@ -821,6 +824,7 @@
       aria-labelledby="batch-items-modal-title"
       close-label="Close"
       dialog-class="modal batch-dialog-card"
+      :fallback-focus="resolveCodingModalFallback"
       :dismissible="!isSubmittingBatch"
       :teleport="false"
     >
@@ -1187,6 +1191,15 @@ function handleCodingCellAction(rIndex, cIndex, item, _event) {
       openBrowser(item);
     }
   }
+}
+
+function resolveCodingModalFallback() {
+  if (typeof document === "undefined") return null;
+  return (
+    document.querySelector(
+      ".coding-queue-wrapper .batch-action-bar button:not(:disabled), .coding-queue-wrapper .btn-reset-filters:not(:disabled), .coding-queue-wrapper table[role='grid'] [tabindex='0'], .coding-queue-wrapper table[role='grid'] input[type='checkbox']:not(:disabled)"
+    ) || document.getElementById("main-content")
+  );
 }
 
 function formatStatus(status) {

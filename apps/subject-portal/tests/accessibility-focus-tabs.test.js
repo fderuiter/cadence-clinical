@@ -14,12 +14,15 @@ import {
   openSignatureModal,
   closeSignatureModal,
   openReconsentModal,
+  requestPINReset,
 } from "../src/index.js";
 import { tabs } from "../src/router/routes.js";
 import { useSessionStore } from "../src/stores/session.js";
 import {
   initSessionKey,
   clearSessionKey,
+  setActiveUserId,
+  saveDraft,
   getDraft,
   clearAllSubmissions,
 } from "../src/sync-queue.js";
@@ -772,6 +775,186 @@ describe("Subject Portal Focus Traps, Closed Drawer Inertness, and 6-Tab Navigat
         .getElementById("view-questionnaire")
         .getAttribute("aria-labelledby")
     ).toBe("questionnaire-title");
+
+    clearSessionKey("subject_001");
+    await clearAllSubmissions();
+  });
+
+  it("handles Escape inside #pin-reset-confirmation via cancelPINReset, restores SignOutConfirmModal cancel focus in PinSetupModal and PinUnlockModal, and renders semantic h2 titles across all 6 portal modals", async () => {
+    const waitForSelector = async (selector, timeoutMs = 2000) => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        await nextTick();
+        const found = document.querySelector(selector);
+        if (found) return found;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await nextTick();
+      return document.querySelector(selector);
+    };
+
+    const session = useSessionStore();
+    const activeUserId = state.session.userId || "subject_001";
+    state.session.userId = activeUserId;
+    setActiveUserId(activeUserId);
+    await initSessionKey("pin-focus-secret", activeUserId);
+    await saveDraft("assign_01", { vssbp: "120" });
+    state.draftPresence = { assign_01: true };
+
+    // 1. PinSetupModal SignOutConfirmModal cancel restores focus to #btn-pin-setup-signout and renders h2
+    session.pinSetup.isOpen = true;
+    const setupModal = await waitForSelector("#portal-pin-setup-modal");
+    expect(
+      setupModal?.querySelector("h2#pin-setup-title")?.textContent
+    ).toContain("Configure Security PIN");
+
+    const setupSignOutBtn = document.getElementById("btn-pin-setup-signout");
+    expect(setupSignOutBtn).not.toBeNull();
+    setupSignOutBtn.click();
+
+    const setupConfirmModal = await waitForSelector(
+      "#pin-setup-signout-confirm-modal"
+    );
+    expect(setupConfirmModal).not.toBeNull();
+    await settle();
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    await settle();
+    expect(
+      document.getElementById("pin-setup-signout-confirm-modal")
+    ).toBeNull();
+    expect(session.pinSetup.isOpen).toBe(true);
+    expect(document.activeElement).toBe(setupSignOutBtn);
+    session.pinSetup.isOpen = false;
+    await settle();
+
+    // 2. PinUnlockModal: Escape blocked while locked, Escape inside #pin-reset-confirmation invokes cancelPINReset(), and SignOutConfirmModal cancel restores #btn-pin-unlock-signout / #btn-pin-reset-signout
+    session.pinUnlock.isOpen = true;
+    session.pinUnlock.confirmingReset = false;
+    session.pinUnlock.isLockedOut = false;
+    session.pinUnlock.failedAttempts = 0;
+    const unlockModal = await waitForSelector("#portal-pin-unlock-modal");
+    expect(
+      unlockModal?.querySelector("h2#pin-unlock-title")?.textContent
+    ).toContain("Device Locked - Enter Security PIN");
+
+    // Escape outside reset confirmation keeps PinUnlockModal open
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    await settle();
+    expect(session.pinUnlock.isOpen).toBe(true);
+
+    // SignOutConfirmModal from #btn-pin-unlock-signout restores focus on cancel
+    const unlockSignOutBtn = document.getElementById("btn-pin-unlock-signout");
+    unlockSignOutBtn.click();
+    expect(
+      await waitForSelector("#pin-unlock-signout-confirm-modal")
+    ).not.toBeNull();
+    await settle();
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    await settle();
+    expect(
+      document.getElementById("pin-unlock-signout-confirm-modal")
+    ).toBeNull();
+    expect(document.activeElement).toBe(unlockSignOutBtn);
+
+    // Enter #pin-reset-confirmation -> SignOutConfirmModal cancel restores #btn-pin-reset-signout -> Escape cancels PIN reset while keeping PinUnlockModal open
+    requestPINReset();
+    expect(await waitForSelector("#pin-reset-confirmation")).not.toBeNull();
+    expect(session.pinUnlock.confirmingReset).toBe(true);
+
+    const resetSignOutBtn = document.getElementById("btn-pin-reset-signout");
+    resetSignOutBtn.click();
+    expect(
+      await waitForSelector("#pin-unlock-signout-confirm-modal-stay-btn")
+    ).not.toBeNull();
+    await settle();
+    document
+      .getElementById("pin-unlock-signout-confirm-modal-stay-btn")
+      .click();
+    await settle();
+    expect(
+      document.getElementById("pin-unlock-signout-confirm-modal")
+    ).toBeNull();
+    expect(document.activeElement).toBe(resetSignOutBtn);
+
+    // Escape inside #pin-reset-confirmation invokes cancelPINReset()
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    await settle();
+    expect(session.pinUnlock.confirmingReset).toBe(false);
+    expect(session.pinUnlock.isOpen).toBe(true);
+    expect(document.getElementById("pin-reset-confirmation")).toBeNull();
+    expect(document.activeElement).toBe(document.getElementById("unlock-pin"));
+
+    session.pinUnlock.isOpen = false;
+    await settle();
+
+    // 3. Verify remaining 4 subject-portal modals (ReconsentModal, SignatureModal, QuestionnaireView cancel dialog, WalletDisburseModal) expose semantic <h2> titles
+    state.pendingReconsent = {
+      template_id: "tpl-h2",
+      version_index: 2,
+      title: "Consent v2",
+      clauses: [],
+      comprehension_questions: [],
+    };
+    openReconsentModal();
+    expect(
+      await waitForSelector(
+        "#portal-reconsent-modal h2#portal-reconsent-modal-title"
+      )
+    ).not.toBeNull();
+    state.reconsentModalOpen = false;
+    state.pendingReconsent = null;
+    await settle();
+
+    openSignatureModal("consent");
+    expect(
+      await waitForSelector("#portal-sign-modal h2#portal-modal-title")
+    ).not.toBeNull();
+    closeSignatureModal();
+    await settle();
+
+    await startQuestionnaire("assign_01");
+    await settle();
+    state.questionnaireCancelConfirmOpen = true;
+    expect(
+      await waitForSelector(
+        "#questionnaire-cancel-confirm h2#cancel-confirm-title"
+      )
+    ).not.toBeNull();
+    state.questionnaireCancelConfirmOpen = false;
+    state.activeQuestionnaire = null;
+    await settle();
+
+    showView("view-wallet");
+    state.disburseModalOpen = true;
+    expect(
+      await waitForSelector("#wallet-disburse-modal h2#disburse-modal-title")
+    ).not.toBeNull();
+    state.disburseModalOpen = false;
+    await settle();
 
     clearSessionKey("subject_001");
     await clearAllSubmissions();

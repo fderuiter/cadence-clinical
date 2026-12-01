@@ -2,6 +2,7 @@
   <ClinicalModal
     :is-open="isOpen"
     :dismissible="!isUploading"
+    :close-on-backdrop="!isUploading"
     size="lg"
     backdrop-class="modal-backdrop"
     dialog-class="modal-card batch-dicom-modal"

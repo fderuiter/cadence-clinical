@@ -1264,4 +1264,43 @@ describe("CommandPaletteOverlay.vue - Unified Global Command Palette", () => {
       vi.useRealTimers();
     }
   });
+
+  it("binds aria-controls on #canvas-palette-input only when listbox results are rendered and omits it on zero-match queries", async () => {
+    vi.useFakeTimers();
+    const searchSpy = vi.spyOn(kernelApi, "search").mockResolvedValue([]);
+    try {
+      const authStore = useAuthStore();
+      authStore.isAuthenticated = true;
+      authStore.rawRoles = ["Sponsor Admin"];
+
+      const wrapper = mount(CommandPaletteOverlay, {
+        props: { isOpen: true },
+        global: { plugins: [pinia, router] },
+        attachTo: document.body,
+      });
+      await flushPromises();
+
+      const input = body.find("#canvas-palette-input");
+      expect(body.find("#canvas-palette-list").exists()).toBe(true);
+      expect(input.attributes("aria-controls")).toBe("canvas-palette-list");
+
+      await input.setValue("zzzz-no-matching-palette-command-9999");
+      vi.advanceTimersByTime(250);
+      await flushPromises();
+
+      expect(body.find("#canvas-palette-list").exists()).toBe(false);
+      expect(input.attributes("aria-controls")).toBeUndefined();
+
+      await input.setValue("Studies");
+      vi.advanceTimersByTime(250);
+      await flushPromises();
+      expect(body.find("#canvas-palette-list").exists()).toBe(true);
+      expect(input.attributes("aria-controls")).toBe("canvas-palette-list");
+
+      wrapper.unmount();
+    } finally {
+      searchSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

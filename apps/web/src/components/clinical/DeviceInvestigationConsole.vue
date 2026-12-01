@@ -1057,6 +1057,7 @@
       title="Dispense Investigational Device to Subject"
       backdrop-class="modal-overlay"
       dialog-class="modal-card"
+      :fallback-focus="resolveDeviceConsoleFallback"
       :dismissible="!isSubmitting"
       :teleport="false"
     >
@@ -1118,6 +1119,7 @@
       title="Initiate Device Quarantine"
       backdrop-class="modal-overlay"
       dialog-class="modal-card"
+      :fallback-focus="resolveDeviceConsoleFallback"
       :dismissible="!isSubmitting"
       :teleport="false"
     >
@@ -1181,6 +1183,7 @@
       title="Release Device Quarantine"
       backdrop-class="modal-overlay"
       dialog-class="modal-card"
+      :fallback-focus="resolveDeviceConsoleFallback"
       :dismissible="!isSubmitting"
       :teleport="false"
       @update:model-value="
@@ -1249,6 +1252,7 @@
       title="Safety Physician Formal Adjudication"
       backdrop-class="modal-overlay"
       dialog-class="modal-card"
+      :fallback-focus="resolveDeviceConsoleFallback"
       :dismissible="!isSubmitting"
       :teleport="false"
       @update:model-value="
@@ -1443,6 +1447,15 @@ const adjudicateForm = ref({
   fsca_required: false,
   signature_token: "",
 });
+
+function resolveDeviceConsoleFallback() {
+  if (typeof document === "undefined") return null;
+  return (
+    document.querySelector(
+      ".device-investigation-console .nav-tabs .tab-button.active, #study-selector"
+    ) || document.getElementById("main-content")
+  );
+}
 
 function closeReleaseModal() {
   releaseForm.value.signature_token = "";

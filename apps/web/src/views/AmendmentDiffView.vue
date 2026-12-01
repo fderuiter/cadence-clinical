@@ -37,6 +37,7 @@
       <ClinicalModal
         v-model="isGovernanceModalOpen"
         :teleport="false"
+        fallback-focus="[data-testid='open-amendment-governance-modal']"
         title="21 CFR Part 11 Protocol Amendment Governance"
         :show-footer="false"
       >

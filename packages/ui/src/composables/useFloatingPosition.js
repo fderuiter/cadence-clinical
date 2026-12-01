@@ -36,6 +36,31 @@ function resolveElement(target) {
   return null;
 }
 
+export function isEventTargetWithinElements(target, elements = []) {
+  if (!target || !Array.isArray(elements)) return false;
+  for (const candidate of elements) {
+    const el = resolveElement(candidate);
+    if (
+      el &&
+      (el === target ||
+        (typeof el.contains === "function" && el.contains(target)))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function hasFocusExitedOverlay(event, elements = []) {
+  if (!event || !isEventTargetWithinElements(event.target, elements)) {
+    return false;
+  }
+  if (event.relatedTarget) {
+    return !isEventTargetWithinElements(event.relatedTarget, elements);
+  }
+  return false;
+}
+
 export function useViewportMaxHeight(options = {}) {
   const {
     shortViewportThreshold = 520,

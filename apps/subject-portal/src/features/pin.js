@@ -6,7 +6,7 @@ import {
   encryptAESGCM,
   useSignOutGuard,
 } from "ui";
-import { nextTick } from "vue";
+import { nextTick, ref } from "vue";
 
 import { isAuthenticatedSession } from "../api/client.js";
 import { state } from "../stores/state.js";
@@ -296,10 +296,12 @@ export function cancelPINReset() {
   ensurePinUnlockState();
   state.pinUnlock.confirmingReset = false;
   state.pinUnlock.error = "";
+  const maxAttempts = state.pinUnlock.maxAttempts || MAX_PIN_UNLOCK_ATTEMPTS;
+  const isLockedOut =
+    Boolean(state.pinUnlock.isLockedOut) ||
+    state.pinUnlock.failedAttempts >= maxAttempts;
   nextTick(() => {
-    const targetId = state.pinUnlock.isLockedOut
-      ? "btn-pin-unlock-reset"
-      : "unlock-pin";
+    const targetId = isLockedOut ? "btn-pin-unlock-reset" : "unlock-pin";
     const el = document.getElementById(targetId);
     if (el) el.focus();
   });
@@ -378,6 +380,8 @@ export async function confirmPINReset() {
 }
 
 export function usePinModalGuard(_modalRef, _options = {}) {
+  const signOutTriggerRef = ref(null);
+
   const {
     isConfirmOpen: isSignOutConfirmOpen,
     requestSignOut,
@@ -389,12 +393,32 @@ export function usePinModalGuard(_modalRef, _options = {}) {
     onConfirmSignOut: () => logout({ confirmed: true }),
   });
 
-  function handleSignOut() {
+  function handleSignOut(event) {
+    const eventTarget =
+      event?.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    const activeEl =
+      typeof document !== "undefined" &&
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body &&
+      document.activeElement !== document.documentElement
+        ? document.activeElement
+        : null;
+    const trigger = eventTarget || activeEl;
+    if (trigger) {
+      signOutTriggerRef.value = trigger;
+      if (
+        typeof document !== "undefined" &&
+        document.activeElement !== trigger
+      ) {
+        trigger.focus({ preventScroll: true });
+      }
+    }
     return requestSignOut();
   }
 
   return {
     isSignOutConfirmOpen,
+    signOutTriggerRef,
     confirmSignOut,
     cancelSignOut,
     handleSignOut,

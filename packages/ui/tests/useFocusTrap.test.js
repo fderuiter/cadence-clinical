@@ -1372,4 +1372,61 @@ describe("Shared reactive useFocusTrap, useEscapeClose, and reduced-motion token
     expect(esc.defaultPrevented).toBe(true);
     expect(onEscape).toHaveBeenCalledTimes(1);
   });
+
+  it("restores focus via snapshotted [aria-controls] menu controller when trigger unmounts and prioritizes #main-content ahead of #btn-open-palette", async () => {
+    const headerToggle = dom.body.appendChild(
+      new MockElement("button", {
+        id: "btn-header-actions-menu",
+        "aria-controls": "header-secondary-menu",
+      })
+    );
+    const paletteBtn = dom.body.appendChild(
+      new MockElement("button", { id: "btn-open-palette" })
+    );
+    const menuContainer = dom.body.appendChild(
+      new MockElement("div", { id: "header-secondary-menu" })
+    );
+    const menuItem = menuContainer.appendChild(
+      new MockElement("button", { id: "btn-menu-checklist" })
+    );
+    const mainLandmark = dom.body.appendChild(
+      new MockElement("main", { id: "main-content", tabindex: "-1" })
+    );
+    const rowTrigger = mainLandmark.appendChild(
+      new MockElement("button", { id: "btn-approve-row-1" })
+    );
+    const dialog = dom.body.appendChild(
+      new MockElement("div", { id: "mutation-dialog" })
+    );
+    dialog.appendChild(new MockElement("button", { id: "btn-dialog-confirm" }));
+
+    const isOpen = ref(false);
+    const scope = effectScope();
+    activeScopes.push(scope);
+    scope.run(() => {
+      useFocusTrap(ref(dialog), { isOpen });
+    });
+
+    // 1. Trigger inside #header-secondary-menu unmounts while modal is open -> restores to [aria-controls="header-secondary-menu"]
+    menuItem.focus();
+    isOpen.value = true;
+    await nextTick();
+    menuContainer.removeChild(menuItem);
+    dom.body.removeChild(menuContainer);
+
+    isOpen.value = false;
+    await nextTick();
+    expect(dom.doc.activeElement).toBe(headerToggle);
+
+    // 2. Row trigger inside #main-content unmounts on confirm -> restores to #main-content and NEVER #btn-open-palette
+    rowTrigger.focus();
+    isOpen.value = true;
+    await nextTick();
+    mainLandmark.removeChild(rowTrigger);
+
+    isOpen.value = false;
+    await nextTick();
+    expect(dom.doc.activeElement).toBe(mainLandmark);
+    expect(dom.doc.activeElement).not.toBe(paletteBtn);
+  });
 });

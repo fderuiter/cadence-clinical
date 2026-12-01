@@ -3,6 +3,7 @@
     <ClinicalDrawer
       :is-open="onboardingStore.isDrawerOpen"
       :teleport="false"
+      fallback-focus="#btn-header-actions-menu"
       size="sm"
       id="onboarding-checklist-drawer"
       overlay-id="onboarding-checklist-drawer-overlay"

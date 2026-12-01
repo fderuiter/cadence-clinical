@@ -289,67 +289,89 @@ const findElementInSubtree = (root, predicate) => {
   return null;
 };
 
-const resolveVisibleRestoreFallback = (staleTarget) => {
+const EMPTY_TRIGGER_CONTEXT = Object.freeze([]);
+
+const snapshotTriggerContext = (el) => {
+  if (
+    !el ||
+    typeof document === "undefined" ||
+    el === document.body ||
+    el === document.documentElement
+  ) {
+    return EMPTY_TRIGGER_CONTEXT;
+  }
+  const ids = [];
+  let curr = el;
+  while (curr && curr !== document.body && curr !== document.documentElement) {
+    const id = curr.getAttribute?.("id") || curr.id;
+    if (id && !ids.includes(id)) ids.push(id);
+    curr = curr.parentElement;
+  }
+  return ids;
+};
+
+const isSelectableFallbackControl = (el) =>
+  Boolean(
+    el &&
+    typeof el.focus === "function" &&
+    !el.disabled &&
+    el.getAttribute?.("aria-disabled") !== "true" &&
+    !isElementInertOrHidden(el, null)
+  );
+
+const resolveVisibleRestoreFallback = (
+  staleTarget,
+  staleContext = EMPTY_TRIGGER_CONTEXT
+) => {
   if (typeof document === "undefined" || !document.body) return null;
 
-  // 1. If staleTarget lived inside a collapsed region with an ID (e.g. #mobile-nav-menu),
-  // prefer its visible controller button ([aria-controls="<id>"]).
-  let ancestor = staleTarget || null;
-  while (ancestor && ancestor !== document.body) {
-    const ancestorId =
-      typeof ancestor.getAttribute === "function"
-        ? ancestor.getAttribute("id")
-        : ancestor.id || null;
-    if (ancestorId) {
-      const controller = findElementInSubtree(
-        document.body,
-        (el) =>
-          typeof el.getAttribute === "function" &&
-          el.getAttribute("aria-controls") === ancestorId &&
-          typeof el.focus === "function" &&
-          !isElementInertOrHidden(el, null)
-      );
-      if (controller) return controller;
+  const candidateControlledIds = [...snapshotTriggerContext(staleTarget)];
+  for (const snapId of staleContext || EMPTY_TRIGGER_CONTEXT) {
+    if (snapId && !candidateControlledIds.includes(snapId)) {
+      candidateControlledIds.push(snapId);
     }
-    ancestor = ancestor.parentElement;
   }
 
-  // 2. Prefer visible shell navigation/palette triggers before falling back to main content.
-  for (const fallbackId of ["btn-open-palette", "btn-mobile-menu-toggle"]) {
-    const btn = findElementInSubtree(
+  for (const controlledId of candidateControlledIds) {
+    const controller = findElementInSubtree(
       document.body,
       (el) =>
-        typeof el.getAttribute === "function" &&
-        el.getAttribute("id") === fallbackId &&
-        typeof el.focus === "function" &&
-        !isElementInertOrHidden(el, null)
+        el.getAttribute?.("aria-controls") === controlledId &&
+        isSelectableFallbackControl(el)
     );
-    if (btn) return btn;
+    if (controller) return controller;
   }
 
-  // 3. Fall back to visible #main-content / <main> / [role="main"].
-  const mainLandmark = findElementInSubtree(document.body, (el) => {
-    if (typeof el.focus !== "function" || isElementInertOrHidden(el, null)) {
-      return false;
-    }
-    const id =
-      typeof el.getAttribute === "function" ? el.getAttribute("id") : el.id;
-    const role =
-      typeof el.getAttribute === "function" ? el.getAttribute("role") : null;
-    return id === "main-content" || el.tagName === "MAIN" || role === "main";
-  });
+  const mainLandmark = findElementInSubtree(
+    document.body,
+    (el) =>
+      typeof el.focus === "function" &&
+      !isElementInertOrHidden(el, null) &&
+      ((el.getAttribute?.("id") || el.id) === "main-content" ||
+        el.tagName === "MAIN" ||
+        el.getAttribute?.("role") === "main")
+  );
   if (mainLandmark) {
-    if (
-      typeof mainLandmark.hasAttribute === "function" &&
-      !mainLandmark.hasAttribute("tabindex") &&
-      typeof mainLandmark.setAttribute === "function"
-    ) {
-      mainLandmark.setAttribute("tabindex", "-1");
+    if (!mainLandmark.hasAttribute?.("tabindex")) {
+      mainLandmark.setAttribute?.("tabindex", "-1");
     }
     return mainLandmark;
   }
 
-  // 4. Last resort: first visible focusable element in document.body.
+  for (const fallbackId of [
+    "btn-header-actions-menu",
+    "btn-open-palette",
+    "btn-mobile-menu-toggle",
+  ]) {
+    const btn = findElementInSubtree(
+      document.body,
+      (el) =>
+        el.getAttribute?.("id") === fallbackId &&
+        isSelectableFallbackControl(el)
+    );
+    if (btn) return btn;
+  }
+
   const bodyFocusables = getFocusableElements(document.body);
   return bodyFocusables.length > 0 ? bodyFocusables[0] : null;
 };
@@ -617,7 +639,9 @@ export function useFocusTrap(
 
   let candidateTrigger =
     typeof document !== "undefined" ? document.activeElement : null;
+  let candidateTriggerContext = snapshotTriggerContext(candidateTrigger);
   let previousActiveElement = null;
+  let previousActiveContext = EMPTY_TRIGGER_CONTEXT;
   let isActive = false;
   let detachmentObserver = null;
   let observedContainer = null;
@@ -824,8 +848,10 @@ export function useFocusTrap(
         (!container || !container.contains(currentActive))
       ) {
         previousActiveElement = currentActive;
+        previousActiveContext = snapshotTriggerContext(currentActive);
       } else {
         previousActiveElement = candidateTrigger;
+        previousActiveContext = candidateTriggerContext;
       }
     }
 
@@ -916,7 +942,11 @@ export function useFocusTrap(
     return null;
   };
 
-  const restoreFocusWithFallback = (capturedPrev, fallbackParentTrap) => {
+  const restoreFocusWithFallback = (
+    capturedPrev,
+    fallbackParentTrap,
+    capturedPrevContext = EMPTY_TRIGGER_CONTEXT
+  ) => {
     if (options.restoreFocus === false || typeof document === "undefined") {
       return false;
     }
@@ -944,7 +974,10 @@ export function useFocusTrap(
     if (!activeParentTrap) {
       const staleTarget =
         resolveExternalFocusTarget(options.restoreFocus) || capturedPrev;
-      const visibleFallback = resolveVisibleRestoreFallback(staleTarget);
+      const visibleFallback = resolveVisibleRestoreFallback(
+        staleTarget,
+        capturedPrevContext
+      );
       if (visibleFallback && typeof visibleFallback.focus === "function") {
         visibleFallback.focus();
         if (document.activeElement === visibleFallback) {
@@ -976,11 +1009,13 @@ export function useFocusTrap(
     reconcileBackgroundInert();
 
     const capturedPrev = previousActiveElement;
+    const capturedPrevContext = previousActiveContext;
     const parentTrapSnapshot =
       activeTrapStack.length > 0
         ? activeTrapStack[activeTrapStack.length - 1]
         : null;
     previousActiveElement = null;
+    previousActiveContext = EMPTY_TRIGGER_CONTEXT;
 
     if (options.restoreFocus !== false && typeof document !== "undefined") {
       const topModalContainer = getTopActiveModalContainer();
@@ -992,7 +1027,11 @@ export function useFocusTrap(
         !isElementInertOrHidden(document.activeElement, topModalContainer)
       );
       if (!focusAlreadyInsideTopModal) {
-        restoreFocusWithFallback(capturedPrev, parentTrapSnapshot);
+        restoreFocusWithFallback(
+          capturedPrev,
+          parentTrapSnapshot,
+          capturedPrevContext
+        );
       }
       nextTick(() => {
         if (isActive || typeof document === "undefined") return;
@@ -1012,7 +1051,11 @@ export function useFocusTrap(
           current === document.body ||
           !isValidRestoreTarget(current);
         if (lostToBodyOrInvalid) {
-          restoreFocusWithFallback(capturedPrev, parentTrapSnapshot);
+          restoreFocusWithFallback(
+            capturedPrev,
+            parentTrapSnapshot,
+            capturedPrevContext
+          );
         }
       });
     }
@@ -1029,6 +1072,7 @@ export function useFocusTrap(
             document.activeElement !== document.body
           ) {
             candidateTrigger = document.activeElement;
+            candidateTriggerContext = snapshotTriggerContext(candidateTrigger);
           }
         }
       },

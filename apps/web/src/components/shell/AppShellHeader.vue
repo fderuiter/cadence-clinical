@@ -402,7 +402,11 @@ const {
 });
 
 function runMenuAction(kind, payload) {
-  closeSecondaryMenu();
+  if (isSecondaryMenuOpen.value) {
+    closeSecondaryMenu({ restoreFocus: true });
+  } else {
+    closeSecondaryMenu();
+  }
   emit("action", kind, payload);
 }
 

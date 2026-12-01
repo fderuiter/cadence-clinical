@@ -10,6 +10,8 @@ import {
   ClinicalToastHost,
   computeFloatingPosition,
   getVisualViewportBounds,
+  hasFocusExitedOverlay,
+  isEventTargetWithinElements,
   observeVisualViewport,
   useViewportMaxHeight,
 } from "../index.js";
@@ -572,5 +574,112 @@ describe("Floating primitives, ClinicalPopover clamping, and ClinicalToastHost",
     } finally {
       siblingMain.remove();
     }
+  });
+
+  it("dismisses ClinicalPopover on focusout outside anchor+popover and respects closeOnFocusOut=false", async () => {
+    mockViewport(1024, 768);
+    const isOpen = ref(true);
+    const closeOnFocusOut = ref(true);
+    const anchorRef = ref(null);
+    const outsideBtnRef = ref(null);
+    const onClose = vi.fn();
+
+    const host = mountHost(
+      () => () =>
+        h("div", [
+          h(
+            "button",
+            { ref: anchorRef, id: "popover-anchor", type: "button" },
+            "Anchor"
+          ),
+          h(
+            ClinicalPopover,
+            {
+              modelValue: isOpen.value,
+              "onUpdate:modelValue": (val) => {
+                isOpen.value = val;
+              },
+              anchor: () => anchorRef.value,
+              closeOnFocusOut: closeOnFocusOut.value,
+              teleport: false,
+              onClose,
+            },
+            {
+              default: () => [
+                h(
+                  "button",
+                  { id: "popover-item-1", type: "button" },
+                  "Suggestion 1"
+                ),
+                h(
+                  "button",
+                  { id: "popover-item-2", type: "button" },
+                  "Suggestion 2"
+                ),
+              ],
+            }
+          ),
+          h(
+            "button",
+            { ref: outsideBtnRef, id: "outside-btn", type: "button" },
+            "Outside"
+          ),
+        ])
+    );
+
+    await nextTick();
+    const anchorEl = host.querySelector("#popover-anchor");
+    const item1 = host.querySelector("#popover-item-1");
+    const item2 = host.querySelector("#popover-item-2");
+    const outsideBtn = host.querySelector("#outside-btn");
+
+    expect(
+      isEventTargetWithinElements(item1, [anchorEl, item1.parentElement])
+    ).toBe(true);
+    expect(isEventTargetWithinElements(outsideBtn, [anchorEl])).toBe(false);
+    expect(
+      hasFocusExitedOverlay({ target: item1, relatedTarget: item2 }, [
+        anchorEl,
+        host.querySelector(".clinical-popover"),
+      ])
+    ).toBe(false);
+    expect(
+      hasFocusExitedOverlay({ target: item2, relatedTarget: outsideBtn }, [
+        anchorEl,
+        host.querySelector(".clinical-popover"),
+      ])
+    ).toBe(true);
+
+    // Moving focus between anchor and popover items keeps popover open
+    anchorEl.focus();
+    anchorEl.dispatchEvent(
+      new FocusEvent("focusout", { bubbles: true, relatedTarget: item1 })
+    );
+    item1.focus();
+    await nextTick();
+    expect(isOpen.value).toBe(true);
+
+    // Tabbing from last popover item to outside button closes with reason: "focusout" without stealing focus
+    outsideBtn.focus();
+    item2.dispatchEvent(
+      new FocusEvent("focusout", { bubbles: true, relatedTarget: outsideBtn })
+    );
+    await nextTick();
+    expect(isOpen.value).toBe(false);
+    expect(onClose).toHaveBeenCalledWith({ reason: "focusout" });
+    expect(document.activeElement).toBe(outsideBtn);
+
+    // When closeOnFocusOut is false (e.g. non-modal tour step), focus leaving keeps popover open
+    closeOnFocusOut.value = false;
+    isOpen.value = true;
+    await nextTick();
+    const reopenedItem = host.querySelector("#popover-item-1");
+    reopenedItem.focus();
+    outsideBtn.focus();
+    reopenedItem.dispatchEvent(
+      new FocusEvent("focusout", { bubbles: true, relatedTarget: outsideBtn })
+    );
+    await nextTick();
+    expect(isOpen.value).toBe(true);
   });
 });

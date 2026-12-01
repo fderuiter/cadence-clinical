@@ -66,7 +66,9 @@
     <!-- Shared 90dvh peek bottom sheet & modals host -->
     <PortalPeekSheet />
     <SignatureModal />
-    <ReconsentModal />
+    <ReconsentModal
+      v-if="hasActivatedReconsentModal || consentStore.reconsentModalOpen"
+    />
     <PinSetupModal />
     <PinUnlockModal />
 
@@ -87,7 +89,13 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  onBeforeUnmount,
+  ref,
+  watch,
+} from "vue";
 import { ClinicalAnchorLink, ClinicalBreadcrumbs, ClinicalToastHost } from "ui";
 
 import DemoBanner from "./components/DemoBanner.vue";
@@ -98,7 +106,6 @@ import PinUnlockModal from "./components/PinUnlockModal.vue";
 import PortalHeader from "./components/PortalHeader.vue";
 import PortalPeekSheet from "./components/PortalPeekSheet.vue";
 import ReconsentBanner from "./components/ReconsentBanner.vue";
-import ReconsentModal from "./components/ReconsentModal.vue";
 import SignatureModal from "./components/SignatureModal.vue";
 import SyncDrawer from "./components/SyncDrawer.vue";
 import SyncSuspendedBanner from "./components/SyncSuspendedBanner.vue";
@@ -119,11 +126,25 @@ import {
 import UnavailableView from "./views/UnavailableView.vue";
 import { clearToasts, dismissToast, portalToasts } from "./widgets/toast.js";
 
+const ReconsentModal = defineAsyncComponent(
+  () => import("./components/ReconsentModal.vue")
+);
+
 const ui = useUiStore();
 const sessionStore = useSessionStore();
 const tasksStore = useTasksStore();
 const consentStore = useConsentStore();
 const isMobileSessionExpanded = ref(false);
+const hasActivatedReconsentModal = ref(
+  Boolean(consentStore.reconsentModalOpen)
+);
+
+watch(
+  () => consentStore.reconsentModalOpen,
+  (open) => {
+    if (open) hasActivatedReconsentModal.value = true;
+  }
+);
 
 function resolveRootStudyRoute() {
   if (isScreenAvailable("tasks")) {

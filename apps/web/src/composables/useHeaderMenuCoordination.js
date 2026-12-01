@@ -2,6 +2,8 @@ import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import {
   computeFloatingPosition,
   getVisualViewportBounds,
+  hasFocusExitedOverlay,
+  isEventTargetWithinElements,
   observeVisualViewport,
 } from "ui";
 
@@ -192,19 +194,74 @@ export function useHeaderMenuCoordination({
     }
   }
 
+  function resolveMobileToggleElement() {
+    return (
+      mobileMenuToggleRef.value ||
+      (typeof document !== "undefined"
+        ? document.getElementById("btn-mobile-menu-toggle")
+        : null)
+    );
+  }
+
+  function resolveMobilePanelElement() {
+    return (
+      mobileMenuPanelRef.value ||
+      (typeof document !== "undefined"
+        ? document.getElementById("mobile-nav-menu")
+        : null)
+    );
+  }
+
+  function resolveSecondaryToggleElement() {
+    return (
+      secondaryMenuToggleRef.value ||
+      (typeof document !== "undefined"
+        ? document.getElementById("btn-header-actions-menu")
+        : null)
+    );
+  }
+
+  function resolveSecondaryPanelElement() {
+    return (
+      secondaryMenuPanelRef.value ||
+      (typeof document !== "undefined"
+        ? document.getElementById("header-secondary-menu")
+        : null)
+    );
+  }
+
+  function getSecondaryMenuBoundaries() {
+    return [
+      secondaryMenuWrapperRef.value,
+      resolveSecondaryToggleElement(),
+      resolveSecondaryPanelElement(),
+    ];
+  }
+
+  function getMobileMenuBoundaries() {
+    return [resolveMobileToggleElement(), resolveMobilePanelElement()];
+  }
+
+  function focusHeaderTrigger(resolveTrigger) {
+    const trigger = resolveTrigger();
+    trigger?.focus?.();
+    if (typeof document !== "undefined" && document.activeElement !== trigger) {
+      nextTick(() => {
+        if (hasBlockingModalOverlay()) return;
+        const active = document.activeElement;
+        if (!active || active === document.body) {
+          resolveTrigger()?.focus?.();
+        }
+      });
+    }
+  }
+
   function closeMobileMenu({ restoreFocus = false } = {}) {
     if (!isMobileMenuOpen.value) return;
     isMobileMenuOpen.value = false;
     mobileMenuStyle.value = {};
     if (restoreFocus) {
-      nextTick(() => {
-        const trigger =
-          mobileMenuToggleRef.value ||
-          (typeof document !== "undefined"
-            ? document.getElementById("btn-mobile-menu-toggle")
-            : null);
-        trigger?.focus?.();
-      });
+      focusHeaderTrigger(resolveMobileToggleElement);
     }
   }
 
@@ -213,14 +270,7 @@ export function useHeaderMenuCoordination({
     isSecondaryMenuOpen.value = false;
     secondaryMenuStyle.value = {};
     if (restoreFocus) {
-      nextTick(() => {
-        const trigger =
-          secondaryMenuToggleRef.value ||
-          (typeof document !== "undefined"
-            ? document.getElementById("btn-header-actions-menu")
-            : null);
-        trigger?.focus?.();
-      });
+      focusHeaderTrigger(resolveSecondaryToggleElement);
     }
   }
 
@@ -253,35 +303,112 @@ export function useHeaderMenuCoordination({
     const target = event?.target;
     if (!target) return;
 
+    if (
+      isSecondaryMenuOpen.value &&
+      !isEventTargetWithinElements(target, getSecondaryMenuBoundaries())
+    ) {
+      closeSecondaryMenu();
+    }
+
+    if (
+      isMobileMenuOpen.value &&
+      !isEventTargetWithinElements(target, getMobileMenuBoundaries())
+    ) {
+      closeMobileMenu();
+    }
+  }
+
+  function handleDocumentFocusOut(event) {
+    if (!isSecondaryMenuOpen.value && !isMobileMenuOpen.value) return;
+    if (hasBlockingModalOverlay()) return;
+
     if (isSecondaryMenuOpen.value) {
-      const wrapperEl = secondaryMenuWrapperRef.value;
-      const panelEl = secondaryMenuPanelRef.value;
-      const insideSecondary =
-        (wrapperEl && wrapperEl.contains(target)) ||
-        (panelEl && panelEl.contains(target));
-      if (!insideSecondary) {
-        closeSecondaryMenu();
+      const boundaries = getSecondaryMenuBoundaries();
+      if (hasFocusExitedOverlay(event, boundaries)) {
+        closeSecondaryMenu({ restoreFocus: false });
+      } else if (
+        !event?.relatedTarget &&
+        isEventTargetWithinElements(event?.target, boundaries) &&
+        typeof document !== "undefined"
+      ) {
+        nextTick(() => {
+          if (!isSecondaryMenuOpen.value || hasBlockingModalOverlay()) return;
+          const activeEl = document.activeElement;
+          if (
+            activeEl &&
+            activeEl !== document.body &&
+            activeEl !== document.documentElement &&
+            !isEventTargetWithinElements(activeEl, getSecondaryMenuBoundaries())
+          ) {
+            closeSecondaryMenu({ restoreFocus: false });
+          }
+        });
       }
     }
 
     if (isMobileMenuOpen.value) {
-      const toggleEl =
-        mobileMenuToggleRef.value ||
-        (typeof document !== "undefined"
-          ? document.getElementById("btn-mobile-menu-toggle")
-          : null);
-      const panelEl =
-        mobileMenuPanelRef.value ||
-        (typeof document !== "undefined"
-          ? document.getElementById("mobile-nav-menu")
-          : null);
-      const insideMobile =
-        (toggleEl && toggleEl.contains(target)) ||
-        (panelEl && panelEl.contains(target));
-      if (!insideMobile) {
-        closeMobileMenu();
+      const boundaries = getMobileMenuBoundaries();
+      if (hasFocusExitedOverlay(event, boundaries)) {
+        closeMobileMenu({ restoreFocus: false });
+      } else if (
+        !event?.relatedTarget &&
+        isEventTargetWithinElements(event?.target, boundaries) &&
+        typeof document !== "undefined"
+      ) {
+        nextTick(() => {
+          if (!isMobileMenuOpen.value || hasBlockingModalOverlay()) return;
+          const activeEl = document.activeElement;
+          if (
+            activeEl &&
+            activeEl !== document.body &&
+            activeEl !== document.documentElement &&
+            !isEventTargetWithinElements(activeEl, getMobileMenuBoundaries())
+          ) {
+            closeMobileMenu({ restoreFocus: false });
+          }
+        });
       }
     }
+  }
+
+  function handleDocumentFocusIn(event) {
+    if (!isSecondaryMenuOpen.value && !isMobileMenuOpen.value) return;
+    if (hasBlockingModalOverlay()) return;
+    const target = event?.target;
+    if (
+      !target ||
+      (typeof document !== "undefined" &&
+        (target === document ||
+          target === document.body ||
+          target === document.documentElement))
+    ) {
+      return;
+    }
+
+    if (
+      isSecondaryMenuOpen.value &&
+      !isEventTargetWithinElements(target, getSecondaryMenuBoundaries())
+    ) {
+      closeSecondaryMenu({ restoreFocus: false });
+    }
+
+    if (
+      isMobileMenuOpen.value &&
+      !isEventTargetWithinElements(target, getMobileMenuBoundaries())
+    ) {
+      closeMobileMenu({ restoreFocus: false });
+    }
+  }
+
+  function shouldRestoreFocusToMenuToggle(activeEl, boundaries) {
+    if (!activeEl) return true;
+    if (
+      typeof document !== "undefined" &&
+      (activeEl === document.body || activeEl === document.documentElement)
+    ) {
+      return true;
+    }
+    return isEventTargetWithinElements(activeEl, boundaries);
   }
 
   function handleEscapeKey(event) {
@@ -291,13 +418,24 @@ export function useHeaderMenuCoordination({
     if (hasBlockingModalOverlay()) {
       return false;
     }
-    event?.preventDefault?.();
+    const activeEl =
+      typeof document !== "undefined" ? document.activeElement : null;
     if (isSecondaryMenuOpen.value) {
-      closeSecondaryMenu({ restoreFocus: true });
+      const restoreFocus = shouldRestoreFocusToMenuToggle(
+        activeEl,
+        getSecondaryMenuBoundaries()
+      );
+      event?.preventDefault?.();
+      closeSecondaryMenu({ restoreFocus });
       return true;
     }
     if (isMobileMenuOpen.value) {
-      closeMobileMenu({ restoreFocus: true });
+      const restoreFocus = shouldRestoreFocusToMenuToggle(
+        activeEl,
+        getMobileMenuBoundaries()
+      );
+      event?.preventDefault?.();
+      closeMobileMenu({ restoreFocus });
       return true;
     }
     return false;
@@ -322,6 +460,8 @@ export function useHeaderMenuCoordination({
   onMounted(() => {
     if (typeof document !== "undefined") {
       document.addEventListener("pointerdown", handleDocumentPointerDown);
+      document.addEventListener("focusout", handleDocumentFocusOut);
+      document.addEventListener("focusin", handleDocumentFocusIn);
     }
   });
 
@@ -329,6 +469,8 @@ export function useHeaderMenuCoordination({
     stopViewportTracking();
     if (typeof document !== "undefined") {
       document.removeEventListener("pointerdown", handleDocumentPointerDown);
+      document.removeEventListener("focusout", handleDocumentFocusOut);
+      document.removeEventListener("focusin", handleDocumentFocusIn);
     }
   });
 

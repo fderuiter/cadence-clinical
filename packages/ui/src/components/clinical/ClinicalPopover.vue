@@ -13,6 +13,8 @@ import {
 import { useEscapeClose } from "../../composables/useEscapeClose.js";
 import {
   DEFAULT_VIEWPORT_MARGIN,
+  hasFocusExitedOverlay,
+  isEventTargetWithinElements,
   useFloatingPosition,
 } from "../../composables/useFloatingPosition.js";
 
@@ -102,6 +104,10 @@ const props = defineProps({
     default: true,
   },
   closeOnOutsidePointer: {
+    type: Boolean,
+    default: true,
+  },
+  closeOnFocusOut: {
     type: Boolean,
     default: true,
   },
@@ -215,24 +221,10 @@ useEscapeClose(
 );
 
 function isTargetInsidePopoverOrAnchor(target) {
-  if (!target) return false;
-  const popoverEl = popoverRef.value;
-  if (
-    popoverEl &&
-    typeof popoverEl.contains === "function" &&
-    popoverEl.contains(target)
-  ) {
-    return true;
-  }
-  const anchorEl = resolveAnchorElement();
-  if (
-    anchorEl &&
-    typeof anchorEl.contains === "function" &&
-    anchorEl.contains(target)
-  ) {
-    return true;
-  }
-  return false;
+  return isEventTargetWithinElements(target, [
+    popoverRef.value,
+    resolveAnchorElement(),
+  ]);
 }
 
 function handleDocumentOutsideEvent(event) {
@@ -241,7 +233,35 @@ function handleDocumentOutsideEvent(event) {
   requestClose("outside");
 }
 
+function handleDocumentFocusOut(event) {
+  if (!resolvedOpen.value || !props.closeOnFocusOut) return;
+  const boundaries = [popoverRef.value, resolveAnchorElement()];
+  if (!isEventTargetWithinElements(event?.target, boundaries)) return;
+  if (hasFocusExitedOverlay(event, boundaries)) {
+    requestClose("focusout");
+    return;
+  }
+  if (!event?.relatedTarget && typeof document !== "undefined") {
+    nextTick(() => {
+      if (!resolvedOpen.value || !props.closeOnFocusOut) return;
+      const activeEl = document.activeElement;
+      if (
+        activeEl &&
+        activeEl !== document.body &&
+        activeEl !== document.documentElement &&
+        !isEventTargetWithinElements(activeEl, [
+          popoverRef.value,
+          resolveAnchorElement(),
+        ])
+      ) {
+        requestClose("focusout");
+      }
+    });
+  }
+}
+
 let outsideListenersAttached = false;
+let focusOutListenersAttached = false;
 
 function attachOutsideListeners() {
   if (outsideListenersAttached || typeof document === "undefined") return;
@@ -257,6 +277,18 @@ function detachOutsideListeners() {
   document.removeEventListener("click", handleDocumentOutsideEvent);
 }
 
+function attachFocusOutListeners() {
+  if (focusOutListenersAttached || typeof document === "undefined") return;
+  focusOutListenersAttached = true;
+  document.addEventListener("focusout", handleDocumentFocusOut);
+}
+
+function detachFocusOutListeners() {
+  if (!focusOutListenersAttached || typeof document === "undefined") return;
+  focusOutListenersAttached = false;
+  document.removeEventListener("focusout", handleDocumentFocusOut);
+}
+
 watch(
   () => resolvedOpen.value && props.closeOnOutsidePointer,
   (shouldListen) => {
@@ -267,6 +299,18 @@ watch(
     }
   },
   { immediate: true, flush: "post" }
+);
+
+watch(
+  () => resolvedOpen.value && props.closeOnFocusOut,
+  (shouldListen) => {
+    if (shouldListen) {
+      attachFocusOutListeners();
+    } else {
+      detachFocusOutListeners();
+    }
+  },
+  { immediate: true, flush: "sync" }
 );
 
 const onPopoverMouseEnter = (event) => emit("mouseenter", event);
@@ -304,6 +348,7 @@ onBeforeUnmount(() => {
     popoverRef.value.removeEventListener("focusout", onPopoverFocusOut);
   }
   detachOutsideListeners();
+  detachFocusOutListeners();
 });
 
 defineExpose({

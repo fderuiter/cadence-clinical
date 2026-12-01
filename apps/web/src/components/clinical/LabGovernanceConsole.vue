@@ -1232,6 +1232,7 @@
       size="lg"
       backdrop-class="modal-backdrop"
       dialog-class="modal-box modal-lg"
+      :fallback-focus="resolveLabConsoleFallback"
       :dismissible="!isIngesting"
       :teleport="false"
     >
@@ -1342,6 +1343,7 @@
       close-label="Close investigator sign-off dialog"
       backdrop-class="modal-backdrop"
       dialog-class="modal-box"
+      :fallback-focus="resolveLabConsoleFallback"
       :dismissible="!isActioning"
       :teleport="false"
       @update:model-value="
@@ -1444,6 +1446,7 @@
       size="lg"
       backdrop-class="modal-backdrop"
       dialog-class="modal-box modal-lg"
+      :fallback-focus="resolveLabConsoleFallback"
       :dismissible="!isDryRunning && !isCommitting"
       :teleport="false"
       @update:model-value="
@@ -1667,6 +1670,15 @@ const { presentError, sanitizeError } = useErrorPresenter();
 // Active Tab State
 const activeTab = ref("ranges");
 const currentStudyId = ref("STUDY-101");
+
+function resolveLabConsoleFallback() {
+  if (typeof document === "undefined") return null;
+  return (
+    document.querySelector(
+      ".lab-governance-console .nav-tabs .tab-button.active, .lab-governance-console .header-actions button:not(:disabled)"
+    ) || document.getElementById("main-content")
+  );
+}
 
 // Reference Ranges State
 const ranges = ref([]);

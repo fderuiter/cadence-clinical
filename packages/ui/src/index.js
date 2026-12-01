@@ -30,6 +30,8 @@ import ModalErrorAlert from "./components/ModalErrorAlert.vue";
 import { use2DGrid } from "./composables/use2DGrid.js";
 import { useEscapeClose } from "./composables/useEscapeClose.js";
 import {
+  hasFocusExitedOverlay,
+  isEventTargetWithinElements,
   useFloatingPosition,
   useViewportMaxHeight,
 } from "./composables/useFloatingPosition.js";
@@ -123,7 +125,9 @@ export {
   handoffFocus,
   handoffRetryFocus,
   hasActiveModalFocusTrap,
+  hasFocusExitedOverlay,
   hasRegisteredUnsavedDrafts,
+  isEventTargetWithinElements,
   normalizeThemePreference,
   observeVisualViewport,
   readStoredThemePreference,

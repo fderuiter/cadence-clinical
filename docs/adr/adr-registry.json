@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 602,
-    "active": 381,
+    "total": 603,
+    "active": 382,
     "byStatus": {
-      "Accepted": 122,
+      "Accepted": 123,
       "Amended": 259,
       "Proposed": 0,
       "Superseded": 178,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 247,
+    "activeWithConcreteEnforcement": 248,
     "activeWithScheduledEnforcement": 122,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 64.83
+    "enforcementCoveragePercent": 64.92
   },
   "adrs": [
     {
@@ -14406,6 +14406,37 @@
       "relatedAdrs": [],
       "enforcedBy": [
         "scripts/eslint/rules/no-raw-overlays.mjs"
+      ]
+    },
+    {
+      "id": "ADR-FRONTEND-20261201-standardize-focus-out-dismissal-and-focus-trap-fallbacks",
+      "title": "Standardize Popover Focus-Out Dismissal and Focus-Trap Fallbacks",
+      "category": "frontend",
+      "path": "docs/adr/frontend/2026-12-01-standardize-focus-out-dismissal-and-focus-trap-fallbacks.md",
+      "date": "2026-12-01",
+      "lastRevised": "2026-12-01",
+      "status": "Accepted",
+      "scope": [
+        "Workspace",
+        "Beacon"
+      ],
+      "gxpImpact": [
+        "None"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2650",
+        "ADR-2652",
+        "ADR-2689",
+        "ADR-FRONTEND-20261130-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs"
+      ],
+      "enforcedBy": [
+        "packages/ui/tests/floating_primitives.test.js",
+        "packages/ui/tests/useFocusTrap.test.js",
+        "apps/web/tests/focus_containment_overlays.spec.js",
+        "apps/subject-portal/tests/accessibility-focus-tabs.test.js"
       ]
     },
     {

@@ -4,6 +4,7 @@ import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createRouter, createWebHistory } from "vue-router";
 import AppShell from "../../src/components/AppShell.vue";
+import ContextualHelpDrawer from "../../src/components/ContextualHelpDrawer.vue";
 import { useAuthStore } from "../../src/stores/auth";
 import { useKnowledgeStore } from "../../src/stores/knowledge";
 
@@ -22,9 +23,11 @@ const router = createRouter({
 });
 
 describe("AppShell.vue - Unified Study-Centric Application Shell", () => {
+  let activePinia;
+
   beforeEach(() => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
+    activePinia = createPinia();
+    setActivePinia(activePinia);
   });
 
   it("renders unified header and slot content without sandbox banners, legacy sidebars, telemetry footers, or product acronyms (UX-1)", () => {
@@ -811,6 +814,197 @@ describe("AppShell.vue - Unified Study-Centric Application Shell", () => {
         writable: true,
         value: originalVisualViewport,
       });
+    }
+  });
+
+  it("closes #mobile-nav-menu and #header-secondary-menu on Tab focusout, preserves active <main> focus on Escape, and restores #btn-header-actions-menu when closing header-launched drawers or SignOutConfirmModal", async () => {
+    const authStore = useAuthStore();
+    const knowledgeStore = useKnowledgeStore();
+    authStore.isAuthenticated = true;
+    authStore.rawRoles = ["Sponsor Admin"];
+    authStore.identity = { username: "dm.lead", tenantId: "t-1" };
+    authStore.user = { id: "u-1", tenantId: "t-1", username: "dm.lead" };
+    authStore.switchPersona("sponsor_admin");
+    window.localStorage.setItem(
+      "cadence_user:t-1:u-1:ecrf_draft:CAD-101:SUBJ-01:V1",
+      JSON.stringify({ vssbp: 120 })
+    );
+
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 1024,
+    });
+    window.dispatchEvent(new Event("resize"));
+
+    const ShellWithHelpHost = {
+      components: { AppShell, ContextualHelpDrawer },
+      template: `
+        <div>
+          <AppShell>
+            <div class="canvas-test-controls">
+              <button id="zoom-studies" type="button">Studies</button>
+              <button id="zoom-study" type="button">Study</button>
+              <button id="btn-ai-assistance" type="button">AI Assistance</button>
+              <button id="stage-design" type="button">Design</button>
+            </div>
+          </AppShell>
+          <ContextualHelpDrawer />
+        </div>
+      `,
+    };
+
+    const wrapper = mount(ShellWithHelpHost, {
+      attachTo: document.body,
+      global: { plugins: [activePinia, router] },
+    });
+
+    const flushLazy = async () => {
+      const pendingLazy = globalThis.__CADENCE_LAZY_OVERLAY_PROMISES__;
+      while (pendingLazy && pendingLazy.size > 0) {
+        await Promise.all(Array.from(pendingLazy));
+      }
+      await nextTick();
+      await nextTick();
+    };
+
+    try {
+      const mobileToggle = wrapper.find("#btn-mobile-menu-toggle");
+      const mobileMenu = wrapper.find("#mobile-nav-menu");
+      const secondaryToggle = wrapper.find("#btn-header-actions-menu");
+      const secondaryMenu = wrapper.find("#header-secondary-menu");
+      const zoomStudiesBtn = wrapper.find("#zoom-studies").element;
+      const stageDesignBtn = wrapper.find("#stage-design").element;
+
+      // 1. Tabbing out of #mobile-nav-menu closes the menu without stealing focus
+      await mobileToggle.trigger("click");
+      expect(mobileMenu.classes()).toContain("is-open");
+      const firstNavLink = mobileMenu.find("a, button").element;
+      firstNavLink.focus();
+      zoomStudiesBtn.focus();
+      firstNavLink.dispatchEvent(
+        new FocusEvent("focusout", {
+          bubbles: true,
+          relatedTarget: zoomStudiesBtn,
+        })
+      );
+      await nextTick();
+      expect(mobileMenu.classes()).not.toContain("is-open");
+      expect(mobileToggle.attributes("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(zoomStudiesBtn);
+
+      // 2. Tabbing out of #header-secondary-menu closes the menu without stealing focus
+      await secondaryToggle.trigger("click");
+      expect(secondaryMenu.classes()).toContain("is-open");
+      const logoutItem = wrapper.find("#btn-logout").element;
+      logoutItem.focus();
+      stageDesignBtn.focus();
+      logoutItem.dispatchEvent(
+        new FocusEvent("focusout", {
+          bubbles: true,
+          relatedTarget: stageDesignBtn,
+        })
+      );
+      await nextTick();
+      expect(secondaryMenu.classes()).not.toContain("is-open");
+      expect(secondaryToggle.attributes("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(stageDesignBtn);
+
+      // 3. Pressing Escape from <main> keeps focus on the active <main> element
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      await nextTick();
+      expect(document.activeElement).toBe(stageDesignBtn);
+
+      // Pressing Escape inside an open header menu restores focus to its toggle button
+      await mobileToggle.trigger("click");
+      mobileMenu.find("a, button").element.focus();
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      await nextTick();
+      expect(mobileMenu.classes()).not.toContain("is-open");
+      expect(document.activeElement).toBe(mobileToggle.element);
+
+      // 4. Escape on OnboardingChecklistDrawer opened from #header-secondary-menu restores #btn-header-actions-menu
+      await secondaryToggle.trigger("click");
+      const checklistItem = wrapper.find("#btn-onboarding-checklist-trigger");
+      checklistItem.element.focus();
+      await checklistItem.trigger("click");
+      await flushLazy();
+      expect(secondaryMenu.classes()).not.toContain("is-open");
+      expect(
+        document.getElementById("onboarding-checklist-drawer")
+      ).not.toBeNull();
+
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      await flushLazy();
+      expect(document.activeElement).toBe(secondaryToggle.element);
+
+      // 5. Escape on ContextualHelpDrawer opened from #header-secondary-menu restores #btn-header-actions-menu
+      await secondaryToggle.trigger("click");
+      const helpItem = wrapper.find("#btn-contextual-help-trigger");
+      helpItem.element.focus();
+      await helpItem.trigger("click");
+      await flushLazy();
+      expect(knowledgeStore.isOpen).toBe(true);
+
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      await flushLazy();
+      expect(knowledgeStore.isOpen).toBe(false);
+      expect(document.activeElement).toBe(secondaryToggle.element);
+
+      // 6. Escape on SignOutConfirmModal opened from #header-secondary-menu restores #btn-header-actions-menu
+      await secondaryToggle.trigger("click");
+      wrapper.find("#btn-logout").element.focus();
+      await wrapper.find("#btn-logout").trigger("click");
+      await flushLazy();
+      expect(
+        document.getElementById("shell-signout-confirm-modal")
+      ).not.toBeNull();
+
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      await flushLazy();
+      expect(document.getElementById("shell-signout-confirm-modal")).toBeNull();
+      expect(document.activeElement).toBe(secondaryToggle.element);
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: originalInnerWidth,
+      });
+      window.localStorage.removeItem(
+        "cadence_user:t-1:u-1:ecrf_draft:CAD-101:SUBJ-01:V1"
+      );
+      wrapper.unmount();
     }
   });
 });

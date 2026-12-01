@@ -4,6 +4,7 @@
       id="contextual-help-drawer"
       :is-open="knowledgeStore.isOpen && !knowledgeStore.isEscalating"
       :restore-focus="() => !knowledgeStore.isEscalating"
+      fallback-focus="#btn-header-actions-menu"
       :teleport="false"
       desktop-mode="docked"
       size="sm"

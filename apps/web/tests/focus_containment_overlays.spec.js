@@ -706,4 +706,175 @@ describe("Centralized Focus Containment & Reactive Inert Primitives", () => {
     expect(wrapper.vm.showAuthorModal).toBe(false);
     expect(document.activeElement).toBe(authorTriggerBtn.element);
   });
+
+  it("restores focus to fallbackFocus or #main-content and never #btn-open-palette when row-mutating dialogs close across CodingQueueTable, DeviceInvestigationConsole, LabGovernanceConsole, and AmendmentDiffView", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const CodingQueueTable = (
+      await import("../src/components/CodingQueueTable.vue")
+    ).default;
+    const DeviceInvestigationConsole = (
+      await import("../src/components/clinical/DeviceInvestigationConsole.vue")
+    ).default;
+    const LabGovernanceConsole = (
+      await import("../src/components/clinical/LabGovernanceConsole.vue")
+    ).default;
+
+    // 1. Verify every ClinicalModal in all 4 files wires explicit fallbackFocus
+    for (const [relPath, expectedCount] of [
+      ["../src/components/CodingQueueTable.vue", 4],
+      ["../src/components/clinical/DeviceInvestigationConsole.vue", 4],
+      ["../src/components/clinical/LabGovernanceConsole.vue", 3],
+      ["../src/views/AmendmentDiffView.vue", 1],
+    ]) {
+      const src = fs.readFileSync(
+        path.resolve(import.meta.dirname, relPath),
+        "utf8"
+      );
+      const modalTags = src.match(/<ClinicalModal\b[\s\S]*?>/g) || [];
+      expect(modalTags.length).toBe(expectedCount);
+      for (const tag of modalTags) {
+        expect(tag).toMatch(/:?fallback-focus=/);
+      }
+    }
+
+    // Mount shell header with #btn-open-palette + <main id="main-content" tabindex="-1">
+    const headerBar = document.createElement("header");
+    const paletteBtn = document.createElement("button");
+    paletteBtn.id = "btn-open-palette";
+    paletteBtn.type = "button";
+    paletteBtn.textContent = "Search";
+    headerBar.appendChild(paletteBtn);
+    document.body.appendChild(headerBar);
+
+    const mainEl = document.createElement("main");
+    mainEl.id = "main-content";
+    mainEl.setAttribute("tabindex", "-1");
+    document.body.appendChild(mainEl);
+
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [],
+    });
+
+    // 2. CodingQueueTable: unmounting row trigger restores focus to coding toolbar fallback or #main-content, never #btn-open-palette
+    const codingStore = useCodingStore();
+    codingStore.viewMode = "ASSIGNMENTS";
+    codingStore.assignments = [
+      {
+        id: "assign-focus-1",
+        subject_id: "SUBJ-01",
+        verbatim_text: "HEADACHE",
+        dictionary_type: "MEDDRA",
+        dictionary_version: "26.0",
+        status: "SUGGESTED",
+        source_field: "AETERM",
+        observation_id: "obs-1",
+        score: 0.96,
+        suggestions: [{ code: "10019211", term: "Headache", score: 0.96 }],
+      },
+    ];
+    const codingMount = document.createElement("div");
+    mainEl.appendChild(codingMount);
+    const codingWrapper = trackWrapper(
+      mount(CodingQueueTable, {
+        attachTo: codingMount,
+        global: { plugins: [pinia] },
+      })
+    );
+    await nextTick();
+    const codingRowBtn = codingWrapper.find(".btn-warning-outline");
+    expect(codingRowBtn.exists()).toBe(true);
+    codingRowBtn.element.focus();
+    await codingRowBtn.trigger("click");
+    await nextTick();
+    expect(codingWrapper.vm.isQueryModalOpen).toBe(true);
+
+    // Mutate store so row unmounts while modal closes
+    codingStore.assignments = [];
+    codingWrapper.vm.isQueryModalOpen = false;
+    await nextTick();
+    await nextTick();
+    expect(document.activeElement).not.toBe(paletteBtn);
+    expect(mainEl.contains(document.activeElement)).toBe(true);
+    codingWrapper.unmount();
+
+    // 3. DeviceInvestigationConsole: unmounting row trigger restores focus inside console/#main-content, never #btn-open-palette
+    const deviceMount = document.createElement("div");
+    mainEl.appendChild(deviceMount);
+    const deviceWrapper = trackWrapper(
+      mount(DeviceInvestigationConsole, {
+        attachTo: deviceMount,
+        props: { studyId: "STUDY-101", siteId: "SITE-101" },
+        global: { plugins: [pinia] },
+      })
+    );
+    await nextTick();
+    deviceWrapper.vm.devices = [
+      {
+        id: "dev-focus-1",
+        brand_name: "Cadence Pump",
+        lot_number: "LOT-01",
+        serial_number: "SN-01",
+        status: "AVAILABLE",
+        is_dispensation_blocked: false,
+      },
+    ];
+    await nextTick();
+    const quarantineBtn = deviceWrapper.find(".btn-outline-danger");
+    expect(quarantineBtn.exists()).toBe(true);
+    quarantineBtn.element.focus();
+    await quarantineBtn.trigger("click");
+    await nextTick();
+    expect(deviceWrapper.vm.showQuarantineModal).toBe(true);
+
+    // Row mutates to QUARANTINED (Quarantine button unmounts) and modal closes
+    deviceWrapper.vm.devices = [];
+    deviceWrapper.vm.showQuarantineModal = false;
+    await nextTick();
+    await nextTick();
+    expect(document.activeElement).not.toBe(paletteBtn);
+    expect(mainEl.contains(document.activeElement)).toBe(true);
+    deviceWrapper.unmount();
+
+    // 4. LabGovernanceConsole: unmounting Sign-off row trigger restores focus inside console/#main-content, never #btn-open-palette
+    const labMount = document.createElement("div");
+    mainEl.appendChild(labMount);
+    const labWrapper = trackWrapper(
+      mount(LabGovernanceConsole, {
+        attachTo: labMount,
+        props: { studyId: "STUDY-101" },
+        global: { plugins: [pinia] },
+      })
+    );
+    await nextTick();
+    labWrapper.vm.activeTab = "toxicity_queue";
+    labWrapper.vm.stagedReviews = [
+      {
+        id: "rev-focus-1",
+        subject_id: "SUBJ-01",
+        visit_id: "V1",
+        test_code: "ALT",
+        test_name: "ALT",
+        lab_value: 240,
+        unit: "U/L",
+        ctcae_grade: 3,
+        review_status: "STAGED_FOR_INVESTIGATOR_REVIEW",
+      },
+    ];
+    await nextTick();
+    const signOffBtn = labWrapper.find("tbody .btn-primary");
+    expect(signOffBtn.exists()).toBe(true);
+    signOffBtn.element.focus();
+    await signOffBtn.trigger("click");
+    await nextTick();
+    expect(labWrapper.vm.showActionModal).toBe(true);
+
+    labWrapper.vm.stagedReviews = [];
+    labWrapper.vm.showActionModal = false;
+    await nextTick();
+    await nextTick();
+    expect(document.activeElement).not.toBe(paletteBtn);
+    expect(mainEl.contains(document.activeElement)).toBe(true);
+  });
 });

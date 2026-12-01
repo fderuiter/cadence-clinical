@@ -89,6 +89,8 @@
     v-if="sessionStore.pinSetup.isOpen"
     id="pin-setup-signout-confirm-modal"
     :open="isSignOutConfirmOpen"
+    :restore-focus="restoreSignOutFocus"
+    fallback-focus="#btn-pin-setup-signout"
     title="Log Out With Unsaved or Unsent Survey Entries?"
     description="You have unsaved questionnaire drafts or unsent offline survey submissions on this device. Logging out before configuring your PIN will leave pending entries unsent."
     stay-label="Stay & Configure PIN"
@@ -107,6 +109,15 @@ import SiteContactLinks from "./SiteContactLinks.vue";
 
 const sessionStore = useSessionStore();
 
-const { isSignOutConfirmOpen, confirmSignOut, cancelSignOut, handleSignOut } =
-  usePinModalGuard();
+const {
+  isSignOutConfirmOpen,
+  signOutTriggerRef,
+  confirmSignOut,
+  cancelSignOut,
+  handleSignOut,
+} = usePinModalGuard();
+
+function restoreSignOutFocus() {
+  return signOutTriggerRef.value;
+}
 </script>

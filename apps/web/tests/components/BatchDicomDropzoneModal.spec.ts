@@ -274,4 +274,94 @@ describe("BatchDicomDropzoneModal.vue", () => {
 
     expect(wrapper.emitted("close")).toBeTruthy();
   });
+
+  it("blocks Escape and backdrop dismissal while batch upload is actively streaming", async () => {
+    let resolveUpload!: (value: Response) => void;
+    vi.spyOn(global, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveUpload = resolve;
+        })
+    );
+
+    const mountNode = document.createElement("div");
+    document.body.appendChild(mountNode);
+    const wrapper = mount(BatchDicomDropzoneModal, {
+      attachTo: mountNode,
+      props: {
+        isOpen: true,
+        subjectId: "SUBJ-UPLOAD-LOCK",
+        timepoint: "BASELINE",
+      },
+      global: {
+        stubs: {
+          Teleport: true,
+        },
+      },
+    });
+
+    try {
+      const dcmFile = new File(["dicom content"], "slice_lock.dcm", {
+        type: "application/dicom",
+      });
+      const fileInput = wrapper.find("input[accept*='.dcm']");
+      Object.defineProperty(fileInput.element, "files", {
+        value: [dcmFile],
+        writable: true,
+      });
+      await fileInput.trigger("change");
+
+      const startBtn = wrapper.find(".modal-footer button.btn-primary");
+      await startBtn.trigger("click");
+      await wrapper.vm.$nextTick();
+
+      // Active upload: Escape and backdrop click must NOT emit close
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      await wrapper.find(".modal-backdrop").trigger("click");
+      await wrapper.vm.$nextTick();
+      expect(wrapper.emitted("close")).toBeFalsy();
+      expect(wrapper.find(".btn-close").attributes("disabled")).toBeDefined();
+
+      // Finish upload -> Escape now closes cleanly
+      resolveUpload({
+        ok: true,
+        json: async () => ({
+          studyEnvelopeId: "env_done",
+          certificateId: "CERT-DONE",
+          anonymizedStudyUid: "1.2.840.10008.1.1",
+          ingestedSliceCount: 1,
+          skippedNonDicomCount: 0,
+          skippedNonDicomFiles: [],
+          manifest: {
+            manifest_id: "man_done",
+            scrubbed_tags_count: 12,
+            pixel_mask_applied: false,
+          },
+          signature: "SIG-DONE",
+        }),
+      } as Response);
+      await wrapper.vm.$nextTick();
+      await new Promise((r) => setTimeout(r, 15));
+      await wrapper.vm.$nextTick();
+
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      await wrapper.vm.$nextTick();
+      expect(wrapper.emitted("close")).toBeTruthy();
+    } finally {
+      wrapper.unmount();
+      mountNode.remove();
+    }
+  });
 });
