@@ -20,7 +20,7 @@ When you add or rename a non-ADR document under `docs/`, run `pnpm cadence gener
 | [Agent working notes index](agents/INDEX.md) | Current | Agent domain conventions, issue tracker, and triage labels (`docs/agents/`) |
 | [AI agents & governance index](ai/INDEX.md) | Current | Governed AI runtime, MCP grounding tools, and evaluation specs (`docs/ai/`) |
 | [REST API reference index](api/DOC_INDEX.md) | Generated | Per-service REST API Markdown pages generated from OpenAPI specs (`docs/api/`) |
-| [Former repository migration index](architecture/INDEX.md) | Historical | Archived records from the retired ten-repository extraction plan (`docs/architecture/`) |
+| [Architecture and domain charters](architecture/INDEX.md) | Current | Active domain controls and earlier repository migration records (`docs/architecture/`) |
 | [Engineering blog index](blog/DOC_INDEX.md) | Current | Published Cadence Clinical engineering blog posts (`docs/blog/`) |
 | [CDISC standards index](CDISC/INDEX.md) | Current | CDISC Library API description and USDM reference material (`docs/CDISC/`) |
 | [UI components index](components/DOC_INDEX.md) | Current | Shared Vue component catalog pages (`docs/components/`) |

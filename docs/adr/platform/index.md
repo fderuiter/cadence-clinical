@@ -7,3 +7,6 @@ Active Architectural Decision Records for **1. Core Platform & Execution Engine*
 - Entries below use `# ADR-PLATFORM-YYYYMMDD-<slug>: <title>` and are sorted alphabetically by filename.
 
 ## Decisions
+
+[ADR-001](../ADR-001-Product-Taxonomy-and-Branding.md) defines the current product
+taxonomy and target platform topology.
