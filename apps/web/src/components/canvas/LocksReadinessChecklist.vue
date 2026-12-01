@@ -1,202 +1,163 @@
 <template>
-  <div
-    v-if="readiness && (resolvedTotalCount > 0 || displayedBlockers.length > 0)"
-    class="readiness-groups"
-    data-testid="study-locks-readiness-blockers"
+  <ul
+    v-if="blockers.length > 0"
+    class="readiness-blockers"
+    :data-testid="listTestId"
   >
-    <p
-      v-if="loading && displayedBlockers.length === 0"
-      class="status-line"
-      role="status"
+    <li
+      v-for="(blocker, bIdx) in blockers"
+      :key="`${blocker.kind}-${blocker.target_ref ?? blocker.finding_ref ?? blocker.query_ref ?? bIdx}-${bIdx}`"
+      class="readiness-blocker-item"
+      :data-blocker-kind="normalizeLockBlockerKind(blocker.kind)"
     >
-      Loading readiness blockers…
-    </p>
-    <template v-else>
-      <section
-        v-for="group in readinessGroups"
-        :key="group.id"
-        class="readiness-group-card"
-        :data-testid="group.testId"
-        :aria-labelledby="group.headingId"
-      >
-        <header class="readiness-group-header">
-          <h3 :id="group.headingId" class="readiness-group-title">
-            {{ group.title }}
-          </h3>
+      <div class="readiness-blocker-main">
+        <div class="readiness-blocker-headline">
           <span
-            :class="[
-              'readiness-group-pill',
-              'tabular-nums',
-              group.totalIssues > 0
-                ? 'readiness-group-pill--warn'
-                : 'readiness-group-pill--ok',
-            ]"
+            class="clinical-badge blocker-kind-badge"
+            :class="getLockBlockerBadgeModifier(blocker.kind)"
+            :data-testid="`blocker-kind-${normalizeLockBlockerKind(blocker.kind)}`"
           >
-            {{ group.pillText }}
+            {{
+              formatLockBlockerKindLabel(
+                blocker.kind,
+                Boolean(blocker.signature_superseded)
+              )
+            }}
           </span>
-        </header>
-
-        <div v-if="group.passSummary" class="readiness-pass-row tabular-nums">
-          <span class="clinical-badge clinical-badge--verified">Passed</span>
-          <span class="readiness-pass-text">
-            {{ group.passSummary }}
-          </span>
-          <span v-if="group.passMeta" class="readiness-pass-meta">
-            {{ group.passMeta }}
-          </span>
+          <template v-if="blocker.masked">
+            <span class="masked-pill">
+              Masked ({{ blocker.mask ?? "Restricted" }})
+            </span>
+            <strong
+              v-if="formatMaskedBlockerOwner(blocker)"
+              class="blocker-owner"
+            >
+              {{ formatMaskedBlockerOwner(blocker) }}:
+            </strong>
+            <span v-if="blocker.next_action" class="blocker-action">
+              {{ blocker.next_action }}
+            </span>
+          </template>
+          <template v-else>
+            <strong v-if="blocker.owner" class="blocker-owner">
+              {{ blocker.owner }}:
+            </strong>
+            <span v-if="blocker.subject_code" class="blocker-subject-pill">
+              {{ blocker.subject_code }}
+            </span>
+            <NodeRefChip
+              v-for="chip in getLockBlockerChips(blocker)"
+              :key="chip.key"
+              :node-ref="chip.ref"
+              :fallback-title="chip.fallback"
+              :to="blockerLocation(blocker)"
+              :resolve-remotely="false"
+              include-kind
+            />
+            <span
+              v-if="
+                blocker.collection_title &&
+                blocker.target_kind === 'observation'
+              "
+              class="blocker-collection"
+            >
+              {{ blocker.collection_title }}
+            </span>
+          </template>
         </div>
-
-        <LockBlockerList
-          v-if="group.blockers.length > 0"
-          :blockers="group.blockers"
-          list-class="readiness-blockers"
-          badge-test-id-prefix="blocker-kind-"
-        />
-      </section>
-
-      <div
-        v-if="hasMore || resolvedTotalCount > displayedBlockers.length"
-        class="readiness-pagination-footer tabular-nums"
-        data-testid="study-locks-blockers-pagination"
-      >
-        <span class="readiness-pagination-summary">
-          Showing {{ displayedBlockers.length }} of
-          {{ resolvedTotalCount }} blockers
-        </span>
-        <button
-          v-if="hasMore"
-          type="button"
-          class="btn btn-secondary"
-          data-testid="study-locks-load-more-blockers"
-          :disabled="loading"
-          @click="emit('loadMore')"
+        <p
+          v-if="
+            !blocker.masked &&
+            (formatLockBlockerDetail(blocker) || blocker.next_action)
+          "
+          class="readiness-blocker-subline tabular-nums"
         >
-          {{ loading ? "Loading blockers…" : "Load more blockers" }}
-        </button>
+          <span v-if="formatLockBlockerDetail(blocker)" class="blocker-detail">
+            {{ formatLockBlockerDetail(blocker) }}
+          </span>
+          <span v-if="blocker.next_action" class="blocker-action">
+            <template v-if="formatLockBlockerDetail(blocker)"> — </template
+            >{{ blocker.next_action }}
+          </span>
+        </p>
       </div>
-    </template>
-  </div>
+      <div
+        v-if="
+          !blocker.masked &&
+          hasRouter &&
+          routerLinkComponent &&
+          blockerLocation(blocker)
+        "
+        class="readiness-blocker-cta"
+      >
+        <component
+          :is="routerLinkComponent"
+          class="btn btn-secondary blocker-workspace-link"
+          :data-testid="`blocker-open-${indexOffset + bIdx}`"
+          :to="blockerLocation(blocker)!"
+          @click="onWorkspaceNavigate"
+        >
+          {{ resolveLockBlockerActionLabel(blocker) }}
+        </component>
+      </div>
+    </li>
+  </ul>
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
-import type {
-  KernelLockBlocker,
-  KernelLockReadiness,
-} from "../../api/kernelApi";
+import { watch } from "vue";
+import type { KernelLockBlocker } from "../../api/kernelApi";
 import {
+  getLockBlockerBadgeModifier,
+  getLockBlockerChips,
+  resolveLockBlockerActionLabel,
+  resolveLockBlockerLocation,
+  seedLockBlockerNodeSummaries,
+  useOptionalBlockerRouter,
+} from "../../canvas/lockBlockerRoutes";
+import {
+  formatLockBlockerDetail,
+  formatLockBlockerKindLabel,
+  formatMaskedBlockerOwner,
   normalizeLockBlockerKind,
-  resolveReadinessBlockerCount,
-  toReadinessCount,
 } from "../../composables/useSignedKernelLock";
-import LockBlockerList from "./LockBlockerList.vue";
+import NodeRefChip from "./NodeRefChip.vue";
 
 const props = withDefaults(
   defineProps<{
-    readiness: KernelLockReadiness | null;
-    blockers?: KernelLockBlocker[];
-    totalCount?: number;
-    loading?: boolean;
-    hasMore?: boolean;
+    blockers: KernelLockBlocker[];
+    studyCode: string;
+    listTestId?: string;
+    indexOffset?: number;
   }>(),
   {
-    blockers: undefined,
-    totalCount: undefined,
-    loading: false,
-    hasMore: false,
+    listTestId: undefined,
+    indexOffset: 0,
   }
 );
 
 const emit = defineEmits<{
-  (e: "loadMore"): void;
+  (e: "navigate"): void;
 }>();
 
-const COHORT_AND_SCHEDULE_KINDS = new Set([
-  "ScreeningEnrollment",
-  "UnopenedVisit",
-]);
+const {
+  hasRouter,
+  routerLinkComponent,
+  handleWorkspaceNavigate: onWorkspaceNavigate,
+} = useOptionalBlockerRouter(() => emit("navigate"));
 
-const displayedBlockers = computed(
-  () => props.blockers ?? props.readiness?.blockers ?? []
+watch(
+  () => props.blockers,
+  (items) => {
+    seedLockBlockerNodeSummaries(items);
+  },
+  { immediate: true }
 );
 
-const resolvedTotalCount = computed(() =>
-  props.totalCount !== undefined
-    ? props.totalCount
-    : resolveReadinessBlockerCount(props.readiness)
-);
-
-const readinessGroups = computed(() => {
-  const allBlockers = displayedBlockers.value;
-  const cohortBlockers = allBlockers.filter((blocker) =>
-    COHORT_AND_SCHEDULE_KINDS.has(normalizeLockBlockerKind(blocker.kind))
-  );
-  const dataBlockers = allBlockers.filter(
-    (blocker) =>
-      !COHORT_AND_SCHEDULE_KINDS.has(normalizeLockBlockerKind(blocker.kind))
-  );
-  const openQueries = toReadinessCount(props.readiness?.open_query_count);
-  const cohortGateTotal =
-    toReadinessCount(props.readiness?.screening_enrollment_count) +
-    toReadinessCount(props.readiness?.unopened_visit_count);
-  const totalCohortIssues = Math.max(cohortGateTotal, cohortBlockers.length);
-  const dataGateTotal =
-    openQueries +
-    toReadinessCount(props.readiness?.missing_required_item_count) +
-    toReadinessCount(props.readiness?.unverified_value_count) +
-    toReadinessCount(props.readiness?.unreviewed_value_count) +
-    toReadinessCount(props.readiness?.unsigned_form_count) +
-    toReadinessCount(props.readiness?.open_error_finding_count);
-  const totalDataIssues = Math.max(dataGateTotal, dataBlockers.length);
-
-  return [
-    {
-      id: "cohort",
-      testId: "readiness-group-cohort-schedule",
-      headingId: "readiness-cohort-heading",
-      title: "Cohort & Schedule Gates",
-      totalIssues: totalCohortIssues,
-      pillText:
-        totalCohortIssues > 0
-          ? `${totalCohortIssues} ${totalCohortIssues === 1 ? "issue" : "issues"} blocking`
-          : "All clear",
-      passSummary:
-        totalCohortIssues === 0
-          ? "0 unresolved screening enrollments · scheduled visit windows clear"
-          : null,
-      passMeta: null,
-      blockers: cohortBlockers,
-    },
-    {
-      id: "data",
-      testId: "readiness-group-data-review",
-      headingId: "readiness-data-heading",
-      title: "Data, Queries & Review Gates",
-      totalIssues: totalDataIssues,
-      pillText: totalDataIssues > 0 ? "Attention needed" : "All clear",
-      passSummary:
-        openQueries === 0
-          ? "0 open queries · synchronous kernel projection"
-          : null,
-      passMeta: openQueries === 0 ? "Clean sync" : null,
-      blockers: dataBlockers,
-    },
-  ];
-});
+function blockerLocation(blocker: KernelLockBlocker) {
+  return resolveLockBlockerLocation(props.studyCode, blocker);
+}
 </script>
 
 <style scoped src="./locksSection.css"></style>
 <style scoped src="./canvasBanners.css"></style>
-<style scoped>
-.readiness-pagination-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 8px 12px;
-  border-top: 1px solid var(--semantic-color-border);
-  font-size: 0.8125rem;
-  color: var(--semantic-color-text-muted);
-}
-</style>

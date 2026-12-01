@@ -197,7 +197,7 @@ export const executionRtsmApi = {
   },
 
   reconcileIpKitBatch(
-    payload: IpKitBatchReconciliationRequest,
+    payload: IpKitBatchReconciliationRequest & Record<string, unknown>,
     sigToken?: string
   ): Promise<{ certificate?: IpKitReconciliationCertificate }> {
     const headers: Record<string, string> = {

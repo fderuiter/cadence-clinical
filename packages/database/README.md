@@ -13,10 +13,10 @@ migration application.
 - `AddCadencePostgresDbContext<TContext>()`: registers the service's DbContext against PostgreSQL in its own
   module schema over a single shared `NpgsqlDataSource`, with transient-failure retries, a readiness health check (tag `ready`, served at `/healthz/ready`)
   and migrations. For standalone tenant-isolated schemas, it wires
-  `ICurrentTenantAccessor` (`CurrentTenantAccessor` + `ITenantScope`, memoizing active `(tenantCode, tenantId)` resolutions per HTTP request via `RequestTenantResolutionCache` while honoring `ITenantScope.Bind` / `Suppress` overrides), `ITenantCodeResolver`
+  `ICurrentTenantAccessor` (`CurrentTenantAccessor` + `ITenantScope`, memoizing active `(tenantCode, tenantId)` resolutions per HTTP request via `RequestTenantResolutionCache` while honoring `ITenantScope.Bind` / `BindScoping` / `Suppress` overrides), `ITenantCodeResolver`
   (`PostgresTenantCodeResolver` over the shared `NpgsqlDataSource` via `kernel.tenant_id_by_code(text)`, caching active mappings for 5 seconds via `IClock` while never caching `null` or inactive tenants), `StandaloneTenantConnectionInterceptor` + scoped `StandaloneDbContextLeaseManager`
   (acquires one connection lease per scoped `DbContext` across reads, audit tip prefetches, `PostgresSigTokenUseStore`, and saves; rebinds `cadence.tenant_id` on mid-scope `ITenantScope` changes; and resets `cadence.tenant_id` to `''` before returning the connection to the pool), and `StandaloneTenantSaveChangesInterceptor`
-  (executes a single `StampTenantIdsAsync` and concurrency-token pass per save, blocks cross-tenant mutation, and refuses writes when `ICurrentTenantAccessor.IsCurrentTenantReadOnly` is true), backing PostgreSQL
+  (executes a single `StampTenantIdsAsync` and concurrency-token pass per save, blocks cross-tenant mutation, refuses writes when `ICurrentTenantAccessor.IsCurrentTenantReadOnly` is true, validates country/phase/numeric `TenantScopingCaps` including unmodified country/phase columns on modified entities, and enforces advisory-locked per-tenant `ParticipantCount` and `SiteCount` standalone caps, [ADR-SECURITY-20261130](../../docs/adr/security/2026-11-30-fail-closed-json-scoping-guard-and-standalone-row-caps.md)), backing PostgreSQL
   `ENABLE` + `FORCE ROW LEVEL SECURITY` (`tenant_isolation` using `kernel.current_tenant_id()`,
   [ADR-2548](../../docs/adr/2026-11-20-standalone-postgres-rls-and-shared-scope-guards.md)). By default (`enableDefaultGxPAudit: true`), it also registers scoped `IAuditActorScope` and attaches a single `GxPAuditInterceptor` per `DbContext` composition that resolves the actor from `IAuditActorScope` (`svc:` service accounts for background workers, MassTransit consumers, and seeders) or the verified HTTP caller, failing closed when neither is present. The optional
   `configureOptions(serviceProvider, options)` runs per scope after the provider is set for host-specific options.
@@ -42,10 +42,10 @@ migration application.
   and restarts. Every host that maps a `RequireElectronicSignature` route calls it and maps the table with a migration
   ([ADR-2515](../../docs/adr/2026-10-15-step-up-tokens-are-single-use-across-instances-and-restarts.md), #5434).
 - `AddCadenceDbContext<TContext>()`: `AddDbContext` plus the compiled EF model when one exists.
-- `ExecuteInTransactionAsync(unitOfWork)` (`CadenceTransactions`): the only way to run an explicit transaction. It runs
+- `ExecuteInTransactionAsync(unitOfWork)` and `ExecuteSaveChangesInTransactionAsync(...)` (`CadenceTransactions`): the only way to run an explicit transaction. `ExecuteInTransactionAsync` runs
   the delegate in one transaction inside the context's execution strategy, commits when it returns, and on a transient
-  failure clears the change tracker and runs the delegate again. `BeginTransaction` and `BeginTransactionAsync` are
-  banned everywhere else (`BannedSymbols.txt`, ADR-2523). A single `SaveChangesAsync` needs no explicit transaction.
+  failure clears the change tracker and runs the delegate again; `ExecuteSaveChangesInTransactionAsync` wraps standalone Npgsql `SaveChangesAsync` calls (`ExecutionDbContext`, `CtmsDbContext`) when no ambient transaction is open so `pg_advisory_xact_lock` stays held until commit without clearing pre-staged entries. `BeginTransaction` and `BeginTransactionAsync` are
+  banned everywhere else (`BannedSymbols.txt`, ADR-2523).
 - `GxPAuditInterceptor`: stamps `CreatedAt`, `CreatedBy`, `ReasonForChange` and `VersionIndex` (21 CFR Part 11), and is
   the only writer of audit entries: one Merkle-chained `AuditLogEntry` per changed entity, one chain per aggregate type
   ([ADR-2446](../../docs/adr/2026-09-29-single-audit-writer-and-one-chain-per-aggregate.md)). Before appending entries in

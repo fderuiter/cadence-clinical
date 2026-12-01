@@ -3,7 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import * as etmfModule from "../src/api/etmf";
 import * as protocolImportModule from "../src/api/kernel/protocolImport";
+import * as kernelGovernanceModule from "../src/api/kernelGovernanceApi";
 
 const repoRoot = path.resolve(__dirname, "../../..");
 
@@ -29,6 +31,30 @@ function listVueFilesUnder(relDir: string): string[] {
     if (entry.isDirectory()) {
       results.push(...listVueFilesUnder(childRel));
     } else if (entry.isFile() && entry.name.endsWith(".vue")) {
+      results.push(childRel);
+    }
+  }
+  return results;
+}
+
+function listHandwrittenApiTsUnder(relDir: string): string[] {
+  const absDir = path.join(repoRoot, relDir);
+  if (!fs.existsSync(absDir)) return [];
+  const excludedFiles = new Set([
+    "apps/web/src/api/types.ts",
+    "apps/web/src/api/knowledge.ts",
+  ]);
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+    const childRel = path.posix.join(relDir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "generated") continue;
+      results.push(...listHandwrittenApiTsUnder(childRel));
+    } else if (
+      entry.isFile() &&
+      entry.name.endsWith(".ts") &&
+      !excludedFiles.has(childRel)
+    ) {
       results.push(childRel);
     }
   }
@@ -133,6 +159,27 @@ describe("Modular ESLint rules, Kernel slice transports, and live panel decompos
       ).toBeLessThan(500);
       expect(rel.endsWith("Drawer.vue")).toBe(false);
     }
+
+    const handwrittenApiTsFiles = listHandwrittenApiTsUnder("apps/web/src/api");
+    expect(handwrittenApiTsFiles).toContain(
+      "apps/web/src/api/kernelGovernanceApi.ts"
+    );
+    expect(handwrittenApiTsFiles).toContain(
+      "apps/web/src/api/kernel/governanceArtifacts.ts"
+    );
+    expect(handwrittenApiTsFiles).toContain("apps/web/src/api/etmf.ts");
+    expect(handwrittenApiTsFiles).toContain(
+      "apps/web/src/api/etmf/normalizers.ts"
+    );
+    expect(handwrittenApiTsFiles).toContain(
+      "apps/web/src/api/etmf/exportsAndIntelligence.ts"
+    );
+    for (const rel of handwrittenApiTsFiles) {
+      expect(
+        countNonEmptyLines(rel),
+        `handwritten API slice ${rel} must be < 500 non-empty lines`
+      ).toBeLessThan(500);
+    }
   });
 
   it("marks generated canvas contracts as linguist-generated in .gitattributes without merge=union drivers", () => {
@@ -150,7 +197,7 @@ describe("Modular ESLint rules, Kernel slice transports, and live panel decompos
     expect(activeRules).not.toContain("merge=union");
   });
 
-  it("co-locates lazy <slice>.transport.ts modules across all 8 Kernel slices while preserving protocolImport exports", () => {
+  it("co-locates lazy <slice>.transport.ts modules across all 8 Kernel slices while preserving protocolImport, governance, and eTMF exports", () => {
     const slices = [
       "studies",
       "navigation",
@@ -190,9 +237,19 @@ describe("Modular ESLint rules, Kernel slice transports, and live panel decompos
     expect(typeof protocolImportModule.executePreviewStudyRulePack).toBe(
       "function"
     );
+    expect(
+      typeof kernelGovernanceModule.kernelGovernanceApi.forkProtocolVersion
+    ).toBe("function");
+    expect(
+      typeof kernelGovernanceModule.kernelGovernanceApi.registerStudyArtifact
+    ).toBe("function");
+    expect(typeof etmfModule.etmfService.exportDocuments).toBe("function");
+    expect(typeof etmfModule.etmfService.downloadDocumentContent).toBe(
+      "function"
+    );
   });
 
-  it("passes three-way git merge-file checks for concurrent ESLint rule, allowlist shard, and Kernel slice edits", () => {
+  it("passes three-way git merge-file checks for concurrent ESLint rule, allowlist shard, Kernel, governance, and eTMF slice edits", () => {
     assertDisjointModuleThreeWayMergeClean(
       "scripts/eslint/rules/no-inline-hex.mjs",
       (src) => `${src}\n// concurrent rule edit A\n`,
@@ -215,6 +272,22 @@ describe("Modular ESLint rules, Kernel slice transports, and live panel decompos
       "apps/web/src/api/kernel/locks.transport.ts",
       (src) => `${src}\nexport const _concurrentLocksSentinel = true;\n`,
       "apps/web/src/api/kernel/protocolImport.ts"
+    );
+
+    assertDisjointModuleThreeWayMergeClean(
+      "apps/web/src/api/kernelGovernanceApi.ts",
+      (src) => `${src}\nexport const _concurrentGovernanceSentinel = true;\n`,
+      "apps/web/src/api/kernel/governanceArtifacts.ts",
+      (src) => `${src}\nexport const _concurrentArtifactsSentinel = true;\n`
+    );
+
+    assertDisjointModuleThreeWayMergeClean(
+      "apps/web/src/api/etmf.ts",
+      (src) =>
+        `${src}\nexport const _concurrentEtmfDocumentsSentinel = true;\n`,
+      "apps/web/src/api/etmf/exportsAndIntelligence.ts",
+      (src) => `${src}\nexport const _concurrentEtmfExportsSentinel = true;\n`,
+      "apps/web/src/api/etmf/normalizers.ts"
     );
   });
 });

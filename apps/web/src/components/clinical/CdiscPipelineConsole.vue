@@ -14,9 +14,9 @@
             >Dataset-JSON 1.1 / Define-XML 2.1</span
           >
         </div>
-        <h3 class="pipeline-title">
+        <h2 class="pipeline-title">
           Automated Continuous CDISC SDTM &amp; ADaM Pipeline
-        </h3>
+        </h2>
         <p class="pipeline-subtitle">
           Continuous multi-domain transformation (DM, AE, CM, VS, LB, EX, DS,
           TU, TR, RS), ADaM biostatistical derivations (ADSL, ADAE, ADTTE, BDS),
@@ -146,9 +146,9 @@
     <div v-if="currentSubTab === 'domains'" class="tab-content">
       <!-- SDTM 10-Domain Section -->
       <div class="section-title-row">
-        <h4 class="section-title">
+        <h3 class="section-title">
           CDISC SDTM v1.7 / v2.0 Domains (10 Mapped Domains)
-        </h4>
+        </h3>
         <span class="section-badge"
           >{{ sdtmTotalRecords }} Tabulation Records</span
         >
@@ -181,7 +181,7 @@
 
       <!-- ADaM 4-Dataset Section -->
       <div class="section-title-row" style="margin-top: 24px">
-        <h4 class="section-title">CDISC ADaM v1.3 / v2.1 Analysis Datasets</h4>
+        <h3 class="section-title">CDISC ADaM v1.3 / v2.1 Analysis Datasets</h3>
         <span class="section-badge"
           >{{ adamTotalRecords }} Derived Records</span
         >
@@ -241,7 +241,12 @@
         </div>
       </div>
 
-      <pre class="code-viewer"><code>{{ datasetJsonPreview }}</code></pre>
+      <pre
+        class="code-viewer"
+        tabindex="0"
+        role="region"
+        aria-label="Dataset-JSON preview"
+      ><code>{{ datasetJsonPreview }}</code></pre>
     </div>
 
     <!-- SUB-TAB 3: Define-XML 2.1 Compiler & VLM -->
@@ -275,9 +280,9 @@
 
       <!-- VLM & WhereClauses Summary Card -->
       <div class="vlm-summary-card">
-        <h5 class="vlm-title">
+        <h3 class="vlm-title">
           Value Level Metadata (VLM) &amp; WhereClause Summary
-        </h5>
+        </h3>
         <div class="vlm-grid">
           <div class="vlm-item">
             <span class="vlm-label">LB.LBORRES:</span>
@@ -309,6 +314,9 @@
 
       <pre
         class="code-viewer xml-viewer"
+        tabindex="0"
+        role="region"
+        aria-label="Define-XML 2.1 preview"
       ><code>{{ defineXmlPreview }}</code></pre>
     </div>
   </div>
@@ -317,6 +325,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { ClinicalIcon } from "ui";
+import { statisticalComputingService } from "../../api/statisticalComputing";
 
 const props = defineProps({
   studyId: {
@@ -638,23 +647,17 @@ const defineXmlPreview = computed(() => {
 async function runContinuousPipeline() {
   isRunningPipeline.value = true;
   try {
-    const res = await fetch("/api/v1/interop/cdr/pipeline/execute", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Unblinded-Access": props.isUnblinded ? "true" : "false",
-      },
-      body: JSON.stringify({
-        study_id: props.studyId,
-        snapshot_id: props.snapshotId,
-        dataset_json_version: selectedDatasetJsonVersion.value,
-        reason_for_change: "Continuous automated SDTM/ADaM compilation trigger",
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      lastExecutionResult.value = data;
-    }
+    lastExecutionResult.value =
+      await statisticalComputingService.executeCdrPipeline(
+        {
+          study_id: props.studyId,
+          snapshot_id: props.snapshotId,
+          dataset_json_version: selectedDatasetJsonVersion.value,
+          reason_for_change:
+            "Continuous automated SDTM/ADaM compilation trigger",
+        },
+        props.isUnblinded
+      );
   } catch (e) {
     console.error("Failed to trigger CDR pipeline:", e);
   } finally {

@@ -1,7 +1,7 @@
 <template>
   <div class="oncology-calipers-panel">
     <div class="panel-header">
-      <h3 class="panel-title">Oncologic Calipers &amp; Response Engine</h3>
+      <h2 class="panel-title">Oncologic Calipers &amp; Response Engine</h2>
       <span class="badge badge-gxp">21 CFR Part 11</span>
     </div>
 
@@ -308,7 +308,7 @@
                     :label="`Delete annotation ${a.lesion_id || a.id}`"
                     @click="$emit('deleteAnnotation', a.id)"
                   >
-                    ✕
+                    <ClinicalIcon name="x" :size="14" />
                   </ClinicalIconButton>
                 </div>
               </td>
@@ -399,82 +399,69 @@
     </div>
 
     <!-- Part 11 Re-Auth Modal -->
-    <div
-      v-if="isModalOpen"
-      ref="signoffModalRef"
-      class="modal-overlay"
-      role="dialog"
-      aria-modal="true"
+    <ClinicalModal
+      :model-value="isModalOpen"
+      title="Electronic Signature - Tumor Assessment Sign-off"
+      close-label="Close tumor assessment electronic signature dialog"
+      backdrop-class="modal-overlay"
+      dialog-class="modal-card"
+      :teleport="false"
+      @update:model-value="
+        (val) => {
+          if (!val) closeSignoffModal();
+        }
+      "
     >
-      <div class="modal-card">
-        <div class="modal-header">
-          <h4 class="modal-title">
-            Electronic Signature - Tumor Assessment Sign-off
-          </h4>
-          <ClinicalIconButton
-            class="btn-close"
-            label="Close tumor assessment electronic signature dialog"
-            @click="closeSignoffModal"
-          >
-            ✕
-          </ClinicalIconButton>
-        </div>
-        <div class="modal-body">
-          <p class="modal-disclaimer">
-            Under 21 CFR Part 11, entering your clinical credential confirms and
-            seals the oncologic caliper measurements and calculated response
-            classification.
-          </p>
-          <div class="form-group">
-            <label for="change-reason-input" class="field-label"
-              >Reason for Assessment / Change:</label
-            >
-            <input
-              id="change-reason-input"
-              v-model="signoffReason"
-              type="text"
-              class="field-input"
-              placeholder="e.g. Scheduled Cycle 2 Oncology Protocol Tumor Evaluation"
-            />
-          </div>
-          <div class="form-group">
-            <label for="signature-input" class="field-label"
-              >Electronic Signature (Full Name / PIN):</label
-            >
-            <input
-              id="signature-input"
-              v-model="signaturePin"
-              type="password"
-              class="field-input"
-              placeholder="Enter signature or password..."
-            />
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button
-            type="button"
-            class="btn-secondary"
-            @click="closeSignoffModal"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="btn-confirm-sign"
-            :disabled="!signoffReason || !signaturePin"
-            @click="submitSignedAssessment"
-          >
-            Confirm &amp; Lock Assessment
-          </button>
-        </div>
+      <p class="modal-disclaimer">
+        Under 21 CFR Part 11, entering your clinical credential confirms and
+        seals the oncologic caliper measurements and calculated response
+        classification.
+      </p>
+      <div class="form-group">
+        <label for="change-reason-input" class="field-label"
+          >Reason for Assessment / Change:</label
+        >
+        <input
+          id="change-reason-input"
+          v-model="signoffReason"
+          type="text"
+          class="field-input"
+          placeholder="e.g. Scheduled Cycle 2 Oncology Protocol Tumor Evaluation"
+        />
       </div>
-    </div>
+      <div class="form-group">
+        <label for="signature-input" class="field-label"
+          >Electronic Signature (Full Name / PIN):</label
+        >
+        <input
+          id="signature-input"
+          v-model="signaturePin"
+          type="password"
+          class="field-input"
+          placeholder="Enter signature or password..."
+        />
+      </div>
+
+      <template #footer>
+        <button type="button" class="btn-secondary" @click="closeSignoffModal">
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="btn-confirm-sign"
+          :disabled="!signoffReason || !signaturePin"
+          @click="submitSignedAssessment"
+        >
+          Confirm &amp; Lock Assessment
+        </button>
+      </template>
+    </ClinicalModal>
   </div>
 </template>
 
 <script setup>
 import { ref, computed } from "vue";
-import { ClinicalIconButton, useFocusTrap, ClinicalIcon, use2DGrid } from "ui";
+import { ClinicalIconButton, ClinicalModal, ClinicalIcon, use2DGrid } from "ui";
 
 const props = defineProps({
   annotations: {
@@ -524,7 +511,6 @@ const { getCellTabindex, selectCell, handleCellKeyDown } = use2DGrid(
   }
 );
 const isModalOpen = ref(false);
-const signoffModalRef = ref(null);
 const signoffReason = ref("Routine Oncologic Caliper Response Evaluation");
 const signaturePin = ref("");
 
@@ -532,10 +518,6 @@ function closeSignoffModal() {
   signaturePin.value = "";
   isModalOpen.value = false;
 }
-
-useFocusTrap(signoffModalRef, isModalOpen, {
-  onEscape: closeSignoffModal,
-});
 
 const newLesionForm = ref({
   lesionId: "TL1",
@@ -995,51 +977,26 @@ function getTimepointClass(tp) {
   box-shadow: var(--shadow-md);
 }
 
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background-color: var(--semantic-color-backdrop-strong);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-}
-
-.modal-card {
+:deep(.modal-card) {
   --focus-ring-color: var(--semantic-color-focus-ring-inverse);
   background-color: var(--semantic-color-surface-inverse);
   border: 1px solid var(--semantic-color-border-inverse);
-  border-radius: 8px;
-  width: 90%;
+  color: var(--semantic-color-text-inverse);
   max-width: 480px;
-  padding: 20px;
 }
 
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
+:deep(.modal-card .modal-header) {
+  border-bottom-color: var(--semantic-color-border-inverse);
 }
 
-.modal-title {
+:deep(.modal-card .modal-title) {
   font-size: 1rem;
   font-weight: 700;
+  color: var(--semantic-color-text-inverse);
 }
 
-.btn-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--semantic-control-target-min, 24px);
-  min-width: var(--semantic-control-target-min, 24px);
-  border-radius: 4px;
-  background: none;
-  border: none;
+:deep(.modal-card .modal-close-btn) {
   color: var(--semantic-color-text-inverse-muted);
-  font-size: 1.1rem;
-  cursor: pointer;
-  box-sizing: border-box;
 }
 
 .modal-disclaimer {
@@ -1051,11 +1008,9 @@ function getTimepointClass(tp) {
   margin-bottom: 12px;
 }
 
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 16px;
+:deep(.modal-card .modal-footer) {
+  background-color: var(--semantic-color-surface-inverse);
+  border-top-color: var(--semantic-color-border-inverse);
 }
 
 .tool-select-btn.btn-ai-segment {

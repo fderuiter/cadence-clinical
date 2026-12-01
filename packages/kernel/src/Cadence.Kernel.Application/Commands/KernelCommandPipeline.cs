@@ -101,9 +101,10 @@ public sealed class KernelCommandPipeline(
         {
             var denial = decision with { Reason = decision.Reason ?? KernelErrors.AuthorizationDenied.Message };
             await transaction.RecordDenialAsync(denial, cancellationToken).ConfigureAwait(false);
+            var targetResource = ResolveCommandTarget(command, commandType);
             return KernelErrors.AuthorizationDenied.WithMessage(denial.Reason!) with
             {
-                Explanation = denial.Explain(execution.CommandType),
+                Explanation = denial.Explain(execution.CommandType, targetResource),
             };
         }
 
@@ -477,10 +478,22 @@ public sealed class KernelCommandPipeline(
                     return null;
                 }
 
-            case DeclareEffectivity declareEffectivity
-                when (declareEffectivity.DeclaredAt - recordedAt).TotalDays > scoping.StudyDurationMonths * 31.0:
+            case DeclareEffectivity declareEffectivity:
                 {
-                    return $"Effectivity horizon exceeds the workspace subscription's contracted study duration ({scoping.StudyDurationMonths} months).";
+                    string trimmedCountry = declareEffectivity.Scope?.Country?.Trim() ?? string.Empty;
+                    if (scoping.Countries.Count > 0
+                        && !string.IsNullOrWhiteSpace(trimmedCountry)
+                        && !scoping.Countries.Any(c => string.Equals(c, trimmedCountry, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return $"Country '{trimmedCountry}' is outside the workspace subscription's contracted countries ({string.Join(", ", scoping.Countries)}).";
+                    }
+
+                    if ((declareEffectivity.DeclaredAt - recordedAt).TotalDays > scoping.StudyDurationMonths * 31.0)
+                    {
+                        return $"Effectivity horizon exceeds the workspace subscription's contracted study duration ({scoping.StudyDurationMonths} months).";
+                    }
+
+                    return null;
                 }
 
             case ChangeEffectivityStatus changeEffectivity
@@ -563,6 +576,29 @@ public sealed class KernelCommandPipeline(
     }
 
 
+    private NodeRef? ResolveCommandTarget(ICommand command, Type commandType)
+    {
+        if (command is Attest attest)
+        {
+            if (attest.Target is { } evidenceTarget
+                && evidenceTarget.Id != Guid.Empty
+                && NodeKinds.IsRegistered(evidenceTarget.Kind))
+            {
+                return new NodeRef(evidenceTarget.Kind, evidenceTarget.Id);
+            }
+
+            if (attest.Scope is { } scope)
+            {
+                return scope.Unversioned();
+            }
+
+            return !attest.TenantId.IsEmpty ? NodeRef.For(attest.TenantId) : null;
+        }
+
+        var catalog = services.GetService<KernelCommandCatalog>() ?? KernelCommandCatalog.Kernel;
+        return catalog.Find(commandType)?.ResourceOf(command);
+    }
+
     private interface IHandlerInvoker<TResult>
     {
         object? Resolve(IServiceProvider services);
@@ -618,6 +654,7 @@ public static class KernelApplicationServiceCollectionExtensions
         services.TryAddScoped<IKernelExplanationMasker, KernelExplanationMasker>();
         services.TryAddScoped<ConsumerActor>();
         services.TryAddScoped<ModuleServiceActor>();
+        services.TryAddScoped<ServiceActorScope>();
         services.AddTransient<ICommandHandler<ProvisionTenant, TenantId>, ProvisionTenantHandler>();
         services.AddTransient<ICommandHandler<RegisterOrganization, OrganizationId>, RegisterOrganizationHandler>();
         services.AddTransient<ICommandHandler<RegisterPerson, PersonId>, RegisterPersonHandler>();

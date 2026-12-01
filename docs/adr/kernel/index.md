@@ -8,5 +8,8 @@ Active Architectural Decision Records for **0. Clinical Kernel (K001–K037)**.
 
 ## Decisions
 
+- [ADR-KERNEL-20261128-consolidate-delegation-of-authority-onto-kernel-grants-and-unify-protocol-training-in-knowledge: Consolidate Delegation of Authority onto Kernel Grants and Unify Protocol Training in Knowledge](2026-11-28-consolidate-delegation-of-authority-onto-kernel-grants-and-unify-protocol-training-in-knowledge.md) (2026-11-28)
 - [ADR-KERNEL-20261128-index-clinical-entities-across-kernel-and-module-search-contributors-and-route-noderef-scopes: Index clinical entities across kernel and module search contributors and route NodeRef scopes](2026-11-28-index-clinical-entities-across-kernel-and-module-search-contributors-and-route-noderef-scopes.md) (2026-11-28)
 - [ADR-KERNEL-20261128-synchronous-query-projection-milestone-lock-readiness-and-asymmetric-database-lock-certificates: Synchronous Query Projection, Milestone Lock Readiness, and Asymmetric Database Lock Certificates](2026-11-28-synchronous-query-projection-milestone-lock-readiness-and-asymmetric-database-lock-certificates.md) (2026-11-28)
+- [ADR-KERNEL-20261128-targeted-sdv-flags-medical-review-assertions-and-closeout-readiness: Targeted SDV Flags, Medical Review Assertions, and Closeout Readiness](2026-11-28-targeted-sdv-flags-medical-review-assertions-and-closeout-readiness.md) (2026-11-28)
+- [ADR-KERNEL-20261130-index-outbox-history-and-batch-parent-scope-walks-for-activity-projection: Index Outbox History and Batch Parent Scope Walks for Activity Projection](2026-11-30-index-outbox-history-and-batch-parent-scope-walks-for-activity-projection.md) (2026-11-30)

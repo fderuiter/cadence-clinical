@@ -1,4 +1,8 @@
-import { isStepUpAuthFailure } from "ui";
+import {
+  CHANGE_REASON_HEADER,
+  ensureEncodedChangeReasonHeader,
+  isStepUpAuthFailure,
+} from "ui";
 import { useAuthStore } from "../stores/auth";
 import { isDemoBuild, resolveGatewayBaseUrl } from "../utils/demoMode";
 
@@ -6,9 +10,9 @@ import { isDemoBuild, resolveGatewayBaseUrl } from "../utils/demoMode";
  * Bearer-token attachment for calls to the Cadence API gateway.
  *
  * This is the one place the web app adds `Authorization: Bearer <token>`.
- * `apiClient.js`, the openapi-fetch client and the upload client call
- * `getBearerToken()`; `installAuthorizedFetch()` covers components that still
- * call `fetch("/api/...")` directly. The browser never signs requests and never
+ * `client.ts` (typed OpenAPI slices plus stream/multipart helpers) calls
+ * `getBearerToken()`; `installAuthorizedFetch()` wraps `globalThis.fetch` as a
+ * defense-in-depth gateway guard. The browser never signs requests and never
  * holds a gateway secret: the gateway validates the token and signs the
  * forwarded identity itself (ADR-2250).
  */
@@ -160,21 +164,35 @@ export function applyDemoIdentityHeaders(headers) {
 }
 
 /**
- * Returns a fresh access token for the signed-in user, or null when no one is
- * signed in (the gateway then answers 401 and the router sends the user to
- * sign in).
+ * Synchronously returns `null` when Pinia is inactive or no user is signed in,
+ * avoiding an extra microtask tick before `fetch` in unauthenticated callers,
+ * and returns the fresh-token string or Promise when a session is active.
+ *
+ * @returns {string | null | Promise<string | null>}
  */
-export async function getBearerToken() {
+export function getBearerTokenOrPromise() {
   let authStore;
   try {
     authStore = useAuthStore();
   } catch {
     return null; // Pinia not active (e.g. module used outside the app)
   }
+  if (!authStore || !authStore.isAuthenticated) {
+    return authStore?.accessToken || null;
+  }
   if (typeof authStore.ensureFreshToken === "function") {
     return authStore.ensureFreshToken(TOKEN_MIN_VALIDITY_SECONDS);
   }
   return authStore.accessToken || null;
+}
+
+/**
+ * Returns a fresh access token for the signed-in user, or null when no one is
+ * signed in (the gateway then answers 401 and the router sends the user to
+ * sign in).
+ */
+export async function getBearerToken() {
+  return getBearerTokenOrPromise();
 }
 
 /**
@@ -349,8 +367,59 @@ export async function fetchWithSingleFlightRetry(input, init, options = {}) {
 }
 
 /**
- * Wraps `target.fetch` so gateway-bound requests carry the bearer token.
- * A request that already sets `Authorization` is left unchanged. Idempotent.
+ * Safely copies caller headers into a `Headers` instance while RFC 8187-encoding
+ * any raw non-ASCII `X-Change-Reason` value before `Headers` rejects U+0100+ chars.
+ *
+ * @param {HeadersInit | undefined} rawHeaders
+ * @param {string | undefined} [changeReasonOption]
+ * @returns {Headers}
+ */
+export function buildNormalizedGatewayHeaders(rawHeaders, changeReasonOption) {
+  const headers = new Headers();
+  let explicitReason = null;
+  if (typeof Headers !== "undefined" && rawHeaders instanceof Headers) {
+    rawHeaders.forEach((value, key) => {
+      if (key.toLowerCase() === CHANGE_REASON_HEADER.toLowerCase()) {
+        explicitReason = value;
+      } else {
+        headers.append(key, value);
+      }
+    });
+  } else if (Array.isArray(rawHeaders)) {
+    for (const [key, value] of rawHeaders) {
+      if (String(key).toLowerCase() === CHANGE_REASON_HEADER.toLowerCase()) {
+        explicitReason = String(value);
+      } else {
+        headers.append(key, value);
+      }
+    }
+  } else if (rawHeaders && typeof rawHeaders === "object") {
+    for (const [key, value] of Object.entries(rawHeaders)) {
+      if (value === undefined || value === null) continue;
+      if (key.toLowerCase() === CHANGE_REASON_HEADER.toLowerCase()) {
+        explicitReason = String(value);
+      } else {
+        headers.set(key, String(value));
+      }
+    }
+  }
+  if (explicitReason !== null) {
+    headers.set(
+      CHANGE_REASON_HEADER,
+      ensureEncodedChangeReasonHeader(explicitReason)
+    );
+  } else if (changeReasonOption) {
+    headers.set(
+      CHANGE_REASON_HEADER,
+      ensureEncodedChangeReasonHeader(changeReasonOption)
+    );
+  }
+  return headers;
+}
+
+/**
+ * Wraps `target.fetch` so gateway-bound requests carry the bearer token and
+ * RFC 8187-encoded `X-Change-Reason` header. Idempotent.
  */
 export function installAuthorizedFetch(target = globalThis) {
   const original = target.fetch;
@@ -364,8 +433,9 @@ export function installAuthorizedFetch(target = globalThis) {
     if (!isGatewayRequest(url)) {
       return boundOriginal(input, init);
     }
-    const headers = new Headers(
-      init.headers || (input instanceof Request ? input.headers : undefined)
+    const headers = buildNormalizedGatewayHeaders(
+      init.headers || (input instanceof Request ? input.headers : undefined),
+      init.changeReason
     );
     const hadExplicitAuth = headers.has("Authorization");
     if (!hadExplicitAuth) {

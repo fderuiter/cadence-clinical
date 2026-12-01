@@ -10,6 +10,9 @@
       id-prefix="ctms-live"
     />
 
+    <h2 v-if="!sectionMode && !hasFixedStudyProp" class="sr-only">
+      Site readiness workspace
+    </h2>
     <div
       :id="!sectionMode ? `ctms-panel-${activeSection}` : undefined"
       :role="!sectionMode ? 'tabpanel' : undefined"
@@ -90,9 +93,12 @@ const RtsmSupplySection = defineLazyOverlay(
 
 <script setup>
 import { computed, ref, watch } from "vue";
-import { useRoute } from "vue-router";
 import { ClinicalTabs } from "ui";
 import PlansRoadmapLink from "../components/clinical/PlansRoadmapLink.vue";
+import {
+  replaceRouteQueryParams,
+  resolveRouteAndRouter,
+} from "../composables/useRouteScopeSync";
 import { useClinicalScopeStore } from "../stores/clinicalScope";
 
 const props = defineProps({
@@ -101,7 +107,7 @@ const props = defineProps({
   sectionMode: { type: String, default: "" },
 });
 
-const route = useRoute();
+const { route, router } = resolveRouteAndRouter();
 const scopeStore = useClinicalScopeStore();
 
 const hasFixedStudyProp = computed(() => Boolean(props.studyCode.trim()));
@@ -145,25 +151,31 @@ const liveTabsWithIds = liveTabs.map((tab) => ({
   panelId: `ctms-panel-${tab.id}`,
 }));
 
-const liveTab = ref(
-  route?.path === "/ssu" || route?.query?.tab === "startup"
-    ? "startup"
-    : typeof route?.query?.tab === "string" &&
-        liveTabs.some((t) => t.id === route.query.tab)
-      ? route.query.tab
-      : "activation"
-);
+function resolveInitialLiveTab(targetPath, queryTab) {
+  if (typeof queryTab === "string" && liveTabs.some((t) => t.id === queryTab)) {
+    return queryTab;
+  }
+  return targetPath === "/ssu" ? "startup" : "activation";
+}
+
+const liveTab = ref(resolveInitialLiveTab(route?.path, route?.query?.tab));
 
 watch([() => route?.path, () => route?.query?.tab], ([nextPath, nextTab]) => {
-  if (nextPath === "/ssu" || nextTab === "startup") {
-    liveTab.value = "startup";
-  } else if (
-    typeof nextTab === "string" &&
-    liveTabs.some((t) => t.id === nextTab)
-  ) {
+  if (typeof nextTab === "string" && liveTabs.some((t) => t.id === nextTab)) {
     liveTab.value = nextTab;
+  } else if (nextPath === "/ssu") {
+    liveTab.value = "startup";
   } else if (nextPath === "/ctms" && liveTab.value === "startup") {
     liveTab.value = "activation";
+  }
+});
+
+watch(liveTab, (nextTab) => {
+  if (props.sectionMode) return;
+  const currentTab =
+    typeof route?.query?.tab === "string" ? route.query.tab.trim() : "";
+  if (nextTab && currentTab !== nextTab) {
+    void replaceRouteQueryParams(router, route, { tab: nextTab });
   }
 });
 

@@ -266,7 +266,7 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
       }
 
       // Verify portal header is visible
-      await expect(page.locator(".portal-header h1")).toContainText(
+      await expect(page.locator(".portal-header .brand-title")).toContainText(
         "My Cadence"
       );
 

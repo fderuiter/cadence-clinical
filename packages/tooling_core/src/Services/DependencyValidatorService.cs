@@ -15,12 +15,34 @@ namespace Cadence.ToolingCore.Services;
 /// </summary>
 public static partial class DependencyValidatorService
 {
+    public const string PnpmLockRelativePath = "pnpm-lock.yaml";
+    public const string PnpmMultiVersionBaselinePath = "baselines/dependencies/pnpm-multi-version-families.baseline.txt";
+
+    private static readonly HashSet<string> IgnoredWalkDirectories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".git",
+        "node_modules",
+        "bin",
+        "obj",
+        "dist",
+        "cache",
+        "coverage",
+        "test-results",
+        "playwright-report",
+        ".vite",
+        ".vite-demo",
+        ".e2e-prod",
+        ".e2e-demo",
+    };
+
     private static readonly string[] RequiredSolutionFiles =
     [
         "Directory.Build.props",
         "Directory.Packages.props",
         ".config/dotnet-tools.json",
         "pnpm-workspace.yaml",
+        PnpmLockRelativePath,
+        PnpmMultiVersionBaselinePath,
         DependabotRelativePath,
         "packages/testing/src/Persistence/PostgresTestImage.cs",
         "docker/docker-compose.yml",
@@ -35,6 +57,75 @@ public static partial class DependencyValidatorService
             Reader is { HasAuthoritativeIndex: true }
                 ? Reader.FileExists(relativePath)
                 : File.Exists(Path.Combine(RepoRoot, relativePath));
+
+        public List<string> EnumerateFiles(Func<string, bool> predicate)
+        {
+            if (Reader is { HasAuthoritativeIndex: true })
+            {
+                return [.. Reader.Paths
+                    .Where(path => !IsInsideIgnoredDirectory(path) && predicate(path))
+                    .Order(StringComparer.Ordinal)];
+            }
+
+            var results = new List<string>();
+            if (!Directory.Exists(RepoRoot))
+            {
+                return results;
+            }
+
+            var stack = new Stack<string>();
+            stack.Push(RepoRoot);
+            while (stack.Count > 0)
+            {
+                string currentDir = stack.Pop();
+                IEnumerable<string> subDirs;
+                IEnumerable<string> files;
+                try
+                {
+                    subDirs = Directory.EnumerateDirectories(currentDir);
+                    files = Directory.EnumerateFiles(currentDir);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+
+                foreach (string subDir in subDirs)
+                {
+                    string name = Path.GetFileName(subDir);
+                    if (!IgnoredWalkDirectories.Contains(name))
+                    {
+                        stack.Push(subDir);
+                    }
+                }
+
+                foreach (string file in files)
+                {
+                    string rel = Path.GetRelativePath(RepoRoot, file).Replace('\\', '/');
+                    if (predicate(rel))
+                    {
+                        results.Add(rel);
+                    }
+                }
+            }
+
+            results.Sort(StringComparer.Ordinal);
+            return results;
+        }
+
+        private static bool IsInsideIgnoredDirectory(string relativePath)
+        {
+            string[] segments = relativePath.Split('/');
+            for (int i = 0; i < segments.Length - 1; i++)
+            {
+                if (IgnoredWalkDirectories.Contains(segments[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         public bool TryReadBytes(string relativePath, out byte[] bytes, out string? error) =>
             WorkspacePrimitives.TryReadBytes(
@@ -71,15 +162,17 @@ public static partial class DependencyValidatorService
         GitIndexReader? indexReader = null)
     {
         repoRoot ??= WorkspacePrimitives.FindRepoRoot();
-        Console.WriteLine("Validating dependency manifests, MSBuild/pnpm cohorts, Dependabot rules, and PostgreSQL digest parity...");
+        Console.WriteLine("Validating dependency manifests, MSBuild/pnpm cohorts, package reachability, lockfile splits, Dependabot rules, and PostgreSQL digest parity...");
 
         var reader = GitIndexReader.ResolvePreCommitReader(repoRoot, preCommit, indexReader, out var ownedReader);
         using (ownedReader)
         {
             var snapshot = new RepoSnapshot(repoRoot, reader);
             var packageManifests = DiscoverPackageManifests(snapshot);
+            var csprojPaths = DiscoverCsprojFiles(snapshot);
             bool hasSolution = snapshot.Exists("Cadence.sln");
             bool hasPnpmWorkspace = snapshot.Exists("pnpm-workspace.yaml");
+            bool hasPnpmLock = snapshot.Exists(PnpmLockRelativePath);
             bool hasDotnetTools = snapshot.Exists(".config/dotnet-tools.json");
             bool hasBuildProps = snapshot.Exists("Directory.Build.props");
             bool hasPackagesProps = snapshot.Exists("Directory.Packages.props");
@@ -90,7 +183,9 @@ public static partial class DependencyValidatorService
 
             if (!hasSolution &&
                 packageManifests.Count == 0 &&
+                csprojPaths.Count == 0 &&
                 !hasPnpmWorkspace &&
+                !hasPnpmLock &&
                 !hasDotnetTools &&
                 !hasBuildProps &&
                 !hasPackagesProps &&
@@ -115,6 +210,12 @@ public static partial class DependencyValidatorService
             }
 
             errors += ValidateWorkspacePackageManifests(snapshot, packageManifests, catalog);
+            errors += ValidateWorkspaceNpmPackageUsage(snapshot, packageManifests);
+
+            if (hasPnpmLock)
+            {
+                errors += ValidatePnpmLockfile(snapshot, catalog);
+            }
 
             Dictionary<string, string>? msBuildProps = null;
             if (hasBuildProps)
@@ -122,9 +223,15 @@ public static partial class DependencyValidatorService
                 errors += ValidateDirectoryBuildProps(snapshot, out msBuildProps);
             }
 
+            HashSet<string>? pinnedNugetIds = null;
             if (hasPackagesProps)
             {
-                errors += ValidateDirectoryPackagesProps(snapshot, msBuildProps);
+                errors += ValidateDirectoryPackagesProps(snapshot, msBuildProps, out pinnedNugetIds);
+            }
+
+            if (csprojPaths.Count > 0)
+            {
+                errors += ValidateDotNetPackageReachabilityAndUsage(snapshot, csprojPaths, pinnedNugetIds);
             }
 
             if (hasDotnetTools)

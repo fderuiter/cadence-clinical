@@ -392,11 +392,15 @@ export const ClinicalModal: DefineSlotsComponent<
     showHeader?: boolean;
     showClose?: boolean;
     showFooter?: boolean;
+    keepMounted?: boolean;
   },
   {
     default?: (props: Record<string, never>) => any;
     header?: (props: { titleId: string; close: () => void }) => any;
     footer?: (props: { close: () => void }) => any;
+  },
+  {
+    dialogRef: HTMLElement | null;
   }
 >;
 
@@ -406,6 +410,7 @@ export const ClinicalDrawer: DefineSlotsComponent<
     isOpen?: boolean;
     open?: boolean;
     docked?: boolean;
+    desktopMode?: "modal" | "docked" | string;
     keepMounted?: boolean;
     title?: string;
     subtitle?: string;
@@ -529,6 +534,7 @@ export const ClinicalDataTable: DefineSlotsComponent<
     pageSize?: number;
     selectable?: boolean;
     title?: string;
+    headingLevel?: "h2" | "h3" | "h4" | string;
     caption?: string;
     hideHeader?: boolean;
     captionVisible?: boolean;
@@ -605,6 +611,26 @@ export const ClinicalDataTable: DefineSlotsComponent<
       totalRecords: number;
       goToPage: (page: number) => void;
     }) => any;
+  }
+>;
+
+export interface ClinicalAnchorLinkActivatePayload {
+  targetId: string;
+  href: string;
+  event: MouseEvent;
+}
+
+export const ClinicalAnchorLink: DefineSlotsComponent<
+  {
+    href: string;
+    scrollIfOffscreen?: boolean;
+    fallbackTargets?: Array<
+      string | HTMLElement | (() => HTMLElement | null) | null | undefined
+    >;
+    onActivate?: (payload: ClinicalAnchorLinkActivatePayload) => void;
+  },
+  {
+    default?: (props: Record<string, never>) => any;
   }
 >;
 
@@ -1559,10 +1585,11 @@ export function resolveClinicalIcon(
   name?: ClinicalIconName | (string & {})
 ): import("vue").Component;
 export function renderClinicalIconSvg(
-  name: ClinicalIconName | (string & {}),
+  iconOrName: import("vue").Component | ClinicalIconName | (string & {}),
   options?: {
     size?: number | string;
     className?: string;
+    icons?: Readonly<Record<string, import("vue").Component>>;
   }
 ): string;
 
@@ -1664,3 +1691,42 @@ export function openEntityPeek(
   nodeRef: string,
   context?: Record<string, any>
 ): boolean;
+
+export const CHANGE_REASON_HEADER: "X-Change-Reason";
+export const MINIMUM_CHANGE_REASON_LENGTH: 10;
+export const IDEMPOTENCY_KEY_HEADER: "Idempotency-Key";
+export const SIG_TOKEN_HEADER: "X-Sig-Token";
+
+export interface AuditHeaderOptions {
+  changeReason?: string | null;
+  sigToken?: string | null;
+}
+
+export function encodeChangeReason(reason: string | null | undefined): string;
+export function ensureEncodedChangeReasonHeader(
+  headerValue: string | null | undefined
+): string;
+export function buildAuditHeaders(
+  options?: AuditHeaderOptions
+): Record<string, string>;
+export function buildMutationHeaders(
+  reason: string,
+  idempotencyKey: string
+): Record<string, string>;
+export function buildSignedMutationHeaders(
+  reason: string,
+  idempotencyKey: string,
+  sigToken?: string | null
+): Record<string, string>;
+export function extractProblemErrorCode(error: unknown): string | null;
+export function extractProblemFieldErrors(
+  error: unknown
+): Record<string, string[]>;
+export function extractProblemDetail(
+  payload: unknown,
+  fallback?: string
+): string;
+export function parseContentDispositionFilename(
+  dispositionHeader: string | null | undefined,
+  fallbackFilename: string
+): string;

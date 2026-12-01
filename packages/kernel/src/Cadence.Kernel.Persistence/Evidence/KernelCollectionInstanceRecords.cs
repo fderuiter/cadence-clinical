@@ -11,6 +11,7 @@ using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Domain.Knowledge;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Persistence.Protocol;
 using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Persistence.Validation;
 using Cadence.Kernel.Protocol.Design;
@@ -30,7 +31,8 @@ namespace Cadence.Kernel.Persistence.Evidence;
 internal sealed class KernelCollectionInstanceRecords(
     KernelTenantDbContextFactory contexts,
     IAuthorizationProbe? authorizationProbe = null,
-    IBlindedTreatmentClassifier? blindingClassifier = null) : ICollectionInstanceRecords
+    IBlindedTreatmentClassifier? blindingClassifier = null,
+    ProtocolDesignCache? designCache = null) : ICollectionInstanceRecords
 {
     private static readonly Capability EnrollmentUnblindCapability = new("enrollment.unblind", VerbClass.Read);
 
@@ -54,6 +56,7 @@ internal sealed class KernelCollectionInstanceRecords(
         """;
 
     private readonly IBlindedTreatmentClassifier _blinding = blindingClassifier ?? BlindedTreatmentClassifier.Instance;
+    private readonly ProtocolDesignCache _designCache = designCache ?? ProtocolDesignCache.Shared;
 
     public async Task<CollectionInstanceRecord?> FindForReaderAsync(
         TenantId tenant,
@@ -897,6 +900,11 @@ internal sealed class KernelCollectionInstanceRecords(
         }
 
         await using var db = contexts.Create(tenant);
+        if (db.Database.IsRelational())
+        {
+            await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         var forms = await db.CollectionInstances.AsNoTracking()
             .Where(c => c.EnrollmentId == enrollment)
             .OrderBy(c => c.OpenedAt).ThenBy(c => c.Id)
@@ -918,14 +926,38 @@ internal sealed class KernelCollectionInstanceRecords(
         }
 
         var versionIds = forms.Select(f => f.ProtocolVersionId).Distinct().ToList();
-        var rawVersions = await db.ProtocolVersions.AsNoTracking()
+        var versionHeaders = await db.ProtocolVersions.AsNoTracking()
             .Where(v => versionIds.Contains(v.Id))
-            .Select(v => new { v.Id, v.Content })
+            .Select(v => new { v.Id, v.ContentHash })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        var specsByVersion = rawVersions.ToDictionary(
-            v => v.Id,
-            v => ProtocolDesignDocument.Read(v.Content).Design?.CollectionSpecs ?? []);
+        var specsByVersion = new Dictionary<ProtocolVersionId, IReadOnlyList<CollectionSpec>>(versionHeaders.Count);
+        List<ProtocolVersionId>? uncachedVersionIds = null;
+        foreach (var header in versionHeaders)
+        {
+            if (_designCache.TryGetFrozen(tenant, header.Id, header.ContentHash, out var cachedDesign))
+            {
+                specsByVersion[header.Id] = cachedDesign?.CollectionSpecs ?? [];
+            }
+            else
+            {
+                uncachedVersionIds ??= [];
+                uncachedVersionIds.Add(header.Id);
+            }
+        }
+
+        if (uncachedVersionIds is not null)
+        {
+            var rawVersions = await db.ProtocolVersions.AsNoTracking()
+                .Where(v => uncachedVersionIds.Contains(v.Id))
+                .Select(v => new { v.Id, v.ContentHash, v.Content })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var raw in rawVersions)
+            {
+                specsByVersion[raw.Id] = _designCache.GetOrParse(tenant, raw.Id, raw.ContentHash, raw.Content)?.CollectionSpecs ?? [];
+            }
+        }
 
         var allMemberIds = forms.SelectMany(f => f.Members.Select(m => m.ObservationId)).Distinct().ToList();
         var observations = allMemberIds.Count == 0

@@ -13,7 +13,16 @@ import {
   cloneJson,
   resolveCollectionTitle,
   resolveEnrollmentByIdOrCode,
+  resolveSiteUuid,
+  subjectEnrollmentRef,
+  subjectEnrollmentUuid,
 } from "./shared.js";
+
+function isNotAskedObservationValue(value) {
+  if (!value || value.type !== "missing") return false;
+  const normalized = String(value.reason || "").toLowerCase();
+  return normalized === "notasked" || normalized === "not_asked";
+}
 
 export function createLocksAndEntitlementsDomain(ctx) {
   const { state } = ctx;
@@ -174,22 +183,27 @@ export function createLocksAndEntitlementsDomain(ctx) {
         scopeKind === "enrollment")
     ) {
       for (const subj of state.subjects.values()) {
-        if (
-          scopeKind === "study_site" &&
-          String(subj.study_site_id || "") !== scopeUuid
-        ) {
+        const subjSiteUuid =
+          subj.study_site_id ||
+          (subj.site_id ? resolveSiteUuid(subj.site_id) : "");
+        if (scopeKind === "study_site" && String(subjSiteUuid) !== scopeUuid) {
           continue;
         }
+        const subjEnrollmentUuid = subjectEnrollmentUuid(subj);
         if (
           scopeKind === "enrollment" &&
-          String(subj.enrollment_id || subj.id || "") !== scopeUuid
+          String(subj.enrollment_id || "") !== scopeUuid &&
+          String(subjEnrollmentUuid || "") !== scopeUuid &&
+          String(subj.id || "") !== scopeUuid
         ) {
           continue;
         }
         const statusNorm = String(subj.status || "").toLowerCase();
         if (statusNorm === "screening") {
           screeningEnrollmentCount += 1;
-          const enrollRef = `enrollment:${subj.enrollment_id || subj.id}`;
+          const enrollRef = subj.enrollment_id
+            ? `enrollment:${subj.enrollment_id}`
+            : subjectEnrollmentRef(subj);
           blockers.push({
             kind: "ScreeningEnrollment",
             owner: "Site Coordinator",
@@ -232,6 +246,11 @@ export function createLocksAndEntitlementsDomain(ctx) {
         owner,
         target_ref: targetRef,
         target_kind: q.observation_id ? "observation" : "collection_instance",
+        form_ref: q.form_id ? `collection_instance:${q.form_id}` : null,
+        enrollment_ref: q.enrollment_id
+          ? `enrollment:${q.enrollment_id}`
+          : null,
+        site_code: q.site_code || null,
         subject_code: q.subject_code || null,
         collection_spec_id: q.collection_spec_id || null,
         collection_title:
@@ -272,6 +291,11 @@ export function createLocksAndEntitlementsDomain(ctx) {
             owner: "Site Coordinator",
             target_ref: targetRef,
             target_kind: "collection_instance",
+            form_ref: targetRef,
+            enrollment_ref: f.enrollment_id
+              ? `enrollment:${f.enrollment_id}`
+              : null,
+            site_code: subj?.site_id || null,
             subject_code: subj?.subject_id || null,
             collection_spec_id: f.collection_spec_id || null,
             collection_title:
@@ -293,9 +317,22 @@ export function createLocksAndEntitlementsDomain(ctx) {
     }
 
     const checkedObservationRefs = new Set();
+    const allFormObservationRefs = new Set();
+    let hasMedicalReviewItemsInScope = false;
+    for (const f of state.forms.values()) {
+      for (const it of f.items || []) {
+        if (it?.observation_id) {
+          allFormObservationRefs.add(`observation:${it.observation_id}`);
+        }
+      }
+    }
     for (const f of state.forms.values()) {
       if (scopeKind !== "observation" && !matchesScope(f)) continue;
       const subj = resolveEnrollmentByIdOrCode(state.subjects, f.enrollment_id);
+      const formRef = `collection_instance:${f.form_id}`;
+      const enrollmentRef = f.enrollment_id
+        ? `enrollment:${f.enrollment_id}`
+        : null;
       const collectionTitle =
         f.collection_title ||
         resolveCollectionTitle(f.collection_spec_id) ||
@@ -311,7 +348,12 @@ export function createLocksAndEntitlementsDomain(ctx) {
       let recordedItemCount = 0;
 
       for (const it of itemsList) {
-        if (!it.observation_id || it.value === null || it.value === undefined) {
+        if (
+          !it.observation_id ||
+          it.value === null ||
+          it.value === undefined ||
+          isNotAskedObservationValue(it.value)
+        ) {
           continue;
         }
         if (
@@ -323,14 +365,24 @@ export function createLocksAndEntitlementsDomain(ctx) {
         recordedItemCount += 1;
         const obsRef = `observation:${it.observation_id}`;
         checkedObservationRefs.add(obsRef);
-        if (activeFormVerified) continue;
 
         const obs = state.observations.get(obsRef);
         const obsAssertions = Array.isArray(obs?.assertions)
           ? obs.assertions
           : [];
         const currentRevision = Number(it.revision ?? obs?.version ?? 1);
+        const itemLabel = it.concept || it.item_id || obsRef;
+        const sdvRequired =
+          it.sdv_required !== false && obs?.sdv_required !== false;
+        const medReviewRequired = Boolean(
+          it.medical_review_required || obs?.medical_review_required
+        );
+        if (medReviewRequired) {
+          hasMedicalReviewItemsInScope = true;
+        }
+
         const isObsVerified =
+          activeFormVerified ||
           obsAssertions.some(
             (a) =>
               !a.retracted_at &&
@@ -346,14 +398,17 @@ export function createLocksAndEntitlementsDomain(ctx) {
               (a.revision === undefined ||
                 Number(a.revision) === currentRevision)
           );
-        if (!isObsVerified) {
+
+        if (sdvRequired && !isObsVerified) {
           unverifiedValueCount += 1;
-          const itemLabel = it.concept || it.item_id || obsRef;
           blockers.push({
             kind: "UnverifiedValue",
             owner: "Monitor / Data Management",
             target_ref: obsRef,
             target_kind: "observation",
+            form_ref: formRef,
+            enrollment_ref: enrollmentRef,
+            site_code: subj?.site_id || null,
             subject_code: subj?.subject_id || null,
             collection_spec_id: f.collection_spec_id || null,
             collection_title: collectionTitle,
@@ -370,48 +425,56 @@ export function createLocksAndEntitlementsDomain(ctx) {
             mask: null,
           });
         }
-        if (milestone === "FinalDatabaseLock") {
-          const isObsReviewed =
-            obsAssertions.some(
-              (a) =>
-                !a.retracted_at &&
-                String(a.kind).toLowerCase() === "reviewed" &&
-                (a.revision === undefined ||
-                  Number(a.revision) === currentRevision)
-            ) ||
-            formAssertions.some(
-              (a) =>
-                !a.retracted_at &&
-                String(a.kind).toLowerCase() === "reviewed" &&
-                a.target === obsRef &&
-                (a.revision === undefined ||
-                  Number(a.revision) === currentRevision)
-            );
-          if (!isObsReviewed) {
-            unreviewedValueCount += 1;
-            const itemLabel = it.concept || it.item_id || obsRef;
-            blockers.push({
-              kind: "UnreviewedValue",
-              owner: "Trial Data Manager",
-              target_ref: obsRef,
-              target_kind: "observation",
-              subject_code: subj?.subject_id || null,
-              collection_spec_id: f.collection_spec_id || null,
-              collection_title: collectionTitle,
-              item_id: it.item_id || null,
-              item_label: itemLabel,
-              query_ref: null,
-              query_text: null,
-              answered: false,
-              signature_superseded: false,
-              current_revision: currentRevision,
-              detail: `Revision ${currentRevision} awaiting source data review`,
-              next_action: `Trial Data Manager: record source data review on revision ${currentRevision} of '${itemLabel}' (${obsRef}).`,
-              next_capability: "observation.review",
-              masked: false,
-              mask: null,
-            });
-          }
+        const isObsReviewed =
+          obsAssertions.some(
+            (a) =>
+              !a.retracted_at &&
+              String(a.kind).toLowerCase() === "reviewed" &&
+              (a.revision === undefined ||
+                Number(a.revision) === currentRevision)
+          ) ||
+          formAssertions.some(
+            (a) =>
+              !a.retracted_at &&
+              String(a.kind).toLowerCase() === "reviewed" &&
+              a.target === obsRef &&
+              (a.revision === undefined ||
+                Number(a.revision) === currentRevision)
+          );
+
+        if (
+          !isObsReviewed &&
+          (medReviewRequired || milestone === "FinalDatabaseLock")
+        ) {
+          unreviewedValueCount += 1;
+          blockers.push({
+            kind: "UnreviewedValue",
+            owner: medReviewRequired ? "Medical Monitor" : "Trial Data Manager",
+            target_ref: obsRef,
+            target_kind: "observation",
+            form_ref: formRef,
+            enrollment_ref: enrollmentRef,
+            site_code: subj?.site_id || null,
+            subject_code: subj?.subject_id || null,
+            collection_spec_id: f.collection_spec_id || null,
+            collection_title: collectionTitle,
+            item_id: it.item_id || null,
+            item_label: itemLabel,
+            query_ref: null,
+            query_text: null,
+            answered: false,
+            signature_superseded: false,
+            current_revision: currentRevision,
+            detail: medReviewRequired
+              ? `Revision ${currentRevision} awaiting medical review`
+              : `Revision ${currentRevision} awaiting source data review`,
+            next_action: medReviewRequired
+              ? `Medical Monitor: review revision ${currentRevision} of '${itemLabel}' (${obsRef}) for clinical causality and protocol compliance.`
+              : `Trial Data Manager: record source data review on revision ${currentRevision} of '${itemLabel}' (${obsRef}).`,
+            next_capability: "observation.review",
+            masked: false,
+            mask: null,
+          });
         }
       }
 
@@ -422,7 +485,6 @@ export function createLocksAndEntitlementsDomain(ctx) {
           sigs.some((s) => !s.superseded && s.content_hash === f.content_hash);
         if (!signed) {
           unsignedFormCount += 1;
-          const formRef = `collection_instance:${f.form_id}`;
           const titleLabel = collectionTitle || f.collection_spec_id || formRef;
           const signatureSuperseded = sigs.length > 0;
           blockers.push({
@@ -430,6 +492,9 @@ export function createLocksAndEntitlementsDomain(ctx) {
             owner: "Principal Investigator",
             target_ref: formRef,
             target_kind: "collection_instance",
+            form_ref: formRef,
+            enrollment_ref: enrollmentRef,
+            site_code: subj?.site_id || null,
             subject_code: subj?.subject_id || null,
             collection_spec_id: f.collection_spec_id || null,
             collection_title: collectionTitle,
@@ -448,32 +513,133 @@ export function createLocksAndEntitlementsDomain(ctx) {
       }
     }
 
-    if (scopeKind === "observation") {
-      const singleObsRef = `observation:${scopeUuid}`;
-      if (
-        !checkedObservationRefs.has(singleObsRef) &&
-        state.observations.has(singleObsRef)
-      ) {
-        const obs = state.observations.get(singleObsRef);
+    if (scopeKind !== "collection_instance") {
+      const standaloneEntries =
+        scopeKind === "observation"
+          ? (() => {
+              const singleObsRef = `observation:${scopeUuid}`;
+              return !checkedObservationRefs.has(singleObsRef) &&
+                !allFormObservationRefs.has(singleObsRef) &&
+                state.observations.has(singleObsRef)
+                ? [[singleObsRef, state.observations.get(singleObsRef)]]
+                : [];
+            })()
+          : [...state.observations.entries()].filter(
+              ([obsRef]) =>
+                !checkedObservationRefs.has(obsRef) &&
+                !allFormObservationRefs.has(obsRef)
+            );
+
+      for (const [singleObsRef, obs] of standaloneEntries) {
+        if (
+          !obs ||
+          obs.value === null ||
+          obs.value === undefined ||
+          isNotAskedObservationValue(obs.value)
+        ) {
+          continue;
+        }
+        const cleanObsEnrollmentRef = obs?.enrollment_ref
+          ? String(obs.enrollment_ref).split("@")[0]
+          : null;
+        const obsEnrollmentUuid = String(cleanObsEnrollmentRef || "").replace(
+          /^enrollment:/,
+          ""
+        );
+        const subj = obsEnrollmentUuid
+          ? resolveEnrollmentByIdOrCode(state.subjects, obsEnrollmentUuid)
+          : null;
+        if (
+          scopeKind === "enrollment" &&
+          obsEnrollmentUuid !== scopeUuid &&
+          (!subj ||
+            (subjectEnrollmentUuid(subj) !== scopeUuid &&
+              String(subj.id || "") !== scopeUuid))
+        ) {
+          continue;
+        }
+        const subjSiteUuid =
+          subj?.study_site_id ||
+          (subj?.site_id ? resolveSiteUuid(subj.site_id) : "");
+        if (scopeKind === "study_site" && String(subjSiteUuid) !== scopeUuid) {
+          continue;
+        }
+        if (
+          scopeKind === "study" &&
+          obs?.study_ref &&
+          String(obs.study_ref).split("@")[0] !== cleanStudyRef
+        ) {
+          continue;
+        }
+
         const obsAssertions = Array.isArray(obs?.assertions)
           ? obs.assertions
           : [];
-        const currentRevision = Number(obs?.version ?? 1);
-        const isObsVerified = obsAssertions.some(
+        const currentRevision = Number(
+          obs?.revisions?.[obs.revisions.length - 1]?.number ??
+            obs?.version ??
+            1
+        );
+        const itemLabel = obs?.concept || singleObsRef;
+        const medReviewRequired = Boolean(obs?.medical_review_required);
+        if (medReviewRequired) {
+          hasMedicalReviewItemsInScope = true;
+        }
+        if (obs?.sdv_required !== false) {
+          const isObsVerified = obsAssertions.some(
+            (a) =>
+              !a.retracted_at &&
+              String(a.kind).toLowerCase() === "verified" &&
+              (a.revision === undefined ||
+                Number(a.revision) === currentRevision)
+          );
+          if (!isObsVerified) {
+            unverifiedValueCount += 1;
+            blockers.push({
+              kind: "UnverifiedValue",
+              owner: "Monitor / Data Management",
+              target_ref: singleObsRef,
+              target_kind: "observation",
+              form_ref: null,
+              enrollment_ref: cleanObsEnrollmentRef,
+              site_code: subj?.site_id || null,
+              subject_code: subj?.subject_id || null,
+              collection_spec_id: null,
+              collection_title: null,
+              item_id: null,
+              item_label: itemLabel,
+              query_ref: null,
+              query_text: null,
+              answered: false,
+              current_revision: currentRevision,
+              detail: `Revision ${currentRevision} awaiting source verification`,
+              next_action: `Monitor / Data Management: verify revision ${currentRevision} of '${itemLabel}' (${singleObsRef}) against source records.`,
+              next_capability: "observation.verify",
+              masked: false,
+              mask: null,
+            });
+          }
+        }
+        const isObsReviewed = obsAssertions.some(
           (a) =>
             !a.retracted_at &&
-            String(a.kind).toLowerCase() === "verified" &&
+            String(a.kind).toLowerCase() === "reviewed" &&
             (a.revision === undefined || Number(a.revision) === currentRevision)
         );
-        if (!isObsVerified) {
-          unverifiedValueCount += 1;
-          const itemLabel = obs?.concept || singleObsRef;
+        if (
+          !isObsReviewed &&
+          (medReviewRequired || milestone === "FinalDatabaseLock")
+        ) {
+          unreviewedValueCount += 1;
           blockers.push({
-            kind: "UnverifiedValue",
-            owner: "Monitor / Data Management",
+            kind: "UnreviewedValue",
+            owner: medReviewRequired ? "Medical Monitor" : "Trial Data Manager",
             target_ref: singleObsRef,
             target_kind: "observation",
-            subject_code: null,
+            form_ref: null,
+            enrollment_ref: cleanObsEnrollmentRef,
+            site_code: subj?.site_id || null,
+            subject_code: subj?.subject_id || null,
             collection_spec_id: null,
             collection_title: null,
             item_id: null,
@@ -481,10 +647,15 @@ export function createLocksAndEntitlementsDomain(ctx) {
             query_ref: null,
             query_text: null,
             answered: false,
+            signature_superseded: false,
             current_revision: currentRevision,
-            detail: `Revision ${currentRevision} awaiting source verification`,
-            next_action: `Monitor / Data Management: verify revision ${currentRevision} of '${itemLabel}' (${singleObsRef}) against source records.`,
-            next_capability: "observation.verify",
+            detail: medReviewRequired
+              ? `Revision ${currentRevision} awaiting medical review`
+              : `Revision ${currentRevision} awaiting source data review`,
+            next_action: medReviewRequired
+              ? `Medical Monitor: review revision ${currentRevision} of '${itemLabel}' (${singleObsRef}) for clinical causality and protocol compliance.`
+              : `Trial Data Manager: record source data review on revision ${currentRevision} of '${itemLabel}' (${singleObsRef}).`,
+            next_capability: "observation.review",
             masked: false,
             mask: null,
           });
@@ -509,7 +680,7 @@ export function createLocksAndEntitlementsDomain(ctx) {
         : blockers;
     const claim = readyForLock
       ? `Scope ${cleanScopeRef} satisfies all lock readiness gates and is ready for Locked.`
-      : `Scope ${cleanScopeRef} cannot be committed as Locked because ${openQueryCount} open ${openQueryCount === 1 ? "query" : "queries"}, ${missingRequiredItemCount} missing required ${missingRequiredItemCount === 1 ? "item" : "items"}, ${unverifiedValueCount} unverified ${unverifiedValueCount === 1 ? "value" : "values"}, and ${unsignedFormCount} unsigned ${unsignedFormCount === 1 ? "form" : "forms"} remain unresolved (Frozen remains available).`;
+      : `Scope ${cleanScopeRef} cannot be committed as Locked because ${openQueryCount} open ${openQueryCount === 1 ? "query" : "queries"}, ${missingRequiredItemCount} missing required ${missingRequiredItemCount === 1 ? "item" : "items"}, ${unverifiedValueCount} unverified ${unverifiedValueCount === 1 ? "value" : "values"}, ${unreviewedValueCount} unreviewed ${unreviewedValueCount === 1 ? "value" : "values"}, and ${unsignedFormCount} unsigned ${unsignedFormCount === 1 ? "form" : "forms"} remain unresolved (Frozen remains available).`;
 
     return {
       study_ref: cleanStudyRef,
@@ -565,6 +736,20 @@ export function createLocksAndEntitlementsDomain(ctx) {
               .filter((b) => b.kind === "UnverifiedValue" && b.target_ref)
               .map((b) => b.target_ref),
           },
+          ...(milestone !== "FinalDatabaseLock" &&
+          (hasMedicalReviewItemsInScope || unreviewedValueCount > 0)
+            ? [
+                {
+                  code: "lock.observations_reviewed",
+                  description:
+                    "All medical-review-required observation revisions in target scope are medically reviewed.",
+                  met: unreviewedValueCount === 0,
+                  evidence: blockers
+                    .filter((b) => b.kind === "UnreviewedValue" && b.target_ref)
+                    .map((b) => b.target_ref),
+                },
+              ]
+            : []),
           {
             code: "lock.forms_signed",
             description:
@@ -574,6 +759,30 @@ export function createLocksAndEntitlementsDomain(ctx) {
               .filter((b) => b.kind === "UnsignedForm" && b.target_ref)
               .map((b) => b.target_ref),
           },
+          ...(milestone === "FinalDatabaseLock"
+            ? [
+                {
+                  code: "lock.screening_enrollments_resolved",
+                  description:
+                    "All enrollments in target scope have resolved screening disposition.",
+                  met: screeningEnrollmentCount === 0,
+                  evidence: blockers
+                    .filter(
+                      (b) => b.kind === "ScreeningEnrollment" && b.target_ref
+                    )
+                    .map((b) => b.target_ref),
+                },
+                {
+                  code: "lock.observations_reviewed",
+                  description:
+                    "All recorded observation revisions in target scope are source-reviewed.",
+                  met: unreviewedValueCount === 0,
+                  evidence: blockers
+                    .filter((b) => b.kind === "UnreviewedValue" && b.target_ref)
+                    .map((b) => b.target_ref),
+                },
+              ]
+            : []),
         ],
         next_actions: blockers.map((b) => ({
           description: b.next_action,

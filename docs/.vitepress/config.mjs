@@ -116,6 +116,13 @@ const config = defineConfig({
           ),
         },
         {
+          find: /^.*\/VPNavMenu\.vue$/,
+          replacement: path.resolve(
+            __dirname,
+            "theme/components/VPNavMenu.vue"
+          ),
+        },
+        {
           find: /^.*\/VPContent\.vue$/,
           replacement: path.resolve(
             __dirname,
@@ -123,9 +130,6 @@ const config = defineConfig({
           ),
         },
       ],
-    },
-    build: {
-      chunkSizeWarningLimit: 2500,
     },
   },
   async buildEnd(siteConfig) {

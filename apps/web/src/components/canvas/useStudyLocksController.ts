@@ -1,5 +1,6 @@
 import { computed, ref, watch } from "vue";
 import { handoffRetryFocus } from "ui";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import {
   kernelApi,
   type KernelLock,
@@ -172,9 +173,13 @@ export function useStudyLocksController(studyCodeGetter: () => string) {
     { immediate: true }
   );
 
-  watch([studyRef, pickers.applyScopeRef, canApply, selectedMilestone], () => {
-    void reloadReadiness();
-  });
+  watch(
+    [studyRef, pickers.applyScopeRef, selectedMilestone],
+    () => {
+      void reloadReadiness();
+    },
+    { immediate: true }
+  );
 
   function handleRetryStudyLocks() {
     void handoffRetryFocus(() => reloadStudy(), {
@@ -228,7 +233,7 @@ export function useStudyLocksController(studyCodeGetter: () => string) {
     return (
       busy.value ||
       !pickers.applyScopeRef.value.trim() ||
-      !applyReason.value.trim() ||
+      applyReason.value.trim().length < MINIMUM_CHANGE_REASON_LENGTH ||
       lockedBlocked ||
       freezeBlocked
     );
@@ -344,8 +349,8 @@ export function useStudyLocksController(studyCodeGetter: () => string) {
   );
 
   function openReleaseModal(lockRef: string, lockKind: string) {
-    if (!releaseReason.value.trim()) {
-      quickDialogReason.value = "";
+    if (releaseReason.value.trim().length < MINIMUM_CHANGE_REASON_LENGTH) {
+      quickDialogReason.value = releaseReason.value;
       quickDialog.value = { mode: "release", lockRef, lockKind };
       return;
     }
@@ -359,7 +364,7 @@ export function useStudyLocksController(studyCodeGetter: () => string) {
   function confirmQuickDialog() {
     const state = quickDialog.value;
     const reason = quickDialogReason.value.trim();
-    if (!state || !reason) return;
+    if (!state || reason.length < MINIMUM_CHANGE_REASON_LENGTH) return;
     quickDialog.value = null;
     if (state.mode === "apply") {
       applyKind.value = state.kind;

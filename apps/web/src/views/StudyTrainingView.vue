@@ -8,12 +8,17 @@
           <span class="badge badge-regulatory">ICH GCP E6(R2) §4</span>
           <span class="badge badge-standard">DIA TMF Zone 5 (05.02.04)</span>
         </div>
-        <h2 id="study-training-title" class="view-title" tabindex="-1">
+        <component
+          :is="props.studyId ? 'h2' : 'h1'"
+          id="study-training-title"
+          class="view-title"
+          tabindex="-1"
+        >
           Study Training &amp; Qualification Hub
-        </h2>
+        </component>
         <p class="view-subtitle">
-          Protocol curricula, role- and site-scoped batch curriculum assignment,
-          and 21 CFR Part 11 Principal Investigator delegation sign-off.
+          Protocol curricula, Kernel-backed batch assignment, quiz scoring, and
+          21 CFR Part 11 TMF 05.02.04 qualification filing.
         </p>
       </div>
       <div class="protocol-filter-group">
@@ -27,16 +32,16 @@
             placeholder="All studies (e.g. CADENCE-101)"
             @change="applyStandaloneScope"
           />
-          <label for="training-site-filter">Site:</label>
-          <input
-            id="training-site-filter"
-            v-model="standaloneSiteFilter"
-            type="text"
-            class="protocol-filter-input font-mono"
-            placeholder="All sites (e.g. SITE-101)"
-            @change="applyStandaloneScope"
-          />
         </template>
+        <label for="training-site-filter">Site:</label>
+        <input
+          id="training-site-filter"
+          v-model="standaloneSiteFilter"
+          type="text"
+          class="protocol-filter-input font-mono"
+          placeholder="All sites (e.g. SITE-101)"
+          @change="applyStandaloneScope"
+        />
         <label for="training-protocol-filter">Protocol Version:</label>
         <input
           id="training-protocol-filter"
@@ -109,6 +114,7 @@
         :study-id="effectiveStudyId"
         :site-id="effectiveSiteId"
         :protocol-version="effectiveProtocolVersion"
+        @training-updated="loadMetrics"
       />
     </div>
   </div>
@@ -128,6 +134,7 @@ import { useActiveStudyScope } from "../composables/useActiveStudyScope";
 import { useClinicalScopeStore } from "../stores/clinicalScope";
 import { useToastStore } from "../stores/toasts.js";
 import {
+  isSubjectCompatibleWithSite,
   resolveHydratedWorkspaceScope,
   syncWorkspaceScope,
 } from "../stores/workspaceScope";
@@ -172,9 +179,8 @@ const standaloneStudyFilter = ref(
 const standaloneSiteFilter = ref(
   props.siteId ||
     initialRouteScope.siteId ||
-    (!props.studyId && route
-      ? hydratedScope.siteId || scopeStore.activeSiteId
-      : "")
+    hydratedScope.siteId ||
+    (!props.studyId && route ? scopeStore.activeSiteId : "")
 );
 const protocolVersionFilter = ref(
   props.protocolVersion || String(route?.query?.protocolVersion || "")
@@ -204,9 +210,18 @@ const effectiveStudyId = computed(
 );
 const effectiveSiteId = computed(
   () =>
-    props.siteId.trim() ||
     standaloneSiteFilter.value.trim() ||
+    props.siteId.trim() ||
     String(route?.query?.siteId || route?.query?.site || "").trim()
+);
+
+watch(
+  () => props.siteId,
+  (nextSiteProp) => {
+    if (nextSiteProp !== undefined) {
+      standaloneSiteFilter.value = (nextSiteProp || "").trim();
+    }
+  }
 );
 
 watch(
@@ -230,10 +245,28 @@ const effectiveProtocolVersion = computed(
 );
 
 function syncStandaloneRouteScope() {
-  if (props.studyId) return;
-  const nextStudy = standaloneStudyFilter.value.trim();
   const nextSite = standaloneSiteFilter.value.trim();
   const nextProtocol = protocolVersionFilter.value.trim();
+  if (props.studyId) {
+    const fixedStudy = props.studyId.trim();
+    const synced = syncWorkspaceScope({
+      studyId: fixedStudy,
+      siteId: nextSite,
+      router,
+      route,
+      syncRouteQuery: true,
+      lockStudyParam: true,
+      siteQueryKey: "site",
+    });
+    standaloneSiteFilter.value = synced.siteId;
+    if (String(route?.query?.protocolVersion || "") !== nextProtocol) {
+      void replaceRouteQueryParams(router, route, {
+        protocolVersion: nextProtocol || null,
+      });
+    }
+    return;
+  }
+  const nextStudy = standaloneStudyFilter.value.trim();
   if (nextStudy) {
     setActiveStudyCode(nextStudy);
   }
@@ -243,6 +276,16 @@ function syncStandaloneRouteScope() {
   });
   standaloneStudyFilter.value = synced.studyId;
   standaloneSiteFilter.value = synced.siteId;
+  if (
+    scopeStore.activeSubjectId &&
+    !isSubjectCompatibleWithSite(
+      synced.studyId,
+      synced.siteId,
+      scopeStore.activeSubjectId
+    )
+  ) {
+    scopeStore.activeSubjectId = "";
+  }
   void replaceRouteQueryParams(router, route, {
     studyId: synced.studyId || null,
     siteId: synced.siteId || null,
@@ -309,8 +352,19 @@ watch(
     route?.query?.protocolVersion,
   ],
   () => {
-    if (props.studyId || !route?.query) return;
+    if (!route?.query) return;
     const nextScope = readRouteScopeQuery(route);
+    if (props.studyId) {
+      standaloneSiteFilter.value = nextScope.siteId;
+      const nextCanvasPv =
+        typeof route.query.protocolVersion === "string"
+          ? route.query.protocolVersion
+          : "";
+      if (nextCanvasPv !== protocolVersionFilter.value) {
+        protocolVersionFilter.value = nextCanvasPv;
+      }
+      return;
+    }
     const resolvedStudy = nextScope.studyId || activeStudyCode.value;
     if (nextScope.studyId) {
       setActiveStudyCode(nextScope.studyId);

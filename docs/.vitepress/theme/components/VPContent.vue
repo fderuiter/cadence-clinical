@@ -2,13 +2,13 @@
 import { computed } from "vue";
 import NotFound from "vitepress/dist/client/theme-default/NotFound.vue";
 import { useData } from "vitepress/dist/client/theme-default/composables/data";
-import { useSidebar } from "vitepress/dist/client/theme-default/composables/sidebar";
+import { useLayout } from "vitepress/dist/client/theme-default/composables/layout";
 import VPDoc from "vitepress/dist/client/theme-default/components/VPDoc.vue";
 import VPHome from "vitepress/dist/client/theme-default/components/VPHome.vue";
 import VPPage from "vitepress/dist/client/theme-default/components/VPPage.vue";
 
 const { page, frontmatter } = useData();
-const { hasSidebar } = useSidebar();
+const { hasSidebar, isHome } = useLayout();
 
 const isDocLayout = computed(
   () =>
@@ -24,7 +24,7 @@ const isDocLayout = computed(
     class="VPContent"
     :class="{
       'has-sidebar': hasSidebar,
-      'is-home': frontmatter.layout === 'home',
+      'is-home': isHome,
     }"
   >
     <slot v-if="page.isNotFound" name="not-found"><NotFound /></slot>

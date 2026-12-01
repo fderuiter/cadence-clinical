@@ -72,6 +72,7 @@
               "
               :node-ref="change.protocol_element"
               :fallback-title="change.element_id"
+              :auto-link="false"
             />
             <code v-else>{{ change.element_id }}</code>
             <span
@@ -110,6 +111,7 @@
               "
               :node-ref="change.protocol_element"
               :fallback-title="change.activity_id"
+              :auto-link="false"
             /><code v-else>{{ change.activity_id }}</code
             >{{ " "
             }}<span class="simulation-meta numeric">
@@ -165,6 +167,7 @@
                     <NodeRefChip
                       v-else-if="object.ref"
                       :node-ref="object.ref"
+                      :auto-link="false"
                     />
                     <template v-else>{{ object.handle }}</template>
                   </li>
@@ -210,6 +213,7 @@
                 "
                 :node-ref="gap.protocol_element"
                 :fallback-title="gap.element_id || 'Element'"
+                :auto-link="false"
               />
               <code v-else>{{ gap.element_id }}</code>
             </div>

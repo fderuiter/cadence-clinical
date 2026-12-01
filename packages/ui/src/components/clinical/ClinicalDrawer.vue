@@ -1,5 +1,13 @@
 <script setup>
-import { computed, ref, useAttrs, useId, useSlots } from "vue";
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useAttrs,
+  useId,
+  useSlots,
+} from "vue";
 import { X } from "lucide-vue-next";
 import { useFocusTrap } from "../../composables/useFocusTrap.js";
 import {
@@ -65,6 +73,11 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  desktopMode: {
+    type: String,
+    default: "modal",
+    validator: (val) => ["modal", "docked"].includes(val),
+  },
 });
 
 const emit = defineEmits(["update:modelValue", "update:isOpen", "close"]);
@@ -104,26 +117,107 @@ const onBackdropClick = () => {
   closeDrawer();
 };
 
+const DESKTOP_DOCKED_MEDIA_QUERY = "(min-width: 1280px)";
+
+function readDesktopViewport() {
+  if (typeof window === "undefined") return false;
+  if (typeof window.innerWidth === "number" && window.innerWidth >= 1280) {
+    return true;
+  }
+  if (typeof window.matchMedia === "function") {
+    try {
+      const mql = window.matchMedia(DESKTOP_DOCKED_MEDIA_QUERY);
+      if (mql && mql.matches) return true;
+    } catch {
+      // Ignore synthetic matchMedia errors in test environments
+    }
+  }
+  return false;
+}
+
+const isDesktopViewport = ref(readDesktopViewport());
+let desktopMediaQueryList = null;
+let desktopMediaListener = null;
+let desktopResizeListener = null;
+
+function syncDesktopViewport() {
+  isDesktopViewport.value = readDesktopViewport();
+}
+
+onMounted(() => {
+  syncDesktopViewport();
+  if (typeof window !== "undefined") {
+    desktopResizeListener = () => syncDesktopViewport();
+    window.addEventListener("resize", desktopResizeListener, { passive: true });
+    if (typeof window.matchMedia === "function") {
+      try {
+        desktopMediaQueryList = window.matchMedia(DESKTOP_DOCKED_MEDIA_QUERY);
+        desktopMediaListener = () => syncDesktopViewport();
+        if (typeof desktopMediaQueryList.addEventListener === "function") {
+          desktopMediaQueryList.addEventListener(
+            "change",
+            desktopMediaListener
+          );
+        } else if (typeof desktopMediaQueryList.addListener === "function") {
+          desktopMediaQueryList.addListener(desktopMediaListener);
+        }
+      } catch {
+        desktopMediaQueryList = null;
+      }
+    }
+  }
+});
+
+onBeforeUnmount(() => {
+  if (typeof window !== "undefined" && desktopResizeListener) {
+    window.removeEventListener("resize", desktopResizeListener);
+  }
+  if (desktopMediaQueryList && desktopMediaListener) {
+    if (typeof desktopMediaQueryList.removeEventListener === "function") {
+      desktopMediaQueryList.removeEventListener("change", desktopMediaListener);
+    } else if (typeof desktopMediaQueryList.removeListener === "function") {
+      desktopMediaQueryList.removeListener(desktopMediaListener);
+    }
+  }
+});
+
 const resolvedPanelTag = computed(
   () =>
     props.panelTag ||
     (props.role === "dialog" || props.role === "alertdialog" ? "div" : "aside")
 );
 
+const wantsDocked = computed(() =>
+  Boolean(props.docked || props.desktopMode === "docked")
+);
+
+const isDesktopDocked = computed(
+  () => wantsDocked.value && isDesktopViewport.value
+);
+
 const modalStateAttrs = computed(() =>
   props.keepMounted && !drawerOpen.value
     ? { "aria-modal": undefined, "aria-hidden": "true", inert: "" }
-    : props.docked
-      ? { "aria-modal": undefined }
+    : isDesktopDocked.value
+      ? {
+          "aria-modal": undefined,
+          ...(props.role === "dialog" || props.role === "alertdialog"
+            ? {
+                role:
+                  resolvedPanelTag.value === "aside"
+                    ? "complementary"
+                    : "region",
+              }
+            : {}),
+        }
       : {}
 );
-
-const trapActive = computed(() => drawerOpen.value && !props.docked);
 
 useFocusTrap(
   drawerRef,
   buildClinicalOverlayFocusTrapOptions(props, {
-    isOpen: trapActive,
+    isOpen: drawerOpen,
+    modal: () => !isDesktopDocked.value,
     onEscape: closeDrawer,
   })
 );
@@ -142,7 +236,7 @@ defineExpose({
         'clinical-drawer-backdrop',
         `position-${position}`,
         {
-          'is-docked': docked,
+          'is-docked': isDesktopDocked,
           'is-closed': !drawerOpen,
           'mobile-bottom-sheet': position === 'bottom' || mobileBottomSheet,
         },
@@ -158,10 +252,16 @@ defineExpose({
         :id="id"
         ref="drawerRef"
         :class="[
-          'clinical-drawer-panel',
+          {
+            'clinical-drawer-panel': drawerOpen,
+          },
           position === 'bottom' ? 'drawer-bottom-sheet' : `size-${size}`,
           `position-${position}`,
-          { 'is-docked': docked, open: drawerOpen, 'is-closed': !drawerOpen },
+          {
+            'is-docked': isDesktopDocked,
+            open: drawerOpen,
+            'is-closed': !drawerOpen,
+          },
           position === 'bottom' || mobileBottomSheet
             ? 'drawer-mobile-bottom-sheet'
             : 'drawer-panel-mobile-full',
@@ -284,6 +384,7 @@ defineExpose({
 .clinical-drawer-panel.position-bottom {
   width: min(100vw, 680px);
   height: auto;
+  max-height: 90vh;
   max-height: 90dvh;
   border-left: none;
   border-top: 1px solid var(--color-border);
@@ -495,6 +596,7 @@ defineExpose({
 
   .clinical-drawer-panel.drawer-mobile-bottom-sheet {
     height: auto;
+    max-height: 90vh;
     max-height: 90dvh;
     border-left: none;
     border-right: none;

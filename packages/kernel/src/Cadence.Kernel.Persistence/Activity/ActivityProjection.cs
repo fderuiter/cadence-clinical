@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 using Cadence.Kernel.Activity;
 using Cadence.Kernel.Application.Activity;
+using Cadence.Kernel.Background;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Navigation;
 using Cadence.Kernel.Persistence.Background;
@@ -88,58 +89,135 @@ internal sealed class KernelActivityProjector(
         return written;
     }
 
-    /// <summary>Projects the tenant's pending events, in batches, until none are left; returns how many were written.</summary>
-    public async Task<int> ProjectAsync(TenantId tenant, CancellationToken cancellationToken)
+    /// <summary>
+    /// Rebuilds <c>kernel.activity_entries</c> across every tenant from retained outbox history starting at
+    /// <see cref="DateTimeOffset.MinValue"/>; returns how many entries were written.
+    /// </summary>
+    public async Task<int> RebuildAllAsync(CancellationToken cancellationToken)
     {
         var written = 0;
-        while (true)
+        foreach (var tenant in await contexts.ListTenantsAsync(cancellationToken).ConfigureAwait(false))
         {
-            var (batchWritten, fullBatch) = await ProjectBatchAsync(tenant, cancellationToken).ConfigureAwait(false);
-            written += batchWritten;
-            if (!fullBatch)
+            written += await RebuildAsync(tenant, cancellationToken).ConfigureAwait(false);
+        }
+
+        return written;
+    }
+
+    /// <summary>Projects the tenant's pending events, in batches, until none are left; returns how many were written.</summary>
+    public Task<int> ProjectAsync(TenantId tenant, CancellationToken cancellationToken) =>
+        RunPassAsync(tenant, rebuild: false, cancellationToken);
+
+    /// <summary>
+    /// Rebuilds the tenant's activity stream from retained outbox history starting at <see cref="DateTimeOffset.MinValue"/>,
+    /// advancing its cursor across batches without rescanning earlier events; returns how many entries were written.
+    /// </summary>
+    public Task<int> RebuildAsync(TenantId tenant, CancellationToken cancellationToken) =>
+        RunPassAsync(tenant, rebuild: true, cancellationToken);
+
+    private async Task<int> RunPassAsync(TenantId tenant, bool rebuild, CancellationToken cancellationToken)
+    {
+        await using var db = contexts.Create(tenant);
+        await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var lease = contexts.BindLeasedContext(db);
+            DateTimeOffset since;
+            if (rebuild)
             {
-                return written;
+                since = DateTimeOffset.MinValue;
             }
+            else
+            {
+                var highWater = await db.Set<ActivityEntryRecord>().AsNoTracking()
+                    .Where(a => a.TenantId == tenant)
+                    .MaxAsync(a => (DateTimeOffset?)a.Recorded, cancellationToken)
+                    .ConfigureAwait(false);
+                since = highWater is { } mark ? mark - options.ActivityLookBack : DateTimeOffset.MinValue;
+            }
+
+            var written = 0;
+            (DateTimeOffset EnqueuedAt, Guid Id)? after = null;
+            while (true)
+            {
+                var (batchWritten, nextAfter, fullBatch) = await ProjectBatchAsync(db, tenant, since, after, cancellationToken)
+                    .ConfigureAwait(false);
+                written += batchWritten;
+                after = nextAfter;
+                if (!fullBatch)
+                {
+                    return written;
+                }
+            }
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync().ConfigureAwait(false);
         }
     }
 
-    private async Task<(int Written, bool FullBatch)> ProjectBatchAsync(TenantId tenant, CancellationToken cancellationToken)
+    private async Task<(int Written, (DateTimeOffset EnqueuedAt, Guid Id)? NextAfter, bool FullBatch)> ProjectBatchAsync(
+        KernelDbContext db,
+        TenantId tenant,
+        DateTimeOffset since,
+        (DateTimeOffset EnqueuedAt, Guid Id)? after,
+        CancellationToken cancellationToken)
     {
-        await using var db = contexts.Create(tenant);
         var entries = db.Set<ActivityEntryRecord>();
-        var highWater = await entries.AsNoTracking()
-            .Where(a => a.TenantId == tenant)
-            .MaxAsync(a => (DateTimeOffset?)a.Recorded, cancellationToken)
-            .ConfigureAwait(false);
-        var since = highWater is { } mark ? mark - options.ActivityLookBack : DateTimeOffset.MinValue;
+        var outbox = db.OutboxMessages.AsNoTracking();
+        IQueryable<OutboxMessageRecord> candidates;
+        if (after is { } cursor)
+        {
+            var cursorEnqueuedAt = cursor.EnqueuedAt;
+            var cursorId = cursor.Id;
+            candidates = outbox.Where(o => o.TenantId == tenant
+                && o.EnqueuedAt >= cursorEnqueuedAt
+                && (o.EnqueuedAt > cursorEnqueuedAt || (o.EnqueuedAt == cursorEnqueuedAt && o.Id.CompareTo(cursorId) > 0)));
+        }
+        else
+        {
+            candidates = outbox.Where(o => o.TenantId == tenant && o.EnqueuedAt >= since);
+        }
 
-        var pending = await db.OutboxMessages.AsNoTracking()
-            .Where(o => o.TenantId == tenant && o.EnqueuedAt >= since
-                && !entries.Any(a => a.TenantId == tenant && a.EventId == o.EventId))
+        var pending = await candidates
+            .Where(o => !entries.Any(a => a.TenantId == tenant && a.EventId == o.EventId))
             .OrderBy(o => o.EnqueuedAt).ThenBy(o => o.Id)
             .Take(options.ActivityBatchSize)
-            .Select(o => o.Envelope)
+            .Select(o => new { o.EnqueuedAt, o.Id, o.Envelope })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
         if (pending.Count == 0)
         {
-            return (0, false);
+            return (0, after, false);
         }
 
+        var nextAfter = (pending[^1].EnqueuedAt, pending[^1].Id);
         var fullBatch = pending.Count == options.ActivityBatchSize;
-        var paths = new Dictionary<NodeRef, string[]>();
-        var staged = new List<ActivityEntryRecord>(pending.Count);
-        foreach (var json in pending)
+        var parsed = new List<(EventEnvelope Envelope, NodeRef? UnversionedSubject)>(pending.Count);
+        var distinctSubjects = new List<NodeRef>(pending.Count);
+        var seenSubjects = new HashSet<NodeRef>();
+        foreach (var row in pending)
         {
-            var envelope = JsonSerializer.Deserialize<EventEnvelope>(json, KernelCommandPipelineJson.Options)
+            var envelope = JsonSerializer.Deserialize<EventEnvelope>(row.Envelope, KernelCommandPipelineJson.Options)
                 ?? throw new InvalidOperationException("An outbox row holds no event envelope.");
-            var subject = envelope.Subject;
-            var unversioned = subject?.Unversioned();
-            if (unversioned is not null && !paths.ContainsKey(unversioned))
+            var unversioned = envelope.Subject?.Unversioned();
+            if (unversioned is not null && seenSubjects.Add(unversioned))
             {
-                paths[unversioned] = await ScopeAsync(tenant, unversioned, cancellationToken).ConfigureAwait(false);
+                distinctSubjects.Add(unversioned);
             }
 
+            parsed.Add((envelope, unversioned));
+        }
+
+        var paths = distinctSubjects.Count == 0
+            ? (IReadOnlyDictionary<NodeRef, string[]>)new Dictionary<NodeRef, string[]>()
+            : await navigator.ResolveScopesAsync(tenant, distinctSubjects, cancellationToken).ConfigureAwait(false);
+
+        var tenantScope = new[] { NodeRef.For(tenant).ToString() };
+        var staged = new List<ActivityEntryRecord>(parsed.Count);
+        foreach (var (envelope, unversioned) in parsed)
+        {
+            var subject = envelope.Subject;
             var record = new ActivityEntryRecord
             {
                 TenantId = tenant,
@@ -151,7 +229,7 @@ internal sealed class KernelActivityProjector(
                 Family = KernelEventFamilies.Of(envelope.Type).ToString(),
                 SubjectKind = subject?.Kind,
                 Subject = subject?.ToString(),
-                Scope = unversioned is null ? [NodeRef.For(tenant).ToString()] : paths[unversioned],
+                Scope = unversioned is null ? tenantScope : paths[unversioned],
                 CorrelationId = envelope.CorrelationId,
             };
             staged.Add(record);
@@ -165,11 +243,13 @@ internal sealed class KernelActivityProjector(
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return (staged.Count, fullBatch);
+            db.ChangeTracker.Clear();
+            return (staged.Count, nextAfter, fullBatch);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            return (await ProjectIndividuallyAsync(tenant, staged, cancellationToken).ConfigureAwait(false), fullBatch);
+            db.ChangeTracker.Clear();
+            return (await ProjectIndividuallyAsync(tenant, staged, cancellationToken).ConfigureAwait(false), nextAfter, fullBatch);
         }
     }
 
@@ -207,28 +287,6 @@ internal sealed class KernelActivityProjector(
         }
 
         return written;
-    }
-
-    /// <summary>The tenant, every object on the subject's zoom path, and the subject itself, unversioned.</summary>
-    private async Task<string[]> ScopeAsync(TenantId tenant, NodeRef subject, CancellationToken cancellationToken)
-    {
-        var scope = new List<string> { NodeRef.For(tenant).ToString() };
-        var path = await navigator.GetZoomPathAsync(tenant, subject, cancellationToken).ConfigureAwait(false);
-        foreach (var step in path ?? [])
-        {
-            if (step.Ref?.Unversioned().ToString() is { } node && !scope.Contains(node))
-            {
-                scope.Add(node);
-            }
-        }
-
-        var self = subject.ToString();
-        if (!scope.Contains(self))
-        {
-            scope.Add(self);
-        }
-
-        return [.. scope];
     }
 }
 
@@ -286,20 +344,34 @@ internal sealed class KernelActivityStore(KernelTenantDbContextFactory contexts)
     }
 }
 
-/// <summary>Runs <see cref="KernelActivityProjector.ProjectAllAsync"/> on <see cref="KernelBackgroundOptions.ActivityInterval"/>.</summary>
+/// <summary>
+/// Runs <see cref="KernelActivityProjector.ProjectAllAsync"/> on <see cref="KernelBackgroundOptions.ActivityInterval"/>
+/// on the replica holding the <c>activity-projection</c> leader lock (ADR-2485, ADR-2601).
+/// </summary>
 internal sealed partial class KernelActivityProjectionService(
     IServiceScopeFactory scopes,
+    IKernelLeaderLock leader,
     KernelBackgroundOptions options,
     ILogger<KernelActivityProjectionService> logger) : BackgroundService
 {
+    internal const string LeaderJobName = "activity-projection";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<KernelActivityProjector>().ProjectAllAsync(stoppingToken).ConfigureAwait(false);
+                await leader.TryRunAsync(
+                    LeaderJobName,
+                    async ct =>
+                    {
+                        await using var scope = scopes.CreateAsyncScope();
+                        await scope.ServiceProvider.GetRequiredService<KernelActivityProjector>()
+                            .ProjectAllAsync(ct)
+                            .ConfigureAwait(false);
+                    },
+                    stoppingToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
@@ -319,13 +391,15 @@ public static class KernelActivityPersistenceServiceCollectionExtensions
 {
     /// <summary>
     /// Registers <see cref="IActivityStore"/> and the projector. <paramref name="runProjector"/> also runs it as a
-    /// hosted service. Requires <c>AddKernelPersistence</c> and the navigator (<c>AddKernelNavigation</c>,
-    /// <c>AddKernelScopeGraph</c>).
+    /// hosted service under <see cref="IKernelLeaderLock"/>. Requires <c>AddKernelPersistence</c> and the navigator
+    /// (<c>AddKernelNavigation</c>, <c>AddKernelScopeGraph</c>).
     /// </summary>
     public static IServiceCollection AddKernelActivityProjection(this IServiceCollection services, bool runProjector = true)
     {
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton(new KernelBackgroundOptions());
+        services.TryAddSingleton<KernelLeaderLock>();
+        services.TryAddSingleton<IKernelLeaderLock>(sp => sp.GetRequiredService<KernelLeaderLock>());
         services.TryAddScoped<IActivityStore, KernelActivityStore>();
         services.TryAddScoped<KernelActivityProjector>();
         if (runProjector)

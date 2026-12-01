@@ -1,7 +1,6 @@
 using System;
 
 using Cadence.Apps.Imaging.Domain;
-using Cadence.Apps.Imaging.Infrastructure.Persistence.Configurations;
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
 using Cadence.Database.Configurations;
@@ -37,14 +36,7 @@ public sealed class ImagingDbContext(DbContextOptions<ImagingDbContext> options)
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.ApplyConfiguration(new ImagingStudyEnvelopeConfiguration());
-        modelBuilder.ApplyConfiguration(new ImagingSeriesEnvelopeConfiguration());
-        modelBuilder.ApplyConfiguration(new ImagingInstanceEnvelopeConfiguration());
-        modelBuilder.ApplyConfiguration(new DeidentificationCertificateConfiguration());
-        modelBuilder.ApplyConfiguration(new ImagingAuditLogConfiguration());
-        modelBuilder.ApplyConfiguration(new ImagingAnnotationConfiguration());
-        modelBuilder.ApplyConfiguration(new TumorResponseAssessmentConfiguration());
-        modelBuilder.ApplyConfiguration(new ImagingAdjudicationSessionConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(ImagingDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());

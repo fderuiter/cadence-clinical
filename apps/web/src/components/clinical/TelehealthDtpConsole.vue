@@ -14,9 +14,9 @@
           >
           <span class="badge badge-stream">Decentralized Clinical Trials</span>
         </div>
-        <h2 class="console-title">
+        <h1 class="console-title">
           GxP Telehealth Consultations &amp; Direct-to-Patient (DTP) Logistics
-        </h2>
+        </h1>
         <p class="console-subtitle">
           End-to-end encrypted WebRTC video visits with GxP archived recording
           seals, synchronized eConsent co-viewing, tiered pediatric assent &amp;
@@ -180,7 +180,7 @@
     </nav>
 
     <!-- Main Workspace Content -->
-    <main class="console-body">
+    <div class="console-body">
       <!-- Loading State -->
       <div v-if="isLoading" class="loading-state">
         <div class="spinner" />
@@ -191,9 +191,9 @@
       <section v-else-if="activeTab === 'telehealth'" class="tab-panel">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               WebRTC Telehealth Video Consultations &amp; GxP Archival
-            </h3>
+            </h2>
             <p class="panel-desc">
               End-to-end encrypted video rooms, role authorization tokens,
               signaling channels, and 21 CFR Part 11 SHA-256 recording digital
@@ -290,9 +290,9 @@
           <div class="room-sim-header">
             <div>
               <span class="badge badge-gxp">LIVE WebRTC Session</span>
-              <h4>
+              <h3>
                 {{ activeRoomSession.title }} ({{ activeRoomSession.room_id }})
-              </h4>
+              </h3>
             </div>
             <button
               type="button"
@@ -384,9 +384,9 @@
       <section v-else-if="activeTab === 'assent'" class="tab-panel">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Interactive eConsent Co-Viewing &amp; Tiered Pediatric Assent
-            </h3>
+            </h2>
             <p class="panel-desc">
               Synchronized presenter scrolling, age-appropriate pediatric
               storyboards, and Legally Authorized Representative (LAR)
@@ -440,7 +440,7 @@
                 class="clause-box"
                 :class="{ highlighted: currentClause === 'scope' }"
               >
-                <h5>1. Purpose &amp; Overview of the Clinical Trial</h5>
+                <h3>1. Purpose &amp; Overview of the Clinical Trial</h3>
                 <p>
                   This clinical trial investigates the efficacy and safety of
                   Investigational Medicinal Product CAD-4404 in subjects with
@@ -453,7 +453,7 @@
                 class="clause-box highlighted"
                 :class="{ highlighted: currentClause === 'procedures' }"
               >
-                <h5>2. Decentralized &amp; In-Home Study Procedures</h5>
+                <h3>2. Decentralized &amp; In-Home Study Procedures</h3>
                 <p>
                   Procedures will be conducted either at the research clinic,
                   via secure telehealth consultations, or during in-home
@@ -467,7 +467,7 @@
                 class="clause-box"
                 :class="{ highlighted: currentClause === 'risks' }"
               >
-                <h5>3. Foreseeable Risks &amp; Discomforts</h5>
+                <h3>3. Foreseeable Risks &amp; Discomforts</h3>
                 <p>
                   Expected risks include mild injection site reactions,
                   transient fatigue, or minor bruising from blood draws.
@@ -480,7 +480,7 @@
                 class="clause-box"
                 :class="{ highlighted: currentClause === 'assent' }"
               >
-                <h5>4. Pediatric Assent &amp; Parental/LAR Authorization</h5>
+                <h3>4. Pediatric Assent &amp; Parental/LAR Authorization</h3>
                 <p>
                   For participants under 18 years of age, age-tailored assent
                   has been reviewed and paired with simultaneous Legally
@@ -492,9 +492,9 @@
 
           <!-- Pediatric Assent Manifest Table -->
           <div class="assent-history-card">
-            <h4 class="card-subtitle">
+            <h3 class="card-subtitle">
               Executed Pediatric Assent &amp; LAR Bundles
-            </h4>
+            </h3>
             <div class="table-container">
               <table class="data-table" aria-label="Pediatric Assents Table">
                 <thead>
@@ -576,9 +576,9 @@
       <section v-else-if="activeTab === 'dtp'" class="tab-panel">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Direct-to-Patient (DTP) Investigational Product Dispatch Tracking
-            </h3>
+            </h2>
             <p class="panel-desc">
               Multi-zone cold chain monitoring, Arrhenius Mean Kinetic
               Temperature (MKT) calculations, chain of custody handoffs, and
@@ -688,10 +688,10 @@
       <section v-else-if="activeTab === 'home_health'" class="tab-panel">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Decentralized In-Home Healthcare Nurse Visits &amp; Offline eCRF
               Sync
-            </h3>
+            </h2>
             <p class="panel-desc">
               Visiting nurse credentials, protocol task checklists (PK draws, IP
               dosing, ECGs), and mobile eCRF offline cache synchronization.
@@ -796,203 +796,175 @@
           </table>
         </div>
       </section>
-    </main>
+    </div>
 
     <!-- Modal 1: Schedule Telehealth Session -->
-    <div
-      v-if="isScheduleSessionModalOpen"
-      ref="scheduleSessionModalRef"
-      class="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
+    <ClinicalModal
+      v-model="isScheduleSessionModalOpen"
+      title="Schedule WebRTC Telehealth Consultation"
+      close-label="Close schedule telehealth consultation dialog"
+      backdrop-class="modal-backdrop"
+      dialog-class="modal-card"
+      :show-footer="false"
+      :teleport="false"
     >
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3>Schedule WebRTC Telehealth Consultation</h3>
-          <ClinicalIconButton
-            class="btn-close"
-            label="Close schedule telehealth consultation dialog"
+      <form class="form-grid" @submit.prevent="submitScheduleSession">
+        <div class="form-group">
+          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+          <label class="form-label">Study ID *</label>
+          <input
+            v-model="newSessionForm.study_id"
+            class="form-control"
+            required
+          />
+        </div>
+        <div class="form-group">
+          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+          <label class="form-label">Subject ID *</label>
+          <input
+            v-model="newSessionForm.subject_id"
+            class="form-control"
+            required
+          />
+        </div>
+        <div class="form-group span-2">
+          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+          <label class="form-label">Consultation Title *</label>
+          <input v-model="newSessionForm.title" class="form-control" required />
+        </div>
+        <div class="form-group span-2">
+          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+          <label class="form-label">Scheduled Start (UTC) *</label>
+          <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
+          <input
+            v-model="newSessionForm.scheduled_start_utc"
+            type="datetime-local"
+            class="form-control"
+            required
+          />
+        </div>
+        <div class="modal-footer-inline span-2">
+          <button
+            type="button"
+            class="btn btn-secondary"
             @click="isScheduleSessionModalOpen = false"
           >
-            ✕
-          </ClinicalIconButton>
+            Cancel
+          </button>
+          <button type="submit" class="btn btn-primary">
+            Schedule Session
+          </button>
         </div>
-        <div class="modal-body">
-          <form class="form-grid" @submit.prevent="submitScheduleSession">
-            <div class="form-group">
-              <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-              <label class="form-label">Study ID *</label>
-              <input
-                v-model="newSessionForm.study_id"
-                class="form-control"
-                required
-              />
-            </div>
-            <div class="form-group">
-              <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-              <label class="form-label">Subject ID *</label>
-              <input
-                v-model="newSessionForm.subject_id"
-                class="form-control"
-                required
-              />
-            </div>
-            <div class="form-group span-2">
-              <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-              <label class="form-label">Consultation Title *</label>
-              <input
-                v-model="newSessionForm.title"
-                class="form-control"
-                required
-              />
-            </div>
-            <div class="form-group span-2">
-              <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-              <label class="form-label">Scheduled Start (UTC) *</label>
-              <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
-              <input
-                v-model="newSessionForm.scheduled_start_utc"
-                type="datetime-local"
-                class="form-control"
-                required
-              />
-            </div>
-            <div class="modal-footer span-2">
-              <button
-                type="button"
-                class="btn btn-secondary"
-                @click="isScheduleSessionModalOpen = false"
-              >
-                Cancel
-              </button>
-              <button type="submit" class="btn btn-primary">
-                Schedule Session
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
+      </form>
+    </ClinicalModal>
 
     <!-- Modal 2: Dispatch DTP Shipment -->
-    <div
-      v-if="isDispatchDtpModalOpen"
-      ref="dispatchDtpModalRef"
-      class="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
+    <ClinicalModal
+      v-model="isDispatchDtpModalOpen"
+      title="Dispatch Direct-to-Patient (DTP) Drug Kit"
+      close-label="Close dispatch direct-to-patient drug kit dialog"
+      backdrop-class="modal-backdrop"
+      dialog-class="modal-card"
+      :show-footer="false"
+      :teleport="false"
     >
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3>Dispatch Direct-to-Patient (DTP) Drug Kit</h3>
-          <ClinicalIconButton
-            class="btn-close"
-            label="Close dispatch direct-to-patient drug kit dialog"
+      <form class="form-grid" @submit.prevent="submitDispatchDtp">
+        <div class="form-group">
+          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+          <label class="form-label">Study ID *</label>
+          <input
+            v-model="newShipmentForm.study_id"
+            class="form-control"
+            required
+          />
+        </div>
+        <div class="form-group">
+          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+          <label class="form-label">Site ID *</label>
+          <input
+            v-model="newShipmentForm.site_id"
+            class="form-control"
+            required
+          />
+        </div>
+        <div class="form-group">
+          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+          <label class="form-label">Subject Pseudonym *</label>
+          <input
+            v-model="newShipmentForm.subject_pseudonym_id"
+            class="form-control"
+            required
+          />
+        </div>
+        <div class="form-group">
+          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+          <label class="form-label">Destination Address Pseudonym *</label>
+          <input
+            v-model="newShipmentForm.destination_address_pseudonym"
+            class="form-control"
+            required
+          />
+        </div>
+        <div class="form-group">
+          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+          <label class="form-label">Specialty Courier *</label>
+          <input
+            v-model="newShipmentForm.courier_name"
+            class="form-control"
+            required
+          />
+        </div>
+        <div class="form-group">
+          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+          <label class="form-label">Temperature Zone *</label>
+          <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
+          <select
+            v-model="newShipmentForm.temperature_zone"
+            class="form-control"
+            required
+          >
+            <option value="REFRIGERATED">REFRIGERATED (2°C to 8°C)</option>
+            <option value="CONTROLLED_AMBIENT">
+              CONTROLLED_AMBIENT (15°C to 25°C)
+            </option>
+            <option value="FROZEN">FROZEN (-25°C to -15°C)</option>
+            <option value="ULTRA_COLD">ULTRA_COLD (-80°C to -60°C)</option>
+            <option value="CRYOGENIC">CRYOGENIC (-196°C to -150°C)</option>
+          </select>
+        </div>
+        <div class="form-group span-2">
+          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+          <label class="form-label">Kit Serials (Comma-separated) *</label>
+          <input
+            v-model="newShipmentForm.kit_serials_input"
+            class="form-control"
+            required
+            placeholder="KIT-LOT99-001, KIT-LOT99-002"
+          />
+        </div>
+        <div class="form-group span-2">
+          <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
+          <label class="form-label">Tamper-Evident RFID Seal ID *</label>
+          <input
+            v-model="newShipmentForm.tamper_seal_id"
+            class="form-control"
+            required
+          />
+        </div>
+        <div class="modal-footer-inline span-2">
+          <button
+            type="button"
+            class="btn btn-secondary"
             @click="isDispatchDtpModalOpen = false"
           >
-            ✕
-          </ClinicalIconButton>
+            Cancel
+          </button>
+          <button type="submit" class="btn btn-accent">
+            Dispatch Shipment
+          </button>
         </div>
-        <div class="modal-body">
-          <form class="form-grid" @submit.prevent="submitDispatchDtp">
-            <div class="form-group">
-              <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-              <label class="form-label">Study ID *</label>
-              <input
-                v-model="newShipmentForm.study_id"
-                class="form-control"
-                required
-              />
-            </div>
-            <div class="form-group">
-              <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-              <label class="form-label">Site ID *</label>
-              <input
-                v-model="newShipmentForm.site_id"
-                class="form-control"
-                required
-              />
-            </div>
-            <div class="form-group">
-              <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-              <label class="form-label">Subject Pseudonym *</label>
-              <input
-                v-model="newShipmentForm.subject_pseudonym_id"
-                class="form-control"
-                required
-              />
-            </div>
-            <div class="form-group">
-              <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-              <label class="form-label">Destination Address Pseudonym *</label>
-              <input
-                v-model="newShipmentForm.destination_address_pseudonym"
-                class="form-control"
-                required
-              />
-            </div>
-            <div class="form-group">
-              <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-              <label class="form-label">Specialty Courier *</label>
-              <input
-                v-model="newShipmentForm.courier_name"
-                class="form-control"
-                required
-              />
-            </div>
-            <div class="form-group">
-              <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-              <label class="form-label">Temperature Zone *</label>
-              <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
-              <select
-                v-model="newShipmentForm.temperature_zone"
-                class="form-control"
-                required
-              >
-                <option value="REFRIGERATED">REFRIGERATED (2°C to 8°C)</option>
-                <option value="CONTROLLED_AMBIENT">
-                  CONTROLLED_AMBIENT (15°C to 25°C)
-                </option>
-                <option value="FROZEN">FROZEN (-25°C to -15°C)</option>
-                <option value="ULTRA_COLD">ULTRA_COLD (-80°C to -60°C)</option>
-                <option value="CRYOGENIC">CRYOGENIC (-196°C to -150°C)</option>
-              </select>
-            </div>
-            <div class="form-group span-2">
-              <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-              <label class="form-label">Kit Serials (Comma-separated) *</label>
-              <input
-                v-model="newShipmentForm.kit_serials_input"
-                class="form-control"
-                required
-                placeholder="KIT-LOT99-001, KIT-LOT99-002"
-              />
-            </div>
-            <div class="form-group span-2">
-              <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
-              <label class="form-label">Tamper-Evident RFID Seal ID *</label>
-              <input
-                v-model="newShipmentForm.tamper_seal_id"
-                class="form-control"
-                required
-              />
-            </div>
-            <div class="modal-footer span-2">
-              <button
-                type="button"
-                class="btn btn-secondary"
-                @click="isDispatchDtpModalOpen = false"
-              >
-                Cancel
-              </button>
-              <button type="submit" class="btn btn-accent">
-                Dispatch Shipment
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
+      </form>
+    </ClinicalModal>
 
     <!-- Bulk IP Kit Reconciliation Drawer -->
     <BulkIpKitReconciliationDrawer
@@ -1007,7 +979,7 @@
 
 <script setup>
 import { ref, reactive, onMounted } from "vue";
-import { ClinicalIconButton, useFocusTrap, ClinicalIcon } from "ui";
+import { ClinicalIconButton, ClinicalModal, ClinicalIcon } from "ui";
 import { interopService } from "../../api/interop";
 import { useToastStore } from "../../stores/toasts";
 import { demoNowIso, demoRandomInt } from "../../utils/demoMode.js";
@@ -1122,7 +1094,6 @@ const currentScrollPercent = ref(25);
 const currentClause = ref("procedures");
 
 const isScheduleSessionModalOpen = ref(false);
-const scheduleSessionModalRef = ref(null);
 const newSessionForm = reactive({
   study_id: "STUDY-DCT-001",
   subject_id: "SUBJ-BOSTON-101",
@@ -1131,7 +1102,6 @@ const newSessionForm = reactive({
 });
 
 const isDispatchDtpModalOpen = ref(false);
-const dispatchDtpModalRef = ref(null);
 const newShipmentForm = reactive({
   study_id: "STUDY-DCT-001",
   site_id: "SITE-101",
@@ -1142,18 +1112,6 @@ const newShipmentForm = reactive({
   kit_serials_input: "KIT-LOT99-001, KIT-LOT99-002",
   tamper_seal_id:
     "SEAL-RFID-" + demoRandomInt(100000, 999998, "telehealth-seal"),
-});
-
-useFocusTrap(scheduleSessionModalRef, isScheduleSessionModalOpen, {
-  onEscape: () => {
-    isScheduleSessionModalOpen.value = false;
-  },
-});
-
-useFocusTrap(dispatchDtpModalRef, isDispatchDtpModalOpen, {
-  onEscape: () => {
-    isDispatchDtpModalOpen.value = false;
-  },
 });
 
 async function refreshData() {
@@ -1724,6 +1682,7 @@ onMounted(() => {
   margin-bottom: 12px;
 }
 
+.room-sim-header h3,
 .room-sim-header h4 {
   margin: 4px 0 0 0;
   font-size: 15px;
@@ -1845,6 +1804,8 @@ onMounted(() => {
   border-color: var(--semantic-color-warning-border);
 }
 
+.clause-box h3,
+.clause-box h4,
 .clause-box h5 {
   margin: 0 0 4px 0;
   font-size: 13px;
@@ -1863,50 +1824,16 @@ onMounted(() => {
   font-weight: 700;
 }
 
-.modal-backdrop {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: var(--semantic-color-backdrop);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 9999;
-}
-
-.modal-card {
-  background: var(--semantic-color-surface);
-  border-radius: 8px;
-  width: 90%;
+:deep(.modal-card) {
   max-width: 580px;
-  overflow: hidden;
-  box-shadow: var(--shadow-xl);
 }
 
-.modal-header {
+.modal-footer-inline {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
-}
-
-.modal-header h3 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.btn-close {
-  background: transparent;
-  border: none;
-  font-size: 16px;
-  cursor: pointer;
-}
-
-.modal-body {
-  padding: 20px;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 
 .form-grid {

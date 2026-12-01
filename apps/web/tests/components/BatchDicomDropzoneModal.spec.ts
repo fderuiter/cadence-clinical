@@ -196,7 +196,7 @@ describe("BatchDicomDropzoneModal.vue", () => {
     await wrapper.vm.$nextTick();
 
     expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/v1/imaging/studies/batch",
+      expect.stringContaining("/api/v1/imaging/studies/batch"),
       expect.objectContaining({
         method: "POST",
       })

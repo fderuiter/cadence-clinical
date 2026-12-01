@@ -235,49 +235,73 @@ public partial class ArchitectureSentinelTests
     }
 
     /// <summary>
-    /// Validates ADR-2428 / ADR-2832 layering: Minimal API endpoint slices in <c>Cadence.Apps.*.Endpoints</c>
-    /// must delegate persistence to <c>Application</c> services and never inject or reference <see cref="DbContext"/>
-    /// or <c>Microsoft.EntityFrameworkCore</c> types directly.
+    /// Validates ADR-2428 / ADR-2832 layering: Minimal API endpoint slices across all standalone hosts and modules
+    /// (<c>Cadence.Apps.*</c>, <c>Cadence.Modules.Intelligence</c>, and <c>Cadence.Kernel.Host</c>, covering both
+    /// <c>*.Endpoints</c> namespaces and <c>*Endpoints</c> types) must delegate persistence to <c>Application</c>
+    /// services and never inject or reference <see cref="DbContext"/> or <c>Microsoft.EntityFrameworkCore</c> directly.
     /// </summary>
     [Fact(DisplayName = "StandaloneEndpoints_MustNotDependOn_DbContext")]
     [Trait("Category", "Architecture")]
     public void StandaloneEndpointsMustNotDependOnDbContext()
     {
-        var appAssemblies = DiscoverStandaloneAppAssemblies().ToList();
-        var (inspectedCount, violations) = EvaluateStandaloneEndpointsDbContextFree(appAssemblies);
+        var hostAssemblies = DiscoverStandaloneHostAssemblies().ToList();
+        hostAssemblies.Select(a => a.GetName().Name).Should().Contain(
+            [
+                "Cadence.Apps.Ctms",
+                "Cadence.Apps.Designer",
+                "Cadence.Apps.Gateway",
+                "Cadence.Modules.Intelligence",
+                "Cadence.Kernel.Host",
+            ],
+            "all standalone host assemblies must be inspected for direct DbContext coupling in endpoint slices");
 
-        inspectedCount.Should().BeGreaterThan(0, "Cadence.Apps.*.Endpoints must contain discovered endpoint types");
+        var (inspectedCount, violations) = EvaluateStandaloneEndpointsDbContextFree(hostAssemblies);
+
+        inspectedCount.Should().BeGreaterThan(0, "standalone host endpoint slices must contain discovered endpoint types");
         string.Join(Environment.NewLine, violations).Should().BeEmpty(
-            "Cadence.Apps.*.Endpoints types must not inject or reference DbContext or Microsoft.EntityFrameworkCore types");
+            "standalone endpoint types must not inject or reference DbContext or Microsoft.EntityFrameworkCore types");
     }
 
     /// <summary>
-    /// Proves that a synthetic <see cref="DbContext"/> injection in any <c>Cadence.Apps.*.Endpoints</c> type is caught.
+    /// Proves that a synthetic <see cref="DbContext"/> injection in <c>Cadence.Apps.*</c>, <c>Cadence.Kernel.Host</c>,
+    /// or <c>Cadence.Modules.Intelligence</c> endpoint slices (by <c>*.Endpoints</c> namespace or <c>*Endpoints</c> suffix) is caught.
     /// </summary>
     [Fact(DisplayName = "StandaloneEndpointsDbContextBan_Bites_WhenEndpointInjectsDbContext")]
     [Trait("Category", "Architecture")]
     public void StandaloneEndpointsDbContextBanBitesWhenEndpointInjectsDbContext()
     {
-        var assemblyBuilder = AssemblyBuilder.DefineDynamicAssembly(
-            new AssemblyName("Cadence.Apps.Synthetic"),
-            AssemblyBuilderAccess.Run);
-        var moduleBuilder = assemblyBuilder.DefineDynamicModule("MainModule");
-        var typeBuilder = moduleBuilder.DefineType(
-            "Cadence.Apps.Synthetic.Endpoints.LeakyEndpoints",
-            TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
-        var methodBuilder = typeBuilder.DefineMethod(
-            "HandleAsync",
-            MethodAttributes.Public | MethodAttributes.Static,
-            typeof(void),
-            [typeof(DbContext)]);
-        methodBuilder.GetILGenerator().Emit(OpCodes.Ret);
-        _ = typeBuilder.CreateType();
+        static Assembly BuildSyntheticHostAssembly(string assemblyName, string fullTypeName)
+        {
+            var assemblyBuilder = AssemblyBuilder.DefineDynamicAssembly(
+                new AssemblyName(assemblyName),
+                AssemblyBuilderAccess.Run);
+            var moduleBuilder = assemblyBuilder.DefineDynamicModule("MainModule");
+            var typeBuilder = moduleBuilder.DefineType(
+                fullTypeName,
+                TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
+            var methodBuilder = typeBuilder.DefineMethod(
+                "HandleAsync",
+                MethodAttributes.Public | MethodAttributes.Static,
+                typeof(void),
+                [typeof(DbContext)]);
+            methodBuilder.GetILGenerator().Emit(OpCodes.Ret);
+            _ = typeBuilder.CreateType();
+            return assemblyBuilder;
+        }
 
-        var (inspectedCount, violations) = EvaluateStandaloneEndpointsDbContextFree([assemblyBuilder]);
-        inspectedCount.Should().Be(1);
-        violations.Should().ContainSingle()
-            .Which.Should().Contain("Cadence.Apps.Synthetic.Endpoints.LeakyEndpoints")
-            .And.Contain("DbContext");
+        Assembly[] syntheticAssemblies =
+        [
+            BuildSyntheticHostAssembly("Cadence.Apps.Synthetic", "Cadence.Apps.Synthetic.Endpoints.LeakyEndpoints"),
+            BuildSyntheticHostAssembly("Cadence.Kernel.Host", "Cadence.Kernel.Host.Onboarding.LeakyOnboardingEndpoints"),
+            BuildSyntheticHostAssembly("Cadence.Modules.Intelligence", "Cadence.Modules.Intelligence.Endpoints.LeakyIntelligenceEndpoints"),
+        ];
+
+        var (inspectedCount, violations) = EvaluateStandaloneEndpointsDbContextFree(syntheticAssemblies);
+        inspectedCount.Should().Be(3);
+        violations.Should().HaveCount(3);
+        violations.Should().Contain(v => v.Contains("Cadence.Apps.Synthetic.Endpoints.LeakyEndpoints", StringComparison.Ordinal) && v.Contains("DbContext", StringComparison.Ordinal));
+        violations.Should().Contain(v => v.Contains("Cadence.Kernel.Host.Onboarding.LeakyOnboardingEndpoints", StringComparison.Ordinal) && v.Contains("DbContext", StringComparison.Ordinal));
+        violations.Should().Contain(v => v.Contains("Cadence.Modules.Intelligence.Endpoints.LeakyIntelligenceEndpoints", StringComparison.Ordinal) && v.Contains("DbContext", StringComparison.Ordinal));
     }
 
     internal static (int InspectedCount, IReadOnlyList<string> Violations) EvaluateAppsDomainLayerPurity(
@@ -346,15 +370,17 @@ public partial class ArchitectureSentinelTests
         foreach (var assembly in assemblies)
         {
             string assemblyName = assembly.GetName().Name ?? string.Empty;
-            if (!assemblyName.StartsWith("Cadence.Apps.", StringComparison.Ordinal))
+            if (!IsStandaloneHostAssemblyName(assemblyName))
             {
                 continue;
             }
 
             foreach (var type in KernelBoundaryRules.GetLoadableTypes(assembly))
             {
-                string rootNamespace = ResolveRootTypeNamespace(type);
-                if (!AppsEndpointsNamespaceRegex().IsMatch(rootNamespace))
+                var rootType = ResolveRootDeclaringType(type);
+                string rootNamespace = rootType.Namespace ?? string.Empty;
+                if (!AppsEndpointsNamespaceRegex().IsMatch(rootNamespace)
+                    && !rootType.Name.EndsWith("Endpoints", StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -379,6 +405,15 @@ public partial class ArchitectureSentinelTests
         violations.Sort(StringComparer.Ordinal);
         return (inspectedCount, violations.Distinct(StringComparer.Ordinal).ToList());
     }
+
+    private static bool IsStandaloneHostAssemblyName(string assemblyName) =>
+        assemblyName.StartsWith("Cadence.Apps.", StringComparison.Ordinal)
+        || string.Equals(assemblyName, "Cadence.Modules.Intelligence", StringComparison.Ordinal)
+        || string.Equals(assemblyName, KernelBoundaryRules.KernelHostAssemblyName, StringComparison.Ordinal);
+
+    private static IEnumerable<Assembly> DiscoverStandaloneHostAssemblies() =>
+        NonKernelProductionAssemblies.Value.Where(assembly =>
+            IsStandaloneHostAssemblyName(assembly.GetName().Name ?? string.Empty));
 
     private static IEnumerable<Assembly> DiscoverStandaloneAppAssemblies() =>
         NonKernelProductionAssemblies.Value.Where(assembly =>
@@ -655,11 +690,10 @@ public partial class ArchitectureSentinelTests
 
         string[] expectedBitemporalTables =
         [
-            "ctms_delegation_periods",
-            "doa_delegation_periods",
             "site_activation_periods",
             "delegation_of_authority_periods",
-            "delegation_record_periods",
+            "ctms_doa_task_endorsement_periods",
+            "archived_duty_endorsement_periods",
         ];
         discoveredPeriodTables.Keys.Should().Contain(expectedBitemporalTables);
         foreach (string periodTable in expectedBitemporalTables)
@@ -765,7 +799,7 @@ public partial class ArchitectureSentinelTests
             }
 
             string[] required = service == "gateway"
-                ? ["AddJwtBearer(", "FallbackPolicy", "RequireAuthenticatedUser()", "UseAuthentication()", "UseAuthorization()", "AddSignedIdentityTransform"]
+                ? ["AddCadenceDataProtection(", "AddJwtBearer(", "FallbackPolicy", "RequireAuthenticatedUser()", "UseAuthentication()", "UseAuthorization()", "AddSignedIdentityTransform"]
                 : ["AddCadenceSecurity(", "UseCadenceSecurity()"];
 
             violations.AddRange(required.Where(call => !source.Contains(call, StringComparison.Ordinal)).Select(call => $"{service}: missing {call}"));
@@ -819,6 +853,6 @@ public partial class ArchitectureSentinelTests
     [GeneratedRegex(@"^Cadence\.Apps\.[A-Za-z0-9_]+\.Domain(?:\.|$)", RegexOptions.CultureInvariant)]
     private static partial Regex AppsDomainNamespaceRegex();
 
-    [GeneratedRegex(@"^Cadence\.Apps\.[A-Za-z0-9_]+\.Endpoints(?:\.|$)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^Cadence\.(?:Apps\.[A-Za-z0-9_]+|Modules\.Intelligence|Kernel\.Host)(?:\.[A-Za-z0-9_]+)*\.Endpoints(?:\.|$)", RegexOptions.CultureInvariant)]
     private static partial Regex AppsEndpointsNamespaceRegex();
 }

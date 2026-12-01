@@ -148,7 +148,10 @@ export function createUnbackedActionGuard({
 `;
 
 const EMPTY_PROD_MOCKS_STUB_SOURCE = `
+const EMPTY_LIST = /* @__PURE__ */ Object.freeze([]);
 const EMPTY_RECORD = /* @__PURE__ */ Object.freeze({});
+
+export const DEMO_CAMERA_CHECK_PNG_FRAMES = EMPTY_LIST;
 
 export function buildDemoHealthPayload() {
   return EMPTY_RECORD;
@@ -872,18 +875,18 @@ export function createDemoFixturesPlugin(appDir) {
  */
 export function createConstantFoldDemoModePlugin(appDir) {
   let isDemo = false;
-  const srcRoot = `${path.resolve(appDir, "src").replace(/\\/g, "/")}/`;
+  const resolvedAppDir = path.resolve(appDir);
+  const appName = path.basename(resolvedAppDir);
+  const srcRoot = `${path.resolve(resolvedAppDir, "src").replace(/\\/g, "/")}/`;
+  const webStubbedViewSet = new Set(WEB_NON_DEMO_STUBBED_VIEWS);
 
   return {
     name: "constant-fold-demo-mode",
     apply: "build",
     configResolved(resolved) {
-      isDemo = isDemoBuildResolved(appDir, resolved);
+      isDemo = isDemoBuildResolved(resolvedAppDir, resolved);
     },
     transform(code, id) {
-      if (!code.includes("isDemoBuild")) {
-        return null;
-      }
       const cleanId = id.split("?")[0].replace(/\\/g, "/");
       if (
         !cleanId.startsWith(srcRoot) ||
@@ -893,11 +896,41 @@ export function createConstantFoldDemoModePlugin(appDir) {
         return null;
       }
 
-      const literal = isDemo ? "(true)" : "(false)";
-      const transformed = code.replace(
-        /(?<!function\s+)(?<![.\w$])isDemoBuild\(\s*\)/g,
-        literal
-      );
+      let transformed = code;
+      if (transformed.includes("isDemoBuild")) {
+        const literal = isDemo ? "(true)" : "(false)";
+        transformed = transformed.replace(
+          /(?<!function\s+)(?<![.\w$])isDemoBuild\(\s*\)/g,
+          literal
+        );
+      }
+
+      if (
+        !isDemo &&
+        appName === "web" &&
+        cleanId.endsWith("/src/router/index.js")
+      ) {
+        transformed = transformed.replace(
+          /import\(\s*"\.\.\/views\/([^"]+)"\s*\)/g,
+          (fullMatch, viewFile) =>
+            webStubbedViewSet.has(viewFile)
+              ? 'import("../views/UnavailableView.vue")'
+              : fullMatch
+        );
+      }
+
+      if (
+        !isDemo &&
+        appName === "web" &&
+        (cleanId.endsWith("/src/views/CtmsView.vue") ||
+          cleanId.endsWith("/src/views/EcrfView.vue"))
+      ) {
+        transformed = transformed.replace(
+          /defineAsyncComponent\(\s*\(\)\s*=>\s*import\(\s*["']\.\/demo\/(?:Ctms|Ecrf)DemoWorkspace\.vue["']\s*\)\s*,?\s*\)/g,
+          "null"
+        );
+      }
+
       if (transformed === code) {
         return null;
       }

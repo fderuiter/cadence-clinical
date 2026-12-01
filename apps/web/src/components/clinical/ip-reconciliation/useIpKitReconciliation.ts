@@ -1,4 +1,5 @@
 import { computed, nextTick, onMounted, ref, watch, type Ref } from "vue";
+import { executionRtsmApi } from "../../../api/execution/rtsm";
 
 export interface ScannedKitBufferItem {
   kitNumber: string;
@@ -152,11 +153,11 @@ export function useIpKitReconciliation(
   async function loadInventory() {
     isLoadingInventory.value = true;
     try {
-      const res = await fetch(
-        `/api/v1/execution/rtsm/kits/inventory/${encodeURIComponent(props.studyId)}?site_id=${encodeURIComponent(props.siteId)}`
-      );
-      if (res.ok) {
-        const list: InventoryKitItem[] = await res.json();
+      const list = (await executionRtsmApi.getSiteIpKitInventory(
+        props.studyId,
+        props.siteId
+      )) as unknown as InventoryKitItem[];
+      if (Array.isArray(list)) {
         const map: Record<string, InventoryKitItem> = {};
         for (const item of list) {
           map[item.kit_number.toUpperCase()] = item;
@@ -279,10 +280,13 @@ export function useIpKitReconciliation(
         study_id: props.studyId,
         site_id: props.siteId,
         user_id: signerUserId.value.trim(),
+        processed_by: signerUserId.value.trim(),
         reason_for_change: reasonForChange.value.trim(),
         notes: batchNotes.value.trim() || null,
         items: scannedItems.value.map((i) => ({
           kit_number: i.kitNumber,
+          lot_number: i.scannedLotNumber,
+          expected_lot_number: i.expectedLotNumber,
           scanned_lot_number: i.scannedLotNumber,
           residual_volume_ml: i.residualVolumeMl,
           residual_volume_percentage: i.residualVolumePercentage,
@@ -291,30 +295,18 @@ export function useIpKitReconciliation(
         })),
       };
 
-      const res = await fetch("/api/v1/execution/rtsm/kits/reconcile-batch", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Change-Reason": reasonForChange.value.trim(),
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}));
-        warningMessage.value =
-          errBody.detail ||
-          `Batch reconciliation failed (HTTP ${res.status}). Transaction rolled back atomically.`;
-        return;
-      }
-
-      const result = await res.json();
+      const result: Record<string, any> =
+        await executionRtsmApi.reconcileIpKitBatch(payload);
       certificateData.value = result.certificate;
       showCertificateModal.value = true;
       emit("reconciled", result);
     } catch (err: any) {
       warningMessage.value =
-        err?.message || "Network error during atomic batch reconciliation.";
+        err?.data?.detail ||
+        (err?.status
+          ? `Batch reconciliation failed (HTTP ${err.status}). Transaction rolled back atomically.`
+          : err?.message ||
+            "Network error during atomic batch reconciliation.");
     } finally {
       isSubmitting.value = false;
     }

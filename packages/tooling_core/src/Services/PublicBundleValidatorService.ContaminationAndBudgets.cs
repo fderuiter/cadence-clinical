@@ -18,6 +18,9 @@ public static partial class PublicBundleValidatorService
     [GeneratedRegex(@"^(?:vendor-auth|vendor-media|keycloak|keycloak-js|axe|axe-core|hls)(?:[-.][A-Za-z0-9_-]+)?\.(?:m?js|cjs)$", RegexOptions.IgnoreCase)]
     private static partial Regex ForbiddenDemoPreloadFileNameRegex();
 
+    [GeneratedRegex(@"(?:\bfrom\s*|\bimport\s*)['""](?<rel>\.\.?/[^'""\r\n]+\.(?:m?js|cjs))['""]", RegexOptions.CultureInvariant)]
+    private static partial Regex StaticJsChunkImportRegex();
+
     private static void ValidateHtmlBundlePreloadsAndScripts(
         string displayPath,
         string content,
@@ -181,9 +184,28 @@ public static partial class PublicBundleValidatorService
     private static void ValidateStagedDemoColdBootBudget(
         string repoRoot,
         string demoDir,
+        List<PublicBundleFinding> findings) =>
+        ValidateColdBootClosureBudget(
+            repoRoot,
+            demoDir,
+            "Staged /demo/",
+            MaxDemoColdBootRawBytes,
+            "1.35 MiB",
+            MaxDemoColdBootGzipBytes,
+            "450 KiB",
+            findings);
+
+    private static void ValidateColdBootClosureBudget(
+        string repoRoot,
+        string bundleDir,
+        string bundleLabel,
+        long maxRawBytes,
+        string maxRawLabel,
+        long maxGzipBytes,
+        string maxGzipLabel,
         List<PublicBundleFinding> findings)
     {
-        string indexPath = Path.Combine(demoDir, "index.html");
+        string indexPath = Path.Combine(bundleDir, "index.html");
         if (!File.Exists(indexPath))
         {
             return;
@@ -197,12 +219,14 @@ public static partial class PublicBundleValidatorService
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            findings.Add(new PublicBundleFinding(displayPath, 1, 1, "bundle_budget", $"Unable to read staged demo index.html: {ex.Message}"));
+            findings.Add(new PublicBundleFinding(displayPath, 1, 1, "bundle_budget", $"Unable to read {bundleLabel} index.html: {ex.Message}"));
             return;
         }
 
+        string fullBundleRoot = Path.GetFullPath(bundleDir);
         string liveMarkup = MaskCodeBlocksPreservingOffsets(html);
         var coldBootFiles = new HashSet<string>(StringComparer.Ordinal) { Path.GetFullPath(indexPath) };
+        var jsQueue = new Queue<string>();
 
         foreach (GroupCollection tagGroups in HtmlResourceTagRegex().Matches(liveMarkup).Select(m => m.Groups))
         {
@@ -238,10 +262,38 @@ public static partial class PublicBundleValidatorService
                     continue;
                 }
 
-                string? resolved = TryResolveBundleAssetPath(demoDir, attrGroups["val"].Value.Trim());
-                if (resolved is not null && File.Exists(resolved))
+                string? resolved = TryResolveBundleAssetPath(bundleDir, attrGroups["val"].Value.Trim());
+                if (resolved is not null && File.Exists(resolved) && coldBootFiles.Add(resolved) && IsJavaScriptAsset(resolved))
                 {
-                    coldBootFiles.Add(resolved);
+                    jsQueue.Enqueue(resolved);
+                }
+            }
+        }
+
+        while (jsQueue.Count > 0)
+        {
+            string currentJs = jsQueue.Dequeue();
+            string jsContent;
+            try
+            {
+                jsContent = File.ReadAllText(currentJs);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            string currentDir = Path.GetDirectoryName(currentJs) ?? fullBundleRoot;
+            foreach (Match importMatch in StaticJsChunkImportRegex().Matches(jsContent))
+            {
+                string relImport = importMatch.Groups["rel"].Value.Replace('\\', '/');
+                string candidate = Path.GetFullPath(Path.Combine(currentDir, relImport));
+                if (candidate.StartsWith(fullBundleRoot, StringComparison.Ordinal) &&
+                    File.Exists(candidate) &&
+                    coldBootFiles.Add(candidate) &&
+                    IsJavaScriptAsset(candidate))
+                {
+                    jsQueue.Enqueue(candidate);
                 }
             }
         }
@@ -255,26 +307,31 @@ public static partial class PublicBundleValidatorService
             gzipTotal += ComputeGzipByteLength(rawBytes);
         }
 
-        if (rawTotal >= MaxDemoColdBootRawBytes)
+        if (rawTotal >= maxRawBytes)
         {
             findings.Add(new PublicBundleFinding(
                 displayPath,
                 1,
                 1,
                 "bundle_budget",
-                $"Staged /demo/ cold-boot transfer ({rawTotal:N0} bytes) exceeds the 1.35 MiB ({MaxDemoColdBootRawBytes:N0} bytes) budget"));
+                $"{bundleLabel} cold-boot transfer ({rawTotal:N0} bytes) exceeds the {maxRawLabel} ({maxRawBytes:N0} bytes) budget"));
         }
 
-        if (gzipTotal >= MaxDemoColdBootGzipBytes)
+        if (gzipTotal >= maxGzipBytes)
         {
             findings.Add(new PublicBundleFinding(
                 displayPath,
                 1,
                 1,
                 "bundle_budget",
-                $"Staged /demo/ gzipped cold-boot transfer ({gzipTotal:N0} bytes) exceeds the 450 KiB ({MaxDemoColdBootGzipBytes:N0} bytes) budget"));
+                $"{bundleLabel} gzipped cold-boot transfer ({gzipTotal:N0} bytes) exceeds the {maxGzipLabel} ({maxGzipBytes:N0} bytes) budget"));
         }
     }
+
+    private static bool IsJavaScriptAsset(string filePath) =>
+        filePath.EndsWith(".js", StringComparison.OrdinalIgnoreCase) ||
+        filePath.EndsWith(".mjs", StringComparison.OrdinalIgnoreCase) ||
+        filePath.EndsWith(".cjs", StringComparison.OrdinalIgnoreCase);
 
     private static void ValidateStagedSubjectPortalAssetBudget(
         string repoRoot,
@@ -332,11 +389,48 @@ public static partial class PublicBundleValidatorService
         }
 
         string clean = StripQueryAndHash(rawUrl).Replace('\\', '/');
-        string[] knownPrefixes = ["/cadence-clinical/demo/", "/demo/", "./", "/"];
-        string? matchedPrefix = knownPrefixes.FirstOrDefault(p => clean.StartsWith(p, StringComparison.OrdinalIgnoreCase));
-        if (matchedPrefix is not null)
+        string fullBundleRoot = Path.GetFullPath(bundleDir);
+        string[] knownPrefixes =
+        [
+            "/cadence-clinical/subject-portal/",
+            "/cadence-clinical/demo/",
+            "/subject-portal/",
+            "/cadence-clinical/",
+            "/demo/",
+            "./",
+            "/",
+        ];
+
+        string? firstSafeCandidate = null;
+        foreach (string prefix in knownPrefixes)
         {
-            clean = clean[matchedPrefix.Length..];
+            if (!clean.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string remainder = clean[prefix.Length..];
+            if (string.IsNullOrWhiteSpace(remainder))
+            {
+                continue;
+            }
+
+            string candidate = Path.GetFullPath(Path.Combine(fullBundleRoot, remainder));
+            if (!candidate.StartsWith(fullBundleRoot, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            firstSafeCandidate ??= candidate;
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        if (firstSafeCandidate is not null)
+        {
+            return firstSafeCandidate;
         }
 
         if (string.IsNullOrWhiteSpace(clean))
@@ -344,9 +438,8 @@ public static partial class PublicBundleValidatorService
             return null;
         }
 
-        string fullBundleRoot = Path.GetFullPath(bundleDir);
-        string candidate = Path.GetFullPath(Path.Combine(fullBundleRoot, clean));
-        return candidate.StartsWith(fullBundleRoot, StringComparison.Ordinal) ? candidate : null;
+        string relativeCandidate = Path.GetFullPath(Path.Combine(fullBundleRoot, clean));
+        return relativeCandidate.StartsWith(fullBundleRoot, StringComparison.Ordinal) ? relativeCandidate : null;
     }
 
     private static string StripQueryAndHash(string rawUrl)

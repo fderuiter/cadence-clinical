@@ -11,9 +11,9 @@
       "
     >
       <div>
-        <h3 style="font-weight: bold; margin: 0; color: var(--text-main)">
+        <h2 style="font-weight: bold; margin: 0; color: var(--text-main)">
           Interactive Arm-Aware Gantt Pathway Visualizer
-        </h3>
+        </h2>
         <p
           style="
             font-size: 0.85rem;

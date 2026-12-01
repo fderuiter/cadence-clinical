@@ -55,8 +55,19 @@ public sealed class AppHostModelTests
 
         foreach (var (name, project) in projects)
         {
-            var variables = await EnvironmentNamesAsync(project);
-            variables.Should().Contain("GATEWAY_SECRET", name);
+            var environment = await EnvironmentAsync(project);
+            var variables = environment.Keys;
+            variables.Should().Contain(
+                [
+                    "GATEWAY_SECRET",
+                    "CADENCE_DATA_PROTECTION_KEY",
+                    "CADENCE_DATA_PROTECTION_KEYS_PATH",
+                    "CADENCE_TRUSTED_PROXIES",
+                    "CADENCE_ALLOWED_HOSTS",
+                ],
+                name);
+            environment["CADENCE_TRUSTED_PROXIES"].Should().Be("127.0.0.1,::1", name);
+            environment["CADENCE_ALLOWED_HOSTS"].Should().Be("localhost,127.0.0.1,[::1]", name);
             if (name != "gateway")
             {
                 variables.Should().Contain("AUDIT_LOG_SECRET_KEY", name);
@@ -65,6 +76,10 @@ public sealed class AppHostModelTests
             if (!WithoutDatabase.Contains(name))
             {
                 variables.Should().Contain(["ConnectionStrings__cadence", "Database__MigrateOnStartup"], name);
+            }
+            else
+            {
+                variables.Should().NotContain(["ConnectionStrings__cadence", "Database__MigrateOnStartup"], name);
             }
         }
 
@@ -137,12 +152,13 @@ public sealed class AppHostModelTests
         gateway["CTMS_SERVICE_URL"].Should().BeOfType<EndpointReference>();
         gateway["KNOWLEDGE_SERVICE_URL"].Should().BeOfType<EndpointReference>();
         gateway["KERNEL_SERVICE_URL"].Should().BeOfType<EndpointReference>();
+        gateway.Keys.Should().Contain(["CADENCE_DATA_PROTECTION_KEY", "CADENCE_DATA_PROTECTION_KEYS_PATH"]);
         foreach (var service in ServiceTopology.Services.Where(s => !s.Core))
         {
             gateway[service.UrlVariable].Should().Be($"http://localhost:{service.Port}", service.Name);
         }
         (await EnvironmentAsync(projects["execution"])).Keys
-            .Should().Contain(["GATEWAY_SECRET", "AUDIT_LOG_SECRET_KEY", "ConnectionStrings__cadence", "DemographicsEncryption__KeyBase64", "RANDOMIZATION_ALLOCATION_KEY", "CGT_BARCODE_HMAC_KEY"]);
+            .Should().Contain(["GATEWAY_SECRET", "AUDIT_LOG_SECRET_KEY", "CADENCE_DATA_PROTECTION_KEY", "CADENCE_DATA_PROTECTION_KEYS_PATH", "ConnectionStrings__cadence", "DemographicsEncryption__KeyBase64", "RANDOMIZATION_ALLOCATION_KEY", "CGT_BARCODE_HMAC_KEY"]);
         (await EnvironmentAsync(projects["kernel"])).Keys
             .Should().Contain("CADENCE_BIOMETRIC_LIVENESS_KEY");
         (await EnvironmentAsync(projects["etmf"]))["EXECUTION_SERVICE_URL"]

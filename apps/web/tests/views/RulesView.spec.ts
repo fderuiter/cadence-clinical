@@ -5,16 +5,13 @@ import { createRouter, createWebHistory } from "vue-router";
 import RulesView from "@/views/RulesView.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useClinicalStore } from "@/stores/clinical";
-import { apiClient } from "@/api/apiClient";
+import { requestGatewayJson } from "@/api/client";
 
-vi.mock("@/api/apiClient", () => {
+vi.mock("@/api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/api/client")>();
   return {
-    apiClient: {
-      get: vi.fn(),
-      post: vi.fn(),
-      put: vi.fn(),
-      delete: vi.fn(),
-    },
+    ...actual,
+    requestGatewayJson: vi.fn(),
   };
 });
 
@@ -40,8 +37,29 @@ describe("RulesView.vue - Clinical Rules Designer Workspace Specification", () =
     authStore.isAuthenticated = true;
     authStore.rawRoles = ["Data Manager"];
 
-    // Setup mock implementations for apiClient
-    vi.mocked(apiClient.get).mockImplementation((url) => {
+    // Setup mock implementations for requestGatewayJson
+    vi.mocked(requestGatewayJson).mockImplementation((url, options = {}) => {
+      const method = (options.method ?? "GET").toUpperCase();
+      if (method === "POST") {
+        if (url.includes("/rules/preview") || url.includes("/rules/validate")) {
+          return Promise.resolve({
+            xpath: "/clinical_data/form_vs/pulse > 100",
+            failures: [],
+            circular_cycles: [],
+          });
+        }
+        if (url.includes("/rules")) {
+          return Promise.resolve({
+            id: "rule_mock_saved",
+            ...(options.body as Record<string, unknown>),
+            compiled_xpath: "/clinical_data/form_vs/pulse > 100",
+          });
+        }
+        return Promise.resolve({});
+      }
+      if (method === "PUT" || method === "DELETE") {
+        return Promise.resolve({});
+      }
       if (url.includes("/rules")) {
         return Promise.resolve([
           {
@@ -67,27 +85,6 @@ describe("RulesView.vue - Clinical Rules Designer Workspace Specification", () =
       }
       return Promise.resolve([]);
     });
-
-    vi.mocked(apiClient.post).mockImplementation((url, payload) => {
-      if (url.includes("/rules/preview") || url.includes("/rules/validate")) {
-        return Promise.resolve({
-          xpath: "/clinical_data/form_vs/pulse > 100",
-          failures: [],
-          circular_cycles: [],
-        });
-      }
-      if (url.includes("/rules")) {
-        return Promise.resolve({
-          id: "rule_mock_saved",
-          ...payload,
-          compiled_xpath: "/clinical_data/form_vs/pulse > 100",
-        });
-      }
-      return Promise.resolve({});
-    });
-
-    vi.mocked(apiClient.put).mockResolvedValue({});
-    vi.mocked(apiClient.delete).mockResolvedValue({});
 
     vi.clearAllMocks();
   });
@@ -150,7 +147,10 @@ describe("RulesView.vue - Clinical Rules Designer Workspace Specification", () =
 
     // Wait for the mock API call to have occurred (handles async crypto signature delay under CPU load)
     let retries = 20;
-    while (vi.mocked(apiClient.get).mock.calls.length === 0 && retries > 0) {
+    while (
+      vi.mocked(requestGatewayJson).mock.calls.length === 0 &&
+      retries > 0
+    ) {
       await flushPromises();
       await new Promise((resolve) => setTimeout(resolve, 10));
       retries--;
@@ -165,7 +165,7 @@ describe("RulesView.vue - Clinical Rules Designer Workspace Specification", () =
     expect(wrapper.find(".tab-btn-rules").exists()).toBe(true);
 
     // List of active rules should be fetched and rendered
-    expect(apiClient.get).toHaveBeenCalledWith(
+    expect(requestGatewayJson).toHaveBeenCalledWith(
       "/api/v1/studies/study_1/rules",
       expect.any(Object)
     );
@@ -256,7 +256,7 @@ describe("RulesView.vue - Clinical Rules Designer Workspace Specification", () =
 
   describe("Dictionary Search with Pinia Store and Error UI", () => {
     it("routes search queries through codingStore.searchDictionary and maps llt_code/llt_name to UI result objects", async () => {
-      vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      vi.mocked(requestGatewayJson).mockImplementation((url: string) => {
         if (url.includes("/dictionaries/meddra/code")) {
           return Promise.resolve({
             status: "SUCCESS",
@@ -295,11 +295,11 @@ describe("RulesView.vue - Clinical Rules Designer Workspace Specification", () =
 
       await flushPromises();
 
-      expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining(
-          "/api/v1/dictionaries/meddra/code?term=Hypertension&version=26.0"
-        ),
-        expect.any(Object)
+      expect(requestGatewayJson).toHaveBeenCalledWith(
+        "/api/v1/dictionaries/meddra/code?term=Hypertension&version=26.0",
+        expect.objectContaining({
+          changeReason: expect.stringContaining("Hypertension"),
+        })
       );
 
       expect(vm.dictResults).toEqual([
@@ -317,7 +317,7 @@ describe("RulesView.vue - Clinical Rules Designer Workspace Specification", () =
     });
 
     it("displays inline error alert banner on search failure and does not produce mock codes", async () => {
-      vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      vi.mocked(requestGatewayJson).mockImplementation((url: string) => {
         if (url.includes("/dictionaries/meddra/code")) {
           return Promise.reject(
             new Error("Dictionary service unavailable. Try again later.")

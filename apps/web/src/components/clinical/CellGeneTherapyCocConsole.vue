@@ -84,7 +84,7 @@
     </section>
 
     <!-- Main COC/COI Overview -->
-    <main v-if="cocData" class="console-body">
+    <div v-if="cocData" class="console-body">
       <!-- Top Metrics / Cards -->
       <section class="overview-grid">
         <div class="card metric-card">
@@ -362,7 +362,7 @@
           </table>
         </div>
       </section>
-    </main>
+    </div>
 
     <!-- Empty State -->
     <div v-else class="card empty-state">
@@ -524,7 +524,7 @@
             :key="panel.key"
             class="verifier-panel col-half"
           >
-            <h4 class="verifier-title">{{ panel.title }}</h4>
+            <h3 class="verifier-title">{{ panel.title }}</h3>
             <div class="form-group">
               <label :for="`${panel.prefix}-id`">User ID</label>
               <input
@@ -687,7 +687,7 @@
             :key="witness.key"
             class="verifier-panel col-half"
           >
-            <h4 class="verifier-title">{{ witness.title }}</h4>
+            <h3 class="verifier-title">{{ witness.title }}</h3>
             <div class="form-group">
               <label :for="`${witness.prefix}-id`">User ID</label>
               <input
@@ -830,7 +830,7 @@
         <section v-if="parsedTelemetry" class="excursion-drawer card">
           <div class="drawer-header">
             <div class="drawer-title-group">
-              <h4 class="drawer-title">Excursion Preview Drawer</h4>
+              <h2 class="drawer-title">Excursion Preview Drawer</h2>
               <span class="badge badge-stage tabular-nums">
                 {{
                   parsedTelemetry.isDownsampled
@@ -909,7 +909,7 @@
             v-if="parsedTelemetry.excursionEvents.length > 0"
             class="excursion-events-box"
           >
-            <h5 class="sub-title text-danger">Detected Excursion Events</h5>
+            <h3 class="sub-title text-danger">Detected Excursion Events</h3>
             <div class="table-responsive">
               <table class="table table-sm">
                 <thead>
@@ -962,7 +962,7 @@
 
           <!-- Time-Series Keypoint Samples Preview Table -->
           <div class="telemetry-samples-box">
-            <h5 class="sub-title">Time-Series Keypoint Readings</h5>
+            <h3 class="sub-title">Time-Series Keypoint Readings</h3>
             <div class="table-responsive preview-scroll">
               <table class="table table-xs">
                 <thead>
@@ -1298,6 +1298,7 @@ import {
   SIGNATURE_PASSWORD_INPUT_ATTRS,
 } from "ui";
 import { ref, reactive, onMounted } from "vue";
+import { executionCgtApi } from "@/api/execution/cgt";
 import { requestStepUpSignature } from "@/api/signatureVerification";
 import { useDomainFormatter } from "@/composables/useDomainFormatter";
 import { useAuthStore } from "@/stores/auth";
@@ -1590,24 +1591,24 @@ async function fetchTraceability() {
   if (!filters.studyId || !filters.subjectId) return;
   isLoading.value = true;
   try {
-    const res = await fetch(
-      `/api/v1/execution/rtsm/cgt/chain-of-custody/${filters.studyId}/${filters.subjectId}`
+    const data = await executionCgtApi.getChainOfCustody(
+      filters.studyId,
+      filters.subjectId
     );
-    if (res.ok) {
-      const data = await res.json();
-      cocData.value = data.chain_of_custody;
-      milestones.value = data.milestones || [];
-      if (cocData.value) {
-        bedsideForm.scanned_wristband_subject_id = cocData.value.subject_id;
-        bedsideForm.scanned_bag_barcode =
-          cocData.value.tamper_evident_barcode || "";
-      }
-    } else {
+    cocData.value = data.chain_of_custody;
+    milestones.value = data.milestones || [];
+    if (cocData.value) {
+      bedsideForm.scanned_wristband_subject_id = cocData.value.subject_id;
+      bedsideForm.scanned_bag_barcode =
+        cocData.value.tamper_evident_barcode || "";
+    }
+  } catch (err: any) {
+    if (typeof err?.status === "number") {
       cocData.value = null;
       milestones.value = [];
+    } else {
+      console.error("Failed to load COC traceability", err);
     }
-  } catch (err) {
-    console.error("Failed to load COC traceability", err);
   } finally {
     isLoading.value = false;
   }
@@ -1616,16 +1617,12 @@ async function fetchTraceability() {
 async function testScanBarcode() {
   if (!scanTestInput.value) return;
   try {
-    const res = await fetch("/api/v1/execution/rtsm/cgt/verify-barcode", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        barcode_payload: scanTestInput.value,
-        expected_subject_id: cocData.value?.subject_id,
-        expected_din: cocData.value?.din,
-      }),
+    const result = await executionCgtApi.verifyBarcode({
+      barcode_payload: scanTestInput.value,
+      expected_subject_id: cocData.value?.subject_id,
+      expected_din: cocData.value?.din,
     });
-    scanResult.value = await res.json();
+    scanResult.value = result as { is_valid: boolean; failure_reason?: string };
   } catch {
     scanResult.value = {
       is_valid: false,
@@ -1642,30 +1639,19 @@ function openApheresisModal() {
 
 async function submitApheresis() {
   try {
-    const res = await fetch("/api/v1/execution/rtsm/cgt/apheresis", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Change-Reason": "Initial apheresis cellular harvest",
-        "x-change-justification": "Initial apheresis harvest",
-      },
-      body: JSON.stringify(apheresisForm),
+    await executionCgtApi.recordApheresis({
+      ...apheresisForm,
+      collection_site_id: apheresisForm.site_id,
     });
-    if (res.ok) {
-      showApheresisModal.value = false;
-      await fetchTraceability();
-    }
+    showApheresisModal.value = false;
+    await fetchTraceability();
   } catch (err) {
     console.error("Failed to initialize apheresis", err);
   }
 }
 
-async function extractErrorMessage(
-  res: Response,
-  fallback: string
-): Promise<string> {
-  const errData = await res.json().catch(() => null);
-  return errData?.detail || errData?.title || fallback;
+function formatCgtError(err: any, fallback: string): string {
+  return err?.data?.detail || err?.data?.title || err?.message || fallback;
 }
 
 async function acquireStepUpToken(options: {
@@ -1785,15 +1771,8 @@ async function submitBedsideVerify() {
       batchId: targetBindingId,
     });
 
-    const res = await fetch(BEDSIDE_VERIFY_ACTION, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Change-Reason": "Bedside two-person electronic verification",
-        "x-change-justification": "Bedside dual verification",
-        "X-Sig-Token": primaryToken,
-      },
-      body: JSON.stringify({
+    const result = await executionCgtApi.verifyBedside(
+      {
         study_id: cocData.value.study_id,
         site_id: resolvedSiteId,
         subject_id: cocData.value.subject_id,
@@ -1809,27 +1788,23 @@ async function submitBedsideVerify() {
         secondary_verifier_name: bedsideForm.secondary_verifier_name,
         secondary_verifier_role: bedsideForm.secondary_verifier_role,
         secondary_signature_token: secondaryToken,
-      }),
-    });
+      },
+      primaryToken
+    );
 
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result?.unlock_token && cocData.value) {
-        cocData.value.unlock_token = result.unlock_token;
-        cocData.value.infusion_unlocked = true;
-        infusionForm.unlock_token = result.unlock_token;
-      }
-      infusionForm.primary_verifier_id = bedsideForm.primary_verifier_id;
-      showBedsideModal.value = false;
-      await fetchTraceability();
-    } else {
-      bedsideError.value = await extractErrorMessage(
-        res,
-        "Bedside dual verification failed."
-      );
+    if (result?.unlock_token && cocData.value) {
+      cocData.value.unlock_token = result.unlock_token;
+      cocData.value.infusion_unlocked = true;
+      infusionForm.unlock_token = result.unlock_token;
     }
+    infusionForm.primary_verifier_id = bedsideForm.primary_verifier_id;
+    showBedsideModal.value = false;
+    await fetchTraceability();
   } catch (err: any) {
-    bedsideError.value = err?.message || "Bedside dual verification failed.";
+    bedsideError.value = formatCgtError(
+      err,
+      "Bedside dual verification failed."
+    );
   } finally {
     bedsideForm.primary_signature_token = "";
     bedsideForm.secondary_signature_token = "";
@@ -1911,15 +1886,8 @@ async function submitDestruction() {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    const res = await fetch(DESTRUCTION_CERT_ACTION, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Change-Reason": "Investigational cell product destruction",
-        "x-change-justification": "Product destruction",
-        "X-Sig-Token": witness1Token,
-      },
-      body: JSON.stringify({
+    await executionCgtApi.createDestructionCertificate(
+      {
         study_id: destructionForm.study_id,
         site_id: destructionForm.site_id,
         lot_number: destructionForm.lot_number,
@@ -1939,20 +1907,16 @@ async function submitDestruction() {
         subject_id: cocData.value?.subject_id ?? null,
         din,
         coc_id: cocData.value?.id,
-      }),
-    });
-    if (res.ok) {
-      showDestructionModal.value = false;
-      await fetchTraceability();
-    } else {
-      destructionError.value = await extractErrorMessage(
-        res,
-        "Destruction certification failed."
-      );
-    }
+      },
+      witness1Token
+    );
+    showDestructionModal.value = false;
+    await fetchTraceability();
   } catch (err: any) {
-    destructionError.value =
-      err?.message || "Destruction certification failed.";
+    destructionError.value = formatCgtError(
+      err,
+      "Destruction certification failed."
+    );
   } finally {
     destructionForm.witness_1_signature_token = "";
     destructionForm.witness_2_signature_token = "";
@@ -2009,15 +1973,8 @@ async function submitMilestone() {
       milestoneForm.notes && milestoneForm.notes.trim().length >= 10
         ? milestoneForm.notes.trim()
         : "Log cryogenic transit milestone";
-    const res = await fetch("/api/v1/execution/rtsm/cgt/milestone", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Change-Reason": milestoneReason,
-        "x-change-justification":
-          milestoneForm.notes || "Log transit milestone",
-      },
-      body: JSON.stringify({
+    await executionCgtApi.recordMilestone(
+      {
         study_id: milestoneForm.study_id,
         chain_of_custody_id: milestoneForm.chain_of_custody_id,
         stage: milestoneForm.stage,
@@ -2037,20 +1994,21 @@ async function submitMilestone() {
         seal_id: milestoneForm.seal_id,
         dry_shipper_id: milestoneForm.dry_shipper_id,
         notes: milestoneForm.notes,
-      }),
-    });
+      },
+      milestoneReason,
+      milestoneForm.notes || "Log transit milestone"
+    );
 
-    if (res.ok) {
-      showMilestoneModal.value = false;
-      await fetchTraceability();
-    } else {
-      const errData = await res.json().catch(() => null);
-      parsingError.value =
-        errData?.detail || "Failed to log transit milestone.";
-    }
+    showMilestoneModal.value = false;
+    await fetchTraceability();
   } catch (err: any) {
-    console.error("Milestone log submission failed", err);
-    parsingError.value = "Network error submitting milestone.";
+    if (typeof err?.status === "number") {
+      parsingError.value =
+        err?.data?.detail || err?.message || "Failed to log transit milestone.";
+    } else {
+      console.error("Milestone log submission failed", err);
+      parsingError.value = "Network error submitting milestone.";
+    }
   }
 }
 
@@ -2064,19 +2022,9 @@ function openManufacturingModal() {
 
 async function submitManufacturingBind() {
   try {
-    const res = await fetch("/api/v1/execution/rtsm/cgt/manufacturing-bind", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Change-Reason": "Bind manufacturing batch to chain of custody",
-        "x-change-justification": "Bind manufacturing batch",
-      },
-      body: JSON.stringify(manufacturingForm),
-    });
-    if (res.ok) {
-      showManufacturingModal.value = false;
-      await fetchTraceability();
-    }
+    await executionCgtApi.bindManufacturingBatch({ ...manufacturingForm });
+    showManufacturingModal.value = false;
+    await fetchTraceability();
   } catch (err) {
     console.error("Manufacturing bind failed", err);
   }
@@ -2112,35 +2060,23 @@ function openInfusionModal() {
 async function submitInfusion() {
   infusionError.value = null;
   try {
-    const res = await fetch("/api/v1/execution/rtsm/cgt/infuse", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Change-Reason": "Administer cellular infusion",
-        "x-change-justification": "Administer infusion",
-      },
-      body: JSON.stringify({
-        study_id: infusionForm.study_id,
-        site_id: infusionForm.site_id,
-        subject_id: infusionForm.subject_id,
-        chain_of_custody_id: infusionForm.chain_of_custody_id,
-        unlock_token: infusionForm.unlock_token,
-        primary_verifier_id: infusionForm.primary_verifier_id,
-        notes: infusionForm.notes,
-      }),
+    await executionCgtApi.executeInfusion({
+      study_id: infusionForm.study_id,
+      site_id: infusionForm.site_id,
+      subject_id: infusionForm.subject_id,
+      chain_of_custody_id: infusionForm.chain_of_custody_id,
+      unlock_token: infusionForm.unlock_token,
+      primary_verifier_id: infusionForm.primary_verifier_id,
+      notes: infusionForm.notes,
     });
-    if (res.ok) {
-      infusionForm.unlock_token = "";
-      showInfusionModal.value = false;
-      await fetchTraceability();
-    } else {
-      infusionError.value = await extractErrorMessage(
-        res,
-        "Infusion administration failed."
-      );
-    }
+    infusionForm.unlock_token = "";
+    showInfusionModal.value = false;
+    await fetchTraceability();
   } catch (err: any) {
-    infusionError.value = err?.message || "Infusion administration failed.";
+    infusionError.value = formatCgtError(
+      err,
+      "Infusion administration failed."
+    );
   }
 }
 
@@ -2524,6 +2460,7 @@ onMounted(() => {
   width: 100%;
   max-width: 540px;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
 }
 

@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { apiClient } from "../api/apiClient";
+import { codingApi } from "../api/codingApi";
 
 function selectTargetVerbatimClusters(store, targetIds, targetKeys) {
   return store.verbatimClusters.filter((c) => {
@@ -550,10 +550,10 @@ export const useCodingStore = defineStore("coding", {
         }
 
         const queryString = params.toString();
-        const url = `/api/v1/execution/coding/assignments${queryString ? "?" + queryString : ""}`;
-        const data = await apiClient.get(url, {
-          changeReason: "Fetch medical coding assignments queue",
-        });
+        const data = await codingApi.listAssignments(
+          queryString,
+          "Fetch medical coding assignments queue"
+        );
 
         if (Array.isArray(data)) {
           this.assignments = data;
@@ -671,25 +671,11 @@ export const useCodingStore = defineStore("coding", {
       this.error = null;
       try {
         const dictTypeUpper = (dictionaryType || "MEDDRA").toUpperCase();
-        let url = "";
-        if (dictTypeUpper === "MEDDRA") {
-          const p = new URLSearchParams({
-            term: term.trim(),
-            version: version || "26.0",
-          });
-          if (targetLevel) {
-            p.append("target_level", targetLevel);
-          }
-          url = `/api/v1/dictionaries/meddra/code?${p.toString()}`;
-        } else {
-          const p = new URLSearchParams({
-            term: term.trim(),
-            version: version || "2024-03",
-          });
-          url = `/api/v1/dictionaries/whodrug/code?${p.toString()}`;
-        }
-
-        const res = await apiClient.get(url, {
+        const res = await codingApi.searchDictionary({
+          dictionaryType: dictTypeUpper,
+          term,
+          version,
+          targetLevel,
           changeReason: `Dictionary search ${dictTypeUpper} for "${term}"`,
         });
 
@@ -726,12 +712,10 @@ export const useCodingStore = defineStore("coding", {
             reasonForChange || `Applied coding decision: ${action}`,
         };
 
-        const updated = await apiClient.post(
-          `/api/v1/execution/coding/assignments/${assignmentId}/action`,
+        const updated = await codingApi.applyAssignmentAction(
+          assignmentId,
           payload,
-          {
-            changeReason: payload.reason_for_change,
-          }
+          payload.reason_for_change
         );
 
         // Update local state
@@ -818,13 +802,7 @@ export const useCodingStore = defineStore("coding", {
 
         let res = null;
         try {
-          res = await apiClient.post(
-            "/api/v1/execution/coding/assignments/batch-assign",
-            payload,
-            {
-              changeReason: payload.reason,
-            }
-          );
+          res = await codingApi.batchAssignCoding(payload, payload.reason);
         } catch {
           // Fallback if endpoint unbacked in mock mode
           res = { success: true, updated_count: assignmentIds.length };
@@ -1043,12 +1021,10 @@ export const useCodingStore = defineStore("coding", {
           reason: reason || "Coding discrepancy query escalation",
         };
 
-        const res = await apiClient.post(
-          `/api/v1/execution/coding/assignments/${assignmentId}/raise-query`,
+        const res = await codingApi.raiseAssignmentQuery(
+          assignmentId,
           payload,
-          {
-            changeReason: payload.reason,
-          }
+          payload.reason
         );
 
         // Update status locally
@@ -1078,12 +1054,9 @@ export const useCodingStore = defineStore("coding", {
           new_version: newVersion,
         };
 
-        const res = await apiClient.post(
-          "/api/v1/execution/coding/impact-analysis",
+        const res = await codingApi.runImpactAnalysis(
           payload,
-          {
-            changeReason: `Dictionary upversioning impact analysis for ${dictionaryType} version ${newVersion}`,
-          }
+          `Dictionary upversioning impact analysis for ${dictionaryType} version ${newVersion}`
         );
 
         this.impactAnalysis.results = res.metrics || res;
@@ -1218,12 +1191,9 @@ export const useCodingStore = defineStore("coding", {
           formData.append("study_id", studyId);
         }
 
-        const report = await apiClient.post(
-          "/api/v1/execution/coding/synonyms/validate",
+        const report = await codingApi.validateSynonymFile(
           formData,
-          {
-            changeReason: `Bulk synonym file preflight validation: ${file.name}`,
-          }
+          `Bulk synonym file preflight validation: ${file.name}`
         );
 
         this.synonymPreflightReport = report;
@@ -1256,14 +1226,10 @@ export const useCodingStore = defineStore("coding", {
           formData.append("reason_for_change", reasonForChange);
         }
 
-        const res = await apiClient.post(
-          "/api/v1/execution/coding/synonyms/import",
+        const res = await codingApi.importSynonymFile(
           formData,
-          {
-            changeReason:
-              reasonForChange ||
-              `Bulk synonym dictionary import execution: ${file.name}`,
-          }
+          reasonForChange ||
+            `Bulk synonym dictionary import execution: ${file.name}`
         );
 
         await Promise.all([
@@ -1285,18 +1251,10 @@ export const useCodingStore = defineStore("coding", {
     async fetchActiveSynonymRules(studyId = null) {
       this.synonymImportError = null;
       try {
-        const params = new URLSearchParams();
-        if (studyId) {
-          params.append("studyId", studyId);
-        }
-        const queryString = params.toString();
-        const url = `/api/v1/execution/coding/synonyms${
-          queryString ? "?" + queryString : ""
-        }`;
-
-        const rules = await apiClient.get(url, {
-          changeReason: "Fetch active synonym rules",
-        });
+        const rules = await codingApi.listActiveSynonymRules(
+          studyId,
+          "Fetch active synonym rules"
+        );
 
         if (Array.isArray(rules)) {
           this.synonymRules = rules;
@@ -1314,18 +1272,10 @@ export const useCodingStore = defineStore("coding", {
 
     async fetchSynonymImportJobs(studyId = null) {
       try {
-        const params = new URLSearchParams();
-        if (studyId) {
-          params.append("studyId", studyId);
-        }
-        const queryString = params.toString();
-        const url = `/api/v1/execution/coding/synonyms/jobs${
-          queryString ? "?" + queryString : ""
-        }`;
-
-        const jobs = await apiClient.get(url, {
-          changeReason: "Fetch bulk synonym import job audit history",
-        });
+        const jobs = await codingApi.listSynonymImportJobs(
+          studyId,
+          "Fetch bulk synonym import job audit history"
+        );
 
         if (Array.isArray(jobs)) {
           this.synonymImportJobs = jobs;
@@ -1343,15 +1293,10 @@ export const useCodingStore = defineStore("coding", {
       this.synonymImportLoading = true;
       this.synonymImportError = null;
       try {
-        const params = new URLSearchParams();
-        if (reasonForChange) {
-          params.append("reason_for_change", reasonForChange);
-        }
-
-        const url = `/api/v1/execution/coding/synonyms/${ruleId}?${params.toString()}`;
-        const res = await apiClient.delete(url, {
-          changeReason: reasonForChange || `Deactivate synonym rule ${ruleId}`,
-        });
+        const res = await codingApi.deactivateSynonymRule(
+          ruleId,
+          reasonForChange
+        );
 
         await this.fetchActiveSynonymRules(studyId);
         return res;

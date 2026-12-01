@@ -11,20 +11,19 @@ using Xunit;
 namespace Cadence.ArchitectureTests.Architecture;
 
 /// <summary>
-/// Zero-baseline architecture sentinels enforcing that every non-registry C# source file across
-/// <c>packages/tooling_core</c>, <c>packages/cli</c>, and <c>packages/compliance</c> stays at or below 500
+/// Zero-baseline architecture sentinels enforcing that every non-migration, non-registry C# source file across all
+/// standalone <c>apps/*/src/</c> hosts and non-kernel <c>packages/*/src/</c> libraries stays at or below 500
 /// non-empty lines and that private <c>FindRepoRoot</c> duplicates never recur.
 /// </summary>
 public partial class PackageFileSizeSentinelTests
 {
     public const int MaxNonEmptyLines = 500;
 
-    private static readonly string[] TargetPackageDirectories =
-    [
-        "packages/tooling_core",
-        "packages/cli",
-        "packages/compliance",
-    ];
+    private static readonly HashSet<string> OutOfScopePackageNames = new(StringComparer.Ordinal)
+    {
+        "kernel",
+        "ddf",
+    };
 
     private static readonly HashSet<string> ExemptDeclarativeRegistries = new(StringComparer.Ordinal)
     {
@@ -41,6 +40,10 @@ public partial class PackageFileSizeSentinelTests
     {
         string repoRoot = KernelBoundaryBaseline.RepositoryRoot();
 
+        ExemptDeclarativeRegistries.Should().HaveCount(
+            2,
+            "zero new exemptions may be added beyond packages/cli/src/Services/QualityGates.cs and packages/cli/src/Services/CiPlan.cs");
+
         foreach (string exemptPath in ExemptDeclarativeRegistries)
         {
             string fullExemptPath = Path.Combine(repoRoot, exemptPath.Replace('/', Path.DirectorySeparatorChar));
@@ -48,7 +51,32 @@ public partial class PackageFileSizeSentinelTests
                 $"exempt declarative registry '{exemptPath}' must exist; remove stale exemptions immediately");
         }
 
-        var files = EnumerateTargetPackageCSharpFiles(repoRoot)
+        var targetRoots = DiscoverTargetSourceRoots(repoRoot);
+        targetRoots.Should().Contain(
+            [
+                "apps/ctms/src",
+                "apps/econsent/src",
+                "apps/etmf/src",
+                "apps/execution/src",
+                "apps/imaging/src",
+                "apps/interop/src",
+                "apps/kernel-api/src",
+                "apps/knowledge/src",
+                "apps/payments/src",
+                "packages/cli/src",
+                "packages/compliance/src",
+                "packages/deid/src",
+                "packages/security/src",
+                "packages/tooling_core/src",
+            ],
+            "all standalone apps/*/src hosts and non-kernel packages/*/src libraries must be dynamically scanned");
+        targetRoots.Should().NotContain(
+            root => root.StartsWith("packages/kernel/", StringComparison.Ordinal)
+                    || root.StartsWith("packages/ddf/", StringComparison.Ordinal)
+                    || root.StartsWith("apps/execution/module", StringComparison.Ordinal),
+            "kernel, DDF, and execution module remain outside the standalone/shared-package slice ceiling scope");
+
+        var files = EnumerateTargetCSharpFiles(repoRoot)
             .Select(fullPath =>
             {
                 string relPath = Path.GetRelativePath(repoRoot, fullPath).Replace('\\', '/');
@@ -56,11 +84,11 @@ public partial class PackageFileSizeSentinelTests
             })
             .ToList();
 
-        files.Should().NotBeEmpty("target package directories must contain C# source files");
+        files.Should().NotBeEmpty("standalone apps/*/src and non-kernel packages/*/src directories must contain C# source files");
 
         var violations = EvaluateFileSizeCeiling(files);
         violations.Should().BeEmpty(
-            $"every non-registry C# file in {string.Join(", ", TargetPackageDirectories)} must contain at most {MaxNonEmptyLines} non-empty lines (!string.IsNullOrWhiteSpace(line)); split growing services into vertical slice files instead of adding baseline exemptions");
+            $"every non-migration, non-registry C# file across standalone apps/*/src/ and non-kernel packages/*/src/ must contain at most {MaxNonEmptyLines} non-empty lines (!string.IsNullOrWhiteSpace(line)); split growing services into vertical slice files instead of adding baseline exemptions");
     }
 
     [Fact(DisplayName = "TargetPackages_MustContainZeroPrivateFindRepoRootDuplicates")]
@@ -69,7 +97,7 @@ public partial class PackageFileSizeSentinelTests
     {
         string repoRoot = KernelBoundaryBaseline.RepositoryRoot();
 
-        var files = EnumerateTargetPackageCSharpFiles(repoRoot)
+        var files = EnumerateTargetCSharpFiles(repoRoot)
             .Select(fullPath =>
             {
                 string relPath = Path.GetRelativePath(repoRoot, fullPath).Replace('\\', '/');
@@ -104,18 +132,26 @@ public partial class PackageFileSizeSentinelTests
 
         var syntheticFiles = new (string RelativePath, IReadOnlyList<string> Lines)[]
         {
-            ("packages/tooling_core/src/Services/AtLimitService.cs", fiveHundredWithBlanks),
-            ("packages/tooling_core/src/Services/OverLimitService.cs", fiveHundredAndOne),
-            ("packages/cli/src/Services/QualityGates.cs", nineHundredRegistry),
+            ("apps/ctms/src/Infrastructure/Persistence/Migrations/20260801000000_Initial.cs", nineHundredRegistry),
+            ("apps/execution/src/Application/Subjects/SubjectApplicationService.cs", fiveHundredWithBlanks),
+            ("apps/knowledge/src/Application/OverLimitSeeder.cs", fiveHundredAndOne),
             ("packages/cli/src/Services/CiPlan.cs", nineHundredRegistry),
             ("packages/cli/src/Services/NonExemptCliService.cs", fiveHundredAndOne),
+            ("packages/cli/src/Services/QualityGates.cs", nineHundredRegistry),
             ("packages/compliance/src/OverLimitScanner.cs", fiveHundredAndOne),
+            ("packages/deid/src/OverLimitDeidentifier.cs", fiveHundredAndOne),
+            ("packages/security/src/Rbac/OverLimitMatrix.cs", fiveHundredAndOne),
+            ("packages/tooling_core/src/Services/AtLimitService.cs", fiveHundredWithBlanks),
+            ("packages/tooling_core/src/Services/OverLimitService.cs", fiveHundredAndOne),
         };
 
         var violations = EvaluateFileSizeCeiling(syntheticFiles);
         violations.Should().Equal(
+            "apps/knowledge/src/Application/OverLimitSeeder.cs (501 non-empty lines > 500)",
             "packages/cli/src/Services/NonExemptCliService.cs (501 non-empty lines > 500)",
             "packages/compliance/src/OverLimitScanner.cs (501 non-empty lines > 500)",
+            "packages/deid/src/OverLimitDeidentifier.cs (501 non-empty lines > 500)",
+            "packages/security/src/Rbac/OverLimitMatrix.cs (501 non-empty lines > 500)",
             "packages/tooling_core/src/Services/OverLimitService.cs (501 non-empty lines > 500)");
     }
 
@@ -133,6 +169,46 @@ public partial class PackageFileSizeSentinelTests
         duplicates.Should().Equal("packages/tooling_core/src/Services/BadService.cs");
     }
 
+    internal static IReadOnlyList<string> DiscoverTargetSourceRoots(string repoRoot)
+    {
+        var roots = new List<string>();
+
+        string appsDir = Path.Combine(repoRoot, "apps");
+        if (Directory.Exists(appsDir))
+        {
+            foreach (string appPath in Directory.EnumerateDirectories(appsDir))
+            {
+                string srcPath = Path.Combine(appPath, "src");
+                if (Directory.Exists(srcPath))
+                {
+                    roots.Add(Path.GetRelativePath(repoRoot, srcPath).Replace('\\', '/'));
+                }
+            }
+        }
+
+        string packagesDir = Path.Combine(repoRoot, "packages");
+        if (Directory.Exists(packagesDir))
+        {
+            foreach (string pkgPath in Directory.EnumerateDirectories(packagesDir))
+            {
+                string pkgName = Path.GetFileName(pkgPath);
+                if (OutOfScopePackageNames.Contains(pkgName))
+                {
+                    continue;
+                }
+
+                string srcPath = Path.Combine(pkgPath, "src");
+                if (Directory.Exists(srcPath))
+                {
+                    roots.Add(Path.GetRelativePath(repoRoot, srcPath).Replace('\\', '/'));
+                }
+            }
+        }
+
+        roots.Sort(StringComparer.Ordinal);
+        return roots;
+    }
+
     internal static IReadOnlyList<string> EvaluateFileSizeCeiling(
         IEnumerable<(string RelativePath, IReadOnlyList<string> Lines)> files)
     {
@@ -140,7 +216,9 @@ public partial class PackageFileSizeSentinelTests
         foreach (var (relativePath, lines) in files.OrderBy(f => f.RelativePath, StringComparer.Ordinal))
         {
             string normalized = relativePath.Replace('\\', '/');
-            if (ExemptDeclarativeRegistries.Contains(normalized))
+            if (ExemptDeclarativeRegistries.Contains(normalized)
+                || normalized.Contains("/Migrations/", StringComparison.Ordinal)
+                || normalized.Contains("/CompiledModels/", StringComparison.Ordinal))
             {
                 continue;
             }
@@ -166,11 +244,11 @@ public partial class PackageFileSizeSentinelTests
     internal static int CountNonEmptyLines(IEnumerable<string> lines) =>
         lines.Count(line => !string.IsNullOrWhiteSpace(line));
 
-    private static IEnumerable<string> EnumerateTargetPackageCSharpFiles(string repoRoot)
+    private static IEnumerable<string> EnumerateTargetCSharpFiles(string repoRoot)
     {
-        foreach (string packageDir in TargetPackageDirectories)
+        foreach (string sourceRoot in DiscoverTargetSourceRoots(repoRoot))
         {
-            string rootPath = Path.Combine(repoRoot, packageDir.Replace('/', Path.DirectorySeparatorChar));
+            string rootPath = Path.Combine(repoRoot, sourceRoot.Replace('/', Path.DirectorySeparatorChar));
             if (!Directory.Exists(rootPath))
             {
                 continue;
@@ -184,7 +262,7 @@ public partial class PackageFileSizeSentinelTests
                 foreach (string subDir in Directory.EnumerateDirectories(current))
                 {
                     string dirName = Path.GetFileName(subDir);
-                    if (dirName is "bin" or "obj" or "node_modules" or ".git")
+                    if (dirName is "Migrations" or "CompiledModels" or "bin" or "obj" or "node_modules" or ".git")
                     {
                         continue;
                     }

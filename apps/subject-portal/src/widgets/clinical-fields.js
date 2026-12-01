@@ -1,5 +1,6 @@
 // HTML-string widget factories for generated clinical form fields (CDASH
 // inputs, radio grids, visual analog sliders) and their query flag and panel.
+import { AlertTriangle, MessageSquare } from "lucide-vue-next";
 import { renderClinicalIconSvg } from "ui";
 
 const SLIDER_TOUCHED_BADGE_STYLE =
@@ -211,7 +212,7 @@ export function createClinicalQueryFlag(fieldId, query) {
       ? "No active queries. Click to create."
       : `Query status: ${status}`;
   const icon = renderClinicalIconSvg(
-    status === "NONE" ? "message-square" : "alert-triangle",
+    status === "NONE" ? MessageSquare : AlertTriangle,
     { size: 16 }
   );
 

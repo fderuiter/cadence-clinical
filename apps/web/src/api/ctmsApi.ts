@@ -1,18 +1,8 @@
-import {
-  applyDemoIdentityHeaders,
-  fetchWithSingleFlightRetry,
-  getBearerToken,
-  notifySubscriptionExpiredIfNeeded,
-} from "./authorization.js";
-import { encodeChangeReason } from "./changeReason";
-import {
-  ApiError,
-  createOpenApiClient,
-  getBaseUrl,
-  unwrapResponse,
-} from "./client";
-import type { components, paths } from "./generated/ctms";
-import { isDemoBuild } from "../utils/demoMode";
+import { buildAuditHeaders } from "ui";
+import { requestGatewayStream } from "./gatewayTransport";
+import type { components } from "./generated/ctms";
+
+const loadCtmsTransport = () => import("./ctms.transport");
 
 /**
  * Typed client for the .NET CTMS service, generated from docs/openapi/ctms_openapi.json (ADR-2610, ADR-2642, ADR-2643).
@@ -79,118 +69,53 @@ export interface SignedMutationOptions {
   sigToken?: string;
 }
 
-function buildAuditHeaders(
-  options: SignedMutationOptions = {}
-): Record<string, string> {
-  const headers: Record<string, string> = {};
-  if (options.changeReason) {
-    headers["X-Change-Reason"] = encodeChangeReason(options.changeReason);
-  }
-  if (options.sigToken) {
-    headers["X-Sig-Token"] = options.sigToken;
-  }
-  return headers;
-}
-
 async function fetchAuthenticatedPdf(
   pathSuffix: string,
   extraHeaders: Record<string, string> = {}
 ): Promise<Blob> {
-  const token = await getBearerToken();
-  const baseUrl = getBaseUrl().replace(/\/+$/, "");
-  const url = `${baseUrl}${pathSuffix}`;
-  const headers: Record<string, string> = { ...extraHeaders };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  if (isDemoBuild()) {
-    applyDemoIdentityHeaders(headers);
-  }
-  const response = await fetchWithSingleFlightRetry(url, {
+  const { blob } = await requestGatewayStream(pathSuffix, "document.pdf", {
     method: "GET",
-    headers,
+    headers: extraHeaders,
   });
-  if (!response.ok) {
-    const errData = await response.json().catch(() => null);
-    const expiredGuidance = notifySubscriptionExpiredIfNeeded(
-      response.status,
-      errData
-    );
-    const detail =
-      expiredGuidance ||
-      (errData as Record<string, unknown> | null)?.detail ||
-      `Request failed with status ${response.status}`;
-    throw new ApiError(
-      String(detail),
-      response.status,
-      response.statusText,
-      errData
-    );
-  }
-  return response.blob();
+  return blob;
 }
-
-const client = createOpenApiClient<paths>();
 
 export const ctmsApi = {
   /** Evaluates 6-facet startup greenlight readiness for a single site. */
-  evaluateSiteGreenlight(
+  async evaluateSiteGreenlight(
     siteId: string,
     studyId: string,
     countryCode?: string
   ): Promise<SiteGreenlightGate> {
-    return unwrapResponse(
-      client.GET("/api/v1/ctms/startup/sites/{siteId}/greenlight", {
-        params: {
-          path: { siteId },
-          query: {
-            study_id: studyId,
-            country_code: countryCode || undefined,
-          },
-        },
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeEvaluateSiteGreenlight(siteId, studyId, countryCode);
   },
 
   /** Certifies startup greenlight readiness for a single compliant site with Part 11 change reason. */
-  certifySiteGreenlight(
+  async certifySiteGreenlight(
     siteId: string,
     studyId: string,
     changeReason: string,
     countryCode?: string,
     sigToken?: string
   ): Promise<SiteGreenlightGate> {
-    const encodedReason = encodeChangeReason(changeReason);
-    return unwrapResponse(
-      client.POST("/api/v1/ctms/startup/sites/{siteId}/greenlight/certify", {
-        params: {
-          path: { siteId },
-          query: {
-            study_id: studyId,
-            country_code: countryCode || undefined,
-          },
-          header: { "X-Change-Reason": encodedReason },
-        },
-        headers: buildAuditHeaders({ changeReason, sigToken }),
-      })
+    const t = await loadCtmsTransport();
+    return t.executeCertifySiteGreenlight(
+      siteId,
+      studyId,
+      changeReason,
+      countryCode,
+      sigToken
     );
   },
 
   /** Lists 6-facet startup greenlight gates across caller-authorized sites in a country. */
-  getCountryGreenlightMatrix(
+  async getCountryGreenlightMatrix(
     studyId: string,
     countryCode: string
   ): Promise<SiteGreenlightGate[]> {
-    return unwrapResponse(
-      client.GET("/api/v1/ctms/startup/matrix", {
-        params: {
-          query: {
-            study_id: studyId,
-            country_code: countryCode,
-          },
-        },
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeGetCountryGreenlightMatrix(studyId, countryCode);
   },
 
   /** Alias for `getCountryGreenlightMatrix` used by country startup consoles. */
@@ -202,169 +127,95 @@ export const ctmsApi = {
   },
 
   /** Batch-certifies selected 100% compliant sites in a country with a single Part 11 justification. */
-  batchCertifyCountrySites(
+  async batchCertifyCountrySites(
     payload: BatchCertifyRequest,
     changeReason: string,
     sigToken?: string
   ): Promise<BatchCertifyResponse> {
-    const encodedReason = encodeChangeReason(changeReason);
-    return unwrapResponse(
-      client.POST("/api/v1/ctms/startup/matrix/batch-certify", {
-        params: {
-          header: { "X-Change-Reason": encodedReason },
-        },
-        body: payload,
-        headers: buildAuditHeaders({ changeReason, sigToken }),
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeBatchCertifyCountrySites(payload, changeReason, sigToken);
   },
 
   /** Lists site milestones filtered by study and/or site within caller scope. */
-  listSiteMilestones(
+  async listSiteMilestones(
     query: ListSiteMilestonesQuery = {}
   ): Promise<SiteMilestone[]> {
-    return unwrapResponse(
-      client.GET("/api/v1/ctms/site-milestones", {
-        params: {
-          query: {
-            study_id: (query.studyId ?? query.study_id) || undefined,
-            site_id: (query.siteId ?? query.site_id) || undefined,
-          },
-        },
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeListSiteMilestones(query);
   },
 
   /** Creates a site milestone with a required Part 11 reason for change. */
-  createSiteMilestone(
+  async createSiteMilestone(
     payload: SiteMilestoneCreate,
     changeReason?: string
   ): Promise<SiteMilestone> {
-    const reason = changeReason ?? payload.reason_for_change ?? undefined;
-    return unwrapResponse(
-      client.POST("/api/v1/ctms/site-milestones", {
-        body: {
-          ...payload,
-          reason_for_change: payload.reason_for_change ?? reason,
-        },
-        headers: buildAuditHeaders({ changeReason: reason }),
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeCreateSiteMilestone(payload, changeReason);
   },
 
   /** Updates a site milestone status or dates with a required Part 11 reason for change. */
-  updateSiteMilestone(
+  async updateSiteMilestone(
     milestoneId: string,
     payload: SiteMilestoneUpdate,
     changeReason?: string
   ): Promise<SiteMilestone> {
-    const reason = changeReason ?? payload.reason_for_change ?? undefined;
-    return unwrapResponse(
-      client.PUT("/api/v1/ctms/site-milestones/{milestone_id}", {
-        params: { path: { milestone_id: milestoneId } },
-        body: {
-          ...payload,
-          reason_for_change: payload.reason_for_change ?? reason,
-        },
-        headers: buildAuditHeaders({ changeReason: reason }),
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeUpdateSiteMilestone(milestoneId, payload, changeReason);
   },
 
   /** Lists monitoring visits filtered by study, site, CRA, or status within caller scope. */
-  listMonitoringVisits(
+  async listMonitoringVisits(
     query: ListMonitoringVisitsQuery = {}
   ): Promise<MonitoringVisit[]> {
-    return unwrapResponse(
-      client.GET("/api/v1/ctms/monitoring-visits", {
-        params: {
-          query: {
-            study_id: (query.studyId ?? query.study_id) || undefined,
-            site_id: (query.siteId ?? query.site_id) || undefined,
-            cra_id: (query.craId ?? query.cra_id) || undefined,
-            status: query.status || undefined,
-          },
-        },
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeListMonitoringVisits(query);
   },
 
   /** Schedules a new monitoring visit. */
-  scheduleMonitoringVisit(
+  async scheduleMonitoringVisit(
     payload: MonitoringVisitCreate,
     changeReason?: string
   ): Promise<MonitoringVisit> {
-    const reason = changeReason ?? payload.reason_for_change ?? undefined;
-    return unwrapResponse(
-      client.POST("/api/v1/ctms/monitoring-visits", {
-        body: {
-          ...payload,
-          reason_for_change: payload.reason_for_change ?? reason,
-        },
-        headers: buildAuditHeaders({ changeReason: reason }),
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeScheduleMonitoringVisit(payload, changeReason);
   },
 
   /** Completes a scheduled monitoring visit with actual date and clinical findings. */
-  completeMonitoringVisit(
+  async completeMonitoringVisit(
     visitId: string,
     payload: MonitoringVisitComplete,
     changeReason?: string
   ): Promise<MonitoringVisit> {
-    const reason = changeReason ?? payload.reason_for_change ?? undefined;
-    return unwrapResponse(
-      client.POST("/api/v1/ctms/monitoring-visits/{visit_id}/complete", {
-        params: { path: { visit_id: visitId } },
-        body: {
-          ...payload,
-          reason_for_change: payload.reason_for_change ?? reason,
-        },
-        headers: buildAuditHeaders({ changeReason: reason }),
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeCompleteMonitoringVisit(visitId, payload, changeReason);
   },
 
   /** Records supervisory Part 11 sign-off on a completed monitoring visit. */
-  signOffMonitoringVisit(
+  async signOffMonitoringVisit(
     visitId: string,
     changeReason: string,
     sigToken?: string
   ): Promise<MonitoringVisit> {
-    return unwrapResponse(
-      client.POST("/api/v1/ctms/monitoring-visits/{visit_id}/sign-off", {
-        params: { path: { visit_id: visitId } },
-        headers: buildAuditHeaders({ changeReason, sigToken }),
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeSignOffMonitoringVisit(visitId, changeReason, sigToken);
   },
 
   /** Lists generated confirmation and follow-up letters for a monitoring visit. */
-  listMonitoringVisitLetters(visitId: string): Promise<GeneratedVisitLetter[]> {
-    return unwrapResponse(
-      client.GET("/api/v1/ctms/monitoring-visits/{visit_id}/letters", {
-        params: { path: { visit_id: visitId } },
-      })
-    );
+  async listMonitoringVisitLetters(
+    visitId: string
+  ): Promise<GeneratedVisitLetter[]> {
+    const t = await loadCtmsTransport();
+    return t.executeListMonitoringVisitLetters(visitId);
   },
 
   /** Compiles a GxP PDF visit letter with Part 11 signature and eTMF filing (POST /api/v1/ctms/letters/compile). */
-  compileVisitLetter(
+  async compileVisitLetter(
     templateName: string,
     payload: SiteVisitLetterModel,
     options: SignedMutationOptions = {}
   ): Promise<VisitLetterCompilationResult> {
-    return unwrapResponse(
-      client.POST("/api/v1/ctms/letters/compile", {
-        params: { query: { templateName } },
-        body: payload,
-        headers: buildAuditHeaders({
-          changeReason:
-            options.changeReason ?? payload.reasonForChange ?? undefined,
-          sigToken: options.sigToken,
-        }),
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeCompileVisitLetter(templateName, payload, options);
   },
 
   /** Downloads a compiled GxP PDF visit letter with bearer authorization (GET /api/v1/ctms/letters/{letterId}/pdf). */
@@ -375,67 +226,37 @@ export const ctmsApi = {
   },
 
   /** Fetches the active and historical Delegation of Authority (DoA) log for a site. */
-  getSiteDoaLog(siteId: string): Promise<DoaLog> {
-    return unwrapResponse(
-      client.GET("/api/v1/ctms/doa/sites/{site_id}/log", {
-        params: { path: { site_id: siteId } },
-      })
-    );
+  async getSiteDoaLog(siteId: string): Promise<DoaLog> {
+    const t = await loadCtmsTransport();
+    return t.executeGetSiteDoaLog(siteId);
   },
 
   /** Delegates trial duties to a site staff member pending Principal Investigator sign-off. */
-  delegateSiteTasks(
+  async delegateSiteTasks(
     payload: DelegationTaskRequest,
     changeReason?: string
   ): Promise<DelegationRecord> {
-    const reason = changeReason ?? payload.reason_for_change ?? undefined;
-    return unwrapResponse(
-      client.POST("/api/v1/ctms/doa/delegate", {
-        body: {
-          ...payload,
-          reason_for_change: payload.reason_for_change ?? reason ?? null,
-        },
-        headers: buildAuditHeaders({ changeReason: reason }),
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeDelegateSiteTasks(payload, changeReason);
   },
 
   /** Revokes an active delegated trial duty with reason for change. */
-  revokeSiteTasks(
+  async revokeSiteTasks(
     payload: RevokeDelegationRequest,
     changeReason?: string
   ): Promise<DelegationRecord> {
-    const reason = changeReason ?? payload.reason_for_change ?? undefined;
-    return unwrapResponse(
-      client.POST("/api/v1/ctms/doa/revoke", {
-        body: {
-          ...payload,
-          reason_for_change: payload.reason_for_change ?? reason ?? null,
-        },
-        headers: buildAuditHeaders({ changeReason: reason }),
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeRevokeSiteTasks(payload, changeReason);
   },
 
   /** Endorses a Delegation of Authority record with Principal Investigator sign-off. */
-  signOffDelegation(
+  async signOffDelegation(
     payload: DoaSignOffRequest,
     changeReason?: string,
     signatureToken?: string
   ): Promise<DelegationRecord> {
-    const reason = changeReason ?? payload.reason_for_change ?? undefined;
-    return unwrapResponse(
-      client.POST("/api/v1/ctms/doa/sign-off", {
-        body: {
-          ...payload,
-          reason_for_change: payload.reason_for_change ?? reason ?? null,
-        },
-        headers: buildAuditHeaders({
-          changeReason: reason,
-          sigToken: signatureToken,
-        }),
-      })
-    );
+    const t = await loadCtmsTransport();
+    return t.executeSignOffDelegation(payload, changeReason, signatureToken);
   },
 
   /** Exports the 21 CFR Part 11 signed Delegation of Authority PDF log for a site. */

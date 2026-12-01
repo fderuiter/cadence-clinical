@@ -1,4 +1,8 @@
-import { createOpenApiClient, unwrapResponse } from "./client";
+import {
+  createOpenApiClient,
+  requestGatewayJson,
+  unwrapResponse,
+} from "./client";
 import type { paths as InteropPaths } from "./generated/interop";
 
 const interopClient = createOpenApiClient<InteropPaths>();
@@ -140,5 +144,39 @@ export const statisticalComputingService = {
         ...options,
       })
     );
+  },
+
+  /**
+   * Lists analytical lakehouse snapshots for a clinical study.
+   */
+  getLakehouseSnapshots(studyId: string) {
+    return requestGatewayJson<{
+      snapshots?: Array<Record<string, unknown>>;
+      data?: { snapshots?: Array<Record<string, unknown>> };
+    }>("/api/v1/interop/lakehouse/snapshots", {
+      params: { study_id: studyId },
+    });
+  },
+
+  /**
+   * Triggers continuous CDISC SDTM/ADaM CDR pipeline compilation.
+   */
+  executeCdrPipeline<T = Record<string, unknown>>(
+    payload: {
+      study_id: string;
+      snapshot_id?: string | null;
+      dataset_json_version: string;
+      reason_for_change: string;
+    },
+    isUnblinded: boolean
+  ): Promise<T> {
+    return requestGatewayJson<T>("/api/v1/interop/cdr/pipeline/execute", {
+      method: "POST",
+      headers: {
+        "X-Unblinded-Access": isUnblinded ? "true" : "false",
+      },
+      body: payload,
+      changeReason: payload.reason_for_change,
+    });
   },
 };

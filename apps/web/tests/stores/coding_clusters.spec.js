@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { useCodingStore } from "../../src/stores/coding.js";
-import { apiClient } from "../../src/api/apiClient.js";
+import { codingApi } from "../../src/api/codingApi";
 
-vi.mock("../../src/api/apiClient.js", () => ({
-  apiClient: {
-    get: vi.fn(),
-    post: vi.fn(),
+vi.mock("../../src/api/codingApi", () => ({
+  codingApi: {
+    listAssignments: vi.fn().mockResolvedValue([]),
+    batchAssignCoding: vi.fn().mockResolvedValue({}),
   },
 }));
 
@@ -167,8 +167,10 @@ describe("Coding Store - Verbatim Clusters and Confidence Threshold Workbench", 
 
   it("executes batchApproveClusters and excludes blocked instances with GxP change reason", async () => {
     store.assignments = mockAssignments;
-    apiClient.post.mockResolvedValue({ status: "SUCCESS", updated_count: 2 });
-    apiClient.get.mockResolvedValue(mockAssignments);
+    codingApi.batchAssignCoding.mockResolvedValueOnce({
+      status: "SUCCESS",
+      updated_count: 2,
+    });
 
     const headacheCluster = store.verbatimClusters.find((c) =>
       c.verbatim_text.toUpperCase().includes("SEVERE HEADACHE")
@@ -180,16 +182,13 @@ describe("Coding Store - Verbatim Clusters and Confidence Threshold Workbench", 
     });
 
     // Verify API payload sent unblocked IDs OBS-1 and OBS-2, excluding blocked OBS-6
-    expect(apiClient.post).toHaveBeenCalledWith(
-      "/api/v1/execution/coding/assignments/batch-assign",
+    expect(codingApi.batchAssignCoding).toHaveBeenCalledWith(
       expect.objectContaining({
         assignment_ids: ["OBS-1", "OBS-2"],
         action: "ACCEPT",
         reason: "High confidence verbatim cluster batch approval",
       }),
-      expect.objectContaining({
-        changeReason: "High confidence verbatim cluster batch approval",
-      })
+      "High confidence verbatim cluster batch approval"
     );
 
     // Verify synonym rule generated for approved cluster
@@ -209,7 +208,7 @@ describe("Coding Store - Verbatim Clusters and Confidence Threshold Workbench", 
       },
     ];
 
-    apiClient.get.mockResolvedValue([
+    codingApi.listAssignments.mockResolvedValue([
       {
         id: "NEW-OBS-1",
         verbatim_text: "Mild Rash",
@@ -251,8 +250,10 @@ describe("Coding Store - Verbatim Clusters and Confidence Threshold Workbench", 
 
   it("executes batchCodeClusters for WHODrug multi-cluster selection", async () => {
     store.assignments = mockAssignments;
-    apiClient.post.mockResolvedValue({ status: "SUCCESS", updated_count: 1 });
-    apiClient.get.mockResolvedValue(mockAssignments);
+    codingApi.batchAssignCoding.mockResolvedValueOnce({
+      status: "SUCCESS",
+      updated_count: 1,
+    });
 
     const whoCluster = store.verbatimClusters.find(
       (c) => c.dictionary_type === "WHODRUG"
@@ -266,8 +267,7 @@ describe("Coding Store - Verbatim Clusters and Confidence Threshold Workbench", 
       reason: "Batch code WHODrug brand variations",
     });
 
-    expect(apiClient.post).toHaveBeenCalledWith(
-      "/api/v1/execution/coding/assignments/batch-assign",
+    expect(codingApi.batchAssignCoding).toHaveBeenCalledWith(
       expect.objectContaining({
         assignment_ids: ["OBS-5"],
         code: "00001201",
@@ -276,9 +276,7 @@ describe("Coding Store - Verbatim Clusters and Confidence Threshold Workbench", 
         action: "OVERRIDE",
         reason: "Batch code WHODrug brand variations",
       }),
-      expect.objectContaining({
-        changeReason: "Batch code WHODrug brand variations",
-      })
+      "Batch code WHODrug brand variations"
     );
   });
 });

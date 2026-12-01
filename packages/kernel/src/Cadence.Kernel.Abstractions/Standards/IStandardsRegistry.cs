@@ -53,6 +53,38 @@ public interface IStandardsRegistry
         return found;
     }
 
+    /// <summary>
+    /// Reads lightweight governance and hash metadata for one library item version without requiring its JSON payload
+    /// on warm cache hits, or <see langword="null"/> when absent.
+    /// </summary>
+    async Task<LibraryItemHeader?> FindLibraryItemHeaderAsync(
+        TenantId tenant,
+        LibraryItemId id,
+        CancellationToken cancellationToken)
+    {
+        var item = await FindLibraryItemAsync(tenant, id, cancellationToken).ConfigureAwait(false);
+        return item is null ? null : LibraryItemHeader.FromView(item);
+    }
+
+    /// <summary>
+    /// Reads lightweight governance and hash metadata for multiple library item versions in a single query without
+    /// requiring their JSON payloads on warm cache hits, keyed by <see cref="LibraryItemId"/>.
+    /// </summary>
+    async Task<IReadOnlyDictionary<LibraryItemId, LibraryItemHeader>> FindLibraryItemHeadersAsync(
+        TenantId tenant,
+        IReadOnlyCollection<LibraryItemId> ids,
+        CancellationToken cancellationToken)
+    {
+        var items = await FindLibraryItemsAsync(tenant, ids, cancellationToken).ConfigureAwait(false);
+        var headers = new Dictionary<LibraryItemId, LibraryItemHeader>(items.Count);
+        foreach (var (id, item) in items)
+        {
+            headers[id] = LibraryItemHeader.FromView(item);
+        }
+
+        return headers;
+    }
+
     /// <summary>Every version of a library item, newest first.</summary>
     Task<IReadOnlyList<LibraryItemView>> ListLibraryItemVersionsAsync(TenantId tenant, LibraryItemKind kind, string key, CancellationToken cancellationToken);
 
@@ -105,6 +137,47 @@ public sealed record LibraryItemView(
 {
     /// <summary>The library item's version index (ADR-2481 §4.2), which pins a NodeRef to the version read.</summary>
     public long VersionIndex { get; init; }
+}
+
+/// <summary>
+/// Lightweight governance and hash metadata for a Metadata Registry library item version, optionally carrying a
+/// preloaded <see cref="PreloadedContent"/> payload when resolved through an in-memory <see cref="IStandardsRegistry"/>.
+/// </summary>
+/// <param name="Id">Library item version identifier.</param>
+/// <param name="Kind">Library item kind.</param>
+/// <param name="Key">Stable item key across versions.</param>
+/// <param name="Version">Monotonic item version number.</param>
+/// <param name="Title">Human-readable title.</param>
+/// <param name="ContentHash">Canonical content hash.</param>
+/// <param name="Status">Governance status of this item version.</param>
+public sealed record LibraryItemHeader(
+    LibraryItemId Id,
+    LibraryItemKind Kind,
+    string Key,
+    int Version,
+    string Title,
+    string ContentHash,
+    GovernanceStatus Status)
+{
+    /// <summary>Optional preloaded JSON content when already materialized by the backing registry.</summary>
+    public JsonElement? PreloadedContent { get; init; }
+
+    /// <summary>Projects a <see cref="LibraryItemHeader"/> from an already-materialized <see cref="LibraryItemView"/>.</summary>
+    public static LibraryItemHeader FromView(LibraryItemView item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return new LibraryItemHeader(
+            item.Id,
+            item.Kind,
+            item.Key,
+            item.Version,
+            item.Title,
+            item.ContentHash,
+            item.Status)
+        {
+            PreloadedContent = item.Content,
+        };
+    }
 }
 
 /// <summary>What a study declared: standards, terminology versions and pinned library item versions.</summary>

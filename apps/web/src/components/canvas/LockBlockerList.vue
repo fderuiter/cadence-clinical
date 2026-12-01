@@ -41,10 +41,11 @@
             {{ blocker.owner }}:
           </strong>
           <NodeRefChip
-            v-for="chip in getBlockerChips(blocker)"
+            v-for="chip in getLockBlockerChips(blocker)"
             :key="chip.key"
             :node-ref="chip.ref"
             :fallback-title="chip.fallback"
+            :to="blockerLocation(blocker)"
             :resolve-remotely="false"
             include-kind
           />
@@ -57,6 +58,21 @@
           <span v-if="blocker.next_action" class="lock-blocker-action">
             — {{ blocker.next_action }}
           </span>
+          <component
+            :is="routerLinkComponent"
+            v-if="
+              openLinkTestIdPrefix &&
+              hasRouter &&
+              routerLinkComponent &&
+              blockerLocation(blocker)
+            "
+            class="lock-blocker-workspace-link"
+            :data-testid="`${openLinkTestIdPrefix}${idx}`"
+            :to="blockerLocation(blocker)!"
+            @click="onWorkspaceNavigate"
+          >
+            {{ resolveLockBlockerActionLabel(blocker) }}
+          </component>
         </template>
       </li>
     </ul>
@@ -92,10 +108,15 @@
 <script setup lang="ts">
 import { watch } from "vue";
 import type { KernelLockBlocker } from "../../api/kernelApi";
-import { seedNodeSummary } from "../../canvas/nodeResolver";
+import {
+  getLockBlockerChips,
+  resolveLockBlockerActionLabel,
+  resolveLockBlockerLocation,
+  seedLockBlockerNodeSummaries,
+  useOptionalBlockerRouter,
+} from "../../canvas/lockBlockerRoutes";
 import {
   formatLockBlockerDetail,
-  formatLockBlockerFallbackTitle,
   formatLockBlockerKindLabel,
   formatMaskedBlockerOwner,
   normalizeLockBlockerKind,
@@ -105,6 +126,7 @@ import NodeRefChip from "./NodeRefChip.vue";
 const props = withDefaults(
   defineProps<{
     blockers: KernelLockBlocker[];
+    studyCode?: string | null;
     totalCount?: number;
     loading?: boolean;
     hasMore?: boolean;
@@ -112,8 +134,10 @@ const props = withDefaults(
     listClass?: string;
     badgeTestIdPrefix?: string;
     loadMoreTestId?: string;
+    openLinkTestIdPrefix?: string;
   }>(),
   {
+    studyCode: null,
     totalCount: undefined,
     loading: false,
     hasMore: false,
@@ -121,101 +145,35 @@ const props = withDefaults(
     listClass: "",
     badgeTestIdPrefix: undefined,
     loadMoreTestId: undefined,
+    openLinkTestIdPrefix: undefined,
   }
 );
 
 const emit = defineEmits<{
   (e: "loadMore"): void;
+  (e: "navigate"): void;
 }>();
 
-function seedBlockerNodeSummaries(items: KernelLockBlocker[]): void {
-  for (const blocker of items) {
-    if (!blocker || blocker.masked) continue;
-    if (blocker.target_ref) {
-      const targetKind = (
-        blocker.target_kind ||
-        blocker.target_ref.split(":", 1)[0] ||
-        ""
-      )
-        .trim()
-        .toLowerCase();
-      if (targetKind === "enrollment") {
-        seedNodeSummary(blocker.target_ref, {
-          kind: "enrollment",
-          code: blocker.subject_code ?? null,
-        });
-      } else if (targetKind === "collection_instance") {
-        seedNodeSummary(blocker.target_ref, {
-          kind: "collection_instance",
-          code: blocker.collection_spec_id ?? null,
-          title:
-            blocker.collection_title ??
-            formatLockBlockerFallbackTitle(blocker) ??
-            null,
-        });
-      } else if (targetKind === "observation") {
-        seedNodeSummary(blocker.target_ref, {
-          kind: "observation",
-          code: blocker.item_id ?? null,
-          title:
-            blocker.item_label ??
-            blocker.collection_title ??
-            formatLockBlockerFallbackTitle(blocker) ??
-            null,
-        });
-      } else {
-        seedNodeSummary(blocker.target_ref, {
-          code: blocker.subject_code ?? null,
-          title: formatLockBlockerFallbackTitle(blocker) ?? null,
-        });
-      }
-    }
-    if (blocker.query_ref && blocker.query_ref !== blocker.target_ref) {
-      seedNodeSummary(blocker.query_ref, {
-        title: blocker.query_text ?? blocker.item_label ?? "Open query",
-      });
-    }
-    if (blocker.finding_ref && blocker.finding_ref !== blocker.target_ref) {
-      seedNodeSummary(blocker.finding_ref, {
-        code: blocker.rule_id ?? null,
-        title: blocker.item_label ?? blocker.collection_title ?? null,
-      });
-    }
-  }
-}
+const {
+  hasRouter,
+  routerLinkComponent,
+  routeStudyCode,
+  handleWorkspaceNavigate: onWorkspaceNavigate,
+} = useOptionalBlockerRouter(() => emit("navigate"));
 
 watch(
   () => props.blockers,
   (items) => {
-    seedBlockerNodeSummaries(items);
+    seedLockBlockerNodeSummaries(items);
   },
   { immediate: true }
 );
 
-function getBlockerChips(blocker: KernelLockBlocker) {
-  const chips: Array<{ key: string; ref: string; fallback?: string }> = [];
-  if (blocker.target_ref) {
-    chips.push({
-      key: `t-${blocker.target_ref}`,
-      ref: blocker.target_ref,
-      fallback: formatLockBlockerFallbackTitle(blocker),
-    });
-  }
-  if (blocker.query_ref && blocker.query_ref !== blocker.target_ref) {
-    chips.push({
-      key: `q-${blocker.query_ref}`,
-      ref: blocker.query_ref,
-      fallback: blocker.query_text ?? undefined,
-    });
-  }
-  if (blocker.finding_ref && blocker.finding_ref !== blocker.target_ref) {
-    chips.push({
-      key: `f-${blocker.finding_ref}`,
-      ref: blocker.finding_ref,
-      fallback: blocker.rule_id ?? undefined,
-    });
-  }
-  return chips;
+function blockerLocation(blocker: KernelLockBlocker) {
+  return resolveLockBlockerLocation(
+    props.studyCode?.trim() || routeStudyCode,
+    blocker
+  );
 }
 </script>
 
@@ -275,6 +233,14 @@ function getBlockerChips(blocker: KernelLockBlocker) {
 
 .lock-blocker-action {
   color: var(--semantic-color-text-body);
+}
+
+.lock-blocker-workspace-link {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
 }
 
 .lock-blocker-pagination {

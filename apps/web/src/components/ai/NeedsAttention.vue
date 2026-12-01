@@ -106,10 +106,7 @@
 import { computed, ref, watch } from "vue";
 import { getActivePinia } from "pinia";
 import type { RouteLocationRaw } from "vue-router";
-import {
-  ecrfQueriesApi,
-  type FormSdvAlertResponse,
-} from "../../api/ecrfQueriesApi";
+import type { FormSdvAlertResponse } from "../../api/ecrfQueriesApi";
 import {
   kernelApi,
   type KernelProposal,
@@ -166,18 +163,24 @@ let requestSeq = 0;
 
 async function hydrateStudySdvAlerts(
   studyRef: string | null | undefined,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  listSdvAlerts?: (filters: {
+    studyId: string;
+  }) => Promise<FormSdvAlertResponse[]>
 ): Promise<void> {
   if (!studyRef) return;
   const parsed = parseNodeRef(studyRef);
-  if (
-    parsed?.kind !== "study" ||
-    typeof ecrfQueriesApi?.listSdvAlerts !== "function"
-  ) {
+  if (parsed?.kind !== "study") {
     return;
   }
   try {
-    const alerts = await ecrfQueriesApi.listSdvAlerts({ studyId: parsed.id });
+    const resolvedListSdvAlerts =
+      listSdvAlerts ??
+      (await import("../../api/ecrfQueriesApi")).ecrfQueriesApi?.listSdvAlerts;
+    if (typeof resolvedListSdvAlerts !== "function") {
+      return;
+    }
+    const alerts = await resolvedListSdvAlerts({ studyId: parsed.id });
     if (isCurrent() && Array.isArray(alerts)) {
       sdvAlerts.value = alerts;
     }
@@ -277,9 +280,11 @@ async function loadAttention(rawCode: string): Promise<void> {
     if (!isCurrent()) return;
     const safeProposals = Array.isArray(openProposals) ? openProposals : [];
     proposals.value = safeProposals;
-    const canQuerySdvAlerts =
-      typeof ecrfQueriesApi?.listSdvAlerts === "function" &&
-      hasActiveCallerSession();
+    const queriesModule = hasActiveCallerSession()
+      ? await import("../../api/ecrfQueriesApi")
+      : null;
+    const listSdvAlerts = queriesModule?.ecrfQueriesApi?.listSdvAlerts;
+    const canQuerySdvAlerts = typeof listSdvAlerts === "function";
     const hintedStudyRef =
       safeProposals.find((p) => p.study)?.study ??
       openFindingsPage?.findings?.[0]?.study_ref ??
@@ -297,8 +302,12 @@ async function loadAttention(rawCode: string): Promise<void> {
       ...(openFindingsPage?.findings ?? []),
       ...(investigatingFindingsPage?.findings ?? []),
     ]);
-    if (canQuerySdvAlerts) {
-      await hydrateStudySdvAlerts(hintedStudyRef, isCurrent);
+    if (canQuerySdvAlerts && listSdvAlerts) {
+      await hydrateStudySdvAlerts(
+        hintedStudyRef,
+        isCurrent,
+        listSdvAlerts.bind(queriesModule.ecrfQueriesApi)
+      );
     }
   } catch (err) {
     if (seq !== requestSeq) return;
@@ -357,7 +366,7 @@ function findingLocation(finding: KernelValidationFinding): RouteLocationRaw {
     section: "validation",
     ...(formRef ? { form: formRef } : {}),
     ...(formRef && finding.variable ? { item: finding.variable } : {}),
-    ...(obsRef ? { observation: obsRef } : {}),
+    ...(!formRef && obsRef ? { observation: obsRef } : {}),
   });
 }
 
@@ -371,7 +380,7 @@ function sdvAlertLocation(
     ...(alert.site_code ? { site: alert.site_code } : {}),
     ...(formRef ? { form: formRef } : {}),
     ...(alert.item_id ? { item: alert.item_id } : {}),
-    ...(obsRef ? { observation: obsRef } : {}),
+    ...(!formRef && obsRef ? { observation: obsRef } : {}),
   });
 }
 

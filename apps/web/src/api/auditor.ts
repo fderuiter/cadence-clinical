@@ -1,4 +1,9 @@
-import { unwrapResponse, getBaseUrl } from "./client";
+import {
+  getBaseUrl,
+  requestGatewayResponse,
+  requestGatewayStream,
+  unwrapResponse,
+} from "./client";
 import { openApiClient } from "./legacyClient";
 
 export interface AuditLogParams {
@@ -73,5 +78,43 @@ export const auditorService = {
   getBinderExportUrl(studyId: string, includeHistory = false): string {
     const baseUrl = getBaseUrl();
     return `${baseUrl}/api/v1/etmf/studies/${studyId}/binder?include_history=${includeHistory}`;
+  },
+
+  /**
+   * Fetches authenticated watermarked text preview for an eTMF document.
+   */
+  async fetchWatermarkedPreviewText(documentId: string): Promise<string> {
+    const response = await requestGatewayResponse(
+      `/api/v1/etmf/documents/${encodeURIComponent(documentId)}/watermark`
+    );
+    return response.text();
+  },
+
+  /**
+   * Downloads authenticated watermarked binary content for an eTMF document.
+   */
+  async downloadWatermarkedDocument(
+    documentId: string,
+    fallbackFilename = "watermarked_document.bin"
+  ) {
+    return requestGatewayStream(
+      `/api/v1/etmf/documents/${encodeURIComponent(documentId)}/watermark`,
+      fallbackFilename
+    );
+  },
+
+  /**
+   * Downloads the regulatory study binder ZIP archive via authenticated stream transport.
+   */
+  async downloadStudyBinder(
+    studyId: string,
+    includeHistory = false,
+    fallbackFilename?: string
+  ) {
+    const encodedStudyId = encodeURIComponent(studyId);
+    return requestGatewayStream(
+      `/api/v1/etmf/studies/${encodedStudyId}/binder?include_history=${includeHistory}`,
+      fallbackFilename || `study_${studyId}_binder.zip`
+    );
   },
 };

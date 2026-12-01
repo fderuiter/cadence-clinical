@@ -79,7 +79,6 @@
       <div class="locks-workspace-grid">
         <div class="locks-main-column">
           <LocksApplyForm
-            v-if="canApply"
             v-model:apply-scope-kind="applyScopeKind"
             v-model:selected-site-ref="selectedSiteRef"
             v-model:selected-enrollment-ref="selectedEnrollmentRef"
@@ -88,6 +87,7 @@
             v-model:apply-kind="applyKind"
             v-model:selected-milestone="selectedMilestone"
             v-model:apply-reason="applyReason"
+            :can-apply="canApply"
             :study-code="studyCode"
             :study-ref="studyRef"
             :verified-signer-role="verifiedSignerRole"
@@ -118,38 +118,6 @@
             @submit="openApplyModal"
             @quick-apply="openQuickApplyDialog"
           />
-
-          <section
-            v-else
-            class="apply-card"
-            data-testid="study-locks-readonly-posture"
-            aria-labelledby="locks-readonly-heading"
-          >
-            <header class="apply-card-header">
-              <div>
-                <h3 id="locks-readonly-heading">
-                  Milestone lock &amp; readiness
-                </h3>
-                <p class="apply-card-subtitle">
-                  Trial Data Managers hold <code>lock.apply</code> authority;
-                  Sponsor Admins hold segregated <code>lock.release</code>
-                  authority.
-                </p>
-              </div>
-              <span class="milestone-pill">Study Milestone</span>
-            </header>
-            <div class="apply-actions">
-              <button type="button" class="btn btn-secondary" disabled>
-                Sign Final Database Lock
-              </button>
-              <span
-                class="oidc-role-badge"
-                data-testid="locks-verified-oidc-role"
-              >
-                Verified OIDC Role: {{ verifiedSignerRole }} (read-only)
-              </span>
-            </div>
-          </section>
 
           <div v-if="canRelease" class="release-reason-bar">
             <ClinicalInput

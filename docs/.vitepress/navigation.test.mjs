@@ -8,6 +8,11 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { buildPortalCspContent, injectHashedPortalCsp } from "./csp.mjs";
 import portalConfig from "./config.mjs";
+import {
+  compileMermaidToSvg,
+  decodeMermaidEntities,
+  validateMermaidSyntax,
+} from "./mermaidCompiler.mjs";
 
 import {
   assertThemeLinksExist,
@@ -523,8 +528,9 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     expect(html).toContain('id="packagesddf"');
     expect(html).toContain("<code v-pre");
 
-    // Mermaid fences render inert v-pre placeholders without build-time Mermaid imports
-    expect(html).toContain('<div class="mermaid" v-pre data-mermaid-code="');
+    // Mermaid fences compile static accessible SVGs inside v-pre containers
+    expect(html).toContain('<div class="mermaid" v-pre><svg ');
+    expect(html).toContain('role="img"');
 
     // Slug helpers agree with extracted anchor set
     expect(vitepressSlugify("15. Roadmap")).toBe("_15-roadmap");
@@ -826,7 +832,7 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     ).toBeGreaterThan(catalog.getSearchBoostMultiplier("CI.md"));
   });
 
-  it("parses all 41 Mermaid diagrams across 20 portal pages cleanly via JSDOM and preserves inline code v-pre", async () => {
+  it("parses and compiles all 41 Mermaid diagrams across 20 portal pages cleanly and preserves inline code v-pre", async () => {
     const result = await validatePortalMermaidDiagrams(docsDir, {
       repoRoot,
       includeUnstagedRootDocs: true,
@@ -847,12 +853,26 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     expect(dataLifecycleBlocks.length).toBe(3);
 
     const md = await createMarkdownRenderer(docsDir);
+    md.use(mermaidFencePlugin);
     md.use(dualHeadingAnchorsPlugin);
     const ciSnippetHtml = md.render(
       "Workflow expression `${{ steps.cadence-cli-cache.outputs.cache-hit }}`.\n",
       { relativePath: "CI.md" }
     );
     expect(ciSnippetHtml).toContain("<code v-pre");
+
+    const dataLifecycleHtml = md.render(dataLifecycleMd, {
+      relativePath: "DATA_LIFECYCLE.md",
+    });
+    expect(dataLifecycleHtml).toContain(
+      'class="mermaid-node mermaid-node--error"'
+    );
+    expect(dataLifecycleHtml).toContain(
+      'class="mermaid-node mermaid-node--success"'
+    );
+    expect(dataLifecycleHtml).toContain(
+      'class="mermaid-node mermaid-node--indigo"'
+    );
   }, 30000);
 
   it("rejects invalid Mermaid syntax in staged root docs and docs pages with exact file and line numbers", async () => {
@@ -886,4 +906,223 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
       validatePortalMermaidDiagrams(tmpDocs, { repoRoot, silent: true })
     ).rejects.toThrow(/ARCHITECTURE\.md:3[\s\S]*docs\/workflow\.md:3/);
   }, 30000);
+
+  it("compiles all 7 supported Mermaid grammars to static accessible SVGs without inline hex colors and rejects unsupported grammars", () => {
+    const samples = [
+      {
+        name: "flowchart",
+        code: "flowchart TD\n  subgraph Core[Clinical Kernel]\n    A[Command] --> B[(PostgreSQL)]\n  end\n  style A fill:#fee2e2,stroke:#b91c1c",
+        expectedClass: "mermaid-svg--flowchart",
+      },
+      {
+        name: "graph",
+        code: "graph LR\n  Start((Init)) --> Check{Valid?}\n  Check -->|Yes| Done([Published])",
+        expectedClass: "mermaid-svg--flowchart",
+      },
+      {
+        name: "sequenceDiagram",
+        code: "sequenceDiagram\n  participant C as Web Client\n  participant K as Kernel API\n  C->>K: POST /api/commands\n  K-->>C: 200 OK&#59; revision 2",
+        expectedClass: "mermaid-svg--sequence",
+      },
+      {
+        name: "stateDiagram-v2",
+        code: "stateDiagram-v2\n  [*] --> Draft\n  Draft --> Approved: Sign\n  Approved --> [*]",
+        expectedClass: "mermaid-svg--state",
+      },
+      {
+        name: "classDiagram",
+        code: 'classDiagram\n  class Study {\n    +UUID id\n    +String code\n  }\n  class Site {\n    +UUID id\n  }\n  Study "1" --> "*" Site : hosts',
+        expectedClass: "mermaid-svg--class",
+      },
+      {
+        name: "gantt",
+        code: "gantt\n  title Implementation Schedule\n  dateFormat YYYY-MM-DD\n  section Kernel\n  Schema Freeze :active, k1, 2026-10-01, 14d\n  Audit Chain :k2, after k1, 10d",
+        expectedClass: "mermaid-svg--gantt",
+      },
+      {
+        name: "erDiagram",
+        code: 'erDiagram\n  STUDY ||--o{ SITE : "contains"\n  STUDY {\n    uuid id\n    string protocol_code\n  }',
+        expectedClass: "mermaid-svg--er",
+      },
+    ];
+
+    for (const sample of samples) {
+      const svg = compileMermaidToSvg(sample.code, {
+        sourceId: `${sample.name}.md`,
+        diagramIndex: 1,
+      });
+      expect(svg).toContain('role="img"');
+      expect(svg).toContain('aria-label="');
+      expect(svg).toContain("<title>");
+      expect(svg).toContain(sample.expectedClass);
+      expect(svg).not.toMatch(/\b(?:fill|stroke|color|stop-color)\s*=\s*"#/i);
+      if (sample.name === "sequenceDiagram") {
+        expect(svg).not.toContain(">K-<");
+        expect(svg).toContain("200 OK; revision 2");
+        expect(svg).toContain(
+          'aria-label="Sequence diagram: Web Client, Kernel API"'
+        );
+      }
+    }
+
+    expect(() =>
+      compileMermaidToSvg('pie title Enrollment\n  "Active" : 42\n')
+    ).toThrow(/Unsupported or malformed Mermaid diagram header/i);
+  });
+
+  it("compiles real portal diagrams across all 7 grammars and safely preserves out-of-range numeric entities as literal text", () => {
+    const architectureMd = fs.readFileSync(
+      path.join(repoRoot, "ARCHITECTURE.md"),
+      "utf-8"
+    );
+    const archBlocks = extractMermaidBlocks(architectureMd, "ARCHITECTURE.md");
+    expect(archBlocks).toHaveLength(2);
+
+    const archFlowSvg = compileMermaidToSvg(archBlocks[0].code);
+    expect(archFlowSvg).toContain('role="img"');
+    expect(archFlowSvg).toContain("mermaid-svg--flowchart");
+    expect(archFlowSvg).toContain("Applications (Cadence.Modules.*)");
+
+    const archSeqSvg = compileMermaidToSvg(archBlocks[1].code);
+    expect(archSeqSvg).toContain("mermaid-svg--sequence");
+    expect(archSeqSvg).toContain("stale; 403 if role not allowed");
+    expect(archSeqSvg).toContain(">Service<");
+    expect(archSeqSvg).not.toContain(">S-<");
+    expect(archSeqSvg).not.toContain("#59;");
+
+    const lifecycleBlocks = extractMermaidBlocks(
+      fs.readFileSync(path.join(docsDir, "DATA_LIFECYCLE.md"), "utf-8"),
+      "docs/DATA_LIFECYCLE.md"
+    );
+    const redactSvg = compileMermaidToSvg(lifecycleBlocks[0].code);
+    expect(redactSvg).toContain("mermaid-node--error");
+    expect(redactSvg).toContain("mermaid-node--success");
+    expect(redactSvg).toContain("mermaid-node--indigo");
+    expect(redactSvg).not.toMatch(
+      /\b(?:fill|stroke|color|stop-color)\s*=\s*"#/i
+    );
+
+    const fpsBlocks = extractMermaidBlocks(
+      fs.readFileSync(
+        path.join(docsDir, "FUNCTIONAL_PRODUCT_SPECIFICATION.md"),
+        "utf-8"
+      ),
+      "docs/FUNCTIONAL_PRODUCT_SPECIFICATION.md"
+    );
+    const stateSvg = compileMermaidToSvg(fpsBlocks[0].code);
+    expect(stateSvg).toContain("mermaid-svg--state");
+    expect(stateSvg).toContain("mermaid-state-start");
+    expect(stateSvg).toContain("mermaid-state-end-outer");
+
+    const tddBlocks = extractMermaidBlocks(
+      fs.readFileSync(
+        path.join(docsDir, "SDLC", "02_Technical_Design_Document_TDD.md"),
+        "utf-8"
+      ),
+      "docs/SDLC/02_Technical_Design_Document_TDD.md"
+    );
+    const classBlock = tddBlocks.find((b) =>
+      b.code.trimStart().startsWith("classDiagram")
+    );
+    const classSvg = compileMermaidToSvg(classBlock.code);
+    expect(classSvg).toContain("mermaid-svg--class");
+    expect(classSvg).toContain("HAS_VERSION");
+    expect(classSvg).toContain("PREVIOUS_VERSION");
+
+    const roadmapBlocks = extractMermaidBlocks(
+      fs.readFileSync(
+        path.join(docsDir, "SDLC", "08_Implementation_Roadmap.md"),
+        "utf-8"
+      ),
+      "docs/SDLC/08_Implementation_Roadmap.md"
+    );
+    const ganttSvg = compileMermaidToSvg(roadmapBlocks[0].code);
+    expect(ganttSvg).toContain("mermaid-svg--gantt");
+    expect(ganttSvg).toContain("mermaid-gantt-bar--active");
+    expect(ganttSvg).toContain("Cadence Clinical Enterprise Delivery Waves");
+
+    const topologyBlocks = extractMermaidBlocks(
+      fs.readFileSync(
+        path.join(docsDir, "migration", "SYSTEM_TOPOLOGY_AUDIT.md"),
+        "utf-8"
+      ),
+      "docs/migration/SYSTEM_TOPOLOGY_AUDIT.md"
+    );
+    const erBlock = topologyBlocks.find((b) =>
+      b.code.trimStart().startsWith("erDiagram")
+    );
+    const erSvg = compileMermaidToSvg(erBlock.code);
+    expect(erSvg).toContain("mermaid-svg--er");
+    expect(erSvg).toContain("mermaid-er-marker");
+    expect(erSvg).toContain("POSTGRES_EDC");
+
+    // Out-of-range, surrogate, and control numeric entities must never throw RangeError
+    const outOfRangeSvg = compileMermaidToSvg(
+      "sequenceDiagram\n  participant A as Client\n  participant B as Gateway\n  A->>B: Payload #9999999; surrogate #55296; ctrl #0; hex &#x110000; ok#59;done"
+    );
+    expect(outOfRangeSvg).toContain("#9999999;");
+    expect(outOfRangeSvg).toContain("#55296;");
+    expect(outOfRangeSvg).toContain("#0;");
+    expect(outOfRangeSvg).toContain("&amp;#x110000;");
+    expect(outOfRangeSvg).toContain("ok;done");
+  });
+
+  it("preserves out-of-range, surrogate, control, and noncharacter numeric entities as literal text without throwing RangeError", async () => {
+    const outOfRangeDec = `#${0x110000};`;
+    const overflowDec = `#${"9".repeat(24)};`;
+    const loneSurrogateDec = `#${0xd800};`;
+    const xmlNonCharDec = `#${0xffff};`;
+    const controlDec = `#${0x1f};`;
+    const c1ControlDec = `#${0x80};`;
+    const outOfRangeHex = "&#x110000;";
+    const maxValidScalar = `#${0x10ffff};`;
+
+    expect(decodeMermaidEntities("stale#59; 403")).toBe("stale; 403");
+    expect(decodeMermaidEntities("stale&#59; 403")).toBe("stale; 403");
+    expect(decodeMermaidEntities("stale&#x3B; 403")).toBe("stale; 403");
+    expect(decodeMermaidEntities(maxValidScalar)).toBe(
+      String.fromCodePoint(0x10ffff)
+    );
+
+    for (const invalidEntity of [
+      outOfRangeDec,
+      overflowDec,
+      loneSurrogateDec,
+      xmlNonCharDec,
+      controlDec,
+      c1ControlDec,
+      outOfRangeHex,
+    ]) {
+      expect(decodeMermaidEntities(`Ref ${invalidEntity}`)).toBe(
+        `Ref ${invalidEntity}`
+      );
+    }
+
+    const flowchartSource = [
+      "flowchart LR",
+      `  A["Item ${outOfRangeDec} / ${overflowDec}"] -->|${loneSurrogateDec}| B["HTML ${outOfRangeHex} & ${xmlNonCharDec}"]`,
+    ].join("\n");
+    expect(() => validateMermaidSyntax(flowchartSource)).not.toThrow();
+    const flowSvg = compileMermaidToSvg(flowchartSource);
+    expect(flowSvg).toContain(`Item ${outOfRangeDec} / ${overflowDec}`);
+    expect(flowSvg).toContain(`>${loneSurrogateDec}<`);
+    expect(flowSvg).toContain(`&amp;#x110000; &amp; ${xmlNonCharDec}`);
+
+    const sequenceSource = [
+      "sequenceDiagram",
+      `  Client->>Server: Retry ${outOfRangeDec} after 429#59; backoff`,
+    ].join("\n");
+    expect(() => validateMermaidSyntax(sequenceSource)).not.toThrow();
+    const seqSvg = compileMermaidToSvg(sequenceSource);
+    expect(seqSvg).toContain(`Retry ${outOfRangeDec} after 429; backoff`);
+
+    const md = await createMarkdownRenderer(docsDir);
+    md.use(mermaidFencePlugin);
+    const renderedFence = md.render(
+      ["```mermaid", flowchartSource, "```"].join("\n"),
+      { relativePath: "sample.md" }
+    );
+    expect(renderedFence).toContain('<div class="mermaid" v-pre><svg ');
+    expect(renderedFence).toContain(`Item ${outOfRangeDec}`);
+  });
 });

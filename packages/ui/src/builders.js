@@ -1,3 +1,4 @@
+import { Plus } from "lucide-vue-next";
 import { renderClinicalIconSvg } from "./icons/renderClinicalIconSvg.js";
 
 /**
@@ -255,7 +256,7 @@ export function createRuleEditorHTML(forms = [], fields = [], options = {}) {
         </div>
 
         <div style="margin-top: 12px;">
-          <button type="button" class="btn btn-secondary add-condition-btn" data-action="add-condition" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 0.8rem; cursor: pointer;">${renderClinicalIconSvg("plus", { size: 16 })} Add Condition Row</button>
+          <button type="button" class="btn btn-secondary add-condition-btn" data-action="add-condition" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 0.8rem; cursor: pointer;">${renderClinicalIconSvg(Plus, { size: 16 })} Add Condition Row</button>
         </div>
       </fieldset>
     </div>
