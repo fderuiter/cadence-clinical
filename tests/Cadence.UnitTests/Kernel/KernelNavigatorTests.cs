@@ -202,16 +202,150 @@ public sealed class KernelNavigatorTests
             (NodeKinds.Observation, "Systolic Blood Pressure: 120 mm[Hg]"));
     }
 
+    /// <summary>
+    /// Batch scope resolution deduplicates repeated subjects and shared ancestors across forms and enrollments, never
+    /// queries the tenant root, and produces the exact same unversioned scope chains as single-node zoom paths.
+    /// </summary>
+    [Fact(DisplayName = "ResolveScopes_DeduplicatesSharedSubjectsAndAncestorsInDepthBoundedBatches")]
+    [KernelRule("K-ID-7")]
+    public async Task ResolveScopesDeduplicatesSharedSubjectsAndAncestorsInDepthBoundedBatches()
+    {
+        var enrollmentA = NodeRef.For(EnrollmentId.New());
+        var enrollmentB = NodeRef.For(EnrollmentId.New());
+        var formA = NodeRef.For(CollectionInstanceId.New());
+        var formB = NodeRef.For(CollectionInstanceId.New());
+        _graph.Add(new ScopeNode(new NodeSummary(enrollmentA, "017-001", "017-001"), ZoomRules.EnrollmentParent(Study, StudySite)));
+        _graph.Add(new ScopeNode(new NodeSummary(enrollmentB, "017-002", "017-002"), ZoomRules.EnrollmentParent(Study, StudySite)));
+        _graph.Add(new ScopeNode(new NodeSummary(formA, "Vitals A"), enrollmentA));
+        _graph.Add(new ScopeNode(new NodeSummary(formB, "Vitals B"), enrollmentB));
+
+        var observations = new List<NodeRef>();
+        for (var i = 0; i < 20; i++)
+        {
+            var obs = NodeRef.For(ObservationId.New(), version: (i % 3) + 1);
+            var parentForm = i < 10 ? formA : formB;
+            _graph.Add(new ScopeNode(new NodeSummary(obs.Unversioned(), $"Obs {i}"), parentForm));
+            observations.Add(obs);
+        }
+
+        var standaloneObs = NodeRef.For(ObservationId.New(), version: 1);
+        _graph.Add(new ScopeNode(new NodeSummary(standaloneObs.Unversioned(), "Standalone HR"), enrollmentA));
+        var concept = NodeRef.For(ConceptId.New(), version: 2);
+        _graph.Add(new ScopeNode(new NodeSummary(concept.Unversioned(), "Systolic BP", "C25298"), TenantNode));
+
+        var navigator = new KernelNavigator(_graph);
+        var ct = TestContext.Current.CancellationToken;
+
+        // Include duplicate versioned references and the tenant root itself.
+        List<NodeRef> batch = [.. observations, observations[0].AtVersion(99), standaloneObs, concept, TenantNode];
+        _graph.ParentLookupBatches.Clear();
+
+        var resolved = await navigator.ResolveScopesAsync(Tenant, batch, ct);
+
+        // Depth-bounded BFS levels:
+        // 1: 20 form observations + 1 standalone observation + 1 concept (22 unique non-tenant leaves)
+        // 2: 2 forms + 1 enrollmentA (3 unique parents; enrollmentA is already queried here!)
+        // 3: 1 studySite (from enrollmentA) + 1 enrollmentB (from formB) (2 unique parents)
+        // 4: 1 study (from studySite; enrollmentB's studySite was already resolved in level 3!)
+        _graph.ParentLookupBatches.Should().HaveCount(4);
+        var allQueriedNodes = _graph.ParentLookupBatches.SelectMany(b => b).ToList();
+        allQueriedNodes.Should().OnlyHaveUniqueItems("each unique non-tenant node is queried at most once across the entire BFS walk");
+        allQueriedNodes.Should().NotContain(TenantNode, "the tenant root terminates the walk without hitting the scope graph");
+
+        foreach (var subject in batch)
+        {
+            var key = subject.Unversioned();
+            resolved.Should().ContainKey(key);
+            var path = await navigator.GetZoomPathAsync(Tenant, subject, ct);
+            var expected = path!.Where(s => s.Ref is not null).Select(s => s.Ref!.Unversioned().ToString()).ToArray();
+            resolved[key].Should().Equal(expected);
+        }
+    }
+
+    /// <summary>
+    /// Batch scope resolution matches single-node fallback, siteless enrollment, and unknown-subject rules.
+    /// </summary>
+    [Fact(DisplayName = "ResolveScopes_MatchesSingleNodeFallbackSitelessAndUnknownRules")]
+    [KernelRule("K-ID-7")]
+    public async Task ResolveScopesMatchesSingleNodeFallbackSitelessAndUnknownRules()
+    {
+        var sitelessEnrollment = NodeRef.For(EnrollmentId.New());
+        _graph.Add(new ScopeNode(new NodeSummary(sitelessEnrollment, "DCT-001", "DCT-001"), ZoomRules.EnrollmentParent(Study, null)));
+
+        var orphanFindingWithStudyFallback = NodeRef.For(Cadence.Kernel.Validation.ValidationFindingId.New());
+        _graph.Add(new ScopeNode(
+            new NodeSummary(orphanFindingWithStudyFallback, "Orphan finding", "R1"),
+            NodeRef.For(CollectionInstanceId.New()),
+            FallbackParent: StudyNode));
+
+        var orphanWithMissingFallback = NodeRef.For(CollectionInstanceId.New());
+        _graph.Add(new ScopeNode(
+            new NodeSummary(orphanWithMissingFallback, "Orphan form", "VS"),
+            NodeRef.For(EnrollmentId.New()),
+            FallbackParent: NodeRef.For(StudyId.New())));
+
+        var unknownSubject = NodeRef.For(ObservationId.New(), version: 2);
+        var navigator = new KernelNavigator(_graph);
+        var ct = TestContext.Current.CancellationToken;
+
+        (await navigator.ResolveScopesAsync(Tenant, [], ct)).Should().BeEmpty();
+
+        NodeRef[] subjects = [sitelessEnrollment, orphanFindingWithStudyFallback, orphanWithMissingFallback, unknownSubject];
+        var resolved = await navigator.ResolveScopesAsync(Tenant, subjects, ct);
+
+        resolved[sitelessEnrollment].Should().Equal(TenantNode.ToString(), StudyNode.ToString(), sitelessEnrollment.ToString());
+        resolved[orphanFindingWithStudyFallback].Should().Equal(TenantNode.ToString(), StudyNode.ToString(), orphanFindingWithStudyFallback.ToString());
+        resolved[orphanWithMissingFallback].Should().Equal(TenantNode.ToString(), orphanWithMissingFallback.ToString());
+        resolved[unknownSubject.Unversioned()].Should().Equal(TenantNode.ToString(), unknownSubject.Unversioned().ToString());
+    }
+
+    /// <summary>A cycle in batched parent links throws <see cref="InvalidOperationException"/> rather than looping.</summary>
+    [Fact(DisplayName = "ResolveScopes_Cycle_ThrowsInvalidOperationException")]
+    public async Task ResolveScopesCycleThrowsInvalidOperationException()
+    {
+        var loopA = NodeRef.For(StudyId.New());
+        var loopB = NodeRef.For(StudyId.New());
+        _graph.Add(new ScopeNode(new NodeSummary(loopA, "A"), loopB));
+        _graph.Add(new ScopeNode(new NodeSummary(loopB, "B"), loopA));
+        var navigator = new KernelNavigator(_graph);
+        var ct = TestContext.Current.CancellationToken;
+
+        await FluentActions.Awaiting(() => navigator.ResolveScopesAsync(Tenant, [loopA], ct))
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
     private sealed class FakeScopeGraph : IKernelScopeGraph
     {
         private readonly Dictionary<NodeRef, ScopeNode> _nodes = [];
 
         public Dictionary<NodeRef, IReadOnlyList<ScopeChild>> Children { get; } = [];
 
+        public List<IReadOnlyList<NodeRef>> ParentLookupBatches { get; } = [];
+
         public void Add(ScopeNode node) => _nodes[node.Summary.Ref.Unversioned()] = node;
 
         public Task<ScopeNode?> FindAsync(TenantId tenant, NodeRef node, CancellationToken cancellationToken) =>
             Task.FromResult(tenant == Tenant ? _nodes.GetValueOrDefault(node.Unversioned()) : null);
+
+        public Task<IReadOnlyDictionary<NodeRef, ScopeParent>> FindParentsManyAsync(
+            TenantId tenant, IReadOnlyCollection<NodeRef> nodes, CancellationToken cancellationToken)
+        {
+            ParentLookupBatches.Add([.. nodes]);
+            var found = new Dictionary<NodeRef, ScopeParent>();
+            if (tenant == Tenant)
+            {
+                foreach (var node in nodes)
+                {
+                    var key = node.Unversioned();
+                    if (_nodes.TryGetValue(key, out var scopeNode))
+                    {
+                        found[key] = new ScopeParent(scopeNode.ZoomParent, scopeNode.FallbackParent);
+                    }
+                }
+            }
+
+            return Task.FromResult<IReadOnlyDictionary<NodeRef, ScopeParent>>(found);
+        }
 
         public Task<IReadOnlyList<ScopeChild>> ChildrenAsync(TenantId tenant, NodeRef node, CancellationToken cancellationToken) =>
             Task.FromResult(Children.GetValueOrDefault(node) ?? []);

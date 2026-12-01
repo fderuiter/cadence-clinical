@@ -12,6 +12,7 @@
     aria-labelledby="portal-modal-title"
     :style="{ display: ui.signatureModalOpen ? 'flex' : 'none' }"
     :restore-focus="restoreSignatureFocus"
+    :fallback-focus="restoreSignatureFallbackFocus"
     @close="closeSignatureModal"
   >
     <template #header>
@@ -122,6 +123,7 @@ import {
 import { isAuthenticatedSession } from "../api/client.js";
 import {
   closeSignatureModal,
+  resolveSignatureFallbackTarget,
   resolveSignatureRestoreTarget,
 } from "../features/signature.js";
 import { checkOnline } from "../features/sync-status.js";
@@ -210,5 +212,9 @@ function onReasonChange(event) {
 
 function restoreSignatureFocus() {
   return resolveSignatureRestoreTarget();
+}
+
+function restoreSignatureFallbackFocus() {
+  return resolveSignatureFallbackTarget();
 }
 </script>

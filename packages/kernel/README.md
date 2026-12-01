@@ -550,11 +550,12 @@ Every event envelope carries `Subject`, the NodeRef of the aggregate the command
 
 `IKernelNavigator` (`AddKernelNavigation()` in Application, `AddKernelScopeGraph()` in Persistence) resolves a NodeRef
 to a `NodeSummary`, computes its zoom path (`tenant → study → country → study_site → enrollment`, or
-`tenant → organization → site`) and lists its children with counts. A participant appears in a study as its
+`tenant → organization → site`), resolves batched ancestor scope chains (`ResolveScopesAsync` over
+`IKernelScopeGraph.FindParentsManyAsync` without hydrating titles or auto-included revisions/members), and lists its children with counts. A participant appears in a study as its
 enrollment, titled by its subject code; an enrollment with no responsible study site sits directly under its study
 (`ZoomRules.EnrollmentParent`). Collection instances and standalone observations sit under their enrollment, form-bound
 observations under their collection instance, concepts under their tenant, protocol versions, study standards,
-validation runs and findings under their study, a protocol element under the version that last governed it, and an attestation under the object it signs. When a slice maps a new kind, add its case to `KernelScopeGraph` with the kind's zoom parent.
+validation runs and findings under their study, a protocol element under the version that last governed it, and an attestation under the object it signs. When a slice maps a new kind, add its case to both `FindManyAsync` and `FindParentsManyAsync` in `KernelScopeGraph` with the kind's zoom parent.
 
 ## Standards Registry and MDR (ADR-2460)
 
@@ -869,9 +870,14 @@ stays in place with `Masked` set and `Subject` null.
 
 - Register `AddKernelActivityStream()` (Application), `AddKernelActivityProjection()` (Persistence) and an
   `INodeVisibility`.
-- The projector copies outbox envelopes into `kernel.activity_entries` every `KernelBackgroundOptions.ActivityInterval`,
-  with the subject's zoom path as its scope. Run it (`runProjector: true`) in one host per deployment: today that is
-  the kernel API host, which serves the stream as `GET /api/v1/kernel/activity` (ADR-2540 §4.7).
+- The projector (`KernelActivityProjectionService`) acquires the PostgreSQL session leader lock `"activity-projection"`
+  (`IKernelLeaderLock`, ADR-2601) so only one replica runs a pass at a time, leases a single tenant-scoped
+  `KernelDbContext` connection per tenant pass over `IX_outbox_messages_tenant_id_enqueued_at_id`, advances a monotonic
+  `(EnqueuedAt, Id)` cursor across batches, and resolves subject scopes in depth-bounded batches through
+  `IKernelNavigator.ResolveScopesAsync` ([ADR-KERNEL-20261130](../../docs/adr/kernel/2026-11-30-index-outbox-history-and-batch-parent-scope-walks-for-activity-projection.md)).
+  `KernelActivityProjector.RebuildAsync` and `RebuildAllAsync` replay retained outbox history from
+  `DateTimeOffset.MinValue` idempotently without mutating insert-only `kernel.activity_entries`. Run the projector
+  (`runProjector: true`) in the kernel API host, which serves the stream as `GET /api/v1/kernel/activity` (ADR-2540 §4.7).
 - A new kernel event type needs a family in `KernelEventFamilies`; `EveryKernelEventTypeHasAFamily` fails otherwise. Module events prefixed with `execution.` classify as `EventFamily.Execution` without polluting `KernelEventFamilies.Types`.
 
 ## Simulation (ADR-2480)
