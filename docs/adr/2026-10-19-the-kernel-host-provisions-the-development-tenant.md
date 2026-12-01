@@ -4,12 +4,12 @@
 - **Date:** 2026-10-19
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None
 - **Superseded-By:** None
-- **Amends:** None
+- **Amends:** ADR-2540
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelDevelopmentTenantPostgresTests.cs
 
@@ -25,7 +25,6 @@
 - **Issue:** #5430
 - **Requirements:** PRD-CRF-013 (tenant data isolation: unprovisioned tenant codes stay refused), PRD-SYS-001 (the
   provisioning writes its audit entry)
-  provisions a tenant, so it names no platform operators")
 
 ---
 

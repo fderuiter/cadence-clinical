@@ -4,7 +4,7 @@
 - **Date:** 2026-08-09
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Atlas
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

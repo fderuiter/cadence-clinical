@@ -4,12 +4,12 @@
 - **Date:** 2026-10-16
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Assure
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None
 - **Superseded-By:** None
-- **Amends:** None
+- **Amends:** ADR-2287, ADR-2531
 - **Related-ADRs:** None
 - **Enforced-By:** tests/Cadence.UnitTests/Packages/GxpSnapshotPolicyTests.cs
 
@@ -17,7 +17,6 @@
 - **Deciders:** @fderuiter (one integration owner regenerates the GxP documents, 2026-10-15; backlog pass, 2026-10-16)
 - **Requirements:** PRD-SYS-053 (development guardrails: the quality gates and generated GxP reports must report the
   truth about a change), 21 CFR 11.10(a), issue #5151
-  [ADR-2531](2026-10-15-every-mapped-test-is-mandatory-evidence.md)
 
 ---
 

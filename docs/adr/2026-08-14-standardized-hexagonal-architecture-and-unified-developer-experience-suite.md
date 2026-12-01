@@ -4,7 +4,7 @@
 - **Date:** 2026-08-14
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Workspace
 - **GxP-Impact:** None
 - **Supersedes:** None

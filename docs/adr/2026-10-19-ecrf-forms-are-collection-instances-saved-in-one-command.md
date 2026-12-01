@@ -4,13 +4,13 @@
 - **Date:** 2026-10-19
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Core, Folio
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Related-ADRs:** ADR-2620, ADR-2621, ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** tests/Cadence.IntegrationTests/Execution/ExecutionFormSignatureHostPostgresTests.cs
 
 > [!NOTE]
@@ -21,6 +21,7 @@
 - **Issue:** #5458 (under #5365, gate 3 of #5310); raised on #4719
 - **Requirements:** PRD-SYS-001 (audit fields and audit entries), 21 CFR 11.10(e), 11.50 and 11.70
 - **Design:** eCRF reference slice: system design (artifact `ae008942-f0b5-4742-8fb0-71067b7b9b54`)
+- **Specification amendments:** §5.1 (K-TX-1), §8.1 (K-FACT-6), §9.5, §10.2, and §10.5.
 
 ---
 

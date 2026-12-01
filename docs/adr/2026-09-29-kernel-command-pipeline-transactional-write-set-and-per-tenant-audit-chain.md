@@ -4,7 +4,7 @@
 - **Date:** 2026-09-29
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

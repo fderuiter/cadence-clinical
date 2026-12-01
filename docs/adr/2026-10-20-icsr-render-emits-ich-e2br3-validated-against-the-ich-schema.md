@@ -4,10 +4,10 @@
 - **Date:** 2026-10-20
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Vigil
 - **GxP-Impact:** Data Integrity
-- **Supersedes:** None
+- **Supersedes:** ADR-064
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding

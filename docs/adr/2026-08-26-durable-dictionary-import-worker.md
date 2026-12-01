@@ -4,7 +4,7 @@
 - **Date:** 2026-08-26
 - **Last-Revised:** 2026-12-01
 - **Status:** Deprecated
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

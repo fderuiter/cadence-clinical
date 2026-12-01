@@ -4,7 +4,7 @@
 - **Date:** 2026-11-23
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** None
 - **Supersedes:** None

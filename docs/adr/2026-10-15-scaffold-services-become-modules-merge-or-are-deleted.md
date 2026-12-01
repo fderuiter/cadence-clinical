@@ -4,13 +4,13 @@
 - **Date:** 2026-10-15
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** Data Integrity
-- **Supersedes:** None
+- **Supersedes:** ADR-2310, ADR-2406
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-2600, ADR-2601, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Related-ADRs:** ADR-047, ADR-100, ADR-2191, ADR-2342, ADR-2374, ADR-2394, ADR-2396, ADR-2399, ADR-2600, ADR-2601, ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
 
 > [!NOTE]

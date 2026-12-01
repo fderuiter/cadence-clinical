@@ -4,12 +4,12 @@
 - **Date:** 2026-10-19
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None
 - **Superseded-By:** None
-- **Amends:** None
+- **Amends:** ADR-2542
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelDevelopmentTenantPostgresTests.cs
 
@@ -21,7 +21,6 @@
 - **Issue:** #5452
 - **Requirements:** PRD-CRF-013 (tenant data isolation: the seed writes only the development tenant), PRD-SYS-001
   (every seeded record has its audit entry)
-  provisioned")
 
 ---
 

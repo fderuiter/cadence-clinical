@@ -4,12 +4,12 @@
 - **Date:** 2026-10-19
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None
 - **Superseded-By:** None
-- **Amends:** None
+- **Amends:** ADR-2523
 - **Related-ADRs:** ADR-2449, ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelCommandPipelinePostgresTests.cs
 
@@ -24,6 +24,8 @@
 ---
 
 ## 1. Context & Problem Statement
+
+This decision amends the kernel specification §2.3 (K-XS-2) and §2.4 by adding the public `Cadence.Kernel.Modules` SDK.
 
 The kernel command pipeline (ADR-2449) commits a command's state, provenance, lineage, events, its audit chain link,
 outbox rows and its idempotency record in one PostgreSQL transaction. Only the kernel can use it:

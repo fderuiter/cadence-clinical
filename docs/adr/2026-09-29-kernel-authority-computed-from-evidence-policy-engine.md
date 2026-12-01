@@ -4,7 +4,7 @@
 - **Date:** 2026-09-29
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Core, Atlas
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

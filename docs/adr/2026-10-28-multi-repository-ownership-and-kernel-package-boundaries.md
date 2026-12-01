@@ -4,7 +4,7 @@
 - **Date:** 2026-10-28
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Core
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

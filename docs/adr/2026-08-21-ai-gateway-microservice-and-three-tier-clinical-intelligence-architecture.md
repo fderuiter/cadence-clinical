@@ -4,7 +4,7 @@
 - **Date:** 2026-08-21
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Workspace
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

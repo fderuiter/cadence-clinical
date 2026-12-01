@@ -4,7 +4,7 @@
 - **Date:** 2026-11-26
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Blueprint, Workspace
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

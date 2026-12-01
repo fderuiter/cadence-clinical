@@ -4,7 +4,7 @@
 - **Date:** 2026-11-21
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Core, Folio, Beacon
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

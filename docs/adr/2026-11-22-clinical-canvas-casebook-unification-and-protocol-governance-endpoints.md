@@ -4,7 +4,7 @@
 - **Date:** 2026-11-22
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Workspace, Core, Folio
 - **GxP-Impact:** 21 CFR Part 11
 - **Supersedes:** None

@@ -4,7 +4,7 @@
 - **Date:** 2026-09-02
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None

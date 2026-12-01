@@ -4,7 +4,7 @@
 - **Date:** 2026-09-30
 - **Last-Revised:** 2026-12-01
 - **Status:** Accepted
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Core, Workspace
 - **GxP-Impact:** Blinding/RLS
 - **Supersedes:** None

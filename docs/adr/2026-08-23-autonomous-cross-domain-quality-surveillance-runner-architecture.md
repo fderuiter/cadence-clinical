@@ -4,7 +4,7 @@
 - **Date:** 2026-08-23
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Assure
 - **GxP-Impact:** ICH E6(R3)
 - **Supersedes:** None

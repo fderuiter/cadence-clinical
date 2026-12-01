@@ -4,7 +4,7 @@
 - **Date:** 2026-07-31
 - **Last-Revised:** 2026-12-01
 - **Status:** Superseded
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Blueprint, Folio
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

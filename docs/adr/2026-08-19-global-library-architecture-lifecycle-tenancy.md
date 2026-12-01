@@ -4,7 +4,7 @@
 - **Date:** 2026-08-19
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Atlas, Blueprint, Core
 - **GxP-Impact:** USDM/DDF
 - **Supersedes:** None

@@ -4,12 +4,12 @@
 - **Date:** 2026-10-19
 - **Last-Revised:** 2026-12-01
 - **Status:** Amended
-- **Category:** adr
+- **Category:** legacy
 - **Scope:** Core, Beacon, Workspace
 - **GxP-Impact:** Data Integrity
 - **Supersedes:** None
 - **Superseded-By:** None
-- **Amends:** None
+- **Amends:** ADR-2244, ADR-2540
 - **Related-ADRs:** ADR-2600, ADR-PLATFORM-20261201-product-taxonomy-and-branding
 - **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
 
