@@ -1,6 +1,6 @@
 # Architectural Decision Records (ADRs) Index
 
-This document is the static hub for Architectural Decision Records across the Cadence Clinical platform. Active decisions are sharded into eight domain directories (`docs/adr/<domain>/index.md`), while legacy sequential `ADR-NNNN` decisions remain frozen in [`legacy-index.md`](legacy-index.md).
+This hub describes identifier rules, domain directories, and kernel decisions. Start in the [decision register](README.md) for active decisions by product scope. Domain indexes and the [frozen legacy index](legacy-index.md) preserve the complete record inventory.
 
 ## Standard ADR Template & Scaffolding
 
