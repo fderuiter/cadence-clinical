@@ -695,6 +695,33 @@ describe("kernelLocksApi readiness, explanations, and archive exports (#5976)", 
     expect(Object.fromEntries(url.searchParams)).toEqual({
       scope_ref: "study_site:0192f3c4-5e6a-7b8c-9d0e-00000000c002",
     });
+
+    fetchSpy.mockResolvedValueOnce(jsonResponse(200, readiness));
+    await kernelApi.getStudyLockReadiness(STUDY, SITE, undefined, { limit: 0 });
+    expect(
+      Object.fromEntries(
+        new URL(fetchSpy.mock.calls.at(-1)[0].url).searchParams
+      )
+    ).toEqual({
+      scope_ref: "study_site:0192f3c4-5e6a-7b8c-9d0e-00000000c002",
+      limit: "0",
+    });
+
+    fetchSpy.mockResolvedValueOnce(jsonResponse(200, readiness));
+    await kernelApi.getStudyLockReadiness(STUDY, SITE, "FinalDatabaseLock", {
+      limit: 50,
+      offset: 50,
+    });
+    expect(
+      Object.fromEntries(
+        new URL(fetchSpy.mock.calls.at(-1)[0].url).searchParams
+      )
+    ).toEqual({
+      scope_ref: "study_site:0192f3c4-5e6a-7b8c-9d0e-00000000c002",
+      milestone: "FinalDatabaseLock",
+      limit: "50",
+      offset: "50",
+    });
   });
 
   it("formats K.Assertion.ScopeNotReady explanations and unmet conditions", () => {

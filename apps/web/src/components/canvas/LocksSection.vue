@@ -106,6 +106,7 @@
             :readiness="readiness"
             :readiness-loading="readinessLoading"
             :readiness-gates="readinessGates"
+            :blocker-page="blockerPage"
             :is-apply-disabled="isApplyDisabled"
             :busy="busy"
             :can-freeze-by-readiness="canFreezeByReadiness"
@@ -441,6 +442,7 @@ const {
   applyScopeKind,
   applyScopeRef,
   asOfInput,
+  blockerPage,
   busy,
   canApply,
   canFreezeByReadiness,

@@ -166,11 +166,30 @@
                 (Freeze {{ scopeLabel }} remains available).
               </template>
             </p>
+            <p
+              v-if="
+                !readiness.ready_for_lock &&
+                blockersLoading &&
+                pagedBlockers.length === 0
+              "
+              class="scope-lock-drawer-readiness-text"
+              role="status"
+            >
+              Loading readiness blockers…
+            </p>
             <LockBlockerList
-              v-if="!readiness.ready_for_lock && readiness.blockers.length > 0"
-              :blockers="readiness.blockers"
+              v-if="
+                !readiness.ready_for_lock &&
+                (pagedBlockers.length > 0 || hasMoreBlockers)
+              "
+              :blockers="pagedBlockers"
+              :total-count="blockerCount"
+              :loading="blockersLoading"
+              :has-more="hasMoreBlockers"
               list-class="scope-lock-blocker-list"
               :list-test-id="`${prefix}-readiness-blockers`"
+              :load-more-test-id="`${prefix}-load-more-blockers`"
+              @load-more="loadMoreBlockers"
             />
           </div>
         </div>
@@ -275,12 +294,18 @@ const {
   canRelease,
   readiness,
   readinessGates,
+  blockerCount,
+  pagedBlockers,
+  blockersLoading,
+  hasMoreBlockers,
   isLockBlockedByReadiness,
   busy,
   outcome,
   modalOp,
   signatureModalProps,
   reloadReadiness,
+  ensureBlockersLoaded,
+  loadMoreBlockers,
   openApply: openSignedApply,
   openRelease: openSignedRelease,
   closeModal,
@@ -330,7 +355,7 @@ const hasLockMutationActions = computed(
 const activeBlockerCount = computed(() => {
   if (!canApply.value || hasDirectLocked.value || !readiness.value) return 0;
   if (readiness.value.ready_for_lock) return 0;
-  return readiness.value.blockers.length;
+  return blockerCount.value;
 });
 
 const bannerStatus = computed(() => {
@@ -387,6 +412,22 @@ watch(
   () => {
     void reloadReadiness();
   }
+);
+
+watch(
+  [activeSheet, readiness],
+  ([sheet]) => {
+    if (
+      (sheet === "blockers" || sheet === "locks") &&
+      canApply.value &&
+      !hasDirectLocked.value &&
+      readiness.value &&
+      !readiness.value.ready_for_lock
+    ) {
+      void ensureBlockersLoaded();
+    }
+  },
+  { immediate: true }
 );
 
 function openApply(lockKind: KernelLockKind) {

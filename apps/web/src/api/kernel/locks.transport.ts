@@ -6,6 +6,7 @@ import type {
   KernelLock,
   KernelLockMilestone,
   KernelLockReadiness,
+  KernelLockReadinessQuery,
   KernelReleaseLock,
   KernelStudyExportQuery,
   KernelStudyLocks,
@@ -153,14 +154,26 @@ export function executeListStudyLocks(
 export function executeGetStudyLockReadiness(
   studyRef: string,
   scopeRef?: string,
-  milestone?: KernelLockMilestone
+  milestone?: KernelLockMilestone,
+  options?: KernelLockReadinessQuery
 ): Promise<KernelLockReadiness> {
-  const query: { scope_ref?: string; milestone?: string } = {};
+  const query: {
+    scope_ref?: string;
+    milestone?: string;
+    limit?: number;
+    offset?: number;
+  } = {};
   if (scopeRef) {
     query.scope_ref = unversioned(scopeRef);
   }
   if (milestone) {
     query.milestone = milestone;
+  }
+  if (options?.limit !== undefined) {
+    query.limit = options.limit;
+  }
+  if (options?.offset !== undefined) {
+    query.offset = options.offset;
   }
   return unwrapResponse(
     kernelClient.GET("/api/v1/kernel/studies/{studyRef}/locks/readiness", {

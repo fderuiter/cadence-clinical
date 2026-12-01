@@ -102,6 +102,11 @@ export interface KernelStudyLocksQuery {
   knownAt?: string;
 }
 
+export interface KernelLockReadinessQuery {
+  limit?: number;
+  offset?: number;
+}
+
 export interface KernelStudyExportQuery {
   studyRef: string;
   format?: StudyExportFormat;

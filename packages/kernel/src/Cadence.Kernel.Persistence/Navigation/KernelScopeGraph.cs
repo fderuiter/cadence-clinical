@@ -1953,6 +1953,7 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
         CancellationToken cancellationToken)
     {
         var observations = await db.Observations.AsNoTracking()
+            .IgnoreAutoIncludes()
             .Where(o => o.TenantId == tenant && observationIds.Contains(o.Id))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -2052,6 +2053,7 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
         }
 
         var standaloneObservations = (await db.Observations.AsNoTracking()
+                .IgnoreAutoIncludes()
                 .Where(o => o.TenantId == tenant && o.EnrollmentId == enrollmentId)
                 .OrderBy(o => o.ObservedAt).ThenBy(o => o.Id)
                 .ToListAsync(cancellationToken)
@@ -2087,6 +2089,7 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
 
         var memberIds = instance.Members.Select(m => m.ObservationId).ToList();
         var observations = await db.Observations.AsNoTracking()
+            .IgnoreAutoIncludes()
             .Where(o => o.TenantId == tenant && memberIds.Contains(o.Id))
             .ToDictionaryAsync(o => o.Id, cancellationToken)
             .ConfigureAwait(false);

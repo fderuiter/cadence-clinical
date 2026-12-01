@@ -468,8 +468,32 @@ export function createKernelStudyAndGovernanceHandlers(store) {
         }
         const scopeRef = url.searchParams.get("scope_ref") || undefined;
         const milestone = url.searchParams.get("milestone") || undefined;
+        const rawLimit = url.searchParams.get("limit");
+        const rawOffset = url.searchParams.get("offset");
+        const limit = rawLimit !== null ? Number(rawLimit) : undefined;
+        const offset = rawOffset !== null ? Number(rawOffset) : undefined;
+        if (
+          (limit !== undefined && (!Number.isInteger(limit) || limit < 0)) ||
+          (offset !== undefined && (!Number.isInteger(offset) || offset < 0))
+        ) {
+          return HttpResponse.json(
+            {
+              title: "Invalid pagination range",
+              status: 400,
+              detail:
+                "Readiness limit and offset must be non-negative integers.",
+            },
+            {
+              status: 400,
+              headers: { "Content-Type": "application/problem+json" },
+            }
+          );
+        }
         return HttpResponse.json(
-          store.getLockReadiness(rawStudyRef, scopeRef, milestone)
+          store.getLockReadiness(rawStudyRef, scopeRef, milestone, {
+            limit,
+            offset,
+          })
         );
       }
     ),
