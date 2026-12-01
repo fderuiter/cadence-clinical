@@ -69,6 +69,16 @@ internal sealed class KernelAuthorityStore(
         NodeKinds.ValidationRun,
         NodeKinds.ValidationFinding);
 
+    private static readonly FrozenSet<string> CacheableScopeKinds = FrozenSet.Create(
+        StringComparer.Ordinal,
+        NodeKinds.Organization,
+        NodeKinds.Site,
+        NodeKinds.Study,
+        NodeKinds.StudySite,
+        NodeKinds.Enrollment,
+        NodeKinds.ProtocolVersion,
+        NodeKinds.Grant);
+
     private const string BlindedMarkerRegexSql =
         "(treatment[_ ]assignment|treatment[_ ]group|treatment[_ ]allocation|treatment[_ ]arm|rand_arm|randomi[sz]ation|randomized_to|assigned[_ ]intervention|investigational[_ ]product|kit[_ ]number|dispensation|unblind|blinded[_ ]treatment|study[_ ]drug)";
 
@@ -918,10 +928,18 @@ internal sealed class KernelAuthorityStore(
     public async Task<IReadOnlyList<Grant>> GrantsHeldAsync(TenantId tenant, Actor actor, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        var scope = AuthorityReadScope.Current(tenant);
+        if (scope is not null && scope.TryGetGrants(actor, out var cachedGrants))
+        {
+            return cachedGrants;
+        }
+
         await using var db = contexts.Create(tenant);
-        return await db.Grants.AsNoTracking()
+        var rows = await db.Grants.AsNoTracking()
             .Where(g => g.TenantId == tenant && g.GranteeKind == actor.Kind && g.GranteeId == actor.Id)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        scope?.SetGrants(actor, rows);
+        return rows;
     }
 
     public async Task<Grant?> FindGrantAsync(TenantId tenant, GrantId grant, CancellationToken cancellationToken)
@@ -965,6 +983,30 @@ internal sealed class KernelAuthorityStore(
             return [];
         }
 
+        if (AuthorityReadScope.Current(tenant) is { } scope)
+        {
+            var missing = ids.Where(id => !scope.TryGetRole(id, out _)).ToList();
+            if (missing.Count > 0)
+            {
+                await using var scopedDb = contexts.Create(tenant);
+                var fetched = await scopedDb.Roles.AsNoTracking()
+                    .Where(r => r.TenantId == tenant && missing.Contains(r.Id))
+                    .ToListAsync(cancellationToken).ConfigureAwait(false);
+                scope.SetRoles(missing, fetched);
+            }
+
+            var resolved = new List<Role>(ids.Count);
+            foreach (var id in ids)
+            {
+                if (scope.TryGetRole(id, out var cached) && cached is not null)
+                {
+                    resolved.Add(cached);
+                }
+            }
+
+            return resolved;
+        }
+
         await using var db = contexts.Create(tenant);
         return await db.Roles.AsNoTracking()
             .Where(r => r.TenantId == tenant && ids.Contains(r.Id))
@@ -981,6 +1023,31 @@ internal sealed class KernelAuthorityStore(
             return new Dictionary<ProtocolVersionId, int>();
         }
 
+        if (AuthorityReadScope.Current(tenant) is { } scope)
+        {
+            var missing = ids.Where(id => !scope.TryGetProtocolVersionNumber(id, out _)).ToList();
+            if (missing.Count > 0)
+            {
+                await using var scopedDb = contexts.Create(tenant);
+                var fetchedRows = await scopedDb.ProtocolVersions.AsNoTracking()
+                    .Where(v => v.TenantId == tenant && missing.Contains(v.Id))
+                    .Select(v => new { v.Id, v.Number })
+                    .ToListAsync(cancellationToken).ConfigureAwait(false);
+                scope.SetProtocolVersionNumbers(missing, fetchedRows.ToDictionary(r => r.Id, r => r.Number));
+            }
+
+            var cachedResult = new Dictionary<ProtocolVersionId, int>(ids.Count);
+            foreach (var id in ids)
+            {
+                if (scope.TryGetProtocolVersionNumber(id, out var number) && number.HasValue)
+                {
+                    cachedResult[id] = number.Value;
+                }
+            }
+
+            return cachedResult;
+        }
+
         await using var db = contexts.Create(tenant);
         var rows = await db.ProtocolVersions.AsNoTracking()
             .Where(v => v.TenantId == tenant && ids.Contains(v.Id))
@@ -992,14 +1059,38 @@ internal sealed class KernelAuthorityStore(
     public async Task<IReadOnlyList<Qualification>> QualificationsHeldAsync(TenantId tenant, Actor actor, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        var scope = AuthorityReadScope.Current(tenant);
+        if (scope is not null && scope.TryGetQualifications(actor, out var cachedQualifications))
+        {
+            return cachedQualifications;
+        }
+
         await using var db = contexts.Create(tenant);
-        return await db.Qualifications.AsNoTracking()
+        var rows = await db.Qualifications.AsNoTracking()
             .Where(q => q.TenantId == tenant && q.HolderKind == actor.Kind && q.HolderId == actor.Id)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        scope?.SetQualifications(actor, rows);
+        return rows;
     }
 
     public async Task<IReadOnlyList<QualificationRequirement>> QualificationRequirementsAsync(TenantId tenant, string capability, CancellationToken cancellationToken)
     {
+        if (AuthorityReadScope.Current(tenant) is { } scope)
+        {
+            if (scope.TryGetQualificationRequirements(capability, out var cachedRequirements))
+            {
+                return cachedRequirements;
+            }
+
+            await using var scopedDb = contexts.Create(tenant);
+            var allTenantRequirements = await scopedDb.QualificationRequirements.AsNoTracking()
+                .Where(r => r.TenantId == tenant)
+                .ToListAsync(cancellationToken).ConfigureAwait(false);
+            scope.SetAllQualificationRequirements(allTenantRequirements);
+            scope.TryGetQualificationRequirements(capability, out cachedRequirements);
+            return cachedRequirements;
+        }
+
         await using var db = contexts.Create(tenant);
         return await db.QualificationRequirements.AsNoTracking()
             .Where(r => r.TenantId == tenant && r.Capability == capability)
@@ -1090,14 +1181,31 @@ internal sealed class KernelAuthorityStore(
             return (new Dictionary<NodeRef, ScopePath>(), new Dictionary<NodeRef, EvidenceNodeClassification>());
         }
 
-        var byKind = distinct
-            .Select(r => r.Unversioned())
-            .Distinct()
-            .Where(r => PathBearingKinds.Contains(r.Kind))
+        var scope = AuthorityReadScope.Current(tenant);
+        var resolvedPaths = new Dictionary<(string Kind, Guid Id), ScopePath>(distinct.Count);
+        var uncachedResources = new List<NodeRef>(distinct.Count);
+        foreach (var unversioned in distinct.Select(r => r.Unversioned()).Distinct())
+        {
+            if (!PathBearingKinds.Contains(unversioned.Kind))
+            {
+                continue;
+            }
+
+            if (scope is not null
+                && CacheableScopeKinds.Contains(unversioned.Kind)
+                && scope.TryGetPath(unversioned.Kind, unversioned.Id, out var cachedPath))
+            {
+                resolvedPaths[(unversioned.Kind, unversioned.Id)] = cachedPath;
+                continue;
+            }
+
+            uncachedResources.Add(unversioned);
+        }
+
+        var byKind = uncachedResources
             .GroupBy(r => r.Kind, StringComparer.Ordinal)
             .ToList();
 
-        var resolvedPaths = new Dictionary<(string Kind, Guid Id), ScopePath>(distinct.Count);
         var resolvedEvidence = new Dictionary<(string Kind, Guid Id), EvidenceNodeClassification>();
         var dummyPotentiallyBlinded = new HashSet<NodeRef>();
         if (byKind.Count > 0)
@@ -1131,6 +1239,14 @@ internal sealed class KernelAuthorityStore(
                         default:
                             await LoadPathsForKindAsync(db, tenant, group.Key, ids, resolvedPaths, dummyPotentiallyBlinded, cancellationToken)
                                 .ConfigureAwait(false);
+                            if (scope is not null && CacheableScopeKinds.Contains(group.Key))
+                            {
+                                foreach (var id in ids)
+                                {
+                                    scope.SetPath(group.Key, id, resolvedPaths.GetValueOrDefault((group.Key, id), ScopePath.TenantWide));
+                                }
+                            }
+
                             break;
                     }
                 }
@@ -1869,14 +1985,31 @@ internal sealed class KernelAuthorityStore(
             return (new Dictionary<NodeRef, ScopePath>(), FrozenSet<NodeRef>.Empty);
         }
 
-        var byKind = distinct
-            .Select(r => r.Unversioned())
-            .Distinct()
-            .Where(r => PathBearingKinds.Contains(r.Kind))
+        var scope = AuthorityReadScope.Current(tenant);
+        var resolved = new Dictionary<(string Kind, Guid Id), ScopePath>();
+        var uncachedResources = new List<NodeRef>(distinct.Count);
+        foreach (var unversioned in distinct.Select(r => r.Unversioned()).Distinct())
+        {
+            if (!PathBearingKinds.Contains(unversioned.Kind))
+            {
+                continue;
+            }
+
+            if (scope is not null
+                && CacheableScopeKinds.Contains(unversioned.Kind)
+                && scope.TryGetPath(unversioned.Kind, unversioned.Id, out var cachedPath))
+            {
+                resolved[(unversioned.Kind, unversioned.Id)] = cachedPath;
+                continue;
+            }
+
+            uncachedResources.Add(unversioned);
+        }
+
+        var byKind = uncachedResources
             .GroupBy(r => r.Kind, StringComparer.Ordinal)
             .ToList();
 
-        var resolved = new Dictionary<(string Kind, Guid Id), ScopePath>();
         var potentiallyBlinded = new HashSet<NodeRef>();
         if (byKind.Count > 0)
         {
@@ -1886,15 +2019,23 @@ internal sealed class KernelAuthorityStore(
             {
                 foreach (var group in byKind)
                 {
+                    var ids = group.Select(r => r.Id).ToArray();
                     await LoadPathsForKindAsync(
                             db,
                             tenant,
                             group.Key,
-                            [.. group.Select(r => r.Id)],
+                            ids,
                             resolved,
                             potentiallyBlinded,
                             cancellationToken)
                         .ConfigureAwait(false);
+                    if (scope is not null && CacheableScopeKinds.Contains(group.Key))
+                    {
+                        foreach (var id in ids)
+                        {
+                            scope.SetPath(group.Key, id, resolved.GetValueOrDefault((group.Key, id), ScopePath.TenantWide));
+                        }
+                    }
                 }
             }
             finally

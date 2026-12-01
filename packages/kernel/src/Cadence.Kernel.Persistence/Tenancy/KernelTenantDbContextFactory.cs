@@ -17,12 +17,34 @@ internal sealed class KernelTenantDbContextFactory(IDbContextFactory<KernelDbCon
 {
     private readonly AsyncLocal<KernelDbContext?> _leasedContext = new();
 
-    /// <summary>A context whose connections see and write only <paramref name="tenant"/>'s rows.</summary>
+    /// <summary>A context whose connections see and write only <paramref name="tenant"/>'s rows, holding one leased connection until disposal.</summary>
     public KernelDbContext Create(TenantId tenant)
     {
         var db = contextFactory.CreateDbContext();
         db.BindTenant(tenant);
+        db.EnableConnectionLease();
         return db;
+    }
+
+    /// <summary>
+    /// Creates a tenant-bound context and opens its leased relational connection asynchronously so every query in the
+    /// scope reuses one open session until context disposal (ADR-2668).
+    /// </summary>
+    public async ValueTask<KernelDbContext> CreateLeasedAsync(TenantId tenant, CancellationToken cancellationToken = default)
+    {
+        var db = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            db.BindTenant(tenant);
+            db.EnableConnectionLease();
+            await db.AcquireConnectionLeaseAsync(cancellationToken).ConfigureAwait(false);
+            return db;
+        }
+        catch
+        {
+            await db.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 
     /// <summary>

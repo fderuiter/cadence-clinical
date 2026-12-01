@@ -1225,6 +1225,33 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
         var blindedObservationIds = await ResolveBlindedObservationsAsync(
             db, studyId, observations.Values, cancellationToken, validAt, knownAt).ConfigureAwait(false);
 
+        var attestationMeaningById = new Dictionary<AttestationId, AttestationMeaning>(attestations.Count);
+        foreach (var (attId, att) in attestations)
+        {
+            attestationMeaningById[attId] = att.Meaning;
+        }
+
+        return HydrateFromLookups(
+            applied,
+            releasesByLock,
+            attestationMeaningById,
+            collections,
+            observations,
+            enrollments,
+            blindedObservationIds,
+            skipMissingAsOfTargets: validAt is not null || knownAt is not null);
+    }
+
+    internal static IReadOnlyList<StudyLockEntry> HydrateFromLookups(
+        IReadOnlyList<Assertion> applied,
+        IReadOnlyDictionary<AssertionId, Assertion> releasesByLock,
+        IReadOnlyDictionary<AttestationId, AttestationMeaning> attestationMeaningById,
+        IReadOnlyDictionary<CollectionInstanceId, CollectionInstance> collections,
+        IReadOnlyDictionary<ObservationId, Observation> observations,
+        IReadOnlyDictionary<EnrollmentId, Enrollment> enrollments,
+        IReadOnlySet<ObservationId> blindedObservationIds,
+        bool skipMissingAsOfTargets)
+    {
         var result = new List<StudyLockEntry>(applied.Count);
         foreach (var lockAssertion in applied)
         {
@@ -1247,7 +1274,7 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                         enrollmentId ??= coll.EnrollmentId;
                         studySiteId = coll.StudySiteId;
                     }
-                    else if (validAt is not null || knownAt is not null)
+                    else if (skipMissingAsOfTargets)
                     {
                         continue;
                     }
@@ -1260,7 +1287,7 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                     {
                         enrollmentId ??= obs.EnrollmentId;
                     }
-                    else if (validAt is not null || knownAt is not null)
+                    else if (skipMissingAsOfTargets)
                     {
                         continue;
                     }
@@ -1276,14 +1303,16 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                     studySiteId ??= enrollment.StudySiteId;
                     subjectCode = enrollment.SubjectCode.Value;
                 }
-                else if (validAt is not null || knownAt is not null)
+                else if (skipMissingAsOfTargets)
                 {
                     continue;
                 }
             }
 
             var attestationId = lockAssertion.AttestationId ?? AttestationId.Empty;
-            var meaning = attestations.TryGetValue(attestationId, out var att) ? att.Meaning : (AttestationMeaning?)null;
+            var meaning = attestationMeaningById.TryGetValue(attestationId, out var foundMeaning)
+                ? foundMeaning
+                : (AttestationMeaning?)null;
             releasesByLock.TryGetValue(lockAssertion.Id, out var release);
             var milestone = lockAssertion.Milestone ?? LockMilestone.InterimCut;
             var certificate = DatabaseLockCertificateJson.Deserialize(lockAssertion.CertificateJson);
