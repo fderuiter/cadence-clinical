@@ -171,9 +171,13 @@ export function useStudyLocksController(studyCodeGetter: () => string) {
     { immediate: true }
   );
 
-  watch([studyRef, pickers.applyScopeRef, canApply, selectedMilestone], () => {
-    void reloadReadiness();
-  });
+  watch(
+    [studyRef, pickers.applyScopeRef, selectedMilestone],
+    () => {
+      void reloadReadiness();
+    },
+    { immediate: true }
+  );
 
   function handleRetryStudyLocks() {
     void handoffRetryFocus(() => reloadStudy(), {
