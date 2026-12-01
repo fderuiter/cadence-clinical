@@ -1472,5 +1472,144 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
         );
       }
     });
+
+    it("enforces X-Sig-Token and X-Change-Reason on POST /api/v1/tickets/:ticketId/sign, persists demo signatures, and rejects duplicate signing with 409", async () => {
+      vi.stubEnv("VITE_DEMO_MODE", "true");
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const authStore = useAuthStore();
+      authStore.startDemoSession();
+      authStore.switchPersona("data_manager");
+
+      const origin = window.location.origin;
+
+      // 1. Missing X-Sig-Token -> 401
+      const missingSigRes = await fetch(
+        `${origin}/api/v1/tickets/tk-8801/sign`,
+        {
+          method: "POST",
+          headers: {
+            ...DEMO_HEADERS,
+            "X-Change-Reason": "Closure sign-off without token",
+          },
+          body: JSON.stringify({
+            signature_meaning:
+              "I approve the clinical assessment and corrective medical action.",
+            signature_action: "SIGN_CLOSURE",
+          }),
+        }
+      );
+      expect(missingSigRes.status).toBe(401);
+
+      // 2. Missing X-Change-Reason -> 400
+      const missingReasonRes = await fetch(
+        `${origin}/api/v1/tickets/tk-8801/sign`,
+        {
+          method: "POST",
+          headers: {
+            ...DEMO_HEADERS,
+            "X-Sig-Token": "demo_sig_tok_test_001",
+          },
+          body: JSON.stringify({
+            signature_meaning:
+              "I approve the clinical assessment and corrective medical action.",
+            signature_action: "SIGN_CLOSURE",
+          }),
+        }
+      );
+      expect(missingReasonRes.status).toBe(400);
+
+      // 3. Unknown ticket -> 404
+      const unknownTicketRes = await fetch(
+        `${origin}/api/v1/tickets/tk-nonexistent-999/sign`,
+        {
+          method: "POST",
+          headers: {
+            ...DEMO_HEADERS,
+            "X-Sig-Token": "demo_sig_tok_test_001",
+            "X-Change-Reason": "Sign unknown ticket",
+          },
+          body: JSON.stringify({
+            signature_meaning:
+              "I approve the clinical assessment and corrective medical action.",
+            signature_action: "SIGN_CLOSURE",
+          }),
+        }
+      );
+      expect(unknownTicketRes.status).toBe(404);
+
+      // 4. End-to-end demo TicketsView + TicketSignModal flow through MSW signature-verification -> signTicket
+      const { default: TicketsView } =
+        await import("../src/views/TicketsView.vue");
+      const wrapper = mount(TicketsView, {
+        global: {
+          plugins: [pinia],
+          mocks: {
+            $route: {
+              query: { ref: "SIM-2026-0041" },
+            },
+          },
+        },
+      });
+      await vi.waitFor(() => {
+        expect(wrapper.vm.isDrawerOpen).toBe(true);
+      });
+
+      const openSignBtn = wrapper.find("#btn-open-part11-sign");
+      expect(openSignBtn.exists()).toBe(true);
+      await openSignBtn.trigger("click");
+      await flushPromises();
+
+      await wrapper
+        .find("#signature-reason")
+        .setValue("Authoritative 21 CFR Part 11 demo closure verification");
+      await wrapper.find("#signature-password").setValue("DemoPass!2026");
+      await wrapper
+        .find(".ticket-sign-modal .btn-sign-action")
+        .trigger("click");
+      await vi.waitFor(() => {
+        expect(wrapper.find(".ticket-sign-modal").exists()).toBe(false);
+      });
+
+      expect(wrapper.find("#btn-open-part11-sign").exists()).toBe(false);
+      expect(wrapper.text()).toContain("Locked under 21 CFR Part 11");
+      expect(wrapper.vm.selectedTicket.signature_token).toMatch(
+        /^demo_sig_tok_/
+      );
+
+      // Persisted in MSW store across subsequent GET /api/v1/tickets/:ticketId
+      const persistedRes = await fetch(`${origin}/api/v1/tickets/tk-8801`, {
+        headers: DEMO_HEADERS,
+      });
+      expect(persistedRes.status).toBe(200);
+      const persistedTicket = await persistedRes.json();
+      expect(persistedTicket.signature_token).toBe(
+        wrapper.vm.selectedTicket.signature_token
+      );
+      expect(persistedTicket.signature_meaning).toBe(
+        "I approve the clinical assessment and corrective medical action."
+      );
+
+      // 5. Duplicate signature rejected with HTTP 409
+      const duplicateSignRes = await fetch(
+        `${origin}/api/v1/tickets/tk-8801/sign`,
+        {
+          method: "POST",
+          headers: {
+            ...DEMO_HEADERS,
+            "X-Sig-Token": "demo_sig_tok_duplicate_002",
+            "X-Change-Reason": "Attempt duplicate closure signature",
+          },
+          body: JSON.stringify({
+            signature_meaning:
+              "I approve the clinical assessment and corrective medical action.",
+            signature_action: "SIGN_CLOSURE",
+          }),
+        }
+      );
+      expect(duplicateSignRes.status).toBe(409);
+
+      wrapper.unmount();
+    });
   });
 });

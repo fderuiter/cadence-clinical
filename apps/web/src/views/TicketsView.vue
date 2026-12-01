@@ -1652,28 +1652,44 @@ const handleTicketSigned = async ({
   signature_token,
   meaning,
 }) => {
-  if (demoBuild) {
-    const index = tickets.value.findIndex((t) => t.id === ticketId);
-    if (index !== -1) {
-      tickets.value[index].signature_token = signature_token;
-      tickets.value[index].signature_meaning = meaning;
-      tickets.value[index].signature_timestamp = new Date().toISOString();
-      tickets.value[index].signature_user = "active.user@cadence.clinical";
-      selectedTicket.value = { ...tickets.value[index] };
-    }
-    return;
+  const targetId = signedTicket?.id || ticketId;
+  const index = tickets.value.findIndex(
+    (t) =>
+      t.id === targetId ||
+      (signedTicket?.reference && t.reference === signedTicket.reference)
+  );
+  const existing = index !== -1 ? tickets.value[index] : null;
+  if (!signedTicket && !existing) return;
+
+  const merged = {
+    ...(existing || {}),
+    ...(signedTicket || {}),
+    signature_token:
+      signedTicket?.signature_token ||
+      signature_token ||
+      existing?.signature_token,
+    signature_meaning:
+      signedTicket?.signature_meaning || meaning || existing?.signature_meaning,
+  };
+  if (
+    demoBuild &&
+    (existing?.status === "RESOLVED" || existing?.status === "CLOSED") &&
+    signedTicket?.status &&
+    signedTicket.status !== "RESOLVED" &&
+    signedTicket.status !== "CLOSED"
+  ) {
+    merged.status = existing.status;
   }
 
-  if (signedTicket) {
-    upsertTicketInList(signedTicket);
-    selectedTicket.value = signedTicket;
-    await refreshLiveAuditTrail(signedTicket.id || ticketId);
-    toastStore.push({
-      tone: "success",
-      title: `21 CFR Part 11 signature recorded on ${signedTicket.reference || signedTicket.id}`,
-      message: signedTicket.signature_meaning || meaning,
-    });
-  }
+  upsertTicketInList(merged);
+  selectedTicket.value = { ...selectedTicket.value, ...merged };
+
+  await refreshLiveAuditTrail(merged.id || targetId);
+  toastStore.push({
+    tone: "success",
+    title: `21 CFR Part 11 signature recorded on ${merged.reference || merged.id}`,
+    message: merged.signature_meaning || meaning,
+  });
 };
 
 const handleTicketCreated = (createdTicket) => {

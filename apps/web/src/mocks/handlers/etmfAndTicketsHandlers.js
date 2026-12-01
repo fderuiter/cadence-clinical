@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import { resolveDemoCaller } from "../demoPolicy.js";
 import {
   decodeReasonHeader,
   readJsonBody,
@@ -297,5 +298,54 @@ export function createEtmfAndTicketsHandlers(store) {
       }
       return HttpResponse.json(found);
     }),
+    http.post(
+      "*/api/v1/tickets/:ticketId/sign",
+      async ({ params, request }) => {
+        const sigToken = (
+          request.headers.get("X-Sig-Token") ||
+          request.headers.get("x-sig-token") ||
+          ""
+        ).trim();
+        if (!sigToken) {
+          return HttpResponse.json(
+            {
+              title: "Step-up signature token required",
+              status: 401,
+              detail:
+                "X-Sig-Token header is required for 21 CFR Part 11 ticket closure sign-off.",
+            },
+            { status: 401 }
+          );
+        }
+        const decodedReason = readRequiredReasonHeader(request).trim();
+        if (!decodedReason) {
+          return HttpResponse.json(
+            {
+              title: "Missing X-Change-Reason",
+              status: 400,
+              detail:
+                "X-Change-Reason header is required to sign a support ticket.",
+            },
+            { status: 400 }
+          );
+        }
+        const body = await readJsonBody(request);
+        const caller = resolveDemoCaller(request);
+        const ticketId = decodeURIComponent(String(params.ticketId));
+        const result = store.signTicket(
+          ticketId,
+          body,
+          sigToken,
+          decodedReason,
+          caller?.userId || "usr-demo-operator"
+        );
+        if (result.problem) {
+          return HttpResponse.json(result.problem, {
+            status: result.status || 400,
+          });
+        }
+        return HttpResponse.json(result.data, { status: 200 });
+      }
+    ),
   ];
 }

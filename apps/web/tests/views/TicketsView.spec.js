@@ -363,7 +363,8 @@ describe("TicketsView - Live API Mode (VITE_DEMO_MODE=false)", () => {
       .mockResolvedValue(resolvedTicket);
 
     vi.spyOn(ticketsApi, "verifyTicketSignature").mockResolvedValue({
-      signature_token: "live-jwt-sig-token",
+      sig_token: "live-jwt-sig-token",
+      expires_in: 60,
     });
     const signedTicket = {
       ...resolvedTicket,
@@ -470,6 +471,91 @@ describe("TicketsView - Live API Mode (VITE_DEMO_MODE=false)", () => {
       expect.any(String)
     );
     expect(wrapper.text()).toContain("Locked under 21 CFR Part 11");
+  });
+
+  it("fails closed when signature-verification omits or blanks sig_token and never dispatches signTicket", async () => {
+    const { ticketsApi } = await import("../../src/api/ticketsApi");
+    const sigVerification = await import("../../src/api/signatureVerification");
+    const { useAuthStore } = await import("../../src/stores/auth");
+    const authStore = useAuthStore();
+    authStore.rawRoles = ["Data Manager"];
+    authStore.currentPersona = "data_manager";
+    authStore.user = { username: "dm.lead" };
+
+    const resolvedTicket = {
+      ...sampleLiveTicket,
+      status: "RESOLVED",
+      root_cause_category: "PROCESS_WORKFLOW_DEFICIT",
+      root_cause_summary: "Updated site cuff calibration log.",
+      resolution_code: "CORRECTIVE_ACTION_IMPLEMENTED",
+      version_index: 3,
+    };
+    vi.spyOn(ticketsApi, "listTickets").mockResolvedValue([resolvedTicket]);
+    vi.spyOn(ticketsApi, "getTicket").mockResolvedValue(resolvedTicket);
+    vi.spyOn(ticketsApi, "listComments").mockResolvedValue([]);
+    vi.spyOn(ticketsApi, "getAuditTrail").mockResolvedValue([]);
+    const signSpy = vi.spyOn(ticketsApi, "signTicket");
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ signature_token: "legacy-mismatched-field" }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ sig_token: "   ", expires_in: 60 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+    const stepUpSpy = vi.spyOn(sigVerification, "requestStepUpSignature");
+
+    const wrapper = mount(TicketsView, {
+      global: {
+        mocks: {
+          $route: {
+            query: { ref: "TKT-2026-0042" },
+          },
+        },
+      },
+    });
+    await flushPromises();
+
+    await wrapper.find("#btn-open-part11-sign").trigger("click");
+    await flushPromises();
+    await wrapper.find("#signature-password").setValue("ValidPass!123");
+    await wrapper.find(".ticket-sign-modal .btn-sign-action").trigger("click");
+    await flushPromises();
+
+    expect(stepUpSpy).toHaveBeenCalledWith({
+      username: "dm.lead",
+      password: "ValidPass!123", // pragma: allowlist secret
+      totp: undefined,
+      action: "/api/v1/tickets/tkt-live-01/sign",
+      semanticAction: "tickets.ticket.sign",
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(signSpy).not.toHaveBeenCalled();
+    expect(wrapper.find(".ticket-sign-modal").exists()).toBe(true);
+    expect(wrapper.find(".ticket-sign-modal [role='alert']").text()).toContain(
+      "Signature verification did not return a signature token. Nothing was signed."
+    );
+
+    // Retry with whitespace-only sig_token -> must also fail closed without dispatching signTicket
+    await wrapper.find(".ticket-sign-modal .btn-sign-action").trigger("click");
+    await flushPromises();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(signSpy).not.toHaveBeenCalled();
+    expect(wrapper.find(".ticket-sign-modal").exists()).toBe(true);
+    expect(wrapper.find(".ticket-sign-modal [role='alert']").text()).toContain(
+      "Signature verification did not return a signature token. Nothing was signed."
+    );
+    expect(wrapper.text()).not.toContain("Locked under 21 CFR Part 11");
   });
 
   it("fails closed on INTERNAL_SPONSOR controls for standalone trial_coordinator while preserving multi-role founder sponsor visibility", async () => {

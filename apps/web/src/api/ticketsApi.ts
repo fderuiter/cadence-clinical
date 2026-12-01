@@ -1,7 +1,10 @@
 import { encodeChangeReason } from "./changeReason";
 import { ApiError, createOpenApiClient, unwrapResponse } from "./client";
 import type { components, paths } from "./generated/tickets";
-import { requestStepUpSignature } from "./signatureVerification";
+import {
+  requestStepUpSignature,
+  type StepUpSignatureResponse,
+} from "./signatureVerification";
 import { isDemoBuild } from "../utils/demoMode.js";
 
 /**
@@ -194,18 +197,15 @@ export const ticketsApi = {
     username,
     password,
     totp,
-  }: TicketStepUpVerificationParams): Promise<{ signature_token: string }> {
+  }: TicketStepUpVerificationParams): Promise<StepUpSignatureResponse> {
     const action = `/api/v1/tickets/${encodeURIComponent(ticketId)}/sign`;
-    return requestStepUpSignature<{ signature_token: string }>(
-      {
-        username,
-        password: password || "",
-        totp: totp || undefined,
-        action,
-        semanticAction: "tickets.ticket.sign",
-      },
-      { requireSigToken: false }
-    );
+    return requestStepUpSignature<StepUpSignatureResponse>({
+      username,
+      password: password || "",
+      totp: totp || undefined,
+      action,
+      semanticAction: "tickets.ticket.sign",
+    });
   },
 
   /** Captures an authoritative 21 CFR Part 11 electronic signature on a resolved ticket (POST /api/v1/tickets/{ticket_id}/sign). */
@@ -223,7 +223,8 @@ export const ticketsApi = {
         "Bad Request"
       );
     }
-    if (!sigToken) {
+    const trimmedToken = (sigToken || "").trim();
+    if (!trimmedToken) {
       throw new ApiError(
         "Step-up X-Sig-Token is required for 21 CFR Part 11 electronic signatures.",
         401,
@@ -235,7 +236,7 @@ export const ticketsApi = {
         params: { path: { ticket_id: ticketId } },
         body: payload,
         headers: {
-          "X-Sig-Token": sigToken,
+          "X-Sig-Token": trimmedToken,
           "X-Change-Reason": encodeChangeReason(trimmedReason),
         },
       })

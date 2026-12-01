@@ -169,7 +169,6 @@ import { ClinicalInput, ClinicalModal, ClinicalIcon } from "ui";
 import { ticketsApi } from "../../api/ticketsApi";
 import { useAuthStore } from "../../stores/auth";
 import { describeApiError } from "../../utils/apiErrors.js";
-import { isDemoBuild } from "../../utils/demoMode.js";
 
 const props = defineProps({
   isOpen: {
@@ -236,31 +235,6 @@ const handleSign = async () => {
   loading.value = true;
   errorMessage.value = "";
   try {
-    if (isDemoBuild()) {
-      let demoToken = "";
-      try {
-        const verified = await ticketsApi.verifyTicketSignature({
-          ticketId: props.ticket.id,
-          username: currentUser.value,
-          password: password.value,
-          totp: totp.value.trim() || null,
-        });
-        demoToken = verified?.signature_token || "";
-      } catch {
-        demoToken = "sig_token_" + btoa(`${currentUser.value}:${Date.now()}`);
-      }
-      emit("signed", {
-        signature_token:
-          demoToken ||
-          "sig_token_" + btoa(`${currentUser.value}:${Date.now()}`),
-        meaning: meaning.value,
-        reason_for_change: reasonForChange.value.trim(),
-        version_index: props.ticket.version_index || 1,
-      });
-      close();
-      return;
-    }
-
     const verified = await ticketsApi.verifyTicketSignature({
       ticketId: props.ticket.id,
       username: currentUser.value,
@@ -273,12 +247,12 @@ const handleSign = async () => {
         signature_meaning: meaning.value,
         signature_action: "SIGN_CLOSURE",
       },
-      verified.signature_token,
+      verified.sig_token,
       reasonForChange.value.trim()
     );
     emit("signed", {
       ticket: signedTicket,
-      signature_token: signedTicket.signature_token || verified.signature_token,
+      signature_token: signedTicket.signature_token || verified.sig_token,
       meaning: meaning.value,
       reason_for_change: reasonForChange.value.trim(),
       version_index:
