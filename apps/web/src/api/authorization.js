@@ -1,4 +1,4 @@
-import { isStepUpAuthFailure } from "ui";
+import { isStepUpAuthFailure } from "ui/session";
 import { useAuthStore } from "../stores/auth";
 import { isDemoBuild, resolveGatewayBaseUrl } from "../utils/demoMode";
 

@@ -4,6 +4,10 @@ import { collectionInstanceId, parseNodeRef } from "../canvas/nodeRef";
 import { describeApiError } from "../utils/apiErrors.js";
 import { demoNowIso, isDemoBuild } from "../utils/demoMode.js";
 import { useAuthStore } from "./auth.js";
+import {
+  getSyncedCanvasEscalationContext,
+  setSyncedCanvasEscalationContext,
+} from "./canvasEscalationBridge";
 import { getSyncedStudyScope } from "./studyScopeBridge";
 
 function getLoadedStudyCanvasStore() {
@@ -442,7 +446,7 @@ export const useKnowledgeStore = defineStore("knowledge", {
     wasOpenBeforeEscalation: false,
     drawerTriggerElement: null,
     escalationPayload: null,
-    canvasEscalationContext: null,
+    canvasEscalationContext: getSyncedCanvasEscalationContext(),
     escalatedTickets: isDemoBuild() ? loadSessionEscalatedTickets() : [],
     lastEscalatedTicket: null,
     drawerTickets: [],
@@ -564,12 +568,15 @@ export const useKnowledgeStore = defineStore("knowledge", {
     },
 
     setCanvasEscalationContext(context) {
-      this.canvasEscalationContext =
+      const snapshot =
         context && typeof context === "object" ? { ...context } : null;
+      this.canvasEscalationContext = snapshot;
+      setSyncedCanvasEscalationContext(snapshot, this._p);
     },
 
     clearCanvasEscalationContext() {
       this.canvasEscalationContext = null;
+      setSyncedCanvasEscalationContext(null, this._p);
     },
 
     openDrawer(tab) {

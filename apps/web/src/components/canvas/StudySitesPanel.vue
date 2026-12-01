@@ -303,7 +303,7 @@ import {
   syncCallerSiteScope,
 } from "../../canvas/kernelStudy";
 import { seedNodeSummary } from "../../canvas/nodeResolver";
-import { buildScopedStudyLocation } from "../../canvas/palette";
+import { buildScopedStudyLocation } from "../../canvas/paletteScope";
 import { useAuthStore } from "../../stores/auth.js";
 import { demoRandomToken, isDemoBuild } from "../../utils/demoMode";
 

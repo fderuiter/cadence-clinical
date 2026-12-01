@@ -1,8 +1,13 @@
-import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { useSignOutGuard } from "ui";
-import { rehydrateOnboardingPersona } from "../../auth/sessionCoordinator.js";
-import { isRouteAuthorizedForRoles } from "../../router";
-import { resolveStorePinia } from "../../stores/onboardingSummary.js";
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
 import {
   clearShellStickyHeaderHeight,
   ensureFocusedElementClearsStickyChrome,
@@ -10,30 +15,72 @@ import {
   syncRootStickyChromeOffset,
   updateShellStickyHeaderHeight,
 } from "../../utils/stickyChromeOffset";
-import { hasUserScopedDrafts } from "../../utils/userScopedStorage.js";
-import { hasShellBlockingModalOverlay } from "./appShellScope.js";
+
+const loadedAuthChromeModule = shallowRef(null);
+let authChromePromise = null;
+
+function ensureAuthenticatedChromeLoaded() {
+  if (loadedAuthChromeModule.value) {
+    return Promise.resolve(loadedAuthChromeModule.value);
+  }
+  if (!authChromePromise) {
+    authChromePromise = import("./authenticatedWorkspaceChrome.js").then(
+      (mod) => {
+        loadedAuthChromeModule.value = mod;
+        return mod;
+      }
+    );
+  }
+  return authChromePromise;
+}
+
+if (import.meta.env?.MODE === "test") {
+  const preload = ensureAuthenticatedChromeLoaded();
+  const pending = (globalThis.__CADENCE_LAZY_OVERLAY_PROMISES__ ??= new Set());
+  pending.add(preload);
+  preload.finally(() => {
+    pending.delete(preload);
+  });
+}
 
 export function useAppShellChromeAndSession({
   authStore,
-  pinia,
   route,
   router,
-  shellHeaderCompRef,
-  normalizedRoles,
-  onboardingSummary,
-  isOnboardingTourActive,
-  showOnboardingTour,
+  publicHeaderRef,
+  authChromeRef,
 }) {
-  const isCommandPaletteOpen = ref(false);
-  const hasActivatedCommandPalette = ref(false);
-  const pendingChecklistOpen = ref(false);
-  const hasActivatedChecklistDrawer = ref(false);
-  const hasActivatedOnboardingTour = ref(false);
-  const hasActivatedSignOutModal = ref(false);
-  const statusAnnouncement = ref("");
   const headerHeight = ref(48);
   const effectiveHeaderHeight = ref(48);
   let headerResizeObserver = null;
+
+  const overlayState = reactive({
+    activeTab: "study",
+    showOnboardingTour: false,
+    hasActivatedOnboardingTour: false,
+    hasActivatedChecklistDrawer: false,
+    pendingChecklistOpen: false,
+    isCommandPaletteOpen: false,
+    hasActivatedCommandPalette: false,
+    hasActivatedSignOutModal: false,
+    isSignOutConfirmOpen: false,
+    confirmSignOut: () => {},
+    cancelSignOut: () => {},
+  });
+
+  watch(
+    () => Boolean(authStore.isAuthenticated),
+    (authenticated) => {
+      if (authenticated) {
+        void ensureAuthenticatedChromeLoaded();
+      }
+    },
+    { immediate: true }
+  );
+
+  const showAuthenticatedChrome = computed(() =>
+    Boolean(authStore.isAuthenticated && loadedAuthChromeModule.value)
+  );
 
   function focusSkipTarget(targetId) {
     const target = document.getElementById(targetId);
@@ -42,14 +89,33 @@ export function useAppShellChromeAndSession({
     target.scrollIntoView?.({ block: "nearest" });
   }
 
+  function getActiveHeaderElement() {
+    return authChromeRef.value?.getHeaderElement?.() || publicHeaderRef.value;
+  }
+
   function syncHeaderHeight() {
-    const el = shellHeaderCompRef.value?.getHeaderElement?.();
+    const el = getActiveHeaderElement();
     if (el && typeof el.getBoundingClientRect === "function") {
       const measured = Math.round(el.getBoundingClientRect().height);
-      if (measured > 0) headerHeight.value = measured;
+      if (measured > 0) {
+        headerHeight.value = measured;
+      }
     }
     const synced = updateShellStickyHeaderHeight(headerHeight.value);
     effectiveHeaderHeight.value = synced.shellHeight;
+  }
+
+  function bindHeaderResizeObserver() {
+    if (headerResizeObserver) {
+      headerResizeObserver.disconnect();
+      headerResizeObserver = null;
+    }
+    syncHeaderHeight();
+    const headerEl = getActiveHeaderElement();
+    if (typeof ResizeObserver !== "undefined" && headerEl) {
+      headerResizeObserver = new ResizeObserver(() => syncHeaderHeight());
+      headerResizeObserver.observe(headerEl, { box: "border-box" });
+    }
   }
 
   function onMenuStateChange() {
@@ -79,29 +145,6 @@ export function useAppShellChromeAndSession({
     }
   }
 
-  const checkActiveRouteAuth = () =>
-    authStore.isAuthenticated &&
-    route?.path !== "/forbidden" &&
-    route?.path !== "/login" &&
-    !isRouteAuthorizedForRoles(route, normalizedRoles.value) &&
-    router?.replace?.("/forbidden");
-
-  async function handlePersonaChange(event) {
-    const nextPersona = event?.target?.value;
-    if (nextPersona) {
-      authStore.switchPersona(nextPersona);
-      rehydrateOnboardingPersona(
-        authStore.currentPersona || nextPersona,
-        resolveStorePinia(authStore) || pinia
-      );
-      const matched = (authStore.availablePersonas || []).find(
-        (p) => p.key === nextPersona
-      );
-      statusAnnouncement.value = `Switched workspace view to ${matched?.label || nextPersona}`;
-      await checkActiveRouteAuth();
-    }
-  }
-
   async function handleLogin() {
     if (typeof authStore.login === "function") {
       await authStore.login();
@@ -121,120 +164,6 @@ export function useAppShellChromeAndSession({
     }
   }
 
-  const {
-    isConfirmOpen: isSignOutConfirmOpen,
-    requestSignOut: handleLogout,
-    confirmSignOut,
-    cancelSignOut,
-  } = useSignOutGuard({
-    hasExternalDrafts: () => hasUserScopedDrafts(),
-    onConfirmSignOut: async () => {
-      await authStore.logout();
-      if (route?.path !== "/login") {
-        await router?.replace?.("/login");
-      }
-    },
-  });
-
-  watch(
-    () => authStore.isAuthenticated && onboardingSummary.value.isDrawerOpen,
-    (open) => {
-      if (open) hasActivatedChecklistDrawer.value = true;
-    },
-    { immediate: true }
-  );
-  watch(
-    () => isCommandPaletteOpen.value && Boolean(authStore.isAuthenticated),
-    (open) => {
-      if (open) hasActivatedCommandPalette.value = true;
-    },
-    { immediate: true }
-  );
-  watch(
-    isSignOutConfirmOpen,
-    (open) => {
-      if (open) hasActivatedSignOutModal.value = true;
-    },
-    { immediate: true }
-  );
-  watch(
-    () => showOnboardingTour.value && isOnboardingTourActive.value,
-    (active) => {
-      if (active) hasActivatedOnboardingTour.value = true;
-    },
-    { immediate: true }
-  );
-  watch(showOnboardingTour, (allowed) => {
-    if (!allowed) hasActivatedOnboardingTour.value = false;
-  });
-  watch(
-    () => authStore.isAuthenticated,
-    (authenticated) => {
-      if (!authenticated) {
-        hasActivatedOnboardingTour.value = false;
-        hasActivatedChecklistDrawer.value = false;
-        pendingChecklistOpen.value = false;
-        hasActivatedCommandPalette.value = false;
-      }
-    }
-  );
-
-  function handleToggleChecklist() {
-    const targetPinia = resolveStorePinia(authStore) || pinia;
-    const mountedOnboarding = targetPinia?._s?.get("onboarding");
-    if (
-      mountedOnboarding &&
-      typeof mountedOnboarding.toggleDrawer === "function"
-    ) {
-      hasActivatedChecklistDrawer.value = true;
-      mountedOnboarding.toggleDrawer();
-      return;
-    }
-    hasActivatedChecklistDrawer.value = true;
-    pendingChecklistOpen.value = true;
-  }
-
-  function handleToggleContextualHelp() {
-    const targetPinia = resolveStorePinia(authStore) || pinia;
-    const mountedKnowledge = targetPinia?._s?.get("knowledge");
-    if (
-      mountedKnowledge &&
-      typeof mountedKnowledge.toggleDrawer === "function"
-    ) {
-      mountedKnowledge.toggleDrawer();
-      return;
-    }
-    void import("../../stores/knowledge").then(({ useKnowledgeStore }) => {
-      const store = targetPinia
-        ? useKnowledgeStore(targetPinia)
-        : useKnowledgeStore();
-      store.toggleDrawer();
-    });
-  }
-
-  function handleDemoReset(message) {
-    statusAnnouncement.value = message;
-  }
-
-  function handleGlobalKeydown(event) {
-    if (event.key === "Escape" && !event.defaultPrevented) {
-      shellHeaderCompRef.value?.handleEscapeKey?.(event);
-      return;
-    }
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "e") {
-      (resolveStorePinia(authStore) || pinia)?._s
-        ?.get("studyCanvas")
-        ?.handleExplainShortcut?.(event);
-      return;
-    }
-    if (!authStore.isAuthenticated) return;
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-      event.preventDefault();
-      if (hasShellBlockingModalOverlay("canvas-palette")) return;
-      isCommandPaletteOpen.value = !isCommandPaletteOpen.value;
-    }
-  }
-
   watch(
     () => [authStore.isAuthenticated, authStore.identity?.tenantId],
     ([authenticated], [wasAuthenticated] = []) => {
@@ -250,12 +179,7 @@ export function useAppShellChromeAndSession({
       }
     }
   );
-  watch(
-    () => [authStore.currentPersona, normalizedRoles.value],
-    () => {
-      void checkActiveRouteAuth();
-    }
-  );
+
   watch(
     () => [
       authStore.isAuthenticated,
@@ -267,8 +191,11 @@ export function useAppShellChromeAndSession({
     }
   );
 
+  watch(showAuthenticatedChrome, () => {
+    nextTick(bindHeaderResizeObserver);
+  });
+
   onMounted(() => {
-    window.addEventListener("keydown", handleGlobalKeydown);
     window.addEventListener("resize", handleViewportResize);
     document.addEventListener(
       "pointerdown",
@@ -276,12 +203,7 @@ export function useAppShellChromeAndSession({
       true
     );
     document.addEventListener("focusin", handleGlobalFocusIn);
-    syncHeaderHeight();
-    const headerEl = shellHeaderCompRef.value?.getHeaderElement?.();
-    if (typeof ResizeObserver !== "undefined" && headerEl) {
-      headerResizeObserver = new ResizeObserver(() => syncHeaderHeight());
-      headerResizeObserver.observe(headerEl, { box: "border-box" });
-    }
+    bindHeaderResizeObserver();
     if (
       authStore.isAuthenticated &&
       typeof authStore.loadEntitlements === "function"
@@ -291,7 +213,6 @@ export function useAppShellChromeAndSession({
   });
 
   onUnmounted(() => {
-    window.removeEventListener("keydown", handleGlobalKeydown);
     window.removeEventListener("resize", handleViewportResize);
     document.removeEventListener(
       "pointerdown",
@@ -307,25 +228,13 @@ export function useAppShellChromeAndSession({
   });
 
   return {
-    isCommandPaletteOpen,
-    hasActivatedCommandPalette,
-    pendingChecklistOpen,
-    hasActivatedChecklistDrawer,
-    hasActivatedOnboardingTour,
-    hasActivatedSignOutModal,
-    statusAnnouncement,
+    loadedAuthChromeModule,
+    showAuthenticatedChrome,
+    overlayState,
     effectiveHeaderHeight,
-    isSignOutConfirmOpen,
     focusSkipTarget,
     onMenuStateChange,
-    handlePersonaChange,
     handleLogin,
     handleRegister,
-    handleLogout,
-    confirmSignOut,
-    cancelSignOut,
-    handleToggleChecklist,
-    handleToggleContextualHelp,
-    handleDemoReset,
   };
 }

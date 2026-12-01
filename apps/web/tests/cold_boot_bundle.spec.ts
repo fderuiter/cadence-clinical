@@ -69,6 +69,35 @@ const FORBIDDEN_BOOT_PATTERNS: ReadonlyArray<{
   { label: "studyCanvas", pattern: /studyCanvas/ },
   { label: "kernelApi", pattern: /src\/api\/kernelApi\.ts$/ },
   { label: "keycloak-js", pattern: /(?:^|\/)keycloak-js(?:\/|$)/ },
+  {
+    label: "authenticatedWorkspaceChrome",
+    pattern: /authenticatedWorkspaceChrome/,
+  },
+  {
+    label: "AuthenticatedWorkspaceTopChrome",
+    pattern: /AuthenticatedWorkspaceTopChrome/,
+  },
+  { label: "AppShellHeader", pattern: /AppShellHeader/ },
+  { label: "useFocusTrap.js", pattern: /useFocusTrap\.js$/ },
+  { label: "floatingGeometry.js", pattern: /floatingGeometry\.js$/ },
+  { label: "openapi-fetch", pattern: /(?:^|\/)openapi-fetch(?:\/|$)/ },
+  { label: "canvas/palette.ts", pattern: /src\/canvas\/palette\.ts$/ },
+  {
+    label: "canvas/paletteScope.ts",
+    pattern: /src\/canvas\/paletteScope\.ts$/,
+  },
+  {
+    label: "stores/onboardingSummary.js",
+    pattern: /src\/stores\/onboardingSummary\.js$/,
+  },
+  {
+    label: "api/kernel/entitlements.ts",
+    pattern: /src\/api\/kernel\/entitlements\.ts$/,
+  },
+  {
+    label: "stores/notifications.js",
+    pattern: /src\/stores\/notifications\.js$/,
+  },
 ];
 
 const STUDY_HOME_EAGER_COMPONENTS: ReadonlyArray<string> = [
@@ -348,10 +377,13 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       chunksByFile
     );
 
-    // Cold-boot budget after deferring i18n, closed overlays, canvas/onboarding stores, and kernelApi barrel:
-    // <= 250 kB raw JS and <= 90 kB gzip JS.
-    expect(rawBytes).toBeLessThanOrEqual(Math.floor(250 * 1024));
-    expect(gzipBytes).toBeLessThanOrEqual(Math.floor(90 * 1024));
+    expect(bootChunkFiles.has("theme-bootstrap.js")).toBe(true);
+
+    // Cold-boot budget after isolating the public boot shell and typed packages/ui subpaths:
+    // < 190 kB raw target and strict decimal <= 250_000 B raw / <= 90_000 B gzip ceilings (including theme-bootstrap.js).
+    expect(rawBytes).toBeLessThan(190_000);
+    expect(rawBytes).toBeLessThanOrEqual(250_000);
+    expect(gzipBytes).toBeLessThanOrEqual(90_000);
 
     for (const { label, pattern } of FORBIDDEN_BOOT_PATTERNS) {
       const offending = bootClosure.moduleIds.filter((id) => pattern.test(id));
@@ -400,6 +432,49 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       expect(
         offending,
         `Non-demo production bundle must contain 0 B of ${label}, found in: ${offending.join(", ")}`
+      ).toEqual([]);
+    }
+  });
+
+  it("keeps unauthenticated /login route closure (LoginView + ShellThemeToggle) free of workspace chrome, focus traps, floating geometry, openapi-fetch, palette, and onboardingSummary", () => {
+    const { chunksByFile, bootChunkFiles } = snapshot;
+    const loginSeedFiles = [
+      ...bootChunkFiles,
+      findEntryChunkBySuffix("src/views/LoginView.vue", chunksByFile),
+      findEntryChunkBySuffix("ClinicalThemeToggle.vue", chunksByFile),
+    ];
+    const loginClosure = collectStaticClosure(loginSeedFiles, chunksByFile);
+    const forbiddenLoginClosurePatterns: ReadonlyArray<{
+      label: string;
+      pattern: RegExp;
+    }> = [
+      {
+        label: "authenticatedWorkspaceChrome",
+        pattern: /authenticatedWorkspaceChrome/,
+      },
+      {
+        label: "AuthenticatedWorkspaceTopChrome",
+        pattern: /AuthenticatedWorkspaceTopChrome/,
+      },
+      { label: "AppShellHeader", pattern: /AppShellHeader/ },
+      { label: "useFocusTrap.js", pattern: /useFocusTrap\.js$/ },
+      { label: "floatingGeometry.js", pattern: /floatingGeometry\.js$/ },
+      { label: "openapi-fetch", pattern: /(?:^|\/)openapi-fetch(?:\/|$)/ },
+      { label: "canvas/palette.ts", pattern: /src\/canvas\/palette\.ts$/ },
+      {
+        label: "canvas/paletteScope.ts",
+        pattern: /src\/canvas\/paletteScope\.ts$/,
+      },
+      {
+        label: "stores/onboardingSummary.js",
+        pattern: /src\/stores\/onboardingSummary\.js$/,
+      },
+    ];
+    for (const { label, pattern } of forbiddenLoginClosurePatterns) {
+      const offending = loginClosure.moduleIds.filter((id) => pattern.test(id));
+      expect(
+        offending,
+        `Unauthenticated /login closure must contain 0 B of ${label}, found in: ${offending.join(", ")}`
       ).toEqual([]);
     }
   });

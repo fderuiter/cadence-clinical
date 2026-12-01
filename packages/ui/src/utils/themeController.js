@@ -185,3 +185,31 @@ export function subscribeThemeSync(onUpdate, options = {}) {
     else if (mql?.removeListener) mql.removeListener(onMedia);
   };
 }
+
+/**
+ * Attaches dynamic hover pointer capability detection (`body.can-hover`) without
+ * importing the full `packages/ui` barrel.
+ */
+export function initHoverDetection() {
+  if (typeof window !== "undefined" && typeof document !== "undefined") {
+    if (typeof window.matchMedia === "function") {
+      const mediaQuery = window.matchMedia("(hover: hover)");
+      const updateHoverClass = (e) => {
+        if (e.matches) {
+          document.body?.classList.add("can-hover");
+        } else {
+          document.body?.classList.remove("can-hover");
+        }
+      };
+
+      updateHoverClass(mediaQuery);
+      if (mediaQuery.addEventListener) {
+        mediaQuery.addEventListener("change", updateHoverClass);
+      } else if (mediaQuery.addListener) {
+        mediaQuery.addListener(updateHoverClass);
+      }
+    } else {
+      document.body?.classList.add("can-hover");
+    }
+  }
+}

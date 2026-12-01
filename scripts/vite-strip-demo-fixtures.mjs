@@ -910,8 +910,10 @@ export function createConstantFoldDemoModePlugin(appDir) {
 }
 
 /**
- * Builds the shared `packages/ui` subpath aliases (`ui/testing`, `ui/vitest`, and `ui`)
- * so `apps/web` and `apps/subject-portal` keep mock-gateway and Vitest-only entrypoints
+ * Builds the shared `packages/ui` subpath aliases (`ui/theme`, `ui/session`,
+ * `ui/caller-scope`, `ui/focus-trap-stack`, `ui/entity-peek`, `ui/floating`,
+ * `ui/testing`, `ui/vitest`, and `ui`) so `apps/web` and `apps/subject-portal`
+ * keep narrow boot/overlay helpers, mock-gateway, and Vitest-only entrypoints
  * isolated from the library root export (#5335, ADR-2537, ADR-2538).
  *
  * @param {string} appDir - Absolute directory of the Vite app.
@@ -927,6 +929,26 @@ export function createUiWorkspaceAliases(
     {
       find: /^ui\/theme$/,
       replacement: path.resolve(uiRoot, "src/utils/themeController.js"),
+    },
+    {
+      find: /^ui\/session$/,
+      replacement: path.resolve(uiRoot, "session.js"),
+    },
+    {
+      find: /^ui\/caller-scope$/,
+      replacement: path.resolve(uiRoot, "callerScope.js"),
+    },
+    {
+      find: /^ui\/focus-trap-stack$/,
+      replacement: path.resolve(uiRoot, "src/utils/focusTrapStack.js"),
+    },
+    {
+      find: /^ui\/entity-peek$/,
+      replacement: path.resolve(uiRoot, "src/utils/entityPeekRegistry.js"),
+    },
+    {
+      find: /^ui\/floating$/,
+      replacement: path.resolve(uiRoot, "src/utils/floatingGeometry.js"),
     },
     {
       find: /^ui\/testing$/,

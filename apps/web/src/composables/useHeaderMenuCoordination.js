@@ -3,7 +3,7 @@ import {
   computeFloatingPosition,
   getVisualViewportBounds,
   observeVisualViewport,
-} from "ui";
+} from "ui/floating";
 
 const DEFAULT_VIEWPORT_MARGIN = 12;
 const SECONDARY_MENU_COLLAPSE_BREAKPOINT = 1280;

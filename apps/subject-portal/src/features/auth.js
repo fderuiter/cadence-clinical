@@ -5,12 +5,11 @@ import {
   DEMO_SPONSOR,
   DEMO_STUDY,
 } from "demo-fixtures";
+import { extractPrimarySiteId, extractPrimaryStudyId } from "ui/caller-scope";
 import {
   createOidcSessionCoordinator,
-  extractPrimarySiteId,
-  extractPrimaryStudyId,
   resolveOidcRedirectUri,
-} from "ui";
+} from "ui/session";
 import { watch } from "vue";
 
 import { state } from "../stores/state.js";

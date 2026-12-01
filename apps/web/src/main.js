@@ -1,7 +1,8 @@
 // Cadence Clinical Vue SPA Bootstrap entrypoint
 import { createApp } from "vue";
 import { createPinia } from "pinia";
-import { initHoverDetection, sanitizeReturnUrl } from "ui";
+import { sanitizeReturnUrl } from "ui/session";
+import { initHoverDetection } from "ui/theme";
 import App from "./App.vue";
 import { installAuthorizedFetch } from "./api/authorization.js";
 import { initKeycloakAuth } from "./auth/bootstrap.js";

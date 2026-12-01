@@ -6,7 +6,7 @@ import {
   getDemoPersonaForWorkspace,
   toDemoAuthUser,
 } from "demo-fixtures";
-import { flushRegisteredDraftSourcesSync } from "ui";
+import { flushRegisteredDraftSourcesSync } from "ui/session";
 import { getKeycloakClient } from "../auth/keycloak.js";
 import {
   clearWebReturnUrl,
@@ -23,10 +23,8 @@ import {
   saveWebReturnUrl,
   webSessionCoordinator,
 } from "../auth/sessionCoordinator.js";
-import { kernelEntitlementsApi } from "../api/kernel/entitlements";
 import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../catalog/environmentNotice.js";
 import { demoNowMs, isDemoBuild } from "../utils/demoMode.js";
-import { useNotificationsStore } from "./notifications.js";
 import { clearActiveStudyScope } from "./studyScopeBridge";
 import {
   purgeUserScopedStorage,
@@ -817,6 +815,8 @@ export const useAuthStore = defineStore("auth", {
         }
       }
       try {
+        const { kernelEntitlementsApi } =
+          await import("../api/kernel/entitlements");
         const snapshot = await kernelEntitlementsApi.entitlements();
         this.applyEntitlements(snapshot);
         return snapshot;
@@ -1002,10 +1002,29 @@ export const useAuthStore = defineStore("auth", {
       }
       resetCanvasSessionCaches();
       rehydrateStoresForPersona(personaKey, this._p);
-      try {
-        useNotificationsStore().fetchNotifications();
-      } catch {
-        // Pinia store not ready or active
+      const mountedNotifications = this._p?._s?.get("notifications");
+      if (
+        mountedNotifications &&
+        typeof mountedNotifications.fetchNotifications === "function"
+      ) {
+        try {
+          void mountedNotifications.fetchNotifications();
+        } catch {
+          // Ignore synchronous notification refresh failures
+        }
+      } else {
+        void import("./notifications.js")
+          .then(({ useNotificationsStore }) => {
+            try {
+              const store = this._p
+                ? useNotificationsStore(this._p)
+                : useNotificationsStore();
+              void store.fetchNotifications();
+            } catch {
+              // Pinia store not ready or active
+            }
+          })
+          .catch(() => {});
       }
       return true;
     },

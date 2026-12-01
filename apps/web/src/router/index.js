@@ -5,10 +5,10 @@ import {
   createWebHistory,
 } from "vue-router";
 import { TOKEN_MIN_VALIDITY_SECONDS } from "../api/authorization.js";
-import { resolveActiveWorkspaceScope } from "../canvas/paletteScope";
 import { getRegisteredI18nApp } from "../i18n/runtime.js";
 import { useAuthStore, ROLE_ALIASES } from "../stores/auth";
-import { readPassiveOnboardingBypassOverview } from "../stores/onboardingSummary.js";
+import { readPassiveOnboardingBypassOverview } from "../stores/onboardingPassiveState.js";
+import { getSyncedStudyScope } from "../stores/studyScopeBridge";
 import { isDemoBuild } from "../utils/demoMode.js";
 import {
   FOCUS_RING_CLEARANCE_PX,
@@ -75,20 +75,91 @@ function primaryFallbackScreens() {
     : new Set(["study", "ctms", "ssu"]);
 }
 
+function cleanRedirectString(val) {
+  if (Array.isArray(val)) {
+    return typeof val[0] === "string" ? val[0].trim() : "";
+  }
+  return typeof val === "string" ? val.trim() : "";
+}
+
+function extractRedirectParticipantNode(raw) {
+  const text = cleanRedirectString(raw);
+  const match = /^(enrollment|participant):([^@\s]+)(?:@\d+)?$/i.exec(text);
+  return match ? { kind: match[1].toLowerCase(), id: match[2] } : null;
+}
+
+function resolveRedirectWorkspaceStudyAndSite(to) {
+  const piniaState = getActivePinia()?.state?.value;
+  const canvasStore = piniaState?.studyCanvas;
+  const clinicalState = piniaState?.clinicalScope ?? piniaState?.clinical;
+  const routeParamStudy = cleanRedirectString(to?.params?.studyCode);
+  const routeQueryStudy =
+    cleanRedirectString(to?.query?.studyCode) ||
+    cleanRedirectString(to?.query?.studyId) ||
+    cleanRedirectString(to?.query?.study);
+  const studyCode =
+    routeParamStudy ||
+    routeQueryStudy ||
+    cleanRedirectString(canvasStore?.studyCode) ||
+    cleanRedirectString(clinicalState?.activeStudyId) ||
+    cleanRedirectString(getSyncedStudyScope());
+
+  const routeSite =
+    cleanRedirectString(to?.query?.site) ||
+    cleanRedirectString(to?.query?.siteId);
+  if (routeSite) {
+    return { studyCode, siteId: routeSite };
+  }
+
+  const participantNode =
+    extractRedirectParticipantNode(to?.query?.participant) ||
+    extractRedirectParticipantNode(to?.query?.node);
+  let participantSite = "";
+  if (
+    participantNode &&
+    studyCode &&
+    cleanRedirectString(canvasStore?.studyCode) === studyCode
+  ) {
+    const known =
+      participantNode.kind === "enrollment"
+        ? (canvasStore?.knownParticipantsByEnrollmentId?.[participantNode.id] ??
+          canvasStore?.knownParticipants?.[participantNode.id])
+        : canvasStore?.knownParticipants?.[participantNode.id];
+    participantSite = cleanRedirectString(known?.site_id);
+  }
+  if (
+    !participantSite &&
+    participantNode &&
+    Array.isArray(clinicalState?.subjects)
+  ) {
+    const matched = clinicalState.subjects.find(
+      (item) => item?.recordId === participantNode.id
+    );
+    participantSite = cleanRedirectString(matched?.siteId ?? matched?.site_id);
+  }
+
+  let storeSite = "";
+  if (studyCode) {
+    if (cleanRedirectString(canvasStore?.studyCode) === studyCode) {
+      storeSite = cleanRedirectString(canvasStore?.participantsFilter?.siteId);
+    }
+    if (
+      !storeSite &&
+      Boolean(routeParamStudy || !routeQueryStudy) &&
+      cleanRedirectString(clinicalState?.activeStudyId) === studyCode
+    ) {
+      storeSite = cleanRedirectString(clinicalState?.activeSiteId);
+    }
+  }
+
+  return { studyCode, siteId: participantSite || storeSite };
+}
+
 function redirectToCanvasSection(stage, section) {
   return (to) => {
-    const canvasState = getActivePinia()?.state.value?.studyCanvas;
-    const scope = resolveActiveWorkspaceScope(to, canvasState);
-    const rawCode =
-      (typeof to.query?.studyCode === "string" && to.query.studyCode.trim()) ||
-      (typeof to.query?.studyId === "string" && to.query.studyId.trim()) ||
-      scope.studyCode ||
-      "";
-    const rawSite =
-      (typeof to.query?.site === "string" && to.query.site.trim()) ||
-      (typeof to.query?.siteId === "string" && to.query.siteId.trim()) ||
-      scope.siteId ||
-      "";
+    const scope = resolveRedirectWorkspaceStudyAndSite(to);
+    const rawCode = scope.studyCode || "";
+    const rawSite = scope.siteId || "";
     const nextQuery = { ...to.query, stage, section };
     if (
       !nextQuery.participant &&

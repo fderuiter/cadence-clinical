@@ -1,7 +1,7 @@
 // Bootstrap: restores the session, signs in, hydrates participant tasks & drafts,
 // mounts the shell so initial route guards see authenticated state, renders views,
 // and starts offline sync.
-import { initHoverDetection } from "ui";
+import { initHoverDetection } from "ui/theme";
 
 import { isAuthenticatedSession } from "../api/client.js";
 import {

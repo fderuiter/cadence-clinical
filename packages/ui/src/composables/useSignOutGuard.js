@@ -1,6 +1,18 @@
 import { getCurrentScope, onScopeDispose, ref } from "vue";
+import {
+  flushRegisteredDraftSources,
+  flushRegisteredDraftSourcesSync,
+  hasRegisteredUnsavedDrafts,
+  registerDraftSourceCore,
+  resetDraftSourcesForTests,
+} from "../utils/draftSourceRegistry.js";
 
-const draftSources = new Set();
+export {
+  flushRegisteredDraftSources,
+  flushRegisteredDraftSourcesSync,
+  hasRegisteredUnsavedDrafts,
+  resetDraftSourcesForTests,
+};
 
 /**
  * Registers an active form or questionnaire draft source so sign-out requests
@@ -15,80 +27,13 @@ const draftSources = new Set();
  * @returns {() => void} Unregister callback.
  */
 export function registerDraftSource(source) {
-  if (!source || typeof source !== "object") {
-    return () => {};
-  }
-  const entry = {
-    flush: typeof source.flush === "function" ? source.flush : null,
-    hasDrafts: typeof source.hasDrafts === "function" ? source.hasDrafts : null,
-  };
-  draftSources.add(entry);
-
-  let disposed = false;
-  const unregister = () => {
-    if (!disposed) {
-      disposed = true;
-      draftSources.delete(entry);
-    }
-  };
+  const unregister = registerDraftSourceCore(source);
 
   if (getCurrentScope()) {
     onScopeDispose(unregister);
   }
 
   return unregister;
-}
-
-/**
- * Synchronously invokes flush callbacks on all registered draft sources.
- * Useful when involuntary session expiration is about to clear in-memory user claims.
- */
-export function flushRegisteredDraftSourcesSync() {
-  const entries = Array.from(draftSources);
-  for (const entry of entries) {
-    if (entry.flush) {
-      try {
-        void entry.flush();
-      } catch {
-        // Ignore synchronous flush failures during session cleanup.
-      }
-    }
-  }
-}
-
-/**
- * Flushes all currently registered draft sources in registration order.
- *
- * @returns {Promise<void>}
- */
-export async function flushRegisteredDraftSources() {
-  const entries = Array.from(draftSources);
-  for (const entry of entries) {
-    if (entry.flush) {
-      await entry.flush();
-    }
-  }
-}
-
-/**
- * Checks whether any registered draft source currently holds unsaved browser-only state.
- *
- * @returns {boolean}
- */
-export function hasRegisteredUnsavedDrafts() {
-  for (const entry of draftSources) {
-    if (entry.hasDrafts && entry.hasDrafts()) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * Clears registered draft sources between isolated unit tests.
- */
-export function resetDraftSourcesForTests() {
-  draftSources.clear();
 }
 
 /**

@@ -10,6 +10,26 @@
       "types": "./theme.d.ts",
       "default": "./src/utils/themeController.js"
     },
+    "./session": {
+      "types": "./session.d.ts",
+      "default": "./session.js"
+    },
+    "./caller-scope": {
+      "types": "./caller-scope.d.ts",
+      "default": "./callerScope.js"
+    },
+    "./focus-trap-stack": {
+      "types": "./focus-trap-stack.d.ts",
+      "default": "./src/utils/focusTrapStack.js"
+    },
+    "./entity-peek": {
+      "types": "./entity-peek.d.ts",
+      "default": "./src/utils/entityPeekRegistry.js"
+    },
+    "./floating": {
+      "types": "./floating.d.ts",
+      "default": "./src/utils/floatingGeometry.js"
+    },
     "./testing": "./mockGateway.js",
     "./vitest": {
       "types": "./accessibility-matcher.d.ts",

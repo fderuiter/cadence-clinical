@@ -560,3 +560,10 @@ export function createOidcSessionCoordinator(options = {}) {
       }),
   };
 }
+
+export {
+  flushRegisteredDraftSourcesSync,
+  flushRegisteredDraftSources,
+  hasRegisteredUnsavedDrafts,
+  resetDraftSourcesForTests,
+} from "./src/utils/draftSourceRegistry.js";

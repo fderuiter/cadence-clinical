@@ -5,7 +5,7 @@
   <ContextualHelpDrawer
     v-if="showContextualHelp && hasActivatedContextualHelp"
   />
-  <Teleport v-if="peekState.open" to="body">
+  <Teleport v-if="isPeekOpen" to="body">
     <EntityPeekDrawerHost />
   </Teleport>
   <Teleport v-if="hasActivatedToastHost" to="body">
@@ -15,6 +15,7 @@
 </template>
 
 <script>
+import { shallowRef } from "vue";
 import { defineLazyOverlay } from "./utils/lazyOverlay.js";
 
 const ContextualHelpDrawer = defineLazyOverlay(
@@ -30,16 +31,42 @@ const ToastHost = defineLazyOverlay(() => import("./components/ToastHost.vue"));
 const ConfirmationDialogHost = defineLazyOverlay(
   () => import("./components/ConfirmationDialogHost.vue")
 );
+
+const loadedPeekModule = shallowRef(null);
+let peekModulePromise = null;
+
+function ensureEntityPeekLoaded() {
+  if (loadedPeekModule.value) {
+    return Promise.resolve(loadedPeekModule.value);
+  }
+  if (!peekModulePromise) {
+    peekModulePromise = import("./composables/useEntityPeekDrawer").then(
+      (mod) => {
+        loadedPeekModule.value = mod;
+        return mod;
+      }
+    );
+  }
+  return peekModulePromise;
+}
+
+if (import.meta.env?.MODE === "test") {
+  const preload = ensureEntityPeekLoaded();
+  const pending = (globalThis.__CADENCE_LAZY_OVERLAY_PROMISES__ ??= new Set());
+  pending.add(preload);
+  preload.finally(() => {
+    pending.delete(preload);
+  });
+}
 </script>
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import AppShell from "./components/AppShell.vue";
-import { useEntityPeekDrawer } from "./composables/useEntityPeekDrawer";
 import { useAuthStore } from "./stores/auth.js";
 import { useConfirmStore } from "./stores/confirm.js";
-import { resolveStorePinia } from "./stores/onboardingSummary.js";
+import { resolveStorePinia } from "./stores/onboardingPassiveState.js";
 import { useToastStore } from "./stores/toasts.js";
 import { isDemoBuild } from "./utils/demoMode.js";
 import {
@@ -48,12 +75,34 @@ import {
 } from "./utils/lazyOverlay.js";
 import "./style.css";
 
-const { state: peekState } = useEntityPeekDrawer();
 const route = useRoute();
 const authStore = useAuthStore();
 const pinia = resolveStorePinia(authStore);
 const confirmStore = useConfirmStore(pinia);
 const toastStore = useToastStore(pinia);
+
+const peekDrawer = shallowRef(null);
+watch(
+  () => [Boolean(authStore.isAuthenticated), loadedPeekModule.value],
+  ([authenticated, mod]) => {
+    if (!authenticated) {
+      return;
+    }
+    if (mod) {
+      if (!peekDrawer.value) {
+        peekDrawer.value = mod.useEntityPeekDrawer();
+      }
+      return;
+    }
+    void ensureEntityPeekLoaded().then((resolved) => {
+      if (authStore.isAuthenticated && !peekDrawer.value) {
+        peekDrawer.value = resolved.useEntityPeekDrawer();
+      }
+    });
+  },
+  { immediate: true }
+);
+const isPeekOpen = computed(() => Boolean(peekDrawer.value?.state?.open));
 
 const hasActivatedToastHost = ref(false);
 watch(

@@ -11,7 +11,7 @@ import {
   getTopActiveTrapEscapeInfo,
   nextOverlayOrder,
   setTopEscapeOrderGetter,
-} from "./useFocusTrap.js";
+} from "../utils/focusTrapStack.js";
 
 const escapeStack = [];
 const handledEscapeEvents = new WeakSet();

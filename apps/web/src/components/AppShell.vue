@@ -48,17 +48,12 @@
       </nav>
     </div>
 
-    <AppShellHeader
-      ref="shellHeaderCompRef"
-      :workspace-scope="workspaceScope"
-      :active-study-code="activeStudyCode"
-      :is-canvas-route="isCanvasRoute"
-      :is-conduct-canvas-route="isConductCanvasRoute"
-      :onboarding-summary="onboardingSummary"
-      :pending-checklist-open="pendingChecklistOpen"
-      :is-contextual-help-open="isContextualHelpOpen"
-      :status-announcement="statusAnnouncement"
-      @action="onHeaderAction"
+    <component
+      :is="loadedAuthChromeModule.AuthenticatedWorkspaceTopChrome"
+      v-if="showAuthenticatedChrome"
+      ref="authChromeRef"
+      :overlay-state="overlayState"
+      @menu-change="onMenuStateChange"
     >
       <template #theme-toggle>
         <ClinicalThemeToggle
@@ -67,45 +62,57 @@
           :show-label="false"
         />
       </template>
-    </AppShellHeader>
+    </component>
 
-    <div
-      v-if="
-        authStore.isAuthenticated &&
-        (authStore.isTrialExpired || authStore.subscriptionExpiredNotice)
-      "
-      id="shell-expired-subscription-banner"
-      class="shell-expired-banner"
-      role="region"
-      aria-label="Workspace subscription expiry notice"
-    >
-      <div class="shell-expired-copy">
-        <strong>Read &amp; Export mode active:</strong>
-        <span>
-          {{
-            authStore.subscriptionExpiredNotice ||
-            "Your 30-day workspace trial has ended. Clinical reads, regulated exports, and electronic signatures remain available while new mutations are paused."
-          }}
-        </span>
+    <header v-else ref="publicHeaderRef" class="app-header">
+      <div class="header-left">
+        <router-link to="/login" class="brand-link">
+          <span class="brand-mark" aria-hidden="true">◆</span>
+          <div class="header-title-area">
+            <h1>Cadence Clinical</h1>
+          </div>
+        </router-link>
       </div>
-      <router-link
-        id="shell-expired-upgrade-link"
-        to="/plans#scoped-upgrade-intake"
-        class="btn btn-sm btn-primary shell-expired-cta"
-      >
-        Complete Study Scoping &amp; Activate
-      </router-link>
-    </div>
 
-    <ClinicalContextBar
-      v-if="showContextBar"
-      id="shell-context-bar"
-      aria-label="Clinical context"
-      :study-code="activeStudyCode"
-      :workspace-scope="workspaceScope"
-      :route-name="String(route?.name || '')"
-      :route-path="String(route?.path || '')"
-    />
+      <div class="header-controls">
+        <router-link
+          id="nav-public-plans"
+          to="/plans"
+          class="shell-control-btn"
+        >
+          Plans
+        </router-link>
+        <button
+          v-if="!authStore.isDemoMode"
+          id="btn-register"
+          type="button"
+          class="btn btn-sm btn-secondary"
+          @click="handleRegister"
+        >
+          Start trial
+        </button>
+        <button
+          id="btn-login"
+          type="button"
+          class="btn btn-sm btn-primary"
+          @click="handleLogin"
+        >
+          Sign in
+        </button>
+        <ClinicalThemeToggle
+          id="btn-theme-toggle"
+          density="compact"
+          :show-label="false"
+        />
+      </div>
+
+      <div
+        class="sr-only-status-alerts"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
+    </header>
 
     <main
       id="main-content"
@@ -116,60 +123,22 @@
       <slot />
     </main>
 
-    <OnboardingTour
-      v-if="showOnboardingTour && hasActivatedOnboardingTour"
-      :active-tab="activeTab"
-    />
-    <OnboardingChecklistDrawer
-      v-if="authStore.isAuthenticated && hasActivatedChecklistDrawer"
-      :open-on-mount="pendingChecklistOpen"
-      @mounted-open="pendingChecklistOpen = false"
-    />
-    <CommandPaletteOverlay
-      v-if="authStore.isAuthenticated && hasActivatedCommandPalette"
-      :is-open="isCommandPaletteOpen && authStore.isAuthenticated"
-      @close="isCommandPaletteOpen = false"
-    />
-    <SignOutConfirmModal
-      v-if="hasActivatedSignOutModal"
-      id="shell-signout-confirm-modal"
-      v-model="isSignOutConfirmOpen"
-      @confirm="confirmSignOut"
-      @cancel="cancelSignOut"
+    <component
+      :is="loadedAuthChromeModule.AuthenticatedWorkspaceOverlays"
+      v-if="
+        loadedAuthChromeModule &&
+        (showAuthenticatedChrome || overlayState.hasActivatedSignOutModal)
+      "
+      :overlay-state="overlayState"
     />
   </div>
 </template>
-
-<script>
-import { defineLazyOverlay } from "../utils/lazyOverlay.js";
-
-const ClinicalContextBar = defineLazyOverlay(
-  () => import("./shell/LazyClinicalContextBar.js")
-);
-const SignOutConfirmModal = defineLazyOverlay(
-  () => import("./shell/LazySignOutConfirmModal.js")
-);
-const OnboardingTour = defineLazyOverlay(() => import("./OnboardingTour.vue"));
-const OnboardingChecklistDrawer = defineLazyOverlay(
-  () => import("./OnboardingChecklistDrawer.vue")
-);
-const CommandPaletteOverlay = defineLazyOverlay(
-  () => import("./CommandPaletteOverlay.vue")
-);
-</script>
 
 <script setup>
 import { computed, defineAsyncComponent, provide, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useAuthStore } from "../stores/auth";
-import {
-  readPassiveOnboardingSummary,
-  readPassiveOnboardingTourActive,
-  resolveStorePinia,
-} from "../stores/onboardingSummary.js";
 import { isDemoBuild } from "../utils/demoMode.js";
-import AppShellHeader from "./shell/AppShellHeader.vue";
-import { useAppShellWorkspaceNavigation } from "./shell/appShellScope.js";
 import { useAppShellChromeAndSession } from "./shell/useAppShellChromeAndSession.js";
 
 const ClinicalThemeToggle = defineAsyncComponent(
@@ -179,91 +148,39 @@ const ClinicalThemeToggle = defineAsyncComponent(
 provide("inAppShell", true);
 
 const authStore = useAuthStore();
-const pinia = resolveStorePinia(authStore);
 const route = useRoute();
 const router = useRouter();
-const shellHeaderCompRef = ref(null);
+const publicHeaderRef = ref(null);
+const authChromeRef = ref(null);
 
-const onboardingSummary = computed(() =>
-  readPassiveOnboardingSummary(resolveStorePinia(authStore) || pinia, authStore)
-);
-const isOnboardingTourActive = computed(() =>
-  readPassiveOnboardingTourActive(
-    resolveStorePinia(authStore) || pinia,
-    authStore
-  )
-);
-const isContextualHelpOpen = computed(() =>
-  Boolean(
-    (resolveStorePinia(authStore) || pinia)?.state?.value?.knowledge?.isOpen
-  )
-);
-const passiveCanvasState = computed(
+const isCanvasRoute = computed(
   () =>
-    (resolveStorePinia(authStore) || pinia)?.state?.value?.studyCanvas || null
+    route?.name === "study" ||
+    Boolean(route?.path && route.path.startsWith("/studies"))
+);
+const hasStudyWorkspace = computed(
+  () =>
+    route?.name === "study" &&
+    typeof route?.params?.studyCode === "string" &&
+    Boolean(route.params.studyCode.trim())
 );
 
 const {
-  normalizedRoles,
-  workspaceScope,
-  activeStudyCode,
-  isCanvasRoute,
-  hasStudyWorkspace,
-  isConductCanvasRoute,
-  showContextBar,
-  activeTab,
-  showOnboardingTour,
-} = useAppShellWorkspaceNavigation({
-  route,
-  authStore,
-  passiveCanvasState,
-  isOnboardingTourActive,
-});
-
-const {
-  cancelSignOut,
-  confirmSignOut,
+  loadedAuthChromeModule,
+  showAuthenticatedChrome,
+  overlayState,
   effectiveHeaderHeight,
   focusSkipTarget,
-  handleDemoReset,
-  handleLogin,
-  handleLogout,
-  handlePersonaChange,
-  handleRegister,
-  handleToggleChecklist,
-  handleToggleContextualHelp,
-  hasActivatedChecklistDrawer,
-  hasActivatedCommandPalette,
-  hasActivatedOnboardingTour,
-  hasActivatedSignOutModal,
-  isCommandPaletteOpen,
-  isSignOutConfirmOpen,
   onMenuStateChange,
-  pendingChecklistOpen,
-  statusAnnouncement,
+  handleLogin,
+  handleRegister,
 } = useAppShellChromeAndSession({
   authStore,
-  pinia,
   route,
   router,
-  shellHeaderCompRef,
-  normalizedRoles,
-  onboardingSummary,
-  isOnboardingTourActive,
-  showOnboardingTour,
+  publicHeaderRef,
+  authChromeRef,
 });
-
-function onHeaderAction(kind, payload) {
-  if (kind === "palette") isCommandPaletteOpen.value = true;
-  else if (kind === "persona") void handlePersonaChange(payload);
-  else if (kind === "checklist") handleToggleChecklist();
-  else if (kind === "help") handleToggleContextualHelp();
-  else if (kind === "logout") handleLogout();
-  else if (kind === "reset") handleDemoReset(payload);
-  else if (kind === "register") void handleRegister();
-  else if (kind === "login") void handleLogin();
-  else if (kind === "menu") onMenuStateChange();
-}
 </script>
 
 <style scoped>
@@ -345,31 +262,6 @@ function onHeaderAction(kind, payload) {
   color: var(--semantic-color-warning);
 }
 
-.shell-expired-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 10px 24px;
-  background: var(--semantic-color-error-bg);
-  border-bottom: 1px solid var(--semantic-color-error-border);
-  color: var(--semantic-color-error-dark);
-  font-size: 0.86rem;
-}
-
-.shell-expired-copy {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: baseline;
-}
-
-.shell-expired-cta {
-  text-decoration: none;
-  white-space: nowrap;
-}
-
 .shell-main {
   flex: 1;
   width: 100%;
@@ -391,16 +283,10 @@ function onHeaderAction(kind, payload) {
 }
 
 @media (max-width: 640px) {
-  .shell-expired-banner {
-    padding: 10px 12px;
-  }
-
-  .shell-expired-cta {
-    white-space: normal;
-  }
-
   .shell-main:not(.shell-main-canvas) {
     padding: 16px 12px;
   }
 }
 </style>
+
+<style scoped src="./shell/appShellHeaderBase.css"></style>

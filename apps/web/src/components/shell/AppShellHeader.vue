@@ -151,9 +151,8 @@
               <span class="user-badge">
                 {{ authStore.identity?.username || "Signed in" }}
               </span>
-              <component
-                :is="DemoResetBtn"
-                v-if="DemoResetBtn"
+              <DemoResetBtn
+                v-if="isDemoBuild()"
                 @reset="(msg) => runMenuAction('reset', msg)"
               />
               <button
@@ -260,8 +259,16 @@
   </header>
 </template>
 
+<script>
+import { defineLazyOverlay } from "../../utils/lazyOverlay.js";
+
+const DemoResetBtn = defineLazyOverlay(
+  () => import("../../views/demo/DemoResetButton.vue")
+);
+</script>
+
 <script setup>
-import { computed, defineAsyncComponent, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import {
   buildDataCollectionPath,
@@ -291,10 +298,6 @@ const props = defineProps({
 });
 
 const emit = defineEmits(["action"]);
-
-const DemoResetBtn = isDemoBuild()
-  ? defineAsyncComponent(() => import("../../views/demo/DemoResetButton.vue"))
-  : null;
 
 const route = useRoute();
 const authStore = useAuthStore();
@@ -424,4 +427,5 @@ defineExpose({
 });
 </script>
 
+<style scoped src="./appShellHeaderBase.css"></style>
 <style scoped src="./appShellChrome.css"></style>

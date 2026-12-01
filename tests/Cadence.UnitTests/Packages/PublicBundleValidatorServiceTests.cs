@@ -306,6 +306,32 @@ public sealed class PublicBundleValidatorServiceTests : IDisposable
             "Unicode emoji glyphs in built application bundles must fail public-bundle");
     }
 
+    [Fact]
+    public void ValidatePublicBundles_EnforcesWebColdBootDecimalJsBudgetAndWorkspaceChunkIsolation()
+    {
+        SeedCleanBundles();
+        Write(
+            "apps/web/dist/index.html",
+            $"<!doctype html><html><head>{ValidCsp}<script src=\"/cadence-clinical/theme-bootstrap.js\"></script><link rel=\"modulepreload\" href=\"/cadence-clinical/assets/vendor-vue-abc.js\"></head><body><script type=\"module\" src=\"/cadence-clinical/assets/index-abc.js\"></script></body></html>\n");
+        Write("apps/web/dist/theme-bootstrap.js", "function bootstrapTheme(){}bootstrapTheme();\n");
+        Write("apps/web/dist/assets/vendor-vue-abc.js", "export const h = () => {};\n");
+        Write("apps/web/dist/assets/index-abc.js", "import { h } from './vendor-vue-abc.js'; h();\n");
+        Write("apps/web/dist/assets/authenticatedWorkspaceChrome-lazy.js", "export const chrome = 1;\n");
+
+        PublicBundleValidatorService.ValidatePublicBundles(_dir).Should().Be(0,
+            "lazy workspace chrome chunks outside index.html cold-boot closure remain valid");
+
+        // Transitive static import of authenticatedWorkspaceChrome from index-abc.js must fail closed.
+        Write("apps/web/dist/assets/index-abc.js", "import './authenticatedWorkspaceChrome-lazy.js';\n");
+        PublicBundleValidatorService.ValidatePublicBundles(_dir).Should().Be(1,
+            "cold-boot JS closure importing authenticatedWorkspaceChrome must fail bundle_isolation");
+
+        // Restore clean entry and verify decimal 250_000 B raw JS ceiling.
+        Write("apps/web/dist/assets/index-abc.js", new string('x', (int)PublicBundleValidatorService.MaxWebColdBootJsRawBytes + 1));
+        PublicBundleValidatorService.ValidatePublicBundles(_dir).Should().Be(1,
+            "non-demo apps/web cold-boot JS over 250,000 raw bytes must fail closed");
+    }
+
     private void SeedCleanBundles()
     {
         Write("docs/.vitepress/dist/index.html", CleanHtml());

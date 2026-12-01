@@ -1,9 +1,12 @@
 import { computed, ref, watch } from "vue";
 import * as VueRouter from "vue-router";
+import { getActivePinia } from "pinia";
 import { useAuthStore } from "../stores/auth";
 import { useClinicalScopeStore } from "../stores/clinicalScope";
-import { useStudyCanvasStore } from "../stores/studyCanvas";
-import { syncActiveStudyScope } from "../stores/studyScopeBridge";
+import {
+  getSyncedStudyScope,
+  syncActiveStudyScope,
+} from "../stores/studyScopeBridge";
 import { useToastStore } from "../stores/toasts.js";
 import { syncWorkspaceScope } from "../stores/workspaceScope";
 import {
@@ -43,7 +46,10 @@ export function useScopedWorkspaceSection(
 ) {
   const authStore = useAuthStore();
   const clinicalStore = useClinicalScopeStore();
-  const canvasStore = useStudyCanvasStore();
+  const pinia = getActivePinia();
+  const passiveCanvasStudy =
+    (pinia?.state.value?.studyCanvas as { studyCode?: string } | undefined)
+      ?.studyCode || getSyncedStudyScope(pinia);
   const toasts = useToastStore();
   const route =
     typeof VueRouter.useRoute === "function" ? VueRouter.useRoute() : null;
@@ -61,7 +67,7 @@ export function useScopedWorkspaceSection(
   const studyInput = ref(
     props.studyCode ||
       clinicalStore.activeStudyId ||
-      canvasStore.studyCode ||
+      passiveCanvasStudy ||
       (assignedStudies.value.length ? assignedStudies.value[0] : "")
   );
   const siteInput = ref(

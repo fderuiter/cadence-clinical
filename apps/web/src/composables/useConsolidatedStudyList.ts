@@ -1,13 +1,19 @@
+import { getActivePinia } from "pinia";
 import { onMounted, ref } from "vue";
 import { kernelApi, type KernelStudySummary } from "../api/kernelApi";
-import { useStudyCanvasStore } from "../stores/studyCanvas";
+import { getSyncedStudyScope } from "../stores/studyScopeBridge";
 
 export function useConsolidatedStudyList() {
-  const canvasStore = useStudyCanvasStore();
+  const pinia = getActivePinia();
+  const initialStudyCode =
+    (pinia?.state.value?.studyCanvas as { studyCode?: string } | undefined)
+      ?.studyCode ||
+    getSyncedStudyScope(pinia) ||
+    "";
   const studies = ref<KernelStudySummary[]>([]);
   const studiesLoading = ref(false);
   const studiesError = ref<string | null>(null);
-  const selectedStudyCode = ref(canvasStore.studyCode || "");
+  const selectedStudyCode = ref(initialStudyCode);
 
   onMounted(async () => {
     if (typeof kernelApi.listStudies !== "function") return;

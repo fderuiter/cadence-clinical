@@ -1,5 +1,6 @@
 import { reactive, readonly } from "vue";
-import { hasActiveModalFocusTrap, registerEntityPeekHandler } from "ui";
+import { registerEntityPeekHandler } from "ui/entity-peek";
+import { hasActiveModalFocusTrap } from "ui/focus-trap-stack";
 
 export interface PeekItem {
   nodeRef: string;

@@ -1,4 +1,10 @@
 import { DefineComponent, DefineSetupFnComponent, SlotsType } from "vue";
+import type {
+  FloatingPositionInput,
+  FloatingPositionResult,
+  VisualViewportBounds,
+} from "./floating.js";
+import type { FocusTrapStackQueryOptions } from "./focus-trap-stack.js";
 
 type DefineSlotsComponent<
   Props extends Record<string, any>,
@@ -7,8 +13,35 @@ type DefineSlotsComponent<
 > = DefineSetupFnComponent<Props, Record<string, any>, SlotsType<Slots>> &
   (new () => Exposed);
 
-// Export generated CDASH types
+// Export generated CDASH types and typed subpath declarations
 export * from "./src/types/cdash.js";
+export {
+  DEFAULT_AUTH_RETURN_URL_KEY,
+  sanitizeReturnUrl,
+  saveAuthReturnUrl,
+  peekAuthReturnUrl,
+  consumeAuthReturnUrl,
+  clearAuthReturnUrl,
+  resolveOidcRedirectUri,
+  isStepUpAuthFailure,
+  createOidcSessionCoordinator,
+  type OidcTokenRefreshResult,
+  type OidcSessionCoordinator,
+} from "./session.js";
+export * from "./caller-scope.js";
+export {
+  getTopActiveTrapEscapeInfo,
+  isTopTrapEscapeLocked,
+  hasActiveFocusTrapWithEscape,
+  type FocusTrapStackQueryOptions,
+} from "./focus-trap-stack.js";
+export * from "./entity-peek.js";
+export {
+  DEFAULT_VIEWPORT_MARGIN,
+  type VisualViewportBounds,
+  type FloatingPositionInput,
+  type FloatingPositionResult,
+} from "./floating.js";
 
 // Vue Components
 export const ClinicalContextBar: DefineComponent<
@@ -702,46 +735,6 @@ export const ClinicalToastHost: DefineSlotsComponent<
   }
 >;
 
-export interface VisualViewportBounds {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  right: number;
-  bottom: number;
-}
-
-export interface FloatingPositionInput {
-  anchorRect?: {
-    left?: number;
-    top?: number;
-    right?: number;
-    bottom?: number;
-    width?: number;
-    height?: number;
-  } | null;
-  floatingSize?: {
-    width?: number;
-    height?: number;
-  } | null;
-  viewport?: Partial<VisualViewportBounds>;
-  placement?: "bottom" | "top" | string;
-  align?: "start" | "center" | "end" | string;
-  offset?: number;
-  margin?: number;
-  flip?: boolean;
-  preferredWidth?: number | null;
-  minHeight?: number;
-}
-
-export interface FloatingPositionResult {
-  left: number;
-  top: number;
-  maxWidth: number;
-  maxHeight: number;
-  placement: "bottom" | "top";
-}
-
 export function getVisualViewportBounds(): VisualViewportBounds;
 
 export function observeVisualViewport(
@@ -884,10 +877,9 @@ export function getFocusableElements(
 
 export function getTopActiveModalContainer(): HTMLElement | null;
 
-export function hasActiveModalFocusTrap(options?: {
-  excludeId?: string | null;
-  excludeElement?: HTMLElement | null;
-}): boolean;
+export function hasActiveModalFocusTrap(
+  options?: FocusTrapStackQueryOptions
+): boolean;
 
 export function trapTabFocus(
   event: KeyboardEvent,
@@ -1260,133 +1252,6 @@ export function deriveSignerRoleFromClaims(
   fallback?: string
 ): string;
 
-export const DEFAULT_AUTH_RETURN_URL_KEY: string;
-export function sanitizeReturnUrl(
-  rawUrl: string | null | undefined,
-  options?: { baseOrigin?: string }
-): string | null;
-export function saveAuthReturnUrl(
-  url: string | null | undefined,
-  options?: { storage?: Storage | null; key?: string; baseOrigin?: string }
-): string | null;
-export function peekAuthReturnUrl(options?: {
-  storage?: Storage | null;
-  key?: string;
-  baseOrigin?: string;
-}): string | null;
-export function consumeAuthReturnUrl(options?: {
-  storage?: Storage | null;
-  key?: string;
-  baseOrigin?: string;
-}): string | null;
-export function clearAuthReturnUrl(options?: {
-  storage?: Storage | null;
-  key?: string;
-}): void;
-export function resolveOidcRedirectUri(
-  targetPathOrUrl?: string | null,
-  options?: { origin?: string; basePath?: string }
-): string;
-export function isStepUpAuthFailure(
-  url: string | URL | null | undefined,
-  status: number,
-  errorBody?: any
-): boolean;
-
-export interface OidcTokenRefreshResult {
-  ok: boolean;
-  refreshed: boolean;
-  token: string | null;
-  error?: any;
-}
-
-export interface OidcSessionCoordinator {
-  attachKeycloak: (keycloakInstance: any) => any;
-  resolveKeycloak: () => any;
-  ensureFreshToken: (minValidity?: number) => Promise<OidcTokenRefreshResult>;
-  refreshOnUnauthorized: (options?: {
-    returnUrl?: string | null;
-  }) => Promise<OidcTokenRefreshResult>;
-  markSessionExpired: (options?: {
-    reason?: string;
-    error?: any;
-    returnUrl?: string | null;
-  }) => string | null;
-  markAuthenticated: (token?: string | null) => void;
-  beginVoluntaryLogout: () => void;
-  reset: () => void;
-  isSessionExpired: () => boolean;
-  isRefreshing: () => boolean;
-  saveReturnUrl: (url: string | null | undefined) => string | null;
-  peekReturnUrl: () => string | null;
-  consumeReturnUrl: () => string | null;
-}
-
-export function createOidcSessionCoordinator(options?: {
-  getKeycloak?: () => any;
-  minValiditySeconds?: number;
-  forceRefreshMinValiditySeconds?: number;
-  onTokenRefreshed?: (token: string | null, keycloak: any) => void;
-  onSessionExpired?: (context: {
-    reason: string;
-    error?: any;
-    returnUrl: string | null;
-  }) => void;
-  onAuthLogout?: () => void;
-  getCurrentReturnUrl?: () => string | null;
-  storage?: Storage | null;
-  returnUrlKey?: string;
-}): OidcSessionCoordinator;
-
-export interface ScopeAssignmentClaims {
-  assigned_studies?: unknown;
-  assignedStudies?: unknown;
-  study_ids?: unknown;
-  studies?: unknown;
-  study_id?: unknown;
-  studyId?: unknown;
-  assigned_sites?: unknown;
-  assignedSites?: unknown;
-  site_ids?: unknown;
-  sites?: unknown;
-  site_id?: unknown;
-  siteId?: unknown;
-  [key: string]: unknown;
-}
-
-export interface CallerScopeGuidanceContext {
-  studyId?: string;
-  siteId?: string;
-  assignedStudies?: readonly string[];
-  assignedSites?: readonly string[];
-  hasAllStudiesScope?: boolean;
-}
-
-export function parseClaimStringList(raw: unknown): string[];
-export function decodeJwtPayloadClaims(
-  token: string | null | undefined
-): Record<string, unknown> | null;
-export function extractAssignedStudies(
-  claimsOrToken?: Record<string, unknown> | string | null
-): {
-  assignedStudies: string[];
-  hasAllStudiesScope: boolean;
-};
-export function extractAssignedSites(
-  claimsOrToken?: Record<string, unknown> | string | null
-): string[];
-export function extractPrimaryStudyId(
-  claimsOrToken?: Record<string, unknown> | string | null
-): string | null;
-export function extractPrimarySiteId(
-  claimsOrToken?: Record<string, unknown> | string | null
-): string | null;
-export function isForbiddenScopeError(err: unknown): boolean;
-export function formatScopeForbiddenGuidance(
-  err: unknown,
-  context?: CallerScopeGuidanceContext
-): string;
-
 export interface ClinicalBreadcrumbItem {
   id?: string;
   label: string;
@@ -1410,18 +1275,6 @@ export interface EntityLinkNodeRef {
   label?: string;
   studyId?: string | null;
   siteId?: string | null;
-}
-
-export interface ParsedNodeRef {
-  raw: string;
-  masked: boolean;
-  kind: string;
-  kindLabel: string;
-  id: string | null;
-  version: number | null;
-  maskReason: string | null;
-  shortRef: string;
-  displayLabel: string;
 }
 
 export const EntityLink: DefineSlotsComponent<
@@ -1654,13 +1507,3 @@ export function useTheme(
   syncTheme: () => import("./theme.js").AppliedThemeState;
   stop: () => void;
 };
-
-export function parseNodeRef(raw: string): ParsedNodeRef;
-export function stripRawPermissionTokens(text: string): string;
-export function registerEntityPeekHandler(
-  handler: (payload: Record<string, any>) => void
-): () => void;
-export function openEntityPeek(
-  nodeRef: string,
-  context?: Record<string, any>
-): boolean;

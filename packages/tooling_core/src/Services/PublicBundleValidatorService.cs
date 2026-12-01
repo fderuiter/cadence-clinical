@@ -31,6 +31,12 @@ public static partial class PublicBundleValidatorService
     /// <summary>Maximum allowed uncompressed asset volume in staged <c>/subject-portal/assets/</c> (<c>920 KiB</c>).</summary>
     public const long MaxSubjectPortalAssetsRawBytes = 942_080;
 
+    /// <summary>Maximum allowed uncompressed cold-boot JavaScript payload for non-demo <c>apps/web/dist</c> (<c>250 kB</c> decimal).</summary>
+    public const long MaxWebColdBootJsRawBytes = 250_000;
+
+    /// <summary>Maximum allowed gzip-compressed cold-boot JavaScript payload for non-demo <c>apps/web/dist</c> (<c>90 kB</c> decimal).</summary>
+    public const long MaxWebColdBootJsGzipBytes = 90_000;
+
     private static readonly HashSet<string> BundleTextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".html", ".htm", ".js", ".mjs", ".cjs", ".css", ".svg", ".json", ".xml", ".txt", ".webmanifest", ".map",
@@ -156,6 +162,12 @@ public static partial class PublicBundleValidatorService
             else if (fullDir.Replace('\\', '/').EndsWith("/docs/.vitepress/dist/subject-portal", StringComparison.OrdinalIgnoreCase))
             {
                 ValidateStagedSubjectPortalAssetBudget(repoRoot, fullDir, allFindings);
+            }
+            else if (!isStandaloneDemoBundle &&
+                     (displayDir.Equals("apps/web/dist", StringComparison.OrdinalIgnoreCase) ||
+                      fullDir.Replace('\\', '/').EndsWith("/apps/web/dist", StringComparison.OrdinalIgnoreCase)))
+            {
+                ValidateWebColdBootBudgetAndIsolation(repoRoot, fullDir, allFindings);
             }
         }
 

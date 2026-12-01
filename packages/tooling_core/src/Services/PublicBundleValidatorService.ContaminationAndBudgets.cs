@@ -18,6 +18,12 @@ public static partial class PublicBundleValidatorService
     [GeneratedRegex(@"^(?:vendor-auth|vendor-media|keycloak|keycloak-js|axe|axe-core|hls)(?:[-.][A-Za-z0-9_-]+)?\.(?:m?js|cjs)$", RegexOptions.IgnoreCase)]
     private static partial Regex ForbiddenDemoPreloadFileNameRegex();
 
+    [GeneratedRegex(@"^(?:authenticatedWorkspaceChrome|AuthenticatedWorkspaceTopChrome|AppShellHeader|useFocusTrap|floatingGeometry|palette|paletteScope|onboardingSummary|vendor-auth|keycloak|keycloak-js)(?:[-.][A-Za-z0-9_-]+)?\.(?:m?js|cjs)$", RegexOptions.IgnoreCase)]
+    private static partial Regex ForbiddenWebColdBootChunkRegex();
+
+    [GeneratedRegex(@"(?:^|[;\n\r{}])\s*(?:import|export)\s+(?:[^""';\n\r]*?\bfrom\s*)?[""'](?<spec>\.[^""']+\.(?:m?js|cjs))[""']", RegexOptions.CultureInvariant)]
+    private static partial Regex StaticRelativeJsImportRegex();
+
     private static void ValidateHtmlBundlePreloadsAndScripts(
         string displayPath,
         string content,
@@ -307,6 +313,158 @@ public static partial class PublicBundleValidatorService
         }
     }
 
+    private static void ValidateWebColdBootBudgetAndIsolation(
+        string repoRoot,
+        string webDistDir,
+        List<PublicBundleFinding> findings)
+    {
+        string indexPath = Path.Combine(webDistDir, "index.html");
+        if (!File.Exists(indexPath))
+        {
+            return;
+        }
+
+        string displayPath = Path.GetRelativePath(repoRoot, indexPath).Replace('\\', '/');
+        string html;
+        try
+        {
+            html = File.ReadAllText(indexPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            findings.Add(new PublicBundleFinding(displayPath, 1, 1, "bundle_budget", $"Unable to read web index.html: {ex.Message}"));
+            return;
+        }
+
+        string liveMarkup = MaskCodeBlocksPreservingOffsets(html);
+        var coldBootJsFiles = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<string>();
+
+        foreach (GroupCollection tagGroups in HtmlResourceTagRegex().Matches(liveMarkup).Select(m => m.Groups))
+        {
+            string tagName = tagGroups["tag"].Value.ToLowerInvariant();
+            string attrs = tagGroups["attrs"].Value;
+            if (tagName == "link")
+            {
+                Match relMatch = LinkRelAttrRegex().Match(attrs);
+                if (!relMatch.Success)
+                {
+                    continue;
+                }
+
+                string rel = relMatch.Groups["rel"].Value.ToLowerInvariant();
+                if (!rel.Contains("modulepreload", StringComparison.Ordinal) &&
+                    !rel.Contains("preload", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+            }
+            else if (tagName != "script")
+            {
+                continue;
+            }
+
+            foreach (GroupCollection attrGroups in ResourceAttributeRegex().Matches(attrs).Select(m => m.Groups))
+            {
+                string attrName = attrGroups["name"].Value;
+                if (!attrName.Equals("src", StringComparison.OrdinalIgnoreCase) &&
+                    !attrName.Equals("href", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string? resolved = TryResolveBundleAssetPath(webDistDir, attrGroups["val"].Value.Trim());
+                if (resolved is not null && IsExecutableJsPath(resolved) && File.Exists(resolved) && coldBootJsFiles.Add(resolved))
+                {
+                    queue.Enqueue(resolved);
+                }
+            }
+        }
+
+        string fullBundleRoot = Path.GetFullPath(webDistDir);
+        while (queue.Count > 0)
+        {
+            string currentJs = queue.Dequeue();
+            string jsSource;
+            try
+            {
+                jsSource = File.ReadAllText(currentJs);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            string currentDir = Path.GetDirectoryName(currentJs) ?? fullBundleRoot;
+            foreach (Match importMatch in StaticRelativeJsImportRegex().Matches(jsSource))
+            {
+                string spec = StripQueryAndHash(importMatch.Groups["spec"].Value);
+                if (string.IsNullOrWhiteSpace(spec))
+                {
+                    continue;
+                }
+
+                string candidate = Path.GetFullPath(Path.Combine(currentDir, spec));
+                if (candidate.StartsWith(fullBundleRoot, StringComparison.Ordinal) &&
+                    IsExecutableJsPath(candidate) &&
+                    File.Exists(candidate) &&
+                    coldBootJsFiles.Add(candidate))
+                {
+                    queue.Enqueue(candidate);
+                }
+            }
+        }
+
+        long rawJsTotal = 0;
+        long gzipJsTotal = 0;
+        foreach (string jsPath in coldBootJsFiles.Order(StringComparer.Ordinal))
+        {
+            string chunkName = Path.GetFileName(jsPath);
+            if (ForbiddenWebColdBootChunkRegex().IsMatch(chunkName))
+            {
+                string chunkDisplayPath = Path.GetRelativePath(repoRoot, jsPath).Replace('\\', '/');
+                findings.Add(new PublicBundleFinding(
+                    chunkDisplayPath,
+                    1,
+                    1,
+                    "bundle_isolation",
+                    $"Non-demo apps/web cold-boot JS closure must not include deferred workspace/auth chunk '{chunkName}'"));
+            }
+
+            byte[] rawBytes = File.ReadAllBytes(jsPath);
+            rawJsTotal += rawBytes.Length;
+            gzipJsTotal += ComputeGzipByteLength(rawBytes);
+        }
+
+        if (rawJsTotal > MaxWebColdBootJsRawBytes)
+        {
+            findings.Add(new PublicBundleFinding(
+                displayPath,
+                1,
+                1,
+                "bundle_budget",
+                $"Non-demo apps/web cold-boot JS payload ({rawJsTotal:N0} bytes) exceeds the decimal 250 kB ({MaxWebColdBootJsRawBytes:N0} bytes) budget"));
+        }
+
+        if (gzipJsTotal > MaxWebColdBootJsGzipBytes)
+        {
+            findings.Add(new PublicBundleFinding(
+                displayPath,
+                1,
+                1,
+                "bundle_budget",
+                $"Non-demo apps/web gzipped cold-boot JS payload ({gzipJsTotal:N0} bytes) exceeds the decimal 90 kB ({MaxWebColdBootJsGzipBytes:N0} bytes) budget"));
+        }
+    }
+
+    private static bool IsExecutableJsPath(string path)
+    {
+        string ext = Path.GetExtension(path);
+        return ext.Equals(".js", StringComparison.OrdinalIgnoreCase) ||
+               ext.Equals(".mjs", StringComparison.OrdinalIgnoreCase) ||
+               ext.Equals(".cjs", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string ExtractLocalAssetFileName(string rawUrl)
     {
         if (string.IsNullOrWhiteSpace(rawUrl) ||
@@ -332,7 +490,16 @@ public static partial class PublicBundleValidatorService
         }
 
         string clean = StripQueryAndHash(rawUrl).Replace('\\', '/');
-        string[] knownPrefixes = ["/cadence-clinical/demo/", "/demo/", "./", "/"];
+        string[] knownPrefixes =
+        [
+            "/cadence-clinical/subject-portal/",
+            "/cadence-clinical/demo/",
+            "/cadence-clinical/",
+            "/subject-portal/",
+            "/demo/",
+            "./",
+            "/",
+        ];
         string? matchedPrefix = knownPrefixes.FirstOrDefault(p => clean.StartsWith(p, StringComparison.OrdinalIgnoreCase));
         if (matchedPrefix is not null)
         {

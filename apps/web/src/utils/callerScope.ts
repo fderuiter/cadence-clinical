@@ -9,4 +9,4 @@ export {
   formatScopeForbiddenGuidance,
   type CallerScopeGuidanceContext,
   type ScopeAssignmentClaims,
-} from "ui";
+} from "ui/caller-scope";

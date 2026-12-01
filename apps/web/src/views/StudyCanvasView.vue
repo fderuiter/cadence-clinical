@@ -1154,15 +1154,18 @@ import {
   canVerifySource,
 } from "../canvas/authority";
 import {
-  executePaletteTarget,
   promoteParticipantInspectorNode,
   syncInstantiatedClinicalScope,
   type PaletteTarget,
-} from "../canvas/palette";
-import { handoffFocus, hasActiveModalFocusTrap, useSignOutGuard } from "ui";
+} from "../canvas/paletteScope";
+import { handoffFocus, useSignOutGuard } from "ui";
+import { hasActiveModalFocusTrap } from "ui/focus-trap-stack";
 import { useAuthStore } from "../stores/auth";
+import {
+  clearSyncedCanvasEscalationContext,
+  setSyncedCanvasEscalationContext,
+} from "../stores/canvasEscalationBridge";
 import { useCanvasSelection } from "../composables/useCanvasSelection";
-import { useKnowledgeStore } from "../stores/knowledge.js";
 import { useUnsavedNavigationGuard } from "../composables/useUnsavedNavigationGuard";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
 import { syncWorkspaceScope } from "../stores/workspaceScope";
@@ -1229,7 +1232,6 @@ interface StudyQuery {
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
-const knowledgeStore = useKnowledgeStore();
 const canvas = useStudyCanvasStore();
 const { setActiveStudyCode } = useActiveStudyScope();
 const inAppShell = inject<boolean>("inAppShell", false);
@@ -2797,6 +2799,7 @@ async function goToPaletteTarget(target: PaletteTarget) {
   if (target.participant && !target.studyCode) {
     canvas.rememberParticipants([target.participant]);
   }
+  const { executePaletteTarget } = await import("../canvas/paletteExecution");
   await executePaletteTarget(target, {
     router,
     currentRouteName: route.name,
@@ -3239,7 +3242,7 @@ watch(
     proposalRef: proposalRef.value || "",
   }),
   (scopeSnapshot) => {
-    knowledgeStore.setCanvasEscalationContext(scopeSnapshot);
+    setSyncedCanvasEscalationContext(scopeSnapshot, authStore._p);
   },
   { immediate: true }
 );
@@ -3716,7 +3719,7 @@ watch(
   }
 );
 onUnmounted(() => {
-  knowledgeStore.clearCanvasEscalationContext();
+  clearSyncedCanvasEscalationContext(authStore._p);
   stopReturnFocusObserver();
   stopInspectorScrollPin();
   unregisterInspectorFocus?.();

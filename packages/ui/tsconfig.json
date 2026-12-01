@@ -18,6 +18,12 @@
   },
   "include": [
     "index.d.ts",
+    "theme.d.ts",
+    "session.d.ts",
+    "caller-scope.d.ts",
+    "focus-trap-stack.d.ts",
+    "entity-peek.d.ts",
+    "floating.d.ts",
     "accessibility-matcher.d.ts",
     "src/**/*.ts",
     "src/**/*.d.ts",

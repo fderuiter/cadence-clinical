@@ -54,3 +54,4 @@ export function subscribeThemeSync(
   onUpdate?: (state: ThemeSyncState) => void,
   options?: ThemeControllerOptions
 ): () => void;
+export function initHoverDetection(): void;

@@ -231,25 +231,33 @@
           </div>
         </div>
 
-        <DemoResetButton variant="login" />
+        <DemoResetButton v-if="isDemoBuild()" variant="login" />
       </div>
     </div>
   </div>
 </template>
 
+<script>
+import { defineLazyOverlay } from "../utils/lazyOverlay.js";
+
+const DemoResetButton = defineLazyOverlay(
+  () => import("./demo/DemoResetButton.vue")
+);
+</script>
+
 <script setup>
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { sanitizeReturnUrl } from "ui";
+import { sanitizeReturnUrl } from "ui/session";
 import {
   consumeWebReturnUrl,
   peekWebReturnUrl,
   saveWebReturnUrl,
 } from "../auth/sessionCoordinator.js";
-import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../catalog/productCatalog.js";
+import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../catalog/environmentNotice.js";
 import { useAuthStore } from "../stores/auth";
 import { formatRoleList } from "../utils/clinicalLabels";
-import DemoResetButton from "./demo/DemoResetButton.vue";
+import { isDemoBuild } from "../utils/demoMode.js";
 
 const authStore = useAuthStore();
 const router = useRouter();

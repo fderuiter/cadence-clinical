@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { nextTick } from "vue";
-import { mount } from "@vue/test-utils";
+import { defineComponent, h, nextTick, onMounted, onUnmounted } from "vue";
+import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createRouter, createWebHistory } from "vue-router";
 import AppShell from "../../src/components/AppShell.vue";
@@ -811,6 +811,110 @@ describe("AppShell.vue - Unified Study-Centric Application Shell", () => {
         writable: true,
         value: originalVisualViewport,
       });
+    }
+  });
+
+  it("renders minimal public boot header when unauthenticated and upgrades in-place on sign-in without remounting router-view or resetting --shell-header-height", async () => {
+    const authStore = useAuthStore();
+    authStore.isAuthenticated = false;
+    const loadEntitlementsSpy = vi
+      .spyOn(authStore, "loadEntitlements")
+      .mockResolvedValue({ permissions: {} });
+
+    let mountCount = 0;
+    let unmountCount = 0;
+    const RouterViewProbe = defineComponent({
+      name: "RouterViewProbe",
+      setup() {
+        onMounted(() => {
+          mountCount += 1;
+        });
+        onUnmounted(() => {
+          unmountCount += 1;
+        });
+        return () =>
+          h(
+            "div",
+            { id: "router-view-probe" },
+            "Persistent Router View Instance"
+          );
+      },
+    });
+
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function () {
+        if (this.classList?.contains("app-header")) {
+          return {
+            width: 1280,
+            height: 56,
+            top: 0,
+            left: 0,
+            right: 1280,
+            bottom: 56,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+          };
+        }
+        return {
+          width: 0,
+          height: 0,
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        };
+      });
+
+    const wrapper = mount(AppShell, {
+      global: { plugins: [router] },
+      slots: {
+        default: () => h(RouterViewProbe),
+      },
+    });
+
+    try {
+      await flushPromises();
+      await nextTick();
+
+      expect(mountCount).toBe(1);
+      expect(unmountCount).toBe(0);
+      expect(wrapper.find("#nav-public-plans").exists()).toBe(true);
+      expect(wrapper.find("#btn-register").exists()).toBe(true);
+      expect(wrapper.find("#btn-login").exists()).toBe(true);
+      expect(wrapper.find("#primary-navigation").exists()).toBe(false);
+      expect(wrapper.find("#btn-open-palette").exists()).toBe(false);
+      expect(wrapper.find("#header-secondary-menu").exists()).toBe(false);
+      expect(loadEntitlementsSpy).toHaveBeenCalledTimes(0);
+      expect(
+        wrapper.element.style.getPropertyValue("--shell-header-height")
+      ).toBe("56px");
+
+      authStore.rawRoles = ["Sponsor Admin"];
+      authStore.isAuthenticated = true;
+      await flushPromises();
+      await nextTick();
+      await flushPromises();
+
+      expect(mountCount).toBe(1);
+      expect(unmountCount).toBe(0);
+      expect(wrapper.find("#router-view-probe").text()).toBe(
+        "Persistent Router View Instance"
+      );
+      expect(wrapper.find("#primary-navigation").exists()).toBe(true);
+      expect(wrapper.find("#btn-open-palette").exists()).toBe(true);
+      expect(wrapper.find("#header-secondary-menu").exists()).toBe(true);
+      expect(
+        wrapper.element.style.getPropertyValue("--shell-header-height")
+      ).toBe("56px");
+      expect(loadEntitlementsSpy).toHaveBeenCalled();
+    } finally {
+      rectSpy.mockRestore();
+      wrapper.unmount();
     }
   });
 });

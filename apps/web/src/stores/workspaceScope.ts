@@ -9,7 +9,6 @@ import {
   registerSessionCacheClearHandler,
 } from "../auth/sessionCoordinator.js";
 import { shouldUseDemoDefaults, useClinicalScopeStore } from "./clinicalScope";
-import { useStudyCanvasStore } from "./studyCanvas";
 import {
   clearActiveStudyScope,
   getSyncedStudyScope,
@@ -71,12 +70,19 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
             selectedSiteId?: string;
             activeStudyId?: string;
             activeSiteId?: string;
+            studyCode?: string;
+            openStudy?: (next: string) => void;
           }
         >;
       })
     | undefined;
   const scopeStore = useClinicalScopeStore(pinia);
-  const canvasStore = useStudyCanvasStore(pinia);
+  const canvasInstance = pinia?._s?.get("studyCanvas");
+  const passiveCanvasStudy = cleanScopeString(
+    canvasInstance?.studyCode ??
+      (pinia?.state.value?.studyCanvas as { studyCode?: string } | undefined)
+        ?.studyCode
+  );
   const demoDefaults = shouldUseDemoDefaults(pinia);
   const explicitFlags = pinia ? getOrCreateExplicitFlags(pinia) : null;
   const etmfInstance = pinia?._s?.get("etmf");
@@ -84,7 +90,7 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
 
   const prevStudy =
     cleanScopeString(scopeStore.activeStudyId) ||
-    cleanScopeString(canvasStore.studyCode) ||
+    passiveCanvasStudy ||
     cleanScopeString(getSyncedStudyScope(pinia));
 
   const hasExplicitStudy = options.studyId !== undefined;
@@ -120,16 +126,26 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
     if (clinicalInstance) {
       clinicalInstance.activeStudyId = nextStudy;
     }
-    if (canvasStore.studyCode !== nextStudy) {
-      canvasStore.openStudy(nextStudy);
+    if (canvasInstance && canvasInstance.studyCode !== nextStudy) {
+      if (typeof canvasInstance.openStudy === "function") {
+        canvasInstance.openStudy(nextStudy);
+      } else {
+        canvasInstance.studyCode = nextStudy;
+      }
     }
     if (nextStudy) {
       syncActiveStudyScope(nextStudy, pinia);
     } else {
       clearActiveStudyScope();
     }
-  } else if (nextStudy && canvasStore.studyCode !== nextStudy) {
-    canvasStore.openStudy(nextStudy);
+  } else if (nextStudy) {
+    if (canvasInstance && canvasInstance.studyCode !== nextStudy) {
+      if (typeof canvasInstance.openStudy === "function") {
+        canvasInstance.openStudy(nextStudy);
+      } else {
+        canvasInstance.studyCode = nextStudy;
+      }
+    }
     syncActiveStudyScope(nextStudy, pinia);
   }
 
@@ -204,17 +220,16 @@ export function resolveHydratedWorkspaceScope(
   const existingCanvas = (
     pinia as (Pinia & { _s?: Map<string, { studyCode?: string }> }) | undefined
   )?._s?.get("studyCanvas");
+  const passiveCanvasState = pinia?.state.value?.studyCanvas as
+    { studyCode?: string } | undefined;
   const rawCanvasStudy = cleanScopeString(
     existingCanvas
       ? existingCanvas.studyCode
       : demoDefaults
         ? ""
-        : useStudyCanvasStore(pinia).studyCode
+        : passiveCanvasState?.studyCode || getSyncedStudyScope(pinia)
   );
   const scopeStore = useClinicalScopeStore(pinia);
-  if (!existingCanvas && !demoDefaults) {
-    useStudyCanvasStore(pinia);
-  }
 
   const explicitStudy =
     cleanScopeString(props?.studyId) ||

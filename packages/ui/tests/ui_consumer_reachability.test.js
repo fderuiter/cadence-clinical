@@ -537,4 +537,120 @@ describe("Shared UI Consumer Reachability Guard (ADR-2677)", () => {
       "GraduatedStagedWidget",
     ]);
   });
+
+  it("enforces typed packages/ui subpath exports, workspace aliases, and cold-boot root-barrel isolation across apps/web and apps/subject-portal", async () => {
+    const uiPkg = JSON.parse(
+      fs.readFileSync(path.join(uiDir, "package.json"), "utf-8")
+    );
+    const indexDts = fs.readFileSync(path.join(uiDir, "index.d.ts"), "utf-8");
+    const webTsconfig = JSON.parse(
+      fs.readFileSync(path.join(repoRoot, "apps/web/tsconfig.json"), "utf-8")
+    );
+    const webViteConfig = fs.readFileSync(
+      path.join(repoRoot, "apps/web/vite.config.js"),
+      "utf-8"
+    );
+    const { createUiWorkspaceAliases } =
+      await import("../../../scripts/vite-strip-demo-fixtures.mjs");
+    const workspaceAliases = createUiWorkspaceAliases(uiDir);
+
+    const expectedSubpaths = [
+      {
+        exportKey: "./theme",
+        specifier: "ui/theme",
+        dtsFile: "theme.d.ts",
+      },
+      {
+        exportKey: "./session",
+        specifier: "ui/session",
+        dtsFile: "session.d.ts",
+      },
+      {
+        exportKey: "./caller-scope",
+        specifier: "ui/caller-scope",
+        dtsFile: "caller-scope.d.ts",
+      },
+      {
+        exportKey: "./focus-trap-stack",
+        specifier: "ui/focus-trap-stack",
+        dtsFile: "focus-trap-stack.d.ts",
+      },
+      {
+        exportKey: "./entity-peek",
+        specifier: "ui/entity-peek",
+        dtsFile: "entity-peek.d.ts",
+      },
+      {
+        exportKey: "./floating",
+        specifier: "ui/floating",
+        dtsFile: "floating.d.ts",
+      },
+    ];
+
+    for (const { exportKey, specifier, dtsFile } of expectedSubpaths) {
+      expect(uiPkg.exports[exportKey]).toBeDefined();
+      expect(uiPkg.exports[exportKey].types).toBe(`./${dtsFile}`);
+      expect(fs.existsSync(path.join(uiDir, dtsFile))).toBe(true);
+      expect(webTsconfig.compilerOptions.paths[specifier]).toBeDefined();
+      expect(
+        workspaceAliases.some(
+          (entry) =>
+            entry.find instanceof RegExp &&
+            entry.find.test(specifier) &&
+            fs.existsSync(entry.replacement)
+        ),
+        `Expected createUiWorkspaceAliases entry resolving ${specifier}`
+      ).toBe(true);
+    }
+    expect(indexDts).toContain('from "./session.js"');
+    expect(indexDts).toContain('from "./caller-scope.js"');
+    expect(indexDts).toContain('from "./focus-trap-stack.js"');
+    expect(indexDts).toContain('from "./entity-peek.js"');
+    expect(indexDts).toContain('from "./floating.js"');
+
+    // Manual chunking must not rely on packages/ui/(session|callerScope).js regex workarounds.
+    expect(webViteConfig).not.toMatch(
+      /packages\\\/ui\\\/\(\?:session\|callerScope\)/
+    );
+
+    const webColdBootModules = [
+      "src/main.js",
+      "src/App.vue",
+      "src/components/AppShell.vue",
+      "src/components/shell/useAppShellChromeAndSession.js",
+      "src/stores/auth.js",
+      "src/auth/sessionCoordinator.js",
+      "src/api/authorization.js",
+      "src/utils/callerScope.ts",
+      "src/views/LoginView.vue",
+    ];
+    for (const relPath of webColdBootModules) {
+      const source = stripSourceComments(
+        fs.readFileSync(path.join(repoRoot, "apps/web", relPath), "utf-8"),
+        relPath
+      );
+      expect(
+        source,
+        `Cold-boot module apps/web/${relPath} must not import from root "ui" barrel`
+      ).not.toMatch(/from\s+["']ui["']/);
+    }
+
+    const portalSubpathConsumers = [
+      "src/bootstrap/initialize.js",
+      "src/api/client.js",
+      "src/features/auth.js",
+    ].map((relPath) =>
+      stripSourceComments(
+        fs.readFileSync(
+          path.join(repoRoot, "apps/subject-portal", relPath),
+          "utf-8"
+        ),
+        relPath
+      )
+    );
+    const portalSubpathCorpus = portalSubpathConsumers.join("\n");
+    expect(portalSubpathCorpus).toMatch(/from\s+["']ui\/theme["']/);
+    expect(portalSubpathCorpus).toMatch(/from\s+["']ui\/session["']/);
+    expect(portalSubpathCorpus).toMatch(/from\s+["']ui\/caller-scope["']/);
+  });
 });

@@ -55,6 +55,13 @@ function attachWatcher(pinia: Pinia, store: StoreGeneric): void {
   const initial = read();
   if (scopeRef && !scopeRef.value && initial) {
     scopeRef.value = initial;
+  } else if (scopeRef && scopeRef.value && !initial) {
+    const target = store as Record<string, unknown>;
+    if (store.$id === "studyCanvas" && typeof target.openStudy === "function") {
+      (target.openStudy as (next: string) => void)(scopeRef.value);
+    } else {
+      target[prop] = scopeRef.value;
+    }
   }
   watch(read, (code) => {
     if (code) syncActiveStudyScope(code, pinia);

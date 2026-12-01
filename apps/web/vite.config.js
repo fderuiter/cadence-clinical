@@ -235,13 +235,6 @@ export default defineConfig({
               if (normalizedId.includes("vite/preload-helper")) {
                 return "preload-helper";
               }
-              if (
-                /\/packages\/ui\/(?:session|callerScope)\.js(?:$|\?)/.test(
-                  normalizedId
-                )
-              ) {
-                return "ui-shell";
-              }
               if (!normalizedId.includes("node_modules/")) {
                 return undefined;
               }

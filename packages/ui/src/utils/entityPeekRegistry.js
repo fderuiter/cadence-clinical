@@ -7,7 +7,7 @@ import {
   registerEntityPeekHandler,
 } from "./entityPeekHandler.js";
 
-export { registerEntityPeekHandler };
+export { invokeEntityPeekHandler, registerEntityPeekHandler };
 
 const KIND_LABELS = {
   tenant: "Workspace",

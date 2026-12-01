@@ -25,10 +25,12 @@
 import { computed, getCurrentInstance, nextTick, watch } from "vue";
 import { getActivePinia } from "pinia";
 import type { RouteLocationRaw } from "vue-router";
-import { getTopActiveModalContainer, hasActiveModalFocusTrap } from "ui";
+import {
+  getTopActiveModalContainer,
+  hasActiveModalFocusTrap,
+} from "ui/focus-trap-stack";
 import { ensureNodesResolved, getNodeDisplay } from "../../canvas/nodeResolver";
 import { openEntityPeekDrawer } from "../../composables/useEntityPeekDrawer";
-import { useStudyCanvasStore } from "../../stores/studyCanvas";
 
 const props = withDefaults(
   defineProps<{
@@ -158,16 +160,45 @@ function onSelectClick(event?: MouseEvent) {
   if (currentRoute.value?.name === "study" && summary.value.ref) {
     const pinia = getActivePinia();
     if (pinia) {
-      const canvasStore = useStudyCanvasStore(pinia);
       const targetRef = summary.value.ref;
-      void Promise.resolve()
-        .then(() => nextTick())
-        .then(() =>
-          canvasStore.requestInspectorFocus({
-            nodeRef: targetRef,
-            scrollIntoView: true,
-          })
+      const mountedCanvas = (
+        pinia as unknown as {
+          _s?: Map<
+            string,
+            {
+              requestInspectorFocus?: (req: {
+                nodeRef: string;
+                scrollIntoView: boolean;
+              }) => unknown;
+            }
+          >;
+        }
+      )._s?.get("studyCanvas");
+      if (
+        mountedCanvas &&
+        typeof mountedCanvas.requestInspectorFocus === "function"
+      ) {
+        void Promise.resolve()
+          .then(() => nextTick())
+          .then(() =>
+            mountedCanvas.requestInspectorFocus?.({
+              nodeRef: targetRef,
+              scrollIntoView: true,
+            })
+          );
+      } else {
+        void import("../../stores/studyCanvas").then(
+          ({ useStudyCanvasStore }) => {
+            const canvasStore = useStudyCanvasStore(pinia);
+            return nextTick().then(() =>
+              canvasStore.requestInspectorFocus({
+                nodeRef: targetRef,
+                scrollIntoView: true,
+              })
+            );
+          }
         );
+      }
     }
   }
 }
