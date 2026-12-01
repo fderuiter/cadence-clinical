@@ -202,13 +202,9 @@ import {
   useScopedWorkspaceSection,
 } from "../../composables/useScopedWorkspaceSection";
 import { formatClinicalStatus } from "../../utils/clinicalLabels";
-import { defineLazyOverlay } from "../../utils/lazyOverlay";
+import CtmsGreenlightMatrixTable from "./CtmsGreenlightMatrixTable.vue";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
-
-const CtmsGreenlightMatrixTable = defineLazyOverlay(
-  () => import("./CtmsGreenlightMatrixTable.vue")
-);
 
 const props = defineProps(scopedWorkspaceSectionProps);
 const workspace = useScopedWorkspaceSection(props, {

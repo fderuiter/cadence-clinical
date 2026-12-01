@@ -12,28 +12,60 @@ import {
   notifySubscriptionExpiredIfNeeded,
   rebuildRequest,
 } from "./authorization.js";
+import { ApiError } from "../utils/apiErrors.js";
+import { isDemoBuild, resolveGatewayBaseUrl } from "../utils/demoMode";
 import {
-  ApiError,
-  getBaseUrl,
   requestGatewayJson,
   requestGatewayResponse,
   requestGatewayStream,
-  resolveGatewayUrl,
   type GatewayRequestOptions,
   type GatewayStreamResult,
 } from "./gatewayTransport";
-import { isDemoBuild } from "../utils/demoMode";
 
 export {
   ApiError,
-  getBaseUrl,
   requestGatewayJson,
   requestGatewayResponse,
   requestGatewayStream,
-  resolveGatewayUrl,
   type GatewayRequestOptions,
   type GatewayStreamResult,
 };
+
+export function getBaseUrl(): string {
+  return resolveGatewayBaseUrl();
+}
+
+export function resolveGatewayUrl(
+  path: string,
+  params?: GatewayRequestOptions["params"]
+): string {
+  let url = /^https?:\/\//i.test(path)
+    ? path
+    : `${getBaseUrl().replace(/\/+$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
+  if (params) {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== "") {
+        search.append(key, String(value));
+      }
+    }
+    const qs = search.toString();
+    if (qs) url += `${url.includes("?") ? "&" : "?"}${qs}`;
+  }
+  return url;
+}
+
+export function buildGatewayApiError(
+  status: number | null,
+  statusText: string | null,
+  errData: unknown
+): ApiError {
+  const detail =
+    notifySubscriptionExpiredIfNeeded(status, errData) ||
+    (errData ? extractProblemDetail(errData) : "") ||
+    `Request failed with status ${status ?? 500}`;
+  return new ApiError(detail, status, statusText, errData);
+}
 
 export function getAuthMiddleware(): Middleware {
   return {
@@ -93,38 +125,29 @@ async function dispatchWithDynamicBase(
 }
 
 function ensureResponseText(response: Response): Response {
-  if (!response) {
-    return response;
-  }
+  if (!response) return response;
   const needsText =
     typeof response.text !== "function" && typeof response.json === "function";
-  const needsHeaders =
-    !response.headers || typeof response.headers.get !== "function";
+  const needsHeaders = typeof response.headers?.get !== "function";
   const needsStatus = typeof response.status !== "number";
-  if (!needsText && !needsHeaders && !needsStatus) {
-    return response;
-  }
+  if (!needsText && !needsHeaders && !needsStatus) return response;
   return Object.assign(
     Object.create(Object.getPrototypeOf(response)),
     response,
-    needsHeaders
-      ? {
-          headers: new Headers(
-            (response.headers as HeadersInit | undefined) ?? {
-              "Content-Type": "application/json",
-            }
-          ),
+    needsHeaders && {
+      headers: new Headers(
+        (response.headers as HeadersInit | undefined) ?? {
+          "Content-Type": "application/json",
         }
-      : {},
-    needsStatus ? { status: response.ok === false ? 500 : 200 } : {},
-    needsText
-      ? {
-          text: async () => {
-            const body = await response.json();
-            return body === undefined ? "" : JSON.stringify(body);
-          },
-        }
-      : {}
+      ),
+    },
+    needsStatus && { status: response.ok === false ? 500 : 200 },
+    needsText && {
+      text: async () => {
+        const body = await response.json();
+        return body === undefined ? "" : JSON.stringify(body);
+      },
+    }
   );
 }
 
@@ -174,21 +197,10 @@ export async function unwrapResponse<T>(
 ): Promise<T> {
   const { data, error, response } = await promise;
   if (error || !response.ok) {
-    const errData = error || null;
-    const expiredGuidance = notifySubscriptionExpiredIfNeeded(
-      response?.status ?? null,
-      errData
-    );
-    const extracted = errData ? extractProblemDetail(errData) : "";
-    const detail =
-      expiredGuidance ||
-      extracted ||
-      `Request failed with status ${response?.status ?? 500}`;
-    throw new ApiError(
-      detail,
+    throw buildGatewayApiError(
       response?.status ?? null,
       response?.statusText ?? null,
-      errData
+      error || null
     );
   }
   return data as T;

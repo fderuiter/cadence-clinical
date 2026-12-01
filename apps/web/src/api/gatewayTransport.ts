@@ -3,7 +3,6 @@ import {
   IDEMPOTENCY_KEY_HEADER,
   SIG_TOKEN_HEADER,
   encodeChangeReason,
-  extractProblemDetail,
   parseContentDispositionFilename,
 } from "ui";
 import {
@@ -11,12 +10,12 @@ import {
   buildNormalizedGatewayHeaders,
   fetchWithSingleFlightRetry,
   getBearerTokenOrPromise,
-  notifySubscriptionExpiredIfNeeded,
 } from "./authorization.js";
 import { ApiError } from "../utils/apiErrors.js";
-import { isDemoBuild, resolveGatewayBaseUrl } from "../utils/demoMode";
+import { isDemoBuild } from "../utils/demoMode";
+import { buildGatewayApiError, getBaseUrl, resolveGatewayUrl } from "./client";
 
-export { ApiError };
+export { ApiError, getBaseUrl, resolveGatewayUrl };
 
 export interface GatewayRequestOptions extends Omit<
   RequestInit,
@@ -38,64 +37,25 @@ export interface GatewayStreamResult {
   headers: Headers;
 }
 
-export function getBaseUrl(): string {
-  return resolveGatewayBaseUrl();
-}
-
-export function resolveGatewayUrl(
-  path: string,
-  params?: GatewayRequestOptions["params"]
-): string {
-  let url: string;
-  if (/^https?:\/\//i.test(path)) {
-    url = path;
-  } else {
-    const base = getBaseUrl().replace(/\/+$/, "");
-    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-    url = `${base}${normalizedPath}`;
-  }
-  if (params) {
-    const search = new URLSearchParams();
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined && value !== null && value !== "") {
-        search.append(key, String(value));
-      }
-    }
-    const qs = search.toString();
-    if (qs) {
-      url += `${url.includes("?") ? "&" : "?"}${qs}`;
-    }
-  }
-  return url;
-}
-
 function isPlainJsonBody(body: GatewayRequestOptions["body"]): body is object {
-  if (!body || typeof body !== "object") {
-    return false;
-  }
-  if (typeof FormData !== "undefined" && body instanceof FormData) return false;
-  if (typeof Blob !== "undefined" && body instanceof Blob) return false;
-  if (
-    typeof URLSearchParams !== "undefined" &&
-    body instanceof URLSearchParams
-  ) {
-    return false;
-  }
-  if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) return false;
-  if (typeof ReadableStream !== "undefined" && body instanceof ReadableStream) {
-    return false;
-  }
-  return true;
+  return (
+    Boolean(body) &&
+    typeof body === "object" &&
+    !(typeof FormData !== "undefined" && body instanceof FormData) &&
+    !(typeof Blob !== "undefined" && body instanceof Blob) &&
+    !(
+      typeof URLSearchParams !== "undefined" && body instanceof URLSearchParams
+    ) &&
+    !(body instanceof ArrayBuffer || ArrayBuffer.isView(body)) &&
+    !(typeof ReadableStream !== "undefined" && body instanceof ReadableStream)
+  );
 }
 
 async function parseErrorPayload(response: Response): Promise<unknown> {
   try {
-    if (typeof response.clone === "function") {
+    if (typeof response.clone === "function")
       return await response.clone().json();
-    }
-    if (typeof response.json === "function") {
-      return await response.json();
-    }
+    if (typeof response.json === "function") return await response.json();
   } catch {
     try {
       if (typeof response.text === "function") {
@@ -107,20 +67,6 @@ async function parseErrorPayload(response: Response): Promise<unknown> {
     }
   }
   return null;
-}
-
-function buildGatewayApiError(
-  status: number | null,
-  statusText: string | null,
-  errData: unknown
-): ApiError {
-  const expiredGuidance = notifySubscriptionExpiredIfNeeded(status, errData);
-  const extracted = errData ? extractProblemDetail(errData) : "";
-  const detail =
-    expiredGuidance ||
-    extracted ||
-    `Request failed with status ${status ?? 500}`;
-  return new ApiError(detail, status, statusText, errData);
 }
 
 const CANONICAL_HEADER_NAMES: Record<string, string> = {
@@ -140,17 +86,11 @@ const CANONICAL_HEADER_NAMES: Record<string, string> = {
 function headersToPlainObject(headers: Headers): Record<string, string> {
   const out: Record<string, string> = {};
   headers.forEach((value, key) => {
-    const canonical = CANONICAL_HEADER_NAMES[key.toLowerCase()] ?? key;
-    out[canonical] = value;
+    out[CANONICAL_HEADER_NAMES[key.toLowerCase()] ?? key] = value;
   });
   return out;
 }
 
-/**
- * Executes an authenticated gateway request (JSON, multipart `FormData`, or raw stream)
- * with dynamic base URL resolution, single-once RFC 8187 `X-Change-Reason` encoding,
- * demo identity headers, single-flight 401 OIDC refresh, and `K.Subscription.Expired` sync.
- */
 export async function requestGatewayResponse(
   path: string,
   options: GatewayRequestOptions = {}
@@ -166,14 +106,15 @@ export async function requestGatewayResponse(
   } = options;
 
   const url = resolveGatewayUrl(path, params);
-  let serializedBody: BodyInit | undefined;
-  if (typeof FormData !== "undefined" && body instanceof FormData) {
-    serializedBody = body;
-  } else if (isPlainJsonBody(body)) {
-    serializedBody = JSON.stringify(body);
-  } else if (body !== undefined && body !== null) {
-    serializedBody = body as BodyInit;
-  }
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+  const isJson = !isForm && isPlainJsonBody(body);
+  const serializedBody = isForm
+    ? body
+    : isJson
+      ? JSON.stringify(body)
+      : body !== undefined && body !== null
+        ? (body as BodyInit)
+        : undefined;
 
   const resolvedMethod = (
     restInit.method ?? (serializedBody !== undefined ? "POST" : "GET")
@@ -202,18 +143,14 @@ export async function requestGatewayResponse(
       tokenOrPromise && typeof tokenOrPromise === "object"
         ? await tokenOrPromise
         : tokenOrPromise;
-    if (token) {
-      headers.set("Authorization", `Bearer ${token}`);
-    }
+    if (token) headers.set("Authorization", `Bearer ${token}`);
   }
 
-  if (isDemoBuild()) {
-    applyDemoIdentityHeaders(headers);
-  }
+  if (isDemoBuild()) applyDemoIdentityHeaders(headers);
 
-  if (typeof FormData !== "undefined" && body instanceof FormData) {
+  if (isForm) {
     headers.delete("Content-Type");
-  } else if (isPlainJsonBody(body) && !headers.has("Content-Type")) {
+  } else if (isJson && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -229,11 +166,10 @@ export async function requestGatewayResponse(
   );
 
   if (response.ok === false) {
-    const errData = await parseErrorPayload(response);
     throw buildGatewayApiError(
       response.status ?? null,
       response.statusText ?? null,
-      errData
+      await parseErrorPayload(response)
     );
   }
 

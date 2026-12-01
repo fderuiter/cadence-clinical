@@ -619,32 +619,23 @@ function abortActiveDigestRead() {
   }
 }
 
-function isSiteFocused(): boolean {
+function isInputFocused(
+  focused: boolean,
+  el: HTMLInputElement | null
+): boolean {
   return (
-    siteFocused.value ||
+    focused ||
     (typeof document !== "undefined" &&
-      siteInputRef.value !== null &&
-      document.activeElement === siteInputRef.value)
+      el !== null &&
+      document.activeElement === el)
   );
 }
-
-function isParticipantFocused(): boolean {
-  return (
-    participantFocused.value ||
-    (typeof document !== "undefined" &&
-      participantInputRef.value !== null &&
-      document.activeElement === participantInputRef.value)
-  );
-}
-
-function isAssigneeFocused(): boolean {
-  return (
-    assigneeFocused.value ||
-    (typeof document !== "undefined" &&
-      assigneeInputRef.value !== null &&
-      document.activeElement === assigneeInputRef.value)
-  );
-}
+const isSiteFocused = () =>
+  isInputFocused(siteFocused.value, siteInputRef.value);
+const isParticipantFocused = () =>
+  isInputFocused(participantFocused.value, participantInputRef.value);
+const isAssigneeFocused = () =>
+  isInputFocused(assigneeFocused.value, assigneeInputRef.value);
 
 watch(
   () => [
@@ -855,77 +846,44 @@ function scheduleTextFilterSync() {
   }, FILTER_DELAY_MS);
 }
 
-function onSiteBlur() {
-  siteFocused.value = false;
-  if (!filterTimer) {
-    siteInput.value = appliedSite.value;
-  }
+function blurTextFilter(
+  focused: { value: boolean },
+  input: { value: string },
+  applied: string
+) {
+  focused.value = false;
+  if (!filterTimer) input.value = applied;
 }
+const onSiteBlur = () =>
+  blurTextFilter(siteFocused, siteInput, appliedSite.value);
+const onParticipantBlur = () =>
+  blurTextFilter(
+    participantFocused,
+    participantInput,
+    appliedParticipant.value
+  );
+const onAssigneeBlur = () =>
+  blurTextFilter(assigneeFocused, assigneeInput, appliedAssignee.value);
 
-function onParticipantBlur() {
-  participantFocused.value = false;
-  if (!filterTimer) {
-    participantInput.value = appliedParticipant.value;
-  }
-}
-
-function onAssigneeBlur() {
-  assigneeFocused.value = false;
-  if (!filterTimer) {
-    assigneeInput.value = appliedAssignee.value;
-  }
-}
-
-function onStatusChange(event: Event) {
-  statusFilter.value = (event.target as HTMLSelectElement).value;
+function applySelectFilter(target: { value: string }, event: Event) {
+  target.value = (event.target as HTMLSelectElement).value;
   flushTextFilters();
   syncFilterUrl();
 }
+const onStatusChange = (e: Event) => applySelectFilter(statusFilter, e);
+const onOwnerChange = (e: Event) => applySelectFilter(ownerFilter, e);
+const onOriginChange = (e: Event) => applySelectFilter(originFilter, e);
+const onPriorityChange = (e: Event) => applySelectFilter(priorityFilter, e);
+const onEscalatedChange = (e: Event) => applySelectFilter(escalatedFilter, e);
+const onChangedChange = (e: Event) => applySelectFilter(changedFilter, e);
 
-function onOwnerChange(event: Event) {
-  ownerFilter.value = (event.target as HTMLSelectElement).value;
-  flushTextFilters();
-  syncFilterUrl();
-}
-
-function onOriginChange(event: Event) {
-  originFilter.value = (event.target as HTMLSelectElement).value;
-  flushTextFilters();
-  syncFilterUrl();
-}
-
-function onPriorityChange(event: Event) {
-  priorityFilter.value = (event.target as HTMLSelectElement).value;
-  flushTextFilters();
-  syncFilterUrl();
-}
-
-function onEscalatedChange(event: Event) {
-  escalatedFilter.value = (event.target as HTMLSelectElement).value;
-  flushTextFilters();
-  syncFilterUrl();
-}
-
-function onAssigneeInput(event: Event) {
-  assigneeInput.value = (event.target as HTMLInputElement).value;
+function applyTextFilter(target: { value: string }, event: Event) {
+  target.value = (event.target as HTMLInputElement).value;
   scheduleTextFilterSync();
 }
-
-function onSiteInput(event: Event) {
-  siteInput.value = (event.target as HTMLInputElement).value;
-  scheduleTextFilterSync();
-}
-
-function onParticipantInput(event: Event) {
-  participantInput.value = (event.target as HTMLInputElement).value;
-  scheduleTextFilterSync();
-}
-
-function onChangedChange(event: Event) {
-  changedFilter.value = (event.target as HTMLSelectElement).value;
-  flushTextFilters();
-  syncFilterUrl();
-}
+const onAssigneeInput = (e: Event) => applyTextFilter(assigneeInput, e);
+const onSiteInput = (e: Event) => applyTextFilter(siteInput, e);
+const onParticipantInput = (e: Event) => applyTextFilter(participantInput, e);
 
 function clearFilters() {
   clearTimeout(filterTimer);
@@ -1046,38 +1004,16 @@ async function refreshQueries() {
   abortActiveQueryRead();
   const controller = new AbortController();
   queryAbortController = controller;
-  const normalizedStatus = VALID_STATUSES.has(
-    statusFilter.value as FormQueryStatus
-  )
-    ? (statusFilter.value as FormQueryStatus)
-    : "";
-  const normalizedOwner = VALID_OWNERS.has(
-    ownerFilter.value as FormQueryOwnerRole
-  )
-    ? (ownerFilter.value as FormQueryOwnerRole)
-    : "";
-  const normalizedOrigin = VALID_ORIGINS.has(
-    originFilter.value as FormQueryOrigin
-  )
-    ? (originFilter.value as FormQueryOrigin)
-    : "";
-  const normalizedPriority = VALID_PRIORITIES.has(
-    priorityFilter.value as FormQueryPriority
-  )
-    ? (priorityFilter.value as FormQueryPriority)
-    : "";
-  const escalated =
-    escalatedFilter.value === "true"
-      ? true
-      : escalatedFilter.value === "false"
-        ? false
-        : null;
-  const valueChanged =
-    changedFilter.value === "true"
-      ? true
-      : changedFilter.value === "false"
-        ? false
-        : null;
+  const pickEnum = <T extends string>(set: Set<T>, val: string): T | "" =>
+    set.has(val as T) ? (val as T) : "";
+  const pickTri = (val: string): boolean | null =>
+    val === "true" ? true : val === "false" ? false : null;
+  const normalizedStatus = pickEnum(VALID_STATUSES, statusFilter.value);
+  const normalizedOwner = pickEnum(VALID_OWNERS, ownerFilter.value);
+  const normalizedOrigin = pickEnum(VALID_ORIGINS, originFilter.value);
+  const normalizedPriority = pickEnum(VALID_PRIORITIES, priorityFilter.value);
+  const escalated = pickTri(escalatedFilter.value);
+  const valueChanged = pickTri(changedFilter.value);
   await queries.load(
     {
       studyId: studyId.value,

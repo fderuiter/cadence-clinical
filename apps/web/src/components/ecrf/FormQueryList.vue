@@ -103,7 +103,7 @@ import {
   type ReassignQueryOptions,
   type TransitionQueryOptions,
 } from "../../composables/useFormQueries";
-import { MINIMUM_CHANGE_REASON_LENGTH } from "../../composables/useEcrfForm";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import { useAuthStore } from "../../stores/auth";
 import QueryBulkToolbar from "./QueryBulkToolbar.vue";
 import QueryThreadCard from "./QueryThreadCard.vue";
