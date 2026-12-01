@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import CellGeneTherapyCocConsole from "@/components/clinical/CellGeneTherapyCocConsole.vue";
+import { recordedRequest } from "../fetch_mock.js";
 
 describe("CellGeneTherapyCocConsole.vue - Domain Formatting Specification", () => {
   it("renders human-readable clinical labels instead of raw database keys or UUID labels", () => {
@@ -197,15 +198,15 @@ Timestamp,Temperature (°C)
 
     await vm.submitMilestone();
 
-    expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/v1/execution/rtsm/cgt/milestone",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({
-          "Content-Type": "application/json",
-        }),
-      })
+    const milestoneCalls = await Promise.all(
+      fetchSpy.mock.calls.map((_, i) => recordedRequest(fetchSpy, i))
     );
+    const milestoneReq = milestoneCalls.find((r) =>
+      r.url.includes("/api/v1/execution/rtsm/cgt/milestone")
+    );
+    expect(milestoneReq).toBeDefined();
+    expect(milestoneReq?.method).toBe("POST");
+    expect(milestoneReq?.headers.get("Content-Type")).toBe("application/json");
 
     fetchSpy.mockRestore();
   });
@@ -349,11 +350,15 @@ Timestamp,Temperature (°C)
       batch_id: "STUDY-CGT-801:SUBJ-101-0042:=W12342698765400:BATCH-88",
     });
 
-    const bedsideCall = fetchSpy.mock.calls.find(
-      ([url]) => String(url) === "/api/v1/execution/rtsm/cgt/bedside-verify"
+    const recordedCalls = await Promise.all(
+      fetchSpy.mock.calls.map((_, i) => recordedRequest(fetchSpy, i))
+    );
+    const bedsideCall = recordedCalls.find(
+      (r) =>
+        new URL(r.url).pathname === "/api/v1/execution/rtsm/cgt/bedside-verify"
     );
     expect(bedsideCall).toBeDefined();
-    expect(JSON.parse(String(bedsideCall?.[1]?.body))).toEqual({
+    expect(bedsideCall?.body).toEqual({
       study_id: "STUDY-CGT-801",
       site_id: "SITE-ALPHA",
       subject_id: "SUBJ-101-0042",
@@ -396,12 +401,16 @@ Timestamp,Temperature (°C)
       batch_id: "STUDY-CGT-801:SITE-ALPHA:LOT-CAR-T-2026-01:=W12342698765400",
     });
 
-    const destructionCall = fetchSpy.mock.calls.find(
-      ([url]) =>
-        String(url) === "/api/v1/execution/rtsm/cgt/destruction-certificate"
+    const postDestructionCalls = await Promise.all(
+      fetchSpy.mock.calls.map((_, i) => recordedRequest(fetchSpy, i))
+    );
+    const destructionCall = postDestructionCalls.find(
+      (r) =>
+        new URL(r.url).pathname ===
+        "/api/v1/execution/rtsm/cgt/destruction-certificate"
     );
     expect(destructionCall).toBeDefined();
-    expect(JSON.parse(String(destructionCall?.[1]?.body))).toMatchObject({
+    expect(destructionCall?.body).toMatchObject({
       study_id: "STUDY-CGT-801",
       site_id: "SITE-ALPHA",
       witness_1_id: "pharm-01",

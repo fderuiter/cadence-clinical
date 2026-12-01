@@ -18,6 +18,7 @@ using Cadence.Kernel.Application;
 using Cadence.Kernel.Application.Activity;
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Application.Evidence;
 using Cadence.Kernel.Application.Execution;
 using Cadence.Kernel.Application.Protocol;
 using Cadence.Kernel.Application.Simulation;
@@ -1626,6 +1627,155 @@ public sealed class KernelApiHostTests : IDisposable
         readinessByCode.RootElement.GetProperty("ready_for_lock").GetBoolean().Should().BeTrue();
     }
 
+    [Fact]
+    public async Task StudyLockReadiness_SupportsZeroRowSummaryAndOffsetLimitPaging_AndRejectsNegativeBounds()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var studyId = StudyId.FromGuid(Study.Id);
+        var scope = Study.Unversioned();
+        var obsA = ObservationId.New();
+        var obsB = ObservationId.New();
+        var formA = CollectionInstanceId.New();
+        var formB = CollectionInstanceId.New();
+        var blockers = new List<LockReadinessBlocker>
+        {
+            new(
+                LockBlockerKind.OpenQuery,
+                LockReadinessEvaluator.SiteOwner,
+                NodeRef.For(obsA),
+                StudySiteId.FromGuid(StudySite.Id),
+                EnrollmentId.FromGuid(Enrollment.Id),
+                formA,
+                obsA,
+                AssertionId.New(),
+                "017-010",
+                "form.vitals",
+                "Vital Signs",
+                "sbp",
+                "Systolic BP",
+                "Confirm reading",
+                Answered: false,
+                Blinded: false,
+                "Answer query 1",
+                "observation.query.answer",
+                NodeRef.For(obsA)),
+            new(
+                LockBlockerKind.MissingRequiredItem,
+                LockReadinessEvaluator.SiteOwner,
+                NodeRef.For(formA),
+                StudySiteId.FromGuid(StudySite.Id),
+                EnrollmentId.FromGuid(Enrollment.Id),
+                formA,
+                ObservationId: null,
+                QueryAssertionId: null,
+                "017-010",
+                "form.vitals",
+                "Vital Signs",
+                "dbp",
+                "Diastolic BP",
+                QueryText: null,
+                Answered: false,
+                Blinded: false,
+                "Record diastolic",
+                "collection.record",
+                NodeRef.For(formA)),
+            new(
+                LockBlockerKind.UnverifiedValue,
+                LockReadinessEvaluator.MonitorOwner,
+                NodeRef.For(obsB),
+                StudySiteId.FromGuid(StudySite.Id),
+                EnrollmentId.FromGuid(Enrollment.Id),
+                formB,
+                obsB,
+                QueryAssertionId: null,
+                "017-010",
+                "form.vitals",
+                "Vital Signs",
+                "hr",
+                "Heart Rate",
+                QueryText: null,
+                Answered: false,
+                Blinded: false,
+                "Verify heart rate",
+                "observation.verify",
+                NodeRef.For(obsB),
+                CurrentRevision: 1),
+            new(
+                LockBlockerKind.UnsignedForm,
+                LockReadinessEvaluator.InvestigatorOwner,
+                NodeRef.For(formB),
+                StudySiteId.FromGuid(StudySite.Id),
+                EnrollmentId.FromGuid(Enrollment.Id),
+                formB,
+                ObservationId: null,
+                QueryAssertionId: null,
+                "017-010",
+                "form.vitals",
+                "Vital Signs",
+                ItemId: null,
+                ItemLabel: "Awaiting investigator signature",
+                QueryText: null,
+                Answered: false,
+                Blinded: false,
+                "Sign form",
+                "collection.sign",
+                NodeRef.For(formB)),
+        };
+        var explanation = LockReadinessEvaluator.BuildExplanation(
+            scope,
+            openQueryCount: 1,
+            missingRequiredCount: 1,
+            openErrorFindingCount: 0,
+            blockers,
+            unverifiedValueCount: 1,
+            unsignedFormCount: 1,
+            unopenedVisitCount: 0);
+        _locks.CustomReadiness = new LockReadinessSnapshot(
+            studyId,
+            "CAD-101",
+            scope,
+            ReadyForLock: false,
+            CanFreeze: true,
+            OpenQueryCount: 1,
+            MissingRequiredItemCount: 1,
+            Blockers: blockers,
+            Explanation: explanation,
+            OpenErrorFindingCount: 0,
+            UnverifiedValueCount: 1,
+            UnsignedFormCount: 1,
+            UnopenedVisitCount: 0);
+
+        using var client = Client();
+
+        using var summaryOnly = await ReadJsonAsync(client, "/api/v1/kernel/studies/CAD-101/locks/readiness?limit=0", ct);
+        summaryOnly.RootElement.GetProperty("ready_for_lock").GetBoolean().Should().BeFalse();
+        summaryOnly.RootElement.GetProperty("blocker_count").GetInt32().Should().Be(4);
+        summaryOnly.RootElement.GetProperty("open_query_count").GetInt32().Should().Be(1);
+        summaryOnly.RootElement.GetProperty("missing_required_item_count").GetInt32().Should().Be(1);
+        summaryOnly.RootElement.GetProperty("unverified_value_count").GetInt32().Should().Be(1);
+        summaryOnly.RootElement.GetProperty("unsigned_form_count").GetInt32().Should().Be(1);
+        summaryOnly.RootElement.GetProperty("blockers").EnumerateArray().Should().BeEmpty();
+        summaryOnly.RootElement.GetProperty("explanation").GetProperty("conditions").EnumerateArray().Should().HaveCount(6);
+
+        using var page1 = await ReadJsonAsync(client, "/api/v1/kernel/studies/CAD-101/locks/readiness?limit=2&offset=0", ct);
+        page1.RootElement.GetProperty("blocker_count").GetInt32().Should().Be(4);
+        page1.RootElement.GetProperty("blockers").EnumerateArray()
+            .Select(b => b.GetProperty("kind").GetString())
+            .Should().Equal("OpenQuery", "MissingRequiredItem");
+
+        using var page2 = await ReadJsonAsync(client, "/api/v1/kernel/studies/CAD-101/locks/readiness?limit=2&offset=2", ct);
+        page2.RootElement.GetProperty("blocker_count").GetInt32().Should().Be(4);
+        page2.RootElement.GetProperty("blockers").EnumerateArray()
+            .Select(b => b.GetProperty("kind").GetString())
+            .Should().Equal("UnverifiedValue", "UnsignedForm");
+
+        using var negativeLimit = await client.GetAsync(new Uri("/api/v1/kernel/studies/CAD-101/locks/readiness?limit=-1", UriKind.Relative), ct);
+        negativeLimit.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        using var negativeOffset = await client.GetAsync(new Uri("/api/v1/kernel/studies/CAD-101/locks/readiness?offset=-2", UriKind.Relative), ct);
+        negativeOffset.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     /// <summary>
     /// Over a real Kestrel listener with <see cref="GrantNodeVisibility"/>, zero-grant and cross-site callers probing
     /// <c>GET /api/v1/kernel/locks/in-force</c> receive non-confirming 404 problem responses on hidden studies and
@@ -1776,7 +1926,7 @@ public sealed class KernelApiHostTests : IDisposable
             .StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         var agentIdentity = Actor.AutomationAgent("triage-bot");
-        var capability = KernelCommandCatalog.Kernel.Entries.First(e => e.InCatalogue).Capability.Token;
+        var capability = KernelCommandCatalog.Kernel.Entries.First(e => e.InCatalogue && e.Capability.VerbClass == VerbClass.Propose).Capability.Token;
         _authority.Grants.Add(Grant.Issue(
             GrantId.New(), Tenant, agentIdentity, capability, null, AuthorityScope.StudySite(fixture.Site01Id),
             GrantedFrom, null, withGrantOption: false, parentGrantId: null, Actor.Person("study-admin"), GrantedFrom).Value!);
@@ -2903,6 +3053,8 @@ public sealed class KernelApiHostTests : IDisposable
             return Task.FromResult<StudyLockList?>(new StudyLockList(study, "CAD-101", validAt, knownAt, []));
         }
 
+        public LockReadinessSnapshot? CustomReadiness { get; set; }
+
         public Task<LockReadinessSnapshot?> ReadReadinessAsync(
             TenantId tenant,
             StudyId study,
@@ -2912,6 +3064,11 @@ public sealed class KernelApiHostTests : IDisposable
             if (study != StudyId.FromGuid(Study.Id))
             {
                 return Task.FromResult<LockReadinessSnapshot?>(null);
+            }
+
+            if (CustomReadiness is not null)
+            {
+                return Task.FromResult<LockReadinessSnapshot?>(CustomReadiness);
             }
 
             var explanation = new Explanation(

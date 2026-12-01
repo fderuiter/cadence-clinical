@@ -755,10 +755,10 @@
 
       <!-- Scoring Matrix Section -->
       <div class="scoring-box">
-        <h4 class="scoring-title">
+        <h3 class="scoring-title">
           TransCelerate 3-Factor Risk Scoring (Probability x Impact x
           Detectability)
-        </h4>
+        </h3>
         <div class="scoring-row">
           <div class="score-input-group">
             <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
@@ -988,7 +988,7 @@
 
         <div class="dossier-sections-grid">
           <div class="dossier-section-card">
-            <h5>TransCelerate RACT Executive Summary</h5>
+            <h4>TransCelerate RACT Executive Summary</h4>
             <p>
               Total Risk Factors:
               <strong>{{
@@ -1009,7 +1009,7 @@
           </div>
 
           <div class="dossier-section-card">
-            <h5>KRI Surveillance Summary</h5>
+            <h4>KRI Surveillance Summary</h4>
             <p>
               Active KRIs:
               <strong>{{
@@ -1028,7 +1028,7 @@
 
         <!-- Electronic Signature Certificate -->
         <div class="signature-cert-box">
-          <h5>21 CFR Part 11 Electronic Signature Certificate</h5>
+          <h4>21 CFR Part 11 Electronic Signature Certificate</h4>
           <div class="cert-grid">
             <div>
               Signer:
@@ -1073,9 +1073,9 @@
 </template>
 
 <script setup lang="ts">
-import { encodeChangeReason } from "../../api/changeReason";
 import { ref, computed, onMounted } from "vue";
 import { ClinicalIconButton, ClinicalModal, ClinicalIcon, use2DGrid } from "ui";
+import { qualityApi } from "../../api/qualityApi";
 import { useConfirmDialog } from "../../composables/useConfirmDialog.js";
 
 interface RACTFactor {
@@ -1271,25 +1271,33 @@ async function fetchRactData() {
   isLoading.value = true;
   try {
     // 1. Fetch RACT factors
-    const res = await fetch(
-      `/api/v1/quality/rbqm/ract/factors?study_id=${selectedStudyId.value}`
-    );
-    if (res.ok) {
-      riskFactors.value = await res.json();
+    const factors = await qualityApi
+      .listRactFactors<RACTFactor>(selectedStudyId.value)
+      .catch((err) =>
+        typeof err?.status === "number" ? null : Promise.reject(err)
+      );
+    if (factors !== null) {
+      riskFactors.value = factors;
     }
 
     // 2. Fetch KRI definitions
-    const kriRes = await fetch("/api/v1/quality/rbqm/kris");
-    if (kriRes.ok) {
-      kriDefinitions.value = await kriRes.json();
+    const kris = await qualityApi
+      .listKriDefinitions<KRIDefinition>()
+      .catch((err) =>
+        typeof err?.status === "number" ? null : Promise.reject(err)
+      );
+    if (kris !== null) {
+      kriDefinitions.value = kris;
     }
 
     // 3. Fetch Site Risk Profiles
-    const siteRes = await fetch(
-      `/api/v1/quality/rbqm/site-risk-profiles?study_id=${selectedStudyId.value}`
-    );
-    if (siteRes.ok) {
-      siteProfiles.value = await siteRes.json();
+    const profiles = await qualityApi
+      .listSiteRiskProfiles<SiteProfile>(selectedStudyId.value)
+      .catch((err) =>
+        typeof err?.status === "number" ? null : Promise.reject(err)
+      );
+    if (profiles !== null) {
+      siteProfiles.value = profiles;
     }
   } catch (err) {
     console.error("Failed to load RACT data:", err);
@@ -1301,18 +1309,9 @@ async function fetchRactData() {
 async function seedDefaults() {
   isLoading.value = true;
   try {
-    const res = await fetch(
-      `/api/v1/quality/rbqm/ract/seed-default?study_id=${selectedStudyId.value}`,
-      {
-        method: "POST",
-        headers: {
-          "X-Change-Reason": "Seed standard TransCelerate defaults",
-        },
-      }
+    riskFactors.value = await qualityApi.seedDefaultRactFactors<RACTFactor>(
+      selectedStudyId.value
     );
-    if (res.ok) {
-      riskFactors.value = await res.json();
-    }
   } catch (err) {
     console.error("Failed to seed RACT defaults:", err);
   } finally {
@@ -1323,19 +1322,10 @@ async function seedDefaults() {
 async function computeSiteRiskProfiles() {
   isLoading.value = true;
   try {
-    const res = await fetch(
-      `/api/v1/quality/rbqm/site-risk-profiles/compute?study_id=${selectedStudyId.value}`,
-      {
-        method: "POST",
-        headers: {
-          "X-Change-Reason": "Batch Site Risk Index calculation",
-        },
-      }
+    siteProfiles.value = await qualityApi.computeSiteRiskProfiles<SiteProfile>(
+      selectedStudyId.value
     );
-    if (res.ok) {
-      siteProfiles.value = await res.json();
-      activeViewMode.value = "sri";
-    }
+    activeViewMode.value = "sri";
   } catch (err) {
     console.error("Failed to compute site risk profiles:", err);
   } finally {
@@ -1383,41 +1373,24 @@ async function saveRiskFactor() {
   isLoading.value = true;
   try {
     if (isEditing.value && editingFactorId.value) {
-      const res = await fetch(
-        `/api/v1/quality/rbqm/ract/factors/${editingFactorId.value}`,
+      await qualityApi.updateRactFactor(
+        editingFactorId.value,
         {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Change-Reason": encodeChangeReason(
-              riskForm.value.reason_for_change
-            ),
-          },
-          body: JSON.stringify({
-            risk_topic: riskForm.value.risk_topic,
-            risk_description: riskForm.value.risk_description,
-            probability_score: riskForm.value.probability_score,
-            impact_score: riskForm.value.impact_score,
-            detectability_score: riskForm.value.detectability_score,
-            mitigation_strategy: riskForm.value.mitigation_strategy,
-            linked_kri_code: riskForm.value.linked_kri_code,
-          }),
-        }
-      );
-      if (res.ok) {
-        await fetchRactData();
-        isRiskModalOpen.value = false;
-      }
-    } else {
-      const res = await fetch("/api/v1/quality/rbqm/ract/factors", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Change-Reason": encodeChangeReason(
-            riskForm.value.reason_for_change
-          ),
+          risk_topic: riskForm.value.risk_topic,
+          risk_description: riskForm.value.risk_description,
+          probability_score: riskForm.value.probability_score,
+          impact_score: riskForm.value.impact_score,
+          detectability_score: riskForm.value.detectability_score,
+          mitigation_strategy: riskForm.value.mitigation_strategy,
+          linked_kri_code: riskForm.value.linked_kri_code,
         },
-        body: JSON.stringify({
+        riskForm.value.reason_for_change
+      );
+      await fetchRactData();
+      isRiskModalOpen.value = false;
+    } else {
+      await qualityApi.createRactFactor(
+        {
           study_id: selectedStudyId.value,
           category: riskForm.value.category,
           risk_topic: riskForm.value.risk_topic,
@@ -1427,12 +1400,11 @@ async function saveRiskFactor() {
           detectability_score: riskForm.value.detectability_score,
           mitigation_strategy: riskForm.value.mitigation_strategy,
           linked_kri_code: riskForm.value.linked_kri_code,
-        }),
-      });
-      if (res.ok) {
-        await fetchRactData();
-        isRiskModalOpen.value = false;
-      }
+        },
+        riskForm.value.reason_for_change
+      );
+      await fetchRactData();
+      isRiskModalOpen.value = false;
     }
   } catch (err) {
     console.error("Failed to save risk factor:", err);
@@ -1452,15 +1424,8 @@ async function deleteFactor(factorId: string) {
   if (!confirmed) return;
   isLoading.value = true;
   try {
-    const res = await fetch(`/api/v1/quality/rbqm/ract/factors/${factorId}`, {
-      method: "DELETE",
-      headers: {
-        "X-Change-Reason": "Decommission risk factor from matrix",
-      },
-    });
-    if (res.ok) {
-      await fetchRactData();
-    }
+    await qualityApi.deleteRactFactor(factorId);
+    await fetchRactData();
   } catch (err) {
     console.error("Failed to delete factor:", err);
   } finally {
@@ -1476,25 +1441,14 @@ function openDossierModal() {
 async function compileDossier() {
   isLoading.value = true;
   try {
-    const res = await fetch("/api/v1/quality/rbqm/csm/dossiers/compile", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Change-Reason":
-          "Compile 1-Click Centralized Monitoring Inspection Dossier",
-      },
-      body: JSON.stringify({
-        study_id: selectedStudyId.value,
-        dossier_name: dossierSigner.value.customName || undefined,
-        signer_name: dossierSigner.value.name,
-        signer_role: dossierSigner.value.role,
-        signature_meaning:
-          "I approve this Centralized Monitoring Inspection Dossier in accordance with 21 CFR Part 11 and ICH E6(R3).",
-      }),
+    compiledDossier.value = await qualityApi.compileCsmDossier({
+      study_id: selectedStudyId.value,
+      dossier_name: dossierSigner.value.customName || undefined,
+      signer_name: dossierSigner.value.name,
+      signer_role: dossierSigner.value.role,
+      signature_meaning:
+        "I approve this Centralized Monitoring Inspection Dossier in accordance with 21 CFR Part 11 and ICH E6(R3).",
     });
-    if (res.ok) {
-      compiledDossier.value = await res.json();
-    }
   } catch (err) {
     console.error("Failed to compile dossier:", err);
   } finally {
@@ -2251,6 +2205,7 @@ onMounted(() => {
   box-shadow: var(--shadow-xl);
   width: 100%;
   max-height: 90vh;
+  max-height: 90dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2479,6 +2434,7 @@ onMounted(() => {
   padding: var(--spacing-md);
 }
 
+.signature-cert-box h4,
 .signature-cert-box h5 {
   font-size: var(--font-size-xs);
   font-weight: 800;

@@ -10,7 +10,6 @@ import { createPinia, setActivePinia } from "pinia";
 import CrcFormRenderer from "../../src/components/persona/CrcFormRenderer.vue";
 import * as availability from "../../src/router/availability.js";
 import { useClinicalStore } from "../../src/stores/clinical";
-import { apiClient } from "../../src/api/apiClient";
 
 describe("CrcFormRenderer.vue", () => {
   let pinia: any;
@@ -35,11 +34,6 @@ describe("CrcFormRenderer.vue", () => {
         isGated: true,
       },
     ];
-
-    vi.spyOn(apiClient, "get").mockResolvedValue([]);
-    vi.spyOn(apiClient, "post").mockResolvedValue({});
-    vi.spyOn(apiClient, "put").mockResolvedValue({});
-    vi.spyOn(apiClient, "delete").mockResolvedValue({});
 
     vi.clearAllMocks();
   });
@@ -250,5 +244,29 @@ describe("CrcFormRenderer.vue", () => {
       false
     );
     unavailableWrapper.unmount();
+  });
+
+  it("disables eCRF fieldset and blocks submission when isTrainingGated is true", async () => {
+    /**
+     * @req: PRD-TRN-002
+     */
+    const gatedWrapper = createWrapper({
+      isTrainingGated: true,
+      missingCourses: ["Protocol v2.0 Core Qualification"],
+    });
+    expect(gatedWrapper.find("#training-gating-banner").exists()).toBe(true);
+    expect(
+      gatedWrapper.find("#form-VS_DEMO fieldset").attributes("disabled")
+    ).toBeDefined();
+    expect(
+      gatedWrapper.find("#btn-clear-ecrf").attributes("disabled")
+    ).toBeDefined();
+    expect(
+      gatedWrapper.find("#btn-submit-ecrf").attributes("disabled")
+    ).toBeDefined();
+
+    await gatedWrapper.find("#btn-submit-ecrf").trigger("click");
+    expect(gatedWrapper.emitted("submit-ecrf")).toBeUndefined();
+    gatedWrapper.unmount();
   });
 });

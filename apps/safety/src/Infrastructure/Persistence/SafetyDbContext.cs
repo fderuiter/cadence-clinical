@@ -1,7 +1,6 @@
 using System;
 
 using Cadence.Apps.Safety.Domain;
-using Cadence.Apps.Safety.Infrastructure.Persistence.Configurations;
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
 using Cadence.Database.Configurations;
@@ -46,22 +45,7 @@ public sealed class SafetyDbContext(DbContextOptions<SafetyDbContext> options) :
         // Used e-signature tokens, single use across instances and restarts (ADR-2515, #5434, #5462).
         modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());
 
-        modelBuilder.ApplyConfiguration(new IcsrReportingEvaluationConfiguration());
-        modelBuilder.ApplyConfiguration(new SafetyCaseIcsrConfiguration());
-        modelBuilder.ApplyConfiguration(new ExportJobConfiguration());
-        modelBuilder.ApplyConfiguration(new SaeReconciliationRunConfiguration());
-        modelBuilder.ApplyConfiguration(new SaeDiscrepancyConfiguration());
-        modelBuilder.ApplyConfiguration(new SaeReconciliationJobConfiguration());
-        modelBuilder.ApplyConfiguration(new SafetyNarrativeConfiguration());
-        modelBuilder.ApplyConfiguration(new SafetyNarrativeRevisionConfiguration());
-        modelBuilder.ApplyConfiguration(new SafetyAuditLogConfiguration());
-        modelBuilder.ApplyConfiguration(new As2TransmissionConfiguration());
-        modelBuilder.ApplyConfiguration(new As2TransmissionAuditLogConfiguration());
-        modelBuilder.ApplyConfiguration(new SafetySignalDetectionRunConfiguration());
-        modelBuilder.ApplyConfiguration(new SafetySignalAlertConfiguration());
-        modelBuilder.ApplyConfiguration(new PeriodicSafetyReportRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new PeriodicSafetyReportRevisionConfiguration());
-        modelBuilder.ApplyConfiguration(new DeviceSafetyInvestigationConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(SafetyDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ConfigureStandaloneTenancy(this);

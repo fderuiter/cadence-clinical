@@ -76,6 +76,8 @@ up() {
     echo "Parameters__cgt-barcode-hmac-key=$(openssl rand -base64 32)" >>"$STATE/secrets.env"
   grep -q '^Parameters__biometric-liveness-key=' "$STATE/secrets.env" ||
     echo "Parameters__biometric-liveness-key=$(openssl rand -base64 32)" >>"$STATE/secrets.env"
+  grep -q '^Parameters__data-protection-key=' "$STATE/secrets.env" ||
+    echo "Parameters__data-protection-key=$(openssl rand -base64 32)" >>"$STATE/secrets.env"
 
   if ! curl -sf http://localhost:8000/healthz/live >/dev/null; then
     tmux kill-session -t apphost 2>/dev/null || true

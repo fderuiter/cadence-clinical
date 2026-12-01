@@ -440,6 +440,8 @@ public static class KernelLockEndpoints
         string studyRef,
         [FromQuery(Name = "scope_ref")] string? scopeRef,
         [FromQuery(Name = "milestone")] string? milestoneRaw,
+        [FromQuery(Name = "limit")] int? limit,
+        [FromQuery(Name = "offset")] int? offset,
         HttpContext context,
         IKernelNavigator navigator,
         ILockRecords locks,
@@ -448,6 +450,20 @@ public static class KernelLockEndpoints
         ICurrentActor actor,
         CancellationToken cancellationToken)
     {
+        if (limit is < 0)
+        {
+            return KernelProblems.BadRequest(
+                "Invalid readiness limit",
+                "Specify limit as a non-negative integer.");
+        }
+
+        if (offset is < 0)
+        {
+            return KernelProblems.BadRequest(
+                "Invalid readiness offset",
+                "Specify offset as a non-negative integer.");
+        }
+
         NodeRef? explicitScope = null;
         if (!string.IsNullOrWhiteSpace(scopeRef))
         {
@@ -505,16 +521,21 @@ public static class KernelLockEndpoints
             return KernelProblems.NotFound(targetScope);
         }
 
-        var (items, maskedEvidenceRefs) = await MaskReadinessBlockersAsync(
+        var maskedPage = await MaskReadinessBlockersAsync(
             snapshot,
             tenant,
             studyNode,
             visibility,
             probe,
             actor,
+            offset ?? 0,
+            limit,
             cancellationToken).ConfigureAwait(false);
 
-        var explanationResponse = BuildMaskedExplanationResponse(snapshot.Explanation, items, maskedEvidenceRefs);
+        var explanationResponse = BuildMaskedExplanationResponse(
+            snapshot.Explanation,
+            maskedPage.MaskedCountsByReason,
+            maskedPage.MaskedEvidenceRefs);
         return TypedResults.Ok(new KernelLockReadinessResponse(
             studyNode.ToString(),
             snapshot.StudyCode,
@@ -525,8 +546,8 @@ public static class KernelLockEndpoints
             snapshot.OpenQueryCount,
             snapshot.MissingRequiredItemCount,
             snapshot.OpenErrorFindingCount,
-            items.Count,
-            items,
+            maskedPage.TotalBlockerCount,
+            maskedPage.Items,
             explanationResponse,
             snapshot.UnverifiedValueCount,
             snapshot.UnsignedFormCount,
@@ -537,58 +558,87 @@ public static class KernelLockEndpoints
             snapshot.UnreviewedValueCount));
     }
 
-    private static async Task<(IReadOnlyList<KernelLockBlockerResponse> Items, HashSet<string> MaskedEvidenceRefs)> MaskReadinessBlockersAsync(
+    private sealed record MaskedReadinessBlockersResult(
+        int TotalBlockerCount,
+        IReadOnlyList<KernelLockBlockerResponse> Items,
+        IReadOnlyDictionary<MaskReason, int> MaskedCountsByReason,
+        HashSet<string> MaskedEvidenceRefs);
+
+    private static async Task<MaskedReadinessBlockersResult> MaskReadinessBlockersAsync(
         LockReadinessSnapshot snapshot,
         TenantId tenant,
         NodeRef studyNode,
         INodeVisibility visibility,
         IAuthorizationProbe probe,
         ICurrentActor actor,
+        int offset,
+        int? limit,
         CancellationToken cancellationToken)
     {
-        var nodesToCheck = new List<NodeRef>();
+        var totalBlockers = snapshot.Blockers.Count;
+        if (totalBlockers == 0)
+        {
+            return new MaskedReadinessBlockersResult(
+                0,
+                [],
+                new Dictionary<MaskReason, int>(),
+                new HashSet<string>(StringComparer.Ordinal));
+        }
+
+        var governingScopes = new HashSet<NodeRef> { studyNode };
         foreach (var blocker in snapshot.Blockers)
         {
-            nodesToCheck.Add(blocker.Target);
             if (blocker.StudySiteId is { } siteId)
             {
-                nodesToCheck.Add(NodeRef.For(siteId));
+                governingScopes.Add(NodeRef.For(siteId));
             }
-
-            if (blocker.EnrollmentId is { } enrollmentId)
+            else if (blocker.EnrollmentId is { } enrollmentId)
             {
-                nodesToCheck.Add(NodeRef.For(enrollmentId));
+                governingScopes.Add(NodeRef.For(enrollmentId));
             }
-
-            if (blocker.ObservationId is { } obsId)
+            else if (blocker.FindingId is { } findingId)
             {
-                nodesToCheck.Add(NodeRef.For(obsId));
-            }
-
-            if (blocker.QueryAssertionId is { } queryId)
-            {
-                nodesToCheck.Add(NodeRef.For(queryId));
-            }
-
-            if (blocker.FindingId is { } findingId)
-            {
-                nodesToCheck.Add(NodeRef.For(findingId));
+                governingScopes.Add(NodeRef.For(findingId));
             }
         }
 
-        var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, nodesToCheck, cancellationToken).ConfigureAwait(false);
+        var masks = await KernelReadMasking.MaskAsync(
+            visibility,
+            actor,
+            tenant,
+            governingScopes.ToList(),
+            cancellationToken).ConfigureAwait(false);
         var unblindByTarget = new Dictionary<NodeRef, bool>();
-        var items = new List<KernelLockBlockerResponse>(snapshot.Blockers.Count);
+        var maskedCountsByReason = new Dictionary<MaskReason, int>();
         var maskedEvidenceRefs = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var blocker in snapshot.Blockers)
+        var pageStart = Math.Min(Math.Max(0, offset), totalBlockers);
+        var pageLength = limit is { } requestedLimit
+            ? Math.Max(0, Math.Min(requestedLimit, totalBlockers - pageStart))
+            : totalBlockers - pageStart;
+        var pageEnd = pageStart + pageLength;
+        var items = pageLength == 0 ? [] : new List<KernelLockBlockerResponse>(pageLength);
+
+        for (var index = 0; index < totalBlockers; index++)
         {
-            var mask = masks.For(blocker.Target)
-                ?? (blocker.FindingId is { } fidCheck ? masks.For(NodeRef.For(fidCheck)) : null)
-                ?? (blocker.QueryAssertionId is { } qidCheck ? masks.For(NodeRef.For(qidCheck)) : null)
-                ?? (blocker.ObservationId is { } oidCheck ? masks.For(NodeRef.For(oidCheck)) : null)
-                ?? (blocker.EnrollmentId is { } eid ? masks.For(NodeRef.For(eid)) : null)
-                ?? (blocker.StudySiteId is { } sid ? masks.For(NodeRef.For(sid)) : null);
+            var blocker = snapshot.Blockers[index];
+            MaskReason? mask;
+            if (blocker.StudySiteId is { } sid)
+            {
+                mask = masks.For(NodeRef.For(sid));
+            }
+            else if (blocker.EnrollmentId is { } eid)
+            {
+                mask = masks.For(NodeRef.For(eid));
+            }
+            else if (blocker.FindingId is { } fidScope)
+            {
+                mask = masks.For(NodeRef.For(fidScope));
+            }
+            else
+            {
+                mask = masks.For(studyNode);
+            }
 
             if (mask is null && blocker.Blinded)
             {
@@ -608,8 +658,10 @@ public static class KernelLockEndpoints
                 }
             }
 
+            var inRequestedPage = index >= pageStart && index < pageEnd;
             if (mask is { } reason)
             {
+                maskedCountsByReason[reason] = maskedCountsByReason.GetValueOrDefault(reason) + 1;
                 if (blocker.Target != snapshot.Scope)
                 {
                     maskedEvidenceRefs.Add(blocker.Target.ToString());
@@ -630,15 +682,18 @@ public static class KernelLockEndpoints
                     maskedEvidenceRefs.Add(NodeRef.For(fid).ToString());
                 }
 
-                items.Add(KernelLockBlockerResponse.FromMasked(blocker, reason));
+                if (inRequestedPage)
+                {
+                    items.Add(KernelLockBlockerResponse.FromMasked(blocker, reason));
+                }
             }
-            else
+            else if (inRequestedPage)
             {
                 items.Add(KernelLockBlockerResponse.FromVisible(blocker));
             }
         }
 
-        return (items, maskedEvidenceRefs);
+        return new MaskedReadinessBlockersResult(totalBlockers, items, maskedCountsByReason, maskedEvidenceRefs);
     }
 
     internal static async Task<Results<Ok<KernelScopeWriteLockResponse>, ProblemHttpResult>> GetInForceAsync(
@@ -871,26 +926,35 @@ public static class KernelLockEndpoints
             return applyError;
         }
 
-        var snapshot = await locks.ReadReadinessAsync(tenant, studyId, targetScope, milestone, cancellationToken).ConfigureAwait(false);
+        if (!LockReadinessEvaluator.TryGetSnapshot(applyError, out var snapshot) || snapshot is null)
+        {
+            snapshot = await locks.ReadReadinessAsync(tenant, studyId, targetScope, milestone, cancellationToken).ConfigureAwait(false);
+        }
+
         if (snapshot is null)
         {
             return applyError;
         }
 
-        var (items, maskedEvidenceRefs) = await MaskReadinessBlockersAsync(
+        var maskedResult = await MaskReadinessBlockersAsync(
             snapshot,
             tenant,
             studyNode,
             visibility,
             probe,
             actor,
+            offset: 0,
+            limit: 0,
             cancellationToken).ConfigureAwait(false);
-        if (!items.Any(b => b.Masked))
+        if (maskedResult.MaskedCountsByReason.Count == 0 && maskedResult.MaskedEvidenceRefs.Count == 0)
         {
             return applyError;
         }
 
-        var maskedResponse = BuildMaskedExplanationResponse(snapshot.Explanation, items, maskedEvidenceRefs);
+        var maskedResponse = BuildMaskedExplanationResponse(
+            snapshot.Explanation,
+            maskedResult.MaskedCountsByReason,
+            maskedResult.MaskedEvidenceRefs);
         static NodeRef[] ParseRefs(IEnumerable<string> refs) =>
             [.. refs.Select(r => NodeRef.TryParse(r, out var parsed) ? parsed : null).Where(r => r is not null).Select(r => r!)];
 
@@ -914,10 +978,10 @@ public static class KernelLockEndpoints
 
     private static KernelExplanationResponse BuildMaskedExplanationResponse(
         Explanation explanation,
-        IReadOnlyList<KernelLockBlockerResponse> blockerItems,
+        IReadOnlyDictionary<MaskReason, int> maskedCountsByReason,
         IReadOnlySet<string> maskedRefs)
     {
-        if (maskedRefs.Count == 0)
+        if (maskedCountsByReason.Count == 0 && maskedRefs.Count == 0)
         {
             return KernelExplanationResponse.From(explanation);
         }
@@ -926,68 +990,32 @@ public static class KernelLockEndpoints
             [.. refs.Select(r => r.ToString()).Where(r => !maskedRefs.Contains(r))];
 
         var summaryConditions = explanation.Conditions
-            .Where(c => c.Code is LockReadinessEvaluator.QueriesClosedCondition
-                or LockReadinessEvaluator.RequiredItemsCompleteCondition
-                or LockReadinessEvaluator.ObservationsVerifiedCondition
-                or LockReadinessEvaluator.ObservationsReviewedCondition
-                or LockReadinessEvaluator.FormsSignedCondition
-                or LockReadinessEvaluator.ScreeningEnrollmentsResolvedCondition
-                or LockReadinessEvaluator.ScheduledVisitsOpenedCondition
-                or LockReadinessEvaluator.ErrorFindingsResolvedCondition)
             .Select(c => new KernelConditionResponse(c.Code, c.Description, c.Met, Scrub(c.Evidence)))
             .ToList();
 
-        static IReadOnlyList<string> BlockerEvidence(KernelLockBlockerResponse blocker)
+        var steps = explanation.Steps
+            .Select(s => new KernelExplanationStepResponse(s.Claim, Scrub(s.Evidence)))
+            .ToList();
+        foreach (var (reason, count) in maskedCountsByReason.OrderBy(k => k.Key))
         {
-            if (blocker.Masked || blocker.TargetRef is null)
-            {
-                return [];
-            }
-
-            if (blocker.QueryRef is not null)
-            {
-                return [blocker.QueryRef, blocker.TargetRef];
-            }
-
-            if (blocker.FindingRef is not null)
-            {
-                return [blocker.FindingRef, blocker.TargetRef];
-            }
-
-            return [blocker.TargetRef];
+            var noun = count == 1 ? "blocker" : "blockers";
+            var verb = count == 1 ? "is" : "are";
+            steps.Add(new KernelExplanationStepResponse(
+                $"{count} readiness {noun} in {explanation.Subject} {verb} masked ({reason}).",
+                []));
         }
 
-        var blockerConditions = blockerItems
-            .Select(b => new KernelConditionResponse(
-                b.Kind switch
+        var nextActions = explanation.NextActions
+            .Select(a =>
+            {
+                var target = a.Target?.ToString();
+                if (target is not null && maskedRefs.Contains(target))
                 {
-                    nameof(LockBlockerKind.OpenQuery) => LockReadinessEvaluator.OpenQueryBlockerCondition,
-                    nameof(LockBlockerKind.UnverifiedValue) => LockReadinessEvaluator.UnverifiedValueBlockerCondition,
-                    nameof(LockBlockerKind.UnreviewedValue) => LockReadinessEvaluator.UnreviewedValueBlockerCondition,
-                    nameof(LockBlockerKind.UnsignedForm) => LockReadinessEvaluator.UnsignedFormBlockerCondition,
-                    nameof(LockBlockerKind.ScreeningEnrollment) => LockReadinessEvaluator.ScreeningEnrollmentBlockerCondition,
-                    nameof(LockBlockerKind.UnopenedVisit) => LockReadinessEvaluator.UnopenedVisitBlockerCondition,
-                    nameof(LockBlockerKind.ErrorFinding) => LockReadinessEvaluator.ErrorFindingBlockerCondition,
-                    _ => LockReadinessEvaluator.MissingRequiredItemBlockerCondition,
-                },
-                b.NextAction,
-                Met: false,
-                BlockerEvidence(b)))
-            .ToList();
+                    target = null;
+                }
 
-        var steps = blockerItems
-            .Select(b => new KernelExplanationStepResponse(
-                b.Masked
-                    ? $"{b.Owner} owns a masked {b.Kind} blocker ({b.Mask})."
-                    : b.NextAction,
-                BlockerEvidence(b)))
-            .ToList();
-
-        var nextActions = blockerItems
-            .Select(b => new KernelNextActionResponse(
-                b.NextAction,
-                b.NextCapability,
-                b.Masked ? null : b.FindingRef ?? b.TargetRef))
+                return new KernelNextActionResponse(a.Description, a.Capability, target);
+            })
             .ToList();
 
         return new KernelExplanationResponse(
@@ -995,7 +1023,7 @@ public static class KernelLockEndpoints
             explanation.Claim,
             explanation.Producer,
             steps,
-            [.. summaryConditions, .. blockerConditions],
+            summaryConditions,
             nextActions);
     }
 
@@ -1367,7 +1395,9 @@ public sealed record KernelLockBlockerResponse(
     string? PlannedActivityId = null,
     string? PlannedActivityName = null,
     DateOnly? PlannedDate = null,
-    DateOnly? WindowEnd = null)
+    DateOnly? WindowEnd = null,
+    string? FormRef = null,
+    string? EnrollmentRef = null)
 {
     internal static KernelLockBlockerResponse FromVisible(LockReadinessBlocker blocker) =>
         new(
@@ -1389,33 +1419,37 @@ public sealed record KernelLockBlockerResponse(
             Mask: null,
             FindingRef: blocker.FindingId is { } fid ? NodeRef.For(fid).ToString() : null,
             RuleId: blocker.RuleId,
-            Detail: ResolveBlockerDetail(blocker),
+            Detail: ResolveVisibleDetail(blocker),
             CurrentRevision: blocker.CurrentRevision,
             SignatureSuperseded: blocker.SignatureSuperseded,
             PlannedActivityId: blocker.PlannedActivityId,
             PlannedActivityName: blocker.PlannedActivityName,
             PlannedDate: blocker.PlannedDate,
-            WindowEnd: blocker.WindowEnd);
+            WindowEnd: blocker.WindowEnd,
+            FormRef: blocker.CollectionInstanceId is { } cid ? NodeRef.For(cid).ToString() : null,
+            EnrollmentRef: blocker.EnrollmentId is { } eid ? NodeRef.For(eid).ToString() : null);
 
-    private static string? ResolveBlockerDetail(LockReadinessBlocker blocker)
+    private static string? ResolveVisibleDetail(LockReadinessBlocker blocker)
     {
         if (blocker.FindingMessage is not null)
         {
             return blocker.FindingMessage;
         }
+
         if (blocker.QueryText is not null)
         {
             return blocker.QueryText;
         }
-        if (blocker.Kind == LockBlockerKind.UnverifiedValue && blocker.CurrentRevision is { } rev)
+
+        return blocker switch
         {
-            return $"Revision {rev} awaiting source verification";
-        }
-        if (blocker.Kind == LockBlockerKind.UnreviewedValue && blocker.CurrentRevision is { } rRev)
-        {
-            return $"Revision {rRev} awaiting source data review";
-        }
-        return blocker.ItemLabel;
+            { Kind: LockBlockerKind.UnverifiedValue, CurrentRevision: { } rev } => $"Revision {rev} awaiting source verification",
+            { Kind: LockBlockerKind.UnreviewedValue, CurrentRevision: { } rrev } =>
+                blocker.Owner == LockReadinessEvaluator.MedicalMonitorOwner
+                    ? $"Revision {rrev} awaiting medical review"
+                    : $"Revision {rrev} awaiting source data review",
+            _ => blocker.ItemLabel,
+        };
     }
 
     internal static KernelLockBlockerResponse FromMasked(LockReadinessBlocker blocker, MaskReason reason)

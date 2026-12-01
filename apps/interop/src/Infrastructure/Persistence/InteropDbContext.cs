@@ -1,7 +1,6 @@
 using System;
 
 using Cadence.Apps.Interop.Domain;
-using Cadence.Apps.Interop.Infrastructure.Persistence.Configurations;
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
 using Cadence.Database.Configurations;
@@ -47,26 +46,8 @@ public sealed class InteropDbContext(DbContextOptions<InteropDbContext> options)
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.ApplyConfiguration(new EproSubmissionConfiguration());
-        modelBuilder.ApplyConfiguration(new InteropAuditLogConfiguration());
-        modelBuilder.ApplyConfiguration(new InstrumentConfiguration());
-        modelBuilder.ApplyConfiguration(new SubjectAssignmentConfiguration());
-        modelBuilder.ApplyConfiguration(new SubjectNotificationConfiguration());
-        modelBuilder.ApplyConfiguration(new EproSubmissionDefeatedConfiguration());
-        modelBuilder.ApplyConfiguration(new ClinicalQueryConfiguration());
-        modelBuilder.ApplyConfiguration(new EproSubmissionQuarantineConfiguration());
-        modelBuilder.ApplyConfiguration(new EhrEndpointRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new EhrReconciliationCandidateRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new DeviceRegistrationRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new SensorTelemetryStreamRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new SensorDailySummaryRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new SensorSafetyAlertRecordConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InteropDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
-        modelBuilder.ApplyConfiguration(new StatisticalProgramConfiguration());
-        modelBuilder.ApplyConfiguration(new DatabaseLockAuthTokenConfiguration());
-        modelBuilder.ApplyConfiguration(new ReplicatedStudyLockConfiguration());
-        modelBuilder.ApplyConfiguration(new ExecutionRunRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new BiostatExportAuditLogConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());
         modelBuilder.ConfigureStandaloneTenancy(this);

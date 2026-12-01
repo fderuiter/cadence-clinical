@@ -974,6 +974,7 @@ Indexes:
 - `IX_outbox_messages_enqueued_at`: (`enqueued_at`) where `dispatched_at IS NULL`
 - `IX_outbox_messages_event_id`: unique (`event_id`)
 - `IX_outbox_messages_tenant_id_enqueued_at`: (`tenant_id`, `enqueued_at`) where `dispatched_at IS NULL`
+- `IX_outbox_messages_tenant_id_enqueued_at_id`: (`tenant_id`, `enqueued_at`, `id`)
 - `IX_outbox_messages_tenant_id_stream_key_enqueued_at`: (`tenant_id`, `stream_key`, `enqueued_at`) where `dispatched_at IS NULL`
 
 ## kernel.outbox_quarantine_messages

@@ -1008,7 +1008,6 @@
 import { ClinicalIconButton, ClinicalModal, ClinicalIcon } from "ui";
 import { ref, computed, onMounted } from "vue";
 import { statisticalComputingService } from "../../api/statisticalComputing";
-import { apiClient } from "../../api/apiClient";
 import { useConfirmDialog } from "../../composables/useConfirmDialog.js";
 import { useErrorPresenter } from "../../composables/useErrorPresenter";
 import { useToastStore } from "../../stores/toasts.js";
@@ -1506,10 +1505,10 @@ async function loadPrograms() {
 
 async function loadSnapshots() {
   try {
-    const res = await apiClient.get("/api/v1/interop/lakehouse/snapshots", {
-      params: { study_id: props.studyId },
-    });
-    snapshots.value = res.data.snapshots || [];
+    const res = await statisticalComputingService.getLakehouseSnapshots(
+      props.studyId
+    );
+    snapshots.value = res?.snapshots || res?.data?.snapshots || [];
     if (snapshots.value.length > 0 && !selectedSnapshotId.value) {
       selectedSnapshotId.value = snapshots.value[0].snapshot_id;
     }

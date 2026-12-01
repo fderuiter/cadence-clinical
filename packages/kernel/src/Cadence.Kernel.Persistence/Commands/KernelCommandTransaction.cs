@@ -146,6 +146,27 @@ internal sealed class KernelCommandTransaction(
         return await store.Set<TAggregate>().AsNoTracking().Where(filter).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<TAggregate?> ReadHeadAsync<TAggregate>(object id, CancellationToken cancellationToken)
+        where TAggregate : AggregateRootBase
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        var store = await StoreForAsync(typeof(TAggregate), cancellationToken).ConfigureAwait(false);
+        var key = store.Model.FindEntityType(typeof(TAggregate))?.FindPrimaryKey()?.Properties.Single().Name
+            ?? throw new InvalidOperationException($"{typeof(TAggregate).Name} has no single-column key.");
+        return await store.Set<TAggregate>().AsNoTracking().IgnoreAutoIncludes()
+            .SingleOrDefaultAsync(e => EF.Property<object>(e, key) == id, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<TAggregate>> ReadAllHeadAsync<TAggregate>(
+        Expression<Func<TAggregate, bool>> filter, CancellationToken cancellationToken)
+        where TAggregate : AggregateRootBase
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        var store = await StoreForAsync(typeof(TAggregate), cancellationToken).ConfigureAwait(false);
+        return await store.Set<TAggregate>().AsNoTracking().IgnoreAutoIncludes().Where(filter).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task LockAsync<TAggregate>(object id, CancellationToken cancellationToken)
         where TAggregate : AggregateRootBase
     {

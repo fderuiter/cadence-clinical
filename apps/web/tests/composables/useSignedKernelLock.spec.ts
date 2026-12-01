@@ -366,8 +366,14 @@ describe("useSignedKernelLock", () => {
     )!;
     await flushPromises();
 
-    expect(mockGetStudyLockReadiness).toHaveBeenCalledWith(STUDY_A, SCOPE_REF);
+    expect(mockGetStudyLockReadiness).toHaveBeenCalledWith(
+      STUDY_A,
+      SCOPE_REF,
+      undefined,
+      { limit: 0 }
+    );
     expect(lock.readiness.value).toEqual(blockedReadiness);
+    expect(lock.blockerCount.value).toBe(1);
     expect(lock.isLockBlockedByReadiness.value).toBe(true);
 
     // Locked is blocked while Frozen remains available
@@ -586,7 +592,8 @@ describe("useSignedKernelLock", () => {
     expect(mockGetStudyLockReadiness).toHaveBeenLastCalledWith(
       STUDY_A,
       STUDY_A,
-      "FinalDatabaseLock"
+      "FinalDatabaseLock",
+      { limit: 0 }
     );
     expect(
       lock.readinessGates.value.map((g) => [g.key, g.count])
@@ -672,6 +679,128 @@ describe("useSignedKernelLock", () => {
     } as never;
     expect(lock.verifiedSignerRole.value).toBe("Sponsor Admin");
     expect(lock.signatureModalProps.value.signerRole).toBe("Sponsor Admin");
+
+    scope.stop();
+  });
+
+  it("loads zero blocker rows on mount and paginates drawer blockers on demand via ensureBlockersLoaded and loadMoreBlockers", async () => {
+    const allBlockers = [
+      {
+        kind: "OpenQuery",
+        owner: "Site Coordinator",
+        target_ref: "observation:01960000-0000-7000-8000-000000000101",
+        masked: false,
+        mask: null,
+        next_action: "Answer query 1",
+      },
+      {
+        kind: "MissingRequiredItem",
+        owner: "Site Coordinator",
+        target_ref: "collection_instance:01960000-0000-7000-8000-000000000102",
+        masked: false,
+        mask: null,
+        next_action: "Record missing item",
+      },
+      {
+        kind: "UnsignedForm",
+        owner: "Principal Investigator",
+        target_ref: "collection_instance:01960000-0000-7000-8000-000000000103",
+        masked: false,
+        mask: null,
+        next_action: "Sign form",
+      },
+    ];
+
+    mockGetStudyLockReadiness.mockImplementation(
+      async (
+        _study: string,
+        _scope?: string,
+        _milestone?: string,
+        query?: { limit?: number; offset?: number }
+      ) => {
+        const offset = query?.offset ?? 0;
+        const limit = query?.limit ?? allBlockers.length;
+        return {
+          study_ref: STUDY_A,
+          study_code: "CAD-101",
+          scope_ref: SCOPE_REF,
+          scope_kind: "enrollment",
+          ready_for_lock: false,
+          can_freeze: true,
+          open_query_count: 1,
+          missing_required_item_count: 1,
+          unverified_value_count: 0,
+          unsigned_form_count: 1,
+          unopened_visit_count: 0,
+          open_error_finding_count: 0,
+          blocker_count: 3,
+          blockers: allBlockers.slice(offset, offset + limit),
+        };
+      }
+    );
+
+    const scopeRef = ref(SCOPE_REF);
+    const scope = effectScope();
+    const lock = scope.run(() =>
+      useSignedKernelLock({
+        studyRef: () => STUDY_A,
+        scopeRef: () => scopeRef.value,
+        blockerPageSize: 2,
+      })
+    )!;
+    await flushPromises();
+
+    // Summary load requests limit=0, exposes blocker_count=3, and holds 0 itemized rows
+    expect(mockGetStudyLockReadiness).toHaveBeenCalledTimes(1);
+    expect(mockGetStudyLockReadiness).toHaveBeenLastCalledWith(
+      STUDY_A,
+      SCOPE_REF,
+      undefined,
+      { limit: 0 }
+    );
+    expect(lock.blockerCount.value).toBe(3);
+    expect(lock.pagedBlockers.value).toHaveLength(0);
+    expect(lock.hasMoreBlockers.value).toBe(false);
+
+    // Opening drawer loads page 1 (limit=2, offset=0)
+    await lock.ensureBlockersLoaded();
+    expect(mockGetStudyLockReadiness).toHaveBeenCalledTimes(2);
+    expect(mockGetStudyLockReadiness).toHaveBeenLastCalledWith(
+      STUDY_A,
+      SCOPE_REF,
+      undefined,
+      { limit: 2, offset: 0 }
+    );
+    expect(lock.pagedBlockers.value).toHaveLength(2);
+    expect(lock.hasMoreBlockers.value).toBe(true);
+
+    // Calling ensureBlockersLoaded again does not re-fetch
+    await lock.ensureBlockersLoaded();
+    expect(mockGetStudyLockReadiness).toHaveBeenCalledTimes(2);
+
+    // Clicking Load more loads page 2 (limit=2, offset=2)
+    await lock.loadMoreBlockers();
+    expect(mockGetStudyLockReadiness).toHaveBeenCalledTimes(3);
+    expect(mockGetStudyLockReadiness).toHaveBeenLastCalledWith(
+      STUDY_A,
+      SCOPE_REF,
+      undefined,
+      { limit: 2, offset: 2 }
+    );
+    expect(lock.pagedBlockers.value).toHaveLength(3);
+    expect(lock.hasMoreBlockers.value).toBe(false);
+
+    // Switching scope resets pagedBlockers and issues fresh limit=0 summary query
+    scopeRef.value = STUDY_A;
+    await nextTick();
+    await flushPromises();
+    expect(lock.pagedBlockers.value).toHaveLength(0);
+    expect(mockGetStudyLockReadiness).toHaveBeenLastCalledWith(
+      STUDY_A,
+      STUDY_A,
+      undefined,
+      { limit: 0 }
+    );
 
     scope.stop();
   });

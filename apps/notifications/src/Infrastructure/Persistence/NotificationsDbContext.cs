@@ -1,7 +1,6 @@
 using System;
 
 using Cadence.Apps.Notifications.Domain;
-using Cadence.Apps.Notifications.Infrastructure.Persistence.Configurations;
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
 using Cadence.Database.Configurations;
@@ -32,9 +31,7 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.ApplyConfiguration(new NotificationRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new NotificationAuditLogConfiguration());
-        modelBuilder.ApplyConfiguration(new NotificationDeliveryConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(NotificationsDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
 

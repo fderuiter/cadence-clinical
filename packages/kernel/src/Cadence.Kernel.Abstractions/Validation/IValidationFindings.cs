@@ -25,6 +25,32 @@ public interface IValidationFindings
 
     /// <summary>One run, or null when it does not exist.</summary>
     Task<ValidationRunSummary?> FindRunAsync(TenantId tenant, ValidationRunId run, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Active (<see cref="FindingStatus.Open"/> or <see cref="FindingStatus.Investigating"/>) <see cref="ValidationSeverity.Error"/>
+    /// findings in <paramref name="study"/>, optionally pre-filtered to a narrower lock <paramref name="scope"/> and its covered entities.
+    /// </summary>
+    async Task<IReadOnlyList<ValidationFindingView>> ListActiveErrorsAsync(
+        TenantId tenant,
+        StudyId study,
+        NodeRef? scope = null,
+        IReadOnlySet<EnrollmentId>? enrollmentIds = null,
+        IReadOnlySet<CollectionInstanceId>? collectionInstanceIds = null,
+        IReadOnlySet<ObservationId>? observationIds = null,
+        CancellationToken cancellationToken = default)
+    {
+        var page = await ListAsync(
+            tenant,
+            new FindingQuery(study)
+            {
+                Severity = ValidationSeverity.Error,
+                Statuses = [FindingStatus.Open, FindingStatus.Investigating],
+                Scope = scope,
+                Take = FindingQuery.MaxTake,
+            },
+            cancellationToken).ConfigureAwait(false);
+        return page.Findings;
+    }
 }
 
 /// <summary>
@@ -35,6 +61,9 @@ public sealed record FindingQuery(StudyId Study)
 {
     /// <summary>The most findings one page returns.</summary>
     public const int MaxTake = 500;
+
+    /// <summary>Optional target scope (<c>study</c>, <c>study_site</c>, <c>enrollment</c>, <c>collection_instance</c>, or <c>observation</c>) to restrict candidate findings.</summary>
+    public NodeRef? Scope { get; init; }
 
     /// <summary>Only findings at this stage.</summary>
     public ValidationStage? Stage { get; init; }

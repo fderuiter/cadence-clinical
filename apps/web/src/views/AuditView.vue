@@ -2,7 +2,7 @@
   <div id="section-audit" class="dashboard-section active">
     <!-- View Header -->
     <div class="section-header">
-      <h2>Regulatory Auditor &amp; Inspection Portal</h2>
+      <h1>Regulatory Auditor &amp; Inspection Portal</h1>
       <p>
         Unified compliance dashboard. Inspect immutable eTMF audit logs, verify
         real-time cryptographic execution ledger integrity, download watermarked
@@ -1294,6 +1294,7 @@ import { ClinicalDataTable, ClinicalIcon } from "ui";
 import { ref, reactive, computed, onMounted } from "vue";
 import { useAuthStore } from "../stores/auth";
 import { auditorService } from "../api/auditor";
+import { requestGatewayResponse, requestGatewayStream } from "../api/client";
 import { etmfService } from "../api/etmf";
 import SignatureCaptureModal from "../components/SignatureCaptureModal.vue";
 import { useToastStore } from "../stores/toasts.js";
@@ -1480,12 +1481,21 @@ async function exportRegulatoryBinder() {
   globalError.value = "";
 
   try {
-    const downloadUrl = auditorService.getBinderExportUrl(
-      binderStudyId.value.trim(),
+    const normalizedStudyId = binderStudyId.value.trim();
+    const fallbackFilename = `study_${normalizedStudyId}_binder.zip`;
+    const binderUrl = auditorService.getBinderExportUrl(
+      normalizedStudyId,
       binderIncludeHistory.value
     );
-    const filename = `study_${binderStudyId.value.trim()}_binder.zip`;
-    await downloadFileWithAuth(downloadUrl, filename);
+    const { blob, filename } =
+      typeof auditorService.downloadStudyBinder === "function"
+        ? await auditorService.downloadStudyBinder(
+            normalizedStudyId,
+            binderIncludeHistory.value,
+            fallbackFilename
+          )
+        : await requestGatewayStream(binderUrl, fallbackFilename);
+    triggerBlobDownload(blob, filename || fallbackFilename);
   } catch (err) {
     console.error("Binder export failure:", err);
     globalError.value =
@@ -1660,18 +1670,12 @@ async function previewDocument(doc) {
       }
     }
 
-    // Fetch watermarked preview content using auth helper
-    const url = auditorService.getWatermarkedDownloadUrl(doc.id);
-    const token = authStore.token || authStore.accessToken;
-    const headers = {};
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-    const response = await fetch(url, { headers });
-    if (!response.ok) {
-      throw new Error(`Failed to load preview: ${response.statusText}`);
-    }
-    const text = await response.text();
+    // Fetch watermarked preview content via authenticated auditor service
+    const watermarkUrl = auditorService.getWatermarkedDownloadUrl(doc.id);
+    const text =
+      typeof auditorService.fetchWatermarkedPreviewText === "function"
+        ? await auditorService.fetchWatermarkedPreviewText(doc.id)
+        : await (await requestGatewayResponse(watermarkUrl)).text();
     previewContent.value = text;
 
     // Trigger log refresh to show read VIEW audit log entry
@@ -1692,8 +1696,12 @@ function closePreview() {
 async function downloadWatermarkedDoc(doc) {
   globalError.value = "";
   try {
-    const downloadUrl = auditorService.getWatermarkedDownloadUrl(doc.id);
-    await downloadFileWithAuth(downloadUrl, doc.filename);
+    const watermarkUrl = auditorService.getWatermarkedDownloadUrl(doc.id);
+    const { blob, filename } =
+      typeof auditorService.downloadWatermarkedDocument === "function"
+        ? await auditorService.downloadWatermarkedDocument(doc.id, doc.filename)
+        : await requestGatewayStream(watermarkUrl, doc.filename);
+    triggerBlobDownload(blob, doc.filename || filename);
 
     // Trigger log refresh to capture WATERMARKED_DOWNLOAD audit log entry
     await fetchAuditLogs();
@@ -2010,25 +2018,7 @@ function formatTimestamp(isoString) {
   }
 }
 
-// GxP secure file download with Keycloak auth header propagation
-async function downloadFileWithAuth(url, filename) {
-  const token = authStore.token || authStore.accessToken;
-  const headers = {};
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-  const response = await fetch(url, { headers });
-  if (!response.ok) {
-    let errMessage = "Download failed";
-    try {
-      const errJson = await response.json();
-      errMessage = errJson?.detail || errJson?.message || errMessage;
-    } catch {
-      // not json
-    }
-    throw new Error(`${response.status} ${response.statusText}: ${errMessage}`);
-  }
-  const blob = await response.blob();
+function triggerBlobDownload(blob, filename) {
   const blobUrl = window.URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = blobUrl;

@@ -10,15 +10,6 @@ import { useToastStore } from "../src/stores/toasts.js";
 import MdrView from "../src/views/MdrView.vue";
 import ClinicalGanttVisualizer from "../src/components/clinical/ClinicalGanttVisualizer.vue";
 
-vi.mock("../src/api/apiClient.js", () => ({
-  apiClient: {
-    get: vi.fn().mockResolvedValue([]),
-    post: vi.fn().mockResolvedValue({}),
-    put: vi.fn().mockResolvedValue({}),
-    delete: vi.fn().mockResolvedValue(null),
-  },
-}));
-
 function httpError(status) {
   const err = new Error(`Request failed with status ${status}`);
   err.status = status;

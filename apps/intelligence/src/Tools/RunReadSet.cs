@@ -15,7 +15,8 @@ public sealed class RunReadSet
 {
     private readonly Lock gate = new();
     private readonly HashSet<NodeRef> nodes = [];
-    private readonly Dictionary<(string Kind, Guid Id), string> values = [];
+    private readonly Dictionary<(string Kind, Guid Id, long? Version), string> values = [];
+    private readonly Dictionary<(string Kind, Guid Id), string> latestValues = [];
 
     /// <summary>Every object read, in no particular order.</summary>
     public IReadOnlyCollection<NodeRef> Nodes
@@ -47,7 +48,8 @@ public sealed class RunReadSet
         lock (gate)
         {
             nodes.Add(node);
-            values[(node.Kind, node.Id)] = valueFingerprint;
+            values[(node.Kind, node.Id, node.Version)] = valueFingerprint;
+            latestValues[(node.Kind, node.Id)] = valueFingerprint;
         }
     }
 
@@ -64,13 +66,51 @@ public sealed class RunReadSet
         }
     }
 
-    /// <summary>The fingerprint of the value the run was shown for <paramref name="node"/>, or null when it was shown none.</summary>
+    /// <summary>
+    /// True when the run read more than one version (or conflicting value snapshots) of <paramref name="node"/>'s object,
+    /// requiring callers to pin an explicit <c>@version</c> rather than guessing from an unpinned reference.
+    /// </summary>
+    public bool HasMultipleVersions(NodeRef node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        lock (gate)
+        {
+            var distinctVersions = nodes
+                .Where(n => n.Kind == node.Kind && n.Id == node.Id && n.Version is not null)
+                .Select(n => n.Version!.Value)
+                .Distinct()
+                .Count();
+            if (distinctVersions > 1)
+            {
+                return true;
+            }
+
+            return values
+                .Where(kv => kv.Key.Kind == node.Kind && kv.Key.Id == node.Id)
+                .Select(kv => kv.Value)
+                .Distinct(StringComparer.Ordinal)
+                .Count() > 1;
+        }
+    }
+
+    /// <summary>
+    /// The fingerprint of the value the run was shown for <paramref name="node"/>, or null when it was shown none. An
+    /// explicit <see cref="NodeRef.Version"/> matches only that version; an unpinned reference falls back to the latest
+    /// value read for that object.
+    /// </summary>
     public string? ValueOf(NodeRef node)
     {
         ArgumentNullException.ThrowIfNull(node);
         lock (gate)
         {
-            return values.GetValueOrDefault((node.Kind, node.Id));
+            if (node.Version is not null)
+            {
+                return values.GetValueOrDefault((node.Kind, node.Id, node.Version));
+            }
+
+            return values.TryGetValue((node.Kind, node.Id, null), out var exact)
+                ? exact
+                : latestValues.GetValueOrDefault((node.Kind, node.Id));
         }
     }
 }

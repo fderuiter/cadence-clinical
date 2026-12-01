@@ -19,16 +19,26 @@ import {
 import { useAuthStore } from "../stores/auth.js";
 
 export const LOCK_SIGNING_REASONS: string[] = ["Approved", "Responsibility"];
+export const DEFAULT_LOCK_BLOCKER_PAGE_SIZE = 50;
+
+export interface LockBlockerPageState {
+  blockers: KernelLockBlocker[];
+  totalCount: number;
+  loading: boolean;
+  hasMore: boolean;
+  ensureLoaded: () => Promise<void>;
+  loadMore: () => Promise<void>;
+}
 
 export type LockReadinessGateKey =
   | "open_queries"
   | "missing_required_items"
   | "unverified_values"
+  | "unreviewed_values"
   | "unsigned_forms"
   | "unopened_visits"
   | "error_findings"
-  | "screening_enrollments"
-  | "unreviewed_values";
+  | "screening_enrollments";
 
 export interface LockReadinessGateSummary {
   key: LockReadinessGateKey;
@@ -138,7 +148,12 @@ export function formatLockBlockerDetail(
   if (kind === "UnreviewedValue") {
     if (blocker.current_revision != null) {
       const itemPrefix = blocker.item_label ? `${blocker.item_label} · ` : "";
-      return `${itemPrefix}Revision ${blocker.current_revision} awaiting source data review`;
+      const isMedicalMonitor = (blocker.owner ?? "")
+        .toLowerCase()
+        .includes("medical monitor");
+      return isMedicalMonitor
+        ? `${itemPrefix}Revision ${blocker.current_revision} awaiting medical review`
+        : `${itemPrefix}Revision ${blocker.current_revision} awaiting source data review`;
     }
     return blocker.item_label ?? null;
   }
@@ -187,6 +202,15 @@ export function buildLockReadinessGates(
 ): LockReadinessGateSummary[] {
   if (!current) return [];
   const effectiveMilestone = milestone ?? current.milestone;
+  const unreviewedCount = toReadinessCount(current.unreviewed_value_count);
+  const includeMedicalReviewGate =
+    effectiveMilestone !== "FinalDatabaseLock" &&
+    (unreviewedCount > 0 ||
+      Boolean(
+        current.explanation?.conditions?.some(
+          (c) => c.code === "lock.observations_reviewed"
+        )
+      ));
   const specs: Array<{
     key: LockReadinessGateKey;
     kind: KernelLockBlockerKind;
@@ -215,6 +239,17 @@ export function buildLockReadinessGates(
       singular: "unverified value",
       plural: "unverified values",
     },
+    ...(includeMedicalReviewGate
+      ? [
+          {
+            key: "unreviewed_values" as const,
+            kind: "UnreviewedValue" as const,
+            count: unreviewedCount,
+            singular: "unreviewed value",
+            plural: "unreviewed values",
+          },
+        ]
+      : []),
     {
       key: "unsigned_forms",
       kind: "UnsignedForm",
@@ -259,6 +294,24 @@ export function buildLockReadinessGates(
     ...spec,
     label: `${spec.count} ${spec.count === 1 ? spec.singular : spec.plural}`,
   }));
+}
+
+export function resolveReadinessBlockerCount(
+  current: Partial<KernelLockReadiness> | null | undefined,
+  milestone?: KernelLockMilestone
+): number {
+  if (!current) return 0;
+  if (current.blocker_count !== undefined && current.blocker_count !== null) {
+    return toReadinessCount(current.blocker_count);
+  }
+  const inlineCount = Array.isArray(current.blockers)
+    ? current.blockers.length
+    : 0;
+  const gateSum = buildLockReadinessGates(current, milestone).reduce(
+    (sum, gate) => sum + gate.count,
+    0
+  );
+  return Math.max(inlineCount, gateSum);
 }
 
 export interface SignedLockOutcome {
@@ -308,6 +361,7 @@ export interface UseSignedKernelLockOptions {
   studyRef: () => string | null;
   scopeRef?: () => string;
   milestone?: () => KernelLockMilestone;
+  blockerPageSize?: number;
   watchPermissions?: boolean;
   onApplied?: (lock: KernelLock) => Promise<void> | void;
   onReleased?: (lock: KernelLock) => Promise<void> | void;
@@ -334,9 +388,19 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
   const canRelease = ref(false);
   const readiness = ref<KernelLockReadiness | null>(null);
   const readinessLoading = ref(false);
+  const pagedBlockers = ref<KernelLockBlocker[]>([]);
+  const blockersLoading = ref(false);
+  const blockersLoaded = ref(false);
+  const nextBlockerOffset = ref(0);
+  const lastBlockerPageCount = ref(0);
   const busy = ref(false);
   const outcome = ref<SignedLockOutcome | null>(null);
   const modalOp = ref<SignedLockModalOperation | null>(null);
+
+  const pageSize = Math.max(
+    1,
+    Math.trunc(options.blockerPageSize ?? DEFAULT_LOCK_BLOCKER_PAGE_SIZE)
+  );
 
   const isLockBlockedByReadiness = computed(
     () => readiness.value !== null && !readiness.value.ready_for_lock
@@ -346,6 +410,15 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
   );
   const readinessGates = computed(() =>
     buildLockReadinessGates(readiness.value, options.milestone?.())
+  );
+  const blockerCount = computed(() =>
+    resolveReadinessBlockerCount(readiness.value, options.milestone?.())
+  );
+  const hasMoreBlockers = computed(
+    () =>
+      blockersLoaded.value &&
+      pagedBlockers.value.length < blockerCount.value &&
+      lastBlockerPageCount.value > 0
   );
 
   const signerUsername = computed(
@@ -389,20 +462,36 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
   let authProbeSeq = 0;
   let readinessSeq = 0;
 
+  function resetBlockerPagination(): void {
+    pagedBlockers.value = [];
+    blockersLoading.value = false;
+    blockersLoaded.value = false;
+    nextBlockerOffset.value = 0;
+    lastBlockerPageCount.value = 0;
+  }
+
   function resetReadiness(): void {
     readinessSeq++;
     readiness.value = null;
     readinessLoading.value = false;
+    resetBlockerPagination();
+  }
+
+  function resolveMilestoneArg(): KernelLockMilestone | undefined {
+    const targetMilestone = options.milestone?.();
+    return targetMilestone && targetMilestone !== "InterimCut"
+      ? targetMilestone
+      : undefined;
   }
 
   async function reloadReadiness(): Promise<void> {
     const seq = ++readinessSeq;
     const currentStudy = options.studyRef();
     const targetScope = options.scopeRef?.()?.trim() ?? "";
+    resetBlockerPagination();
     if (
       !currentStudy ||
       !targetScope ||
-      !canApply.value ||
       typeof kernelApi.getStudyLockReadiness !== "function"
     ) {
       readiness.value = null;
@@ -412,17 +501,41 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
 
     readinessLoading.value = true;
     try {
-      const targetMilestone = options.milestone?.();
-      const result =
-        targetMilestone && targetMilestone !== "InterimCut"
-          ? await kernelApi.getStudyLockReadiness(
-              currentStudy,
-              targetScope,
-              targetMilestone
-            )
-          : await kernelApi.getStudyLockReadiness(currentStudy, targetScope);
+      const milestoneArg = resolveMilestoneArg();
+      const result = milestoneArg
+        ? await kernelApi.getStudyLockReadiness(
+            currentStudy,
+            targetScope,
+            milestoneArg,
+            { limit: 0 }
+          )
+        : await kernelApi.getStudyLockReadiness(
+            currentStudy,
+            targetScope,
+            undefined,
+            { limit: 0 }
+          );
       if (seq !== readinessSeq) return;
-      readiness.value = result ?? null;
+      const normalized = result ?? null;
+      readiness.value = normalized;
+      if (normalized) {
+        const inlineBlockers = Array.isArray(normalized.blockers)
+          ? normalized.blockers
+          : [];
+        const total = resolveReadinessBlockerCount(
+          normalized,
+          options.milestone?.()
+        );
+        if (normalized.ready_for_lock || total === 0) {
+          blockersLoaded.value = true;
+        } else if (inlineBlockers.length > 0) {
+          const seeded = inlineBlockers.slice(0, pageSize);
+          pagedBlockers.value = seeded;
+          nextBlockerOffset.value = seeded.length;
+          lastBlockerPageCount.value = 0;
+          blockersLoaded.value = true;
+        }
+      }
     } catch {
       if (seq === readinessSeq) {
         readiness.value = null;
@@ -433,6 +546,80 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
       }
     }
   }
+
+  async function fetchBlockerPage(
+    offset: number,
+    append: boolean
+  ): Promise<void> {
+    const seq = readinessSeq;
+    const currentStudy = options.studyRef();
+    const targetScope = options.scopeRef?.()?.trim() ?? "";
+    if (
+      !currentStudy ||
+      !targetScope ||
+      typeof kernelApi.getStudyLockReadiness !== "function"
+    ) {
+      return;
+    }
+
+    blockersLoading.value = true;
+    try {
+      const milestoneArg = resolveMilestoneArg();
+      const result = milestoneArg
+        ? await kernelApi.getStudyLockReadiness(
+            currentStudy,
+            targetScope,
+            milestoneArg,
+            { limit: pageSize, offset }
+          )
+        : await kernelApi.getStudyLockReadiness(
+            currentStudy,
+            targetScope,
+            undefined,
+            { limit: pageSize, offset }
+          );
+      if (seq !== readinessSeq || !result) return;
+      readiness.value = result;
+      const rawItems = Array.isArray(result.blockers) ? result.blockers : [];
+      const items = rawItems.slice(0, pageSize);
+      pagedBlockers.value = append ? [...pagedBlockers.value, ...items] : items;
+      nextBlockerOffset.value = offset + items.length;
+      lastBlockerPageCount.value = items.length;
+      blockersLoaded.value = true;
+    } catch {
+      // Preserve summary counts if on-demand page retrieval fails.
+    } finally {
+      if (seq === readinessSeq) {
+        blockersLoading.value = false;
+      }
+    }
+  }
+
+  async function ensureBlockersLoaded(): Promise<void> {
+    if (blockersLoaded.value || blockersLoading.value) return;
+    if (
+      readiness.value &&
+      (readiness.value.ready_for_lock || blockerCount.value === 0)
+    ) {
+      blockersLoaded.value = true;
+      return;
+    }
+    await fetchBlockerPage(0, false);
+  }
+
+  async function loadMoreBlockers(): Promise<void> {
+    if (blockersLoading.value || !hasMoreBlockers.value) return;
+    await fetchBlockerPage(nextBlockerOffset.value, true);
+  }
+
+  const blockerPage = computed<LockBlockerPageState>(() => ({
+    blockers: pagedBlockers.value,
+    totalCount: blockerCount.value,
+    loading: blockersLoading.value,
+    hasMore: hasMoreBlockers.value,
+    ensureLoaded: ensureBlockersLoaded,
+    loadMore: loadMoreBlockers,
+  }));
 
   async function probePermissions(
     overrideStudyRef?: string | null
@@ -461,16 +648,12 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
       canReleaseExplanation.value =
         (releaseDec?.explanation as Record<string, unknown> | undefined) ??
         null;
-      if (!canApply.value) {
-        resetReadiness();
-      }
     } catch {
       if (seq !== authProbeSeq) return;
       canApply.value = false;
       canRelease.value = false;
       canApplyExplanation.value = null;
       canReleaseExplanation.value = null;
-      resetReadiness();
     }
   }
 
@@ -482,7 +665,7 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
         resetReadiness();
         await probePermissions(nextStudyRef);
         if (authProbeSeq !== expectedProbeSeq) return;
-        if (options.scopeRef && canApply.value) {
+        if (options.scopeRef) {
           await reloadReadiness();
         }
       },
@@ -490,7 +673,7 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
     );
     if (options.milestone) {
       watch(options.milestone, () => {
-        if (options.scopeRef && canApply.value) {
+        if (options.scopeRef) {
           void reloadReadiness();
         }
       });
@@ -731,6 +914,11 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
     readiness,
     readinessLoading,
     readinessGates,
+    blockerCount,
+    pagedBlockers,
+    blockersLoading,
+    hasMoreBlockers,
+    blockerPage,
     canFreezeByReadiness,
     isLockBlockedByReadiness,
     busy,
@@ -746,6 +934,8 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
     probePermissions,
     reloadReadiness,
     resetReadiness,
+    ensureBlockersLoaded,
+    loadMoreBlockers,
     openApply,
     openRelease,
     closeModal,

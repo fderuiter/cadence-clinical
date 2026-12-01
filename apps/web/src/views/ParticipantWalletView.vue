@@ -12,9 +12,9 @@
             >PRD-SYS-182 Micro-Ledger Tracer</span
           >
         </div>
-        <h2 class="view-title">
+        <h1 class="view-title">
           Participant Financial Wallet &amp; Automated Stipend Micro-Ledger
-        </h2>
+        </h1>
         <p class="view-subtitle">
           Manage protocol-linked Schedule of Activities (SoA) stipends, mobile
           OCR travel/meal reimbursement claims, IRS Form 1099 ($600 cap) tax
@@ -246,9 +246,9 @@
     <div v-if="activeTab === 'wallets'" class="tab-content">
       <div class="panel-box">
         <div class="panel-header">
-          <h3 class="panel-title">
+          <h2 class="panel-title">
             Participant Wallet Directory &amp; 1099 Compliance State
-          </h3>
+          </h2>
           <span class="panel-tag"
             >{{ wallets.length }} Wallets Provisioned</span
           >
@@ -358,13 +358,13 @@
           <div v-if="selectedWallet" class="selected-wallet-card">
             <div class="card-header-flex">
               <div>
-                <h4
+                <h3
                   id="selected-wallet-heading"
                   class="card-heading"
                   tabindex="-1"
                 >
                   Active Wallet: {{ selectedWallet.subject_id }}
-                </h4>
+                </h3>
                 <p class="card-subheading">
                   Study: {{ selectedWallet.study_id }} | Site:
                   {{ selectedWallet.site_id }} | Currency:
@@ -515,9 +515,9 @@
         <!-- Stipend Rules Catalog -->
         <div class="panel-box">
           <div class="panel-header">
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Schedule of Activities (SoA) Compensation Matrix
-            </h3>
+            </h2>
             <span class="panel-tag"
               >{{ stipendRules.length }} Active Rules</span
             >
@@ -577,9 +577,9 @@
         <!-- Visit Trigger Simulator -->
         <div class="panel-box">
           <div class="panel-header">
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               EDC Verified Visit Completion Trigger Simulator
-            </h3>
+            </h2>
           </div>
           <div class="panel-body">
             <p class="info-desc">
@@ -641,7 +641,7 @@
         <!-- OCR Scanner Upload & Extraction -->
         <div class="panel-box">
           <div class="panel-header">
-            <h3 class="panel-title">Receipt OCR Expense Extraction Engine</h3>
+            <h2 class="panel-title">Receipt OCR Expense Extraction Engine</h2>
             <span class="badge badge-regulatory">Automated Parser</span>
           </div>
           <div class="panel-body">
@@ -689,10 +689,10 @@
               class="ocr-result-card"
             >
               <div class="ocr-header">
-                <h4>
+                <h3>
                   Extracted Metadata (Confidence:
                   {{ (ocrResult.confidence_score * 100).toFixed(0) }}%)
-                </h4>
+                </h3>
                 <span class="badge badge-gxp">{{ ocrResult.category }}</span>
               </div>
               <div class="ocr-grid">
@@ -736,9 +736,9 @@
         <!-- Submit Claim Form -->
         <div class="panel-box">
           <div class="panel-header">
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Submit Travel / Meal Reimbursement Claim
-            </h3>
+            </h2>
           </div>
           <div class="panel-body">
             <div class="form-group">
@@ -824,9 +824,9 @@
     <div v-if="activeTab === 'approvals'" class="tab-content">
       <div class="panel-box">
         <div class="panel-header">
-          <h3 id="wallet-approvals-heading" class="panel-title" tabindex="-1">
+          <h2 id="wallet-approvals-heading" class="panel-title" tabindex="-1">
             1-Click Coordinator Expense Claim Review Queue
-          </h3>
+          </h2>
           <span class="badge badge-regulatory tabular-nums"
             >{{ pendingClaims.length }} Pending Decisions</span
           >
@@ -908,13 +908,13 @@
     <div v-if="activeTab === 'disbursements'" class="tab-content">
       <div class="panel-box">
         <div class="panel-header">
-          <h3
+          <h2
             id="wallet-disbursements-heading"
             class="panel-title"
             tabindex="-1"
           >
             21 CFR Part 11 Immutable Participant Financial Ledger
-          </h3>
+          </h2>
           <span class="badge badge-gxp">Digital Payout Dispatches</span>
         </div>
         <div class="panel-body">
@@ -1054,8 +1054,8 @@ import {
   useInlineFocusHandoff,
   ClinicalIcon,
 } from "ui";
+import { paymentsApi } from "../api/paymentsApi";
 import { useToastStore } from "../stores/toasts.js";
-import { ensureOk } from "../utils/apiErrors.js";
 import { isDemoBuild } from "../utils/demoMode.js";
 
 const activeTab = ref("wallets");
@@ -1308,12 +1308,8 @@ function closeSelectedWallet() {
 
 async function fetchTaxStatus(walletId: string) {
   try {
-    const res = await fetch(
-      `/api/v1/payments/participant/wallets/${walletId}/tax-1099-status`
-    );
-    if (res.ok) {
-      selectedWalletTaxStatus.value = normalizeTaxStatus(await res.json());
-    }
+    const data = await paymentsApi.getWalletTax1099Status(walletId);
+    selectedWalletTaxStatus.value = normalizeTaxStatus(data);
   } catch (e) {
     console.error("Error fetching tax status:", e);
   }
@@ -1321,12 +1317,8 @@ async function fetchTaxStatus(walletId: string) {
 
 async function fetchBalanceInquiry(walletId: string) {
   try {
-    const res = await fetch(
-      `/api/v1/payments/participant/wallets/${walletId}/balance`
-    );
-    if (res.ok) {
-      balanceInquiryData.value = normalizeBalanceInquiry(await res.json());
-    }
+    const data = await paymentsApi.getWalletBalance(walletId);
+    balanceInquiryData.value = normalizeBalanceInquiry(data);
   } catch (e) {
     console.error("Error fetching balance inquiry:", e);
   }
@@ -1335,18 +1327,10 @@ async function fetchBalanceInquiry(walletId: string) {
 async function issueReloadableCard(walletId: string) {
   isSubmitting.value = true;
   try {
-    const res = await fetch(
-      `/api/v1/payments/participant/wallets/${walletId}/issue-card`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          cardType: "RELOADABLE_DEBIT",
-          card_type: "RELOADABLE_DEBIT",
-        }),
-      }
-    );
-    await ensureOk(res);
+    await paymentsApi.issueReloadableCard(walletId, {
+      cardType: "RELOADABLE_DEBIT",
+      card_type: "RELOADABLE_DEBIT",
+    });
     await loadAllData();
     if (selectedWallet.value?.id === walletId) {
       const refreshed = wallets.value.find((w) => w.id === walletId);
@@ -1364,23 +1348,15 @@ async function submitW9Form() {
   const targetWalletId = selectedWallet.value.id;
   isSubmitting.value = true;
   try {
-    const res = await fetch(
-      `/api/v1/payments/participant/wallets/${targetWalletId}/submit-w9`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fullLegalName: w9Form.value.full_legal_name,
-          taxIdLastFour: w9Form.value.tax_id_last_four,
-          address: w9Form.value.address,
-          certifyAccurate: w9Form.value.certify_accurate,
-          full_legal_name: w9Form.value.full_legal_name,
-          tax_id_last_four: w9Form.value.tax_id_last_four,
-          certify_accurate: w9Form.value.certify_accurate,
-        }),
-      }
-    );
-    await ensureOk(res);
+    await paymentsApi.submitWalletW9(targetWalletId, {
+      fullLegalName: w9Form.value.full_legal_name,
+      taxIdLastFour: w9Form.value.tax_id_last_four,
+      address: w9Form.value.address,
+      certifyAccurate: w9Form.value.certify_accurate,
+      full_legal_name: w9Form.value.full_legal_name,
+      tax_id_last_four: w9Form.value.tax_id_last_four,
+      certify_accurate: w9Form.value.certify_accurate,
+    });
     showW9Modal.value = false;
     await loadAllData();
     const refreshed = wallets.value.find((w) => w.id === targetWalletId);
@@ -1397,17 +1373,9 @@ async function submitW9Form() {
 async function verifyW9Form(walletId: string) {
   isSubmitting.value = true;
   try {
-    const res = await fetch(
-      `/api/v1/payments/participant/wallets/${walletId}/verify-w9`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          notes: "TIN matched against IRS TIN verification ledger.",
-        }),
-      }
-    );
-    await ensureOk(res);
+    await paymentsApi.verifyWalletW9(walletId, {
+      notes: "TIN matched against IRS TIN verification ledger.",
+    });
     await loadAllData();
     if (selectedWallet.value?.id === walletId) {
       const refreshed = wallets.value.find((w) => w.id === walletId);
@@ -1469,19 +1437,11 @@ async function extractReceiptFromFile(file: File) {
   try {
     const imageBase64 = await readReceiptAsBase64(file);
     receiptImageBase64.value = imageBase64;
-    const res = await fetch(
-      "/api/v1/payments/participant/expenses/ocr-extract",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          imageBase64,
-          filename: file.name || null,
-        }),
-      }
-    );
-    await ensureOk(res);
-    const data = await res.json();
+    const data: Record<string, any> =
+      await paymentsApi.extractExpenseReceiptOcr({
+        imageBase64,
+        filename: file.name || null,
+      });
 
     const ocrReadable = Boolean(
       data.ocrReadable ??
@@ -1558,37 +1518,39 @@ async function handleReceiptFileUpload(event: Event) {
 async function loadAllData() {
   isLoading.value = true;
   try {
-    const [wRes, rRes, cRes, tRes] = await Promise.all([
-      fetch("/api/v1/payments/participant/wallets"),
-      fetch("/api/v1/payments/participant/stipend-rules"),
-      fetch("/api/v1/payments/participant/expenses"),
-      fetch("/api/v1/payments/participant/transactions"),
+    // #4827: outside demo builds a failed request is an error, never an empty or sample wallet.
+    const demo = isDemoBuild();
+    const [rawWallets, rawRules, rawClaims, rawTxs] = await Promise.all([
+      demo
+        ? paymentsApi.listParticipantWallets().catch(() => null)
+        : paymentsApi.listParticipantWallets(),
+      demo
+        ? paymentsApi.listStipendRules().catch(() => null)
+        : paymentsApi.listStipendRules(),
+      demo
+        ? paymentsApi.listExpenseClaims().catch(() => null)
+        : paymentsApi.listExpenseClaims(),
+      demo
+        ? paymentsApi.listParticipantTransactions().catch(() => null)
+        : paymentsApi.listParticipantTransactions(),
     ]);
 
-    // #4827: outside demo builds a failed request is an error, never an empty or sample wallet.
-    if (!isDemoBuild()) {
-      await Promise.all([wRes, rRes, cRes, tRes].map(ensureOk));
-    }
-    if (wRes.ok) {
-      const rawWallets = await wRes.json();
+    if (rawWallets !== null) {
       wallets.value = Array.isArray(rawWallets)
         ? rawWallets.map(normalizeWallet)
         : [];
     }
-    if (rRes.ok) {
-      const rawRules = await rRes.json();
+    if (rawRules !== null) {
       stipendRules.value = Array.isArray(rawRules)
         ? rawRules.map(normalizeStipendRule)
         : [];
     }
-    if (cRes.ok) {
-      const rawClaims = await cRes.json();
+    if (rawClaims !== null) {
       expenseClaims.value = Array.isArray(rawClaims)
         ? rawClaims.map(normalizeExpenseClaim)
         : [];
     }
-    if (tRes.ok) {
-      const rawTxs = await tRes.json();
+    if (rawTxs !== null) {
       ledgerTransactions.value = Array.isArray(rawTxs)
         ? rawTxs.map(normalizeTransaction)
         : [];
@@ -1720,27 +1682,20 @@ async function triggerVisitVerified() {
   isSubmitting.value = true;
   visitTriggerSuccess.value = "";
   try {
-    const res = await fetch(
-      "/api/v1/payments/participant/events/visit-verified",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          studyId: visitEventForm.value.study_id,
-          siteId: visitEventForm.value.site_id,
-          subjectId: visitEventForm.value.subject_id,
-          visitCode: visitEventForm.value.visit_code,
-          eventId: `EVT-${Date.now()}`,
-          study_id: visitEventForm.value.study_id,
-          site_id: visitEventForm.value.site_id,
-          subject_id: visitEventForm.value.subject_id,
-          visit_code: visitEventForm.value.visit_code,
-          event_id: `EVT-${Date.now()}`,
-        }),
-      }
-    );
-    await ensureOk(res);
-    const data = await res.json();
+    const eventId = `EVT-${Date.now()}`;
+    const data: Record<string, any> =
+      await paymentsApi.ingestVisitVerifiedEvent({
+        studyId: visitEventForm.value.study_id,
+        siteId: visitEventForm.value.site_id,
+        subjectId: visitEventForm.value.subject_id,
+        visitCode: visitEventForm.value.visit_code,
+        eventId,
+        study_id: visitEventForm.value.study_id,
+        site_id: visitEventForm.value.site_id,
+        subject_id: visitEventForm.value.subject_id,
+        visit_code: visitEventForm.value.visit_code,
+        event_id: eventId,
+      });
     const creditedAmount = data.amount ?? data.Amount;
     const updatedBal = data.current_balance ?? data.currentBalance;
     // Report only the amounts the service returned (#4827).
@@ -1760,38 +1715,33 @@ async function submitExpenseClaim() {
   isSubmitting.value = true;
   claimSubmitSuccess.value = "";
   try {
-    const res = await fetch("/api/v1/payments/participant/expenses", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        subjectId: expenseForm.value.subject_id,
-        studyId: expenseForm.value.study_id,
-        siteId: expenseForm.value.site_id,
-        category: expenseForm.value.category,
-        merchantName: expenseForm.value.merchant_name,
-        grossAmount: expenseForm.value.gross_amount,
-        isMealAllowance: expenseForm.value.is_meal_allowance,
-        expenseDate: expenseForm.value.expense_date,
-        receiptImageName:
-          expenseForm.value.receipt_image_name || "receipt_uploaded",
-        receiptOcrData: ocrResult.value || {},
-        ocrToken: ocrToken.value || undefined,
-        receiptImageBase64: receiptImageBase64.value || undefined,
-        subject_id: expenseForm.value.subject_id,
-        study_id: expenseForm.value.study_id,
-        site_id: expenseForm.value.site_id,
-        merchant_name: expenseForm.value.merchant_name,
-        gross_amount: expenseForm.value.gross_amount,
-        is_meal_allowance: expenseForm.value.is_meal_allowance,
-        expense_date: expenseForm.value.expense_date,
-        receipt_image_name:
-          expenseForm.value.receipt_image_name || "receipt_uploaded",
-        receipt_ocr_data: ocrResult.value || {},
-        ocr_token: ocrToken.value || undefined,
-        receipt_image_base64: receiptImageBase64.value || undefined,
-      }),
+    await paymentsApi.submitExpenseClaim({
+      subjectId: expenseForm.value.subject_id,
+      studyId: expenseForm.value.study_id,
+      siteId: expenseForm.value.site_id,
+      category: expenseForm.value.category,
+      merchantName: expenseForm.value.merchant_name,
+      grossAmount: expenseForm.value.gross_amount,
+      isMealAllowance: expenseForm.value.is_meal_allowance,
+      expenseDate: expenseForm.value.expense_date,
+      receiptImageName:
+        expenseForm.value.receipt_image_name || "receipt_uploaded",
+      receiptOcrData: ocrResult.value || {},
+      ocrToken: ocrToken.value || undefined,
+      receiptImageBase64: receiptImageBase64.value || undefined,
+      subject_id: expenseForm.value.subject_id,
+      study_id: expenseForm.value.study_id,
+      site_id: expenseForm.value.site_id,
+      merchant_name: expenseForm.value.merchant_name,
+      gross_amount: expenseForm.value.gross_amount,
+      is_meal_allowance: expenseForm.value.is_meal_allowance,
+      expense_date: expenseForm.value.expense_date,
+      receipt_image_name:
+        expenseForm.value.receipt_image_name || "receipt_uploaded",
+      receipt_ocr_data: ocrResult.value || {},
+      ocr_token: ocrToken.value || undefined,
+      receipt_image_base64: receiptImageBase64.value || undefined,
     });
-    await ensureOk(res);
     ocrToken.value = null;
     receiptImageBase64.value = null;
     claimSubmitSuccess.value = `Expense claim of $${expenseForm.value.gross_amount.toFixed(2)} submitted.`;
@@ -1815,25 +1765,15 @@ async function reviewClaim(claimId: string, decision: string) {
   const currentIndex = pendingClaims.value.findIndex((c) => c.id === claimId);
   isSubmitting.value = true;
   try {
-    const res = await fetch(
-      `/api/v1/payments/participant/expenses/${claimId}/review`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status: decision,
-          reviewNotes:
-            decision === "APPROVED"
-              ? "Verified valid clinical travel receipt."
-              : "Non-compliant receipt documentation.",
-          review_notes:
-            decision === "APPROVED"
-              ? "Verified valid clinical travel receipt."
-              : "Non-compliant receipt documentation.",
-        }),
-      }
-    );
-    await ensureOk(res);
+    const reviewNotes =
+      decision === "APPROVED"
+        ? "Verified valid clinical travel receipt."
+        : "Non-compliant receipt documentation.";
+    await paymentsApi.reviewExpenseClaim(claimId, {
+      status: decision,
+      reviewNotes,
+      review_notes: reviewNotes,
+    });
     await loadAllData();
   } catch (e) {
     useToastStore().apiError("Reviewing the expense claim failed", e);
@@ -1860,20 +1800,11 @@ async function triggerDisbursement() {
   if (!selectedWallet.value) return;
   isSubmitting.value = true;
   try {
-    const res = await fetch(
-      `/api/v1/payments/participant/wallets/${selectedWallet.value.id}/disburse`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          disbursementType: disburseForm.value.type,
-          disbursement_type: disburseForm.value.type,
-          amount:
-            disburseForm.value.amount || selectedWallet.value.current_balance,
-        }),
-      }
-    );
-    await ensureOk(res);
+    await paymentsApi.disburseWalletFunds(selectedWallet.value.id, {
+      disbursementType: disburseForm.value.type,
+      disbursement_type: disburseForm.value.type,
+      amount: disburseForm.value.amount || selectedWallet.value.current_balance,
+    });
     await loadAllData();
     selectedWallet.value = null;
     activeTab.value = "disbursements";
@@ -2541,6 +2472,7 @@ onMounted(() => {
   margin-bottom: 10px;
 }
 
+.ocr-header h3,
 .ocr-header h4 {
   margin: 0;
   font-size: 0.9rem;
@@ -2616,6 +2548,7 @@ onMounted(() => {
   left: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   background-color: var(--semantic-color-backdrop);
   display: flex;
   align-items: center;
@@ -2640,6 +2573,7 @@ onMounted(() => {
   border-bottom: 1px solid var(--semantic-color-border);
 }
 
+.modal-header h2,
 .modal-header h3 {
   margin: 0;
   font-size: 1.1rem;

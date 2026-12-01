@@ -81,6 +81,26 @@ internal sealed class KernelValidationStore(KernelTenantDbContextFactory context
         return new FindingPage(views, matching.Count);
     }
 
+    public async Task<IReadOnlyList<ValidationFindingView>> ListActiveErrorsAsync(
+        TenantId tenant,
+        StudyId study,
+        NodeRef? scope = null,
+        IReadOnlySet<EnrollmentId>? enrollmentIds = null,
+        IReadOnlySet<CollectionInstanceId>? collectionInstanceIds = null,
+        IReadOnlySet<ObservationId>? observationIds = null,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = contexts.Create(tenant);
+        return await LoadActiveErrorFindingsAsync(
+            db,
+            study,
+            scope,
+            enrollmentIds,
+            collectionInstanceIds,
+            observationIds,
+            cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<ValidationRunSummary?> FindRunAsync(TenantId tenant, ValidationRunId run, CancellationToken cancellationToken)
     {
         await using var db = contexts.Create(tenant);
@@ -135,8 +155,30 @@ internal sealed class KernelValidationStore(KernelTenantDbContextFactory context
     }
 
     /// <summary>Loads full views of active (<see cref="FindingStatus.Open"/> or <see cref="FindingStatus.Investigating"/>) <see cref="ValidationSeverity.Error"/> findings in <paramref name="study"/>.</summary>
+    internal static Task<IReadOnlyList<ValidationFindingView>> LoadActiveErrorFindingsAsync(
+        KernelDbContext db, StudyId study, CancellationToken cancellationToken) =>
+        LoadActiveErrorFindingsAsync(
+            db,
+            study,
+            scope: null,
+            enrollmentIds: null,
+            collectionInstanceIds: null,
+            observationIds: null,
+            cancellationToken);
+
+    /// <summary>
+    /// Loads full views of active (<see cref="FindingStatus.Open"/> or <see cref="FindingStatus.Investigating"/>)
+    /// <see cref="ValidationSeverity.Error"/> findings in <paramref name="study"/>, pre-filtering narrower lock scopes
+    /// before hydrating full finding details and blinding context.
+    /// </summary>
     internal static async Task<IReadOnlyList<ValidationFindingView>> LoadActiveErrorFindingsAsync(
-        KernelDbContext db, StudyId study, CancellationToken cancellationToken)
+        KernelDbContext db,
+        StudyId study,
+        NodeRef? scope,
+        IReadOnlySet<EnrollmentId>? enrollmentIds,
+        IReadOnlySet<CollectionInstanceId>? collectionInstanceIds,
+        IReadOnlySet<ObservationId>? observationIds,
+        CancellationToken cancellationToken)
     {
         var data = await LoadStudyAsync(db, study, stage: null, cancellationToken).ConfigureAwait(false);
         var activeErrors = data.Derive()
@@ -146,9 +188,76 @@ internal sealed class KernelValidationStore(KernelTenantDbContextFactory context
             .ThenBy(f => f.Dataset, StringComparer.Ordinal)
             .ThenBy(f => f.Finding)
             .ToList();
-        return activeErrors.Count == 0
-            ? []
-            : await DetailAsync(db, activeErrors, cancellationToken).ConfigureAwait(false);
+        if (activeErrors.Count == 0)
+        {
+            return [];
+        }
+
+        if (scope is not null && scope.Kind != NodeKinds.Study)
+        {
+            var ids = activeErrors.Select(s => s.Finding).ToList();
+            var lastRuns = activeErrors.Select(s => s.LastDetectedRun).Distinct().ToList();
+            var targetsByFinding = (await db.Set<ValidationDetectionRecord>().AsNoTracking()
+                    .Where(d => ids.Contains(d.FindingId) && lastRuns.Contains(d.RunId))
+                    .Select(d => new { d.RunId, d.FindingId, d.TargetKind, d.Dataset, d.TargetKey, d.Variable })
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false))
+                .ToDictionary(d => (d.RunId, d.FindingId), d => new FindingTarget(d.TargetKind, d.Dataset, d.TargetKey, d.Variable));
+
+            activeErrors = activeErrors
+                .Where(s => targetsByFinding.TryGetValue((s.LastDetectedRun, s.Finding), out var target)
+                    && MatchesScopedTarget(scope, target, enrollmentIds, collectionInstanceIds, observationIds))
+                .ToList();
+            if (activeErrors.Count == 0)
+            {
+                return [];
+            }
+        }
+
+        return await DetailAsync(db, activeErrors, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool MatchesScopedTarget(
+        NodeRef scope,
+        FindingTarget target,
+        IReadOnlySet<EnrollmentId>? enrollmentIds,
+        IReadOnlySet<CollectionInstanceId>? collectionInstanceIds,
+        IReadOnlySet<ObservationId>? observationIds)
+    {
+        if (target.Kind == FindingTargetKind.Observation
+            && target.Node is { Kind: NodeKinds.Observation } obsNode)
+        {
+            var obsId = ObservationId.FromGuid(obsNode.Id);
+            return observationIds is null ? scope.Kind == NodeKinds.Observation && scope.Id == obsNode.Id : observationIds.Contains(obsId);
+        }
+
+        if (target.Kind == FindingTargetKind.DatasetRecord
+            && Guid.TryParse(target.Key, out var recordGuid))
+        {
+            if (collectionInstanceIds is not null && collectionInstanceIds.Contains(CollectionInstanceId.FromGuid(recordGuid)))
+            {
+                return true;
+            }
+
+            if (scope.Kind is NodeKinds.StudySite or NodeKinds.Enrollment
+                && enrollmentIds is not null
+                && enrollmentIds.Contains(EnrollmentId.FromGuid(recordGuid)))
+            {
+                return true;
+            }
+
+            if (collectionInstanceIds is null && scope.Kind == NodeKinds.CollectionInstance && scope.Id == recordGuid)
+            {
+                return true;
+            }
+
+            if (enrollmentIds is null && scope.Kind == NodeKinds.Enrollment && scope.Id == recordGuid)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The runs, detections and decisions of a study, at one stage or at every stage.</summary>

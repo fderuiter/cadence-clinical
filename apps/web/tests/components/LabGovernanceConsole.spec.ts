@@ -3,6 +3,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import LabGovernanceConsole from "../../src/components/clinical/LabGovernanceConsole.vue";
 import { useToastStore } from "../../src/stores/toasts";
+import { recordedRequest } from "../fetch_mock.js";
 
 describe("LabGovernanceConsole.vue", () => {
   beforeEach(() => {
@@ -10,8 +11,8 @@ describe("LabGovernanceConsole.vue", () => {
     vi.clearAllMocks();
 
     // Mock global fetch
-    global.fetch = vi.fn((input: RequestInfo | URL, options?: any) => {
-      const url = String(input);
+    global.fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : String(input);
       if (url.includes("/api/v1/execution/lab-ranges")) {
         return Promise.resolve({
           ok: true,
@@ -207,12 +208,17 @@ describe("LabGovernanceConsole.vue", () => {
     await dryRunBtn?.trigger("click");
 
     // Verify dry-run API call
-    expect(global.fetch).toHaveBeenCalledWith(
-      "/api/v1/execution/labs/import/dry-run",
-      expect.objectContaining({
-        method: "POST",
-      })
+    await flushPromises();
+    const dryRunCalls = await Promise.all(
+      vi
+        .mocked(global.fetch)
+        .mock.calls.map((_, i) => recordedRequest(vi.mocked(global.fetch), i))
     );
+    const dryRunReq = dryRunCalls.find((r) =>
+      r.url.includes("/api/v1/execution/labs/import/dry-run")
+    );
+    expect(dryRunReq).toBeDefined();
+    expect(dryRunReq?.method).toBe("POST");
 
     // Verify preview results render
     expect(wrapper.text()).toContain("Pre-Flight Validation Preview");
@@ -243,6 +249,7 @@ describe("LabGovernanceConsole.vue", () => {
       b.text().includes("Pre-Flight Dry Run")
     );
     await dryRunBtn?.trigger("click");
+    await flushPromises();
 
     // Commit import
     const commitBtn = wrapper
@@ -253,15 +260,18 @@ describe("LabGovernanceConsole.vue", () => {
 
     // Verify commit API call
     await flushPromises();
-    expect(global.fetch).toHaveBeenCalledWith(
-      "/api/v1/execution/labs/import/commit",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({
-          "X-Change-Reason":
-            "Updating clinical trial protocol normal reference bounds",
-        }),
-      })
+    const commitCalls = await Promise.all(
+      vi
+        .mocked(global.fetch)
+        .mock.calls.map((_, i) => recordedRequest(vi.mocked(global.fetch), i))
+    );
+    const commitReq = commitCalls.find((r) =>
+      r.url.includes("/api/v1/execution/labs/import/commit")
+    );
+    expect(commitReq).toBeDefined();
+    expect(commitReq?.method).toBe("POST");
+    expect(commitReq?.headers.get("X-Change-Reason")).toBe(
+      "Updating clinical trial protocol normal reference bounds"
     );
     expect(alertSpy).not.toHaveBeenCalled();
     expect(useToastStore().toasts).toEqual(

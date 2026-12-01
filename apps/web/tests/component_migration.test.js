@@ -4,8 +4,8 @@ import { createPinia, setActivePinia } from "pinia";
 import CtmsView from "../src/views/CtmsView.vue";
 import MdrView from "../src/views/MdrView.vue";
 import ClinicalSoAMatrix from "../src/components/clinical/ClinicalSoAMatrix.vue";
-import { apiClient } from "../src/api/apiClient";
 import { ctmsApi } from "../src/api/ctmsApi";
+import { ctmsFinancialsApi } from "../src/api/ctmsFinancialsApi";
 import { executionApi } from "../src/api/executionApi";
 
 describe("CtmsView.vue native list rendering migration", () => {
@@ -65,10 +65,12 @@ describe("CtmsView.vue native list rendering migration", () => {
       pi_name: "Dr. Arthur Pendragon",
     });
 
-    vi.spyOn(apiClient, "get").mockResolvedValue([]);
-    vi.spyOn(apiClient, "post").mockResolvedValue({});
-    vi.spyOn(apiClient, "put").mockResolvedValue({});
-    vi.spyOn(apiClient, "delete").mockResolvedValue({});
+    vi.spyOn(ctmsFinancialsApi, "listWorkload").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listRecruitment").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listGrants").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listFinancialTemplates").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listBudgetAdjustments").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listExchangeRates").mockResolvedValue([]);
   });
 
   it("renders milestone and visits tables with correct headers and classes", async () => {

@@ -3,7 +3,7 @@
     <!-- Header Area -->
     <header class="builder-header">
       <div class="header-left">
-        <h2>ICF Authoring: {{ econsentStore.currentIcf?.title }}</h2>
+        <h1>ICF Authoring: {{ econsentStore.currentIcf?.title }}</h1>
         <span class="study-tag"
           >Study: {{ econsentStore.currentIcf?.studyId || "CADENCE-101" }}</span
         >
@@ -81,7 +81,7 @@
       <!-- Sidebar / Outline Nav -->
       <nav class="section-outline">
         <div class="outline-group">
-          <h4>Modular Consent Clauses</h4>
+          <h2>Modular Consent Clauses</h2>
           <ul id="consent-clauses-list">
             <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
             <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
@@ -151,7 +151,7 @@
         </div>
 
         <div class="outline-group separator">
-          <h4>Interactive Checks</h4>
+          <h2>Interactive Checks</h2>
           <ul>
             <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
             <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
@@ -169,7 +169,7 @@
 
         <!-- Version History List -->
         <div class="outline-group separator history-group">
-          <h4>Version Audit History</h4>
+          <h2>Version Audit History</h2>
           <div class="history-list">
             <div
               v-for="(hist, idx) in econsentStore.versionHistory"
@@ -189,7 +189,7 @@
       </nav>
 
       <!-- Main Editor/Workspace Pane -->
-      <main class="editor-pane">
+      <section class="editor-pane" aria-label="ICF section editor workspace">
         <div v-if="!showQuiz && activeSection">
           <IcfSectionEditor
             :section="activeSection"
@@ -205,7 +205,7 @@
             left outline to start editing.
           </p>
         </div>
-      </main>
+      </section>
     </div>
 
     <!-- Signature Capture Modal -->
@@ -423,6 +423,7 @@ const formatTime = (isoString) => {
   flex-wrap: wrap;
 }
 
+.header-left h1,
 .header-left h2 {
   margin: 0;
   font-size: 1.4rem;
@@ -516,6 +517,7 @@ const formatTime = (isoString) => {
   height: fit-content;
 }
 
+.outline-group h2,
 .outline-group h4 {
   margin: 0 0 10px 0;
   font-size: 0.85rem;

@@ -19,7 +19,7 @@
             :stroke-width="1.75"
             focusable="false"
           />
-          <h3 class="drawer-title">eTMF Study Binder Export</h3>
+          <h2 class="drawer-title">eTMF Study Binder Export</h2>
         </div>
         <button
           type="button"
@@ -193,7 +193,7 @@
 
       <!-- Export Job History Section -->
       <div class="history-section">
-        <h4 class="history-title">Export Job History</h4>
+        <h3 class="history-title">Export Job History</h3>
         <div v-if="exportJobs && exportJobs.length > 0" class="history-list">
           <div
             v-for="job in exportJobs"

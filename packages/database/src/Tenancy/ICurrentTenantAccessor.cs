@@ -39,6 +39,8 @@ public interface ITenantScope
 
     IDisposable Bind(string tenantCode);
 
+    IDisposable BindScoping(TenantScopingCaps? scoping);
+
     IDisposable Suppress();
 }
 
@@ -52,6 +54,7 @@ public sealed class CurrentTenantAccessor(
 
     private static readonly AsyncLocal<Guid?> BoundTenantLocal = new();
     private static readonly AsyncLocal<string?> BoundTenantCodeLocal = new();
+    private static readonly AsyncLocal<TenantScopingCaps?> BoundTenantScopingLocal = new();
     private static readonly AsyncLocal<bool> SuppressedLocal = new();
 
     private string? _nonHttpFallbackTenantCode;
@@ -120,7 +123,8 @@ public sealed class CurrentTenantAccessor(
     public TenantScopingCaps? CurrentTenantScoping =>
         SuppressedLocal.Value
             ? null
-            : (httpContextAccessor?.HttpContext?.Items[GatewayAuthenticationHandler.PrincipalItemKey] as Principal)?.TenantScoping;
+            : BoundTenantScopingLocal.Value
+                ?? (httpContextAccessor?.HttpContext?.Items[GatewayAuthenticationHandler.PrincipalItemKey] as Principal)?.TenantScoping;
 
     public bool HasHttpRequestWithoutTenant
     {
@@ -398,6 +402,13 @@ public sealed class CurrentTenantAccessor(
             BoundTenantLocal.Value = prevId;
             BoundTenantCodeLocal.Value = prevCode;
         });
+    }
+
+    public IDisposable BindScoping(TenantScopingCaps? scoping)
+    {
+        TenantScopingCaps? prev = BoundTenantScopingLocal.Value;
+        BoundTenantScopingLocal.Value = scoping;
+        return new ScopeReset(() => BoundTenantScopingLocal.Value = prev);
     }
 
     public IDisposable Suppress()

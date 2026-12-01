@@ -831,6 +831,101 @@ public sealed class TicketEndpointsTests : IAsyncDisposable
         fetchedDetail.SubjectCode.Should().Be("SUBJ-1001");
     }
 
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    [GxPRequirement("PRD-TCK-001")]
+    [GxPRequirement("PRD-TCK-002")]
+    public async Task CreateAndListTickets_PreservesUnmangledEnrollmentSourceRoute_FiltersBySubjectId_AndRejectsInvalidSourceRoutes()
+    {
+        await EnsureDbCreatedAsync();
+        using var crcClient = CreateScopedClient(
+            "usr-crc-scope-sync",
+            ["CRC"],
+            studyIds: ["CADENCE-101"],
+            siteIds: ["SITE-101"]);
+
+        const string enrollmentRoute =
+            "/studies/CADENCE-101?stage=start&section=participants&site=SITE-101&participant=enrollment:04468158-6e2e-4f7c-b3eb-4f2d9c92a551";
+
+        using (var sub1Req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tickets")
+        {
+            Content = JsonContent.Create(new CreateTicketRequestDto(
+                Title: "[Help Escalation] Enrollment query on /studies/CADENCE-101",
+                Description: "Escalated from Clinical Canvas for pseudonymous subject SUBJ-101-001.",
+                Category: "DATA_QUERY",
+                GxpSeverity: "MINOR",
+                Priority: "MEDIUM",
+                StudyScope: "CADENCE-101",
+                SiteScope: "SITE-101",
+                SubjectCode: "SUBJ-101-001",
+                SourceRoute: enrollmentRoute,
+                Persona: "site_crc")),
+        })
+        {
+            sub1Req.Headers.Add(GatewayHeaders.ChangeReason, "Escalated from Clinical Canvas enrollment NodeRef");
+            var sub1Resp = await crcClient.SendAsync(sub1Req, Ct);
+            sub1Resp.StatusCode.Should().Be(HttpStatusCode.Created);
+            var sub1Created = await sub1Resp.Content.ReadFromJsonAsync<TicketResponseDto>(cancellationToken: Ct);
+            sub1Created.Should().NotBeNull();
+            sub1Created!.SubjectCode.Should().Be("SUBJ-101-001");
+            sub1Created.SourceRoute.Should().Be(enrollmentRoute);
+        }
+
+        using (var sub2Req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tickets")
+        {
+            Content = JsonContent.Create(new CreateTicketRequestDto(
+                Title: "[Help Escalation] Visit schedule check on /studies/CADENCE-101",
+                Description: "Escalated from Clinical Canvas for pseudonymous subject SUBJ-101-002.",
+                Category: "DATA_QUERY",
+                GxpSeverity: "MINOR",
+                Priority: "LOW",
+                StudyScope: "CADENCE-101",
+                SiteScope: "SITE-101",
+                SubjectCode: "SUBJ-101-002",
+                SourceRoute: "/studies/CADENCE-101?stage=data&section=visits&site=SITE-101&participant=participant:11111111-2222-4333-8444-555555555555",
+                Persona: "site_crc")),
+        })
+        {
+            sub2Req.Headers.Add(GatewayHeaders.ChangeReason, "Escalated from Clinical Canvas participant NodeRef");
+            (await crcClient.SendAsync(sub2Req, Ct)).StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        var siteAll = await crcClient.GetFromJsonAsync<List<TicketResponseDto>>(
+            "/api/v1/tickets?study_id=CADENCE-101&site_id=SITE-101",
+            Ct);
+        siteAll.Should().HaveCount(2);
+
+        var filteredSub1 = await crcClient.GetFromJsonAsync<List<TicketResponseDto>>(
+            "/api/v1/tickets?study_id=CADENCE-101&site_id=SITE-101&subject_id=subj-101-001",
+            Ct);
+        filteredSub1.Should().ContainSingle().Which.SourceRoute.Should().Be(enrollmentRoute);
+
+        string[] rejectedRoutes =
+        [
+            "https://evil.example/studies/CADENCE-101",
+            "//evil.example/studies/CADENCE-101",
+            "/subject-portal/consent",
+            "/unregistered-external-surface?site=SITE-101",
+            "/ecrf?contact=jane.patient@clinic-mail.org", // deid-ignore: synthetic PII rejection test fixture
+        ];
+
+        foreach (string badRoute in rejectedRoutes)
+        {
+            using var badReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tickets")
+            {
+                Content = JsonContent.Create(new CreateTicketRequestDto(
+                    Title: "Invalid route probe",
+                    Description: "Checking source_route allowlist enforcement.",
+                    StudyScope: "CADENCE-101",
+                    SiteScope: "SITE-101",
+                    SubjectCode: "SUBJ-101-001",
+                    SourceRoute: badRoute)),
+            };
+            badReq.Headers.Add(GatewayHeaders.ChangeReason, "Route allowlist probe");
+            (await crcClient.SendAsync(badReq, Ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+    }
+
     private static async Task<TicketResponseDto> CreateTestTicketAsync(HttpClient client, string studyCode, string siteCode)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tickets")

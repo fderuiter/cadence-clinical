@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Cadence.Apps.Execution.Domain.Cec;
 using Cadence.Apps.Execution.Domain.Cgt;
@@ -14,6 +16,7 @@ using Cadence.Apps.Execution.Infrastructure.Persistence.Configurations;
 using Cadence.Apps.Execution.Infrastructure.Security;
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
+using Cadence.Database;
 using Cadence.Database.Configurations;
 using Cadence.Database.Signatures;
 using Cadence.Database.Tenancy;
@@ -46,6 +49,17 @@ namespace Cadence.Apps.Execution.Infrastructure.Persistence;
 /// </summary>
 public sealed class ExecutionDbContext(DbContextOptions<ExecutionDbContext> options) : DbContext(options), ITenantScopedDbContext
 {
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
+        this.ExecuteSaveChangesInTransaction(acceptAllChangesOnSuccess, base.SaveChanges);
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default) =>
+        this.ExecuteSaveChangesInTransactionAsync(
+            acceptAllChangesOnSuccess,
+            base.SaveChangesAsync,
+            cancellationToken: cancellationToken);
+
     public Guid? ActiveInMemoryTenantFilter => StandaloneTenantModelExtensions.ResolveInMemoryTenantFilter(this);
 
     public string? ActiveInMemoryTenantStringFilter => StandaloneTenantModelExtensions.ResolveInMemoryTenantStringFilter(this);
@@ -115,31 +129,8 @@ public sealed class ExecutionDbContext(DbContextOptions<ExecutionDbContext> opti
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.ApplyConfiguration(new ClinicalSubjectConfiguration());
-        modelBuilder.ApplyConfiguration(new SubjectConsentConfiguration());
-        modelBuilder.ApplyConfiguration(new RandomizationSchemeConfiguration());
-        modelBuilder.ApplyConfiguration(new RandomizationListSlotConfiguration());
-        modelBuilder.ApplyConfiguration(new RandomizationAllocationConfiguration());
-        modelBuilder.ApplyConfiguration(new SiteComplianceCacheConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(ExecutionDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new SiteActivationPeriodConfiguration(this));
-        modelBuilder.ApplyConfiguration(new StagedAdverseEventReviewConfiguration());
-        modelBuilder.ApplyConfiguration(new CecDossierConfiguration());
-        modelBuilder.ApplyConfiguration(new CecChairAdjudicationConfiguration());
-        modelBuilder.ApplyConfiguration(new CgtChainOfCustodyConfiguration());
-        modelBuilder.ApplyConfiguration(new CgtMilestoneEventConfiguration());
-        modelBuilder.ApplyConfiguration(new CgtBedsideVerificationConfiguration());
-        modelBuilder.ApplyConfiguration(new CgtDestructionCertificateConfiguration());
-        modelBuilder.ApplyConfiguration(new CgtVialReturnReconciliationConfiguration());
-        modelBuilder.ApplyConfiguration(new SynonymRuleConfiguration());
-        modelBuilder.ApplyConfiguration(new BulkSynonymImportJobConfiguration());
-        modelBuilder.ApplyConfiguration(new DeviceInventoryItemConfiguration());
-        modelBuilder.ApplyConfiguration(new DeviceDeficiencyConfiguration());
-        modelBuilder.ApplyConfiguration(new DeviceQuarantineRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new IpKitInventoryItemConfiguration());
-        modelBuilder.ApplyConfiguration(new IpKitReconciliationBatchConfiguration());
-        modelBuilder.ApplyConfiguration(new IpKitReconciliationCertificateConfiguration());
-        modelBuilder.ApplyConfiguration(new LabReferenceRangeConfiguration());
-        modelBuilder.ApplyConfiguration(new BulkLabRangeImportJobConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());
         AuditLogEntryConfiguration.ConfigureChainIndexes(modelBuilder.Entity<AuditLogEntry>());

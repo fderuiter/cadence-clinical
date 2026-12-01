@@ -1,9 +1,12 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Cadence.Apps.Ctms.Domain;
 using Cadence.Apps.Ctms.Infrastructure.Persistence.Configurations;
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
+using Cadence.Database;
 using Cadence.Database.Configurations;
 using Cadence.Database.Signatures;
 using Cadence.Database.Tenancy;
@@ -17,6 +20,16 @@ namespace Cadence.Apps.Ctms.Infrastructure.Persistence;
 /// </summary>
 public sealed class CtmsDbContext(DbContextOptions<CtmsDbContext> options) : DbContext(options), ITenantScopedDbContext
 {
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
+        this.ExecuteSaveChangesInTransaction(acceptAllChangesOnSuccess, base.SaveChanges);
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default) =>
+        this.ExecuteSaveChangesInTransactionAsync(
+            acceptAllChangesOnSuccess,
+            base.SaveChangesAsync,
+            cancellationToken: cancellationToken);
     public Guid? ActiveInMemoryTenantFilter => StandaloneTenantModelExtensions.ResolveInMemoryTenantFilter(this);
 
     public string? ActiveInMemoryTenantStringFilter => StandaloneTenantModelExtensions.ResolveInMemoryTenantStringFilter(this);
@@ -24,8 +37,8 @@ public sealed class CtmsDbContext(DbContextOptions<CtmsDbContext> options) : DbC
     public DbSet<CtmsClinicalQuery> CtmsClinicalQueries => Set<CtmsClinicalQuery>();
     public DbSet<CtmsCraAllocation> CtmsCraAllocations => Set<CtmsCraAllocation>();
     public DbSet<CtmsDefeatedMonitoringVisit> CtmsDefeatedMonitoringVisits => Set<CtmsDefeatedMonitoringVisit>();
-    public DbSet<CtmsDelegation> CtmsDelegations => Set<CtmsDelegation>();
-    public DbSet<CtmsDelegationPeriod> CtmsDelegationPeriods => Set<CtmsDelegationPeriod>();
+    public DbSet<CtmsDoaTaskEndorsement> CtmsDoaTaskEndorsements => Set<CtmsDoaTaskEndorsement>();
+    public DbSet<CtmsDoaTaskEndorsementPeriod> CtmsDoaTaskEndorsementPeriods => Set<CtmsDoaTaskEndorsementPeriod>();
     public DbSet<CtmsGeneratedLetter> CtmsGeneratedLetters => Set<CtmsGeneratedLetter>();
     public DbSet<CtmsInvestigatorGrant> CtmsInvestigatorGrants => Set<CtmsInvestigatorGrant>();
     public DbSet<CtmsMonitoringVisitFinding> CtmsMonitoringVisitFindings => Set<CtmsMonitoringVisitFinding>();
@@ -35,8 +48,6 @@ public sealed class CtmsDbContext(DbContextOptions<CtmsDbContext> options) : DbC
     public DbSet<CtmsSiteMilestone> CtmsSiteMilestones => Set<CtmsSiteMilestone>();
     public DbSet<CtmsBudgetLineItem> CtmsBudgetLineItems => Set<CtmsBudgetLineItem>();
     public DbSet<CtmsPaymentMilestone> CtmsPaymentMilestones => Set<CtmsPaymentMilestone>();
-    public DbSet<DoaDelegationRecord> DoaDelegationRecords => Set<DoaDelegationRecord>();
-    public DbSet<DoaDelegationPeriod> DoaDelegationPeriods => Set<DoaDelegationPeriod>();
     public DbSet<CtmsInvestigatorPayable> CtmsInvestigatorPayables => Set<CtmsInvestigatorPayable>();
     public DbSet<CtmsSiteGreenlightGate> CtmsSiteGreenlightGates => Set<CtmsSiteGreenlightGate>();
     public DbSet<AuditLogEntry> AuditLogEntries => Set<AuditLogEntry>();
@@ -47,25 +58,8 @@ public sealed class CtmsDbContext(DbContextOptions<CtmsDbContext> options) : DbC
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.ApplyConfiguration(new CtmsAuditLogConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsClinicalQueryConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsCraAllocationConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsDefeatedMonitoringVisitConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsDelegationConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsDelegationPeriodConfiguration(this));
-        modelBuilder.ApplyConfiguration(new CtmsGeneratedLetterConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsInvestigatorGrantConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsMonitoringVisitFindingConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsMonitoringVisitConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsRecruitmentRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsRegulatoryFormConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsSiteMilestoneConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsBudgetLineItemConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsPaymentMilestoneConfiguration());
-        modelBuilder.ApplyConfiguration(new DoaDelegationRecordConfiguration());
-        modelBuilder.ApplyConfiguration(new DoaDelegationPeriodConfiguration(this));
-        modelBuilder.ApplyConfiguration(new CtmsInvestigatorPayableConfiguration());
-        modelBuilder.ApplyConfiguration(new CtmsSiteGreenlightGateConfiguration());
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(CtmsDbContext).Assembly);
+        modelBuilder.ApplyConfiguration(new CtmsDoaTaskEndorsementPeriodConfiguration(this));
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());

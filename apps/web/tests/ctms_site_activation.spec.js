@@ -8,7 +8,7 @@ import { ctmsApi } from "../src/api/ctmsApi";
 import { executionApi } from "../src/api/executionApi";
 import { kernelApi } from "../src/api/kernelApi";
 import { kernelGovernanceApi } from "../src/api/kernelGovernanceApi";
-import { apiClient } from "../src/api/apiClient";
+import { ctmsFinancialsApi } from "../src/api/ctmsFinancialsApi";
 import CtmsView from "../src/views/CtmsView.vue";
 
 vi.mock("../src/api/kernelApi", () => ({
@@ -125,7 +125,12 @@ describe("CTMS site activation and live workspaces (Execution + CTMS)", () => {
     vi.mocked(ctmsApi.listSiteMilestones).mockResolvedValue([]);
     vi.mocked(ctmsApi.listMonitoringVisits).mockReset();
     vi.mocked(ctmsApi.listMonitoringVisits).mockResolvedValue([]);
-    vi.spyOn(apiClient, "get");
+    vi.spyOn(ctmsFinancialsApi, "listWorkload");
+    vi.spyOn(ctmsFinancialsApi, "listRecruitment");
+    vi.spyOn(ctmsFinancialsApi, "listGrants");
+    vi.spyOn(ctmsFinancialsApi, "listFinancialTemplates");
+    vi.spyOn(ctmsFinancialsApi, "listBudgetAdjustments");
+    vi.spyOn(ctmsFinancialsApi, "listExchangeRates");
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -155,7 +160,8 @@ describe("CTMS site activation and live workspaces (Execution + CTMS)", () => {
     expect(wrapper.find("#kpi-total-subjects").exists()).toBe(false);
     expect(wrapper.find("#ctms-workload-container").exists()).toBe(false);
     expect(wrapper.find("#ctms-recruitment-container").exists()).toBe(false);
-    expect(apiClient.get).not.toHaveBeenCalled();
+    expect(ctmsFinancialsApi.listWorkload).not.toHaveBeenCalled();
+    expect(ctmsFinancialsApi.listRecruitment).not.toHaveBeenCalled();
     expect(executionApi.getSiteComplianceStatus).not.toHaveBeenCalled();
     expect(ctmsApi.listSiteMilestones).not.toHaveBeenCalled();
     expect(wrapper.find("#site-compliance-status").text()).toContain(
@@ -192,7 +198,7 @@ describe("CTMS site activation and live workspaces (Execution + CTMS)", () => {
       "SITE-7",
       "CAD-101"
     );
-    expect(apiClient.get).not.toHaveBeenCalled();
+    expect(ctmsFinancialsApi.listWorkload).not.toHaveBeenCalled();
     expect(wrapper.find("#site-compliance-status").text()).toContain(
       "Complete: eTMF reports every activation document for site SITE-7 in CAD-101 approved."
     );
@@ -503,7 +509,12 @@ describe("CTMS site activation and live workspaces (Execution + CTMS)", () => {
     vi.stubEnv("VITE_DEMO_MODE", "true");
     pinia = createPinia();
     setActivePinia(pinia);
-    vi.mocked(apiClient.get).mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listWorkload").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listRecruitment").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listGrants").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listFinancialTemplates").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listBudgetAdjustments").mockResolvedValue([]);
+    vi.spyOn(ctmsFinancialsApi, "listExchangeRates").mockResolvedValue([]);
 
     const wrapper = await mountView();
 

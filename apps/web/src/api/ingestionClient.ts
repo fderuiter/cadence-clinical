@@ -1,17 +1,18 @@
-import { encodeChangeReason } from "./changeReason";
-import { ApiError, unwrapResponse, getBaseUrl } from "./client";
+import { buildAuditHeaders } from "ui";
+import { ApiError, requestGatewayJson, unwrapResponse } from "./client";
 import { openApiClient } from "./legacyClient";
-import {
-  applyDemoIdentityHeaders,
-  fetchWithSingleFlightRetry,
-  getBearerToken,
-  notifySubscriptionExpiredIfNeeded,
-} from "./authorization.js";
 import type { paths } from "./types";
-import { isDemoBuild } from "../utils/demoMode";
 
 export interface IngestionOptions {
   changeReason?: string;
+}
+
+export interface CorrectDigitizationStagePayload {
+  stage: string;
+  corrected_data: Record<string, unknown>;
+  signature_username?: string;
+  change_reason?: string;
+  resume_pipeline?: boolean;
 }
 
 /**
@@ -23,47 +24,46 @@ export const ingestionClient = {
    */
   async uploadProtocol(file: File, options: IngestionOptions = {}) {
     const { changeReason = "Upload protocol document" } = options;
-    const baseUrl = getBaseUrl();
-    const url = `${baseUrl}/api/v1/designer/ingestion/upload`;
-
     const formData = new FormData();
     formData.append("file", file);
+    try {
+      return await requestGatewayJson("/api/v1/designer/ingestion/upload", {
+        method: "POST",
+        changeReason,
+        body: formData,
+      });
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.message === `Request failed with status ${error.status}`
+      ) {
+        throw new ApiError(
+          "Upload failed",
+          error.status,
+          error.statusText,
+          error.data
+        );
+      }
+      throw error;
+    }
+  },
 
-    const headers: Record<string, string> = {};
-    const token = await getBearerToken();
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-    if (isDemoBuild()) {
-      applyDemoIdentityHeaders(headers);
-    }
-    if (changeReason) {
-      headers["X-Change-Reason"] = encodeChangeReason(changeReason);
-    }
-
-    const response = await fetchWithSingleFlightRetry(url, {
-      method: "POST",
-      headers,
-      body: formData,
-    });
-
-    if (!response.ok) {
-      const data = (await response.json().catch(() => null)) as Record<
-        string,
-        unknown
-      > | null;
-      const expiredGuidance = notifySubscriptionExpiredIfNeeded(
-        response.status,
-        data
-      );
-      throw new ApiError(
-        expiredGuidance || (data?.detail as string) || "Upload failed",
-        response.status,
-        response.statusText,
-        data
-      );
-    }
-    return response.json();
+  /**
+   * Submits human-in-the-loop correction for a paused digitization DAG stage.
+   */
+  correctDigitizationStage(
+    jobId: string,
+    stage: string,
+    payload: CorrectDigitizationStagePayload
+  ) {
+    return requestGatewayJson(
+      `/api/v1/designer/digitization/dag/jobs/${encodeURIComponent(jobId)}/stages/${encodeURIComponent(stage)}/correct`,
+      {
+        method: "POST",
+        changeReason: payload.change_reason,
+        body: payload as unknown as Record<string, unknown>,
+      }
+    );
   },
 
   /**
@@ -76,7 +76,7 @@ export const ingestionClient = {
         "/api/v1/designer/ingestion/candidates/{candidate_id}",
         {
           params: { path: { candidate_id: candidateId } },
-          headers: { "X-Change-Reason": encodeChangeReason(changeReason) },
+          headers: buildAuditHeaders({ changeReason }),
         }
       )
     );
@@ -109,7 +109,7 @@ export const ingestionClient = {
             reason,
             ...updatedFields,
           } as paths["/api/v1/designer/ingestion/candidates/{candidate_id}/items/{item_id}/transition"]["post"]["requestBody"]["content"]["application/json"],
-          headers: { "X-Change-Reason": encodeChangeReason(changeReason) },
+          headers: buildAuditHeaders({ changeReason }),
         }
       )
     );
@@ -125,7 +125,7 @@ export const ingestionClient = {
         {
           params: { path: { candidate_id: candidateId } },
           body: { change_reason: changeReason },
-          headers: { "X-Change-Reason": encodeChangeReason(changeReason) },
+          headers: buildAuditHeaders({ changeReason }),
         }
       )
     );

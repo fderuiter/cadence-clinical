@@ -10,7 +10,7 @@ import { hasActiveModalFocusTrap, useEscapeClose } from "ui";
 import {
   buildScopedWorkflowPath,
   resolveWorkspaceNavigationScope,
-} from "../../canvas/palette";
+} from "../../canvas/paletteScope";
 import { useActiveStudyScope } from "../../composables/useActiveStudyScope";
 import { isScreenAvailable } from "../../router/availability.js";
 import {
@@ -198,10 +198,31 @@ export function useContextualHelpSync({
     (newFullRoute) => {
       if (
         newFullRoute &&
-        canonicalRoute.value === knowledgeStore.currentRoute &&
+        (canonicalRoute.value === knowledgeStore.currentRoute ||
+          knowledgeStore.hasLoadedContextualHelp) &&
         newFullRoute !== knowledgeStore.rawRoute
       ) {
         knowledgeStore.rawRoute = newFullRoute;
+        knowledgeStore.hasLoadedDrawerTickets = false;
+        if (knowledgeStore.selectedTicket) {
+          const scope = knowledgeStore.activeRouteScope || {};
+          const sel = knowledgeStore.selectedTicket;
+          const studyMismatch =
+            Boolean(scope.study_id && sel.study_id) &&
+            String(sel.study_id).toUpperCase() !==
+              String(scope.study_id).toUpperCase();
+          const siteMismatch =
+            Boolean(scope.site_id && sel.site_id) &&
+            String(sel.site_id).toUpperCase() !==
+              String(scope.site_id).toUpperCase();
+          const subjectMismatch =
+            Boolean(scope.subject_id) &&
+            String(sel.subject_id || "").toUpperCase() !==
+              String(scope.subject_id).toUpperCase();
+          if (studyMismatch || siteMismatch || subjectMismatch) {
+            knowledgeStore.clearSelectedDrawerTicket();
+          }
+        }
         if (
           knowledgeStore.isOpen &&
           knowledgeStore.activeDrawerTab === "tickets" &&

@@ -800,8 +800,9 @@ public sealed class KernelBatchVisibilityPostgresTests(KernelPostgresFixture fix
         TenantId tenant, Actor grantee, AuthorityScope scope, CancellationToken ct, bool withGrantOption = false)
     {
         var grant = GrantId.New();
+        var capability = grantee.Kind == ActorKind.AutomationAgent ? "simulation.run" : "observation.record";
         await _scenario.OkAsync(
-            new IssueGrant(tenant, grant, grantee, "observation.record", null, scope, fixture.Clock.UtcNow, null, withGrantOption, KernelProtocolScenario.Key(), "Appointed to role"),
+            new IssueGrant(tenant, grant, grantee, capability, null, scope, fixture.Clock.UtcNow, null, withGrantOption, KernelProtocolScenario.Key(), "Appointed to role"),
             ct);
         return grant;
     }

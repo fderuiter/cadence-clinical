@@ -4,16 +4,13 @@ import { createPinia, setActivePinia } from "pinia";
 import ProtocolDigitizationView from "@/views/ProtocolDigitizationView.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useClinicalStore } from "@/stores/clinical";
-import { apiClient } from "@/api/apiClient";
+import { requestGatewayJson } from "@/api/client";
 
-vi.mock("@/api/apiClient", () => {
+vi.mock("@/api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/api/client")>();
   return {
-    apiClient: {
-      get: vi.fn(),
-      post: vi.fn(),
-      put: vi.fn(),
-      delete: vi.fn(),
-    },
+    ...actual,
+    requestGatewayJson: vi.fn(),
   };
 });
 
@@ -104,14 +101,16 @@ describe("ProtocolDigitizationView.vue - AI Protocol Ingestion & Synthesis Speci
     authStore.isAuthenticated = true;
     authStore.rawRoles = ["Sponsor Designer", "Data Manager"];
 
-    vi.mocked(apiClient.post).mockImplementation((url) => {
-      if (url.includes("/digitize") || url.includes("/ingest")) {
+    vi.mocked(requestGatewayJson).mockImplementation((url) => {
+      if (
+        url.includes("/digitize") ||
+        url.includes("/ingest") ||
+        url.includes("/upload")
+      ) {
         return Promise.resolve(mockExtractionData);
       }
       return Promise.resolve({});
     });
-
-    vi.mocked(apiClient.get).mockResolvedValue({});
     vi.clearAllMocks();
   });
 

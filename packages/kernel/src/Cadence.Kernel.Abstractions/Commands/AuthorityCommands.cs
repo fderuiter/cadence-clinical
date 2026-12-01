@@ -15,6 +15,14 @@ namespace Cadence.Kernel.Commands;
 /// <para><c>Capabilities</c>: The capability tokens the role bundles, at least one.</para>
 /// </remarks>
 [KernelCapability("role.define", VerbClass.Approve)]
+[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
+[RaisesKernelErrors(
+    typeof(AuthorityErrors),
+    nameof(AuthorityErrors.RoleCodeInvalid),
+    nameof(AuthorityErrors.RoleNameInvalid),
+    nameof(AuthorityErrors.RoleCodeTaken),
+    nameof(AuthorityErrors.CapabilityInvalid),
+    nameof(AuthorityErrors.UnblindingNotBundled))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [BaselineKernelCommand]
 public sealed record DefineRole(
@@ -36,6 +44,16 @@ public sealed record DefineRole(
 /// <para><c>WithGrantOption</c>: Whether the grantee may delegate it (<see cref="DelegateGrant"/>).</para>
 /// </remarks>
 [KernelCapability("grant.issue", VerbClass.Approve)]
+[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
+[RaisesKernelErrors(
+    typeof(AuthorityErrors),
+    nameof(AuthorityErrors.GrantTargetInvalid),
+    nameof(AuthorityErrors.CapabilityInvalid),
+    nameof(AuthorityErrors.AgentGrantNotPermitted),
+    nameof(AuthorityErrors.ScopeInvalid),
+    nameof(AuthorityErrors.ValidityInvalid),
+    nameof(AuthorityErrors.RoleUnknown),
+    nameof(AuthorityErrors.ScopeUnknown))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [BaselineKernelCommand]
 public sealed record IssueGrant(
@@ -57,6 +75,20 @@ public sealed record IssueGrant(
 /// within the parent's, and it stops authorizing as soon as the parent does.
 /// </summary>
 [KernelCapability("grant.delegate", VerbClass.Execute, Resource = nameof(ParentGrantId))]
+[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists), nameof(KernelErrors.NotFound))]
+[RaisesKernelErrors(
+    typeof(AuthorityErrors),
+    nameof(AuthorityErrors.ParentInactive),
+    nameof(AuthorityErrors.GrantOptionRequired),
+    nameof(AuthorityErrors.SelfDelegation),
+    nameof(AuthorityErrors.GrantTargetInvalid),
+    nameof(AuthorityErrors.CapabilityInvalid),
+    nameof(AuthorityErrors.AgentGrantNotPermitted),
+    nameof(AuthorityErrors.ScopeInvalid),
+    nameof(AuthorityErrors.ValidityInvalid),
+    nameof(AuthorityErrors.RoleUnknown),
+    nameof(AuthorityErrors.ScopeUnknown),
+    nameof(AuthorityErrors.DelegationExceedsParent))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [BaselineKernelCommand]
 public sealed record DelegateGrant(
@@ -79,6 +111,8 @@ public sealed record DelegateGrant(
 /// delegation it signed.
 /// </summary>
 [KernelCapability("grant.revoke", VerbClass.Approve, Resource = nameof(GrantId))]
+[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound))]
+[RaisesKernelErrors(typeof(AuthorityErrors), nameof(AuthorityErrors.RevocationInvalid))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [BaselineKernelCommand]
 public sealed record RevokeGrant(
@@ -121,6 +155,9 @@ public static class AuthorityErrors
 
     public static readonly KernelError UnblindingNotBundled =
         new("K.Authority.UnblindingNotBundled", 422, "Unblinding capabilities are granted one by one, never in a role (K-AUTH-4).");
+
+    public static readonly KernelError AgentGrantNotPermitted =
+        new("K.Authority.AgentGrantNotPermitted", 422, "A standing grant to an automation agent may name only read, propose, or operational execute capabilities, never a role, approval, attestation, clinical truth write, or unblinding (K-AI-7).");
 
     public static readonly KernelError RoleUnknown =
         new("K.Authority.RoleUnknown", 404, "The role does not exist.");

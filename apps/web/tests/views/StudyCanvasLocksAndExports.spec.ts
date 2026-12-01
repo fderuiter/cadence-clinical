@@ -6,6 +6,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import axe from "axe-core";
 import { findSection, STAGES } from "../../src/canvas/lifecycle";
 import { clearKernelStudyCache } from "../../src/canvas/kernelStudy";
+import {
+  clearNodeResolutionCache,
+  getNodeDisplay,
+} from "../../src/canvas/nodeResolver";
+import {
+  closeEntityPeekDrawer,
+  useEntityPeekDrawer,
+} from "../../src/composables/useEntityPeekDrawer";
 import { AVAILABLE_SCREENS } from "../../src/router/availability.js";
 
 const STUDY_ID = "01960000-0000-7000-8000-000000000001";
@@ -111,6 +119,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import {
   ASSERTION_SCOPE_NOT_READY,
   describeLockError,
+  kernelApi,
 } from "../../src/api/kernelApi";
 import ExportsSection from "../../src/components/canvas/ExportsSection.vue";
 import LocksSection from "../../src/components/canvas/LocksSection.vue";
@@ -136,6 +145,8 @@ describe("Clinical Canvas locks, streaming exports, and inline controls (#5466, 
   beforeEach(() => {
     setActivePinia(createPinia());
     clearKernelStudyCache();
+    clearNodeResolutionCache();
+    closeEntityPeekDrawer();
     vi.clearAllMocks();
     mockListStudies.mockResolvedValue([
       {
@@ -556,6 +567,7 @@ describe("Clinical Canvas locks, streaming exports, and inline controls (#5466, 
     expect(readinessPanel.exists()).toBe(true);
     expect(readinessPanel.text()).toContain("1 open query");
     expect(readinessPanel.text()).toContain("1 missing required item");
+    mockGetNode.mockClear();
     await wrapper
       .find("[data-testid='study-locks-review-blockers']")
       .trigger("click");
@@ -567,6 +579,7 @@ describe("Clinical Canvas locks, streaming exports, and inline controls (#5466, 
       "Site SITE-01 investigator or coordinator"
     );
     expect(drawerBlockers.text()).toContain("Masked (NotPermitted)");
+    expect(mockGetNode).not.toHaveBeenCalled();
     window.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
     );
@@ -1170,7 +1183,9 @@ describe("Clinical Canvas locks, streaming exports, and inline controls (#5466, 
     ).toBe(`observation:${OBS_ID}`);
     expect(mockGetStudyLockReadiness).toHaveBeenCalledWith(
       STUDY_REF,
-      `observation:${OBS_ID}`
+      `observation:${OBS_ID}`,
+      undefined,
+      { limit: 0 }
     );
     await expectNoAxeViolations(wrapper.element);
     wrapper.unmount();
@@ -1926,6 +1941,7 @@ describe("Clinical Canvas locks, streaming exports, and inline controls (#5466, 
       "[data-testid='study-locks-review-blockers']"
     );
     expect(reviewBlockersTrigger.exists()).toBe(true);
+    mockGetNode.mockClear();
     await reviewBlockersTrigger.trigger("click");
     await flushPromises();
 
@@ -1946,6 +1962,22 @@ describe("Clinical Canvas locks, streaming exports, and inline controls (#5466, 
     expect(blockersList.text()).toContain("Masked (Blinded)");
     expect(blockersList.html()).toContain(QUERY_REF);
     expect(blockersList.html()).toContain(FINDING_REF);
+
+    // Drawer seeds nodeResolver locally, fires zero /api/v1/kernel/nodes requests, and preserves chip click navigation
+    expect(mockGetNode).not.toHaveBeenCalled();
+    expect(getNodeDisplay(FORM_REF).label).toContain("VS");
+    expect(getNodeDisplay(OBS_REF).label).toContain("SYSBP");
+    expect(getNodeDisplay(FINDING_REF).label).toContain("VS_SYSBP_RANGE");
+
+    const drawerChip = blockersList.find(".noderef-chip");
+    expect(drawerChip.exists()).toBe(true);
+    await drawerChip.trigger("click");
+    await flushPromises();
+    const peekDrawer = useEntityPeekDrawer();
+    expect(peekDrawer.state.open).toBe(true);
+    expect(peekDrawer.state.current?.nodeRef).toBeTruthy();
+    closeEntityPeekDrawer();
+    await flushPromises();
 
     window.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
@@ -2194,7 +2226,8 @@ describe("Clinical Canvas locks, streaming exports, and inline controls (#5466, 
     expect(mockGetStudyLockReadiness).toHaveBeenLastCalledWith(
       STUDY_REF,
       STUDY_REF,
-      "FinalDatabaseLock"
+      "FinalDatabaseLock",
+      { limit: 0 }
     );
     expect(
       wrapper
@@ -2291,5 +2324,173 @@ describe("Clinical Canvas locks, streaming exports, and inline controls (#5466, 
     ).toBe(false);
     await expectNoAxeViolations(sponsorWrapper.element);
     sponsorWrapper.unmount();
+  });
+
+  it("requests limit=0 summary counts on mount and loads paged drawer blockers on demand with zero /nodes batches", async () => {
+    const getNodesSpy = vi
+      .spyOn(kernelApi, "getNodes")
+      .mockResolvedValue({ nodes: {} });
+    mockListStudyLocks.mockResolvedValue([]);
+    try {
+      const allBlockers = Array.from({ length: 55 }, (_, idx) => ({
+        kind: "OpenQuery" as const,
+        owner: "Site SITE-01 coordinator",
+        target_ref: `observation:01960000-0000-7000-8000-${String(idx + 500).padStart(12, "0")}`,
+        target_kind: "observation",
+        subject_code: `SUBJ-${String(idx + 1).padStart(3, "0")}`,
+        collection_spec_id: "VS",
+        collection_title: "Vital Signs",
+        item_id: "SYSBP",
+        item_label: "Systolic BP",
+        query_ref: `assertion:01960000-0000-7000-8000-${String(idx + 1500).padStart(12, "0")}`,
+        query_text: `Verify reading #${idx + 1}`,
+        answered: false,
+        next_action: `Answer query #${idx + 1}`,
+        next_capability: "observation.query.answer",
+        masked: false,
+        mask: null,
+      }));
+
+      mockGetStudyLockReadiness.mockImplementation(
+        async (
+          _study: string,
+          scopeRef?: string,
+          _milestone?: string,
+          query?: { limit?: number; offset?: number }
+        ) => {
+          const offset = query?.offset ?? 0;
+          const limit = query?.limit ?? allBlockers.length;
+          return {
+            study_ref: STUDY_REF,
+            study_code: "CAD-101",
+            scope_ref: scopeRef ?? STUDY_REF,
+            scope_kind: scopeRef === FORM_REF ? "collection_instance" : "study",
+            ready_for_lock: false,
+            can_freeze: true,
+            open_query_count: 55,
+            missing_required_item_count: 0,
+            unverified_value_count: 0,
+            unsigned_form_count: 0,
+            unopened_visit_count: 0,
+            open_error_finding_count: 0,
+            blocker_count: 55,
+            blockers: allBlockers.slice(offset, offset + limit),
+          };
+        }
+      );
+
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const wrapper = mount(LocksSection, {
+        props: { studyCode: "CAD-101" },
+        global: { plugins: [pinia] },
+        attachTo: document.body,
+      });
+      await flushPromises();
+
+      // Collapsed banner requests limit=0 summary and displays exact blocker_count (55)
+      expect(mockGetStudyLockReadiness).toHaveBeenCalledTimes(1);
+      expect(mockGetStudyLockReadiness).toHaveBeenLastCalledWith(
+        STUDY_REF,
+        STUDY_REF,
+        undefined,
+        { limit: 0 }
+      );
+      const reviewBtn = wrapper.find(
+        "[data-testid='study-locks-review-blockers']"
+      );
+      expect(reviewBtn.text()).toContain("Review blockers (55)");
+      getNodesSpy.mockClear();
+      mockGetNode.mockClear();
+
+      // Opening drawer fetches page 1 (limit=50, offset=0) and renders pagination footer
+      await reviewBtn.trigger("click");
+      await flushPromises();
+      expect(mockGetStudyLockReadiness).toHaveBeenCalledTimes(2);
+      expect(mockGetStudyLockReadiness).toHaveBeenLastCalledWith(
+        STUDY_REF,
+        STUDY_REF,
+        undefined,
+        { limit: 50, offset: 0 }
+      );
+      expect(
+        wrapper.find("[data-testid='study-locks-blockers-pagination']").text()
+      ).toContain("Showing 50 of 55 blockers");
+      expect(getNodesSpy).not.toHaveBeenCalled();
+      expect(mockGetNode).not.toHaveBeenCalled();
+
+      // Load more fetches page 2 (limit=50, offset=50)
+      await wrapper
+        .find("[data-testid='study-locks-load-more-blockers']")
+        .trigger("click");
+      await flushPromises();
+      expect(mockGetStudyLockReadiness).toHaveBeenCalledTimes(3);
+      expect(mockGetStudyLockReadiness).toHaveBeenLastCalledWith(
+        STUDY_REF,
+        STUDY_REF,
+        undefined,
+        { limit: 50, offset: 50 }
+      );
+      expect(
+        wrapper.findAll("[data-testid='study-locks-readiness-blockers'] li")
+      ).toHaveLength(55);
+      expect(getNodesSpy).not.toHaveBeenCalled();
+      wrapper.unmount();
+
+      // ScopeLockControls also requests limit=0 on mount and paginates on drawer open
+      mockGetStudyLockReadiness.mockClear();
+      const scopeWrapper = mount(ScopeLockControls, {
+        props: {
+          studyRef: STUDY_REF,
+          scopeRef: FORM_REF,
+          scopeLabel: "form",
+          idPrefix: "paged-form-lock",
+        },
+        global: { plugins: [pinia] },
+        attachTo: document.body,
+      });
+      await flushPromises();
+
+      expect(mockGetStudyLockReadiness).toHaveBeenCalledTimes(1);
+      expect(mockGetStudyLockReadiness).toHaveBeenLastCalledWith(
+        STUDY_REF,
+        FORM_REF,
+        undefined,
+        { limit: 0 }
+      );
+      expect(
+        scopeWrapper.find("#paged-form-lock-review-blockers").text()
+      ).toContain("Review blockers (55)");
+      getNodesSpy.mockClear();
+      mockGetNode.mockClear();
+
+      await scopeWrapper.find("#paged-form-lock-manage").trigger("click");
+      await flushPromises();
+      expect(mockGetStudyLockReadiness).toHaveBeenCalledTimes(2);
+      expect(mockGetStudyLockReadiness).toHaveBeenLastCalledWith(
+        STUDY_REF,
+        FORM_REF,
+        undefined,
+        { limit: 50, offset: 0 }
+      );
+      expect(
+        scopeWrapper
+          .find("[data-testid='paged-form-lock-readiness-blockers-pagination']")
+          .text()
+      ).toContain("Showing 50 of 55 blockers");
+      await scopeWrapper
+        .find("[data-testid='paged-form-lock-load-more-blockers']")
+        .trigger("click");
+      await flushPromises();
+      expect(
+        scopeWrapper.findAll(
+          "[data-testid='paged-form-lock-readiness-blockers'] li"
+        )
+      ).toHaveLength(55);
+      expect(getNodesSpy).not.toHaveBeenCalled();
+      scopeWrapper.unmount();
+    } finally {
+      getNodesSpy.mockRestore();
+    }
   });
 });

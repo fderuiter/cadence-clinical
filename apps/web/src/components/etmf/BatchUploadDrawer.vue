@@ -21,9 +21,9 @@
             :stroke-width="1.75"
             focusable="false"
           />
-          <h3 id="batch-drawer-title" class="drawer-title">
+          <h2 id="batch-drawer-title" class="drawer-title">
             Batch Ingestion &amp; AI Auto-Classification
-          </h3>
+          </h2>
         </div>
         <button
           type="button"
@@ -117,9 +117,9 @@
       <!-- Batch Upload Items Queue Table -->
       <div v-if="queue.length > 0" class="queue-section">
         <div class="queue-header-row">
-          <h4 class="queue-title">
+          <h3 class="queue-title">
             Upload Queue ({{ queue.length }} / 50 Files)
-          </h4>
+          </h3>
           <div class="queue-toolbar-actions">
             <button
               v-if="!isProcessing && queue.length > 0"
@@ -271,9 +271,9 @@
   >
     <template #header>
       <div class="inspection-header-row">
-        <h4 id="item-inspection-title" class="inspection-title">
+        <h2 id="item-inspection-title" class="inspection-title">
           AI Classification Preview: {{ inspectedItem?.file?.name }}
-        </h4>
+        </h2>
         <button
           type="button"
           class="btn btn-secondary btn-xs btn-close-inspection"

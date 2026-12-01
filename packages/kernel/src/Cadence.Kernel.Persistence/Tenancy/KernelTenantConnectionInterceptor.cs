@@ -4,22 +4,26 @@ using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+
+using Npgsql;
 
 namespace Cadence.Kernel.Persistence.Tenancy;
 
 /// <summary>
-/// The one place the database tenant is set (K-ID-2, ADR-2250 rule 2). Every connection a
+/// The one place the database tenant is set (K-ID-2, ADR-2250 rule 2, ADR-2668). Every connection a
 /// <see cref="KernelDbContext"/> opens gets <see cref="TenantIsolationSql.TenantSetting"/> set to the context's
-/// tenant before any statement runs, and cleared again before the connection goes back to the pool. A context with
-/// no tenant cannot open a connection at all, so a request without a tenant fails instead of reading nothing.
+/// tenant before any statement runs, holds one scoped connection lease across the context's reads and writes, and
+/// clears the setting before the connection goes back to the pool. A context with no tenant cannot open a connection
+/// at all, so a request without a tenant fails instead of reading nothing.
 /// </summary>
 /// <remarks>
-/// The setting lasts for the connection lease rather than one transaction, because a command reads its aggregate
-/// before it opens its write transaction and EF Core runs those reads as separate statements. Each lease belongs to
-/// one context and so to one tenant. Npgsql also discards session state when a connection returns to its pool.
+/// The setting lasts for the connection lease rather than one transaction, because a command or export reads multiple
+/// tables as separate statements. Each lease belongs to one context and so to one tenant. Npgsql also discards session
+/// state when a connection returns to its pool.
 /// </remarks>
-internal sealed class KernelTenantConnectionInterceptor : DbConnectionInterceptor
+internal sealed class KernelTenantConnectionInterceptor : DbConnectionInterceptor, IDbCommandInterceptor
 {
     private const string SetTenantSql = $"SELECT pg_catalog.set_config('{TenantIsolationSql.TenantSetting}', @tenant, false)";
 
@@ -44,8 +48,16 @@ internal sealed class KernelTenantConnectionInterceptor : DbConnectionIntercepto
         ArgumentNullException.ThrowIfNull(connection);
         if (connection.State == ConnectionState.Open)
         {
-            using var command = SetTenantCommand(connection, string.Empty);
-            command.ExecuteNonQuery();
+            try
+            {
+                using var command = SetTenantCommand(connection, string.Empty);
+                command.ExecuteNonQuery();
+            }
+            catch
+            {
+                EvictDirtyPoolConnection(connection);
+                throw;
+            }
         }
 
         return result;
@@ -57,11 +69,215 @@ internal sealed class KernelTenantConnectionInterceptor : DbConnectionIntercepto
         ArgumentNullException.ThrowIfNull(connection);
         if (connection.State == ConnectionState.Open)
         {
-            await using var command = SetTenantCommand(connection, string.Empty);
-            await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+            try
+            {
+                await using var command = SetTenantCommand(connection, string.Empty);
+                await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+                EvictDirtyPoolConnection(connection);
+                throw;
+            }
         }
 
         return result;
+    }
+
+    public override void ConnectionFailed(DbConnection connection, ConnectionErrorEventData eventData)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(eventData);
+        ReleaseBrokenLeaseIfClosed(connection, eventData.Context);
+        base.ConnectionFailed(connection, eventData);
+    }
+
+    public override Task ConnectionFailedAsync(
+        DbConnection connection, ConnectionErrorEventData eventData, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(eventData);
+        ReleaseBrokenLeaseIfClosed(connection, eventData.Context);
+        return base.ConnectionFailedAsync(connection, eventData, cancellationToken);
+    }
+
+    public InterceptionResult<DbDataReader> ReaderExecuting(
+        DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
+    {
+        AcquireContextLeaseIfOpen(command, eventData.Context);
+        return result;
+    }
+
+    public ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<DbDataReader> result,
+        CancellationToken cancellationToken = default)
+    {
+        AcquireContextLeaseIfOpen(command, eventData.Context);
+        return ValueTask.FromResult(result);
+    }
+
+    public InterceptionResult<int> NonQueryExecuting(
+        DbCommand command, CommandEventData eventData, InterceptionResult<int> result)
+    {
+        AcquireContextLeaseIfOpen(command, eventData.Context);
+        return result;
+    }
+
+    public ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<int> result,
+        CancellationToken cancellationToken = default)
+    {
+        AcquireContextLeaseIfOpen(command, eventData.Context);
+        return ValueTask.FromResult(result);
+    }
+
+    public InterceptionResult<object> ScalarExecuting(
+        DbCommand command, CommandEventData eventData, InterceptionResult<object> result)
+    {
+        AcquireContextLeaseIfOpen(command, eventData.Context);
+        return result;
+    }
+
+    public ValueTask<InterceptionResult<object>> ScalarExecutingAsync(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<object> result,
+        CancellationToken cancellationToken = default)
+    {
+        AcquireContextLeaseIfOpen(command, eventData.Context);
+        return ValueTask.FromResult(result);
+    }
+
+    public void CommandFailed(DbCommand command, CommandErrorEventData eventData)
+    {
+        if (command.Connection is { } conn)
+        {
+            ReleaseBrokenLeaseIfClosed(conn, eventData.Context);
+        }
+    }
+
+    public Task CommandFailedAsync(
+        DbCommand command, CommandErrorEventData eventData, CancellationToken cancellationToken = default)
+    {
+        if (command.Connection is { } conn)
+        {
+            ReleaseBrokenLeaseIfClosed(conn, eventData.Context);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    internal static void ForceResetAndClose(DbConnection connection)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        var resetFailed = false;
+        try
+        {
+            if (connection.State == ConnectionState.Open)
+            {
+                using var command = SetTenantCommand(connection, string.Empty);
+                command.ExecuteNonQuery();
+            }
+        }
+        catch (Exception)
+        {
+            resetFailed = true;
+            EvictDirtyPoolConnection(connection);
+        }
+        finally
+        {
+            try
+            {
+                if (connection.State != ConnectionState.Closed)
+                {
+                    connection.Close();
+                }
+            }
+            catch (Exception)
+            {
+                resetFailed = true;
+            }
+
+            if (resetFailed)
+            {
+                EvictDirtyPoolConnection(connection);
+            }
+        }
+    }
+
+    internal static async ValueTask ForceResetAndCloseAsync(DbConnection connection)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        var resetFailed = false;
+        try
+        {
+            if (connection.State == ConnectionState.Open)
+            {
+                await using var command = SetTenantCommand(connection, string.Empty);
+                await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+        }
+        catch (Exception)
+        {
+            resetFailed = true;
+            EvictDirtyPoolConnection(connection);
+        }
+        finally
+        {
+            try
+            {
+                if (connection.State != ConnectionState.Closed)
+                {
+                    await connection.CloseAsync().ConfigureAwait(false);
+                }
+            }
+            catch (Exception)
+            {
+                resetFailed = true;
+            }
+
+            if (resetFailed)
+            {
+                EvictDirtyPoolConnection(connection);
+            }
+        }
+    }
+
+    private static void AcquireContextLeaseIfOpen(DbCommand command, DbContext? context)
+    {
+        if (context is KernelDbContext { IsConnectionLeaseEnabled: true, IsConnectionLeased: false } kernelDb
+            && command.Connection is { State: ConnectionState.Open }
+            && !string.Equals(command.CommandText, SetTenantSql, StringComparison.Ordinal))
+        {
+            kernelDb.AcquireConnectionLease();
+        }
+    }
+
+    private static void ReleaseBrokenLeaseIfClosed(DbConnection connection, DbContext? context)
+    {
+        if (connection.State != ConnectionState.Open && context is KernelDbContext kernelDb)
+        {
+            kernelDb.ReleaseBrokenConnectionLease();
+        }
+    }
+
+    private static void EvictDirtyPoolConnection(DbConnection connection)
+    {
+        if (connection is NpgsqlConnection npgsqlConnection)
+        {
+            try
+            {
+                NpgsqlConnection.ClearPool(npgsqlConnection);
+            }
+            catch (Exception)
+            {
+                // Best-effort pool eviction when session reset fails.
+            }
+        }
     }
 
     /// <summary>The tenant id to set, or an empty value for a tenant-directory context.</summary>

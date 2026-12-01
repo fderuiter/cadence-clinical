@@ -577,7 +577,8 @@ const handleTrapKeyDown = (e, trapEntry) => {
   const container = topTrap.getContainer();
   if (!container) return;
 
-  // Tab / Shift+Tab containment
+  // Tab / Shift+Tab containment applies only while the top trap is modal
+  if (!topTrap.getModal()) return;
   trapTabFocus(e, container);
 };
 
@@ -982,10 +983,30 @@ export function useFocusTrap(
     previousActiveElement = null;
 
     if (options.restoreFocus !== false && typeof document !== "undefined") {
-      restoreFocusWithFallback(capturedPrev, parentTrapSnapshot);
+      const topModalContainer = getTopActiveModalContainer();
+      const focusAlreadyInsideTopModal = Boolean(
+        topModalContainer &&
+        document.activeElement &&
+        document.activeElement !== document.body &&
+        topModalContainer.contains(document.activeElement) &&
+        !isElementInertOrHidden(document.activeElement, topModalContainer)
+      );
+      if (!focusAlreadyInsideTopModal) {
+        restoreFocusWithFallback(capturedPrev, parentTrapSnapshot);
+      }
       nextTick(() => {
         if (isActive || typeof document === "undefined") return;
         const current = document.activeElement;
+        const latestTopModal = getTopActiveModalContainer();
+        if (
+          latestTopModal &&
+          current &&
+          current !== document.body &&
+          latestTopModal.contains(current) &&
+          !isElementInertOrHidden(current, latestTopModal)
+        ) {
+          return;
+        }
         const lostToBodyOrInvalid =
           !current ||
           current === document.body ||
@@ -1040,6 +1061,24 @@ export function useFocusTrap(
     { flush: "sync", immediate: true }
   );
 
+  const stopModalWatch = watch(
+    () => getModal(),
+    (modal, prevModal) => {
+      if (!isActive || modal === prevModal) return;
+      const container = getContainer();
+      observeContainerDetachment(container);
+      reconcileBackgroundInert();
+      if (
+        modal &&
+        container &&
+        activeTrapStack[activeTrapStack.length - 1] === trapEntry
+      ) {
+        focusIntoContainer(container);
+      }
+    },
+    { flush: "sync" }
+  );
+
   if (getCurrentInstance()) {
     onMounted(() => {
       const container = getContainer();
@@ -1051,12 +1090,14 @@ export function useFocusTrap(
     onBeforeUnmount(() => {
       if (stopOpenWatch) stopOpenWatch();
       stopActiveWatch();
+      stopModalWatch();
       deactivate();
     });
   } else if (getCurrentScope()) {
     onScopeDispose(() => {
       if (stopOpenWatch) stopOpenWatch();
       stopActiveWatch();
+      stopModalWatch();
       deactivate();
     });
   }

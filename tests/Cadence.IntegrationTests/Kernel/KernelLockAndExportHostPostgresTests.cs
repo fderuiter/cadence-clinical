@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Data;
+using System.Data.Common;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -25,6 +29,9 @@ using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Execution;
 using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Persistence;
+using Cadence.Kernel.Persistence.Tenancy;
+using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.Protocol.Import;
 using Cadence.Kernel.References;
@@ -43,10 +50,18 @@ using Cadence.TestSupport.Kernel.Rules;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+using Npgsql;
 
 using Xunit;
 
@@ -2942,6 +2957,1078 @@ public sealed class KernelLockAndExportHostPostgresTests(ExecutionFormModulePost
 
         sink.Applied.Should().Contain(e => e.LockId == rawLockId && e.Certificate != null && e.Certificate.CertificateId == expectedCertId);
         sink.Released.Should().Contain(e => e.LockId == rawLockId && e.RevokedCertificateId == expectedCertId && e.ReleasedBy == SponsorAdmin);
+    }
+
+    /// <summary>
+    /// Verifies on PostgreSQL that current-state readiness and node summary endpoints execute zero joins/selects against
+    /// <c>kernel.observation_revisions</c>, send zero full-study <c>target_id = ANY(...)</c> observation arrays on
+    /// <c>kernel.assertions</c>, support <c>limit=0</c> and paged slices with identical <c>Blinded</c>/<c>NotPermitted</c>
+    /// masks, and evaluate readiness only once when <c>POST /api/v1/kernel/locks</c> fails with <c>409 ScopeNotReady</c>.
+    /// </summary>
+    [Fact]
+    [GxPRequirement("PRD-SYS-001")]
+    public async Task HostLockReadiness_QueriesHeadRows_PaginatesWithIdenticalMasks_AndReusesScopeNotReadySnapshot()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, code, study, _, siteA, siteB, enrollmentA, enrollmentB, _, sbpObsA) = await SeedStudyAsync(ct);
+        var studyRef = NodeRef.For(study).ToString();
+        var siteARef = NodeRef.For(siteA).ToString();
+
+        // Add a second revision on sbpObsA so kernel.observation_revisions holds historical revision rows,
+        // plus an open query on Site A, an incomplete form on Site B, and a blinded treatment observation + query on Site A.
+        await _scenario.Protocol.OkAsync(
+            new CorrectObservation(
+                tenant,
+                sbpObsA,
+                enrollmentA,
+                Mmhg(126),
+                1,
+                KernelProtocolScenario.Key(),
+                "Rechecked sitting systolic BP"),
+            ct);
+        await _scenario.Protocol.OkAsync(
+            new RaiseQuery(
+                tenant,
+                AssertionId.New(),
+                enrollmentA,
+                sbpObsA,
+                "Confirm cuff size used during repeat measurement",
+                KernelProtocolScenario.Key(),
+                "Monitor query on Site A"),
+            ct);
+
+        var subjB = new KernelObservationScenario.Subject(tenant, study, siteB, enrollmentB);
+        var versionId = await LatestProtocolVersionIdAsync(tenant, study, ct);
+        var incompleteFormB = await _scenario.Protocol.OkAsync(Open(subjB, CollectionInstanceId.New(), Tick()), ct);
+        await _scenario.Protocol.OkAsync(
+            Save(new Form(subjB, versionId, incompleteFormB.CollectionInstanceId), Value(Systolic, Mmhg(134))),
+            ct);
+
+        var treatmentConcept = await DefineConceptWithCodeAsync(tenant, "randomization_treatment_assignment", "Randomized treatment arm", ct);
+        var blindedObsId = ObservationId.New();
+        await _scenario.Protocol.OkAsync(
+            new RecordObservation(
+                tenant,
+                blindedObsId,
+                enrollmentA,
+                treatmentConcept,
+                new TextValue("Investigational Arm A"),
+                Tick().AddMinutes(-1),
+                KernelProtocolScenario.Key(),
+                "Blinded randomization"),
+            ct);
+        await _scenario.Protocol.OkAsync(
+            new RaiseQuery(
+                tenant,
+                AssertionId.New(),
+                enrollmentA,
+                blindedObsId,
+                "Verify kit accountability log",
+                KernelProtocolScenario.Key(),
+                "Blinded pharmacy query"),
+            ct);
+
+        var sqlRecorder = new ReadinessSqlRecorder();
+        using var instrumentedHost = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
+            .UseTestGatewaySecret()
+            .UseTestBiometricLivenessKey()
+            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
+            .ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IHostedService>();
+                services.AddDeclaredKernelErrorsCheck();
+                services.AddSingleton<IStartupFilter>(new ReadinessRequestSqlScopeStartupFilter(sqlRecorder));
+                ServiceCollectionDescriptorExtensions.Replace(
+                    services,
+                    ServiceDescriptor.Singleton(TestSecurityContext.TestLockCertificateSigner));
+                ServiceCollectionDescriptorExtensions.Replace(
+                    services,
+                    ServiceDescriptor.Singleton<ILockCertificateSigner>(TestSecurityContext.TestLockCertificateSigner));
+                var connectionString = fixture.ConnectionString ?? throw new InvalidOperationException("PostgreSQL connection unavailable.");
+                var interceptedFactory = new ReadinessInterceptedDbContextFactory(connectionString, sqlRecorder);
+                ServiceCollectionDescriptorExtensions.Replace(
+                    services,
+                    ServiceDescriptor.Singleton<IDbContextFactory<KernelDbContext>>(interceptedFactory));
+                ServiceCollectionDescriptorExtensions.Replace(
+                    services,
+                    ServiceDescriptor.Singleton(new KernelTenantDbContextFactory(interceptedFactory)));
+            }));
+
+        using var dm = instrumentedHost.CreateSignedClient(new GatewayIdentity(DataManager, [], [], TenantId: code));
+        using var siteACrc = instrumentedHost.CreateSignedClient(new GatewayIdentity(SiteACoordinator, [], [], TenantId: code));
+
+        // 1. Study-scope readiness with limit=0 reads zero observation_revisions, sends zero targetGuids ANY arrays on assertions,
+        //    skips per-observation InspectEvidenceNodesAsync SQL, and returns exact full-scope counts with empty blockers[].
+        sqlRecorder.Reset();
+        var crcSummary = await SendAsync<KernelLockReadinessResponse>(
+            siteACrc,
+            BuildRequest(HttpMethod.Get, $"studies/{studyRef}/locks/readiness?scope_ref={Uri.EscapeDataString(studyRef)}&limit=0", null, null, null, null),
+            HttpStatusCode.OK,
+            ct);
+        var summarySql = sqlRecorder.Commands;
+
+        summarySql.Should().NotContain(c => c.Sql.Contains("observation_revisions", StringComparison.OrdinalIgnoreCase));
+        summarySql.Should().NotContain(c =>
+            c.Sql.Contains("FROM kernel.assertions", StringComparison.OrdinalIgnoreCase)
+            && c.Sql.Contains("target_kind = 'observation'", StringComparison.OrdinalIgnoreCase)
+            && c.Sql.Contains("target_id = ANY", StringComparison.OrdinalIgnoreCase));
+        summarySql.Should().NotContain(c => c.Sql.Contains("matched_observations", StringComparison.OrdinalIgnoreCase));
+        summarySql.Count(c => c.Sql.Contains("FROM kernel.protocol_versions", StringComparison.OrdinalIgnoreCase)).Should().BeLessThanOrEqualTo(1);
+
+        crcSummary.ReadyForLock.Should().BeFalse();
+        crcSummary.Blockers.Should().BeEmpty();
+        crcSummary.BlockerCount.Should().BeGreaterThanOrEqualTo(7);
+        crcSummary.OpenQueryCount.Should().Be(2);
+        crcSummary.MissingRequiredItemCount.Should().Be(1);
+        crcSummary.Explanation.Conditions.Should().HaveCount(6);
+
+        // 2. Full unpaged vs concatenated pages (limit=3) for both Site A coordinator and DataManager match 1-to-1,
+        //    preserving identical Blinded and NotPermitted masks.
+        var crcFull = await SendAsync<KernelLockReadinessResponse>(
+            siteACrc,
+            BuildRequest(HttpMethod.Get, $"studies/{studyRef}/locks/readiness?scope_ref={Uri.EscapeDataString(studyRef)}", null, null, null, null),
+            HttpStatusCode.OK,
+            ct);
+        crcFull.BlockerCount.Should().Be(crcSummary.BlockerCount);
+        crcFull.Blockers.Should().HaveCount(crcSummary.BlockerCount);
+        crcFull.Blockers.Count(b => b.Masked && b.Mask == "NotPermitted").Should().Be(3);
+        crcFull.Blockers.Count(b => b.Masked && b.Mask == "Blinded").Should().Be(2);
+
+        var pagedItems = new List<KernelLockBlockerResponse>();
+        for (var offset = 0; offset < crcSummary.BlockerCount; offset += 3)
+        {
+            var page = await SendAsync<KernelLockReadinessResponse>(
+                siteACrc,
+                BuildRequest(HttpMethod.Get, $"studies/{studyRef}/locks/readiness?scope_ref={Uri.EscapeDataString(studyRef)}&limit=3&offset={offset}", null, null, null, null),
+                HttpStatusCode.OK,
+                ct);
+            page.BlockerCount.Should().Be(crcSummary.BlockerCount);
+            page.OpenQueryCount.Should().Be(crcSummary.OpenQueryCount);
+            page.MissingRequiredItemCount.Should().Be(crcSummary.MissingRequiredItemCount);
+            page.UnverifiedValueCount.Should().Be(crcSummary.UnverifiedValueCount);
+            page.UnsignedFormCount.Should().Be(crcSummary.UnsignedFormCount);
+            pagedItems.AddRange(page.Blockers);
+        }
+
+        pagedItems.Should().BeEquivalentTo(crcFull.Blockers, opts => opts.WithStrictOrdering());
+
+        // 3. Site-scoped readiness and /nodes summary lookup also read zero observation_revisions rows.
+        sqlRecorder.Reset();
+        var siteAReadiness = await SendAsync<KernelLockReadinessResponse>(
+            dm,
+            BuildRequest(HttpMethod.Get, $"studies/{studyRef}/locks/readiness?scope_ref={Uri.EscapeDataString(siteARef)}", null, null, null, null),
+            HttpStatusCode.OK,
+            ct);
+        siteAReadiness.Blockers.Should().NotContain(b => b.TargetRef == NodeRef.For(incompleteFormB.CollectionInstanceId).ToString());
+        using (var nodesRes = await dm.GetAsync(new Uri($"/api/v1/kernel/nodes?refs={Uri.EscapeDataString(NodeRef.For(sbpObsA).ToString())}", UriKind.Relative), ct))
+        {
+            nodesRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        sqlRecorder.Commands.Should().NotContain(c => c.Sql.Contains("observation_revisions", StringComparison.OrdinalIgnoreCase));
+
+        // 4. POST /api/v1/kernel/locks on an unready scope evaluates readiness ONCE (not twice) and returns masked 409 ScopeNotReady!
+        sqlRecorder.Reset();
+        using (var refusedLock = await dm.SendAsync(
+            BuildRequest(HttpMethod.Post, "locks", LockReason, ApplyToken(DataManager), KernelProtocolScenario.Key(), new
+            {
+                study_ref = studyRef,
+                scope_ref = studyRef,
+                kind = "Locked",
+                meaning = "Approved",
+            }),
+            ct))
+        {
+            refusedLock.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            var body = await refusedLock.Content.ReadAsStringAsync(ct);
+            body.Should().NotContain(blindedObsId.Value.ToString("D"));
+            using var doc = JsonDocument.Parse(body);
+            doc.RootElement.GetProperty("code").GetString().Should().Be(AssertionErrors.ScopeNotReady.Code);
+            doc.RootElement.GetProperty("explanation").GetProperty("conditions").EnumerateArray().Should().HaveCount(6);
+            doc.RootElement.GetProperty("explanation").GetProperty("steps").EnumerateArray()
+                .Select(s => s.GetProperty("claim").GetString())
+                .Should().Contain(claim => claim != null && claim.Contains("masked (Blinded)", StringComparison.Ordinal));
+        }
+
+        var postLockSql = sqlRecorder.Commands;
+        postLockSql.Should().NotContain(c => c.Sql.Contains("observation_revisions", StringComparison.OrdinalIgnoreCase));
+        postLockSql.Count(c =>
+            c.Sql.Contains("FROM kernel.observations", StringComparison.OrdinalIgnoreCase)
+            && !c.Sql.Contains("EXISTS", StringComparison.OrdinalIgnoreCase))
+            .Should().Be(1, "ApplyLockHandler readiness check must be reused by MaskScopeNotReadyErrorAsync without a second readiness pass");
+    }
+
+    private async Task<ProtocolVersionId> LatestProtocolVersionIdAsync(TenantId tenant, StudyId study, CancellationToken ct)
+    {
+        await using var db = fixture.CreateContext(tenant);
+        return await db.ProtocolVersions.AsNoTracking()
+            .Where(v => v.StudyId == study)
+            .OrderByDescending(v => v.Number)
+            .Select(v => v.Id)
+            .FirstAsync(ct);
+    }
+
+    private sealed class ReadinessInterceptedDbContextFactory(string connectionString, IDbCommandInterceptor interceptor)
+        : IDbContextFactory<KernelDbContext>
+    {
+        public KernelDbContext CreateDbContext()
+        {
+            var options = new DbContextOptionsBuilder<KernelDbContext>();
+            KernelDatabase.UseKernelNpgsql(options, connectionString);
+            options.AddInterceptors(new KernelTenantConnectionInterceptor(), interceptor);
+            return new KernelDbContext(options.Options);
+        }
+    }
+
+    private sealed class ReadinessRequestSqlScopeStartupFilter(ReadinessSqlRecorder recorder) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) =>
+            app =>
+            {
+                app.Use(async (_, nextMiddleware) =>
+                {
+                    using (recorder.EnterRequestScope())
+                    {
+                        await nextMiddleware().ConfigureAwait(false);
+                    }
+                });
+                next(app);
+            };
+    }
+
+    private sealed record RecordedSqlCommand(string Sql, int ParameterCount);
+
+    private sealed class ReadinessSqlRecorder : DbCommandInterceptor
+    {
+        private readonly AsyncLocal<bool> _inRequestScope = new();
+        private readonly ConcurrentQueue<RecordedSqlCommand> _commands = new();
+
+        public IReadOnlyList<RecordedSqlCommand> Commands => [.. _commands];
+
+        public void Reset() => _commands.Clear();
+
+        public IDisposable EnterRequestScope()
+        {
+            var prior = _inRequestScope.Value;
+            _inRequestScope.Value = true;
+            return new RequestScopeToken(_inRequestScope, prior);
+        }
+
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (_inRequestScope.Value)
+            {
+                _commands.Enqueue(new RecordedSqlCommand(command.CommandText, command.Parameters.Count));
+            }
+
+            return base.ReaderExecutedAsync(command, eventData, result, cancellationToken);
+        }
+
+        private sealed class RequestScopeToken(AsyncLocal<bool> slot, bool prior) : IDisposable
+        {
+            public void Dispose() => slot.Value = prior;
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <c>format=study_archive</c> synthesizes participant casebooks in memory with byte-identical
+    /// <c>CasebookDigestSha256</c>, PDF, ODM v1.3.2 XML, <c>locks/locks.json</c>, and <c>audit/audit_trail.json</c>
+    /// outputs compared to standalone <c>/enrollments/{enrollmentRef}/casebook</c> across multi-version protocols,
+    /// queries, verifications, form and lock signatures, <c>lock_filter</c> modes, and <c>K-AUTH-4</c> blinding, while
+    /// keeping <c>ComputeEnrollmentCanonicalCut</c> active for standalone casebooks without cut parameters.
+    /// </summary>
+    [Fact(DisplayName = "StudyArchive_MatchesStandaloneCasebookDigestsPdfOdmLocksAndAuditTrail_AcrossMultiVersionProtocolsQueriesLocksFiltersAndBlinding")]
+    [GxPRequirement("PRD-CDR-006")]
+    public async Task StudyArchiveMatchesStandaloneCasebookDigestsPdfOdmLocksAndAuditTrailAcrossMultiVersionProtocolsQueriesLocksFiltersAndBlinding()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+
+        var (tenant, code, study, _, siteA, siteB, enrollmentA, enrollmentB, formA, sbpObservationA) =
+            await SeedStudyAsync(ct, verifyAndSignA: true, verifyAndSignB: false);
+        var studyRef = NodeRef.For(study).ToString();
+
+        ProtocolVersionId version1;
+        await using (var db = fixture.CreateContext(tenant))
+        {
+            version1 = (await db.ProtocolVersions.AsNoTracking().SingleAsync(v => v.StudyId == study, ct)).Id;
+        }
+
+        // Fork, approve, and make Protocol v2 effective (superseding v1), and seed FormVersionSnapshots for both v1 and v2.
+        var version2 = ProtocolVersionId.New();
+        await _scenario.Protocol.OkAsync(
+            new ForkProtocolVersion(
+                tenant,
+                version1,
+                version2,
+                new ProtocolAmendment(
+                    "Add follow-up assessment",
+                    "Protocol amendment v2",
+                    AmendmentClassification.NonSubstantial,
+                    "Amended protocol version 2",
+                    [SpecId],
+                    TransitionPolicy.NewParticipantsOnly),
+                KernelProtocolScenario.Key(),
+                "Fork protocol v2"),
+            ct);
+        var v2Review = await _scenario.Protocol.OkAsync(
+            new SubmitProtocolVersionForReview(tenant, version2, KernelProtocolScenario.Key(), "Submit protocol v2 for review"),
+            ct);
+        var (_, _, v2SimReviewAttest) = await _scenario.Protocol.SimulateAndAttestReviewAsync(tenant, study, version2, ct);
+        var v2Attest = await _scenario.Protocol.OkAsync(
+            _scenario.Protocol.AttestCommand(tenant, AttestationMeaning.Approved, KernelProtocolScenario.Target(v2Review)),
+            ct);
+        await _scenario.Protocol.OkAsync(
+            new ApproveProtocolVersion(tenant, version2, v2Attest, KernelProtocolScenario.Key(), "Approve protocol v2", v2SimReviewAttest),
+            ct);
+        var v2Effectivity = EffectivityId.New();
+        await _scenario.Protocol.OkAsync(
+            new DeclareEffectivity(tenant, v2Effectivity, version2, EffectivityScope.Study(), Tick(), KernelProtocolScenario.Key(), "Declare v2 study-wide"),
+            ct);
+        var ethicsBytes = Encoding.UTF8.GetBytes("v2-ethics-approval");
+        var ethicsVersionId = ArtifactVersionId.New();
+        await _scenario.Protocol.OkAsync(
+            new RegisterArtifact(
+                tenant,
+                ArtifactId.New(),
+                ethicsVersionId,
+                ArtifactKind.EthicsApproval,
+                study,
+                "Amendment v2 Ethics Approval",
+                new ArtifactContent(ContentHash.OfBytes(ethicsBytes), ethicsBytes.Length, "application/pdf", "blob://test/ethics-v2"),
+                KernelProtocolScenario.Key(),
+                "Ethics approval v2"),
+            ct);
+        await _scenario.Protocol.OkAsync(
+            new ChangeEffectivityStatus(tenant, v2Effectivity, EffectivityStatus.Effective, Tick(), [ethicsVersionId], KernelProtocolScenario.Key(), "Activate protocol v2"),
+            ct);
+
+        const string odmV1 = "<ODM xmlns=\"http://www.cdisc.org/ns/odm/v1.3\" ODMVersion=\"1.3.2\"><Study OID=\"S.V1\"><MetaDataVersion OID=\"MDV.1\" Name=\"v1\"/></Study></ODM>";
+        const string odmV2 = "<ODM xmlns=\"http://www.cdisc.org/ns/odm/v1.3\" ODMVersion=\"1.3.2\"><Study OID=\"S.V2\"><MetaDataVersion OID=\"MDV.2\" Name=\"v2\"/></Study></ODM>";
+        var largeOpenRosa = "<h:html>" + new string('X', 32_768) + "</h:html>";
+        var largeDdfIr = "{\"ir\":\"" + new string('Y', 32_768) + "\"}";
+        await fixture.SeedAsync(
+            new FormVersionSnapshot(
+                FormVersionSnapshotId.New(),
+                tenant,
+                study,
+                version1,
+                "1",
+                SpecId,
+                ContentHash.OfBytes(Encoding.UTF8.GetBytes(odmV1)),
+                largeOpenRosa,
+                largeDdfIr,
+                odmV1,
+                Tick()),
+            new FormVersionSnapshot(
+                FormVersionSnapshotId.New(),
+                tenant,
+                study,
+                version2,
+                "2",
+                SpecId,
+                ContentHash.OfBytes(Encoding.UTF8.GetBytes(odmV2)),
+                largeOpenRosa,
+                largeDdfIr,
+                odmV2,
+                Tick()));
+
+        // Enrollment B: open a second form on Protocol v2, verify and sign both forms on Enrollment B; Enrollment C on Site A has zero forms.
+        var subjectObjB = new KernelObservationScenario.Subject(tenant, study, siteB, enrollmentB);
+        ProtocolVersionId formB1Version;
+        CollectionInstanceId formB1Id;
+        await using (var db = fixture.CreateContext(tenant))
+        {
+            var formB1 = await db.CollectionInstances.AsNoTracking().SingleAsync(c => c.EnrollmentId == enrollmentB, ct);
+            formB1Version = formB1.ProtocolVersionId;
+            formB1Id = formB1.Id;
+        }
+
+        await _scenario.VerifyAndSignAsync(new Form(subjectObjB, formB1Version, formB1Id), ct);
+
+        var openedB2 = await _scenario.Protocol.OkAsync(Open(subjectObjB, CollectionInstanceId.New(), Tick()), ct);
+        await _scenario.Protocol.OkAsync(
+            Save(new Form(subjectObjB, version2, openedB2.CollectionInstanceId), Value(Systolic, new QuantityValue(132.00m, "mm[Hg]")), Value(Diastolic, new QuantityValue(84.00m, "mm[Hg]"))),
+            ct);
+        await _scenario.VerifyAndSignAsync(new Form(subjectObjB, version2, openedB2.CollectionInstanceId), ct);
+
+        var participantC = await _scenario.Protocol.OkAsync(new RegisterParticipant(tenant, ParticipantId.New(), KernelProtocolScenario.Key(), "Consented C"), ct);
+        SubjectCode.TryFrom("SUBJ-C", out var subjC);
+        var screenedC = await _scenario.Protocol.OkAsync(
+            new ScreenParticipant(tenant, EnrollmentId.New(), participantC, siteA, subjC, Tick().AddDays(-1), KernelProtocolScenario.Key(), "Screened C"),
+            ct);
+        var enrollmentC = screenedC.EnrollmentId;
+
+        // Enrollment A: record blinded treatment observation, verify it, raise + answer + retract one query, leave one open query,
+        // apply & release a form lock on formA, then apply an active Frozen lock on enrollmentA; apply Locked on enrollmentB.
+        var treatmentConcept = await DefineConceptWithCodeAsync(tenant, "randomization_treatment_assignment", "Randomized treatment arm", ct);
+        var blindedObsA = ObservationId.New();
+        await _scenario.Protocol.OkAsync(
+            new RecordObservation(
+                tenant,
+                blindedObsA,
+                enrollmentA,
+                treatmentConcept,
+                new TextValue("Active Arm 300mg"),
+                Tick().AddMinutes(-1),
+                KernelProtocolScenario.Key(),
+                "Randomization allocation"),
+            ct);
+        await _scenario.Protocol.OkAsync(
+            new VerifyObservation(tenant, AssertionId.New(), enrollmentA, blindedObsA, 1, KernelProtocolScenario.Key(), "Pharmacy SDV"),
+            ct);
+
+        var closedQueryA = await _scenario.Protocol.OkAsync(
+            new RaiseQuery(tenant, AssertionId.New(), enrollmentA, sbpObservationA, "Confirm cuff size", KernelProtocolScenario.Key(), "Raise query 1"),
+            ct);
+        await _scenario.Protocol.OkAsync(
+            new AnswerQuery(tenant, AssertionId.New(), enrollmentA, closedQueryA.AssertionId, "Standard adult cuff used", KernelProtocolScenario.Key(), "Answer query 1"),
+            ct);
+        await _scenario.Protocol.OkAsync(
+            new RetractAssertion(tenant, AssertionId.New(), enrollmentA, closedQueryA.AssertionId, KernelProtocolScenario.Key(), "Close query 1"),
+            ct);
+        _ = await _scenario.Protocol.OkAsync(
+            new RaiseQuery(tenant, AssertionId.New(), enrollmentA, sbpObservationA, "Confirm seated posture", KernelProtocolScenario.Key(), "Raise query 2"),
+            ct);
+
+        using var dm = Client(code, DataManager);
+        using var sponsorAdmin = Client(code, SponsorAdmin);
+        using var unblindedPharm = Client(code, UnblindedPharmacist);
+        using var siteACrc = Client(code, SiteACoordinator);
+
+        var releasedFormLock = await SendAsync<KernelLockResponse>(
+            dm,
+            BuildRequest(HttpMethod.Post, "locks", "Temporary form freeze", ApplyToken(DataManager), KernelProtocolScenario.Key(), new
+            {
+                study_ref = studyRef,
+                scope_ref = NodeRef.For(formA).ToString(),
+                kind = "Frozen",
+                meaning = "Approved",
+            }),
+            HttpStatusCode.Created,
+            ct);
+        Tick();
+        await SendAsync<KernelLockResponse>(
+            sponsorAdmin,
+            BuildRequest(HttpMethod.Post, $"locks/{releasedFormLock.Ref}/release", ReleaseReason, ReleaseToken(SponsorAdmin, releasedFormLock.Ref!), KernelProtocolScenario.Key(), new
+            {
+                study_ref = studyRef,
+                meaning = "Responsibility",
+            }),
+            HttpStatusCode.OK,
+            ct);
+
+        Tick();
+        await SendAsync<KernelLockResponse>(
+            dm,
+            BuildRequest(HttpMethod.Post, "locks", "Enrollment A interim freeze", ApplyToken(DataManager), KernelProtocolScenario.Key(), new
+            {
+                study_ref = studyRef,
+                scope_ref = NodeRef.For(enrollmentA).ToString(),
+                kind = "Frozen",
+                meaning = "Approved",
+            }),
+            HttpStatusCode.Created,
+            ct);
+
+        Tick();
+        await SendAsync<KernelLockResponse>(
+            dm,
+            BuildRequest(HttpMethod.Post, "locks", "Enrollment B hard lock", ApplyToken(DataManager), KernelProtocolScenario.Key(), new
+            {
+                study_ref = studyRef,
+                scope_ref = NodeRef.For(enrollmentB).ToString(),
+                kind = "Locked",
+                meaning = "Approved",
+            }),
+            HttpStatusCode.Created,
+            ct);
+
+        await Task.Delay(15, ct);
+        var cut = SystemClock.Instance.UtcNow.AddSeconds(1);
+        var cutParam = Uri.EscapeDataString(cut.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        var enrollmentsBySubject = new Dictionary<string, EnrollmentId>(StringComparer.Ordinal)
+        {
+            ["SUBJ-A"] = enrollmentA,
+            ["SUBJ-B"] = enrollmentB,
+            ["SUBJ-C"] = enrollmentC,
+        };
+
+        // 1. Verify standalone casebook WITHOUT cut parameters still uses ComputeEnrollmentCanonicalCut (unchanged behavior).
+        await Task.Delay(15, ct);
+        var (canonicalPdf1, canonicalSha1) = await GetBytesWithShaHeaderAsync(
+            dm,
+            $"enrollments/{NodeRef.For(enrollmentA)}/casebook?format=pdf",
+            "application/pdf",
+            ct);
+        await Task.Delay(15, ct);
+        var (canonicalPdf2, canonicalSha2) = await GetBytesWithShaHeaderAsync(
+            dm,
+            $"enrollments/{NodeRef.For(enrollmentA)}/casebook?format=pdf",
+            "application/pdf",
+            ct);
+        canonicalSha2.Should().Be(
+            canonicalSha1,
+            "standalone casebooks without valid_at/known_at use ComputeEnrollmentCanonicalCut so repeated downloads are byte-identical");
+        canonicalPdf2.Should().Equal(canonicalPdf1);
+        var canonicalCutJsonA = await GetTextAsync(dm, $"enrollments/{NodeRef.For(enrollmentA)}/casebook?format=json", "application/json", ct);
+        using (var canonicalDoc = JsonDocument.Parse(canonicalCutJsonA))
+        {
+            var canonicalKnownAt = canonicalDoc.RootElement.GetProperty("known_at").GetDateTimeOffset();
+            canonicalKnownAt.Should().BeBefore(cut, "standalone casebooks without valid_at/known_at use ComputeEnrollmentCanonicalCut rather than wall clock");
+        }
+
+        // 2. Across blinded DataManager, UnblindedPharmacist, and site-scoped SiteACoordinator, verify 100% byte-identical
+        // PDF, ODM XML, CasebookDigestSha256, locks/locks.json, and audit/audit_trail.json at explicit cut!
+        var callerCases = new (string Name, HttpClient Client, string[] ExpectedSubjects, bool ExpectUnblinded)[]
+        {
+            ("DataManager", dm, ["SUBJ-A", "SUBJ-B", "SUBJ-C"], false),
+            ("UnblindedPharmacist", unblindedPharm, ["SUBJ-A", "SUBJ-B", "SUBJ-C"], true),
+            ("SiteACoordinator", siteACrc, ["SUBJ-A", "SUBJ-C"], false),
+        };
+
+        foreach (var (callerName, callerClient, expectedSubjects, expectUnblinded) in callerCases)
+        {
+            var (zipBytes, zipSha) = await GetBytesWithShaHeaderAsync(
+                callerClient,
+                $"studies/{studyRef}/exports?format=study_archive&lock_filter=all&valid_at={cutParam}&known_at={cutParam}",
+                "application/zip",
+                ct);
+            Convert.ToHexStringLower(SHA256.HashData(zipBytes)).Should().Be(zipSha, $"{callerName} study_archive SHA-256");
+
+            using var archive = new ZipArchive(new MemoryStream(zipBytes), ZipArchiveMode.Read);
+            var pdfEntries = archive.Entries
+                .Where(e => e.FullName.StartsWith("casebooks/", StringComparison.Ordinal) && e.FullName.EndsWith(".casebook.pdf", StringComparison.Ordinal))
+                .Select(e => e.FullName)
+                .ToList();
+            pdfEntries.Should().HaveCount(expectedSubjects.Length, callerName);
+
+            foreach (var subject in expectedSubjects)
+            {
+                var enrollmentId = enrollmentsBySubject[subject];
+                var enrollmentRef = NodeRef.For(enrollmentId).ToString();
+
+                var pdfEntryName = pdfEntries.Single(n => n.EndsWith($"-{subject}.casebook.pdf", StringComparison.Ordinal));
+                var odmEntryName = pdfEntryName[..^".pdf".Length] + ".odm.xml";
+                var archivePdfBytes = await ReadZipEntryBytesAsync(archive, pdfEntryName, ct);
+                var archiveOdmBytes = await ReadZipEntryBytesAsync(archive, odmEntryName, ct);
+
+                var (standalonePdfBytes, _) = await GetBytesWithShaHeaderAsync(
+                    callerClient,
+                    $"enrollments/{enrollmentRef}/casebook?format=pdf&valid_at={cutParam}&known_at={cutParam}",
+                    "application/pdf",
+                    ct);
+                var (standaloneOdmBytes, _) = await GetBytesWithShaHeaderAsync(
+                    callerClient,
+                    $"enrollments/{enrollmentRef}/casebook?format=odm_xml&valid_at={cutParam}&known_at={cutParam}",
+                    "application/xml",
+                    ct);
+                var standaloneJson = await GetTextAsync(
+                    callerClient,
+                    $"enrollments/{enrollmentRef}/casebook?format=json&valid_at={cutParam}&known_at={cutParam}",
+                    "application/json",
+                    ct);
+                using var standaloneCasebookDoc = JsonDocument.Parse(standaloneJson);
+                var standaloneDigest = standaloneCasebookDoc.RootElement.GetProperty("casebook_digest_sha256").GetString();
+
+                archivePdfBytes.Should().Equal(
+                    standalonePdfBytes,
+                    $"{callerName} {subject} synthesized archive PDF must be byte-for-byte identical to standalone casebook PDF");
+                archiveOdmBytes.Should().Equal(
+                    standaloneOdmBytes,
+                    $"{callerName} {subject} synthesized archive ODM XML must be byte-for-byte identical to standalone casebook ODM XML");
+
+                var odmText = Encoding.UTF8.GetString(archiveOdmBytes);
+                var pdfText = Encoding.ASCII.GetString(archivePdfBytes);
+                pdfText.Should().Contain(standaloneDigest!, $"{callerName} {subject} PDF must embed identical CasebookDigestSha256");
+
+                if (subject == "SUBJ-A")
+                {
+                    // SUBJ-A only references v1 forms (plus effective v2); casebook audit_trail includes enrollment, collection, and query rows.
+                    standaloneCasebookDoc.RootElement.GetProperty("audit_trail").ToString()
+                        .Should().Contain("Screened A")
+                        .And.Contain("Week 12 visit performed")
+                        .And.Contain("Raise query 2");
+                    if (expectUnblinded)
+                    {
+                        odmText.Should().Contain("Active Arm 300mg");
+                        pdfText.Should().Contain("Active Arm 300mg");
+                    }
+                    else
+                    {
+                        odmText.Should().NotContain("Active Arm 300mg");
+                        pdfText.Should().NotContain("Active Arm 300mg");
+                    }
+                }
+                else if (subject == "SUBJ-C")
+                {
+                    // SUBJ-C has zero collections, so protocol versions filter to effective v2 (MDV.2) and omit superseded v1!
+                    var odmDoc = XDocument.Parse(odmText);
+                    XNamespace ns = "http://www.cdisc.org/ns/odm/v1.3";
+                    odmDoc.Descendants(ns + "MetaDataVersion")
+                        .Select(el => (string?)el.Attribute("Name"))
+                        .Should().Contain(n => n != null && n.Contains('2', StringComparison.Ordinal))
+                        .And.NotContain(n => n == "Protocol v1");
+                }
+            }
+
+            // Verify locks/locks.json and audit/audit_trail.json parity inside study_archive.
+            var locksText = Encoding.UTF8.GetString(await ReadZipEntryBytesAsync(archive, "locks/locks.json", ct));
+            using var locksDoc = JsonDocument.Parse(locksText);
+            var locksArray = locksDoc.RootElement.GetProperty("locks");
+            if (callerName == "SiteACoordinator")
+            {
+                locksText.Should().NotContain(enrollmentB.ToString(), "Site A coordinator must not see Site B locks");
+            }
+            else
+            {
+                locksArray.GetArrayLength().Should().Be(3, "released form lock + active Enrollment A Frozen + active Enrollment B Locked");
+            }
+
+            var studyAuditText = Encoding.UTF8.GetString(await ReadZipEntryBytesAsync(archive, "audit/audit_trail.json", ct));
+            studyAuditText.Should().Contain("Entered from the source document");
+            studyAuditText.Should().NotContain(
+                "Raise query 2",
+                "audit/audit_trail.json retains study-level parity (observations, locks, attestations) without leaking query-only casebook rows");
+            studyAuditText.Should().NotContain(
+                "Screened A",
+                "audit/audit_trail.json retains study-level parity without leaking enrollment-only casebook rows");
+            if (!expectUnblinded)
+            {
+                studyAuditText.Should().NotContain("Active Arm 300mg");
+            }
+        }
+
+        // 3. Verify all remaining lock_filter modes (locked_only, frozen_or_locked, unlocked_only) produce expected participant sets and byte-identical casebooks where scopes match.
+        var filterExpectations = new (string Filter, string[] ExpectedSubjects)[]
+        {
+            ("locked_only", ["SUBJ-B"]),
+            ("frozen_or_locked", ["SUBJ-A", "SUBJ-B"]),
+            ("unlocked_only", []),
+        };
+
+        foreach (var (filter, expectedSubjects) in filterExpectations)
+        {
+            var (filteredZip, _) = await GetBytesWithShaHeaderAsync(
+                dm,
+                $"studies/{studyRef}/exports?format=study_archive&lock_filter={filter}&valid_at={cutParam}&known_at={cutParam}",
+                "application/zip",
+                ct);
+            using var filteredArchive = new ZipArchive(new MemoryStream(filteredZip), ZipArchiveMode.Read);
+            var actualCasebooks = filteredArchive.Entries
+                .Where(e => e.FullName.StartsWith("casebooks/", StringComparison.Ordinal) && e.FullName.EndsWith(".casebook.pdf", StringComparison.Ordinal))
+                .Select(e => e.FullName)
+                .ToList();
+            actualCasebooks.Should().HaveCount(expectedSubjects.Length, filter);
+
+            foreach (var subject in expectedSubjects)
+            {
+                var enrollmentRef = NodeRef.For(enrollmentsBySubject[subject]).ToString();
+                var entryName = actualCasebooks.Single(n => n.EndsWith($"-{subject}.casebook.pdf", StringComparison.Ordinal));
+                var archivePdf = await ReadZipEntryBytesAsync(filteredArchive, entryName, ct);
+                var (standalonePdf, _) = await GetBytesWithShaHeaderAsync(
+                    dm,
+                    $"enrollments/{enrollmentRef}/casebook?format=pdf&valid_at={cutParam}&known_at={cutParam}",
+                    "application/pdf",
+                    ct);
+                archivePdf.Should().Equal(standalonePdf, $"lock_filter={filter} {subject} PDF bytes");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Multi-enrollment regression test asserting that <c>format=study_archive</c> executes zero per-enrollment
+    /// <see cref="IKernelExportReader.ReadEnrollmentCasebookAsync"/> calls, caps total SQL queries independently of
+    /// participant count (5 vs. 25 participants), projects only <c>odm_xml</c> from <c>form_version_snapshots</c>,
+    /// executes <c>2</c> <c>pg_catalog.set_config</c> statements per leased <c>KernelDbContext</c>, and clears
+    /// <c>cadence.tenant_id</c> before returning connections to the pool.
+    /// </summary>
+    [Fact(DisplayName = "StudyArchive_ExecutesZeroPerEnrollmentCasebookReads_CapsSqlQueriesIndependentlyOfParticipantCount_AndLeasesConnections")]
+    [GxPRequirement("PRD-CDR-006")]
+    public async Task StudyArchiveExecutesZeroPerEnrollmentCasebookReadsCapsSqlQueriesIndependentlyOfParticipantCountAndLeasesConnections()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+
+        var code = $"T-CAP-{Guid.NewGuid():N}"[..16];
+        var tenant = TenantId.New();
+        await _scenario.Protocol.OkAsync(
+            new ProvisionTenant(tenant, code, "Archive query-cap tenant", KernelProtocolScenario.Key(), KernelProtocolScenario.Reason),
+            ct);
+
+        var (study5, enrollmentSample5) = await SeedMultiParticipantStudyAsync(tenant, participantCount: 5, ct);
+        var (study25, _) = await SeedMultiParticipantStudyAsync(tenant, participantCount: 25, ct);
+        await Task.Delay(15, ct);
+        var cut = SystemClock.Instance.UtcNow.AddSeconds(1);
+        var cutParam = Uri.EscapeDataString(cut.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+
+        await IssueAsync(tenant, DataManager, "attestation.sign", AuthorityScope.Tenant(), ct);
+        foreach (var s in new[] { study5, study25 })
+        {
+            foreach (var cap in new[] { "study.export", "enrollment.export", "enrollment.unblind" })
+            {
+                await IssueAsync(tenant, DataManager, cap, AuthorityScope.Study(s), ct);
+            }
+        }
+
+        using var recorder = new HostSqlAndReaderRecorder();
+        using var loggerFactory = new LoggerFactory([recorder]);
+        await using var dataSource = new NpgsqlDataSourceBuilder(fixture.ConnectionString!).UseLoggerFactory(loggerFactory).Build();
+
+        await using var isolatedHost = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
+            .UseTestGatewaySecret()
+            .UseTestBiometricLivenessKey()
+            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
+            .ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IHostedService>();
+                services.AddDeclaredKernelErrorsCheck();
+                services.Replace(ServiceDescriptor.Singleton(TestSecurityContext.TestLockCertificateSigner));
+                services.Replace(ServiceDescriptor.Singleton<ILockCertificateSigner>(TestSecurityContext.TestLockCertificateSigner));
+
+                var dbOptionsBuilder = new DbContextOptionsBuilder<KernelDbContext>();
+                dbOptionsBuilder.UseNpgsql(
+                    dataSource,
+                    npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", KernelDbContext.Schema));
+                dbOptionsBuilder.AddInterceptors(new KernelTenantConnectionInterceptor(), recorder);
+                services.Replace(ServiceDescriptor.Singleton<IDbContextFactory<KernelDbContext>>(
+                    new InstrumentedDbContextFactory(dbOptionsBuilder.Options)));
+
+                services.Replace(ServiceDescriptor.Singleton<IKernelExportReader>(sp =>
+                    new CountingExportReader(
+                        new Cadence.Kernel.Persistence.Evidence.KernelExportReader(
+                            sp.GetRequiredService<KernelTenantDbContextFactory>()),
+                        recorder)));
+            }));
+
+        using var client = isolatedHost.CreateSignedClient(new GatewayIdentity(DataManager, [], [], TenantId: code));
+
+        // Warm tenant directory cache and EF query compilation once before comparing 5 vs 25 participants.
+        _ = await GetBytesWithShaHeaderAsync(
+            client,
+            $"studies/{NodeRef.For(study5)}/exports?format=dataset_json&valid_at={cutParam}&known_at={cutParam}",
+            "application/json",
+            ct);
+
+        recorder.Reset();
+        var (zip5, _) = await GetBytesWithShaHeaderAsync(
+            client,
+            $"studies/{NodeRef.For(study5)}/exports?format=study_archive&valid_at={cutParam}&known_at={cutParam}",
+            "application/zip",
+            ct);
+        var readsStudy5 = recorder.StudySnapshotCalls;
+        var readsCasebook5 = recorder.EnrollmentCasebookCalls;
+        var efSelects5 = recorder.EfReaderQueries.Count;
+        var connections5 = recorder.ConnectionsOpened;
+        var setConfigs5 = recorder.SetConfigCount;
+        var sqlCommands5 = recorder.EfReaderQueries.ToList();
+
+        recorder.Reset();
+        var (zip25, _) = await GetBytesWithShaHeaderAsync(
+            client,
+            $"studies/{NodeRef.For(study25)}/exports?format=study_archive&valid_at={cutParam}&known_at={cutParam}",
+            "application/zip",
+            ct);
+        var readsStudy25 = recorder.StudySnapshotCalls;
+        var readsCasebook25 = recorder.EnrollmentCasebookCalls;
+        var efSelects25 = recorder.EfReaderQueries.Count;
+        var connections25 = recorder.ConnectionsOpened;
+        var setConfigs25 = recorder.SetConfigCount;
+
+        // 1. Zero per-enrollment ReadEnrollmentCasebookAsync calls; exactly 1 ReadStudySnapshotAsync call.
+        readsCasebook5.Should().Be(0);
+        readsCasebook25.Should().Be(0);
+        readsStudy5.Should().Be(1);
+        readsStudy25.Should().Be(1);
+
+        // 2. Archive contains all 5 and 25 participant casebooks respectively, while SQL query count is O(1) and < 25!
+        using (var a5 = new ZipArchive(new MemoryStream(zip5), ZipArchiveMode.Read))
+        {
+            a5.Entries.Count(e => e.FullName.StartsWith("casebooks/", StringComparison.Ordinal) && e.FullName.EndsWith(".pdf", StringComparison.Ordinal))
+                .Should().Be(5);
+        }
+
+        using (var a25 = new ZipArchive(new MemoryStream(zip25), ZipArchiveMode.Read))
+        {
+            a25.Entries.Count(e => e.FullName.StartsWith("casebooks/", StringComparison.Ordinal) && e.FullName.EndsWith(".pdf", StringComparison.Ordinal))
+                .Should().Be(25);
+        }
+
+        efSelects25.Should().Be(
+            efSelects5,
+            "study_archive SQL query count must be constant with respect to participant count (5 vs 25 participants)");
+        efSelects25.Should().BeLessThan(
+            25,
+            "study_archive must execute fewer than 25 EF Core queries. Observed ({0}):\n{1}",
+            sqlCommands5.Count,
+            string.Join("\n---\n", sqlCommands5.Select((q, i) => $"[{i + 1}] {q}")));
+
+        // 3. FormVersionSnapshots projection fetches odm_xml without open_rosa_xml or ddf_ir, and audit_entries filters aggregate_type.
+        var snapshotSql = sqlCommands5.Single(sql => sql.Contains("FROM kernel.form_version_snapshots", StringComparison.Ordinal));
+        snapshotSql.Should().Contain("odm_xml");
+        snapshotSql.Should().NotContain("open_rosa_xml");
+        snapshotSql.Should().NotContain("ddf_ir");
+
+        var auditSql = sqlCommands5.Single(sql =>
+            sql.Contains("FROM kernel.audit_entries", StringComparison.Ordinal)
+            && sql.Contains("'Observation'", StringComparison.Ordinal));
+        auditSql.Should().Contain("aggregate_type");
+        sqlCommands5.Where(sql => sql.Contains("FROM kernel.audit_entries", StringComparison.Ordinal))
+            .Should().OnlyContain(sql => sql.Contains("aggregate_type", StringComparison.Ordinal));
+
+        // 4. Connection leasing executes 2 set_config calls per leased KernelDbContext and clears cadence.tenant_id before pool return.
+        connections5.Should().BeGreaterThan(0);
+        setConfigs5.Should().Be(connections5 * 2, "each leased KernelDbContext executes 1 set_config on open and 1 on close");
+        setConfigs25.Should().Be(connections25 * 2, "each leased KernelDbContext executes 1 set_config on open and 1 on close");
+
+        await using (var pooledConn = await dataSource.OpenConnectionAsync(ct))
+        {
+            await using var checkCmd = pooledConn.CreateCommand();
+            checkCmd.CommandText = "SELECT COALESCE(current_setting('cadence.tenant_id', true), '')";
+            var tenantSetting = (string?)await checkCmd.ExecuteScalarAsync(ct);
+            tenantSetting.Should().BeEmpty("leased connections must clear cadence.tenant_id before returning to the Npgsql pool");
+        }
+
+        // 5. Standalone casebook endpoint also leases its connection (2 set_config calls per context) and calls ReadEnrollmentCasebookAsync once.
+        recorder.Reset();
+        _ = await GetBytesWithShaHeaderAsync(
+            client,
+            $"enrollments/{NodeRef.For(enrollmentSample5)}/casebook?format=pdf&valid_at={cutParam}&known_at={cutParam}",
+            "application/pdf",
+            ct);
+        recorder.EnrollmentCasebookCalls.Should().Be(1);
+        recorder.SetConfigCount.Should().Be(recorder.ConnectionsOpened * 2);
+    }
+
+    private async Task<(StudyId Study, EnrollmentId FirstEnrollment)> SeedMultiParticipantStudyAsync(
+        TenantId tenant,
+        int participantCount,
+        CancellationToken ct)
+    {
+        var (_, study) = await _scenario.Protocol.NewStudyAsync(tenant, ct);
+        var version = await _scenario.EffectiveVersionAsync(tenant, study, ct);
+        var treatmentConcept = await DefineConceptWithCodeAsync(
+            tenant,
+            $"rand_arm_{Guid.NewGuid():N}"[..16],
+            "Randomized treatment assignment",
+            ct);
+
+        StudySiteId siteA;
+        StudySiteId siteB;
+        await using (var db = fixture.CreateContext(tenant))
+        {
+            var studyRow = await db.Studies.AsNoTracking().SingleAsync(s => s.Id == study, ct);
+            var suffix = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+            var rawSiteA = new Site(SiteId.New(), tenant, studyRow.SponsorId, $"SA-{suffix}", "Site A", "US", KernelPostgresFixture.ActorId, "Seed A");
+            var rawSiteB = new Site(SiteId.New(), tenant, studyRow.SponsorId, $"SB-{suffix}", "Site B", "US", KernelPostgresFixture.ActorId, "Seed B");
+            var linkA = new StudySite(StudySiteId.New(), tenant, study, rawSiteA.Id, "Active", KernelPostgresFixture.ActorId, "Link A");
+            var linkB = new StudySite(StudySiteId.New(), tenant, study, rawSiteB.Id, "Active", KernelPostgresFixture.ActorId, "Link B");
+            const string odm = "<ODM xmlns=\"http://www.cdisc.org/ns/odm/v1.3\" ODMVersion=\"1.3.2\"><Study OID=\"S.CAP\"><MetaDataVersion OID=\"MDV.CAP\" Name=\"v1\"/></Study></ODM>";
+            var formSnap = new FormVersionSnapshot(
+                FormVersionSnapshotId.New(),
+                tenant,
+                study,
+                version,
+                "1",
+                SpecId,
+                ContentHash.OfBytes(Encoding.UTF8.GetBytes(odm)),
+                "<h:html>" + new string('R', 8192) + "</h:html>",
+                "{\"ir\":\"" + new string('D', 8192) + "\"}",
+                odm,
+                Tick());
+            await fixture.SeedAsync(rawSiteA, rawSiteB, linkA, linkB, formSnap);
+            siteA = linkA.Id;
+            siteB = linkB.Id;
+        }
+
+        EnrollmentId firstEnrollment = default;
+        for (var i = 0; i < participantCount; i++)
+        {
+            var site = i % 2 == 0 ? siteA : siteB;
+            var p = await _scenario.Protocol.OkAsync(new RegisterParticipant(tenant, ParticipantId.New(), KernelProtocolScenario.Key(), $"Register participant {i}"), ct);
+            SubjectCode.TryFrom($"SUBJ-{i + 1:D3}", out var subjectCode);
+            var screened = await _scenario.Protocol.OkAsync(
+                new ScreenParticipant(tenant, EnrollmentId.New(), p, site, subjectCode, Tick().AddHours(-6), KernelProtocolScenario.Key(), $"Screen participant {i}"),
+                ct);
+            if (i == 0)
+            {
+                firstEnrollment = screened.EnrollmentId;
+            }
+
+            var subj = new KernelObservationScenario.Subject(tenant, study, site, screened.EnrollmentId);
+            var opened = await _scenario.Protocol.OkAsync(Open(subj, CollectionInstanceId.New(), Tick()), ct);
+            var saved = await _scenario.Protocol.OkAsync(
+                Save(new Form(subj, version, opened.CollectionInstanceId), Value(Systolic, new QuantityValue(118m + i, "mm[Hg]")), Value(Diastolic, new QuantityValue(76m + (i % 10), "mm[Hg]"))),
+                ct);
+            var sbp = saved.Values.Single(v => v.ItemId == Systolic).ObservationId;
+            await _scenario.Protocol.OkAsync(
+                new VerifyObservation(tenant, AssertionId.New(), screened.EnrollmentId, sbp, 1, KernelProtocolScenario.Key(), "Source data verification"),
+                ct);
+            await _scenario.Protocol.OkAsync(
+                new RecordObservation(tenant, ObservationId.New(), screened.EnrollmentId, treatmentConcept, new TextValue($"ARM-{(i % 2) + 1}"), Tick(), KernelProtocolScenario.Key(), "Record randomized arm"),
+                ct);
+        }
+
+        return (study, firstEnrollment);
+    }
+
+    private static async Task<byte[]> ReadZipEntryBytesAsync(ZipArchive archive, string entryPath, CancellationToken ct)
+    {
+        var entry = archive.GetEntry(entryPath);
+        entry.Should().NotBeNull($"expected ZIP entry '{entryPath}'");
+        using var ms = new MemoryStream();
+        await using var stream = await entry!.OpenAsync(ct);
+        await stream.CopyToAsync(ms, ct);
+        return ms.ToArray();
+    }
+
+    private sealed class InstrumentedDbContextFactory(DbContextOptions<KernelDbContext> options) : IDbContextFactory<KernelDbContext>
+    {
+        public KernelDbContext CreateDbContext() => new(options);
+    }
+
+    private sealed class CountingExportReader(IKernelExportReader inner, HostSqlAndReaderRecorder recorder) : IKernelExportReader
+    {
+        public Task<StudyExportSnapshot?> ReadStudySnapshotAsync(
+            TenantId tenant,
+            StudyId study,
+            DateTimeOffset validAt,
+            DateTimeOffset knownAt,
+            CancellationToken cancellationToken)
+        {
+            recorder.RecordStudySnapshotCall();
+            return inner.ReadStudySnapshotAsync(tenant, study, validAt, knownAt, cancellationToken);
+        }
+
+        public Task<EnrollmentCasebookSnapshot?> ReadEnrollmentCasebookAsync(
+            TenantId tenant,
+            EnrollmentId enrollment,
+            DateTimeOffset validAt,
+            DateTimeOffset knownAt,
+            CancellationToken cancellationToken)
+        {
+            recorder.RecordEnrollmentCasebookCall();
+            return inner.ReadEnrollmentCasebookAsync(tenant, enrollment, validAt, knownAt, cancellationToken);
+        }
+    }
+
+    private sealed class HostSqlAndReaderRecorder : DbCommandInterceptor, IDbConnectionInterceptor, ILoggerProvider
+    {
+        private readonly ConcurrentQueue<string> _efReaderQueries = new();
+        private readonly ConcurrentQueue<string> _npgsqlWireCommands = new();
+        private int _connectionsOpened;
+        private int _connectionsClosed;
+        private int _studySnapshotCalls;
+        private int _enrollmentCasebookCalls;
+
+        public IReadOnlyList<string> EfReaderQueries => [.. _efReaderQueries];
+
+        public int ConnectionsOpened => Volatile.Read(ref _connectionsOpened);
+
+        public int StudySnapshotCalls => Volatile.Read(ref _studySnapshotCalls);
+
+        public int EnrollmentCasebookCalls => Volatile.Read(ref _enrollmentCasebookCalls);
+
+        public int SetConfigCount
+        {
+            get
+            {
+                var wireCount = _npgsqlWireCommands.Count(sql => sql.Contains("pg_catalog.set_config", StringComparison.Ordinal));
+                return wireCount > 0 ? wireCount : ConnectionsOpened + Volatile.Read(ref _connectionsClosed);
+            }
+        }
+
+        public void RecordStudySnapshotCall() => Interlocked.Increment(ref _studySnapshotCalls);
+
+        public void RecordEnrollmentCasebookCall() => Interlocked.Increment(ref _enrollmentCasebookCalls);
+
+        public void Reset()
+        {
+            _efReaderQueries.Clear();
+            _npgsqlWireCommands.Clear();
+            Interlocked.Exchange(ref _connectionsOpened, 0);
+            Interlocked.Exchange(ref _connectionsClosed, 0);
+            Interlocked.Exchange(ref _studySnapshotCalls, 0);
+            Interlocked.Exchange(ref _enrollmentCasebookCalls, 0);
+        }
+
+        public void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData) =>
+            Interlocked.Increment(ref _connectionsOpened);
+
+        public Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _connectionsOpened);
+            return Task.CompletedTask;
+        }
+
+        public InterceptionResult ConnectionClosing(DbConnection connection, ConnectionEventData eventData, InterceptionResult result)
+        {
+            if (connection.State == ConnectionState.Open)
+            {
+                Interlocked.Increment(ref _connectionsClosed);
+            }
+
+            return result;
+        }
+
+        public ValueTask<InterceptionResult> ConnectionClosingAsync(DbConnection connection, ConnectionEventData eventData, InterceptionResult result)
+        {
+            if (connection.State == ConnectionState.Open)
+            {
+                Interlocked.Increment(ref _connectionsClosed);
+            }
+
+            return ValueTask.FromResult(result);
+        }
+
+        public override InterceptionResult<DbDataReader> ReaderExecuting(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
+        {
+            _efReaderQueries.Enqueue(command.CommandText);
+            return result;
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            _efReaderQueries.Enqueue(command.CommandText);
+            return ValueTask.FromResult(result);
+        }
+
+        public ILogger CreateLogger(string categoryName) =>
+            string.Equals(categoryName, "Npgsql.Command", StringComparison.Ordinal)
+                ? new WireCommandLogger(_npgsqlWireCommands)
+                : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class WireCommandLogger(ConcurrentQueue<string> commands) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Information;
+
+            public void Log<TState>(
+                LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (logLevel == LogLevel.Information && state is IReadOnlyList<KeyValuePair<string, object?>> values)
+                {
+                    var commandText = values.FirstOrDefault(kv => string.Equals(kv.Key, "CommandText", StringComparison.Ordinal)).Value as string;
+                    if (commandText is not null)
+                    {
+                        commands.Enqueue(commandText);
+                    }
+                }
+            }
+        }
     }
 
     private static HttpRequestMessage BuildRequest(

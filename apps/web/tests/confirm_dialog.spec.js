@@ -494,16 +494,14 @@ describe("Confirmation Dialog Service & Modal Host", () => {
       const store = useConfirmStore();
       const fetchSpy = vi
         .spyOn(globalThis, "fetch")
-        .mockImplementation((url) => {
-          if (typeof url === "string" && url.includes("/factors?study_id=")) {
+        .mockImplementation((input) => {
+          const url = input instanceof Request ? input.url : String(input);
+          if (url.includes("/factors?study_id=")) {
             return Promise.resolve(
               new Response(JSON.stringify([]), { status: 200 })
             );
           }
-          if (
-            typeof url === "string" &&
-            url.includes("/site-risk-profiles?study_id=")
-          ) {
+          if (url.includes("/site-risk-profiles?study_id=")) {
             return Promise.resolve(
               new Response(JSON.stringify([]), { status: 200 })
             );
@@ -533,7 +531,7 @@ describe("Confirmation Dialog Service & Modal Host", () => {
       await flushPromises();
 
       expect(fetchSpy).toHaveBeenCalledWith(
-        "/api/v1/quality/rbqm/ract/factors/FACTOR-99",
+        expect.stringContaining("/api/v1/quality/rbqm/ract/factors/FACTOR-99"),
         expect.objectContaining({ method: "DELETE" })
       );
       fetchSpy.mockRestore();

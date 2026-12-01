@@ -12,6 +12,7 @@ import DeviceInvestigationConsole from "../components/clinical/DeviceInvestigati
 .device-investigation-view {
   width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
   box-sizing: border-box;
 }
 </style>

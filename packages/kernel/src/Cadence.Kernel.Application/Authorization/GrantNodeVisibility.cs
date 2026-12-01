@@ -212,7 +212,6 @@ public sealed class GrantNodeVisibility(IAuthorityStore store, IClock clock) : I
                 reader,
                 now,
                 readerInEffect,
-                requesterInEffect,
                 visibleBlinded,
                 maskedByObject,
                 cancellationToken).ConfigureAwait(false);
@@ -341,13 +340,21 @@ public sealed class GrantNodeVisibility(IAuthorityStore store, IClock clock) : I
         Actor reader,
         DateTimeOffset now,
         IReadOnlyList<Grant> readerInEffect,
-        IReadOnlyList<Grant>? requesterInEffect,
         IReadOnlyList<KeyValuePair<NodeRef, EvidenceNodeClassification>> visibleBlinded,
         Dictionary<NodeRef, MaskReason> maskedByObject,
         CancellationToken cancellationToken)
     {
+        if (reader.Kind == ActorKind.AutomationAgent)
+        {
+            foreach (var (node, _) in visibleBlinded)
+            {
+                maskedByObject[node] = MaskReason.Blinded;
+            }
+
+            return;
+        }
+
         var allRoleIds = readerInEffect
-            .Concat(requesterInEffect ?? [])
             .Where(g => g.RoleId is not null)
             .Select(g => g.RoleId!.Value)
             .Distinct()
@@ -362,13 +369,8 @@ public sealed class GrantNodeVisibility(IAuthorityStore store, IClock clock) : I
             .Select(g => g.Scope)
             .Distinct()
             .ToList();
-        var requesterUnblindScopes = requesterInEffect?
-            .Where(g => CarriesCapability(g, EnrollmentUnblindToken, rolesById))
-            .Select(g => g.Scope)
-            .Distinct()
-            .ToList();
 
-        if (readerUnblindScopes.Count == 0 || requesterUnblindScopes is { Count: 0 })
+        if (readerUnblindScopes.Count == 0)
         {
             foreach (var (node, _) in visibleBlinded)
             {
@@ -380,13 +382,10 @@ public sealed class GrantNodeVisibility(IAuthorityStore store, IClock clock) : I
 
         IReadOnlyList<QualificationRequirement>? activeRequirements = null;
         IReadOnlyList<Qualification>? heldQualifications = null;
-        var personForQualification = reader.Kind == ActorKind.AutomationAgent ? reader.RequestedBy : reader;
 
         foreach (var (node, info) in visibleBlinded)
         {
-            var readerCovers = readerUnblindScopes.Exists(s => s.Covers(info.Scope));
-            var requesterCovers = requesterUnblindScopes is null || requesterUnblindScopes.Exists(s => s.Covers(info.Scope));
-            if (!readerCovers || !requesterCovers)
+            if (!readerUnblindScopes.Exists(s => s.Covers(info.Scope)))
             {
                 maskedByObject[node] = MaskReason.Blinded;
                 continue;
@@ -397,12 +396,12 @@ public sealed class GrantNodeVisibility(IAuthorityStore store, IClock clock) : I
                 .ToList();
 
             var coveringRequirements = activeRequirements.Where(r => r.Scope.Covers(info.Scope)).ToList();
-            if (coveringRequirements.Count == 0 || personForQualification is null)
+            if (coveringRequirements.Count == 0)
             {
                 continue;
             }
 
-            heldQualifications ??= (await store.QualificationsHeldAsync(tenant, personForQualification, cancellationToken).ConfigureAwait(false))
+            heldQualifications ??= (await store.QualificationsHeldAsync(tenant, reader, cancellationToken).ConfigureAwait(false))
                 .Where(q => q.IsInEffect(now, now))
                 .ToList();
 

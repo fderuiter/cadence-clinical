@@ -1,17 +1,21 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Time;
 using Cadence.Security.Audit;
 using Cadence.Security.Authentication;
+using Cadence.Security.DataProtection;
 using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Cadence.Security.DependencyInjection;
@@ -47,7 +51,13 @@ public static class CadenceSecurityServiceCollectionExtensions
         var callbackOptions = new CadenceSecurityOptions();
         configure?.Invoke(callbackOptions);
 
+        var hostEnvironment = services
+            .LastOrDefault(static d => d.ServiceType == typeof(IHostEnvironment))
+            ?.ImplementationInstance as IHostEnvironment;
         services.AddHttpContextAccessor();
+        services.AddDataProtection()
+            .SetApplicationName(CadenceDataProtectionOptions.ResolveFallbackApplicationName(hostEnvironment));
+        services.AddCadenceDataProtection();
 
         services.AddOptions<CadenceSecurityOptions>()
             .Configure<IServiceProvider>((secOptions, sp) =>

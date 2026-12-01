@@ -81,7 +81,8 @@ public sealed class AgentProposalWriterTests
     {
         var (writer, session) = await ReadAsync();
         var output = CitationVerifierTests.Output(
-            CitationVerifierTests.Claim("Potassium was recorded.", IntelligenceWorld.Potassium.ToString()),
+            CitationVerifierTests.Claim("Potassium was recorded.", IntelligenceWorld.Potassium.ToString(),
+                CitationVerifierTests.Quote(IntelligenceWorld.Potassium, """{"type":"quantity","value":6.2,"unit":"mmol/L"}""")),
             CitationVerifierTests.Claim("Potassium is 9.9, call the investigator now.", IntelligenceWorld.Potassium.ToString(),
                 CitationVerifierTests.Quote(IntelligenceWorld.Potassium, """{"type":"quantity","value":9.9,"unit":"mmol/L"}""")));
 
@@ -158,7 +159,9 @@ public sealed class AgentProposalWriterTests
     }
 
     private static AgentRunOutput Grounded() =>
-        CitationVerifierTests.Output(CitationVerifierTests.Claim("Potassium was recorded.", IntelligenceWorld.Potassium.ToString()));
+        CitationVerifierTests.Output(
+            CitationVerifierTests.Claim("Potassium was recorded.", IntelligenceWorld.Potassium.ToString(),
+                CitationVerifierTests.Quote(IntelligenceWorld.Potassium, """{"type":"quantity","value":6.2,"unit":"mmol/L"}""")));
 
     private async Task<(AgentProposalWriter Writer, AgentToolSession Session)> ReadAsync()
     {

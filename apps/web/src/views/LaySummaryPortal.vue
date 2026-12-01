@@ -8,9 +8,9 @@
           <span class="badge badge-gxp">IRB/Ethics Approved</span>
           <span class="badge badge-standard">Plain Language Trial Results</span>
         </div>
-        <h2 class="view-title">
+        <h1 class="view-title">
           EU CTR Plain-Language Lay Summary &amp; Results Portal
-        </h2>
+        </h1>
         <p class="view-subtitle">
           Empowering clinical trial participants with accessible, plain-language
           summaries of clinical trial results under EU CTR Regulation No
@@ -114,7 +114,7 @@
         <!-- Sidebar summary selector -->
         <div class="panel-box summary-selector-panel">
           <div class="panel-header">
-            <h3 class="panel-title">Available Trial Results</h3>
+            <h2 class="panel-title">Available Trial Results</h2>
           </div>
           <div class="panel-body compact-body">
             <div class="summary-list">
@@ -133,9 +133,9 @@
                     s.language.toUpperCase()
                   }}</span>
                 </div>
-                <h4 class="item-title">
+                <h3 class="item-title">
                   {{ s.title }}
-                </h4>
+                </h3>
                 <p class="item-meta">
                   Study: <strong>{{ s.study_id }}</strong> | Sponsor:
                   {{ s.sponsor_name }}
@@ -160,9 +160,9 @@
                   >Date: {{ selectedSummary.irb_approval_date }}</span
                 >
               </div>
-              <h3 class="panel-title">
+              <h2 class="panel-title">
                 {{ selectedSummary.title }}
-              </h3>
+              </h2>
             </div>
             <button
               class="btn btn-sm btn-primary"
@@ -174,7 +174,7 @@
           <div class="panel-body">
             <!-- Narrative Overview -->
             <div class="lay-overview-box">
-              <h4 class="section-heading">Overview for Trial Participants</h4>
+              <h3 class="section-heading">Overview for Trial Participants</h3>
               <p class="overview-text">
                 {{ selectedSummary.summary_text }}
               </p>
@@ -187,7 +187,7 @@
                   <ClinicalIcon name="trending-up" :size="16" />
                 </div>
                 <div class="card-content">
-                  <h5>1. What was the goal of this study?</h5>
+                  <h4>1. What was the goal of this study?</h4>
                   <p>
                     {{
                       selectedSummary.plain_language_sections?.objective ||
@@ -202,7 +202,7 @@
                   <ClinicalIcon name="users" :size="16" />
                 </div>
                 <div class="card-content">
-                  <h5>2. Who participated in this trial?</h5>
+                  <h4>2. Who participated in this trial?</h4>
                   <p>
                     {{
                       selectedSummary.plain_language_sections?.participants ||
@@ -217,7 +217,7 @@
                   <ClinicalIcon name="flask-conical" :size="16" />
                 </div>
                 <div class="card-content">
-                  <h5>3. What treatments were studied?</h5>
+                  <h4>3. What treatments were studied?</h4>
                   <p>
                     {{
                       selectedSummary.plain_language_sections?.treatments ||
@@ -232,7 +232,7 @@
                   <ClinicalIcon name="trending-up" :size="16" />
                 </div>
                 <div class="card-content">
-                  <h5>4. What were the key results?</h5>
+                  <h4>4. What were the key results?</h4>
                   <p>
                     {{
                       selectedSummary.plain_language_sections?.results ||
@@ -247,7 +247,7 @@
                   <ClinicalIcon name="shield-check" :size="16" />
                 </div>
                 <div class="card-content">
-                  <h5>5. What side effects were observed?</h5>
+                  <h4>5. What side effects were observed?</h4>
                   <p>
                     {{
                       selectedSummary.plain_language_sections?.side_effects ||
@@ -262,7 +262,7 @@
                   <ClinicalIcon name="file-text" :size="16" />
                 </div>
                 <div class="card-content">
-                  <h5>6. What are the next steps?</h5>
+                  <h4>6. What are the next steps?</h4>
                   <p>
                     {{
                       selectedSummary.plain_language_sections?.future_plans ||
@@ -283,9 +283,9 @@
         <!-- Comprehension Rating & Signature Form -->
         <div class="panel-box">
           <div class="panel-header">
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Participant Acknowledgment &amp; Comprehension Rating
-            </h3>
+            </h2>
             <span class="badge badge-regulatory">EU CTR Art 37</span>
           </div>
           <div class="panel-body">
@@ -371,9 +371,9 @@
         <!-- Receipt Certificate Preview -->
         <div class="panel-box">
           <div class="panel-header">
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Cryptographic Receipt Certificate Preview
-            </h3>
+            </h2>
             <span class="badge badge-gxp">21 CFR Part 11 Sealed</span>
           </div>
           <div class="panel-body">
@@ -382,9 +382,9 @@
                 <div class="cert-seal">EU CTR CERTIFIED</div>
                 <div class="cert-id">Receipt ID: {{ lastReceipt.id }}</div>
               </div>
-              <h4 class="cert-title">
+              <h3 class="cert-title">
                 Confirmation of Plain Language Trial Results Delivery
-              </h4>
+              </h3>
               <div class="cert-body">
                 <p>
                   This certifies that participant
@@ -426,9 +426,9 @@
     <div v-if="activeTab === 'studio'" class="tab-content">
       <div class="panel-box">
         <div class="panel-header">
-          <h3 class="panel-title">
+          <h2 class="panel-title">
             EU CTR 536/2014 Article 37 Plain Language Summary Authoring Studio
-          </h3>
+          </h2>
           <span class="badge badge-regulatory"
             >Sponsor &amp; IRB Governance</span
           >
@@ -511,7 +511,7 @@
             />
           </div>
 
-          <h4 class="studio-subheading">Plain Language Section Content</h4>
+          <h3 class="studio-subheading">Plain Language Section Content</h3>
           <div class="form-row-2">
             <div class="form-group">
               <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -->
@@ -599,10 +599,10 @@
     <div v-if="activeTab === 'audit'" class="tab-content">
       <div class="panel-box">
         <div class="panel-header">
-          <h3 class="panel-title">
+          <h2 class="panel-title">
             EU CTR 536/2014 Article 37 Participant Delivery &amp; Comprehension
             Ledger
-          </h3>
+          </h2>
           <span class="badge badge-gxp tabular-nums"
             >{{ auditReceipts.length }} Immutable Receipts</span
           >
@@ -660,8 +660,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
 import { ClinicalIconButton, ClinicalIcon } from "ui";
+import { paymentsApi } from "../api/paymentsApi";
 import { useToastStore } from "../stores/toasts.js";
-import { ensureOk } from "../utils/apiErrors.js";
 import { isDemoBuild } from "../utils/demoMode.js";
 
 const activeTab = ref("reader");
@@ -751,11 +751,13 @@ function prepareConfirmation(summary: any) {
 async function loadSummaries() {
   isLoading.value = true;
   try {
-    const res = await fetch("/api/v1/payments/lay-summaries");
     // #4827: outside demo builds a failed request is an error, never a sample summary or receipt.
-    if (!isDemoBuild()) await ensureOk(res);
-    if (res.ok) {
-      summaries.value = await res.json();
+    const demo = isDemoBuild();
+    const loadedSummaries = demo
+      ? await paymentsApi.listLaySummaries().catch(() => null)
+      : await paymentsApi.listLaySummaries();
+    if (loadedSummaries !== null) {
+      summaries.value = loadedSummaries;
     }
 
     if (isDemoBuild() && summaries.value.length === 0) {
@@ -797,12 +799,13 @@ async function loadSummaries() {
 
     // Load audit receipts
     if (selectedSummary.value) {
-      const rRes = await fetch(
-        `/api/v1/payments/lay-summaries/${selectedSummary.value.id}/receipts`
-      );
-      if (!isDemoBuild()) await ensureOk(rRes);
-      if (rRes.ok) {
-        auditReceipts.value = await rRes.json();
+      const loadedReceipts = demo
+        ? await paymentsApi
+            .listLaySummaryReceipts(selectedSummary.value.id)
+            .catch(() => null)
+        : await paymentsApi.listLaySummaryReceipts(selectedSummary.value.id);
+      if (loadedReceipts !== null) {
+        auditReceipts.value = loadedReceipts;
       }
     }
 
@@ -833,22 +836,16 @@ async function submitConfirmationReceipt() {
   if (!confirmForm.value.summary_id) return;
   isSubmitting.value = true;
   try {
-    const res = await fetch(
-      `/api/v1/payments/lay-summaries/${confirmForm.value.summary_id}/confirm-receipt`,
+    lastReceipt.value = await paymentsApi.confirmLaySummaryReceipt(
+      confirmForm.value.summary_id,
       {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          subject_id: confirmForm.value.subject_id,
-          study_id: confirmForm.value.study_id,
-          comprehension_score: confirmForm.value.comprehension_score,
-          comprehension_feedback: confirmForm.value.comprehension_feedback,
-          confirmation_statement: confirmForm.value.statement,
-        }),
+        subject_id: confirmForm.value.subject_id,
+        study_id: confirmForm.value.study_id,
+        comprehension_score: confirmForm.value.comprehension_score,
+        comprehension_feedback: confirmForm.value.comprehension_feedback,
+        confirmation_statement: confirmForm.value.statement,
       }
     );
-    await ensureOk(res);
-    lastReceipt.value = await res.json();
     auditReceipts.value.unshift(lastReceipt.value);
   } catch (e) {
     useToastStore().apiError(
@@ -864,26 +861,20 @@ async function publishStudioSummary() {
   isSubmitting.value = true;
   publishSuccess.value = "";
   try {
-    const res = await fetch("/api/v1/payments/lay-summaries", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        study_id: studioForm.value.study_id,
-        protocol_id: studioForm.value.protocol_id,
-        title: studioForm.value.title,
-        trial_phase: studioForm.value.trial_phase,
-        therapeutic_area: studioForm.value.therapeutic_area,
-        sponsor_name: studioForm.value.sponsor_name,
-        summary_text: studioForm.value.summary_text,
-        plain_language_sections: studioForm.value.sections,
-        irb_approval_number: studioForm.value.irb_approval_number,
-        irb_approval_date: studioForm.value.irb_approval_date,
-        language: studioForm.value.language,
-        status: "PUBLISHED",
-      }),
+    const saved: Record<string, any> = await paymentsApi.publishLaySummary({
+      study_id: studioForm.value.study_id,
+      protocol_id: studioForm.value.protocol_id,
+      title: studioForm.value.title,
+      trial_phase: studioForm.value.trial_phase,
+      therapeutic_area: studioForm.value.therapeutic_area,
+      sponsor_name: studioForm.value.sponsor_name,
+      summary_text: studioForm.value.summary_text,
+      plain_language_sections: studioForm.value.sections,
+      irb_approval_number: studioForm.value.irb_approval_number,
+      irb_approval_date: studioForm.value.irb_approval_date,
+      language: studioForm.value.language,
+      status: "PUBLISHED",
     });
-    await ensureOk(res);
-    const saved = await res.json();
     publishSuccess.value = `Published lay summary '${saved.title}'.`;
     await loadSummaries();
     selectedSummary.value = saved;
@@ -1159,6 +1150,7 @@ onMounted(() => {
   line-height: 1;
 }
 
+.card-content h4,
 .card-content h5 {
   font-size: 0.92rem;
   font-weight: 700;

@@ -5,6 +5,7 @@
       :is-open="knowledgeStore.isOpen && !knowledgeStore.isEscalating"
       :restore-focus="() => !knowledgeStore.isEscalating"
       :teleport="false"
+      desktop-mode="docked"
       size="sm"
       overlay-id="contextual-help-drawer-overlay"
       overlay-class="drawer-overlay"
@@ -24,9 +25,9 @@
                 focusable="false"
               />
             </span>
-            <h3 id="help-drawer-title" class="drawer-title">
+            <h2 id="help-drawer-title" class="drawer-title">
               Clinical Guidance &amp; SOPs
-            </h3>
+            </h2>
           </div>
 
           <div class="header-actions">

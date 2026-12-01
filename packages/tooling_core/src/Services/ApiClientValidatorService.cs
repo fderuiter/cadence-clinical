@@ -23,6 +23,7 @@ public static class ApiClientValidatorService
         "packages/security/src/Rbac/PermissionMatrix.cs",
         "packages/security/src/Rbac/PermissionMatrix.ServiceRoles.cs",
         "packages/security/src/Rbac/PermissionMatrix.RolePermissions.cs",
+        "packages/security/src/Rbac/PermissionMatrixDescriptions.cs",
         "apps/execution/src/Domain/Subjects/SubjectStateCodec.cs",
         "apps/execution/src/Domain/Subjects/SubjectTransitionGraph.cs",
         "apps/execution/src/Application/Subjects/SubjectAuthority.cs",

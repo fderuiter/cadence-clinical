@@ -89,6 +89,10 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
         // Serves the relay's per-tenant and per-stream ordering checks over undelivered messages.
         builder.HasIndex(x => new { x.TenantId, x.EnqueuedAt }).HasFilter("dispatched_at IS NULL");
         builder.HasIndex(x => new { x.TenantId, x.StreamKey, x.EnqueuedAt }).HasFilter("dispatched_at IS NULL");
+
+        // Serves activity-stream projection look-back scans and historical rebuild cursor advancement (ADR-2485).
+        // Built CONCURRENTLY so clinical command transactions appending to outbox_messages are not blocked.
+        builder.HasIndex(x => new { x.TenantId, x.EnqueuedAt, x.Id }).IsCreatedConcurrently();
     }
 }
 

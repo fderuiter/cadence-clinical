@@ -1,4 +1,9 @@
-import { encodeChangeReason } from "./changeReason";
+import {
+  CHANGE_REASON_HEADER,
+  encodeChangeReason,
+  ensureEncodedChangeReasonHeader,
+  extractProblemDetail,
+} from "ui";
 import createClient, { type Middleware } from "openapi-fetch";
 import {
   applyDemoIdentityHeaders,
@@ -7,14 +12,28 @@ import {
   notifySubscriptionExpiredIfNeeded,
   rebuildRequest,
 } from "./authorization.js";
-import { ApiError } from "../utils/apiErrors.js";
-import { isDemoBuild, resolveGatewayBaseUrl } from "../utils/demoMode";
+import {
+  ApiError,
+  getBaseUrl,
+  requestGatewayJson,
+  requestGatewayResponse,
+  requestGatewayStream,
+  resolveGatewayUrl,
+  type GatewayRequestOptions,
+  type GatewayStreamResult,
+} from "./gatewayTransport";
+import { isDemoBuild } from "../utils/demoMode";
 
-export { ApiError };
-
-export function getBaseUrl(): string {
-  return resolveGatewayBaseUrl();
-}
+export {
+  ApiError,
+  getBaseUrl,
+  requestGatewayJson,
+  requestGatewayResponse,
+  requestGatewayStream,
+  resolveGatewayUrl,
+  type GatewayRequestOptions,
+  type GatewayStreamResult,
+};
 
 export function getAuthMiddleware(): Middleware {
   return {
@@ -35,10 +54,17 @@ export function getAuthMiddleware(): Middleware {
         .changeReason ??
         (options as unknown as Record<string, unknown>)?.changeReason) as
         string | undefined;
-      if (changeReason && !request.headers.has("X-Change-Reason")) {
+      if (changeReason && !request.headers.has(CHANGE_REASON_HEADER)) {
         request.headers.set(
-          "X-Change-Reason",
+          CHANGE_REASON_HEADER,
           encodeChangeReason(changeReason)
+        );
+      } else if (request.headers.has(CHANGE_REASON_HEADER)) {
+        request.headers.set(
+          CHANGE_REASON_HEADER,
+          ensureEncodedChangeReasonHeader(
+            request.headers.get(CHANGE_REASON_HEADER)
+          )
         );
       }
 
@@ -67,23 +93,39 @@ async function dispatchWithDynamicBase(
 }
 
 function ensureResponseText(response: Response): Response {
-  if (
-    response &&
-    typeof response.text !== "function" &&
-    typeof response.json === "function"
-  ) {
-    return Object.assign(
-      Object.create(Object.getPrototypeOf(response)),
-      response,
-      {
-        text: async () => {
-          const body = await response.json();
-          return body === undefined ? "" : JSON.stringify(body);
-        },
-      }
-    );
+  if (!response) {
+    return response;
   }
-  return response;
+  const needsText =
+    typeof response.text !== "function" && typeof response.json === "function";
+  const needsHeaders =
+    !response.headers || typeof response.headers.get !== "function";
+  const needsStatus = typeof response.status !== "number";
+  if (!needsText && !needsHeaders && !needsStatus) {
+    return response;
+  }
+  return Object.assign(
+    Object.create(Object.getPrototypeOf(response)),
+    response,
+    needsHeaders
+      ? {
+          headers: new Headers(
+            (response.headers as HeadersInit | undefined) ?? {
+              "Content-Type": "application/json",
+            }
+          ),
+        }
+      : {},
+    needsStatus ? { status: response.ok === false ? 500 : 200 } : {},
+    needsText
+      ? {
+          text: async () => {
+            const body = await response.json();
+            return body === undefined ? "" : JSON.stringify(body);
+          },
+        }
+      : {}
+  );
 }
 
 export function createOpenApiClient<T extends {} = Record<string, unknown>>(
@@ -137,13 +179,13 @@ export async function unwrapResponse<T>(
       response?.status ?? null,
       errData
     );
+    const extracted = errData ? extractProblemDetail(errData) : "";
     const detail =
       expiredGuidance ||
-      (errData as Record<string, unknown>)?.detail ||
-      (errData as Record<string, unknown>)?.message ||
+      extracted ||
       `Request failed with status ${response?.status ?? 500}`;
     throw new ApiError(
-      typeof detail === "string" ? detail : JSON.stringify(detail),
+      detail,
       response?.status ?? null,
       response?.statusText ?? null,
       errData

@@ -102,6 +102,74 @@ internal sealed class KernelConceptRegistry(KernelTenantDbContextFactory context
         return byId;
     }
 
+    public async Task<IReadOnlyDictionary<ConceptId, ConceptTextMetadata>> ResolveTextMetadataManyAsync(
+        TenantId tenant,
+        IReadOnlyCollection<ConceptRef> concepts,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(concepts);
+        var distinctRefs = concepts.Where(c => !c.ConceptId.IsEmpty).Distinct().ToList();
+        if (distinctRefs.Count == 0)
+        {
+            return new Dictionary<ConceptId, ConceptTextMetadata>();
+        }
+
+        var conceptIds = distinctRefs.Select(c => c.ConceptId).Distinct().ToList();
+        var requestedVersions = distinctRefs.Select(c => c.Version).Distinct().ToList();
+
+        await using var db = contexts.Create(tenant);
+        var rows = await (
+                from c in db.Concepts.AsNoTracking()
+                join r in db.ConceptRevisions.AsNoTracking() on c.Id equals r.ConceptId
+                where conceptIds.Contains(c.Id) && (requestedVersions.Contains(r.Version) || r.Version == c.Version)
+                select new
+                {
+                    c.Id,
+                    c.ExternalCode,
+                    CurrentVersion = c.Version,
+                    RevisionVersion = r.Version,
+                    r.PreferredLabel,
+                    r.Definition,
+                })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (rows.Count == 0)
+        {
+            return new Dictionary<ConceptId, ConceptTextMetadata>();
+        }
+
+        var byRef = new Dictionary<ConceptRef, ConceptTextMetadata>(rows.Count);
+        var currentById = new Dictionary<ConceptId, ConceptTextMetadata>(conceptIds.Count);
+        foreach (var row in rows)
+        {
+            var meta = new ConceptTextMetadata(row.ExternalCode, row.PreferredLabel, row.Definition);
+            byRef[new ConceptRef(row.Id, row.RevisionVersion)] = meta;
+            if (row.RevisionVersion == row.CurrentVersion)
+            {
+                currentById[row.Id] = meta;
+            }
+        }
+
+        var resolved = new Dictionary<ConceptId, ConceptTextMetadata>(conceptIds.Count);
+        foreach (var conceptRef in distinctRefs)
+        {
+            if (byRef.TryGetValue(conceptRef, out var pinnedMeta))
+            {
+                resolved[conceptRef.ConceptId] = pinnedMeta;
+            }
+        }
+
+        foreach (var conceptId in conceptIds)
+        {
+            if (!resolved.ContainsKey(conceptId) && currentById.TryGetValue(conceptId, out var currentMeta))
+            {
+                resolved[conceptId] = currentMeta;
+            }
+        }
+
+        return resolved;
+    }
+
     public async Task<ConceptVersionView?> FindBiomedicalConceptAsync(TenantId tenant, string cdiscConceptCode, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cdiscConceptCode);

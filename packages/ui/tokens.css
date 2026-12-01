@@ -73,6 +73,7 @@
   --breakpoint-phone: 576px;
   --breakpoint-tablet: 768px;
   --breakpoint-desktop: 1024px;
+  --breakpoint-desktop-docked: 1280px;
 
   /* Touch & Control Target Minimums (WCAG 2.2 SC 2.5.5 / SC 2.5.8) */
   --touch-target-min: 48px;
@@ -83,6 +84,15 @@
   --drawer-width-md: min(100vw, 480px);
   --drawer-width-lg: min(100vw, 640px);
   --drawer-width-xl: min(100vw, 920px);
+
+  /* Safe-Area Insets & Dynamic Viewport Overlay Tokens */
+  --safe-area-inset-top: env(safe-area-inset-top, 0px);
+  --safe-area-inset-right: env(safe-area-inset-right, 0px);
+  --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-inset-left: env(safe-area-inset-left, 0px);
+  --overlay-height-full: 100dvh;
+  --overlay-max-height: 90dvh;
+  --overlay-sheet-max-height: 90dvh;
 
   /* CENTRALIZED SEMANTIC CONTRACT (Requirement 1) */
   /* Semantic Colors - Brand & Accents */
@@ -309,6 +319,15 @@
   --semantic-drawer-width-md: var(--drawer-width-md);
   --semantic-drawer-width-lg: var(--drawer-width-lg);
   --semantic-drawer-width-xl: var(--drawer-width-xl);
+
+  /* Semantic Safe-Area & Dynamic Viewport Overlay Tokens */
+  --semantic-safe-area-inset-top: var(--safe-area-inset-top);
+  --semantic-safe-area-inset-right: var(--safe-area-inset-right);
+  --semantic-safe-area-inset-bottom: var(--safe-area-inset-bottom);
+  --semantic-safe-area-inset-left: var(--safe-area-inset-left);
+  --semantic-overlay-height-full: var(--overlay-height-full);
+  --semantic-overlay-max-height: var(--overlay-max-height);
+  --semantic-overlay-sheet-max-height: var(--overlay-sheet-max-height);
 
   /* Motion Duration Tokens */
   --transition-fast: 0.15s ease;

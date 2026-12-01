@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Application.Execution;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
+using Cadence.Kernel.Domain.Knowledge;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Execution;
 using Cadence.Kernel.Explanations;
@@ -35,24 +37,37 @@ public static class LockReadinessEvaluator
     public const string QueriesClosedCondition = "lock.queries_closed";
     public const string RequiredItemsCompleteCondition = "lock.required_items_complete";
     public const string ObservationsVerifiedCondition = "lock.observations_verified";
+    public const string ObservationsReviewedCondition = "lock.observations_reviewed";
     public const string FormsSignedCondition = "lock.forms_signed";
     public const string ScheduledVisitsOpenedCondition = "lock.scheduled_visits_opened";
     public const string ErrorFindingsResolvedCondition = "lock.error_findings_resolved";
     public const string ScreeningEnrollmentsResolvedCondition = "lock.screening_enrollments_resolved";
-    public const string ObservationsReviewedCondition = "lock.observations_reviewed";
 
     public const string OpenQueryBlockerCondition = "lock.open_query";
     public const string MissingRequiredItemBlockerCondition = "lock.missing_required_item";
     public const string UnverifiedValueBlockerCondition = "lock.unverified_value";
+    public const string UnreviewedValueBlockerCondition = "lock.unreviewed_value";
     public const string UnsignedFormBlockerCondition = "lock.unsigned_form";
     public const string UnopenedVisitBlockerCondition = "lock.unopened_visit";
     public const string ErrorFindingBlockerCondition = "lock.error_finding";
     public const string ScreeningEnrollmentBlockerCondition = "lock.screening_enrollment";
-    public const string UnreviewedValueBlockerCondition = "lock.unreviewed_value";
 
     public const string SiteOwner = "Site coordinator / investigator";
     public const string MonitorOwner = "Clinical research associate / data manager";
+    public const string MedicalMonitorOwner = "Medical monitor";
     public const string InvestigatorOwner = "Principal investigator";
+
+    private static readonly ConditionalWeakTable<KernelError, LockReadinessSnapshot> SnapshotsByRefusal = [];
+
+    /// <summary>
+    /// Retrieves the <see cref="LockReadinessSnapshot"/> computed when <see cref="CheckAsync(TenantId, IKernelUnitOfWork, StudyId, NodeRef, IValidationFindings?, CancellationToken, DateTimeOffset?, LockMilestone)"/>
+    /// refused a <see cref="LockKind.Locked"/> command, avoiding a second readiness query at the HTTP boundary.
+    /// </summary>
+    public static bool TryGetSnapshot(KernelError error, out LockReadinessSnapshot? snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        return SnapshotsByRefusal.TryGetValue(error, out snapshot);
+    }
 
     /// <summary>
     /// Evaluates lock readiness of <paramref name="scope"/> inside <paramref name="study"/> over <paramref name="work"/>
@@ -88,9 +103,14 @@ public static class LockReadinessEvaluator
             cancellationToken,
             evaluatedAt,
             milestone).ConfigureAwait(false);
-        return snapshot.ReadyForLock
-            ? null
-            : AssertionErrors.ScopeNotReady.WithMessage(snapshot.Explanation.Claim) with { Explanation = snapshot.Explanation };
+        if (snapshot.ReadyForLock)
+        {
+            return null;
+        }
+
+        var refusal = AssertionErrors.ScopeNotReady.WithMessage(snapshot.Explanation.Claim) with { Explanation = snapshot.Explanation };
+        SnapshotsByRefusal.AddOrUpdate(refusal, snapshot);
+        return refusal;
     }
 
     internal static Task<LockReadinessSnapshot> EvaluateAsync(
@@ -123,7 +143,7 @@ public static class LockReadinessEvaluator
             case NodeKinds.Study:
                 scopedEnrollments = await work.ReadAllAsync<Enrollment>(e => e.StudyId == study, cancellationToken).ConfigureAwait(false);
                 instances = await work.ReadAllAsync<CollectionInstance>(c => c.StudyId == study, cancellationToken).ConfigureAwait(false);
-                coveredObservations = await work.ReadAllAsync<Observation>(o => o.StudyId == study, cancellationToken).ConfigureAwait(false);
+                coveredObservations = await work.ReadAllHeadAsync<Observation>(o => o.StudyId == study, cancellationToken).ConfigureAwait(false);
                 break;
 
             case NodeKinds.StudySite:
@@ -137,7 +157,7 @@ public static class LockReadinessEvaluator
                     cancellationToken).ConfigureAwait(false);
                 coveredObservations = siteEnrollmentIds.Count == 0
                     ? []
-                    : await work.ReadAllAsync<Observation>(
+                    : await work.ReadAllHeadAsync<Observation>(
                         o => o.StudyId == study && siteEnrollmentIds.Contains(o.EnrollmentId),
                         cancellationToken).ConfigureAwait(false);
                 break;
@@ -150,7 +170,7 @@ public static class LockReadinessEvaluator
                 instances = await work.ReadAllAsync<CollectionInstance>(
                     c => c.StudyId == study && c.EnrollmentId == enrollmentId,
                     cancellationToken).ConfigureAwait(false);
-                coveredObservations = await work.ReadAllAsync<Observation>(
+                coveredObservations = await work.ReadAllHeadAsync<Observation>(
                     o => o.StudyId == study && o.EnrollmentId == enrollmentId,
                     cancellationToken).ConfigureAwait(false);
                 break;
@@ -162,7 +182,7 @@ public static class LockReadinessEvaluator
                 var memberObsIds = instances.SelectMany(i => i.Members.Select(m => m.ObservationId)).Distinct().ToList();
                 coveredObservations = memberObsIds.Count == 0
                     ? []
-                    : await work.ReadAllAsync<Observation>(
+                    : await work.ReadAllHeadAsync<Observation>(
                         o => o.StudyId == study && memberObsIds.Contains(o.Id),
                         cancellationToken).ConfigureAwait(false);
                 break;
@@ -170,7 +190,7 @@ public static class LockReadinessEvaluator
             default:
                 instances = [];
                 var observationId = ObservationId.FromGuid(scope.Id);
-                var singleObs = await work.ReadAsync<Observation>(observationId, cancellationToken).ConfigureAwait(false);
+                var singleObs = await work.ReadHeadAsync<Observation>(observationId, cancellationToken).ConfigureAwait(false);
                 coveredObservations = singleObs is not null && singleObs.StudyId == study ? [singleObs] : [];
                 break;
         }
@@ -210,7 +230,7 @@ public static class LockReadinessEvaluator
         var versionIds = instances.Select(i => i.ProtocolVersionId).Distinct().ToList();
         var versionsById = versionIds.Count == 0
             ? new Dictionary<ProtocolVersionId, ProtocolVersion>()
-            : (await work.ReadAllAsync<ProtocolVersion>(v => versionIds.Contains(v.Id), cancellationToken).ConfigureAwait(false))
+            : (await work.ReadAllHeadAsync<ProtocolVersion>(v => versionIds.Contains(v.Id), cancellationToken).ConfigureAwait(false))
                 .ToDictionary(v => v.Id);
 
         var obsById = coveredObservations.ToDictionary(o => o.Id);
@@ -221,57 +241,10 @@ public static class LockReadinessEvaluator
             .ToList();
         if (missingMemberObsIds.Count > 0)
         {
-            var extraObs = await work.ReadAllAsync<Observation>(o => missingMemberObsIds.Contains(o.Id), cancellationToken).ConfigureAwait(false);
+            var extraObs = await work.ReadAllHeadAsync<Observation>(o => missingMemberObsIds.Contains(o.Id), cancellationToken).ConfigureAwait(false);
             foreach (var extra in extraObs)
             {
                 obsById[extra.Id] = extra;
-            }
-        }
-
-        var openQueries = await ReadOpenQueriesAsync(work, study, coveredObservations, cancellationToken).ConfigureAwait(false);
-        var verifiedRevisions = await ReadVerifiedRevisionsAsync(work, study, coveredObservations, AssertionKind.Verified, cancellationToken).ConfigureAwait(false);
-        var reviewedRevisions = milestone == LockMilestone.FinalDatabaseLock
-            ? await ReadVerifiedRevisionsAsync(work, study, coveredObservations, AssertionKind.Reviewed, cancellationToken).ConfigureAwait(false)
-            : null;
-        var formSignatures = await ReadFormSignaturesAsync(work, instances, cancellationToken).ConfigureAwait(false);
-        var activeErrorFindings = await ReadActiveErrorFindingsAsync(tenant, study, findings, cancellationToken).ConfigureAwait(false);
-
-        Dictionary<StudySiteId, StudySite>? studySitesById = null;
-        Dictionary<SiteId, Site>? sitesById = null;
-        IReadOnlyList<Effectivity>? studyEffectivities = null;
-        if (evaluatedAt is not null
-            && scope.Kind is NodeKinds.Study or NodeKinds.StudySite or NodeKinds.Enrollment
-            && enrollmentsById.Values.Any(NeedsScheduleEvaluation))
-        {
-            var scheduleStudySiteIds = enrollmentsById.Values
-                .Where(NeedsScheduleEvaluation)
-                .Select(e => e.StudySiteId)
-                .Distinct()
-                .ToList();
-            studySitesById = (await work.ReadAllAsync<StudySite>(
-                    s => scheduleStudySiteIds.Contains(s.Id),
-                    cancellationToken).ConfigureAwait(false))
-                .ToDictionary(s => s.Id);
-            var rawSiteIds = studySitesById.Values.Select(s => s.SiteId).Distinct().ToList();
-            sitesById = rawSiteIds.Count == 0
-                ? new Dictionary<SiteId, Site>()
-                : (await work.ReadAllAsync<Site>(s => rawSiteIds.Contains(s.Id), cancellationToken).ConfigureAwait(false))
-                    .ToDictionary(s => s.Id);
-            studyEffectivities = await work.ReadAllAsync<Effectivity>(e => e.StudyId == study, cancellationToken).ConfigureAwait(false);
-            var extraScheduleVersions = studyEffectivities
-                .Select(e => e.ProtocolVersionId)
-                .Where(id => !versionsById.ContainsKey(id))
-                .Distinct()
-                .ToList();
-            if (extraScheduleVersions.Count > 0)
-            {
-                var loadedVersions = await work.ReadAllAsync<ProtocolVersion>(
-                    v => extraScheduleVersions.Contains(v.Id),
-                    cancellationToken).ConfigureAwait(false);
-                foreach (var v in loadedVersions)
-                {
-                    versionsById[v.Id] = v;
-                }
             }
         }
 
@@ -288,7 +261,7 @@ public static class LockReadinessEvaluator
                 var extraVersionIds = containing.Select(c => c.ProtocolVersionId).Where(id => !versionsById.ContainsKey(id)).Distinct().ToList();
                 if (extraVersionIds.Count > 0)
                 {
-                    var extraVersions = await work.ReadAllAsync<ProtocolVersion>(v => extraVersionIds.Contains(v.Id), cancellationToken).ConfigureAwait(false);
+                    var extraVersions = await work.ReadAllHeadAsync<ProtocolVersion>(v => extraVersionIds.Contains(v.Id), cancellationToken).ConfigureAwait(false);
                     foreach (var version in extraVersions)
                     {
                         versionsById[version.Id] = version;
@@ -296,6 +269,153 @@ public static class LockReadinessEvaluator
                 }
             }
         }
+
+        var scopedEnrollmentIdSet = enrollmentsById.Keys.ToHashSet();
+        var scopedInstanceIdSet = (membershipInstances ?? instances).Concat(instances).Select(i => i.Id).ToHashSet();
+
+        var assertionData = await ReadScopedAssertionsAsync(
+            work,
+            study,
+            scope,
+            scopedEnrollmentIdSet,
+            coveredObservations,
+            obsById,
+            cancellationToken).ConfigureAwait(false);
+        var formSignatures = await ReadFormSignaturesAsync(work, study, scope, instances, cancellationToken).ConfigureAwait(false);
+        var activeErrorFindings = await ReadActiveErrorFindingsAsync(
+            tenant,
+            study,
+            scope,
+            scopedEnrollmentIdSet,
+            scopedInstanceIdSet,
+            obsById.Keys.ToHashSet(),
+            findings,
+            cancellationToken).ConfigureAwait(false);
+
+        if (scope.Kind == NodeKinds.CollectionInstance && activeErrorFindings.Count > 0 && enrollmentsById.Count > 0)
+        {
+            var siblingEnrollmentIds = enrollmentsById.Keys.ToList();
+            var siblingInstances = await work.ReadAllAsync<CollectionInstance>(
+                c => c.StudyId == study && siblingEnrollmentIds.Contains(c.EnrollmentId),
+                cancellationToken).ConfigureAwait(false);
+            if (siblingInstances.Count > instances.Count)
+            {
+                membershipInstances = siblingInstances;
+                var extraSiblingObsIds = siblingInstances
+                    .SelectMany(c => c.Members.Select(m => m.ObservationId))
+                    .Where(id => !obsById.ContainsKey(id))
+                    .Distinct()
+                    .ToList();
+                if (extraSiblingObsIds.Count > 0)
+                {
+                    var extraSiblingObs = await work.ReadAllHeadAsync<Observation>(
+                        o => extraSiblingObsIds.Contains(o.Id),
+                        cancellationToken).ConfigureAwait(false);
+                    foreach (var extra in extraSiblingObs)
+                    {
+                        obsById[extra.Id] = extra;
+                    }
+                }
+
+                var missingVersions = siblingInstances.Select(c => c.ProtocolVersionId).Where(id => !versionsById.ContainsKey(id)).Distinct().ToList();
+                if (missingVersions.Count > 0)
+                {
+                    var extraVersions = await work.ReadAllHeadAsync<ProtocolVersion>(
+                        v => missingVersions.Contains(v.Id),
+                        cancellationToken).ConfigureAwait(false);
+                    foreach (var v in extraVersions)
+                    {
+                        versionsById[v.Id] = v;
+                    }
+                }
+            }
+        }
+
+        Dictionary<StudySiteId, StudySite>? studySitesById = null;
+        Dictionary<SiteId, Site>? sitesById = null;
+        IReadOnlyList<Effectivity>? studyEffectivities = null;
+        if (evaluatedAt is not null
+            && scope.Kind is NodeKinds.Study or NodeKinds.StudySite or NodeKinds.Enrollment
+            && enrollmentsById.Values.Any(NeedsScheduleEvaluation))
+        {
+            var scheduleStudySiteIds = enrollmentsById.Values
+                .Where(NeedsScheduleEvaluation)
+                .Select(e => e.StudySiteId)
+                .Distinct()
+                .ToList();
+            studySitesById = (await work.ReadAllHeadAsync<StudySite>(
+                    s => scheduleStudySiteIds.Contains(s.Id),
+                    cancellationToken).ConfigureAwait(false))
+                .ToDictionary(s => s.Id);
+            var rawSiteIds = studySitesById.Values.Select(s => s.SiteId).Distinct().ToList();
+            sitesById = rawSiteIds.Count == 0
+                ? new Dictionary<SiteId, Site>()
+                : (await work.ReadAllHeadAsync<Site>(s => rawSiteIds.Contains(s.Id), cancellationToken).ConfigureAwait(false))
+                    .ToDictionary(s => s.Id);
+            if (scope.Kind == NodeKinds.Study)
+            {
+                studyEffectivities = await work.ReadAllAsync<Effectivity>(e => e.StudyId == study, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                var scheduleCountries = sitesById.Values
+                    .Select(s => s.Country)
+                    .Where(c => !string.IsNullOrWhiteSpace(c))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                studyEffectivities = await work.ReadAllAsync<Effectivity>(
+                    e => e.StudyId == study
+                        && (e.ScopeLevel == EffectivityLevel.Study
+                            || (e.ScopeLevel == EffectivityLevel.Country && e.ScopeCountry != null && scheduleCountries.Contains(e.ScopeCountry))
+                            || (e.ScopeLevel == EffectivityLevel.StudySite && e.ScopeStudySiteId != null && scheduleStudySiteIds.Contains(e.ScopeStudySiteId.Value))),
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            var extraScheduleVersions = studyEffectivities
+                .Select(e => e.ProtocolVersionId)
+                .Where(id => !versionsById.ContainsKey(id))
+                .Distinct()
+                .ToList();
+            if (extraScheduleVersions.Count > 0)
+            {
+                var loadedVersions = await work.ReadAllHeadAsync<ProtocolVersion>(
+                    v => extraScheduleVersions.Contains(v.Id),
+                    cancellationToken).ConfigureAwait(false);
+                foreach (var v in loadedVersions)
+                {
+                    versionsById[v.Id] = v;
+                }
+            }
+        }
+
+        var pendingAssertionObservationIds = coveredObservations
+            .Where(o => o.Value is not MissingValue { Reason: NullFlavor.NotAsked }
+                && (!assertionData.VerifiedRevisions.Contains((o.Id, o.Revision))
+                    || !assertionData.ReviewedRevisions.Contains((o.Id, o.Revision))))
+            .Select(o => o.Id);
+        var candidateBlindedObservations = assertionData.OpenQueries
+            .Select(q => ObservationId.FromGuid(q.TargetId))
+            .Concat(pendingAssertionObservationIds)
+            .Concat(activeErrorFindings
+                .Select(f => f.Target.Node is { Kind: NodeKinds.Observation } obsNode ? ObservationId.FromGuid(obsNode.Id) : ObservationId.Empty)
+                .Where(id => !id.IsEmpty))
+            .Concat(activeErrorFindings.Count > 0
+                ? coveredObservations.Select(o => o.Id)
+                    .Concat((membershipInstances ?? instances).SelectMany(i => i.Members.Select(m => m.ObservationId)))
+                : [])
+            .Where(obsById.ContainsKey)
+            .Select(id => obsById[id])
+            .DistinctBy(o => o.Id)
+            .ToList();
+        var blindedObservationIds = candidateBlindedObservations.Count == 0
+            ? new HashSet<ObservationId>()
+            : await ResolveBlindedObservationsAsync(
+                work,
+                study,
+                candidateBlindedObservations,
+                membershipInstances ?? instances,
+                versionsById,
+                cancellationToken).ConfigureAwait(false);
 
         return BuildSnapshot(
             study,
@@ -305,19 +425,19 @@ public static class LockReadinessEvaluator
             obsById,
             enrollmentsById,
             versionsById,
-            openQueries.Queries,
-            openQueries.AnsweredQueryIds,
-            blindedObservationIds: new HashSet<ObservationId>(),
+            assertionData.OpenQueries,
+            assertionData.AnsweredQueryIds,
+            blindedObservationIds,
             membershipInstances,
             activeErrorFindings,
-            verifiedRevisions,
+            assertionData.VerifiedRevisions,
             formSignatures,
             evaluatedAt,
             studySitesById,
             sitesById,
             studyEffectivities,
             milestone,
-            reviewedRevisions);
+            assertionData.ReviewedRevisions);
     }
 
     public static bool NeedsScheduleEvaluation(Enrollment enrollment) =>
@@ -476,8 +596,9 @@ public static class LockReadinessEvaluator
             }
         }
 
-        // 3. Unverified current revisions of recorded observations in scope
+        // 3. Unverified and unreviewed current revisions of recorded observations in scope
         var verifiedSet = verifiedRevisions ?? new HashSet<(ObservationId, int)>();
+        var reviewedSet = reviewedRevisions ?? new HashSet<(ObservationId, int)>();
         var inScopeObservationIds = scope.Kind switch
         {
             NodeKinds.CollectionInstance => instances.SelectMany(i => i.Members.Select(m => m.ObservationId)).ToHashSet(),
@@ -490,66 +611,71 @@ public static class LockReadinessEvaluator
             .OrderBy(o => o.ObservedAt)
             .ThenBy(o => o.Id))
         {
-            if (verifiedSet.Contains((obs.Id, obs.Revision)))
-            {
-                continue;
-            }
-
             enrollmentsById.TryGetValue(obs.EnrollmentId, out var enrollment);
             membershipByObservation.TryGetValue(obs.Id, out var memberInfo);
+            var sdvRequired = memberInfo.Item?.SdvRequired ?? true;
+            var medicalReviewRequired = memberInfo.Item?.MedicalReviewRequired ?? false;
             var targetRef = NodeRef.For(obs.Id);
             var collectionTitle = string.IsNullOrWhiteSpace(memberInfo.Spec?.Name) ? memberInfo.Instance?.CollectionSpecId : memberInfo.Spec!.Name;
             var itemLabel = !string.IsNullOrWhiteSpace(memberInfo.Item?.Prompt)
                 ? memberInfo.Item!.Prompt
                 : memberInfo.Item?.Id ?? obs.Concept.ToString();
-            var nextAction = $"{MonitorOwner}: complete source data verification for revision {obs.Revision} of '{itemLabel}' ({targetRef}).";
+            var isBlinded = blindedObservationIds.Contains(obs.Id);
 
-            blockers.Add(new LockReadinessBlocker(
-                LockBlockerKind.UnverifiedValue,
-                MonitorOwner,
-                targetRef,
-                enrollment?.StudySiteId ?? memberInfo.Instance?.StudySiteId,
-                obs.EnrollmentId,
-                memberInfo.Instance?.Id,
-                obs.Id,
-                QueryAssertionId: null,
-                enrollment?.SubjectCode.Value,
-                memberInfo.Instance?.CollectionSpecId,
-                collectionTitle,
-                memberInfo.Item?.Id,
-                itemLabel,
-                QueryText: null,
-                Answered: false,
-                Blinded: blindedObservationIds.Contains(obs.Id),
-                nextAction,
-                NextCapability: "observation.verify",
-                NextTarget: targetRef,
-                CurrentRevision: obs.Revision));
-        }
-
-        // 3b. Final database lock: recorded observations lacking an active source data review (AssertionKind.Reviewed) at their current revision
-        if (milestone == LockMilestone.FinalDatabaseLock)
-        {
-            var reviewedSet = reviewedRevisions ?? new HashSet<(ObservationId, int)>();
-            foreach (var obs in observationsById.Values
-                .Where(o => inScopeObservationIds.Contains(o.Id) && o.Value is not MissingValue { Reason: NullFlavor.NotAsked })
-                .OrderBy(o => o.ObservedAt)
-                .ThenBy(o => o.Id))
+            if (sdvRequired && !verifiedSet.Contains((obs.Id, obs.Revision)))
             {
-                if (reviewedSet.Contains((obs.Id, obs.Revision)))
-                {
-                    continue;
-                }
+                var nextAction = $"{MonitorOwner}: complete source data verification for revision {obs.Revision} of '{itemLabel}' ({targetRef}).";
+                blockers.Add(new LockReadinessBlocker(
+                    LockBlockerKind.UnverifiedValue,
+                    MonitorOwner,
+                    targetRef,
+                    enrollment?.StudySiteId ?? memberInfo.Instance?.StudySiteId,
+                    obs.EnrollmentId,
+                    memberInfo.Instance?.Id,
+                    obs.Id,
+                    QueryAssertionId: null,
+                    enrollment?.SubjectCode.Value,
+                    memberInfo.Instance?.CollectionSpecId,
+                    collectionTitle,
+                    memberInfo.Item?.Id,
+                    itemLabel,
+                    QueryText: null,
+                    Answered: false,
+                    Blinded: isBlinded,
+                    nextAction,
+                    NextCapability: "observation.verify",
+                    NextTarget: targetRef,
+                    CurrentRevision: obs.Revision));
+            }
 
-                enrollmentsById.TryGetValue(obs.EnrollmentId, out var enrollment);
-                membershipByObservation.TryGetValue(obs.Id, out var memberInfo);
-                var targetRef = NodeRef.For(obs.Id);
-                var collectionTitle = string.IsNullOrWhiteSpace(memberInfo.Spec?.Name) ? memberInfo.Instance?.CollectionSpecId : memberInfo.Spec!.Name;
-                var itemLabel = !string.IsNullOrWhiteSpace(memberInfo.Item?.Prompt)
-                    ? memberInfo.Item!.Prompt
-                    : memberInfo.Item?.Id ?? obs.Concept.ToString();
-                var nextAction = $"{MonitorOwner}: complete source data review for revision {obs.Revision} of '{itemLabel}' ({targetRef}) before final database lock.";
-
+            if (medicalReviewRequired && !reviewedSet.Contains((obs.Id, obs.Revision)))
+            {
+                var reviewAction = $"{MedicalMonitorOwner}: complete medical review for revision {obs.Revision} of '{itemLabel}' ({targetRef}).";
+                blockers.Add(new LockReadinessBlocker(
+                    LockBlockerKind.UnreviewedValue,
+                    MedicalMonitorOwner,
+                    targetRef,
+                    enrollment?.StudySiteId ?? memberInfo.Instance?.StudySiteId,
+                    obs.EnrollmentId,
+                    memberInfo.Instance?.Id,
+                    obs.Id,
+                    QueryAssertionId: null,
+                    enrollment?.SubjectCode.Value,
+                    memberInfo.Instance?.CollectionSpecId,
+                    collectionTitle,
+                    memberInfo.Item?.Id,
+                    itemLabel,
+                    QueryText: null,
+                    Answered: false,
+                    Blinded: isBlinded,
+                    reviewAction,
+                    NextCapability: "observation.review",
+                    NextTarget: targetRef,
+                    CurrentRevision: obs.Revision));
+            }
+            else if (milestone == LockMilestone.FinalDatabaseLock && !reviewedSet.Contains((obs.Id, obs.Revision)))
+            {
+                var reviewAction = $"{MonitorOwner}: complete source data review for revision {obs.Revision} of '{itemLabel}' ({targetRef}) before final database lock.";
                 blockers.Add(new LockReadinessBlocker(
                     LockBlockerKind.UnreviewedValue,
                     MonitorOwner,
@@ -566,8 +692,8 @@ public static class LockReadinessEvaluator
                     itemLabel,
                     QueryText: null,
                     Answered: false,
-                    Blinded: blindedObservationIds.Contains(obs.Id),
-                    nextAction,
+                    Blinded: isBlinded,
+                    reviewAction,
                     NextCapability: "observation.review",
                     NextTarget: targetRef,
                     CurrentRevision: obs.Revision));
@@ -590,19 +716,25 @@ public static class LockReadinessEvaluator
                 continue;
             }
 
-            var currentHash = memberObservations.Count > 0
-                ? CollectionInstance.ContentHashOf(memberObservations.Select(o => new CollectionContentEntry(o.Id, o.Revision, o.Value)))
-                : null;
             var signatures = signaturesMap.GetValueOrDefault(instance.Id) ?? [];
-            var hasCurrentSignature = currentHash is not null && signatures.Any(a =>
-                a.Meaning is AttestationMeaning.Approved or AttestationMeaning.Responsibility
-                && string.Equals(a.TargetContentHash, currentHash, StringComparison.Ordinal));
+            var qualifyingSignatures = signatures
+                .Where(a => a.Meaning is AttestationMeaning.Approved or AttestationMeaning.Responsibility)
+                .ToList();
+            string? currentHash = null;
+            if (qualifyingSignatures.Count > 0 && memberObservations.Count > 0)
+            {
+                currentHash = CollectionInstance.ContentHashOf(
+                    memberObservations.Select(o => new CollectionContentEntry(o.Id, o.Revision, o.Value)));
+            }
+
+            var hasCurrentSignature = currentHash is not null && qualifyingSignatures.Exists(a =>
+                string.Equals(a.TargetContentHash, currentHash, StringComparison.Ordinal));
             if (hasCurrentSignature)
             {
                 continue;
             }
 
-            var superseded = signatures.Count > 0;
+            var superseded = qualifyingSignatures.Count > 0;
             var specs = specsByVersion.GetValueOrDefault(instance.ProtocolVersionId) ?? [];
             var spec = specs.FirstOrDefault(s => string.Equals(s.Id, instance.CollectionSpecId, StringComparison.Ordinal));
             var collectionTitle = string.IsNullOrWhiteSpace(spec?.Name) ? instance.CollectionSpecId : spec!.Name;
@@ -874,6 +1006,8 @@ public static class LockReadinessEvaluator
                 var ruleLabel = $"{finding.PackKey}/{finding.RuleId}";
                 var nextAction = $"{MonitorOwner}: resolve, accept, or explain Error validation finding {findingRef} ({ruleLabel}: {finding.Message}) on {targetRef}.";
                 var isBlindedFinding = (obsId is { } matchedObsId && blindedObservationIds.Contains(matchedObsId))
+                    || finding.BlindedObservation is { IsEmpty: false }
+                    || (finding.BlindedVariables is { Count: > 0 })
                     || BlindedTreatmentClassifier.Instance.IsBlindedFinding(finding.Target, finding.Observed, designs)
                     || ReferencesBlindedObservation(finding, collectionInstanceId, enrollmentId, instancesById, instancesByEnrollment, blindedObservationIds);
 
@@ -906,11 +1040,16 @@ public static class LockReadinessEvaluator
         var openQueryCount = blockers.Count(b => b.Kind == LockBlockerKind.OpenQuery);
         var missingRequiredCount = blockers.Count(b => b.Kind == LockBlockerKind.MissingRequiredItem);
         var unverifiedValueCount = blockers.Count(b => b.Kind == LockBlockerKind.UnverifiedValue);
+        var unreviewedValueCount = blockers.Count(b => b.Kind == LockBlockerKind.UnreviewedValue);
         var unsignedFormCount = blockers.Count(b => b.Kind == LockBlockerKind.UnsignedForm);
         var unopenedVisitCount = blockers.Count(b => b.Kind == LockBlockerKind.UnopenedVisit);
         var openErrorFindingCount = blockers.Count(b => b.Kind == LockBlockerKind.ErrorFinding);
         var screeningEnrollmentCount = blockers.Count(b => b.Kind == LockBlockerKind.ScreeningEnrollment);
-        var unreviewedValueCount = blockers.Count(b => b.Kind == LockBlockerKind.UnreviewedValue);
+        var hasMedicalReviewItems = designs
+            .SelectMany(d => d.CollectionSpecs)
+            .SelectMany(s => s.Items)
+            .Any(i => i.MedicalReviewRequired)
+            || unreviewedValueCount > 0;
         var ready = blockers.Count == 0;
         var explanation = BuildExplanation(
             scope,
@@ -923,7 +1062,8 @@ public static class LockReadinessEvaluator
             unopenedVisitCount,
             milestone,
             screeningEnrollmentCount,
-            unreviewedValueCount);
+            unreviewedValueCount,
+            includeMedicalReviewGate: hasMedicalReviewItems);
 
         return new LockReadinessSnapshot(
             study,
@@ -956,81 +1096,43 @@ public static class LockReadinessEvaluator
         int unopenedVisitCount = 0,
         LockMilestone milestone = LockMilestone.InterimCut,
         int screeningEnrollmentCount = 0,
-        int unreviewedValueCount = 0)
+        int unreviewedValueCount = 0,
+        bool includeMedicalReviewGate = false)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(blockers);
 
-        var queryEvidence = blockers
-            .Where(b => b.Kind == LockBlockerKind.OpenQuery)
-            .Select(b => b.Target)
-            .Distinct()
-            .ToArray();
-        var missingEvidence = blockers
-            .Where(b => b.Kind == LockBlockerKind.MissingRequiredItem)
-            .Select(b => b.Target)
-            .Distinct()
-            .ToArray();
-        var unverifiedEvidence = blockers
-            .Where(b => b.Kind == LockBlockerKind.UnverifiedValue)
-            .Select(b => b.Target)
-            .Distinct()
-            .ToArray();
-        var unsignedFormEvidence = blockers
-            .Where(b => b.Kind == LockBlockerKind.UnsignedForm)
-            .Select(b => b.Target)
-            .Distinct()
-            .ToArray();
-        var unopenedVisitEvidence = blockers
-            .Where(b => b.Kind == LockBlockerKind.UnopenedVisit)
-            .Select(b => b.Target)
-            .Distinct()
-            .ToArray();
-        var errorFindingEvidence = blockers
-            .Where(b => b.Kind == LockBlockerKind.ErrorFinding)
-            .Select(b => b.FindingId is { } fid ? NodeRef.For(fid) : b.Target)
-            .Distinct()
-            .ToArray();
-        var screeningEvidence = blockers
-            .Where(b => b.Kind == LockBlockerKind.ScreeningEnrollment)
-            .Select(b => b.Target)
-            .Distinct()
-            .ToArray();
-        var unreviewedEvidence = blockers
-            .Where(b => b.Kind == LockBlockerKind.UnreviewedValue)
-            .Select(b => b.Target)
-            .Distinct()
-            .ToArray();
+        NodeRef[] scopeEvidence = [scope];
 
         var queryNoun = openQueryCount == 1 ? "query" : "queries";
         var itemNoun = missingRequiredCount == 1 ? "item" : "items";
         var unverifiedNoun = unverifiedValueCount == 1 ? "revision" : "revisions";
+        var unreviewedNoun = unreviewedValueCount == 1 ? "revision" : "revisions";
         var formNoun = unsignedFormCount == 1 ? "form" : "forms";
         var visitNoun = unopenedVisitCount == 1 ? "visit form" : "visit forms";
         var findingNoun = openErrorFindingCount == 1 ? "finding" : "findings";
         var screeningNoun = screeningEnrollmentCount == 1 ? "screening enrollment" : "screening enrollments";
-        var unreviewedNoun = unreviewedValueCount == 1 ? "revision" : "revisions";
 
         var queriesCondition = openQueryCount == 0
             ? EvaluatedCondition.Satisfied(QueriesClosedCondition, "All queries in the lock scope are closed.")
             : EvaluatedCondition.Unsatisfied(
                 QueriesClosedCondition,
                 $"Close {openQueryCount} open {queryNoun} in {scope} before applying a Locked assertion.",
-                queryEvidence);
+                scopeEvidence);
 
         var itemsCondition = missingRequiredCount == 0
             ? EvaluatedCondition.Satisfied(RequiredItemsCompleteCondition, "All required items on opened forms in the lock scope are recorded.")
             : EvaluatedCondition.Unsatisfied(
                 RequiredItemsCompleteCondition,
                 $"Complete {missingRequiredCount} missing required {itemNoun} in {scope} before applying a Locked assertion.",
-                missingEvidence);
+                scopeEvidence);
 
         var verifiedCondition = unverifiedValueCount == 0
-            ? EvaluatedCondition.Satisfied(ObservationsVerifiedCondition, "All recorded observation revisions in the lock scope are source-verified.")
+            ? EvaluatedCondition.Satisfied(ObservationsVerifiedCondition, "All SDV-required observation revisions in the lock scope are source-verified.")
             : EvaluatedCondition.Unsatisfied(
                 ObservationsVerifiedCondition,
                 $"Verify {unverifiedValueCount} unverified observation {unverifiedNoun} in {scope} before applying a Locked assertion.",
-                unverifiedEvidence);
+                scopeEvidence);
 
         var formsSignedSatisfiedText = milestone == LockMilestone.FinalDatabaseLock
             ? "All opened forms in the lock scope hold a current investigator signature."
@@ -1040,7 +1142,7 @@ public static class LockReadinessEvaluator
             : EvaluatedCondition.Unsatisfied(
                 FormsSignedCondition,
                 $"Sign {unsignedFormCount} unsigned or superseded {formNoun} in {scope} before applying a Locked assertion.",
-                unsignedFormEvidence);
+                scopeEvidence);
 
         var visitsOpenedSatisfiedText = milestone == LockMilestone.FinalDatabaseLock
             ? "All scheduled visit forms (including pending future visits) on active enrollments in the lock scope are opened."
@@ -1050,24 +1152,35 @@ public static class LockReadinessEvaluator
             : EvaluatedCondition.Unsatisfied(
                 ScheduledVisitsOpenedCondition,
                 $"Open {unopenedVisitCount} scheduled {visitNoun} in {scope} before applying a Locked assertion.",
-                unopenedVisitEvidence);
+                scopeEvidence);
 
         var findingsCondition = openErrorFindingCount == 0
             ? EvaluatedCondition.Satisfied(ErrorFindingsResolvedCondition, "All Error validation findings in the lock scope are resolved, accepted, or explained.")
             : EvaluatedCondition.Unsatisfied(
                 ErrorFindingsResolvedCondition,
                 $"Resolve, accept, or explain {openErrorFindingCount} Error validation {findingNoun} in {scope} before applying a Locked assertion.",
-                errorFindingEvidence);
+                scopeEvidence);
 
         var conditions = new List<EvaluatedCondition>
         {
             queriesCondition,
             itemsCondition,
             verifiedCondition,
-            formsSignedCondition,
-            visitsOpenedCondition,
-            findingsCondition,
         };
+        if (milestone != LockMilestone.FinalDatabaseLock && (includeMedicalReviewGate || unreviewedValueCount > 0))
+        {
+            var medicalReviewCondition = unreviewedValueCount == 0
+                ? EvaluatedCondition.Satisfied(ObservationsReviewedCondition, "All medical-review-required observation revisions in the lock scope are medically reviewed.")
+                : EvaluatedCondition.Unsatisfied(
+                    ObservationsReviewedCondition,
+                    $"Review {unreviewedValueCount} unreviewed observation {unreviewedNoun} in {scope} before applying a Locked assertion.",
+                    scopeEvidence);
+            conditions.Add(medicalReviewCondition);
+        }
+
+        conditions.Add(formsSignedCondition);
+        conditions.Add(visitsOpenedCondition);
+        conditions.Add(findingsCondition);
 
         if (milestone == LockMilestone.FinalDatabaseLock)
         {
@@ -1076,13 +1189,13 @@ public static class LockReadinessEvaluator
                 : EvaluatedCondition.Unsatisfied(
                     ScreeningEnrollmentsResolvedCondition,
                     $"Resolve {screeningEnrollmentCount} {screeningNoun} in {scope} before applying a final database lock.",
-                    screeningEvidence);
+                    scopeEvidence);
             var reviewedCondition = unreviewedValueCount == 0
                 ? EvaluatedCondition.Satisfied(ObservationsReviewedCondition, "All recorded observation revisions in the lock scope are source-reviewed.")
                 : EvaluatedCondition.Unsatisfied(
                     ObservationsReviewedCondition,
                     $"Review {unreviewedValueCount} unreviewed observation {unreviewedNoun} in {scope} before applying a final database lock.",
-                    unreviewedEvidence);
+                    scopeEvidence);
             conditions.Add(screeningCondition);
             conditions.Add(reviewedCondition);
         }
@@ -1090,58 +1203,80 @@ public static class LockReadinessEvaluator
         var steps = new List<ExplanationStep>();
         var nextActions = new List<NextAction>();
 
-        foreach (var blocker in blockers)
+        foreach (var unmet in conditions.Where(c => !c.Met))
         {
-            NodeRef[] evidence;
-            if (blocker.QueryAssertionId is { } qid)
-            {
-                evidence = [NodeRef.For(qid), blocker.Target];
-            }
-            else if (blocker.FindingId is { } fid)
-            {
-                evidence = [NodeRef.For(fid), blocker.Target];
-            }
-            else
-            {
-                evidence = [blocker.Target];
-            }
+            steps.Add(new ExplanationStep(unmet.Description, scopeEvidence));
+        }
 
-            var conditionCode = blocker.Kind switch
-            {
-                LockBlockerKind.OpenQuery => OpenQueryBlockerCondition,
-                LockBlockerKind.UnverifiedValue => UnverifiedValueBlockerCondition,
-                LockBlockerKind.UnreviewedValue => UnreviewedValueBlockerCondition,
-                LockBlockerKind.UnsignedForm => UnsignedFormBlockerCondition,
-                LockBlockerKind.UnopenedVisit => UnopenedVisitBlockerCondition,
-                LockBlockerKind.ScreeningEnrollment => ScreeningEnrollmentBlockerCondition,
-                LockBlockerKind.ErrorFinding => ErrorFindingBlockerCondition,
-                _ => MissingRequiredItemBlockerCondition,
-            };
-            var queryLabel = blocker.QueryAssertionId is { } q ? NodeRef.For(q).ToString() : "query";
-            var findingLabel = blocker.FindingId is { } f ? NodeRef.For(f).ToString() : "finding";
-            var claim = blocker.Kind switch
-            {
-                LockBlockerKind.OpenQuery =>
-                    $"{blocker.Owner} owns open query {queryLabel} on {blocker.Target} ({blocker.ItemLabel ?? "observation"}).",
-                LockBlockerKind.UnverifiedValue =>
-                    $"{blocker.Owner} owns unverified revision {blocker.CurrentRevision ?? 1} on {blocker.Target} ({blocker.ItemLabel ?? "observation"}).",
-                LockBlockerKind.UnreviewedValue =>
-                    $"{blocker.Owner} owns unreviewed revision {blocker.CurrentRevision ?? 1} on {blocker.Target} ({blocker.ItemLabel ?? "observation"}).",
-                LockBlockerKind.UnsignedForm =>
-                    $"{blocker.Owner} owns {(blocker.SignatureSuperseded ? "superseded signature" : "unsigned form")} on {blocker.Target} ({blocker.CollectionTitle ?? blocker.CollectionSpecId}).",
-                LockBlockerKind.UnopenedVisit =>
-                    $"{blocker.Owner} owns unopened scheduled visit '{blocker.PlannedActivityName ?? blocker.PlannedActivityId}' ({blocker.CollectionTitle ?? blocker.CollectionSpecId}) on {blocker.Target}.",
-                LockBlockerKind.ScreeningEnrollment =>
-                    $"{blocker.Owner} owns unresolved screening enrollment {blocker.Target} ({blocker.SubjectCode ?? "subject"}).",
-                LockBlockerKind.ErrorFinding =>
-                    $"{blocker.Owner} owns Error validation finding {findingLabel} ({blocker.RuleId ?? "rule"}) on {blocker.Target}.",
-                _ =>
-                    $"{blocker.Owner} owns missing required item '{blocker.ItemLabel ?? blocker.ItemId}' on {blocker.Target} ({blocker.CollectionTitle ?? blocker.CollectionSpecId}).",
-            };
+        if (milestone == LockMilestone.FinalDatabaseLock && screeningEnrollmentCount > 0)
+        {
+            nextActions.Add(new NextAction(
+                $"{SiteOwner}: resolve {screeningEnrollmentCount} {screeningNoun} in {scope} before applying a final database lock.",
+                "enrollment.change_status",
+                scope));
+        }
 
-            conditions.Add(EvaluatedCondition.Unsatisfied(conditionCode, blocker.NextAction, evidence));
-            steps.Add(new ExplanationStep(claim, evidence));
-            nextActions.Add(new NextAction(blocker.NextAction, blocker.NextCapability, blocker.NextTarget));
+        if (openQueryCount > 0)
+        {
+            nextActions.Add(new NextAction(
+                $"{SiteOwner} / {MonitorOwner}: answer and close {openQueryCount} open {queryNoun} in {scope} before applying a Locked assertion.",
+                "observation.query.answer",
+                scope));
+        }
+
+        if (missingRequiredCount > 0)
+        {
+            nextActions.Add(new NextAction(
+                $"{SiteOwner}: record {missingRequiredCount} missing required {itemNoun} in {scope} before applying a Locked assertion.",
+                "collection.record",
+                scope));
+        }
+
+        if (unverifiedValueCount > 0)
+        {
+            nextActions.Add(new NextAction(
+                $"{MonitorOwner}: source-verify {unverifiedValueCount} unverified observation {unverifiedNoun} in {scope} before applying a Locked assertion.",
+                "observation.verify",
+                scope));
+        }
+
+        if (milestone == LockMilestone.FinalDatabaseLock && unreviewedValueCount > 0)
+        {
+            nextActions.Add(new NextAction(
+                $"{MonitorOwner}: source-review {unreviewedValueCount} unreviewed observation {unreviewedNoun} in {scope} before applying a final database lock.",
+                "observation.review",
+                scope));
+        }
+        else if (unreviewedValueCount > 0)
+        {
+            nextActions.Add(new NextAction(
+                $"{MedicalMonitorOwner}: complete medical review on {unreviewedValueCount} unreviewed observation {unreviewedNoun} in {scope} before applying a Locked assertion.",
+                "observation.review",
+                scope));
+        }
+
+        if (unsignedFormCount > 0)
+        {
+            nextActions.Add(new NextAction(
+                $"{InvestigatorOwner}: sign {unsignedFormCount} unsigned or superseded {formNoun} in {scope} before applying a Locked assertion.",
+                "collection.sign",
+                scope));
+        }
+
+        if (unopenedVisitCount > 0)
+        {
+            nextActions.Add(new NextAction(
+                $"{SiteOwner}: open {unopenedVisitCount} scheduled {visitNoun} in {scope} before applying a Locked assertion.",
+                "collection.open",
+                scope));
+        }
+
+        if (openErrorFindingCount > 0)
+        {
+            nextActions.Add(new NextAction(
+                $"{MonitorOwner}: resolve, accept, or explain {openErrorFindingCount} Error validation {findingNoun} in {scope} before applying a Locked assertion.",
+                "validation_finding.investigate",
+                scope));
         }
 
         if (steps.Count == 0)
@@ -1154,9 +1289,18 @@ public static class LockReadinessEvaluator
         string headline;
         if (blockers.Count == 0)
         {
-            headline = milestone == LockMilestone.FinalDatabaseLock
-                ? $"Scope {scope} is ready for a FinalDatabaseLock assertion: 0 screening enrollments, 0 open queries, 0 missing required items, 0 unverified revisions, 0 unreviewed revisions, 0 unsigned forms, 0 unopened visits, and 0 open Error validation findings."
-                : $"Scope {scope} is ready for a Locked assertion: 0 open queries, 0 missing required items, 0 unverified revisions, 0 unsigned forms, 0 unopened visits, and 0 open Error validation findings.";
+            if (milestone == LockMilestone.FinalDatabaseLock)
+            {
+                headline = $"Scope {scope} is ready for a FinalDatabaseLock assertion: 0 screening enrollments, 0 open queries, 0 missing required items, 0 unverified revisions, 0 unreviewed revisions, 0 unsigned forms, 0 unopened visits, and 0 open Error validation findings.";
+            }
+            else if (includeMedicalReviewGate)
+            {
+                headline = $"Scope {scope} is ready for a Locked assertion: 0 open queries, 0 missing required items, 0 unverified revisions, 0 unreviewed revisions, 0 unsigned forms, 0 unopened visits, and 0 open Error validation findings.";
+            }
+            else
+            {
+                headline = $"Scope {scope} is ready for a Locked assertion: 0 open queries, 0 missing required items, 0 unverified revisions, 0 unsigned forms, 0 unopened visits, and 0 open Error validation findings.";
+            }
         }
         else
         {
@@ -1442,6 +1586,10 @@ public static class LockReadinessEvaluator
     private static async Task<IReadOnlyList<ValidationFindingView>> ReadActiveErrorFindingsAsync(
         TenantId tenant,
         StudyId study,
+        NodeRef scope,
+        IReadOnlySet<EnrollmentId> enrollmentIds,
+        IReadOnlySet<CollectionInstanceId> collectionInstanceIds,
+        IReadOnlySet<ObservationId> observationIds,
         IValidationFindings? findings,
         CancellationToken cancellationToken)
     {
@@ -1450,109 +1598,227 @@ public static class LockReadinessEvaluator
             return [];
         }
 
-        var page = await findings.ListAsync(
+        return await findings.ListActiveErrorsAsync(
             tenant,
-            new FindingQuery(study)
-            {
-                Severity = ValidationSeverity.Error,
-                Statuses = [FindingStatus.Open, FindingStatus.Investigating],
-                Take = FindingQuery.MaxTake,
-            },
+            study,
+            scope,
+            enrollmentIds,
+            collectionInstanceIds,
+            observationIds,
             cancellationToken).ConfigureAwait(false);
-        return page.Findings;
     }
 
-    private static async Task<(IReadOnlyList<Assertion> Queries, IReadOnlySet<AssertionId> AnsweredQueryIds)> ReadOpenQueriesAsync(
+    private sealed record ScopedAssertionReadinessData(
+        IReadOnlyList<Assertion> OpenQueries,
+        IReadOnlySet<AssertionId> AnsweredQueryIds,
+        IReadOnlySet<(ObservationId ObservationId, int Revision)> VerifiedRevisions,
+        IReadOnlySet<(ObservationId ObservationId, int Revision)> ReviewedRevisions);
+
+    private static async Task<ScopedAssertionReadinessData> ReadScopedAssertionsAsync(
         IKernelUnitOfWork work,
         StudyId study,
+        NodeRef scope,
+        IReadOnlySet<EnrollmentId> scopedEnrollmentIds,
         IReadOnlyList<Observation> coveredObservations,
+        IReadOnlyDictionary<ObservationId, Observation> obsById,
         CancellationToken cancellationToken)
     {
         if (coveredObservations.Count == 0)
         {
-            return ([], new HashSet<AssertionId>());
+            return new ScopedAssertionReadinessData([], new HashSet<AssertionId>(), new HashSet<(ObservationId, int)>(), new HashSet<(ObservationId, int)>());
         }
 
-        var targetGuids = coveredObservations.Select(o => o.Id.Value).ToList();
-        var candidateQueries = await work.ReadAllAsync<Assertion>(
-            a => a.StudyId == study
-                && a.Kind == AssertionKind.Queried
-                && a.RetractsId == null
-                && a.TargetKind == NodeKinds.Observation
-                && targetGuids.Contains(a.TargetId),
-            cancellationToken).ConfigureAwait(false);
-        if (candidateQueries.Count == 0)
+        IReadOnlyList<Assertion> rawAssertions;
+        switch (scope.Kind)
         {
-            return ([], new HashSet<AssertionId>());
+            case NodeKinds.Study:
+                rawAssertions = await work.ReadAllHeadAsync<Assertion>(
+                    a => a.StudyId == study
+                        && (a.Kind == AssertionKind.Queried
+                            || a.Kind == AssertionKind.Verified
+                            || a.Kind == AssertionKind.Reviewed)
+                        && a.RetractsId == null
+                        && a.TargetKind == NodeKinds.Observation,
+                    cancellationToken).ConfigureAwait(false);
+                break;
+
+            case NodeKinds.StudySite:
+                var siteEnrollmentList = scopedEnrollmentIds.ToList();
+                rawAssertions = siteEnrollmentList.Count == 0
+                    ? []
+                    : await work.ReadAllHeadAsync<Assertion>(
+                        a => a.StudyId == study
+                            && a.EnrollmentId != null
+                            && siteEnrollmentList.Contains(a.EnrollmentId.Value)
+                            && (a.Kind == AssertionKind.Queried
+                                || a.Kind == AssertionKind.Verified
+                                || a.Kind == AssertionKind.Reviewed)
+                            && a.RetractsId == null
+                            && a.TargetKind == NodeKinds.Observation,
+                        cancellationToken).ConfigureAwait(false);
+                break;
+
+            case NodeKinds.Enrollment:
+                var enrollmentId = EnrollmentId.FromGuid(scope.Id);
+                rawAssertions = await work.ReadAllHeadAsync<Assertion>(
+                    a => a.StudyId == study
+                        && a.EnrollmentId == enrollmentId
+                        && (a.Kind == AssertionKind.Queried
+                            || a.Kind == AssertionKind.Verified
+                            || a.Kind == AssertionKind.Reviewed)
+                        && a.RetractsId == null
+                        && a.TargetKind == NodeKinds.Observation,
+                    cancellationToken).ConfigureAwait(false);
+                break;
+
+            case NodeKinds.CollectionInstance:
+                var memberGuids = coveredObservations.Select(o => o.Id.Value).ToList();
+                var formEnrollmentId = coveredObservations[0].EnrollmentId;
+                rawAssertions = await work.ReadAllHeadAsync<Assertion>(
+                    a => a.StudyId == study
+                        && a.EnrollmentId == formEnrollmentId
+                        && (a.Kind == AssertionKind.Queried
+                            || a.Kind == AssertionKind.Verified
+                            || a.Kind == AssertionKind.Reviewed)
+                        && a.RetractsId == null
+                        && a.TargetKind == NodeKinds.Observation
+                        && memberGuids.Contains(a.TargetId),
+                    cancellationToken).ConfigureAwait(false);
+                break;
+
+            default:
+                var singleObsGuid = scope.Id;
+                rawAssertions = await work.ReadAllHeadAsync<Assertion>(
+                    a => a.StudyId == study
+                        && (a.Kind == AssertionKind.Queried
+                            || a.Kind == AssertionKind.Verified
+                            || a.Kind == AssertionKind.Reviewed)
+                        && a.RetractsId == null
+                        && a.TargetKind == NodeKinds.Observation
+                        && a.TargetId == singleObsGuid,
+                    cancellationToken).ConfigureAwait(false);
+                break;
         }
 
-        var queryIds = candidateQueries.Select(q => q.Id).ToList();
-        var retractedQueryIds = await LocksInForce.RetractedAsync(work, queryIds, cancellationToken).ConfigureAwait(false);
-        var openQueries = candidateQueries.Where(q => !retractedQueryIds.Contains(q.Id)).ToList();
+        var candidateAssertions = rawAssertions
+            .Where(a => obsById.ContainsKey(ObservationId.FromGuid(a.TargetId)))
+            .ToList();
+        if (candidateAssertions.Count == 0)
+        {
+            return new ScopedAssertionReadinessData([], new HashSet<AssertionId>(), new HashSet<(ObservationId, int)>(), new HashSet<(ObservationId, int)>());
+        }
+
+        var retractedSet = await ReadRetractedAssertionIdsAsync(work, study, scope, scopedEnrollmentIds, candidateAssertions, cancellationToken)
+            .ConfigureAwait(false);
+        var openQueries = candidateAssertions
+            .Where(a => a.Kind == AssertionKind.Queried && !retractedSet.Contains(a.Id))
+            .ToList();
+        var verifiedRevisions = candidateAssertions
+            .Where(a => a.Kind == AssertionKind.Verified && !retractedSet.Contains(a.Id) && a.TargetRevision is not null)
+            .Select(a => (ObservationId.FromGuid(a.TargetId), a.TargetRevision!.Value))
+            .ToHashSet();
+        var reviewedRevisions = candidateAssertions
+            .Where(a => a.Kind == AssertionKind.Reviewed && !retractedSet.Contains(a.Id) && a.TargetRevision is not null)
+            .Select(a => (ObservationId.FromGuid(a.TargetId), a.TargetRevision!.Value))
+            .ToHashSet();
+
         if (openQueries.Count == 0)
         {
-            return ([], new HashSet<AssertionId>());
+            return new ScopedAssertionReadinessData([], new HashSet<AssertionId>(), verifiedRevisions, reviewedRevisions);
         }
 
-        var openQueryGuids = openQueries.Select(q => q.Id.Value).ToList();
-        var answers = await work.ReadAllAsync<Assertion>(
-            a => a.StudyId == study
-                && a.Kind == AssertionKind.QueryAnswered
-                && a.RetractsId == null
-                && a.TargetKind == NodeKinds.Assertion
-                && openQueryGuids.Contains(a.TargetId),
-            cancellationToken).ConfigureAwait(false);
-        if (answers.Count == 0)
+        IReadOnlyList<Assertion> rawAnswers;
+        if (openQueries.Count <= 256)
         {
-            return (openQueries, new HashSet<AssertionId>());
+            var openQueryGuids = openQueries.Select(q => q.Id.Value).ToList();
+            rawAnswers = await work.ReadAllHeadAsync<Assertion>(
+                a => a.StudyId == study
+                    && a.Kind == AssertionKind.QueryAnswered
+                    && a.RetractsId == null
+                    && a.TargetKind == NodeKinds.Assertion
+                    && openQueryGuids.Contains(a.TargetId),
+                cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            var openQueryIdSet = openQueries.Select(q => q.Id.Value).ToHashSet();
+            var studyAnswers = await work.ReadAllHeadAsync<Assertion>(
+                a => a.StudyId == study
+                    && a.Kind == AssertionKind.QueryAnswered
+                    && a.RetractsId == null
+                    && a.TargetKind == NodeKinds.Assertion,
+                cancellationToken).ConfigureAwait(false);
+            rawAnswers = [.. studyAnswers.Where(a => openQueryIdSet.Contains(a.TargetId))];
         }
 
-        var retractedAnswerIds = await LocksInForce.RetractedAsync(work, answers.Select(a => a.Id).ToList(), cancellationToken).ConfigureAwait(false);
-        var answeredIds = answers
+        if (rawAnswers.Count == 0)
+        {
+            return new ScopedAssertionReadinessData(openQueries, new HashSet<AssertionId>(), verifiedRevisions, reviewedRevisions);
+        }
+
+        var retractedAnswerIds = await ReadRetractedAssertionIdsAsync(work, study, scope, scopedEnrollmentIds, rawAnswers, cancellationToken)
+            .ConfigureAwait(false);
+        var answeredIds = rawAnswers
             .Where(a => !retractedAnswerIds.Contains(a.Id))
             .Select(a => AssertionId.FromGuid(a.TargetId))
             .ToHashSet();
-        return (openQueries, answeredIds);
+        return new ScopedAssertionReadinessData(openQueries, answeredIds, verifiedRevisions, reviewedRevisions);
     }
 
-    private static async Task<IReadOnlySet<(ObservationId ObservationId, int Revision)>> ReadVerifiedRevisionsAsync(
+    private static async Task<IReadOnlySet<AssertionId>> ReadRetractedAssertionIdsAsync(
         IKernelUnitOfWork work,
         StudyId study,
-        IReadOnlyList<Observation> coveredObservations,
-        AssertionKind assertionKind,
+        NodeRef scope,
+        IReadOnlySet<EnrollmentId> scopedEnrollmentIds,
+        IReadOnlyList<Assertion> candidates,
         CancellationToken cancellationToken)
     {
-        var recordedObservations = coveredObservations
-            .Where(o => o.Value is not MissingValue { Reason: NullFlavor.NotAsked })
-            .ToList();
-        if (recordedObservations.Count == 0)
+        if (candidates.Count == 0)
         {
-            return new HashSet<(ObservationId, int)>();
+            return new HashSet<AssertionId>();
         }
 
-        var targetGuids = recordedObservations.Select(o => o.Id.Value).ToList();
-        var candidateVerifications = await work.ReadAllAsync<Assertion>(
-            a => a.StudyId == study
-                && a.Kind == assertionKind
-                && a.RetractsId == null
-                && a.TargetKind == NodeKinds.Observation
-                && targetGuids.Contains(a.TargetId),
-            cancellationToken).ConfigureAwait(false);
-        if (candidateVerifications.Count == 0)
+        if (candidates.Count <= 256)
         {
-            return new HashSet<(ObservationId, int)>();
+            return await LocksInForce.RetractedAsync(work, [.. candidates.Select(c => c.Id)], cancellationToken).ConfigureAwait(false);
         }
 
-        var verificationIds = candidateVerifications.Select(v => v.Id).ToList();
-        var retractedIds = await LocksInForce.RetractedAsync(work, verificationIds, cancellationToken).ConfigureAwait(false);
-        return candidateVerifications
-            .Where(v => !retractedIds.Contains(v.Id) && v.TargetRevision is not null)
-            .Select(v => (ObservationId.FromGuid(v.TargetId), v.TargetRevision!.Value))
+        var candidateIds = candidates.Select(c => c.Id).ToHashSet();
+        IReadOnlyList<Assertion> retractions;
+        if (scope.Kind == NodeKinds.StudySite && scopedEnrollmentIds.Count > 0)
+        {
+            var siteEnrollments = scopedEnrollmentIds.ToList();
+            retractions = await work.ReadAllHeadAsync<Assertion>(
+                a => a.StudyId == study
+                    && a.RetractsId != null
+                    && a.EnrollmentId != null
+                    && siteEnrollments.Contains(a.EnrollmentId.Value),
+                cancellationToken).ConfigureAwait(false);
+        }
+        else if (scope.Kind == NodeKinds.Enrollment)
+        {
+            var enrollmentId = EnrollmentId.FromGuid(scope.Id);
+            retractions = await work.ReadAllHeadAsync<Assertion>(
+                a => a.StudyId == study && a.RetractsId != null && a.EnrollmentId == enrollmentId,
+                cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            retractions = await work.ReadAllHeadAsync<Assertion>(
+                a => a.StudyId == study && a.RetractsId != null,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return retractions
+            .Where(a => a.RetractsId is { } rid && candidateIds.Contains(rid))
+            .Select(a => a.RetractsId!.Value)
             .ToHashSet();
     }
 
     private static async Task<IReadOnlyDictionary<CollectionInstanceId, IReadOnlyList<Attestation>>> ReadFormSignaturesAsync(
         IKernelUnitOfWork work,
+        StudyId study,
+        NodeRef scope,
         IReadOnlyList<CollectionInstance> instances,
         CancellationToken cancellationToken)
     {
@@ -1561,14 +1827,129 @@ public static class LockReadinessEvaluator
             return new Dictionary<CollectionInstanceId, IReadOnlyList<Attestation>>();
         }
 
-        var instanceGuids = instances.Select(i => i.Id.Value).ToList();
-        var attestations = await work.ReadAllAsync<Attestation>(
-            a => a.TargetKind == NodeKinds.CollectionInstance
-                && instanceGuids.Contains(a.TargetId)
-                && (a.Meaning == AttestationMeaning.Approved || a.Meaning == AttestationMeaning.Responsibility),
-            cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<Attestation> attestations;
+        if (scope.Kind == NodeKinds.CollectionInstance && instances.Count == 1)
+        {
+            var singleGuid = instances[0].Id.Value;
+            attestations = await work.ReadAllHeadAsync<Attestation>(
+                a => a.TargetKind == NodeKinds.CollectionInstance
+                    && a.TargetId == singleGuid
+                    && (a.Meaning == AttestationMeaning.Approved || a.Meaning == AttestationMeaning.Responsibility),
+                cancellationToken).ConfigureAwait(false);
+        }
+        else if (instances.Count <= 256)
+        {
+            var instanceGuids = instances.Select(i => i.Id.Value).ToList();
+            attestations = await work.ReadAllHeadAsync<Attestation>(
+                a => a.TargetKind == NodeKinds.CollectionInstance
+                    && instanceGuids.Contains(a.TargetId)
+                    && (a.Meaning == AttestationMeaning.Approved || a.Meaning == AttestationMeaning.Responsibility),
+                cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            _ = study;
+            var instanceIdSet = instances.Select(i => i.Id).ToHashSet();
+            var allFormAttestations = await work.ReadAllHeadAsync<Attestation>(
+                a => a.TargetKind == NodeKinds.CollectionInstance
+                    && (a.Meaning == AttestationMeaning.Approved || a.Meaning == AttestationMeaning.Responsibility),
+                cancellationToken).ConfigureAwait(false);
+            attestations = [.. allFormAttestations.Where(a => instanceIdSet.Contains(CollectionInstanceId.FromGuid(a.TargetId)))];
+        }
+
         return attestations
             .GroupBy(a => CollectionInstanceId.FromGuid(a.TargetId))
             .ToDictionary(g => g.Key, g => (IReadOnlyList<Attestation>)g.ToList());
+    }
+
+    private static async Task<HashSet<ObservationId>> ResolveBlindedObservationsAsync(
+        IKernelUnitOfWork work,
+        StudyId study,
+        IReadOnlyList<Observation> candidateObservations,
+        IReadOnlyList<CollectionInstance> loadedInstances,
+        IReadOnlyDictionary<ProtocolVersionId, ProtocolVersion> loadedVersionsById,
+        CancellationToken cancellationToken)
+    {
+        if (candidateObservations.Count == 0)
+        {
+            return [];
+        }
+
+        var itemByObs = new Dictionary<ObservationId, (string SpecId, string ItemId)>();
+        foreach (var instance in loadedInstances)
+        {
+            foreach (var member in instance.Members)
+            {
+                itemByObs[member.ObservationId] = (instance.CollectionSpecId, member.ItemId);
+            }
+        }
+
+        IReadOnlyList<ProtocolVersion> protocolVersions;
+        if (loadedVersionsById.Count > 0 && candidateObservations.All(o => itemByObs.ContainsKey(o.Id)))
+        {
+            protocolVersions = [.. loadedVersionsById.Values];
+        }
+        else if (loadedVersionsById.Count == 0)
+        {
+            protocolVersions = await work.ReadAllHeadAsync<ProtocolVersion>(
+                v => v.StudyId == study,
+                cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            var alreadyLoadedIds = loadedVersionsById.Keys.ToList();
+            var extraVersions = await work.ReadAllHeadAsync<ProtocolVersion>(
+                v => v.StudyId == study && !alreadyLoadedIds.Contains(v.Id),
+                cancellationToken).ConfigureAwait(false);
+            protocolVersions = [.. loadedVersionsById.Values.Concat(extraVersions)];
+        }
+
+        var designs = protocolVersions
+            .Select(v => ProtocolDesignDocument.Read(v.Content).Design)
+            .Where(d => d is not null)
+            .Select(d => d!)
+            .ToList();
+
+        var conceptIds = candidateObservations.Select(o => o.ConceptId).Distinct().ToList();
+        var conceptsById = conceptIds.Count == 0
+            ? new Dictionary<ConceptId, Concept>()
+            : (await work.ReadAllHeadAsync<Concept>(c => conceptIds.Contains(c.Id), cancellationToken).ConfigureAwait(false))
+                .ToDictionary(c => c.Id);
+
+        var blinded = new HashSet<ObservationId>();
+        var memo = new Dictionary<(ConceptId ConceptId, string? SpecId, string? ItemId), bool>();
+        foreach (var obs in candidateObservations)
+        {
+            if (obs.Value is MissingValue { Reason: NullFlavor.Masked })
+            {
+                blinded.Add(obs.Id);
+                continue;
+            }
+
+            itemByObs.TryGetValue(obs.Id, out var membership);
+            var key = (obs.ConceptId, (string?)membership.SpecId, (string?)membership.ItemId);
+            if (!memo.TryGetValue(key, out var isBlinded))
+            {
+                conceptsById.TryGetValue(obs.ConceptId, out var concept);
+                BlindedConceptMetadata? metadata = concept is null
+                    ? null
+                    : new BlindedConceptMetadata(concept.ExternalCode, concept.PreferredLabel, concept.Definition);
+                isBlinded = BlindedTreatmentClassifier.Instance.IsBlindedObservation(
+                    obs.ConceptId,
+                    value: null,
+                    metadata,
+                    membership.SpecId,
+                    membership.ItemId,
+                    designs);
+                memo[key] = isBlinded;
+            }
+
+            if (isBlinded)
+            {
+                blinded.Add(obs.Id);
+            }
+        }
+
+        return blinded;
     }
 }

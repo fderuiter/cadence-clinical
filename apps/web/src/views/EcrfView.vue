@@ -1,7 +1,7 @@
 <template>
   <div id="section-ecrf" class="dashboard-section active">
     <div class="section-header">
-      <h2>{{ $t("ecrf.title") }}</h2>
+      <h1>{{ $t("ecrf.title") }}</h1>
       <p>
         {{ $t("ecrf.description") }}
       </p>
@@ -48,6 +48,7 @@ import { useAuthStore } from "../stores/auth";
 import {
   resolveHydratedWorkspaceScope,
   syncWorkspaceScope,
+  watchStandaloneScopeStore,
 } from "../stores/workspaceScope";
 import { confirmDialog } from "../composables/useConfirmDialog.js";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
@@ -152,23 +153,19 @@ watch(activeStudyCode, (next) => {
   }
 });
 
-watch(
-  [
-    () => scopeStore.activeStudyId,
-    () => scopeStore.activeSiteId,
-    () => scopeStore.activeSubjectId,
-  ],
-  ([nextStudy, nextSite, nextSubject]) => {
-    if (nextStudy) {
-      setActiveStudyCode(nextStudy);
-    }
+watchStandaloneScopeStore({
+  scopeStore,
+  readRouteScope: () => readRouteScopeQuery(route),
+  onSync: ({ studyId: nextStudy, siteId: nextSite, subjectId }) => {
+    if (nextStudy) setActiveStudyCode(nextStudy);
     void replaceRouteQueryParams(router, route, {
       studyId: nextStudy || null,
       siteId: nextSite || null,
-      subjectId: nextSubject || null,
+      subjectId: subjectId || null,
+      ...(!subjectId ? { enrollmentId: null } : {}),
     });
-  }
-);
+  },
+});
 
 watch(
   () => routeQuery("formId"),

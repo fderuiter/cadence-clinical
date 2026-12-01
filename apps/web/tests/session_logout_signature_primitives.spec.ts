@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { resetDraftSourcesForTests } from "ui";
-import { apiClient, ApiError as LegacyApiError } from "../src/api/apiClient";
 import {
   ApiError as ClientApiError,
   createOpenApiClient,
+  requestGatewayJson,
   unwrapResponse,
 } from "../src/api/client";
 import { ctmsApi } from "../src/api/ctmsApi";
@@ -84,7 +84,7 @@ describe("Shared Session Resilience, Draft-Safe Sign-Out, and Part 11 Signing in
     setKeycloakClient(null);
   });
 
-  it("deduplicates concurrent HTTP 401 refreshes across apiClient and openApiClient and retries once", async () => {
+  it("deduplicates concurrent HTTP 401 refreshes across requestGatewayJson and openApiClient and retries once", async () => {
     let refreshResolver: (() => void) | null = null;
     const keycloak = {
       authenticated: true,
@@ -148,7 +148,7 @@ describe("Shared Session Resilience, Draft-Safe Sign-Out, and Part 11 Signing in
       };
     }>("http://localhost:8000");
 
-    const p1 = apiClient.get("/api/v1/notifications");
+    const p1 = requestGatewayJson("/api/v1/notifications");
     const p2 = unwrapResponse(typedClient.GET("/api/v1/kernel/studies"));
 
     await vi.waitFor(() => {
@@ -173,8 +173,7 @@ describe("Shared Session Resilience, Draft-Safe Sign-Out, and Part 11 Signing in
     fetchSpy.mockRestore();
   });
 
-  it("shares one ApiError class and single-flight 401 retry across apiClient, openApiClient, streamKernelDownload, ingestionClient, and ensureOk", async () => {
-    expect(LegacyApiError).toBe(ApiError);
+  it("shares one ApiError class and single-flight 401 retry across requestGatewayJson, openApiClient, streamKernelDownload, ingestionClient, and ensureOk", async () => {
     expect(ClientApiError).toBe(ApiError);
 
     let refreshResolver: (() => void) | null = null;
@@ -321,7 +320,7 @@ describe("Shared Session Resilience, Draft-Safe Sign-Out, and Part 11 Signing in
     }>("http://localhost:8000");
 
     for (const call of [
-      () => apiClient.get("/api/v1/notifications"),
+      () => requestGatewayJson("/api/v1/notifications"),
       () => unwrapResponse(typedClient.GET("/api/v1/kernel/studies")),
       () => streamKernelDownload("/api/v1/kernel/export", "export.csv"),
       () => ingestionClient.uploadProtocol(file),
@@ -349,7 +348,6 @@ describe("Shared Session Resilience, Draft-Safe Sign-Out, and Part 11 Signing in
       }
       expect(caught).toBeInstanceOf(ApiError);
       expect(caught).toBeInstanceOf(ClientApiError);
-      expect(caught).toBeInstanceOf(LegacyApiError);
     }
 
     fetchSpy.mockRestore();
@@ -414,20 +412,23 @@ describe("Shared Session Resilience, Draft-Safe Sign-Out, and Part 11 Signing in
 
     // Step-up 401 MUST NOT expire the clinician's OIDC session
     await expect(
-      apiClient.post("/api/v1/auth/signature-verification", {
-        username: "crc.site101",
-        password: "wrong", // pragma: allowlist secret
-        action: "/api/v1/etmf/documents/doc-1/sign-off",
-        semantic_action: "etmf.document.sign_off",
+      requestGatewayJson("/api/v1/auth/signature-verification", {
+        method: "POST",
+        body: {
+          username: "crc.site101",
+          password: "wrong", // pragma: allowlist secret
+          action: "/api/v1/etmf/documents/doc-1/sign-off",
+          semantic_action: "etmf.document.sign_off",
+        },
       })
     ).rejects.toMatchObject({ status: 401 });
     expect(authStore.isAuthenticated).toBe(true);
     expect(onSessionEnded).not.toHaveBeenCalled();
 
     // Unrecoverable bearer 401 MUST expire session, preserve drafts, and save return URL
-    await expect(apiClient.get("/api/v1/kernel/studies")).rejects.toMatchObject(
-      { status: 401 }
-    );
+    await expect(
+      requestGatewayJson("/api/v1/kernel/studies")
+    ).rejects.toMatchObject({ status: 401 });
     expect(authStore.isAuthenticated).toBe(false);
     expect(authStore.sessionExpired).toBe(true);
     expect(onSessionEnded).toHaveBeenCalledTimes(1);

@@ -9,7 +9,7 @@
           <span class="badge badge-standard">TransCelerate eQMS</span>
           <span class="badge badge-standard">ISO 9001 / GAMP 5</span>
         </div>
-        <h2 class="view-title">Clinical Quality &amp; RBQM Cockpit</h2>
+        <h1 class="view-title">Clinical Quality &amp; RBQM Cockpit</h1>
         <p class="view-subtitle">
           End-to-end clinical quality management system synthesizing automated
           deviation ingestion, multi-methodology root cause analysis (5-Whys
@@ -243,9 +243,9 @@
       <div class="panel-card">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               TransCelerate &amp; ICH E6(R3) Key Risk Indicators (KRIs)
-            </h3>
+            </h2>
             <p class="panel-subtitle">
               Statistical Z-score standardization across investigational sites
               with weighted risk aggregation.
@@ -302,9 +302,9 @@
       <div class="panel-card mt-4">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Composite Site Risk Profile Index &amp; Ranking
-            </h3>
+            </h2>
             <p class="panel-subtitle">
               Dynamic ranking of study centers prioritizing targeted monitoring
               (TSDV) and quality interventions.
@@ -423,9 +423,9 @@
       <div class="panel-card mt-4">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Quality Tolerance Limits (QTLs) &amp; CSR Section 9.6 Synthesis
-            </h3>
+            </h2>
             <p class="panel-subtitle">
               ICH E6(R3) trial-level tolerance boundaries and automated
               regulatory summary narrative generator.
@@ -443,7 +443,7 @@
           <div v-for="qtl in qtls" :key="qtl.id" class="qtl-item-card">
             <div class="qtl-main-info">
               <div class="qtl-title-row">
-                <h4>{{ qtl.parameter_name }}</h4>
+                <h3>{{ qtl.parameter_name }}</h3>
                 <span class="badge badge-neutral">{{ qtl.unit }}</span>
               </div>
               <div class="qtl-metrics-row">
@@ -504,7 +504,7 @@
       <div class="panel-card">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">Protocol Deviations Ledger</h3>
+            <h2 class="panel-title">Protocol Deviations Ledger</h2>
             <p class="panel-subtitle">
               Auditable deviation events with 21 CFR Part 11 change
               justification and multi-methodology root cause analysis.
@@ -615,7 +615,7 @@
       <div class="panel-card">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">6-Stage Gate CAPA Kanban Board</h3>
+            <h2 class="panel-title">6-Stage Gate CAPA Kanban Board</h2>
             <p class="panel-subtitle">
               Strict stage-gated corrective and preventive action lifecycle with
               sub-action item gating and e-signature step-up.
@@ -714,7 +714,7 @@
       <div class="panel-card">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">Clinical Audit Engagements</h3>
+            <h2 class="panel-title">Clinical Audit Engagements</h2>
             <p class="panel-subtitle">
               Investigator site, vendor, process, and TMF audit schedule with
               1-click CAPA promotion.
@@ -800,9 +800,9 @@
       <div class="panel-card">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">
+            <h2 class="panel-title">
               Serious Breach Regulatory Escalation Tracker
-            </h3>
+            </h2>
             <p class="panel-subtitle">
               ICH GCP &amp; UK MHRA / EMA 7-day (168-hour) mandatory regulatory
               clock calculation and authority dispatches.
@@ -825,9 +825,9 @@
             <div class="breach-header">
               <div class="breach-title-area">
                 <span class="badge badge-critical">SERIOUS BREACH</span>
-                <h4 class="breach-title">
+                <h3 class="breach-title">
                   {{ breach.title }}
-                </h4>
+                </h3>
               </div>
               <div class="breach-clock-display" :class="getClockClass(breach)">
                 <div class="clock-icon">
@@ -919,7 +919,7 @@
       title="Multi-Methodology Root Cause Analysis (RCA)"
     >
       <div class="rca-deviation-summary">
-        <h4>Deviation: {{ activeRcaDeviation?.title }}</h4>
+        <h3>Deviation: {{ activeRcaDeviation?.title }}</h3>
         <p>{{ activeRcaDeviation?.description }}</p>
       </div>
 
@@ -990,7 +990,7 @@
       <div v-if="rcaMethod === 'ISHIKAWA'" class="fishbone-container">
         <div class="fishbone-grid">
           <div class="fishbone-branch">
-            <h5>Man (Personnel / Human Factor)</h5>
+            <h4>Man (Personnel / Human Factor)</h4>
             <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
             <textarea
               v-model="rcaForm.fishbone.man"
@@ -999,7 +999,7 @@
             />
           </div>
           <div class="fishbone-branch">
-            <h5>Machine (Equipment / Systems)</h5>
+            <h4>Machine (Equipment / Systems)</h4>
             <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
             <textarea
               v-model="rcaForm.fishbone.machine"
@@ -1008,7 +1008,7 @@
             />
           </div>
           <div class="fishbone-branch">
-            <h5>Material (Investigational Product / Supplies)</h5>
+            <h4>Material (Investigational Product / Supplies)</h4>
             <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
             <textarea
               v-model="rcaForm.fishbone.material"
@@ -1017,7 +1017,7 @@
             />
           </div>
           <div class="fishbone-branch">
-            <h5>Method (SOPs / Protocol Procedures)</h5>
+            <h4>Method (SOPs / Protocol Procedures)</h4>
             <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
             <textarea
               v-model="rcaForm.fishbone.method"
@@ -1026,7 +1026,7 @@
             />
           </div>
           <div class="fishbone-branch">
-            <h5>Measurement (Calibration / Metrics)</h5>
+            <h4>Measurement (Calibration / Metrics)</h4>
             <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
             <textarea
               v-model="rcaForm.fishbone.measurement"
@@ -1035,7 +1035,7 @@
             />
           </div>
           <div class="fishbone-branch">
-            <h5>Milieu (Environment / Clinic Context)</h5>
+            <h4>Milieu (Environment / Clinic Context)</h4>
             <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
             <textarea
               v-model="rcaForm.fishbone.milieu"
@@ -1085,7 +1085,7 @@
       <div class="dossier-seal-banner">
         <div class="seal-icon"><ClinicalIcon name="lock" :size="16" /></div>
         <div>
-          <h4>Cryptographic Merkle SHA-256 Tamper Seal</h4>
+          <h3>Cryptographic Merkle SHA-256 Tamper Seal</h3>
           <code class="merkle-hash">{{
             dossierData?.cryptographic_tamper_seal || emptySha256Seal
           }}</code>
@@ -2278,6 +2278,7 @@ function downloadDossierJson() {
   padding: 10px;
 }
 
+.fishbone-branch h4,
 .fishbone-branch h5 {
   font-size: 0.85rem;
   font-weight: 700;

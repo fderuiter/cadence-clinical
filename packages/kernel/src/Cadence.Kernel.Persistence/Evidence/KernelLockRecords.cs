@@ -669,6 +669,7 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
             case NodeKinds.Observation:
                 var obsId = ObservationId.FromGuid(scope.Id);
                 var obs = await db.Observations.AsNoTracking()
+                    .IgnoreAutoIncludes()
                     .Where(o => o.Id == obsId && o.StudyId == study)
                     .Select(o => new { o.Id, o.EnrollmentId })
                     .FirstOrDefaultAsync(cancellationToken)
@@ -718,6 +719,7 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                 .AnyAsync(c => c.Id == CollectionInstanceId.FromGuid(scope.Id) && c.StudyId == study, cancellationToken)
                 .ConfigureAwait(false),
             NodeKinds.Observation => await db.Observations.AsNoTracking()
+                .IgnoreAutoIncludes()
                 .AnyAsync(o => o.Id == ObservationId.FromGuid(scope.Id) && o.StudyId == study, cancellationToken)
                 .ConfigureAwait(false),
             _ => false,
@@ -877,91 +879,72 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                     .ConfigureAwait(false);
         }
 
-        var versionIds = instances.Select(i => i.ProtocolVersionId).Distinct().ToList();
-        var versionsById = versionIds.Count == 0
-            ? new Dictionary<ProtocolVersionId, ProtocolVersion>()
-            : await db.ProtocolVersions.AsNoTracking()
-                .Where(v => versionIds.Contains(v.Id))
+        Dictionary<ProtocolVersionId, ProtocolVersion> versionsById;
+        if (scope.Kind == NodeKinds.Study)
+        {
+            versionsById = await db.ProtocolVersions.AsNoTracking()
+                .Where(v => v.StudyId == study)
                 .ToDictionaryAsync(v => v.Id, cancellationToken)
                 .ConfigureAwait(false);
-
-        List<Assertion> openQueries = [];
-        HashSet<AssertionId> answeredQueryIds = [];
-        HashSet<(ObservationId ObservationId, int Revision)> verifiedRevisions = [];
-        HashSet<(ObservationId ObservationId, int Revision)> reviewedRevisions = [];
-        if (coveredObservations.Count > 0)
-        {
-            var targetGuids = coveredObservations.Select(o => o.Id.Value).ToList();
-            var candidateAssertions = await db.Assertions.AsNoTracking()
-                .Where(a => a.StudyId == study
-                    && (a.Kind == AssertionKind.Queried || a.Kind == AssertionKind.Verified || a.Kind == AssertionKind.Reviewed)
-                    && a.RetractsId == null
-                    && a.TargetKind == NodeKinds.Observation
-                    && targetGuids.Contains(a.TargetId))
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
-            if (candidateAssertions.Count > 0)
-            {
-                var assertionIds = candidateAssertions.Select(a => a.Id).ToList();
-                var retractedAssertions = await db.Assertions.AsNoTracking()
-                    .Where(a => a.RetractsId != null && assertionIds.Contains(a.RetractsId.Value))
-                    .Select(a => a.RetractsId!.Value)
-                    .ToListAsync(cancellationToken)
-                    .ConfigureAwait(false);
-                var retractedSet = retractedAssertions.ToHashSet();
-
-                openQueries = [.. candidateAssertions.Where(a => a.Kind == AssertionKind.Queried && !retractedSet.Contains(a.Id))];
-                verifiedRevisions = candidateAssertions
-                    .Where(a => a.Kind == AssertionKind.Verified && !retractedSet.Contains(a.Id) && a.TargetRevision is not null)
-                    .Select(a => (ObservationId.FromGuid(a.TargetId), a.TargetRevision!.Value))
-                    .ToHashSet();
-                reviewedRevisions = candidateAssertions
-                    .Where(a => a.Kind == AssertionKind.Reviewed && !retractedSet.Contains(a.Id) && a.TargetRevision is not null)
-                    .Select(a => (ObservationId.FromGuid(a.TargetId), a.TargetRevision!.Value))
-                    .ToHashSet();
-
-                if (openQueries.Count > 0)
-                {
-                    var openGuids = openQueries.Select(q => q.Id.Value).ToList();
-                    var candidateAnswers = await db.Assertions.AsNoTracking()
-                        .Where(a => a.StudyId == study
-                            && a.Kind == AssertionKind.QueryAnswered
-                            && a.RetractsId == null
-                            && a.TargetKind == NodeKinds.Assertion
-                            && openGuids.Contains(a.TargetId))
-                        .ToListAsync(cancellationToken)
-                        .ConfigureAwait(false);
-                    if (candidateAnswers.Count > 0)
-                    {
-                        var answerIds = candidateAnswers.Select(a => a.Id).ToList();
-                        var retractedAnswers = await db.Assertions.AsNoTracking()
-                            .Where(a => a.RetractsId != null && answerIds.Contains(a.RetractsId.Value))
-                            .Select(a => a.RetractsId!.Value)
-                            .ToListAsync(cancellationToken)
-                            .ConfigureAwait(false);
-                        var retractedAnswerSet = retractedAnswers.ToHashSet();
-                        answeredQueryIds = candidateAnswers
-                            .Where(a => !retractedAnswerSet.Contains(a.Id))
-                            .Select(a => AssertionId.FromGuid(a.TargetId))
-                            .ToHashSet();
-                    }
-                }
-            }
         }
+        else
+        {
+            var versionIds = instances.Select(i => i.ProtocolVersionId).Distinct().ToList();
+            versionsById = versionIds.Count == 0
+                ? new Dictionary<ProtocolVersionId, ProtocolVersion>()
+                : await db.ProtocolVersions.AsNoTracking()
+                    .Where(v => versionIds.Contains(v.Id))
+                    .ToDictionaryAsync(v => v.Id, cancellationToken)
+                    .ConfigureAwait(false);
+        }
+
+        var (openQueries, answeredQueryIds, verifiedRevisions, reviewedRevisions) = coveredObservations.Count == 0
+            ? (new List<Assertion>(), new HashSet<AssertionId>(), new HashSet<(ObservationId ObservationId, int Revision)>(), new HashSet<(ObservationId ObservationId, int Revision)>())
+            : await ReadScopedReadinessAssertionsAsync(
+                db,
+                study,
+                scope,
+                instances,
+                coveredObservations,
+                obsById,
+                cancellationToken).ConfigureAwait(false);
 
         Dictionary<CollectionInstanceId, IReadOnlyList<Attestation>> formSignaturesByInstance = [];
         if (instances.Count > 0)
         {
-            var instanceGuids = instances.Select(i => i.Id.Value).ToList();
-            var formAttestations = await db.Attestations.AsNoTracking()
-                .Where(a => a.TargetKind == NodeKinds.CollectionInstance
-                    && instanceGuids.Contains(a.TargetId)
-                    && (a.Meaning == AttestationMeaning.Approved || a.Meaning == AttestationMeaning.Responsibility))
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
-            formSignaturesByInstance = formAttestations
-                .GroupBy(a => CollectionInstanceId.FromGuid(a.TargetId))
-                .ToDictionary(g => g.Key, g => (IReadOnlyList<Attestation>)g.ToList());
+            var signableInstanceGuids = instances
+                .Where(i => milestone == LockMilestone.FinalDatabaseLock
+                    || i.Members.Any(m => obsById.TryGetValue(m.ObservationId, out var obs)
+                        && obs.Value is not MissingValue { Reason: NullFlavor.NotAsked }))
+                .Select(i => i.Id.Value)
+                .ToList();
+            if (signableInstanceGuids.Count > 0)
+            {
+                List<Attestation> formAttestations;
+                if (signableInstanceGuids.Count <= 512)
+                {
+                    formAttestations = await db.Attestations.AsNoTracking()
+                        .Where(a => a.TargetKind == NodeKinds.CollectionInstance
+                            && signableInstanceGuids.Contains(a.TargetId)
+                            && (a.Meaning == AttestationMeaning.Approved || a.Meaning == AttestationMeaning.Responsibility))
+                        .ToListAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    var signableInstanceGuidSet = signableInstanceGuids.ToHashSet();
+                    var candidateAttestations = await db.Attestations.AsNoTracking()
+                        .Where(a => a.TargetKind == NodeKinds.CollectionInstance
+                            && (a.Meaning == AttestationMeaning.Approved || a.Meaning == AttestationMeaning.Responsibility))
+                        .ToListAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                    formAttestations = [.. candidateAttestations.Where(a => signableInstanceGuidSet.Contains(a.TargetId))];
+                }
+
+                formSignaturesByInstance = formAttestations
+                    .GroupBy(a => CollectionInstanceId.FromGuid(a.TargetId))
+                    .ToDictionary(g => g.Key, g => (IReadOnlyList<Attestation>)g.ToList());
+            }
         }
 
         Dictionary<StudySiteId, StudySite>? studySitesById = null;
@@ -986,11 +969,31 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                     .Where(s => rawSiteIds.Contains(s.Id))
                     .ToDictionaryAsync(s => s.Id, cancellationToken)
                     .ConfigureAwait(false);
-            studyEffectivities = await db.Effectivities.AsNoTracking()
-                .Include(e => e.Periods)
-                .Where(e => e.StudyId == study)
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
+            if (scope.Kind == NodeKinds.Study)
+            {
+                studyEffectivities = await db.Effectivities.AsNoTracking()
+                    .Include(e => e.Periods)
+                    .Where(e => e.StudyId == study)
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                var scheduleCountries = sitesById.Values
+                    .Select(s => s.Country)
+                    .Where(c => !string.IsNullOrWhiteSpace(c))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                studyEffectivities = await db.Effectivities.AsNoTracking()
+                    .Include(e => e.Periods)
+                    .Where(e => e.StudyId == study
+                        && (e.ScopeLevel == EffectivityLevel.Study
+                            || (e.ScopeLevel == EffectivityLevel.Country && e.ScopeCountry != null && scheduleCountries.Contains(e.ScopeCountry))
+                            || (e.ScopeLevel == EffectivityLevel.StudySite && e.ScopeStudySiteId != null && scheduleStudySiteIds.Contains(e.ScopeStudySiteId.Value))))
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             var extraScheduleVersions = studyEffectivities
                 .Select(e => e.ProtocolVersionId)
                 .Where(id => !versionsById.ContainsKey(id))
@@ -1008,9 +1011,6 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                 }
             }
         }
-
-        var activeErrorFindings = await KernelValidationStore.LoadActiveErrorFindingsAsync(db, study, cancellationToken)
-            .ConfigureAwait(false);
 
         // When evaluating a narrower scope whose observations belong to CollectionInstances not loaded above (e.g. a single observation
         // or a single form referencing cross-form edit checks), load the enrollment's CollectionInstances so blockers and blinding resolve accurately.
@@ -1039,7 +1039,18 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                 }
             }
         }
-        else if (scope.Kind == NodeKinds.CollectionInstance && activeErrorFindings.Count > 0 && enrollmentsById.Count > 0)
+
+        var activeErrorFindings = await KernelValidationStore.LoadActiveErrorFindingsAsync(
+                db,
+                study,
+                scope,
+                enrollmentsById.Keys.ToHashSet(),
+                (containingInstances ?? instances).Select(i => i.Id).ToHashSet(),
+                obsById.Keys.ToHashSet(),
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (scope.Kind == NodeKinds.CollectionInstance && activeErrorFindings.Count > 0 && enrollmentsById.Count > 0)
         {
             var siblingEnrollmentIds = enrollmentsById.Keys.ToList();
             var siblingInstances = await db.CollectionInstances.AsNoTracking()
@@ -1082,19 +1093,14 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
             }
         }
 
-        var unverifiedObservationIds = coveredObservations
-            .Where(o => o.Value is not MissingValue { Reason: NullFlavor.NotAsked } && !verifiedRevisions.Contains((o.Id, o.Revision)))
+        var pendingAssertionObservationIds = coveredObservations
+            .Where(o => o.Value is not MissingValue { Reason: NullFlavor.NotAsked }
+                && (!verifiedRevisions.Contains((o.Id, o.Revision)) || !reviewedRevisions.Contains((o.Id, o.Revision))))
             .Select(o => o.Id);
-        var unreviewedObservationIds = milestone == LockMilestone.FinalDatabaseLock
-            ? coveredObservations
-                .Where(o => o.Value is not MissingValue { Reason: NullFlavor.NotAsked } && !reviewedRevisions.Contains((o.Id, o.Revision)))
-                .Select(o => o.Id)
-            : [];
 
         var candidateBlindedObservations = openQueries
             .Select(q => ObservationId.FromGuid(q.TargetId))
-            .Concat(unverifiedObservationIds)
-            .Concat(unreviewedObservationIds)
+            .Concat(pendingAssertionObservationIds)
             .Concat(activeErrorFindings
                 .Select(f => f.Target.Node is { Kind: NodeKinds.Observation } obsNode ? ObservationId.FromGuid(obsNode.Id) : ObservationId.Empty)
                 .Where(id => !id.IsEmpty))
@@ -1106,9 +1112,17 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
             .Select(id => obsById[id])
             .DistinctBy(o => o.Id)
             .ToList();
+        var preloadedBlindingInstances = (IReadOnlyCollection<CollectionInstance>?)containingInstances ?? instances;
         var blindedObservations = candidateBlindedObservations.Count == 0
             ? new HashSet<ObservationId>()
-            : await ResolveBlindedObservationsAsync(db, study, candidateBlindedObservations, cancellationToken).ConfigureAwait(false);
+            : await ResolveBlindedObservationsAsync(
+                db,
+                study,
+                candidateBlindedObservations,
+                cancellationToken,
+                preloadedInstances: preloadedBlindingInstances,
+                preloadedVersions: versionsById,
+                preloadedVersionsCompleteForStudy: scope.Kind == NodeKinds.Study).ConfigureAwait(false);
 
         return LockReadinessEvaluator.BuildSnapshot(
             study,
@@ -1173,6 +1187,14 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
         {
             observations = [];
         }
+        else if (knownAt is null)
+        {
+            observations = await db.Observations.AsNoTracking()
+                .IgnoreAutoIncludes()
+                .Where(o => observationScopeIds.Contains(o.Id) && (validAt == null || o.ObservedAt <= validAt.Value))
+                .ToDictionaryAsync(o => o.Id, cancellationToken)
+                .ConfigureAwait(false);
+        }
         else
         {
             var rawObservations = await db.Observations.AsNoTracking()
@@ -1180,7 +1202,7 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                 .ToListWithRevisionsAsync(db, cancellationToken)
                 .ConfigureAwait(false);
             observations = rawObservations
-                .Where(o => knownAt is null || o.Revisions.Any(r => r.RecordedAt <= knownAt.Value))
+                .Where(o => o.Revisions.Any(r => r.RecordedAt <= knownAt.Value))
                 .ToDictionary(o => o.Id);
         }
 
@@ -1230,6 +1252,33 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
         var blindedObservationIds = await ResolveBlindedObservationsAsync(
             db, studyId, observations.Values, cancellationToken, validAt, knownAt).ConfigureAwait(false);
 
+        var attestationMeaningById = new Dictionary<AttestationId, AttestationMeaning>(attestations.Count);
+        foreach (var (attId, att) in attestations)
+        {
+            attestationMeaningById[attId] = att.Meaning;
+        }
+
+        return HydrateFromLookups(
+            applied,
+            releasesByLock,
+            attestationMeaningById,
+            collections,
+            observations,
+            enrollments,
+            blindedObservationIds,
+            skipMissingAsOfTargets: validAt is not null || knownAt is not null);
+    }
+
+    internal static IReadOnlyList<StudyLockEntry> HydrateFromLookups(
+        IReadOnlyList<Assertion> applied,
+        IReadOnlyDictionary<AssertionId, Assertion> releasesByLock,
+        IReadOnlyDictionary<AttestationId, AttestationMeaning> attestationMeaningById,
+        IReadOnlyDictionary<CollectionInstanceId, CollectionInstance> collections,
+        IReadOnlyDictionary<ObservationId, Observation> observations,
+        IReadOnlyDictionary<EnrollmentId, Enrollment> enrollments,
+        IReadOnlySet<ObservationId> blindedObservationIds,
+        bool skipMissingAsOfTargets)
+    {
         var result = new List<StudyLockEntry>(applied.Count);
         foreach (var lockAssertion in applied)
         {
@@ -1252,7 +1301,7 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                         enrollmentId ??= coll.EnrollmentId;
                         studySiteId = coll.StudySiteId;
                     }
-                    else if (validAt is not null || knownAt is not null)
+                    else if (skipMissingAsOfTargets)
                     {
                         continue;
                     }
@@ -1265,7 +1314,7 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                     {
                         enrollmentId ??= obs.EnrollmentId;
                     }
-                    else if (validAt is not null || knownAt is not null)
+                    else if (skipMissingAsOfTargets)
                     {
                         continue;
                     }
@@ -1281,14 +1330,16 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                     studySiteId ??= enrollment.StudySiteId;
                     subjectCode = enrollment.SubjectCode.Value;
                 }
-                else if (validAt is not null || knownAt is not null)
+                else if (skipMissingAsOfTargets)
                 {
                     continue;
                 }
             }
 
             var attestationId = lockAssertion.AttestationId ?? AttestationId.Empty;
-            var meaning = attestations.TryGetValue(attestationId, out var att) ? att.Meaning : (AttestationMeaning?)null;
+            var meaning = attestationMeaningById.TryGetValue(attestationId, out var foundMeaning)
+                ? foundMeaning
+                : (AttestationMeaning?)null;
             releasesByLock.TryGetValue(lockAssertion.Id, out var release);
             var milestone = lockAssertion.Milestone ?? LockMilestone.InterimCut;
             var certificate = DatabaseLockCertificateJson.Deserialize(lockAssertion.CertificateJson);
@@ -1329,13 +1380,197 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
         return result;
     }
 
+    private static async Task<(
+        List<Assertion> OpenQueries,
+        HashSet<AssertionId> AnsweredQueryIds,
+        HashSet<(ObservationId ObservationId, int Revision)> VerifiedRevisions,
+        HashSet<(ObservationId ObservationId, int Revision)> ReviewedRevisions)> ReadScopedReadinessAssertionsAsync(
+        KernelDbContext db,
+        StudyId study,
+        NodeRef scope,
+        IReadOnlyList<CollectionInstance> instances,
+        IReadOnlyList<Observation> coveredObservations,
+        IReadOnlyDictionary<ObservationId, Observation> obsById,
+        CancellationToken cancellationToken)
+    {
+        IQueryable<Assertion> baseAssertions = db.Assertions.AsNoTracking()
+            .Where(a => a.StudyId == study
+                && (a.Kind == AssertionKind.Queried || a.Kind == AssertionKind.Verified || a.Kind == AssertionKind.Reviewed)
+                && a.RetractsId == null
+                && a.TargetKind == NodeKinds.Observation);
+        IQueryable<EnrollmentId?>? siteEnrollmentSubquery = null;
+        EnrollmentId? scopedEnrollmentId = null;
+
+        switch (scope.Kind)
+        {
+            case NodeKinds.Study:
+                break;
+
+            case NodeKinds.StudySite:
+                var siteId = StudySiteId.FromGuid(scope.Id);
+                siteEnrollmentSubquery = db.Enrollments.AsNoTracking()
+                    .Where(e => e.StudyId == study && e.StudySiteId == siteId)
+                    .Select(e => (EnrollmentId?)e.Id);
+                baseAssertions = baseAssertions.Where(a => siteEnrollmentSubquery.Contains(a.EnrollmentId));
+                break;
+
+            case NodeKinds.Enrollment:
+                scopedEnrollmentId = EnrollmentId.FromGuid(scope.Id);
+                baseAssertions = baseAssertions.Where(a => a.EnrollmentId == scopedEnrollmentId);
+                break;
+
+            case NodeKinds.CollectionInstance:
+                var memberGuids = coveredObservations.Select(o => o.Id.Value).Distinct().ToList();
+                var instanceEnrollmentIds = instances.Select(i => (EnrollmentId?)i.EnrollmentId).Distinct().ToList();
+                baseAssertions = instanceEnrollmentIds.Count == 1
+                    ? baseAssertions.Where(a => a.EnrollmentId == instanceEnrollmentIds[0] && memberGuids.Contains(a.TargetId))
+                    : baseAssertions.Where(a => memberGuids.Contains(a.TargetId));
+                break;
+
+            default:
+                var singleObsGuid = scope.Id;
+                baseAssertions = baseAssertions.Where(a => a.TargetId == singleObsGuid);
+                break;
+        }
+
+        var coveredObservationIds = coveredObservations.Select(o => o.Id).ToHashSet();
+        var candidateAssertions = await baseAssertions.ToListAsync(cancellationToken).ConfigureAwait(false);
+        candidateAssertions = [.. candidateAssertions.Where(a =>
+            coveredObservationIds.Contains(ObservationId.FromGuid(a.TargetId))
+            && obsById.ContainsKey(ObservationId.FromGuid(a.TargetId)))];
+        if (candidateAssertions.Count == 0)
+        {
+            return ([], [], [], []);
+        }
+
+        HashSet<AssertionId> retractedSet = await LoadScopedRetractedIdsAsync(
+            db,
+            study,
+            siteEnrollmentSubquery,
+            scopedEnrollmentId,
+            candidateAssertions.Select(a => a.Id).ToList(),
+            cancellationToken).ConfigureAwait(false);
+
+        var openQueries = candidateAssertions
+            .Where(a => a.Kind == AssertionKind.Queried && !retractedSet.Contains(a.Id))
+            .ToList();
+        var verifiedRevisions = candidateAssertions
+            .Where(a => a.Kind == AssertionKind.Verified && !retractedSet.Contains(a.Id) && a.TargetRevision is not null)
+            .Select(a => (ObservationId.FromGuid(a.TargetId), a.TargetRevision!.Value))
+            .ToHashSet();
+        var reviewedRevisions = candidateAssertions
+            .Where(a => a.Kind == AssertionKind.Reviewed && !retractedSet.Contains(a.Id) && a.TargetRevision is not null)
+            .Select(a => (ObservationId.FromGuid(a.TargetId), a.TargetRevision!.Value))
+            .ToHashSet();
+
+        HashSet<AssertionId> answeredQueryIds = [];
+        if (openQueries.Count > 0)
+        {
+            List<Assertion> candidateAnswers;
+            if (openQueries.Count <= 256)
+            {
+                var openGuids = openQueries.Select(q => q.Id.Value).ToList();
+                candidateAnswers = await db.Assertions.AsNoTracking()
+                    .Where(a => a.StudyId == study
+                        && a.Kind == AssertionKind.QueryAnswered
+                        && a.RetractsId == null
+                        && a.TargetKind == NodeKinds.Assertion
+                        && openGuids.Contains(a.TargetId))
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                var openGuidSet = openQueries.Select(q => q.Id.Value).ToHashSet();
+                IQueryable<Assertion> answerQuery = db.Assertions.AsNoTracking()
+                    .Where(a => a.StudyId == study
+                        && a.Kind == AssertionKind.QueryAnswered
+                        && a.RetractsId == null
+                        && a.TargetKind == NodeKinds.Assertion);
+                if (siteEnrollmentSubquery is not null)
+                {
+                    answerQuery = answerQuery.Where(a => siteEnrollmentSubquery.Contains(a.EnrollmentId));
+                }
+                else if (scopedEnrollmentId is { } eid)
+                {
+                    answerQuery = answerQuery.Where(a => a.EnrollmentId == eid);
+                }
+
+                var rawAnswers = await answerQuery.ToListAsync(cancellationToken).ConfigureAwait(false);
+                candidateAnswers = [.. rawAnswers.Where(a => openGuidSet.Contains(a.TargetId))];
+            }
+
+            if (candidateAnswers.Count > 0)
+            {
+                var retractedAnswerSet = await LoadScopedRetractedIdsAsync(
+                    db,
+                    study,
+                    siteEnrollmentSubquery,
+                    scopedEnrollmentId,
+                    candidateAnswers.Select(a => a.Id).ToList(),
+                    cancellationToken).ConfigureAwait(false);
+                answeredQueryIds = candidateAnswers
+                    .Where(a => !retractedAnswerSet.Contains(a.Id))
+                    .Select(a => AssertionId.FromGuid(a.TargetId))
+                    .ToHashSet();
+            }
+        }
+
+        return (openQueries, answeredQueryIds, verifiedRevisions, reviewedRevisions);
+    }
+
+    private static async Task<HashSet<AssertionId>> LoadScopedRetractedIdsAsync(
+        KernelDbContext db,
+        StudyId study,
+        IQueryable<EnrollmentId?>? siteEnrollmentSubquery,
+        EnrollmentId? scopedEnrollmentId,
+        List<AssertionId> candidateIds,
+        CancellationToken cancellationToken)
+    {
+        if (candidateIds.Count == 0)
+        {
+            return [];
+        }
+
+        if (candidateIds.Count <= 256)
+        {
+            var retracted = await db.Assertions.AsNoTracking()
+                .Where(a => a.RetractsId != null && candidateIds.Contains(a.RetractsId.Value))
+                .Select(a => a.RetractsId!.Value)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return retracted.ToHashSet();
+        }
+
+        var candidateIdSet = candidateIds.ToHashSet();
+        IQueryable<Assertion> retractionQuery = db.Assertions.AsNoTracking()
+            .Where(a => a.StudyId == study && a.RetractsId != null);
+        if (siteEnrollmentSubquery is not null)
+        {
+            retractionQuery = retractionQuery.Where(a => siteEnrollmentSubquery.Contains(a.EnrollmentId));
+        }
+        else if (scopedEnrollmentId is { } eid)
+        {
+            retractionQuery = retractionQuery.Where(a => a.EnrollmentId == eid);
+        }
+
+        var rawRetractions = await retractionQuery
+            .Select(a => a.RetractsId!.Value)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return rawRetractions.Where(candidateIdSet.Contains).ToHashSet();
+    }
+
     internal static async Task<HashSet<ObservationId>> ResolveBlindedObservationsAsync(
         KernelDbContext db,
         StudyId studyId,
         IEnumerable<Observation> observations,
         CancellationToken cancellationToken,
         DateTimeOffset? validAt = null,
-        DateTimeOffset? knownAt = null)
+        DateTimeOffset? knownAt = null,
+        IReadOnlyCollection<CollectionInstance>? preloadedInstances = null,
+        IReadOnlyDictionary<ProtocolVersionId, ProtocolVersion>? preloadedVersions = null,
+        bool preloadedVersionsCompleteForStudy = false)
     {
         var obsList = observations.ToList();
         if (obsList.Count == 0)
@@ -1345,13 +1580,30 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
 
         var obsIds = obsList.Select(o => o.Id).ToList();
         var obsIdSet = obsIds.ToHashSet();
-        var instances = await db.CollectionInstances.AsNoTracking()
-            .Where(c => c.StudyId == studyId
-                && (validAt == null || c.CollectedAt <= validAt.Value)
-                && (knownAt == null || c.OpenedAt <= knownAt.Value)
-                && c.Members.Any(m => obsIds.Contains(m.ObservationId)))
-            .ToListWithMembersAsync(db, cancellationToken)
-            .ConfigureAwait(false);
+        IReadOnlyCollection<CollectionInstance> instances;
+        if (preloadedInstances is not null && validAt is null && knownAt is null)
+        {
+            instances = preloadedInstances;
+        }
+        else
+        {
+            instances = await db.CollectionInstances.AsNoTracking()
+                .Where(c => c.StudyId == studyId
+                    && (validAt == null || c.CollectedAt <= validAt.Value)
+                    && (knownAt == null || c.OpenedAt <= knownAt.Value)
+                    && c.Members.Any(m => obsIds.Contains(m.ObservationId)))
+                .ToListWithMembersAsync(db, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var itemByObs = new Dictionary<ObservationId, (string SpecId, string ItemId)>();
+        foreach (var instance in instances)
+        {
+            foreach (var member in instance.Members.Where(m => knownAt is null || m.JoinedAt <= knownAt.Value))
+            {
+                itemByObs[member.ObservationId] = (instance.CollectionSpecId, member.ItemId);
+            }
+        }
 
         IReadOnlyList<ProtocolDesign> designs;
         if (validAt is { } vAt && knownAt is { } kAt)
@@ -1364,14 +1616,31 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                 .ConfigureAwait(false);
             designs = protocols.Where(p => p.Design is not null).Select(p => p.Design!).ToList();
         }
+        else if (preloadedVersionsCompleteForStudy || (preloadedVersions is { Count: > 0 } && obsList.All(o => itemByObs.ContainsKey(o.Id))))
+        {
+            designs = (preloadedVersions?.Values ?? [])
+                .Select(v => ProtocolDesignDocument.Read(v.Content).Design)
+                .Where(d => d is not null)
+                .Select(d => d!)
+                .ToList();
+        }
         else
         {
-            var versions = await db.ProtocolVersions.AsNoTracking()
-                .Where(v => v.StudyId == studyId)
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
+            var alreadyLoadedIds = preloadedVersions?.Keys.ToList() ?? [];
+            var extraVersions = alreadyLoadedIds.Count == 0
+                ? await db.ProtocolVersions.AsNoTracking()
+                    .Where(v => v.StudyId == studyId)
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false)
+                : await db.ProtocolVersions.AsNoTracking()
+                    .Where(v => v.StudyId == studyId && !alreadyLoadedIds.Contains(v.Id))
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+            var combinedVersions = preloadedVersions is { Count: > 0 }
+                ? preloadedVersions.Values.Concat(extraVersions)
+                : extraVersions;
 
-            designs = versions
+            designs = combinedVersions
                 .Select(v => ProtocolDesignDocument.Read(v.Content).Design)
                 .Where(d => d is not null)
                 .Select(d => d!)
@@ -1385,15 +1654,6 @@ internal sealed class KernelLockRecords(KernelTenantDbContextFactory contexts, I
                 .Where(c => conceptIds.Contains(c.Id))
                 .ToDictionaryAsync(c => c.Id, cancellationToken)
                 .ConfigureAwait(false);
-
-        var itemByObs = new Dictionary<ObservationId, (string SpecId, string ItemId)>();
-        foreach (var instance in instances)
-        {
-            foreach (var member in instance.Members.Where(m => knownAt is null || m.JoinedAt <= knownAt.Value))
-            {
-                itemByObs[member.ObservationId] = (instance.CollectionSpecId, member.ItemId);
-            }
-        }
 
         var blindingLookup = BlindedObservationClassifier.CreateLookup(concepts, designs);
         var blinded = new HashSet<ObservationId>();
