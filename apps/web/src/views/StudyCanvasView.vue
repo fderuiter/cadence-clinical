@@ -4011,6 +4011,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--semantic-color-surface-muted);
   color: var(--text-main);
   font-family: var(--semantic-font-family);
@@ -4019,6 +4020,7 @@ onUnmounted(() => {
 .canvas.canvas-in-shell {
   --canvas-sticky-offset: var(--shell-header-height, 52px);
   min-height: calc(100vh - var(--canvas-sticky-offset));
+  min-height: calc(100dvh - var(--canvas-sticky-offset));
 }
 
 .skip-link {
@@ -4289,6 +4291,7 @@ onUnmounted(() => {
   top: var(--canvas-pane-top);
   align-self: start;
   max-height: calc(100vh - var(--canvas-pane-top));
+  max-height: calc(100dvh - var(--canvas-pane-top));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -4394,6 +4397,7 @@ onUnmounted(() => {
   scroll-margin-top: 0;
   align-self: start;
   max-height: calc(100vh - var(--canvas-pane-top));
+  max-height: calc(100dvh - var(--canvas-pane-top));
   overflow-y: auto;
   background: var(--semantic-color-surface);
 }

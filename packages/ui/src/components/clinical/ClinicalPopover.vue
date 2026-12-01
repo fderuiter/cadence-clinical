@@ -7,6 +7,7 @@ import {
   onBeforeUnmount,
   ref,
   unref,
+  useAttrs,
   watch,
 } from "vue";
 import { useEscapeClose } from "../../composables/useEscapeClose.js";
@@ -126,6 +127,18 @@ const emit = defineEmits([
   "focusin",
   "focusout",
 ]);
+
+const attrs = useAttrs();
+const passthroughAttrs = computed(() => {
+  const rest = { ...attrs };
+  delete rest.style;
+  return rest;
+});
+const mergedPopoverStyle = computed(() =>
+  props.anchor
+    ? [floatingStyle.value, attrs.style]
+    : attrs.style || floatingStyle.value
+);
 
 const popoverRef = ref(null);
 const scrollRef = ref(null);
@@ -306,7 +319,7 @@ defineExpose({
     <div
       :id="id"
       ref="popoverRef"
-      v-bind="$attrs"
+      v-bind="passthroughAttrs"
       class="clinical-popover"
       :class="[
         popoverClass,
@@ -319,7 +332,7 @@ defineExpose({
       :role="role"
       :aria-label="ariaLabel"
       :aria-labelledby="ariaLabelledby"
-      :style="floatingStyle"
+      :style="mergedPopoverStyle"
     >
       <div v-if="hoverBridge" ref="scrollRef" class="clinical-popover-scroll">
         <slot />
@@ -335,6 +348,7 @@ defineExpose({
   z-index: 1050;
   box-sizing: border-box;
   max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
   max-height: calc(100dvh - 24px);
 }
 

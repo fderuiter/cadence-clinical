@@ -214,7 +214,21 @@
   box-sizing: border-box;
 }
 
-/* 7. Mobile Breakpoint Drawer Rules (Requirement 2) */
+/* 7. Mobile Breakpoint Drawer & Overlay Viewport Rules (Requirement 2) */
+:root {
+  --overlay-height-full: 100vh;
+  --overlay-max-height: 90vh;
+  --overlay-sheet-max-height: 90vh;
+}
+
+@supports (height: 100dvh) {
+  :root {
+    --overlay-height-full: 100dvh;
+    --overlay-max-height: 90dvh;
+    --overlay-sheet-max-height: 90dvh;
+  }
+}
+
 @media (max-width: 640px) {
   .drawer-mobile-full,
   .drawer-panel-mobile-full,
@@ -229,6 +243,7 @@
     width: 100vw !important;
     max-width: 100vw !important;
     height: auto !important;
+    max-height: 90vh !important;
     max-height: 90dvh !important;
     border-left: none !important;
     border-right: none !important;
@@ -242,6 +257,7 @@
   width: 100%;
   max-width: 680px;
   height: auto;
+  max-height: 90vh;
   max-height: 90dvh;
   border-top: 1px solid var(--semantic-color-border);
   border-radius: var(--radius-xl, 16px) var(--radius-xl, 16px) 0 0;

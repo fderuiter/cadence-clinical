@@ -2039,6 +2039,7 @@ const exportAuditTrail = (format) => {
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 320px);
+  max-height: calc(100dvh - 320px);
 }
 
 .column-header {
