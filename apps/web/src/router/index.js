@@ -5,9 +5,12 @@ import {
   createWebHistory,
 } from "vue-router";
 import { TOKEN_MIN_VALIDITY_SECONDS } from "../api/authorization.js";
-import { resolveActiveWorkspaceScope } from "../canvas/paletteScope";
+import {
+  hasRequiredRole,
+  resolveActiveWorkspaceScope,
+} from "../canvas/paletteScope";
 import { getRegisteredI18nApp } from "../i18n/runtime.js";
-import { useAuthStore, ROLE_ALIASES } from "../stores/auth";
+import { useAuthStore } from "../stores/auth";
 import { readPassiveOnboardingBypassOverview } from "../stores/onboardingSummary.js";
 import { isDemoBuild } from "../utils/demoMode.js";
 import {
@@ -22,14 +25,7 @@ import { AVAILABLE_SCREENS, isScreenAvailable } from "./availability";
  * (`cadence-realm.json`) and is centrally mapped in the OIDC normalizer.
  */
 
-// Helper to check if user has required roles, mapping UI roles to Keycloak roles
-export function hasRequiredRole(userRoles, requiredRoles) {
-  return (userRoles || []).some((uRole) => {
-    if (requiredRoles.includes(uRole)) return true;
-    const aliases = ROLE_ALIASES[uRole] || [];
-    return aliases.some((alias) => requiredRoles.includes(alias));
-  });
-}
+export { hasRequiredRole };
 
 export function getRouteRequiredRoles(routeOrTarget) {
   const matched = routeOrTarget?.matched;

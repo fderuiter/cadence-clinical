@@ -137,6 +137,12 @@ export async function replaceRouteQueryParams(
       nextQuery[key] = trimmed;
     } else {
       delete nextQuery[key];
+      if (key === "subjectId") {
+        delete nextQuery.enrollmentId;
+        if (/^(?:enrollment|participant):/i.test(nextQuery.node ?? "")) {
+          delete nextQuery.node;
+        }
+      }
     }
   }
 
