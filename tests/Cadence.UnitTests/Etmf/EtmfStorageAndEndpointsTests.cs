@@ -13,6 +13,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Apps.Etmf.Domain;
 using Cadence.Apps.Etmf.Endpoints;
 using Cadence.Apps.Etmf.Infrastructure.Persistence;
 using Cadence.Apps.Etmf.Services;
@@ -125,11 +126,19 @@ public sealed class EtmfStorageAndEndpointsTests : IDisposable
         createdDoc.Status.Should().Be("DRAFT");
         createdDoc.SiteId.Should().Be(SiteId);
 
-        // Stream back stored bytes via GET /api/v1/etmf/documents/{id}/content and verify byte-for-byte fidelity.
+        // Stream back stored bytes via GET /api/v1/etmf/documents/{id}/content and verify byte-for-byte fidelity and security headers.
         var streamResp = await crcClient.GetAsync($"/api/v1/etmf/documents/{createdDoc.Id}/content", ct);
         streamResp.StatusCode.Should().Be(HttpStatusCode.OK);
         streamResp.Headers.TryGetValues("X-Content-SHA256", out var digestHeader).Should().BeTrue();
         digestHeader!.Single().Should().Be(expectedSha256);
+        streamResp.Headers.TryGetValues("X-Content-Type-Options", out var noSniffHeader).Should().BeTrue();
+        noSniffHeader!.Single().Should().Be("nosniff");
+        streamResp.Headers.TryGetValues("Content-Security-Policy", out var cspHeader).Should().BeTrue();
+        cspHeader!.Single().Should().Be("sandbox");
+        streamResp.Content.Headers.ContentType!.MediaType.Should().Be("application/pdf");
+        streamResp.Content.Headers.ContentDisposition.Should().NotBeNull();
+        streamResp.Content.Headers.ContentDisposition!.DispositionType.Should().Be("attachment");
+        streamResp.Content.Headers.ContentDisposition.FileName.Should().Contain("Protocol_v2_FullBinary.pdf");
 
         var streamedBytes = await streamResp.Content.ReadAsByteArrayAsync(ct);
         streamedBytes.Length.Should().Be(pdfBytes.Length);
@@ -285,6 +294,247 @@ public sealed class EtmfStorageAndEndpointsTests : IDisposable
         unassignedQcResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    [Fact]
+    public async Task IngestAndStageQc_RejectHtmlSvgAndNonPdfSpoofs_AllowCanonicalApprovedMimes_AndCoerceLegacyDownloads()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var crcClient = CreateClient(["crc"], [StudyId], [SiteId], "crc.uploader");
+        var craClient = CreateClient(["cra"], [StudyId], [SiteId], "cra.reviewer");
+
+        // 1. Reject uppercase TEXT/HTML upload disguised with a .pdf filename on /api/v1/etmf/ingest.
+        var htmlIngestResp = await crcClient.PostAsJsonAsync(
+            "/api/v1/etmf/ingest",
+            new IngestDocumentRequest(
+                Filename: "protocol-canary.pdf",
+                Content: "<!doctype html><html><body><script>alert(1)</script></body></html>",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                MimeType: "TEXT/HTML",
+                Zone: 1,
+                Section: "01.01",
+                ArtifactCode: "01.01.01",
+                ArtifactType: "Clinical Trial Protocol",
+                TaxonomyVersion: "v3.2.0-complete",
+                ReasonForChange: Reason),
+            ct);
+        htmlIngestResp.StatusCode.Should().BeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.UnsupportedMediaType);
+
+        // 2. Reject SVG upload on /api/v1/etmf/intelligence/stage-qc.
+        var svgStageResp = await craClient.PostAsJsonAsync(
+            "/api/v1/etmf/intelligence/stage-qc",
+            new StageDocumentQCRequest(
+                Content: "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"></svg>",
+                Filename: "site-form-canary.svg",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                MimeType: "image/svg+xml",
+                ReasonForChange: Reason),
+            ct);
+        svgStageResp.StatusCode.Should().BeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.UnsupportedMediaType);
+
+        // 3. Reject binary PDF spoof lacking %PDF- magic bytes even when declaring application/pdf and .pdf filename.
+        var spoofedBinaryBytes = Encoding.UTF8.GetBytes("<!doctype html><html><script>alert(1)</script></html>");
+        var spoofPdfIngestResp = await crcClient.PostAsJsonAsync(
+            "/api/v1/etmf/ingest",
+            new IngestDocumentRequest(
+                Filename: "spoofed-protocol.pdf",
+                Content: "Protocol index",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                MimeType: "application/pdf",
+                Zone: 1,
+                Section: "01.01",
+                ArtifactCode: "01.01.01",
+                ArtifactType: "Clinical Trial Protocol",
+                TaxonomyVersion: "v3.2.0-complete",
+                ReasonForChange: Reason,
+                ContentBase64: Convert.ToBase64String(spoofedBinaryBytes)),
+            ct);
+        spoofPdfIngestResp.StatusCode.Should().BeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.UnsupportedMediaType);
+
+        var spoofPdfStageResp = await craClient.PostAsJsonAsync(
+            "/api/v1/etmf/intelligence/stage-qc",
+            new StageDocumentQCRequest(
+                Content: "FDA Form 1572 excerpt",
+                Filename: "spoofed-1572.pdf",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                MimeType: "application/pdf",
+                ReasonForChange: Reason,
+                ContentBase64: Convert.ToBase64String(Encoding.UTF8.GetBytes("NOT_A_PDF_HEADER_PAYLOAD"))),
+            ct);
+        spoofPdfStageResp.StatusCode.Should().BeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.UnsupportedMediaType);
+
+        // Confirm zero canary/spoofed documents were persisted.
+        var listAfterRejects = await craClient.GetFromJsonAsync<List<DocView>>(
+            $"/api/v1/etmf/documents?study_id={StudyId}&site_id={SiteId}",
+            ct);
+        listAfterRejects.Should().BeEmpty();
+
+        // Benign text-only .pdf fixture (no ContentBase64, no %PDF- header, no active markup) canonicalizes to text/plain instead of persisting unverified application/pdf.
+        var textOnlyFixtureResp = await crcClient.PostAsJsonAsync(
+            "/api/v1/etmf/ingest",
+            new IngestDocumentRequest(
+                Filename: "text-only-fixture.pdf",
+                Content: "Plain text site startup note without PDF magic bytes",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                MimeType: "application/pdf",
+                Zone: 1,
+                Section: "01.01",
+                ArtifactCode: "01.01.01",
+                ArtifactType: "Clinical Trial Protocol",
+                TaxonomyVersion: "v3.2.0-complete",
+                ReasonForChange: Reason),
+            ct);
+        textOnlyFixtureResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var createdTextFixture = await textOnlyFixtureResp.Content.ReadFromJsonAsync<DocView>(ct);
+        createdTextFixture!.MimeType.Should().Be("text/plain");
+
+        // 4. Allow approved regulatory MIME types (mixed-case PDF with %PDF-, text/plain, application/msword, and DOCX) and canonicalize stored MIME.
+        var validPdfBytes = Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF");
+        var mixedCasePdfResp = await crcClient.PostAsJsonAsync(
+            "/api/v1/etmf/ingest",
+            new IngestDocumentRequest(
+                Filename: "Approved_Protocol.pdf",
+                Content: "Protocol v1",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                MimeType: "  APPLICATION/PDF; charset=binary ",
+                Zone: 1,
+                Section: "01.01",
+                ArtifactCode: "01.01.01",
+                ArtifactType: "Clinical Trial Protocol",
+                TaxonomyVersion: "v3.2.0-complete",
+                ReasonForChange: Reason,
+                ContentBase64: Convert.ToBase64String(validPdfBytes)),
+            ct);
+        mixedCasePdfResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var createdPdf = await mixedCasePdfResp.Content.ReadFromJsonAsync<DocView>(ct);
+        createdPdf!.MimeType.Should().Be("application/pdf");
+
+        var docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        var docxBytes = new byte[] { 0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00 };
+        var docxResp = await crcClient.PostAsJsonAsync(
+            "/api/v1/etmf/ingest",
+            new IngestDocumentRequest(
+                Filename: "Monitoring_Plan.docx",
+                Content: "Monitoring plan summary",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                MimeType: docxMime.ToUpperInvariant(),
+                Zone: 1,
+                Section: "01.01",
+                ArtifactCode: "01.01.01",
+                ArtifactType: "Clinical Trial Protocol",
+                TaxonomyVersion: "v3.2.0-complete",
+                ReasonForChange: Reason,
+                ContentBase64: Convert.ToBase64String(docxBytes)),
+            ct);
+        docxResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var createdDocx = await docxResp.Content.ReadFromJsonAsync<DocView>(ct);
+        createdDocx!.MimeType.Should().Be(docxMime);
+
+        var txtResp = await crcClient.PostAsJsonAsync(
+            "/api/v1/etmf/ingest",
+            new IngestDocumentRequest(
+                Filename: "Monitoring_Notes.txt",
+                Content: "Plain text site monitoring visit log",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                MimeType: "TEXT/PLAIN; charset=utf-8",
+                Zone: 1,
+                Section: "01.01",
+                ArtifactCode: "01.01.01",
+                ArtifactType: "Clinical Trial Protocol",
+                TaxonomyVersion: "v3.2.0-complete",
+                ReasonForChange: Reason),
+            ct);
+        txtResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var createdTxt = await txtResp.Content.ReadFromJsonAsync<DocView>(ct);
+        createdTxt!.MimeType.Should().Be("text/plain");
+
+        var docResp = await crcClient.PostAsJsonAsync(
+            "/api/v1/etmf/ingest",
+            new IngestDocumentRequest(
+                Filename: "Legacy_Charter.doc",
+                Content: "Steering committee charter",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                MimeType: "APPLICATION/MSWORD",
+                Zone: 1,
+                Section: "01.01",
+                ArtifactCode: "01.01.01",
+                ArtifactType: "Clinical Trial Protocol",
+                TaxonomyVersion: "v3.2.0-complete",
+                ReasonForChange: Reason,
+                ContentBase64: Convert.ToBase64String(new byte[] { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1 })),
+            ct);
+        docResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var createdDocWord = await docResp.Content.ReadFromJsonAsync<DocView>(ct);
+        createdDocWord!.MimeType.Should().Be("application/msword");
+
+        // 5. Legacy database rows with unapproved MIME or non-%PDF- bytes coerce to application/octet-stream attachment without breaking SHA-256 checks.
+        const string legacyText = "Legacy migrated clinical record without PDF magic header";
+        var legacySha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(legacyText)));
+        const string legacyHtmlId = "DOC-LEGACY-HTML";
+        const string legacyNonPdfId = "DOC-LEGACY-NONPDF";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EtmfDbContext>();
+            var legacyHtmlDoc = TmfDocument.CreateDraft(
+                id: legacyHtmlId,
+                studyId: StudyId,
+                filename: "unsafe-legacy.html",
+                createdBy: "legacy.migrator",
+                createdAt: _clock.UtcNow.UtcDateTime,
+                reasonForChange: Reason,
+                siteId: SiteId,
+                zone: 1,
+                section: "01.01",
+                artifactCode: "01.01.01",
+                artifactType: "Clinical Trial Protocol",
+                content: legacyText,
+                mimeType: "text/html",
+                contentChecksum: legacySha);
+            var legacyNonPdfDoc = TmfDocument.CreateDraft(
+                id: legacyNonPdfId,
+                studyId: StudyId,
+                filename: "legacy_1572_fixture.pdf",
+                createdBy: "legacy.migrator",
+                createdAt: _clock.UtcNow.UtcDateTime,
+                reasonForChange: Reason,
+                siteId: SiteId,
+                zone: 5,
+                section: "05.02",
+                artifactCode: "05.02.01",
+                artifactType: "FDA Form 1572",
+                content: legacyText,
+                mimeType: "application/pdf",
+                contentChecksum: legacySha);
+            db.TmfDocuments.AddRange(legacyHtmlDoc, legacyNonPdfDoc);
+            db.Entry(legacyHtmlDoc).Property(x => x.Filename).CurrentValue = "../unsafe-legacy.html";
+            await db.SaveChangesAsync(ct);
+        }
+
+        var legacyHtmlDownload = await craClient.GetAsync($"/api/v1/etmf/documents/{legacyHtmlId}/content", ct);
+        legacyHtmlDownload.StatusCode.Should().Be(HttpStatusCode.OK);
+        legacyHtmlDownload.Content.Headers.ContentType!.MediaType.Should().Be("application/octet-stream");
+        legacyHtmlDownload.Content.Headers.ContentDisposition!.DispositionType.Should().Be("attachment");
+        legacyHtmlDownload.Content.Headers.ContentDisposition.FileName.Should().Contain("__unsafe-legacy.html");
+        legacyHtmlDownload.Content.Headers.ContentDisposition.FileName.Should().NotContain("..");
+        legacyHtmlDownload.Headers.GetValues("X-Content-Type-Options").Single().Should().Be("nosniff");
+        legacyHtmlDownload.Headers.GetValues("Content-Security-Policy").Single().Should().Be("sandbox");
+        legacyHtmlDownload.Headers.GetValues("X-Content-SHA256").Single().Should().Be(legacySha);
+
+        var legacyNonPdfDownload = await craClient.GetAsync($"/api/v1/etmf/documents/{legacyNonPdfId}/content", ct);
+        legacyNonPdfDownload.StatusCode.Should().Be(HttpStatusCode.OK);
+        legacyNonPdfDownload.Content.Headers.ContentType!.MediaType.Should().Be("application/octet-stream");
+        legacyNonPdfDownload.Content.Headers.ContentDisposition!.DispositionType.Should().Be("attachment");
+        legacyNonPdfDownload.Content.Headers.ContentDisposition.FileName.Should().Contain("legacy_1572_fixture.pdf");
+        legacyNonPdfDownload.Headers.GetValues("X-Content-SHA256").Single().Should().Be(legacySha);
+    }
+
     private HttpClient CreateClient(string[] roles, string[] studyIds, string[] siteIds, string userId)
     {
         var identity = new GatewayIdentity(
@@ -347,9 +597,10 @@ public sealed class EtmfStorageAndEndpointsTests : IDisposable
     }
 }
 
-file sealed record DocView(
+sealed file record DocView(
     string Id,
     string Filename,
+    string MimeType,
     string Status,
     string? SiteId,
     int Zone,

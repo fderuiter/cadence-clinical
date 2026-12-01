@@ -547,9 +547,9 @@ describe("eTMF binary storage, scope propagation, role gates, and mapped contrac
       expect(key in etmfService).toBe(false);
     }
 
-    vi.spyOn(URL, "createObjectURL").mockReturnValue(
-      "blob:stored-regulated-pdf"
-    );
+    const createObjectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:stored-regulated-pdf");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const streamSpy = vi
       .spyOn(etmfService, "downloadDocumentContent")
@@ -582,9 +582,15 @@ describe("eTMF binary storage, scope propagation, role gates, and mapped contrac
     await flushPromises();
 
     expect(streamSpy).toHaveBeenCalledWith("DOC-BIN-77");
-    expect(modal.find("#pdf-preview-iframe").attributes("src")).toBe(
-      "blob:stored-regulated-pdf"
-    );
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+    const createdPdfBlob = createObjectUrlSpy.mock.calls[0]?.[0] as Blob;
+    expect(createdPdfBlob).toBeInstanceOf(Blob);
+    expect(createdPdfBlob.type).toBe("application/pdf");
+    const iframe = modal.find("#pdf-preview-iframe");
+    expect(iframe.exists()).toBe(true);
+    expect(iframe.attributes("src")).toBe("blob:stored-regulated-pdf");
+    expect(iframe.attributes("referrerpolicy")).toBe("no-referrer");
+    expect(iframe.attributes("credentialless")).toBeDefined();
     expect(modal.find("#pdf-preview-sha256").text()).toBe("a".repeat(64));
     expect(modal.text()).toContain("USER: auditor.jane");
     expect(modal.text()).toContain("FINAL APPROVED");
@@ -593,5 +599,92 @@ describe("eTMF binary storage, scope propagation, role gates, and mapped contrac
     expect(modal.text()).not.toContain("TIN-REDACTED-0000");
 
     modal.unmount();
+  });
+
+  it("refuses to mount #pdf-preview-iframe when wireMimeType is uppercase TEXT/HTML or stream lacks %PDF- magic bytes despite a .pdf filename", async () => {
+    signInAs(useAuthStore(), ["Auditor"], {
+      username: "auditor.jane",
+      studyIds: ["CADENCE-101"],
+    });
+
+    const createObjectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:fallback-artifact");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const htmlPayload =
+      "<!doctype html><html><body><script>window.__canary = 1;</script>Canary</body></html>";
+    const streamSpy = vi
+      .spyOn(etmfService, "downloadDocumentContent")
+      .mockResolvedValueOnce({
+        blob: new Blob([htmlPayload], { type: "TEXT/HTML" }),
+        mimeType: "TEXT/HTML; charset=utf-8",
+        sha256: "b".repeat(64),
+      });
+
+    const htmlModal = mount(PdfPreviewModal, {
+      props: {
+        document: {
+          id: "DOC-CANARY-HTML",
+          study_id: "CADENCE-101",
+          artifact_code: "01.01.01",
+          artifact_type: "Clinical Trial Protocol",
+          filename: "protocol-canary.pdf",
+          mime_type: "application/pdf",
+          status: "DRAFT",
+          version_index: 1,
+          created_by: "crc.uploader",
+          created_at: "2026-11-22T10:00:00Z",
+        },
+      },
+      global: { plugins: [pinia] },
+    });
+    await flushPromises();
+
+    expect(streamSpy).toHaveBeenCalledWith("DOC-CANARY-HTML");
+    expect(htmlModal.find("#pdf-preview-iframe").exists()).toBe(false);
+    expect(createObjectUrlSpy).not.toHaveBeenCalled();
+    const textFallback = htmlModal.find("#pdf-preview-text");
+    expect(textFallback.exists()).toBe(true);
+    expect(textFallback.text()).toContain("<!doctype html>");
+    expect(htmlModal.find("#pdf-preview-sha256").text()).toBe("b".repeat(64));
+    htmlModal.unmount();
+
+    // Non-%PDF- binary bytes declared as application/pdf or coerced to application/octet-stream fall back to download without iframe
+    streamSpy.mockResolvedValueOnce({
+      blob: new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff])], {
+        type: "application/pdf",
+      }),
+      mimeType: "application/pdf",
+      sha256: "c".repeat(64),
+    });
+
+    const binaryModal = mount(PdfPreviewModal, {
+      props: {
+        document: {
+          id: "DOC-CANARY-BIN",
+          study_id: "CADENCE-101",
+          artifact_code: "01.01.01",
+          artifact_type: "Clinical Trial Protocol",
+          filename: "spoofed-binary.pdf",
+          mime_type: "application/pdf",
+          status: "DRAFT",
+          version_index: 1,
+          created_by: "crc.uploader",
+          created_at: "2026-11-22T10:05:00Z",
+        },
+      },
+      global: { plugins: [pinia] },
+    });
+    await flushPromises();
+
+    expect(binaryModal.find("#pdf-preview-iframe").exists()).toBe(false);
+    expect(binaryModal.find("#pdf-preview-binary-download").exists()).toBe(
+      true
+    );
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+    const fallbackBlob = createObjectUrlSpy.mock.calls[0]?.[0] as Blob;
+    expect(fallbackBlob.type).toBe("application/octet-stream");
+    binaryModal.unmount();
   });
 });

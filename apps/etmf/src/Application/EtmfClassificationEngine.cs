@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -21,6 +23,29 @@ namespace Cadence.Apps.Etmf.Application;
 public static class EtmfClassificationEngine
 {
     private const int MaxStoredExcerptChars = 8192;
+    private const int ActiveMarkupSniffBytes = 4096;
+
+    internal const string PdfMimeType = "application/pdf";
+    internal const string PlainTextMimeType = "text/plain";
+    internal const string LegacyWordMimeType = "application/msword";
+    internal const string DocxMimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    internal const string OctetStreamMimeType = "application/octet-stream";
+
+    private static readonly FrozenSet<string> ApprovedUploadMimeTypes = new[]
+    {
+        PdfMimeType,
+        PlainTextMimeType,
+        LegacyWordMimeType,
+        DocxMimeType,
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    private static readonly FrozenSet<string> ApprovedFileExtensions = new[]
+    {
+        ".pdf",
+        ".txt",
+        ".doc",
+        ".docx",
+    }.ToFrozenSet(StringComparer.Ordinal);
 
     public static IResult ClassifyDocument(ClassifyRequest request, IClock clock)
     {
@@ -32,10 +57,11 @@ public static class EtmfClassificationEngine
             });
         }
 
+        string normalizedMime = NormalizeMimeType(request.MimeType);
         var report = PerformClassification(
             docId: null,
             filename: request.Filename,
-            mimeType: request.MimeType ?? "application/pdf",
+            mimeType: string.IsNullOrEmpty(normalizedMime) ? PdfMimeType : normalizedMime,
             content: request.Content,
             hint: request.ContentHint,
             now: clock.UtcNow);
@@ -202,6 +228,167 @@ public static class EtmfClassificationEngine
 
         errorMessage = "Document binary payload or text content is required; empty uploads are not permitted.";
         return false;
+    }
+
+    internal static string NormalizeMimeType(string? rawMimeType)
+    {
+        if (string.IsNullOrWhiteSpace(rawMimeType))
+        {
+            return string.Empty;
+        }
+
+        int semicolonIndex = rawMimeType.IndexOf(';', StringComparison.Ordinal);
+        ReadOnlySpan<char> mediaType = semicolonIndex >= 0
+            ? rawMimeType.AsSpan(0, semicolonIndex)
+            : rawMimeType.AsSpan();
+        return mediaType.Trim().ToString().ToLowerInvariant();
+    }
+
+    internal static bool HasPdfMagicBytes(ReadOnlySpan<byte> bytes) =>
+        bytes.Length >= 5 && bytes[..5].SequenceEqual("%PDF-"u8);
+
+    internal static bool ContainsActiveMarkupPayload(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.IsEmpty || HasPdfMagicBytes(bytes))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> window = bytes.Length <= ActiveMarkupSniffBytes
+            ? bytes
+            : bytes[..ActiveMarkupSniffBytes];
+
+        if (window.Length >= 3 && window[0] == 0xEF && window[1] == 0xBB && window[2] == 0xBF)
+        {
+            window = window[3..];
+        }
+
+        string sample = Encoding.UTF8.GetString(window).TrimStart();
+        if (sample.Length == 0)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> trimmed = sample.AsSpan();
+        if (trimmed.StartsWith("<!doctype html", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("<!doctype svg", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("<!doctype xhtml", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("<html", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("<svg", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("<script", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("<iframe", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("<object", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("<embed", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("<body", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("<head", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("<img", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if ((trimmed.StartsWith("<?xml", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("<!--", StringComparison.Ordinal))
+            && (sample.Contains("<svg", StringComparison.OrdinalIgnoreCase)
+                || sample.Contains("<html", StringComparison.OrdinalIgnoreCase)
+                || sample.Contains("http://www.w3.org/2000/svg", StringComparison.OrdinalIgnoreCase)
+                || sample.Contains("http://www.w3.org/1999/xhtml", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        return sample.Contains("<script", StringComparison.OrdinalIgnoreCase)
+            || sample.Contains("<!doctype html", StringComparison.OrdinalIgnoreCase)
+            || sample.Contains("<svg", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool TryValidateAndCanonicalizeUploadMime(
+        string filename,
+        string? rawMimeType,
+        string? contentBase64,
+        ReadOnlySpan<byte> payloadBytes,
+        out string canonicalMimeType,
+        out int failureStatusCode,
+        out string? errorMessage)
+    {
+        canonicalMimeType = string.Empty;
+        failureStatusCode = StatusCodes.Status400BadRequest;
+        errorMessage = null;
+
+        string extension = Path.GetExtension(filename).Trim().ToLowerInvariant();
+        if (!string.IsNullOrEmpty(extension) && !ApprovedFileExtensions.Contains(extension))
+        {
+            failureStatusCode = StatusCodes.Status415UnsupportedMediaType;
+            errorMessage = $"Unsupported file extension '{extension}'. Only .pdf, .txt, .doc, and .docx regulatory artifacts are permitted.";
+            return false;
+        }
+
+        string normalizedMime = NormalizeMimeType(rawMimeType);
+        if (!string.IsNullOrEmpty(normalizedMime))
+        {
+            if (!ApprovedUploadMimeTypes.Contains(normalizedMime))
+            {
+                failureStatusCode = StatusCodes.Status415UnsupportedMediaType;
+                errorMessage = $"Unsupported MIME type '{rawMimeType}'. Allowed eTMF MIME types are application/pdf, text/plain, application/msword, and application/vnd.openxmlformats-officedocument.wordprocessingml.document.";
+                return false;
+            }
+
+            canonicalMimeType = normalizedMime;
+        }
+        else
+        {
+            canonicalMimeType = extension switch
+            {
+                ".txt" => PlainTextMimeType,
+                ".doc" => LegacyWordMimeType,
+                ".docx" => DocxMimeType,
+                _ => PdfMimeType,
+            };
+        }
+
+        if (ContainsActiveMarkupPayload(payloadBytes))
+        {
+            failureStatusCode = StatusCodes.Status415UnsupportedMediaType;
+            errorMessage = "Active HTML, SVG, or script payloads are not permitted in regulated eTMF uploads.";
+            return false;
+        }
+
+        bool declaresPdf = string.Equals(canonicalMimeType, PdfMimeType, StringComparison.Ordinal)
+            || string.Equals(extension, ".pdf", StringComparison.Ordinal);
+        if (declaresPdf)
+        {
+            if (HasPdfMagicBytes(payloadBytes))
+            {
+                canonicalMimeType = PdfMimeType;
+                return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(contentBase64))
+            {
+                failureStatusCode = StatusCodes.Status400BadRequest;
+                errorMessage = "PDF uploads declaring application/pdf or a .pdf filename must begin with a valid '%PDF-' header.";
+                return false;
+            }
+
+            canonicalMimeType = PlainTextMimeType;
+        }
+
+        return true;
+    }
+
+    internal static string ResolveSafeDownloadMimeType(string? storedMimeType, ReadOnlySpan<byte> bytes)
+    {
+        string normalized = NormalizeMimeType(storedMimeType);
+        if (string.IsNullOrEmpty(normalized) || !ApprovedUploadMimeTypes.Contains(normalized))
+        {
+            return OctetStreamMimeType;
+        }
+
+        if (string.Equals(normalized, PdfMimeType, StringComparison.Ordinal) && !HasPdfMagicBytes(bytes))
+        {
+            return OctetStreamMimeType;
+        }
+
+        return normalized;
     }
 
     internal static async Task<(string ObjectKey, string Sha256)> PersistBinaryPayloadAsync(
