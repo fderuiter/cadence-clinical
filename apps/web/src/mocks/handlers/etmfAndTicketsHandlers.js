@@ -5,6 +5,125 @@ import {
   readRequiredReasonHeader,
 } from "./shared.js";
 
+const ETMF_EXT_MIMES = {
+  ".pdf": "application/pdf",
+  ".txt": "text/plain",
+  ".doc": "application/msword",
+  ".docx":
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+const ALLOWED_ETMF_MIMES = new Set(Object.values(ETMF_EXT_MIMES));
+
+function decodeRegulatedEtmfSample(body) {
+  const b64 = String(body.contentBase64 ?? body.content_base64 ?? "").trim();
+  if (!b64) {
+    return { sample: String(body.content ?? "") };
+  }
+  try {
+    return { sample: atob(b64) };
+  } catch {
+    return { error: "content_base64 is not valid Base64." };
+  }
+}
+
+function extractLowerExtension(filename) {
+  const dotIdx = filename.lastIndexOf(".");
+  return dotIdx >= 0 ? filename.slice(dotIdx).toLowerCase() : "";
+}
+
+function normalizeMimeValue(rawValue) {
+  return String(rawValue ?? "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+}
+
+function resolveRegulatedEtmfMime(body) {
+  const filename = String(body.filename ?? "").trim();
+  const ext = extractLowerExtension(filename);
+  if (ext && !(ext in ETMF_EXT_MIMES)) {
+    return {
+      status: 415,
+      error: `Unsupported document file extension '${ext}'.`,
+    };
+  }
+  const declared = normalizeMimeValue(body.mimeType ?? body.mime_type);
+  const mime = declared || ETMF_EXT_MIMES[ext] || "application/pdf";
+  if (!ALLOWED_ETMF_MIMES.has(mime)) {
+    return { status: 415, error: `Unsupported document MIME type '${mime}'.` };
+  }
+  if (ext && ETMF_EXT_MIMES[ext] !== mime) {
+    return {
+      status: 400,
+      error: `Filename '${filename}' extension conflicts with MIME '${mime}'.`,
+    };
+  }
+  return { mime };
+}
+
+function validateRegulatedEtmfUpload(rawBody) {
+  const body = rawBody ?? {};
+  const mimeCheck = resolveRegulatedEtmfMime(body);
+  if (mimeCheck.error) {
+    return mimeCheck;
+  }
+  const decoded = decodeRegulatedEtmfSample(body);
+  if (decoded.error) {
+    return { status: 400, error: decoded.error };
+  }
+  if (
+    /<(!doctype\s+(html|svg)|html|svg|script|iframe)\b/i.test(decoded.sample)
+  ) {
+    return {
+      status: 400,
+      error: "Active HTML, SVG, or script payloads are not permitted.",
+    };
+  }
+  if (
+    mimeCheck.mime === "application/pdf" &&
+    !decoded.sample.startsWith("%PDF-")
+  ) {
+    return {
+      status: 400,
+      error:
+        "Documents declared as application/pdf or using a .pdf filename must begin with a valid '%PDF-' magic header.",
+    };
+  }
+  return mimeCheck;
+}
+
+function resolveSafeStoredMime(storedMime, bodyPayload) {
+  if (!ALLOWED_ETMF_MIMES.has(storedMime)) {
+    return "application/octet-stream";
+  }
+  if (
+    storedMime === "application/pdf" &&
+    !String(bodyPayload).startsWith("%PDF-")
+  ) {
+    return "application/octet-stream";
+  }
+  return storedMime;
+}
+
+function buildDocumentContentResponse(docId, found) {
+  const safeName =
+    String(found.filename ?? "document.bin").replace(/[/\\]/g, "_") ||
+    "document.bin";
+  const bodyPayload =
+    found.content ?? `%PDF-1.4 mock binary stream for ${docId}`;
+  const storedMime = normalizeMimeValue(found.mime_type ?? "application/pdf");
+  return new HttpResponse(bodyPayload, {
+    status: 200,
+    headers: {
+      "Content-Type": resolveSafeStoredMime(storedMime, bodyPayload),
+      "Content-Disposition": `attachment; filename="${safeName}"`,
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox",
+      "X-Content-SHA256": found.content_checksum ?? "0".repeat(64),
+    },
+  });
+}
+
 export function createEtmfAndTicketsHandlers(store) {
   return [
     http.get("*/api/v1/etmf/taxonomy", () =>
@@ -70,16 +189,7 @@ export function createEtmfAndTicketsHandlers(store) {
           { status: 404 }
         );
       }
-      return new HttpResponse(
-        found.content || `%PDF-1.4 mock binary stream for ${docId}`,
-        {
-          status: 200,
-          headers: {
-            "Content-Type": found.mime_type || "application/pdf",
-            "X-Content-SHA256": found.content_checksum || "0".repeat(64),
-          },
-        }
-      );
+      return buildDocumentContentResponse(docId, found);
     }),
     http.post(
       "*/api/v1/etmf/documents/:documentId/submit-qc",
@@ -189,11 +299,36 @@ export function createEtmfAndTicketsHandlers(store) {
         alternative_candidates: [],
       });
     }),
+    http.post("*/api/v1/etmf/ingest", async ({ request }) => {
+      const body = await readJsonBody(request);
+      const check = validateRegulatedEtmfUpload(body);
+      if (check.error) {
+        return HttpResponse.json(
+          { error: check.error },
+          { status: check.status }
+        );
+      }
+      return HttpResponse.json(
+        store.ingestEtmfDocument(
+          { ...body, mime_type: check.mime },
+          decodeReasonHeader(request)
+        ),
+        { status: 201 }
+      );
+    }),
     http.post("*/api/v1/etmf/intelligence/stage-qc", async ({ request }) => {
       const body = await readJsonBody(request);
-      return HttpResponse.json(store.stageEtmfQcDocument(body), {
-        status: 201,
-      });
+      const check = validateRegulatedEtmfUpload(body);
+      if (check.error) {
+        return HttpResponse.json(
+          { error: check.error },
+          { status: check.status }
+        );
+      }
+      return HttpResponse.json(
+        store.stageEtmfQcDocument({ ...body, mime_type: check.mime }),
+        { status: 201 }
+      );
     }),
     http.post(
       "*/api/v1/etmf/intelligence/qc-review/:docId",

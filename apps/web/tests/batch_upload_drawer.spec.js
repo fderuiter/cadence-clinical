@@ -55,7 +55,10 @@ describe("BatchUploadDrawer.vue", () => {
 
     const dummyFiles = Array.from(
       { length: 51 },
-      (_, i) => new File(["test"], `file_${i}.pdf`, { type: "application/pdf" })
+      (_, i) =>
+        new File(["%PDF-1.7\ntest"], `file_${i}.pdf`, {
+          type: "application/pdf",
+        })
     );
 
     const input = wrapper.find('input[type="file"]');
@@ -97,7 +100,7 @@ describe("BatchUploadDrawer.vue", () => {
       },
     });
 
-    const file = new File(["FDA 1572 content"], "FDA_1572.pdf", {
+    const file = new File(["%PDF-1.7\nFDA 1572 content"], "FDA_1572.pdf", {
       type: "application/pdf",
     });
     const input = wrapper.find('input[type="file"]');
@@ -150,7 +153,7 @@ describe("BatchUploadDrawer.vue", () => {
       },
     });
 
-    const file = new File(["CV content"], "Investigator_CV.pdf", {
+    const file = new File(["%PDF-1.7\nCV content"], "Investigator_CV.pdf", {
       type: "application/pdf",
     });
     const input = wrapper.find('input[type="file"]');

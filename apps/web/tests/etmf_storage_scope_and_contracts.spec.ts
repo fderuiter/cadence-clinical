@@ -757,4 +757,87 @@ describe("eTMF binary storage, scope propagation, role gates, and mapped contrac
       inferRegulatedDocumentMimeType("protocol-canary.pdf", "TEXT/HTML")
     ).toBe("TEXT/HTML");
   });
+
+  it("enforces %PDF- magic bytes and hardened download headers in MSW eTMF handlers before staging", async () => {
+    const { setupServer } = await import("msw/node");
+    const { createWebDemoStore } = await import("../src/mocks/demoStore.js");
+    const { createEtmfAndTicketsHandlers } =
+      await import("../src/mocks/handlers/etmfAndTicketsHandlers.js");
+
+    const demoStore = createWebDemoStore();
+    const baselineCount = demoStore.state.etmfDocuments.length;
+    const server = setupServer(...createEtmfAndTicketsHandlers(demoStore));
+    server.listen();
+
+    try {
+      const rejectedResp = await fetch(
+        "https://cadence.local/api/v1/etmf/intelligence/stage-qc",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            study_id: "CADENCE-101",
+            site_id: "SITE-101",
+            filename: "text-only-disguised.pdf",
+            content: "Plain text without PDF magic header",
+            mime_type: "application/pdf",
+            reason_for_change: "Testing MSW stage-qc PDF header validation",
+          }),
+        }
+      );
+      expect(rejectedResp.status).toBe(400);
+      expect(demoStore.state.etmfDocuments.length).toBe(baselineCount);
+
+      const rejectedIngestResp = await fetch(
+        "https://cadence.local/api/v1/etmf/ingest",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            study_id: "CADENCE-101",
+            site_id: "SITE-101",
+            filename: "text-only-ingest.pdf",
+            content: "Plain text without PDF magic header",
+            mime_type: "application/pdf",
+            reason_for_change: "Testing MSW ingest PDF header validation",
+          }),
+        }
+      );
+      expect(rejectedIngestResp.status).toBe(400);
+      expect(demoStore.state.etmfDocuments.length).toBe(baselineCount);
+
+      const acceptedResp = await fetch(
+        "https://cadence.local/api/v1/etmf/intelligence/stage-qc",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            study_id: "CADENCE-101",
+            site_id: "SITE-101",
+            filename: "valid-staged.pdf",
+            content: "%PDF-1.7\nSigned FDA Form 1572",
+            mime_type: "application/pdf",
+            reason_for_change: "Testing MSW stage-qc valid PDF acceptance",
+          }),
+        }
+      );
+      expect(acceptedResp.status).toBe(201);
+      expect(demoStore.state.etmfDocuments.length).toBe(baselineCount + 1);
+      const staged = (await acceptedResp.json()) as { document_id: string };
+
+      const contentResp = await fetch(
+        `https://cadence.local/api/v1/etmf/documents/${encodeURIComponent(staged.document_id)}/content`
+      );
+      expect(contentResp.status).toBe(200);
+      expect(contentResp.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(contentResp.headers.get("Content-Security-Policy")).toBe(
+        "sandbox"
+      );
+      expect(contentResp.headers.get("Content-Disposition")).toContain(
+        "attachment"
+      );
+    } finally {
+      server.close();
+    }
+  });
 });

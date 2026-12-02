@@ -228,6 +228,39 @@ public sealed partial class EtmfStorageAndEndpointsTests
             ct);
         textOnlyIngestResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
+        // 6. Base64-encoded text-only .pdf submissions on both /intelligence/stage-qc and /ingest -> 400 Bad Request
+        var textOnlyBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("Plain text encoded as Base64 without PDF header"));
+        var base64StageResp = await crcClient.PostAsJsonAsync(
+            "/api/v1/etmf/intelligence/stage-qc",
+            new StageDocumentQCRequest(
+                Content: null,
+                Filename: "Base64_TextOnly_Stage.pdf",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                MimeType: "application/pdf",
+                ReasonForChange: Reason,
+                ContentBase64: textOnlyBase64),
+            ct);
+        base64StageResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var base64IngestResp = await crcClient.PostAsJsonAsync(
+            "/api/v1/etmf/ingest",
+            new IngestDocumentRequest(
+                Filename: "Base64_TextOnly_Ingest.pdf",
+                Content: null,
+                StudyId: StudyId,
+                SiteId: SiteId,
+                MimeType: null,
+                Zone: 1,
+                Section: "01.01",
+                ArtifactCode: "01.01.01",
+                ArtifactType: "Clinical Trial Protocol",
+                TaxonomyVersion: "v3.2.0-complete",
+                ReasonForChange: Reason,
+                ContentBase64: textOnlyBase64),
+            ct);
+        base64IngestResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
         // Verify zero persistence in both EtmfDbContext and filesystem object storage before validation passed.
         using (var scope = _factory.Services.CreateScope())
         {

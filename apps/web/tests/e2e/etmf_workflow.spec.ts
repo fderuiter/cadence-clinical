@@ -63,7 +63,7 @@ test.describe("eTMF Document Management Workflow", () => {
 
     // Create a temporary sample file to upload
     const tempFilePath = path.join(__dirname, "sample_protocol.pdf");
-    fs.writeFileSync(tempFilePath, "Mock PDF Content");
+    fs.writeFileSync(tempFilePath, "%PDF-1.7\nMock PDF Content\n%%EOF");
 
     try {
       await etmf.uploadDocument(tempFilePath, {
@@ -112,7 +112,7 @@ test.describe("eTMF Document Management Workflow", () => {
 
     // Upload a document first so there is something to sign:
     const tempFilePath = path.join(__dirname, "sample_protocol.pdf");
-    fs.writeFileSync(tempFilePath, "Mock PDF Content");
+    fs.writeFileSync(tempFilePath, "%PDF-1.7\nMock PDF Content\n%%EOF");
 
     try {
       await etmf.uploadDocument(tempFilePath, {

@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Apps.Etmf.Application;
@@ -7,6 +10,7 @@ using Cadence.Apps.Etmf.Endpoints;
 using Cadence.Apps.Etmf.Infrastructure.Persistence;
 using Cadence.Security.Authentication;
 using Cadence.Security.Rbac;
+using Cadence.Storage;
 using Cadence.Testing.Time;
 
 using FluentAssertions;
@@ -252,5 +256,152 @@ public class EtmfIntelligenceEndpointsTests
         TmfDocument.SanitizePathSegment("../../../canary-outside-binder.txt", "document.pdf")
             .Should().Match(s => TmfDocument.IsValidPathSegment(s) && !s.Contains("..", StringComparison.Ordinal));
         TmfDocument.SanitizePathSegment("..", "01.01").Should().Be("01.01");
+    }
+
+    [Fact]
+    public async Task StageQcAndIngest_RejectTextOnlyPdfBeforeInvokingStoragePort()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var options = new DbContextOptionsBuilder<EtmfDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        await using var dbContext = new EtmfDbContext(options);
+        var storageSpy = new RecordingByteStoragePort();
+        var qcService = new EtmfQcService(dbContext, new EtmfUnitOfWork(dbContext), _clock, storage: storageSpy);
+        var docService = new EtmfDocumentService(dbContext, new EtmfUnitOfWork(dbContext), _clock, storage: storageSpy);
+        var caller = Caller("STUDY-01", "SITE-01");
+        const string reason = "21 CFR Part 11 intake PDF header guard check";
+        string textBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("Plain text without PDF header"));
+
+        var rejectedStageText = await EtmfIntelligenceEndpoints.StageQcDocument(
+            new StageDocumentQCRequest(
+                Content: "FDA 1572 text-only body without PDF magic header",
+                Filename: "FDA_1572_Stage.pdf",
+                StudyId: "STUDY-01",
+                SiteId: "SITE-01",
+                MimeType: "application/pdf",
+                ReasonForChange: reason),
+            qcService,
+            caller,
+            ct);
+        rejectedStageText.Should().BeAssignableTo<IStatusCodeHttpResult>()
+            .Which.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+
+        var rejectedStageBase64 = await EtmfIntelligenceEndpoints.StageQcDocument(
+            new StageDocumentQCRequest(
+                Content: null,
+                Filename: "FDA_1572_Base64.pdf",
+                StudyId: "STUDY-01",
+                SiteId: "SITE-01",
+                MimeType: null,
+                ReasonForChange: reason,
+                ContentBase64: textBase64),
+            qcService,
+            caller,
+            ct);
+        rejectedStageBase64.Should().BeAssignableTo<IStatusCodeHttpResult>()
+            .Which.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+
+        var rejectedIngestText = await EtmfDocumentEndpoints.IngestDocument(
+            new IngestDocumentRequest(
+                Filename: "Protocol_Ingest.pdf",
+                Content: "Protocol text-only body without PDF magic header",
+                StudyId: "STUDY-01",
+                SiteId: "SITE-01",
+                MimeType: "application/pdf",
+                Zone: 1,
+                Section: "01.01",
+                ArtifactCode: "01.01.01",
+                ArtifactType: "Clinical Trial Protocol",
+                TaxonomyVersion: "v3.2.0-complete",
+                ReasonForChange: reason),
+            docService,
+            caller,
+            ct);
+        rejectedIngestText.Should().BeAssignableTo<IStatusCodeHttpResult>()
+            .Which.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+
+        storageSpy.PutKeys.Should().BeEmpty();
+        (await dbContext.TmfDocuments.CountAsync(ct)).Should().Be(0);
+
+        var acceptedValidPdfStage = await EtmfIntelligenceEndpoints.StageQcDocument(
+            new StageDocumentQCRequest(
+                Content: "%PDF-1.7\nSigned FDA Form 1572 payload",
+                Filename: "FDA_1572_Valid.pdf",
+                StudyId: "STUDY-01",
+                SiteId: "SITE-01",
+                MimeType: "application/pdf",
+                ReasonForChange: reason),
+            qcService,
+            caller,
+            ct);
+        acceptedValidPdfStage.Should().BeAssignableTo<IStatusCodeHttpResult>()
+            .Which.StatusCode.Should().Be(StatusCodes.Status201Created);
+        storageSpy.PutKeys.Should().HaveCount(1);
+    }
+
+    private sealed class RecordingByteStoragePort : IStoragePort<byte[]>
+    {
+        public List<string> PutKeys { get; } = [];
+
+        public Task<string> PutObjectAsync(
+            string key,
+            byte[] data,
+            string? contentType = null,
+            IReadOnlyDictionary<string, string>? metadata = null,
+            string? expectedSha256 = null,
+            CancellationToken ct = default)
+        {
+            PutKeys.Add(key);
+            return Task.FromResult(key);
+        }
+
+        public Task<(byte[] Data, string Sha256)> GetObjectAsync(string key, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> ExistsAsync(string key, CancellationToken ct = default) =>
+            Task.FromResult(false);
+
+        public Task DeleteObjectAsync(string key, CancellationToken ct = default) =>
+            Task.CompletedTask;
+
+        public Task<string> GeneratePresignedGetUrlAsync(
+            string key,
+            int expiresIn = 3600,
+            string? responseContentDisposition = null,
+            CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<string> GeneratePresignedPutUrlAsync(
+            string key,
+            int expiresIn = 3600,
+            string? contentType = null,
+            CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<string> CreateMultipartUploadAsync(
+            string key,
+            string? contentType = null,
+            IReadOnlyDictionary<string, string>? metadata = null,
+            CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<int, string>> GeneratePresignedMultipartUrlsAsync(
+            string key,
+            string uploadId,
+            IReadOnlyList<int> partNumbers,
+            int expiresIn = 3600,
+            CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<string> CompleteMultipartUploadAsync(
+            string key,
+            string uploadId,
+            IReadOnlyList<IReadOnlyDictionary<string, object>> parts,
+            CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task AbortMultipartUploadAsync(string key, string uploadId, CancellationToken ct = default) =>
+            Task.CompletedTask;
     }
 }

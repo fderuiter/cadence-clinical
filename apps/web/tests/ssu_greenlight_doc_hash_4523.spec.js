@@ -198,7 +198,11 @@ describe("SsuGreenlightConsole essential document staging (#4523)", () => {
           headers: { "Content-Type": "application/problem+json" },
         });
       const wrapper = await mountConsole();
-      wrapper.vm.docForm.file = new File(["x"], "IRB.pdf");
+      wrapper.vm.docForm.file = new File(
+        ["%PDF-1.7\nIRB approval"],
+        "IRB.pdf",
+        { type: "application/pdf" }
+      );
 
       await wrapper.vm.submitDoc();
       await flushPromises();

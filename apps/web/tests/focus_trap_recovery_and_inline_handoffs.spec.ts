@@ -370,9 +370,9 @@ describe("Focus-Trap Detachment Recovery & Inline Focus Handoffs (ADR-2676)", ()
     await settleFocus();
 
     const files = [
-      new File(["a"], "doc_a.pdf", { type: "application/pdf" }),
-      new File(["b"], "doc_b.pdf", { type: "application/pdf" }),
-      new File(["c"], "doc_c.pdf", { type: "application/pdf" }),
+      new File(["%PDF-1.7\na"], "doc_a.pdf", { type: "application/pdf" }),
+      new File(["%PDF-1.7\nb"], "doc_b.pdf", { type: "application/pdf" }),
+      new File(["%PDF-1.7\nc"], "doc_c.pdf", { type: "application/pdf" }),
     ];
     const input = wrapper.find('input[type="file"]');
     Object.defineProperty(input.element, "files", {

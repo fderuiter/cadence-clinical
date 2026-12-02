@@ -72,6 +72,24 @@ function buildEtmfQcQueueItem(
   };
 }
 
+function resolveBodyProp(body, camelKey, snakeKey, fallback) {
+  return body?.[camelKey] ?? body?.[snakeKey] ?? fallback;
+}
+
+function buildIngestAuditLog(step, uploadedAt, docId, filename, reason) {
+  return {
+    id: `elog-ing-${step}`,
+    timestamp: uploadedAt,
+    user_id: "crc.site101",
+    user_role: "Clinical Research Coordinator",
+    action: "INGEST",
+    document_id: docId,
+    entity_type: "Document",
+    details: `Ingested document: ${filename}`,
+    reason_for_change: reason || "Initial upload",
+  };
+}
+
 export function createEtmfDomain(ctx) {
   const { state } = ctx;
 
@@ -131,18 +149,73 @@ export function createEtmfDomain(ctx) {
       return signed;
     },
 
+    ingestEtmfDocument(body = {}, fallbackReason = "") {
+      const step = nextDemoStep("etmf-ingest");
+      const docId = `DOC-DEMO-ING-${step}`;
+      const uploadedAt = demoNowIso(step);
+      const filename = body?.filename ?? "ingested_document.pdf";
+      const reason = resolveBodyProp(
+        body,
+        "reasonForChange",
+        "reason_for_change",
+        fallbackReason
+      );
+      const doc = {
+        id: docId,
+        study_id: resolveBodyProp(body, "studyId", "study_id", "CADENCE-101"),
+        site_id: resolveBodyProp(body, "siteId", "site_id", null),
+        filename,
+        mime_type: resolveBodyProp(
+          body,
+          "mimeType",
+          "mime_type",
+          "application/pdf"
+        ),
+        content: body?.content,
+        zone: body?.zone ?? 1,
+        section: body?.section ?? "01.01",
+        artifact_type: resolveBodyProp(
+          body,
+          "artifactType",
+          "artifact_type",
+          "Protocol"
+        ),
+        artifact_code: resolveBodyProp(
+          body,
+          "artifactCode",
+          "artifact_code",
+          "01.01.01"
+        ),
+        status: "DRAFT",
+        version_index: 1,
+        uploaded_at: uploadedAt,
+        reason_for_change: reason,
+      };
+      state.etmfDocuments.unshift(doc);
+      state.etmfAuditLogs.unshift(
+        buildIngestAuditLog(step, uploadedAt, docId, filename, reason)
+      );
+      return doc;
+    },
+
     stageEtmfQcDocument(body = {}) {
       const step = nextDemoStep("etmf-stage-qc");
       const docId = `DOC-DEMO-QC-${step}`;
       const stagedAt = demoNowIso(step);
-      const studyId = body?.studyId || body?.study_id || "CADENCE-101";
-      const siteId = body?.siteId || body?.site_id || null;
-      const filename = body?.filename || "staged_document.pdf";
+      const filename = body?.filename ?? "staged_document.pdf";
+      const mimeType = resolveBodyProp(
+        body,
+        "mimeType",
+        "mime_type",
+        "application/pdf"
+      );
       const doc = {
         id: docId,
-        study_id: studyId,
-        site_id: siteId,
+        study_id: resolveBodyProp(body, "studyId", "study_id", "CADENCE-101"),
+        site_id: resolveBodyProp(body, "siteId", "site_id", null),
         filename,
+        mime_type: mimeType,
+        content: body?.content,
         zone: 5,
         section: "05.02",
         artifact_type: "FDA Form 1572",
@@ -153,10 +226,15 @@ export function createEtmfDomain(ctx) {
       };
       state.etmfDocuments.unshift(doc);
       return buildEtmfQcQueueItem(doc, {
-        mimeType: body?.mimeType || body?.mime_type || "application/pdf",
+        mimeType,
         sha256Hash: `sha256-demo-qc-${step}`,
         stagedAt,
-        qcAssignedTo: body?.assignedCra || body?.assigned_cra || null,
+        qcAssignedTo: resolveBodyProp(
+          body,
+          "assignedCra",
+          "assigned_cra",
+          null
+        ),
       });
     },
 

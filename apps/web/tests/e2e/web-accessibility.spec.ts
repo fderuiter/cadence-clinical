@@ -3100,8 +3100,12 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
           study_id: "CADENCE-101",
           site_id: "SITE-101",
           filename: "site-101-fda-1572-staged.pdf",
+          content: "%PDF-1.7\nFDA Form 1572 signed by Principal Investigator",
+          mime_type: "application/pdf",
           artifact_code: "05.02.01",
           artifact_type: "FDA Form 1572",
+          reason_for_change:
+            "Staging FDA Form 1572 for CRA technical QC review",
         }),
       });
     });

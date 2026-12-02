@@ -996,7 +996,10 @@ export const useEtmfStore = defineStore("etmf", {
           artifact_code: report.primary_classification.artifact_code,
           artifact_type: report.primary_classification.artifact_type,
           filename: scopedPayload.filename,
-          mime_type: scopedPayload.mime_type || "application/pdf",
+          mime_type: inferRegulatedDocumentMimeType(
+            scopedPayload.filename,
+            scopedPayload.mime_type
+          ),
           created_at: demoNowIso(step),
           created_by: "crc.site101",
           version_index: 1,
@@ -1406,7 +1409,10 @@ export const useEtmfStore = defineStore("etmf", {
           this.documentsList.find((d) => d.id === docId);
         const mimeType = doc?.mime_type || "application/pdf";
         const bodyText =
-          doc?.content || `Demo document: ${doc?.filename || docId}`;
+          doc?.content ||
+          (mimeType === "application/pdf"
+            ? `%PDF-1.4\nDemo document: ${doc?.filename || docId}`
+            : `Demo document: ${doc?.filename || docId}`);
         const blob = new Blob([bodyText], { type: mimeType });
         return {
           blob,
