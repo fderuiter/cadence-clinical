@@ -24,6 +24,24 @@ export function meaningLabel(meaning: string): string {
   return MEANING_LABELS[meaning.toLowerCase()] ?? meaning;
 }
 
+function parseSignatureMeaning(
+  rawMeaning: string | undefined
+): EcrfSignatureMeaning | null {
+  const normalized = (rawMeaning ?? "").trim().toLowerCase();
+  if (normalized === "responsibility" || normalized === "approved") {
+    return normalized;
+  }
+  return null;
+}
+
+function resolveSigningReason(
+  signingReason: string,
+  changeReason: string | undefined
+): string {
+  const modalReason = changeReason?.trim();
+  return modalReason ? modalReason : signingReason.trim();
+}
+
 /**
  * 21 CFR Part 11 eCRF form attestation state, authority resolution, superseded
  * value diff helpers, and SignatureCaptureModal step-up callback (#5463).
@@ -100,11 +118,9 @@ export function useEcrfSignatures(options: {
   }
 
   function setSignMeaningFromModal(rawMeaning: string) {
-    const normalized = String(rawMeaning ?? "")
-      .trim()
-      .toLowerCase();
-    if (normalized === "responsibility" || normalized === "approved") {
-      signMeaning.value = normalized;
+    const parsed = parseSignatureMeaning(rawMeaning);
+    if (parsed) {
+      signMeaning.value = parsed;
     }
   }
 
@@ -114,17 +130,13 @@ export function useEcrfSignatures(options: {
     signingReason: string,
     metadata?: { meaningOfSigning?: string; changeReason?: string }
   ) {
-    const rawMeaning = metadata?.meaningOfSigning?.trim().toLowerCase();
-    const resolvedMeaning: EcrfSignatureMeaning =
-      rawMeaning === "responsibility"
-        ? "responsibility"
-        : rawMeaning === "approved"
-          ? "approved"
-          : signMeaning.value;
-    if (resolvedMeaning !== signMeaning.value) {
-      signMeaning.value = resolvedMeaning;
-    }
-    const cleanReason = metadata?.changeReason?.trim() || signingReason.trim();
+    const resolvedMeaning =
+      parseSignatureMeaning(metadata?.meaningOfSigning) ?? signMeaning.value;
+    signMeaning.value = resolvedMeaning;
+    const cleanReason = resolveSigningReason(
+      signingReason,
+      metadata?.changeReason
+    );
     const result = await sign(resolvedMeaning, sigToken, cleanReason);
     if (!result || result.kind !== "signed") {
       throw new Error(result?.message ?? "The form could not be signed.");

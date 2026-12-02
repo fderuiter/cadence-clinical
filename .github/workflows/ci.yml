@@ -1074,6 +1074,13 @@ jobs:
           node scripts/run-cli.js check gxp-snapshot "${SCOPE_ARGS[@]}"
 
   frontend-constitution:
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      startsWith(github.ref, 'refs/heads/release/') ||
+      startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
     uses: ./.github/workflows/web-ci.yml
 
   ci-gate:

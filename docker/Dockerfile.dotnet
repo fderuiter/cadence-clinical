@@ -31,6 +31,7 @@ ENV NUGET_PACKAGES=/var/cache/cadence/nuget \
 
 # Copy root MSBuild, NuGet, SDK, and Roslyn analyzer configuration files first
 COPY Cadence.sln Directory.Build.props Directory.Build.targets Directory.Packages.props NuGet.Config global.json .editorconfig BannedSymbols.txt ./
+COPY tests/architecture/BannedSymbols.Http.txt ./tests/architecture/BannedSymbols.Http.txt
 
 # Default environment for local dotnet-dev container (overridden per service in build/runtime)
 ENV APP_NAME=gateway \

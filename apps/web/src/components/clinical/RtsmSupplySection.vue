@@ -511,10 +511,10 @@ import {
   ClinicalDataTable,
   ClinicalInput,
   handoffFocus,
+  MINIMUM_CHANGE_REASON_LENGTH,
   useInlineFocusHandoff,
 } from "ui";
 import { ApiError } from "../../api/client";
-import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import {
   executionApi,
   type CgtChainOfCustodyTrace,

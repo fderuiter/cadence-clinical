@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 603,
-    "active": 381,
+    "total": 604,
+    "active": 382,
     "byStatus": {
-      "Accepted": 123,
+      "Accepted": 124,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 254,
+    "activeWithConcreteEnforcement": 255,
     "activeWithScheduledEnforcement": 115,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 66.67
+    "enforcementCoveragePercent": 66.75
   },
   "adrs": [
     {
@@ -14872,6 +14872,41 @@
       "relatedAdrs": [],
       "enforcedBy": [
         "tests/Cadence.IntegrationTests/Security/StandaloneServiceScopeAuthorizationTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-SECURITY-20261201-validate-change-reasons-before-consuming-step-up-signature-tokens",
+      "title": "Validate change reasons before consuming step-up signature tokens",
+      "category": "security",
+      "path": "docs/adr/security/2026-12-01-validate-change-reasons-before-consuming-step-up-signature-tokens.md",
+      "date": "2026-12-01",
+      "lastRevised": "2026-12-01",
+      "status": "Accepted",
+      "scope": [
+        "Core",
+        "Workspace",
+        "Blueprint",
+        "Folio",
+        "Assure",
+        "Allocate"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2495",
+        "ADR-2515"
+      ],
+      "enforcedBy": [
+        "packages/security/src/Authentication/SigTokenVerifier.cs",
+        "packages/security/src/Authentication/ElectronicSignatureEndpointFilter.cs",
+        "tests/Cadence.UnitTests/Packages/SignatureTokenTests.cs",
+        "tests/Cadence.UnitTests/Kernel/Api/KernelProtocolGovernanceEndpointsTests.cs",
+        "apps/web/tests/signature_capture.test.js"
       ]
     },
     {

@@ -195,8 +195,12 @@ export const SHARED_SIGNATURE_MODAL_PROPS = {
 
 <script setup>
 import { computed, nextTick, ref, watch, inject } from "vue";
-import { ClinicalModal, deriveSignerRoleFromClaims, ModalErrorAlert } from "ui";
-import { MINIMUM_CHANGE_REASON_LENGTH } from "../../../api/changeReason";
+import {
+  ClinicalModal,
+  deriveSignerRoleFromClaims,
+  MINIMUM_CHANGE_REASON_LENGTH,
+  ModalErrorAlert,
+} from "ui";
 import { useAuthStore } from "../../../stores/auth.js";
 import GxpCredentialsInput from "./GxpCredentialsInput.vue";
 

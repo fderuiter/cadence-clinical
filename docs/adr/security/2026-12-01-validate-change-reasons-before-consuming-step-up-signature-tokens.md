@@ -1,10 +1,19 @@
 # ADR-SECURITY-20261201-validate-change-reasons-before-consuming-step-up-signature-tokens: Validate change reasons before consuming step-up signature tokens
 
-- **Status:** Accepted
+- **ID:** ADR-SECURITY-20261201-validate-change-reasons-before-consuming-step-up-signature-tokens
 - **Date:** 2026-12-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** security
+- **Scope:** Core, Workspace, Blueprint, Folio, Assure, Allocate
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2495, ADR-2515
+- **Enforced-By:** packages/security/src/Authentication/SigTokenVerifier.cs, packages/security/src/Authentication/ElectronicSignatureEndpointFilter.cs, tests/Cadence.UnitTests/Packages/SignatureTokenTests.cs, tests/Cadence.UnitTests/Kernel/Api/KernelProtocolGovernanceEndpointsTests.cs, apps/web/tests/signature_capture.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
-- **Requirements:** PRD-CRF-010, SRS-SYS-005
 
 ---
 

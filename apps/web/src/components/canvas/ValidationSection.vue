@@ -544,8 +544,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
-import { useInlineFocusHandoff } from "ui";
-import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
+import { MINIMUM_CHANGE_REASON_LENGTH, useInlineFocusHandoff } from "ui";
 import {
   describeKernelError,
   FINDING_ACCEPT_SEMANTIC_ACTION,
