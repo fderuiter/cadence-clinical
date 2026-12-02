@@ -1,12 +1,10 @@
-import {
-  Bell,
-  Globe,
-  HelpCircle,
-  Info,
-  Menu,
-  Search,
-  X,
-} from "lucide-vue-next";
+import { Bell } from "./vectors/bell.js";
+import { HelpCircle } from "./vectors/circle-question-mark.js";
+import { Globe } from "./vectors/globe.js";
+import { Info } from "./vectors/info.js";
+import { Menu } from "./vectors/menu.js";
+import { Search } from "./vectors/search.js";
+import { X } from "./vectors/x.js";
 import {
   CLINICAL_SHELL_ICON_NAMES,
   isClinicalShellIconName,

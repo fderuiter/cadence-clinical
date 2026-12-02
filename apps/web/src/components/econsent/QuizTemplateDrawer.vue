@@ -256,15 +256,16 @@
 
 <script setup>
 import { ref, computed, watch } from "vue";
-import { ClinicalDrawer, ClinicalIconButton } from "ui";
 import {
   BookOpen,
   Check,
+  ClinicalDrawer,
+  ClinicalIconButton,
   Download,
   Lightbulb,
   Search,
   X,
-} from "lucide-vue-next";
+} from "ui";
 import {
   REGULATORY_DOMAINS,
   QUIZ_TEMPLATE_CATALOG,

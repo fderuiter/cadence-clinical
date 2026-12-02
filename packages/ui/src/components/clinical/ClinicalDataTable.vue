@@ -9,7 +9,9 @@ import {
   useId,
   watch,
 } from "vue";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-vue-next";
+import { ArrowDown } from "../../icons/vectors/arrow-down.js";
+import { ArrowUp } from "../../icons/vectors/arrow-up.js";
+import { ArrowUpDown } from "../../icons/vectors/arrow-up-down.js";
 
 const loadClinicalRecordCard = () => import("./ClinicalRecordCard.vue");
 const ClinicalRecordCard = defineAsyncComponent(loadClinicalRecordCard);

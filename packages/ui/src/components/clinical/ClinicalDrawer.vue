@@ -8,7 +8,7 @@ import {
   useId,
   useSlots,
 } from "vue";
-import { X } from "lucide-vue-next";
+import { X } from "../../icons/vectors/x.js";
 import { useFocusTrap } from "../../composables/useFocusTrap.js";
 import {
   MaybeTeleport,

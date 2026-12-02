@@ -480,10 +480,10 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { ClinicalDrawer } from "ui";
 import {
   Check,
   CheckCircle2,
+  ClinicalDrawer,
   Copy,
   Globe,
   Link2,
@@ -492,7 +492,7 @@ import {
   ShieldCheck,
   Users,
   X,
-} from "lucide-vue-next";
+} from "ui";
 import { useFileshareStore } from "../../stores/fileshare";
 import { formatDate } from "../../utils/formatDate";
 

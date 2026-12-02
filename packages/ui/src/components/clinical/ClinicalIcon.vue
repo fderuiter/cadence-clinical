@@ -9,43 +9,6 @@
   />
 </template>
 
-<script>
-import { defineAsyncComponent, shallowRef } from "vue";
-import { shouldThrowOnUnknownIcon } from "../../icons/iconNames.js";
-
-const loadedRouteIcons = shallowRef(null);
-let routeIconsPromise = null;
-const asyncRouteIconCache = new Map();
-
-function loadRouteIconsModule() {
-  if (!routeIconsPromise) {
-    routeIconsPromise = import("../../icons/routeIcons.js").then((mod) => {
-      loadedRouteIcons.value = mod.CLINICAL_ROUTE_ICONS;
-      return mod;
-    });
-  }
-  return routeIconsPromise;
-}
-
-if (shouldThrowOnUnknownIcon()) {
-  void loadRouteIconsModule();
-}
-
-function getLazyRouteIcon(name) {
-  if (loadedRouteIcons.value && loadedRouteIcons.value[name]) {
-    return loadedRouteIcons.value[name];
-  }
-  let cached = asyncRouteIconCache.get(name);
-  if (!cached) {
-    cached = defineAsyncComponent(() =>
-      loadRouteIconsModule().then((mod) => mod.CLINICAL_ROUTE_ICONS[name])
-    );
-    asyncRouteIconCache.set(name, cached);
-  }
-  return cached;
-}
-</script>
-
 <script setup>
 import { computed } from "vue";
 import {
@@ -53,7 +16,9 @@ import {
   isClinicalRouteIconName,
   isClinicalShellIconName,
   normalizeClinicalIconSize,
+  shouldThrowOnUnknownIcon,
 } from "../../icons/iconNames.js";
+import { getLazyClinicalRouteIcon } from "../../icons/routeIconLoader.js";
 import { CLINICAL_SHELL_ICONS } from "../../icons/shellIcons.js";
 
 const props = defineProps({
@@ -73,11 +38,11 @@ const resolvedIcon = computed(() => {
     return CLINICAL_SHELL_ICONS[iconName];
   }
   if (isClinicalRouteIconName(iconName)) {
-    return getLazyRouteIcon(iconName);
+    return getLazyClinicalRouteIcon(iconName);
   }
   if (shouldThrowOnUnknownIcon()) {
     throw new Error(
-      `Unknown ClinicalIcon name "${String(iconName)}". Register a curated lucide-vue-next icon in packages/ui/src/icons/ or pass a valid ClinicalIconName.`
+      `Unknown ClinicalIcon name "${String(iconName)}". Register a curated vector icon in packages/ui/src/icons/ or pass a valid ClinicalIconName.`
     );
   }
   return CLINICAL_SHELL_ICONS.info;

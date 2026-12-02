@@ -1,14 +1,12 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import {
-  Pause,
-  Play,
-  RotateCw,
-  Volume2,
-  VolumeX,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-vue-next";
+import { Pause } from "../icons/vectors/pause.js";
+import { Play } from "../icons/vectors/play.js";
+import { RotateCw } from "../icons/vectors/rotate-cw.js";
+import { Volume2 } from "../icons/vectors/volume-2.js";
+import { VolumeX } from "../icons/vectors/volume-x.js";
+import { ZoomIn } from "../icons/vectors/zoom-in.js";
+import { ZoomOut } from "../icons/vectors/zoom-out.js";
 
 const props = defineProps({
   src: {

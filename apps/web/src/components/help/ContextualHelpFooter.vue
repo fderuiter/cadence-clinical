@@ -85,7 +85,7 @@
 </template>
 
 <script setup>
-import { Library, Lock, Ticket } from "lucide-vue-next";
+import { Library, Lock, Ticket } from "ui";
 
 defineProps({
   isReadOnlyAuditor: { type: Boolean, default: false },

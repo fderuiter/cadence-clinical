@@ -22,7 +22,8 @@
 
 <script setup>
 import { computed } from "vue";
-import { AlertTriangle, MessageSquare } from "lucide-vue-next";
+import { MessageSquare } from "../../icons/vectors/message-square.js";
+import { AlertTriangle } from "../../icons/vectors/triangle-alert.js";
 
 const props = defineProps({
   id: {

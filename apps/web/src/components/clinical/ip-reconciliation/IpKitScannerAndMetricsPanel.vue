@@ -179,8 +179,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClinicalInput } from "ui";
-import { AlertTriangle, RefreshCw, ScanBarcode, X } from "lucide-vue-next";
+import { AlertTriangle, ClinicalInput, RefreshCw, ScanBarcode, X } from "ui";
 
 defineProps<{
   studyId: string;

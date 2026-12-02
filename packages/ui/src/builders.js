@@ -1,4 +1,4 @@
-import { Plus } from "lucide-vue-next";
+import { Plus } from "./icons/vectors/plus.js";
 import { renderClinicalIconSvg } from "./icons/renderClinicalIconSvg.js";
 
 /**

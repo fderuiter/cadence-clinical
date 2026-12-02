@@ -141,8 +141,7 @@
 </template>
 
 <script setup lang="ts">
-import { CalendarRange } from "lucide-vue-next";
-import { ClinicalDrawer } from "ui";
+import { CalendarRange, ClinicalDrawer } from "ui";
 import { computed, onUnmounted, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import {

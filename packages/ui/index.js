@@ -145,7 +145,7 @@ export * from "./src/index.js";
  */
 
 /**
- * @typedef {"alert-circle" | "alert-triangle" | "book-open" | "calendar" | "camera" | "check" | "check-circle" | "chevron-down" | "chevron-left" | "chevron-right" | "chevron-up" | "clipboard-list" | "clock" | "copy" | "download" | "edit" | "external-link" | "file-signature" | "file-text" | "flask-conical" | "folder" | "lock" | "mail" | "message-square" | "mic" | "phone" | "plus" | "refresh" | "shield-check" | "sparkles" | "stethoscope" | "ticket" | "trash" | "trending-up" | "unlock" | "upload" | "users" | "video" | "wallet" | "x-circle"} ClinicalRouteIconName
+ * @typedef {"alert-circle" | "alert-triangle" | "arrow-down" | "arrow-up" | "arrow-up-down" | "book-open" | "calendar" | "camera" | "check" | "check-circle" | "chevron-down" | "chevron-left" | "chevron-right" | "chevron-up" | "clipboard-list" | "clock" | "copy" | "download" | "edit" | "external-link" | "eye" | "file-signature" | "file-text" | "flask-conical" | "folder" | "lock" | "mail" | "message-square" | "mic" | "pause" | "phone" | "play" | "plus" | "refresh" | "rotate-ccw" | "shield-check" | "sparkles" | "stethoscope" | "ticket" | "trash" | "trending-up" | "unlock" | "upload" | "users" | "video" | "wallet" | "x-circle"} ClinicalRouteIconName
  */
 
 /**

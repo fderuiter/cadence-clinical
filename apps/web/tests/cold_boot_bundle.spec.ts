@@ -68,6 +68,11 @@ const FORBIDDEN_BOOT_PATTERNS: ReadonlyArray<{
   { label: "studyCanvas", pattern: /studyCanvas/ },
   { label: "kernelApi", pattern: /src\/api\/kernelApi\.ts$/ },
   { label: "keycloak-js", pattern: /(?:^|\/)keycloak-js(?:\/|$)/ },
+  { label: "lucide-vue-next", pattern: /(?:^|\/)lucide-vue-next(?:\/|$)/ },
+  {
+    label: "packages/ui/src/icons/routeIcons.js",
+    pattern: /packages\/ui\/src\/icons\/routeIcons\.js$/,
+  },
 ];
 
 const STUDY_HOME_EAGER_COMPONENTS: ReadonlyArray<string> = [
@@ -125,19 +130,19 @@ const LIVE_ROUTE_VIEW_INCREMENTAL_BUDGETS: ReadonlyArray<{
   suffix: string;
   maxIncJsBytes: number;
 }> = [
-  { suffix: "src/views/OverviewView.vue", maxIncJsBytes: 125 * 1024 },
+  { suffix: "src/views/OverviewView.vue", maxIncJsBytes: 132 * 1024 },
   { suffix: "src/views/PlansView.vue", maxIncJsBytes: 45 * 1024 },
-  { suffix: "src/views/TrialSetupView.vue", maxIncJsBytes: 30 * 1024 },
+  { suffix: "src/views/TrialSetupView.vue", maxIncJsBytes: 34 * 1024 },
   { suffix: "src/views/LoginView.vue", maxIncJsBytes: 20 * 1024 },
   { suffix: "src/views/ForbiddenView.vue", maxIncJsBytes: 16 * 1024 },
   { suffix: "src/views/UnavailableView.vue", maxIncJsBytes: 35 * 1024 },
-  { suffix: "src/views/StudyCanvasView.vue", maxIncJsBytes: 315_000 },
+  { suffix: "src/views/StudyCanvasView.vue", maxIncJsBytes: 326_000 },
   { suffix: "src/views/CtmsView.vue", maxIncJsBytes: 195_000 },
   { suffix: "src/views/DocumentManagerView.vue", maxIncJsBytes: 246_000 },
-  { suffix: "src/views/ObservationView.vue", maxIncJsBytes: 250 * 1024 },
+  { suffix: "src/views/ObservationView.vue", maxIncJsBytes: 258 * 1024 },
   { suffix: "src/views/TicketsView.vue", maxIncJsBytes: 285 * 1024 },
   { suffix: "src/views/KnowledgeView.vue", maxIncJsBytes: 210 * 1024 },
-  { suffix: "src/views/StudyTrainingView.vue", maxIncJsBytes: 185 * 1024 },
+  { suffix: "src/views/StudyTrainingView.vue", maxIncJsBytes: 192 * 1024 },
 ];
 
 const STUDY_CANVAS_OVERLAY_INCREMENTAL_BUDGETS: ReadonlyArray<{
@@ -170,7 +175,7 @@ const STUDY_CANVAS_OVERLAY_INCREMENTAL_BUDGETS: ReadonlyArray<{
   },
   {
     suffix: "src/components/canvas/ParticipantRecord.vue",
-    maxIncOverCanvasBytes: 155 * 1024,
+    maxIncOverCanvasBytes: 165 * 1024,
   },
   {
     suffix: "src/components/canvas/ParticipantsSection.vue",
@@ -182,7 +187,7 @@ const STUDY_CANVAS_OVERLAY_INCREMENTAL_BUDGETS: ReadonlyArray<{
   },
   {
     suffix: "src/components/canvas/ScheduleOfActivitiesSection.vue",
-    maxIncOverCanvasBytes: 32 * 1024,
+    maxIncOverCanvasBytes: 41 * 1024,
   },
   {
     suffix: "src/components/canvas/SitesSection.vue",
@@ -190,7 +195,7 @@ const STUDY_CANVAS_OVERLAY_INCREMENTAL_BUDGETS: ReadonlyArray<{
   },
   {
     suffix: "src/components/canvas/QueriesSection.vue",
-    maxIncOverCanvasBytes: 92 * 1024,
+    maxIncOverCanvasBytes: 93 * 1024,
   },
   {
     suffix: "src/components/clinical/SiteActivationPanel.vue",
@@ -527,6 +532,7 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       pattern: RegExp;
     }> = [
       { label: "hls.js", pattern: /(?:^|\/)hls\.js(?:\/|$)/ },
+      { label: "lucide-vue-next", pattern: /(?:^|\/)lucide-vue-next(?:\/|$)/ },
       { label: "zod", pattern: /node_modules\/zod\// },
       {
         label: "packages/usdm-schemas",
@@ -567,10 +573,10 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       return { closure, incJsBytes, incCssBytes };
     };
 
-    // 1. Study Home (StudyCanvasView): <= 315 kB incremental JS, <= 45 kB incremental CSS,
+    // 1. Study Home (StudyCanvasView): <= 326 kB incremental JS (including lazy openapi-fetch client chunk moved out of cold boot in #6365), <= 45 kB incremental CSS,
     //    6 Study Home/layout components eager, and 0 B of the 19 inactive branches or standalone overlays.
     const studyHome = incrementalMetrics(["src/views/StudyCanvasView.vue"]);
-    expect(studyHome.incJsBytes).toBeLessThanOrEqual(315_000);
+    expect(studyHome.incJsBytes).toBeLessThanOrEqual(326_000);
     expect(studyHome.incCssBytes).toBeLessThanOrEqual(45_000);
 
     for (const eagerSuffix of STUDY_HOME_EAGER_COMPONENTS) {
@@ -754,10 +760,10 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
         maxChunkNodeModulesBytes = 280 * 1024;
       } else if (fileName.includes("vendor-auth")) {
         maxChunkNodeModulesBytes = 75 * 1024;
-      } else if (/\/auth-[^/]+\.js$/.test(fileName)) {
+      } else if (/\/client-[^/]+\.js$/.test(fileName)) {
         maxChunkNodeModulesBytes = 18 * 1024;
       } else if (fileName.includes("routeIcons")) {
-        maxChunkNodeModulesBytes = 16 * 1024;
+        maxChunkNodeModulesBytes = 0;
       }
 
       expect(

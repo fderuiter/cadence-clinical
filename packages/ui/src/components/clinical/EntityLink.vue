@@ -54,7 +54,8 @@
 
 <script setup>
 import { computed, ref } from "vue";
-import { ExternalLink, EyeOff } from "lucide-vue-next";
+import { ExternalLink } from "../../icons/vectors/external-link.js";
+import { EyeOff } from "../../icons/vectors/eye-off.js";
 import {
   openEntityPeek,
   parseNodeRef,

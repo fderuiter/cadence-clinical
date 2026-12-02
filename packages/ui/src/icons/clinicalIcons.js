@@ -9,18 +9,12 @@ import {
   normalizeClinicalIconSize,
   shouldThrowOnUnknownIcon,
 } from "./iconNames.js";
+import { getLazyClinicalRouteIcon } from "./routeIconLoader.js";
 import { CLINICAL_SHELL_ICONS } from "./shellIcons.js";
-import { CLINICAL_ROUTE_ICONS } from "./routeIcons.js";
-import { registerClinicalRouteIconResolver } from "./renderClinicalIconSvg.js";
-
-registerClinicalRouteIconResolver((name) =>
-  isClinicalRouteIconName(name) ? CLINICAL_ROUTE_ICONS[name] : undefined
-);
 
 export {
   CLINICAL_SHELL_ICONS,
   CLINICAL_SHELL_ICON_NAMES,
-  CLINICAL_ROUTE_ICONS,
   CLINICAL_ROUTE_ICON_NAMES,
   CLINICAL_ICON_NAMES,
   CLINICAL_ICON_STROKE_WIDTH,
@@ -28,16 +22,12 @@ export {
   isClinicalRouteIconName,
   isClinicalIconName,
   normalizeClinicalIconSize,
+  shouldThrowOnUnknownIcon,
 };
 
-export const CLINICAL_ICONS = /* @__PURE__ */ Object.assign(
-  {},
-  CLINICAL_SHELL_ICONS,
-  CLINICAL_ROUTE_ICONS
-);
-
 /**
- * Resolves a registered lucide-vue-next icon component by ClinicalIconName.
+ * Resolves a registered clinical vector icon component by ClinicalIconName.
+ * Shell icons resolve synchronously while route icons lazy-load via `routeIcons.js`.
  * Throws in development and test environments when an unknown icon name is supplied.
  *
  * @param {string} name
@@ -48,11 +38,11 @@ export function resolveClinicalIcon(name = "info") {
     return CLINICAL_SHELL_ICONS[name];
   }
   if (isClinicalRouteIconName(name)) {
-    return CLINICAL_ROUTE_ICONS[name];
+    return getLazyClinicalRouteIcon(name);
   }
   if (shouldThrowOnUnknownIcon()) {
     throw new Error(
-      `Unknown ClinicalIcon name "${String(name)}". Register a curated lucide-vue-next icon in packages/ui/src/icons/ or pass a valid ClinicalIconName.`
+      `Unknown ClinicalIcon name "${String(name)}". Register a curated vector icon in packages/ui/src/icons/ or pass a valid ClinicalIconName.`
     );
   }
   return CLINICAL_SHELL_ICONS.info;

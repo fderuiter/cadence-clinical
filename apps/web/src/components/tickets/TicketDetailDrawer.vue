@@ -1107,25 +1107,22 @@
 <script setup>
 import { ref, reactive, computed, watch } from "vue";
 import {
-  ClinicalDrawer,
-  ClinicalInput,
-  ClinicalModal,
-  ClinicalTabs,
-  EmptyState,
-  handoffFocus,
-  useInlineFocusHandoff,
-} from "ui";
-import {
   AlertTriangle,
   ArrowLeft,
   BookOpen,
   Bot,
   Check,
+  ClinicalDrawer,
+  ClinicalInput,
+  ClinicalModal,
+  ClinicalTabs,
   Clock,
+  EmptyState,
   Eye,
   FileSignature,
   FileText,
   Globe,
+  handoffFocus,
   Lock,
   MessageSquare,
   Paperclip,
@@ -1134,9 +1131,10 @@ import {
   ShieldCheck,
   Siren,
   Target,
+  useInlineFocusHandoff,
   User,
   X,
-} from "lucide-vue-next";
+} from "ui";
 import TicketSignModal from "./TicketSignModal.vue";
 import SkeletonLoader from "../common/SkeletonLoader.vue";
 import { resolveRouteAndRouter } from "../../composables/useRouteScopeSync";

@@ -1559,18 +1559,29 @@ export type ClinicalRouteIconName =
 
 export type ClinicalIconName = ClinicalShellIconName | ClinicalRouteIconName;
 
+export interface ClinicalVectorIconProps {
+  size?: number | string;
+  color?: string;
+  strokeWidth?: number | string;
+  "stroke-width"?: number | string;
+  absoluteStrokeWidth?: boolean | "";
+  "absolute-stroke-width"?: boolean | "";
+  class?: any;
+  [key: string]: any;
+}
+
+export type ClinicalVectorIconComponent =
+  import("vue").FunctionalComponent<ClinicalVectorIconProps> & {
+    iconName: string;
+    iconNode: readonly (readonly [string, Record<string, string | number>])[];
+  };
+
 export const CLINICAL_ICON_STROKE_WIDTH: 1.75;
 export const CLINICAL_SHELL_ICON_NAMES: readonly ClinicalShellIconName[];
 export const CLINICAL_ROUTE_ICON_NAMES: readonly ClinicalRouteIconName[];
 export const CLINICAL_ICON_NAMES: readonly ClinicalIconName[];
 export const CLINICAL_SHELL_ICONS: Readonly<
-  Record<ClinicalShellIconName, import("vue").Component>
->;
-export const CLINICAL_ROUTE_ICONS: Readonly<
-  Record<ClinicalRouteIconName, import("vue").Component>
->;
-export const CLINICAL_ICONS: Readonly<
-  Record<ClinicalIconName, import("vue").Component>
+  Record<ClinicalShellIconName, ClinicalVectorIconComponent>
 >;
 
 export function isClinicalShellIconName(
@@ -1580,6 +1591,7 @@ export function isClinicalRouteIconName(
   name: unknown
 ): name is ClinicalRouteIconName;
 export function isClinicalIconName(name: unknown): name is ClinicalIconName;
+export function shouldThrowOnUnknownIcon(): boolean;
 export function normalizeClinicalIconSize(size?: number | string): 16 | 20;
 export function resolveClinicalIcon(
   name?: ClinicalIconName | (string & {})
@@ -1601,6 +1613,115 @@ export const ClinicalIcon: DefineComponent<
   {},
   any
 >;
+
+export const AlertCircle: ClinicalVectorIconComponent;
+export const AlertTriangle: ClinicalVectorIconComponent;
+export const Archive: ClinicalVectorIconComponent;
+export const ArrowDown: ClinicalVectorIconComponent;
+export const ArrowLeft: ClinicalVectorIconComponent;
+export const ArrowRight: ClinicalVectorIconComponent;
+export const ArrowUp: ClinicalVectorIconComponent;
+export const ArrowUpDown: ClinicalVectorIconComponent;
+export const ArrowUpRight: ClinicalVectorIconComponent;
+export const Award: ClinicalVectorIconComponent;
+export const BarChart3: ClinicalVectorIconComponent;
+export const Bell: ClinicalVectorIconComponent;
+export const BookOpen: ClinicalVectorIconComponent;
+export const Bot: ClinicalVectorIconComponent;
+export const Calendar: ClinicalVectorIconComponent;
+export const CalendarClock: ClinicalVectorIconComponent;
+export const CalendarRange: ClinicalVectorIconComponent;
+export const Camera: ClinicalVectorIconComponent;
+export const Check: ClinicalVectorIconComponent;
+export const CheckCircle2: ClinicalVectorIconComponent;
+export const ChevronDown: ClinicalVectorIconComponent;
+export const ChevronLeft: ClinicalVectorIconComponent;
+export const ChevronRight: ClinicalVectorIconComponent;
+export const ChevronUp: ClinicalVectorIconComponent;
+export const ClipboardList: ClinicalVectorIconComponent;
+export const Clock: ClinicalVectorIconComponent;
+export const Copy: ClinicalVectorIconComponent;
+export const Database: ClinicalVectorIconComponent;
+export const Download: ClinicalVectorIconComponent;
+export const ExternalLink: ClinicalVectorIconComponent;
+export const Eye: ClinicalVectorIconComponent;
+export const EyeOff: ClinicalVectorIconComponent;
+export const FileDown: ClinicalVectorIconComponent;
+export const FileEdit: ClinicalVectorIconComponent;
+export const FilePenLine: ClinicalVectorIconComponent;
+export const FileSearch: ClinicalVectorIconComponent;
+export const FileSignature: ClinicalVectorIconComponent;
+export const FileSpreadsheet: ClinicalVectorIconComponent;
+export const FileText: ClinicalVectorIconComponent;
+export const FlaskConical: ClinicalVectorIconComponent;
+export const Folder: ClinicalVectorIconComponent;
+export const FolderDown: ClinicalVectorIconComponent;
+export const FolderInput: ClinicalVectorIconComponent;
+export const GitCompare: ClinicalVectorIconComponent;
+export const GitFork: ClinicalVectorIconComponent;
+export const Globe: ClinicalVectorIconComponent;
+export const HelpCircle: ClinicalVectorIconComponent;
+export const History: ClinicalVectorIconComponent;
+export const Hospital: ClinicalVectorIconComponent;
+export const Info: ClinicalVectorIconComponent;
+export const Library: ClinicalVectorIconComponent;
+export const Lightbulb: ClinicalVectorIconComponent;
+export const Link2: ClinicalVectorIconComponent;
+export const Loader2: ClinicalVectorIconComponent;
+export const Lock: ClinicalVectorIconComponent;
+export const Mail: ClinicalVectorIconComponent;
+export const MapPin: ClinicalVectorIconComponent;
+export const Menu: ClinicalVectorIconComponent;
+export const MessageSquare: ClinicalVectorIconComponent;
+export const Mic: ClinicalVectorIconComponent;
+export const Minus: ClinicalVectorIconComponent;
+export const Monitor: ClinicalVectorIconComponent;
+export const Moon: ClinicalVectorIconComponent;
+export const OctagonAlert: ClinicalVectorIconComponent;
+export const Package: ClinicalVectorIconComponent;
+export const PanelRight: ClinicalVectorIconComponent;
+export const Paperclip: ClinicalVectorIconComponent;
+export const Pause: ClinicalVectorIconComponent;
+export const Phone: ClinicalVectorIconComponent;
+export const Play: ClinicalVectorIconComponent;
+export const Plus: ClinicalVectorIconComponent;
+export const Printer: ClinicalVectorIconComponent;
+export const RefreshCw: ClinicalVectorIconComponent;
+export const Repeat: ClinicalVectorIconComponent;
+export const Rocket: ClinicalVectorIconComponent;
+export const RotateCcw: ClinicalVectorIconComponent;
+export const RotateCw: ClinicalVectorIconComponent;
+export const ScanBarcode: ClinicalVectorIconComponent;
+export const ScrollText: ClinicalVectorIconComponent;
+export const Search: ClinicalVectorIconComponent;
+export const Share2: ClinicalVectorIconComponent;
+export const ShieldAlert: ClinicalVectorIconComponent;
+export const ShieldCheck: ClinicalVectorIconComponent;
+export const Siren: ClinicalVectorIconComponent;
+export const SlidersHorizontal: ClinicalVectorIconComponent;
+export const Snowflake: ClinicalVectorIconComponent;
+export const Sparkles: ClinicalVectorIconComponent;
+export const Stethoscope: ClinicalVectorIconComponent;
+export const Sun: ClinicalVectorIconComponent;
+export const Tag: ClinicalVectorIconComponent;
+export const Target: ClinicalVectorIconComponent;
+export const Ticket: ClinicalVectorIconComponent;
+export const Trash2: ClinicalVectorIconComponent;
+export const TrendingUp: ClinicalVectorIconComponent;
+export const Unlock: ClinicalVectorIconComponent;
+export const Upload: ClinicalVectorIconComponent;
+export const UploadCloud: ClinicalVectorIconComponent;
+export const User: ClinicalVectorIconComponent;
+export const Users: ClinicalVectorIconComponent;
+export const Video: ClinicalVectorIconComponent;
+export const Volume2: ClinicalVectorIconComponent;
+export const VolumeX: ClinicalVectorIconComponent;
+export const Wallet: ClinicalVectorIconComponent;
+export const X: ClinicalVectorIconComponent;
+export const XCircle: ClinicalVectorIconComponent;
+export const Zap: ClinicalVectorIconComponent;
+export const ZoomIn: ClinicalVectorIconComponent;
+export const ZoomOut: ClinicalVectorIconComponent;
 
 export type {
   AppliedThemeState,

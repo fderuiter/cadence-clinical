@@ -3,14 +3,14 @@
 - **ID:** ADR-2679
 - **Date:** 2026-11-25
 - **Last-Revised:** 2026-12-01
-- **Status:** Accepted
+- **Status:** Amended
 - **Category:** legacy
 - **Scope:** Core, Workspace
 - **GxP-Impact:** None
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** None
+- **Related-ADRs:** ADR-FRONTEND-20261201-inline-curated-vector-icons-and-decouple-route-barrels
 - **Enforced-By:** scripts/eslint/rules/no-unlabeled-glyph-button.mjs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
@@ -75,3 +75,7 @@ Clinical web surfaces across `packages/ui`, `apps/web`, `apps/subject-portal`, l
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`, `eslint.config.mjs`, `packages/tooling_core`, `packages/cli`, `tests/Cadence.UnitTests`, `docs/adr/`, `docs/DOCUMENTATION_INDEX.md`, `docs/cli.md`, `docs/CI.md`.
 - **Verification Plan:** Verified via `pnpm --filter ui test` (`design_system_harmony.test.js`, `shared_components.test.js`, `ui_consumer_reachability.test.js`), `pnpm --filter subject-portal test`, `pnpm --filter web test` (including `cold_boot_bundle.spec.ts`), `pnpm typecheck`, `pnpm lint`, `dotnet build Cadence.sln`, `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj` (`QualityGateRegistryTests`, `PublicBundleValidatorServiceTests`), `dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj`, `pnpm cadence check`, and headless browser + `axe-core` visual verification across `/etmf`, `/tickets`, and `apps/subject-portal`.
+
+## Amendment (2026-12-01): Inline Curated Vector Icons and Decouple Route Barrels
+
+External `lucide-vue-next` package retention, `packages/ui/vite.config.js` `lucide-vue-next` externals / `INEFFECTIVE_DYNAMIC_IMPORT` warning suppression, and static `CLINICAL_ROUTE_ICONS` / `CLINICAL_ICONS` root barrel re-exports are superseded by [ADR-FRONTEND-20261201-inline-curated-vector-icons-and-decouple-route-barrels](frontend/2026-12-01-inline-curated-vector-icons-and-decouple-route-barrels.md). Curated SVG vector definitions now live inline under `packages/ui/src/icons/vectors/` with ISC and MIT attribution (`packages/ui/src/icons/LICENSE.md`), while the `16px`/`20px` `1.75px` stroke standard, ESLint glyph rules, and Native AOT `no-emojis` / `public-bundle` gates remain in force.

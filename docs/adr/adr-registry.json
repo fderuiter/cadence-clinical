@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 602,
-    "active": 381,
+    "total": 603,
+    "active": 382,
     "byStatus": {
       "Accepted": 122,
-      "Amended": 259,
+      "Amended": 260,
       "Proposed": 0,
       "Superseded": 178,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 247,
+    "activeWithConcreteEnforcement": 248,
     "activeWithScheduledEnforcement": 122,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 64.83
+    "enforcementCoveragePercent": 64.92
   },
   "adrs": [
     {
@@ -13488,7 +13488,7 @@
       "path": "docs/adr/2026-11-25-centralize-lucide-icons-and-cli-emoji-gate.md",
       "date": "2026-11-25",
       "lastRevised": "2026-12-01",
-      "status": "Accepted",
+      "status": "Amended",
       "scope": [
         "Core",
         "Workspace"
@@ -13499,7 +13499,9 @@
       "supersedes": [],
       "supersededBy": [],
       "amends": [],
-      "relatedAdrs": [],
+      "relatedAdrs": [
+        "ADR-FRONTEND-20261201-inline-curated-vector-icons-and-decouple-route-barrels"
+      ],
       "enforcedBy": [
         "scripts/eslint/rules/no-unlabeled-glyph-button.mjs"
       ]
@@ -14406,6 +14408,37 @@
       "relatedAdrs": [],
       "enforcedBy": [
         "scripts/eslint/rules/no-raw-overlays.mjs"
+      ]
+    },
+    {
+      "id": "ADR-FRONTEND-20261201-inline-curated-vector-icons-and-decouple-route-barrels",
+      "title": "Inline Curated Vector Icons, Decouple Route Barrels, and Align TypeScript Catalog",
+      "category": "frontend",
+      "path": "docs/adr/frontend/2026-12-01-inline-curated-vector-icons-and-decouple-route-barrels.md",
+      "date": "2026-12-01",
+      "lastRevised": "2026-12-01",
+      "status": "Accepted",
+      "scope": [
+        "Workspace",
+        "Beacon"
+      ],
+      "gxpImpact": [
+        "None"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [
+        "ADR-2679"
+      ],
+      "relatedAdrs": [
+        "ADR-2527",
+        "ADR-2658",
+        "ADR-TOOLING-20261130-extend-dependency-reachability-lockfile-and-bundle-sentinels"
+      ],
+      "enforcedBy": [
+        "packages/ui/tests/clinical_vector_icons.test.js",
+        "apps/web/tests/cold_boot_bundle.spec.ts",
+        "apps/subject-portal/tests/cold_boot_bundle.spec.js"
       ]
     },
     {

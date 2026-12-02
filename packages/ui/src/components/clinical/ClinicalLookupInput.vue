@@ -72,7 +72,10 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { AlertTriangle, CheckCircle2, Clock, XCircle } from "lucide-vue-next";
+import { CheckCircle2 } from "../../icons/vectors/circle-check.js";
+import { XCircle } from "../../icons/vectors/circle-x.js";
+import { Clock } from "../../icons/vectors/clock.js";
+import { AlertTriangle } from "../../icons/vectors/triangle-alert.js";
 import ClinicalFieldLayout from "./ClinicalFieldLayout.vue";
 
 interface Props {

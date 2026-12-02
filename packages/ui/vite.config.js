@@ -14,20 +14,8 @@ export default defineConfig({
       fileName: "index",
     },
     rollupOptions: {
-      onwarn(warning, warn) {
-        if (warning.code === "INEFFECTIVE_DYNAMIC_IMPORT") {
-          return;
-        }
-        warn(warning);
-      },
       // Externalize dependencies that shouldn't be bundled into your library
-      external: [
-        "vue",
-        "pinia",
-        "axe-core",
-        "lucide-vue-next",
-        /^lucide-vue-next\//,
-      ],
+      external: ["vue", "pinia", "axe-core"],
       output: [
         {
           format: "es",

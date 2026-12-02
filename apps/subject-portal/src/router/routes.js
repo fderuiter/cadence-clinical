@@ -8,7 +8,7 @@ import {
   ScrollText,
   TrendingUp,
   Wallet,
-} from "lucide-vue-next";
+} from "ui";
 import { markRaw } from "vue";
 
 import { isDemoBuild } from "../utils/demoMode.js";

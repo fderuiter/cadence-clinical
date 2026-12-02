@@ -8,16 +8,14 @@ import {
   useSlots,
   watch,
 } from "vue";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  FileDown,
-  Loader2,
-  Lock,
-  ShieldCheck,
-  SlidersHorizontal,
-  Snowflake,
-} from "lucide-vue-next";
+import { CheckCircle2 } from "../../icons/vectors/circle-check.js";
+import { FileDown } from "../../icons/vectors/file-down.js";
+import { Loader2 } from "../../icons/vectors/loader-circle.js";
+import { Lock } from "../../icons/vectors/lock.js";
+import { ShieldCheck } from "../../icons/vectors/shield-check.js";
+import { SlidersHorizontal } from "../../icons/vectors/sliders-horizontal.js";
+import { Snowflake } from "../../icons/vectors/snowflake.js";
+import { AlertTriangle } from "../../icons/vectors/triangle-alert.js";
 import ClinicalDrawer from "./ClinicalDrawer.vue";
 
 const props = defineProps({

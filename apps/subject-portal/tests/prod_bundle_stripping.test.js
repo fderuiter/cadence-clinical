@@ -75,8 +75,12 @@ describe("subject-portal non-demo production bundle stripping", () => {
         ).toEqual([]);
       }
 
-      // packages/ui/src/icons/routeIcons.js must stay lazy outside the cold-boot static closure,
-      // and the subject-portal cold-boot closure must tree-shake all demo tab icons while keeping Wallet.
+      // Zero third-party lucide-vue-next modules remain, packages/ui/src/icons/routeIcons.js stays lazy
+      // outside the cold-boot static closure, and the subject-portal cold-boot closure tree-shakes all
+      // demo tab vector modules while keeping wallet.js.
+      expect(
+        allModuleIds.filter((id) => id.includes("lucide-vue-next"))
+      ).toEqual([]);
       expect(
         entryModuleIds.filter((id) =>
           id.endsWith("/packages/ui/src/icons/routeIcons.js")
@@ -85,13 +89,13 @@ describe("subject-portal non-demo production bundle stripping", () => {
       for (const iconSlug of DEMO_TAB_ICON_MODULES) {
         expect(
           entryModuleIds.filter((id) =>
-            new RegExp(`lucide-vue-next/.*/${iconSlug}\\.(?:m?js|cjs)`).test(id)
+            id.endsWith(`/packages/ui/src/icons/vectors/${iconSlug}.js`)
           )
         ).toEqual([]);
       }
       expect(
         allModuleIds.filter((id) =>
-          /lucide-vue-next\/.*\/scroll-text\.(?:m?js|cjs)/.test(id)
+          id.endsWith("/packages/ui/src/icons/vectors/scroll-text.js")
         )
       ).toEqual([]);
 
@@ -103,7 +107,7 @@ describe("subject-portal non-demo production bundle stripping", () => {
       ).toBe(true);
       expect(
         entryModuleIds.some((id) =>
-          /lucide-vue-next\/.*\/wallet\.(?:m?js|cjs)/.test(id)
+          id.endsWith("/packages/ui/src/icons/vectors/wallet.js")
         )
       ).toBe(true);
 

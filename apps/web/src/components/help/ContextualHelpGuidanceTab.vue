@@ -320,12 +320,12 @@ import { computed, nextTick, ref, watch } from "vue";
 import {
   AlertTriangle,
   ArrowLeft,
+  handoffRetryFocus,
   Library,
   RefreshCw,
   Search,
   Target,
-} from "lucide-vue-next";
-import { handoffRetryFocus } from "ui";
+} from "ui";
 import { compileSopMarkdownToHtml } from "../../api/knowledge.js";
 import { useKnowledgeStore } from "../../stores/knowledge.js";
 import { formatAnchorSlug, formatTags } from "./contextualHelpUtils.js";

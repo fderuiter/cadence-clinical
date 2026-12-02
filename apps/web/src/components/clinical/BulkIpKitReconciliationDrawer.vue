@@ -371,21 +371,19 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import {
+  AlertTriangle,
+  Check,
   ClinicalDataTable,
   ClinicalDrawer,
   ClinicalIconButton,
   ClinicalInput,
-} from "ui";
-import {
-  AlertTriangle,
-  Check,
   FileSignature,
   Loader2,
   Lock,
   Package,
   ScanBarcode,
   X,
-} from "lucide-vue-next";
+} from "ui";
 import IpKitCertificateModal from "./ip-reconciliation/IpKitCertificateModal.vue";
 import IpKitScannerAndMetricsPanel from "./ip-reconciliation/IpKitScannerAndMetricsPanel.vue";
 import {

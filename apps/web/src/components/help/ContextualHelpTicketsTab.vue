@@ -310,10 +310,11 @@ import {
   AlertTriangle,
   ArrowLeft,
   Clock,
+  handoffFocus,
+  handoffRetryFocus,
   RefreshCw,
   Ticket,
-} from "lucide-vue-next";
-import { handoffFocus, handoffRetryFocus } from "ui";
+} from "ui";
 import { resolveRouteAndRouter } from "../../composables/useRouteScopeSync";
 import {
   sanitizeInternalSourceRoute,

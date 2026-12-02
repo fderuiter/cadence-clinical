@@ -261,15 +261,15 @@
 
 <script setup>
 import { computed, ref } from "vue";
-import { ClinicalDrawer } from "ui";
 import {
   AlertCircle,
   Archive,
   CheckCircle2,
+  ClinicalDrawer,
   Clock,
   Download,
   X,
-} from "lucide-vue-next";
+} from "ui";
 import SupportDetails from "../canvas/SupportDetails.vue";
 import { useEtmfStore } from "../../stores/etmf.js";
 import { useAuthStore } from "../../stores/auth.js";

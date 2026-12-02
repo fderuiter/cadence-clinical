@@ -127,11 +127,11 @@ import type { RouteLocationRaw } from "vue-router";
 import {
   CalendarClock,
   Check,
+  ClinicalPopover,
   ExternalLink,
   MapPin,
   Minus,
-} from "lucide-vue-next";
-import { ClinicalPopover } from "ui";
+} from "ui";
 import type {
   KernelProtocolVersion,
   KernelSoaColumn,

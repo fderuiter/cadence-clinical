@@ -142,7 +142,10 @@
 
 <script setup>
 import { computed } from "vue";
-import { CheckCircle2, Info, ShieldAlert, XCircle } from "lucide-vue-next";
+import { CheckCircle2 } from "../../icons/vectors/circle-check.js";
+import { XCircle } from "../../icons/vectors/circle-x.js";
+import { Info } from "../../icons/vectors/info.js";
+import { ShieldAlert } from "../../icons/vectors/shield-alert.js";
 import EntityLink from "./EntityLink.vue";
 import { stripRawPermissionTokens } from "../../utils/entityPeekRegistry.js";
 

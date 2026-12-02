@@ -63,10 +63,8 @@ export const CLINICAL_ROUTE_ICON_NAMES = [
 ];
 
 /** @type {readonly string[]} */
-export const CLINICAL_ICON_NAMES = [
-  ...CLINICAL_SHELL_ICON_NAMES,
-  ...CLINICAL_ROUTE_ICON_NAMES,
-];
+export const CLINICAL_ICON_NAMES =
+  /* @__PURE__ */ CLINICAL_SHELL_ICON_NAMES.concat(CLINICAL_ROUTE_ICON_NAMES);
 
 let shellNameSet = null;
 let routeNameSet = null;
@@ -115,12 +113,55 @@ export function isClinicalIconName(name) {
   return isClinicalShellIconName(name) || isClinicalRouteIconName(name);
 }
 
-export function shouldThrowOnUnknownIcon() {
-  const nodeEnv = globalThis.process?.env?.NODE_ENV;
+/**
+ * Evaluates unknown-icon error behavior from explicit `import.meta.env` and `process` snapshots.
+ *
+ * @param {Record<string, any> | null | undefined} metaEnv
+ * @param {{ env?: Record<string, string | undefined> } | null | undefined} proc
+ * @returns {boolean}
+ */
+export function evaluateShouldThrowOnUnknownIcon(metaEnv, proc) {
+  if (metaEnv && typeof metaEnv === "object") {
+    if (metaEnv.PROD === true || metaEnv.MODE === "production") {
+      return false;
+    }
+    const nodeEnv = proc?.env?.NODE_ENV;
+    if (typeof nodeEnv === "string" && nodeEnv.length > 0) {
+      return nodeEnv !== "production";
+    }
+    if (typeof metaEnv.DEV === "boolean") {
+      return metaEnv.DEV || metaEnv.MODE === "test";
+    }
+    if (typeof metaEnv.MODE === "string" && metaEnv.MODE.length > 0) {
+      return metaEnv.MODE !== "production";
+    }
+  }
+
+  const nodeEnv = proc?.env?.NODE_ENV;
   if (typeof nodeEnv === "string" && nodeEnv.length > 0) {
     return nodeEnv !== "production";
   }
   return false;
+}
+
+/**
+ * Determines whether unknown clinical icon names should throw an error.
+ * Reads `import.meta.env` before `globalThis.process` and defaults to `false`
+ * in production builds and browser contexts without `globalThis.process`.
+ *
+ * @returns {boolean}
+ */
+export function shouldThrowOnUnknownIcon() {
+  if (import.meta.env.PROD) {
+    return false;
+  }
+  let metaEnv;
+  try {
+    metaEnv = import.meta.env;
+  } catch {
+    metaEnv = undefined;
+  }
+  return evaluateShouldThrowOnUnknownIcon(metaEnv, globalThis.process);
 }
 
 /**

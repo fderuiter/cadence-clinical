@@ -993,15 +993,13 @@ import { computed, reactive, ref, watch } from "vue";
 import {
   CalendarClock,
   Check,
-  Clock,
-  GitFork,
-  ShieldCheck,
-} from "lucide-vue-next";
-import {
   ClinicalDataTable,
   ClinicalFieldLayout,
   ClinicalInput,
+  Clock,
+  GitFork,
   handoffFocus,
+  ShieldCheck,
 } from "ui";
 import {
   describeKernelError,

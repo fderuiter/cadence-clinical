@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch, onMounted } from "vue";
-import { AlertTriangle } from "lucide-vue-next";
+import { AlertTriangle } from "../icons/vectors/triangle-alert.js";
 
 const props = defineProps({
   error: {

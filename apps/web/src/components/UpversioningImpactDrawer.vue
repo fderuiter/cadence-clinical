@@ -271,8 +271,14 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { BarChart3, GitCompare, Play, X } from "lucide-vue-next";
-import { ClinicalDrawer, ModalErrorAlert } from "ui";
+import {
+  BarChart3,
+  ClinicalDrawer,
+  GitCompare,
+  ModalErrorAlert,
+  Play,
+  X,
+} from "ui";
 import { useCodingStore } from "../stores/coding";
 
 const codingStore = useCodingStore();

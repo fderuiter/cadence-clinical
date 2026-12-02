@@ -1,52 +1,49 @@
-import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  BookOpen,
-  Calendar,
-  Camera,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  ClipboardList,
-  Clock,
-  Copy,
-  Download,
-  ExternalLink,
-  Eye,
-  FilePenLine,
-  FileSignature,
-  FileText,
-  FlaskConical,
-  Folder,
-  Lock,
-  Mail,
-  MessageSquare,
-  Mic,
-  Pause,
-  Phone,
-  Play,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  ShieldCheck,
-  Sparkles,
-  Stethoscope,
-  Ticket,
-  Trash2,
-  TrendingUp,
-  Unlock,
-  Upload,
-  Users,
-  Video,
-  Wallet,
-  XCircle,
-} from "lucide-vue-next";
+import { ArrowDown } from "./vectors/arrow-down.js";
+import { ArrowUp } from "./vectors/arrow-up.js";
+import { ArrowUpDown } from "./vectors/arrow-up-down.js";
+import { BookOpen } from "./vectors/book-open.js";
+import { Calendar } from "./vectors/calendar.js";
+import { Camera } from "./vectors/camera.js";
+import { Check } from "./vectors/check.js";
+import { ChevronDown } from "./vectors/chevron-down.js";
+import { ChevronLeft } from "./vectors/chevron-left.js";
+import { ChevronRight } from "./vectors/chevron-right.js";
+import { ChevronUp } from "./vectors/chevron-up.js";
+import { AlertCircle } from "./vectors/circle-alert.js";
+import { CheckCircle2 } from "./vectors/circle-check.js";
+import { XCircle } from "./vectors/circle-x.js";
+import { ClipboardList } from "./vectors/clipboard-list.js";
+import { Clock } from "./vectors/clock.js";
+import { Copy } from "./vectors/copy.js";
+import { Download } from "./vectors/download.js";
+import { ExternalLink } from "./vectors/external-link.js";
+import { Eye } from "./vectors/eye.js";
+import { FilePenLine, FileSignature } from "./vectors/file-pen-line.js";
+import { FileText } from "./vectors/file-text.js";
+import { FlaskConical } from "./vectors/flask-conical.js";
+import { Folder } from "./vectors/folder.js";
+import { Lock } from "./vectors/lock.js";
+import { Unlock } from "./vectors/lock-open.js";
+import { Mail } from "./vectors/mail.js";
+import { MessageSquare } from "./vectors/message-square.js";
+import { Mic } from "./vectors/mic.js";
+import { Pause } from "./vectors/pause.js";
+import { Phone } from "./vectors/phone.js";
+import { Play } from "./vectors/play.js";
+import { Plus } from "./vectors/plus.js";
+import { RefreshCw } from "./vectors/refresh-cw.js";
+import { RotateCcw } from "./vectors/rotate-ccw.js";
+import { ShieldCheck } from "./vectors/shield-check.js";
+import { Sparkles } from "./vectors/sparkles.js";
+import { Stethoscope } from "./vectors/stethoscope.js";
+import { Ticket } from "./vectors/ticket.js";
+import { Trash2 } from "./vectors/trash-2.js";
+import { TrendingUp } from "./vectors/trending-up.js";
+import { AlertTriangle } from "./vectors/triangle-alert.js";
+import { Upload } from "./vectors/upload.js";
+import { Users } from "./vectors/users.js";
+import { Video } from "./vectors/video.js";
+import { Wallet } from "./vectors/wallet.js";
 import {
   CLINICAL_ROUTE_ICON_NAMES,
   isClinicalRouteIconName,

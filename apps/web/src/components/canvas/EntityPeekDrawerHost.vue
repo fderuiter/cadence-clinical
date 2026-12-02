@@ -103,8 +103,7 @@
 import { computed } from "vue";
 import { getActivePinia } from "pinia";
 import { useRoute, useRouter } from "vue-router";
-import { ArrowLeft, ExternalLink, PanelRight } from "lucide-vue-next";
-import { ClinicalDrawer } from "ui";
+import { ArrowLeft, ClinicalDrawer, ExternalLink, PanelRight } from "ui";
 import { resolveEntityPeek } from "../../canvas/entityPeekResolver";
 import { resolveWorkspaceNavigationScope } from "../../canvas/palette";
 import { useActiveStudyScope } from "../../composables/useActiveStudyScope";

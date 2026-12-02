@@ -3,7 +3,6 @@
   "dependencies": {
     "demo-fixtures": "workspace:*",
     "keycloak-js": "catalog:",
-    "lucide-vue-next": "catalog:",
     "openapi-fetch": "^0.17.0",
     "pinia": "catalog:",
     "ui": "workspace:*",

@@ -16,7 +16,7 @@ Shared frontend package (JavaScript, TypeScript types and Vue 3 components) used
   - `ClinicalAnchorLink` (fragment skip and jump link primitive rendering `<a :href="href">` while intercepting unmodified clicks to preserve `createWebHashHistory` routes and delegating `--sticky-chrome-offset`-aware, reduced-motion-safe focus movement to `handoffFocus`)
   - `ClinicalBreadcrumbs`
   - `ClinicalContextBar`
-  - `ClinicalDataTable` (client/external/none pagination, controlled sort with `16px` `1.75px`-stroke `lucide-vue-next` icons and `44px`/`48px` targets, `sticky: "left" | "right"` columns, `stickyHeader`, `density`, automatic `<= 480px` slot-projected `ClinicalRecordCard` mode with mobile sort selector bar, focusable or masked rows, and header/cell/pagination slots per [ADR-2656](../../docs/adr/2026-11-23-clinical-data-table-keyboard-and-aria-compliance.md), [ADR-2673](../../docs/adr/2026-11-24-centralize-css-states-and-migrate-live-clinical-hubs.md), and [ADR-FRONTEND-20261128](../../docs/adr/frontend/2026-11-28-slot-projected-clinicalrecordcard-mobile-mode-and-shared-use2dgrid.md))
+  - `ClinicalDataTable` (client/external/none pagination, controlled sort with `16px` `1.75px`-stroke curated vector icons and `44px`/`48px` targets, `sticky: "left" | "right"` columns, `stickyHeader`, `density`, automatic `<= 480px` slot-projected `ClinicalRecordCard` mode with mobile sort selector bar, focusable or masked rows, and header/cell/pagination slots per [ADR-2656](../../docs/adr/2026-11-23-clinical-data-table-keyboard-and-aria-compliance.md), [ADR-2673](../../docs/adr/2026-11-24-centralize-css-states-and-migrate-live-clinical-hubs.md), and [ADR-FRONTEND-20261128](../../docs/adr/frontend/2026-11-28-slot-projected-clinicalrecordcard-mobile-mode-and-shared-use2dgrid.md))
   - `ClinicalDrawer` (side drawer, `desktopMode="docked"` non-modal `>= 1280px` desktop inspector, `keepMounted`, plus `position="bottom"` / `mobileBottomSheet` `90dvh` safe-area bottom sheet per [ADR-FRONTEND-20261130](../../docs/adr/frontend/2026-11-30-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs.md))
   - `ClinicalDropzone`
   - `ClinicalExplanation`
@@ -24,11 +24,11 @@ Shared frontend package (JavaScript, TypeScript types and Vue 3 components) used
   - `ClinicalFormField` (auto-propagating `data-tabular-nums="true"` for numeric/date CDASH fields)
   - `ClinicalGatedAction`
   - `ClinicalGovernanceBanner` (compact single-row lock and readiness status strip paired with a `ClinicalDrawer` slide-over and `mobileBottomSheet` disclosure for blockers, lock actions, and casebook exports)
-  - `ClinicalIcon` (curated `16px`/`20px`, `1.75px` stroke `lucide-vue-next` vector icon primitive splitting eager `shellIcons` from lazy `routeIcons`, paired with `CLINICAL_SHELL_ICON_NAMES`, `CLINICAL_ROUTE_ICON_NAMES`, `CLINICAL_ICON_NAMES`, `isClinicalIconName`, and `renderClinicalIconSvg` per [ADR-2679](../../docs/adr/2026-11-25-centralize-lucide-icons-and-cli-emoji-gate.md))
+  - `ClinicalIcon` (curated `16px`/`20px`, `1.75px` stroke inlined vector icon primitive splitting eager `shellIcons` from lazy `routeIcons` via `routeIconLoader.js`, paired with `CLINICAL_SHELL_ICON_NAMES`, `CLINICAL_ROUTE_ICON_NAMES`, `CLINICAL_ICON_NAMES`, `isClinicalIconName`, `shouldThrowOnUnknownIcon`, `renderClinicalIconSvg`, and tree-shakeable PascalCase vector icon exports under `src/icons/vectors/` per [ADR-2679](../../docs/adr/2026-11-25-centralize-lucide-icons-and-cli-emoji-gate.md) and [ADR-FRONTEND-20261201](../../docs/adr/frontend/2026-12-01-inline-curated-vector-icons-and-decouple-route-barrels.md))
   - `ClinicalIconButton`
   - `ClinicalInput` (`48px` touch or `compact` `36px` staff `<input>`, `<select>`, and `<textarea>` controls with `16px` coarse/mobile font sizing plus `type`, `inputmode`, and `tabularNums` / `data-tabular-nums` alignment)
   - `ClinicalLookupInput`
-  - `ClinicalModal` (`90dvh` safe-area bottom sheet on `320px`-`480px`, scrollable `90dvh` dialog on `481px+` with `calc(100dvh - 16px)` short-landscape fallback, `keepMounted` state retention, and `lucide-vue-next` close control per [ADR-FRONTEND-20261130](../../docs/adr/frontend/2026-11-30-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs.md))
+  - `ClinicalModal` (`90dvh` safe-area bottom sheet on `320px`-`480px`, scrollable `90dvh` dialog on `481px+` with `calc(100dvh - 16px)` short-landscape fallback, `keepMounted` state retention, and vector `X` close control per [ADR-FRONTEND-20261130](../../docs/adr/frontend/2026-11-30-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs.md))
   - `ClinicalPopover` (anchored viewport-clamped popover with `12px` visual-viewport margin, vertical overflow scroll, hover bridge, outside-pointer dismissal, and `Escape` dismissal per [ADR-2689](../../docs/adr/2026-11-25-centralize-floating-primitives-and-top-right-toast-stack.md))
   - `ClinicalQueryFlag`
   - `ClinicalQueryPanel`
@@ -63,7 +63,7 @@ in `vite.config.js` are a ratchet floor: raise them when coverage rises, never l
 
 ## Dependencies
 
-- Runtime: peer dependency `vue` and externalized `lucide-vue-next` iconography (no runtime npm packages bundled into `dist/`).
+- Runtime: peer dependency `vue` only (curated ISC/MIT vector icons are inlined in `src/icons/vectors/`, with zero runtime npm packages bundled into `dist/`).
 - Development: Vite, Vitest with `@vitest/coverage-v8`, `axe-core` (backing `ui/vitest`), TypeScript, `vue-tsc`, `pinia`.
 
 ## Used by

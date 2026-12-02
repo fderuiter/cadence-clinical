@@ -807,8 +807,13 @@ import {
   watch,
   type UnwrapNestedRefs,
 } from "vue";
-import { AlertCircle, AlertTriangle } from "lucide-vue-next";
-import { ClinicalAnchorLink, ClinicalDataTable, handoffFocus } from "ui";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ClinicalAnchorLink,
+  ClinicalDataTable,
+  handoffFocus,
+} from "ui";
 import type { RouteLocationRaw } from "vue-router";
 import { isUnrecordedValue, MISSING_REASONS } from "../../api/observationValue";
 import type { EcrfFormItem } from "../../api/ecrfFormsApi";

@@ -81,7 +81,9 @@
 
 <script setup>
 import { computed, ref } from "vue";
-import { ChevronDown, ChevronRight, Lock } from "lucide-vue-next";
+import { ChevronDown } from "../../icons/vectors/chevron-down.js";
+import { ChevronRight } from "../../icons/vectors/chevron-right.js";
+import { Lock } from "../../icons/vectors/lock.js";
 import ClinicalExplanation from "./ClinicalExplanation.vue";
 import { stripRawPermissionTokens } from "../../utils/entityPeekRegistry.js";
 

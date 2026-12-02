@@ -80,7 +80,7 @@ function collectStaticClosure(seedFiles, chunksByFile, initialCssFiles) {
 
   const cssFiles = new Set(initialCssFiles);
   const moduleIds = [];
-  let lucideRenderedBytes = 0;
+  let vectorIconRenderedBytes = 0;
 
   for (const fileName of jsFiles) {
     const chunk = chunksByFile.get(fileName);
@@ -93,13 +93,18 @@ function collectStaticClosure(seedFiles, chunksByFile, initialCssFiles) {
     for (const [rawId, info] of Object.entries(chunk.modules)) {
       const normalizedId = rawId.replace(/\\/g, "/");
       moduleIds.push(normalizedId);
-      if (normalizedId.includes("/lucide-vue-next/")) {
-        lucideRenderedBytes += info.renderedLength ?? 0;
+      if (
+        normalizedId.includes("/packages/ui/src/icons/vectors/") ||
+        normalizedId.endsWith(
+          "/packages/ui/src/icons/createClinicalVectorIcon.js"
+        )
+      ) {
+        vectorIconRenderedBytes += info.renderedLength ?? 0;
       }
     }
   }
 
-  return { jsFiles, cssFiles, moduleIds, lucideRenderedBytes };
+  return { jsFiles, cssFiles, moduleIds, vectorIconRenderedBytes };
 }
 
 function measureChunks(fileNames, chunksByFile) {
@@ -221,8 +226,15 @@ describe("apps/subject-portal cold-boot bundle budget & icon isolation", () => {
     demoSnapshot = await buildPortalSnapshot("demo");
   }, 60_000);
 
-  it("excludes routeIcons.js and clinicalIcons.js from cold-boot JS and enforces raw, gzip, CSS, per-chunk, and lucide-vue-next byte limits", () => {
+  it("excludes lucide-vue-next, routeIcons.js, and clinicalIcons.js from cold-boot JS and enforces raw, gzip, CSS, per-chunk, and vector icon byte limits", () => {
     const { chunksByFile, assetsByFile, bootClosure } = prodSnapshot;
+
+    const allProdModuleIds = Array.from(chunksByFile.values()).flatMap(
+      (chunk) => Object.keys(chunk.modules).map((id) => id.replace(/\\/g, "/"))
+    );
+    expect(
+      allProdModuleIds.filter((id) => id.includes("lucide-vue-next"))
+    ).toEqual([]);
 
     // 1. Cold-boot JS must exclude routeIcons.js, clinicalIcons.js, keycloak-js, and MSW.
     const forbiddenBootSuffixes = [
@@ -263,7 +275,7 @@ describe("apps/subject-portal cold-boot bundle budget & icon isolation", () => {
     expect(bootJs.gzipBytes).toBeLessThanOrEqual(150 * 1024);
     expect(bootCss.rawBytes).toBeLessThanOrEqual(140 * 1024);
     expect(bootCss.gzipBytes).toBeLessThanOrEqual(24 * 1024);
-    expect(bootClosure.lucideRenderedBytes).toBeLessThanOrEqual(12 * 1024);
+    expect(bootClosure.vectorIconRenderedBytes).toBeLessThanOrEqual(12 * 1024);
 
     // 3. Enforce per-chunk raw byte limits across 100% of production chunks.
     let totalProdJsBytes = 0;
@@ -295,11 +307,18 @@ describe("apps/subject-portal cold-boot bundle budget & icon isolation", () => {
     const bootJs = measureChunks(bootClosure.jsFiles, chunksByFile);
     const bootCss = measureAssets(bootClosure.cssFiles, assetsByFile);
 
+    const allDemoModuleIds = Array.from(chunksByFile.values()).flatMap(
+      (chunk) => Object.keys(chunk.modules).map((id) => id.replace(/\\/g, "/"))
+    );
+    expect(
+      allDemoModuleIds.filter((id) => id.includes("lucide-vue-next"))
+    ).toEqual([]);
+
     expect(bootJs.rawBytes).toBeLessThanOrEqual(515 * 1024);
     expect(bootJs.gzipBytes).toBeLessThanOrEqual(168 * 1024);
     expect(bootCss.rawBytes).toBeLessThanOrEqual(156 * 1024);
     expect(bootCss.gzipBytes).toBeLessThanOrEqual(28 * 1024);
-    expect(bootClosure.lucideRenderedBytes).toBeLessThanOrEqual(16 * 1024);
+    expect(bootClosure.vectorIconRenderedBytes).toBeLessThanOrEqual(16 * 1024);
 
     let totalDemoJsBytes = 0;
     for (const [fileName, chunk] of chunksByFile.entries()) {

@@ -159,11 +159,9 @@ export {
   isClinicalRouteIconName,
   isClinicalIconName,
   normalizeClinicalIconSize,
+  shouldThrowOnUnknownIcon,
 } from "./icons/iconNames.js";
 export { CLINICAL_SHELL_ICONS } from "./icons/shellIcons.js";
-export {
-  CLINICAL_ROUTE_ICONS,
-  CLINICAL_ICONS,
-  resolveClinicalIcon,
-} from "./icons/clinicalIcons.js";
+export { resolveClinicalIcon } from "./icons/clinicalIcons.js";
 export { renderClinicalIconSvg } from "./icons/renderClinicalIconSvg.js";
+export * from "./icons/vectors/index.js";

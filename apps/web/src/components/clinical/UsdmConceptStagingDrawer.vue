@@ -351,10 +351,10 @@
 
 <script setup>
 import { ref, computed, watch } from "vue";
-import { ClinicalDrawer } from "ui";
 import {
   AlertTriangle,
   CheckCircle2,
+  ClinicalDrawer,
   Database,
   FileSignature,
   Link2,
@@ -363,7 +363,7 @@ import {
   Tag,
   X,
   Zap,
-} from "lucide-vue-next";
+} from "ui";
 
 const props = defineProps({
   isOpen: {

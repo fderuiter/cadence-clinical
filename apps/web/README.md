@@ -67,7 +67,7 @@ Run from the repository root with pnpm (the workspace is defined in `pnpm-worksp
 
 ## Dependencies
 
-- Runtime: `vue`, `vue-router`, `pinia`, `keycloak-js`, `openapi-fetch`, `lucide-vue-next`, `vuedraggable`, and the workspace packages [ui](../../packages/ui/README.md) and [usdm-schemas](../../packages/usdm-schemas/README.md).
+- Runtime: `vue`, `vue-router`, `pinia`, `keycloak-js`, `openapi-fetch`, `vuedraggable`, and the workspace packages [ui](../../packages/ui/README.md) (including curated vector icons) and [usdm-schemas](../../packages/usdm-schemas/README.md).
 - Development: Vite, Vitest, Playwright with `@axe-core/playwright`, MSW, `openapi-typescript`, TypeScript, `vue-tsc`.
 
 ## Running against the backend

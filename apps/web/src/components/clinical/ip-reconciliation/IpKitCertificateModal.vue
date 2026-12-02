@@ -123,8 +123,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClinicalModal } from "ui";
-import { Award, Package, Printer, X } from "lucide-vue-next";
+import { Award, ClinicalModal, Package, Printer, X } from "ui";
 import { formatReconciliationDate } from "./useIpKitReconciliation";
 
 defineProps<{

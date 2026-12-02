@@ -250,16 +250,16 @@
 
 <script setup>
 import { ref, watch, onMounted } from "vue";
-import { ClinicalDrawer } from "ui";
 import {
   ArrowRight,
   BookOpen,
   Check,
+  ClinicalDrawer,
   Loader2,
   Search,
   Sparkles,
   X,
-} from "lucide-vue-next";
+} from "ui";
 import { econsentService } from "../../api/econsent.js";
 
 const props = defineProps({

@@ -872,22 +872,24 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { ClinicalDrawer, ClinicalModal, EmptyState } from "ui";
 import {
   AlertTriangle,
   Calendar,
   Check,
-  Sparkles,
+  ClinicalDrawer,
+  ClinicalModal,
+  EmptyState,
   FileEdit,
   FileSignature,
   HelpCircle,
   Hospital,
   RefreshCw,
   Search,
+  Sparkles,
   Stethoscope,
   X,
   Zap,
-} from "lucide-vue-next";
+} from "ui";
 import { interopService } from "../../api/interop";
 import SkeletonLoader from "../common/SkeletonLoader.vue";
 

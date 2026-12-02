@@ -24,7 +24,7 @@ export const noUnicodeSortGlyphsRule = {
     schema: [],
     messages: {
       noUnicodeSortGlyph:
-        "Unicode sort glyph '{{glyph}}' ({{codePoint}}) is prohibited in shared data table primitives; use 16px lucide-vue-next vector icons with 1.75px stroke.",
+        "Unicode sort glyph '{{glyph}}' ({{codePoint}}) is prohibited in shared data table primitives; use 16px curated packages/ui vector icons with 1.75px stroke.",
     },
   },
   create(context) {

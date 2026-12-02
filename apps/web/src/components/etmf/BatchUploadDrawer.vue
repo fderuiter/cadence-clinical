@@ -345,15 +345,18 @@
 <script setup>
 import { ref, computed } from "vue";
 import {
+  AlertTriangle,
   ClinicalDataTable,
   ClinicalDrawer,
   ClinicalDropzone,
   ClinicalIconButton,
   ClinicalInput,
   ClinicalModal,
+  FileSearch,
   handoffFocus,
+  UploadCloud,
+  X,
 } from "ui";
-import { AlertTriangle, FileSearch, UploadCloud, X } from "lucide-vue-next";
 import SupportDetails from "../canvas/SupportDetails.vue";
 import { useEtmfStore, arrayBufferToBase64 } from "../../stores/etmf.js";
 import { useAuthStore } from "../../stores/auth.js";

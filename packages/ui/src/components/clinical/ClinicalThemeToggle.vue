@@ -61,7 +61,9 @@
 
 <script setup>
 import { computed } from "vue";
-import { Monitor, Moon, Sun } from "lucide-vue-next";
+import { Monitor } from "../../icons/vectors/monitor.js";
+import { Moon } from "../../icons/vectors/moon.js";
+import { Sun } from "../../icons/vectors/sun.js";
 import { cycleThemePreference, useTheme } from "../../composables/useTheme.js";
 
 const props = defineProps({

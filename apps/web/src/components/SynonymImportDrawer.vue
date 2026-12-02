@@ -596,10 +596,11 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
-import { ClinicalDrawer, ClinicalDropzone } from "ui";
 import {
   AlertTriangle,
   CheckCircle2,
+  ClinicalDrawer,
+  ClinicalDropzone,
   FileSpreadsheet,
   FolderDown,
   FolderInput,
@@ -611,7 +612,7 @@ import {
   X,
   XCircle,
   Zap,
-} from "lucide-vue-next";
+} from "ui";
 import { useConfirmDialog } from "../composables/useConfirmDialog.js";
 import { useCodingStore } from "../stores/coding.js";
 import { useAuthStore } from "../stores/auth.js";

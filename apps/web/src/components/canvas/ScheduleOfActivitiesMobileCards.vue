@@ -129,9 +129,9 @@
 </template>
 
 <script setup lang="ts">
+import { Check, ExternalLink, Repeat } from "ui";
 import { computed, getCurrentInstance } from "vue";
 import type { RouteLocationRaw } from "vue-router";
-import { Check, ExternalLink, Repeat } from "lucide-vue-next";
 import type {
   KernelScheduleOfActivities,
   KernelSoaColumn,
