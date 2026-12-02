@@ -25,7 +25,7 @@ import {
   resolveWorkspaceNavigationScope,
   type ScopedStudyLocationOptions,
   type WorkspaceScopeSnapshot,
-} from "../canvas/palette";
+} from "../canvas/paletteScope";
 import { useActiveStudyScope } from "./useActiveStudyScope";
 
 interface CanvasStateSlice {

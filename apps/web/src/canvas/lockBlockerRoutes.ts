@@ -11,7 +11,7 @@ import { seedNodeSummary } from "./nodeResolver";
 import {
   buildScopedStudyLocation,
   type WorkspaceScopeSnapshot,
-} from "./palette";
+} from "./paletteScope";
 import {
   formatLockBlockerFallbackTitle,
   normalizeLockBlockerKind,

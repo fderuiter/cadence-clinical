@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 using Cadence.ToolingCore.Services;
 
 using FluentAssertions;
@@ -38,6 +40,24 @@ public sealed class OpenApiDriftTests : IDisposable
         File.WriteAllText(Path.Combine(_committed, "ctms_openapi.json"), Spec.ReplaceLineEndings("").Replace("  ", ""));
 
         OpenApiSyncService.FindDrift(_exported, _committed).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void NormalizeLineEndings_RewritesCarriageReturnsInNestedStringValuesOnly()
+    {
+        var spec = new JsonObject
+        {
+            ["info"] = new JsonObject { ["description"] = "line one\r\nline two\rline three\u2028kept" },
+            ["tags"] = new JsonArray("a\r\nb", 42, true),
+            ["count"] = 3,
+        };
+
+        OpenApiSyncService.NormalizeLineEndings(spec);
+
+        spec["info"]!["description"]!.GetValue<string>().Should().Be("line one\nline two\nline three\u2028kept");
+        spec["tags"]![0]!.GetValue<string>().Should().Be("a\nb");
+        spec["tags"]![1]!.GetValue<int>().Should().Be(42);
+        spec["count"]!.GetValue<int>().Should().Be(3);
     }
 
     [Fact]
@@ -236,15 +256,15 @@ public sealed class OpenApiDriftTests : IDisposable
         File.WriteAllText(Path.Combine(_exported, "tickets_openapi.json"), ticketsJson);
         File.WriteAllText(Path.Combine(_exported, "ctms_openapi.json"), ctmsJson);
 
-        var forwardOrder = new Dictionary<string, System.Text.Json.Nodes.JsonObject>(StringComparer.OrdinalIgnoreCase)
+        var forwardOrder = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase)
         {
-            ["ctms"] = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(ctmsJson)!,
-            ["tickets"] = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(ticketsJson)!,
+            ["ctms"] = (JsonObject)JsonNode.Parse(ctmsJson)!,
+            ["tickets"] = (JsonObject)JsonNode.Parse(ticketsJson)!,
         };
-        var reverseOrder = new Dictionary<string, System.Text.Json.Nodes.JsonObject>(StringComparer.OrdinalIgnoreCase)
+        var reverseOrder = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase)
         {
-            ["tickets"] = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(ticketsJson)!,
-            ["ctms"] = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(ctmsJson)!,
+            ["tickets"] = (JsonObject)JsonNode.Parse(ticketsJson)!,
+            ["ctms"] = (JsonObject)JsonNode.Parse(ctmsJson)!,
         };
 
         var aggregatedForward = OpenApiSyncService.AggregateOpenApiSpecs(_exported, _root, forwardOrder);
@@ -266,9 +286,9 @@ public sealed class OpenApiDriftTests : IDisposable
               "paths": { "/api/v1/ctms/status": { "get": { "operationId": "CtmsStatus" } } }
             }
             """;
-        var specs = new Dictionary<string, System.Text.Json.Nodes.JsonObject>(StringComparer.OrdinalIgnoreCase)
+        var specs = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase)
         {
-            ["ctms"] = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(ctmsJson)!,
+            ["ctms"] = (JsonObject)JsonNode.Parse(ctmsJson)!,
         };
 
         var aggregated = OpenApiSyncService.AggregateOpenApiSpecs(_exported, _root, specs);
@@ -296,14 +316,14 @@ public sealed class OpenApiDriftTests : IDisposable
 
         foreach (string specFile in perServiceSpecs)
         {
-            var doc = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(specFile))!.AsObject();
+            var doc = JsonNode.Parse(File.ReadAllText(specFile))!.AsObject();
             var urls = doc["servers"]!.AsArray().Select(s => s!["url"]!.GetValue<string>()).ToList();
             urls.Should().NotBeEmpty($"'{Path.GetFileName(specFile)}' must declare servers");
             urls.Should().NotContain("http://localhost/", $"'{Path.GetFileName(specFile)}' must not emit http://localhost/");
             urls.Should().Equal("/");
         }
 
-        var unified = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(openApiDir, "cadence_openapi.json")))!.AsObject();
+        var unified = JsonNode.Parse(File.ReadAllText(Path.Combine(openApiDir, "cadence_openapi.json")))!.AsObject();
         var unifiedUrls = unified["servers"]!.AsArray().Select(s => s!["url"]!.GetValue<string>()).ToList();
         unifiedUrls.Should().Equal("https://api.ccrsoft.com", "http://localhost:8000");
         unifiedUrls.Should().NotContain(u => u.Contains("/api/v1", StringComparison.OrdinalIgnoreCase));

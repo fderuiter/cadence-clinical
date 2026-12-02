@@ -118,3 +118,4 @@ export declare function getDemoPersonaForWorkspace(
 export declare function toDemoAuthUser(
   persona?: DemoPersonaFixture | null
 ): DemoAuthUser | null;
+export declare const DEMO_CAMERA_CHECK_PNG_FRAMES: readonly string[];

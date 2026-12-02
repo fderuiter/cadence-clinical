@@ -3,7 +3,7 @@ import { formatNodeRef, parseNodeRef } from "./nodeRef";
 import {
   buildScopedStudyLocation,
   type WorkspaceScopeSnapshot,
-} from "./palette";
+} from "./paletteScope";
 
 export function resolveInspectorNodeWorkspaceLocation(
   studyCode: string | null | undefined,

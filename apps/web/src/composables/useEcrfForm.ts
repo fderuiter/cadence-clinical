@@ -34,7 +34,7 @@ import {
   parseFormEntry,
   type KernelObservationValue,
 } from "../api/observationValue";
-import { registerDraftSource } from "ui";
+import { MINIMUM_CHANGE_REASON_LENGTH, registerDraftSource } from "ui";
 import { canSignForms } from "../canvas/authority";
 import { useAuthStore } from "../stores/auth.js";
 import { scopedKey, storageScopeOf } from "../utils/userScopedStorage.js";
@@ -45,8 +45,8 @@ export const OPEN_FORM_REASON = "Form opened for data entry";
 /** Segment naming backed eCRF form drafts under `cadence_user:<tenant>:<sub>:`. */
 export const ECRF_FORM_DRAFT_NAMESPACE = "ecrf_form_draft";
 
-/** Minimum trimmed length for a clinical reason for change (PRD-CRF-010). */
-export const MINIMUM_CHANGE_REASON_LENGTH = 10;
+/** Minimum trimmed length for a clinical reason for change (PRD-CRF-010), shared with every reason form through `ui`. */
+export { MINIMUM_CHANGE_REASON_LENGTH };
 
 /** Guidance shown when a committed item is cleared or reset without a replacement value or missing reason. */
 export const INCOMPLETE_CLEAR_GUIDANCE =

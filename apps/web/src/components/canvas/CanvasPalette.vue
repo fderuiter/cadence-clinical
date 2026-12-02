@@ -171,7 +171,7 @@ import { executionApi, type SubjectSummary } from "../../api/executionApi";
 import type {
   PaletteTarget,
   WorkspacePaletteOption,
-} from "../../canvas/palette";
+} from "../../canvas/paletteScope";
 import { useAiAssistance } from "../../ai/aiAssistance";
 import {
   participantNodeRef,
