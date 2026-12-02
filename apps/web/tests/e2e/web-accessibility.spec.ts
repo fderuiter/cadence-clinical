@@ -1804,10 +1804,11 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
             : input instanceof URL
               ? input.href
               : input.url;
-        if (
-          url.includes("/api/v1/execution/lab-ranges") &&
-          (!init?.method || init.method.toUpperCase() === "GET")
-        ) {
+        // The typed API client calls fetch(Request) with no init, so read the method and headers from either.
+        const method = (
+          init?.method ?? (input instanceof Request ? input.method : "GET")
+        ).toUpperCase();
+        if (url.includes("/api/v1/execution/lab-ranges") && method === "GET") {
           return new Response(
             JSON.stringify([
               {
@@ -1834,9 +1835,12 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
         }
         if (
           url.includes("/api/v1/execution/lab-ranges/rng-alt-01") &&
-          init?.method?.toUpperCase() === "DELETE"
+          method === "DELETE"
         ) {
-          const headers = new Headers(init.headers);
+          const headers = new Headers(
+            init?.headers ??
+              (input instanceof Request ? input.headers : undefined)
+          );
           (window as unknown as Record<string, string>).__lastLabDeleteReason =
             headers.get("X-Change-Reason") ?? "";
           return new Response(JSON.stringify({ ok: true }), {
