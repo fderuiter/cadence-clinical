@@ -170,4 +170,4 @@ export ConnectionStrings__cadence="Host=localhost;Port=5432;Database=cadence;Use
 dotnet run --project apps/payments/src/Cadence.Apps.Payments.csproj
 ```
 
-The Aspire AppHost ([apps/apphost](../apphost/README.md)) also starts this service on port 8016, as docker compose does, with a reference to its `cadence` PostgreSQL database; it applies its migrations on start.
+`pnpm cadence dev` ([docs/LOCAL_DEV_ENVIRONMENT.md](../../docs/LOCAL_DEV_ENVIRONMENT.md)) also starts this service on port 8016, as docker compose does, with a reference to its `cadence` PostgreSQL database; it applies its migrations on start.

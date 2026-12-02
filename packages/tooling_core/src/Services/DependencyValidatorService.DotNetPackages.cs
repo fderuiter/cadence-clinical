@@ -14,7 +14,6 @@ public static partial class DependencyValidatorService
     private static readonly string[] RequiredMsBuildCohortProperties =
     [
         "DotNetServicingVersion",
-        "AspireHostingVersion",
         "IdentityModelVersion",
         "DotNetAiVersion",
         "OpenTelemetryVersion",
@@ -69,7 +68,7 @@ public static partial class DependencyValidatorService
         }
 
         errors += ValidateMsBuildCohortVersionBounds(relativePath, props);
-        errors += ValidateAppHostSdkAlignment(snapshot);
+        errors += ValidateRetiredOrchestrationSdks(snapshot, props);
         errors += ValidateDockerfileDotnetEfAlignment(snapshot, props);
 
         properties = props;
@@ -116,31 +115,25 @@ public static partial class DependencyValidatorService
         return errors;
     }
 
-    private static int ValidateAppHostSdkAlignment(RepoSnapshot snapshot)
+    private static int ValidateRetiredOrchestrationSdks(RepoSnapshot snapshot, Dictionary<string, string> props)
     {
-        const string appHostPath = "apps/apphost/src/Cadence.AppHost.csproj";
-        if (!snapshot.Exists(appHostPath))
+        int errors = 0;
+        if (props.ContainsKey("AspireHostingVersion"))
         {
-            return 0;
+            Console.WriteLine("[DEPENDENCY VIOLATION] Directory.Build.props must not define retired <AspireHostingVersion>; use 'cadence dev'.");
+            errors++;
         }
 
-        if (!TryLoadXmlDocument(snapshot, appHostPath, out var doc))
+        foreach (string retiredPath in new[] { "apps/apphost/src/Cadence.AppHost.csproj", "apps/apphost/src/Program.cs" })
         {
-            return 1;
+            if (snapshot.Exists(retiredPath))
+            {
+                Console.WriteLine($"[DEPENDENCY VIOLATION] Retired Aspire AppHost file '{retiredPath}' must be removed; use 'cadence dev'.");
+                errors++;
+            }
         }
 
-        string? sdkVersion = doc.Descendants("Sdk")
-            .FirstOrDefault(e => string.Equals(e.Attribute("Name")?.Value, "Aspire.AppHost.Sdk", StringComparison.Ordinal))
-            ?.Attribute("Version")?.Value;
-
-        if (!string.Equals(sdkVersion, "$(AspireHostingVersion)", StringComparison.Ordinal))
-        {
-            Console.WriteLine(
-                $"[DEPENDENCY VIOLATION] {appHostPath} must set <Sdk Name=\"Aspire.AppHost.Sdk\" Version=\"$(AspireHostingVersion)\" /> (found '{sdkVersion ?? "<missing>"}').");
-            return 1;
-        }
-
-        return 0;
+        return errors;
     }
 
     private static int ValidateDockerfileDotnetEfAlignment(RepoSnapshot snapshot, Dictionary<string, string> props)
@@ -301,6 +294,14 @@ public static partial class DependencyValidatorService
     {
         int errors = 0;
 
+        if (id.StartsWith("Aspire.", StringComparison.OrdinalIgnoreCase) ||
+            id.StartsWith("Testcontainers", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(id, "SSH.NET", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} pins prohibited package '{id}'; use 'cadence dev' and DockerPostgresContainer.");
+            errors++;
+        }
+
         if (LegacyXunitPackageRegex().IsMatch(id))
         {
             Console.WriteLine(
@@ -385,11 +386,6 @@ public static partial class DependencyValidatorService
             return "$(DotNetServicingVersion)";
         }
 
-        if (packageId.StartsWith("Aspire.", StringComparison.Ordinal))
-        {
-            return "$(AspireHostingVersion)";
-        }
-
         if (packageId.StartsWith("Microsoft.IdentityModel.", StringComparison.Ordinal) ||
             packageId.StartsWith("System.IdentityModel.", StringComparison.Ordinal))
         {
@@ -428,6 +424,14 @@ public static partial class DependencyValidatorService
         if (string.Equals(id, "Microsoft.CodeAnalysis.NetAnalyzers", StringComparison.Ordinal) && IsVersionAtLeast(version, 11, 0))
         {
             Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} package '{id}' ('{version}') must stay < 11.0.0 while targeting net10.0.");
+            return 1;
+        }
+
+        if ((string.Equals(id, "FluentAssertions", StringComparison.OrdinalIgnoreCase) ||
+             id.StartsWith("FluentAssertions.", StringComparison.OrdinalIgnoreCase)) &&
+            IsVersionAtLeast(version, 8, 0))
+        {
+            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} package '{id}' ('{version}') must stay < 8.0.0 under Apache-2.0 (ADR-2524).");
             return 1;
         }
 

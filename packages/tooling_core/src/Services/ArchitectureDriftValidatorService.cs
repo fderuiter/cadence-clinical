@@ -129,19 +129,28 @@ public static partial class ArchitectureDriftValidatorService
             ok = false;
         }
 
-        var appHostRow = lines.FirstOrDefault(l => l.TrimStart().StartsWith('|') && l.Contains("`apps/apphost`", StringComparison.Ordinal));
-        if (appHostRow is null)
+        if (archText.Contains("`apps/apphost`", StringComparison.Ordinal))
         {
-            Console.WriteLine("[ERROR] ARCHITECTURE.md runtime components table is missing the apps/apphost row.");
+            Console.WriteLine("[ERROR] ARCHITECTURE.md still references retired apps/apphost.");
+            ok = false;
+        }
+
+        var orchestratorRow = lines.FirstOrDefault(l =>
+            l.TrimStart().StartsWith('|') &&
+            l.Contains("`packages/cli`", StringComparison.Ordinal) &&
+            l.Contains("`cadence dev`", StringComparison.Ordinal));
+        if (orchestratorRow is null)
+        {
+            Console.WriteLine("[ERROR] ARCHITECTURE.md runtime components table is missing the packages/cli (cadence dev) row.");
             ok = false;
         }
         else
         {
             foreach (string coreHost in topology.CoreBackendHosts)
             {
-                if (!appHostRow.Contains($"`{coreHost}`", StringComparison.Ordinal))
+                if (!orchestratorRow.Contains($"`{coreHost}`", StringComparison.Ordinal))
                 {
-                    Console.WriteLine($"[ERROR] ARCHITECTURE.md apps/apphost row omits core backend host '{coreHost}'.");
+                    Console.WriteLine($"[ERROR] ARCHITECTURE.md packages/cli (cadence dev) row omits core backend host '{coreHost}'.");
                     ok = false;
                 }
             }

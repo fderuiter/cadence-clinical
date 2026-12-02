@@ -10,7 +10,7 @@ using Cadence.ToolingCore.Services;
 
 namespace Cadence.ToolingCore.Primitives;
 
-internal readonly record struct ProcessOutput(int ExitCode, string Stdout, string Stderr);
+public readonly record struct ProcessOutput(int ExitCode, string Stdout, string Stderr);
 
 /// <summary>
 /// Shared AOT-safe subprocess execution helpers built over <see cref="PosixProcessLauncher"/>.
@@ -40,11 +40,12 @@ public static class ProcessPrimitives
         return null;
     }
 
-    internal static ProcessStartInfo CreateStartInfo(
+    public static ProcessStartInfo CreateStartInfo(
         string fileName,
         string? workingDirectory = null,
         IEnumerable<string>? arguments = null,
-        bool redirectInput = false)
+        bool redirectInput = false,
+        IReadOnlyDictionary<string, string?>? environment = null)
     {
         var psi = new ProcessStartInfo(fileName)
         {
@@ -75,10 +76,24 @@ public static class ProcessPrimitives
             }
         }
 
+        if (environment is not null)
+        {
+            foreach (KeyValuePair<string, string?> entry in environment)
+            {
+                psi.Environment[entry.Key] = entry.Value;
+            }
+        }
+
         return psi;
     }
 
-    internal static ProcessOutput RunCaptured(
+    public static Process? StartProcess(ProcessStartInfo startInfo)
+    {
+        ArgumentNullException.ThrowIfNull(startInfo);
+        return PosixProcessLauncher.Start(startInfo);
+    }
+
+    public static ProcessOutput RunCaptured(
         ProcessStartInfo startInfo,
         string? standardInput = null,
         int? timeoutMilliseconds = null)
@@ -135,7 +150,49 @@ public static class ProcessPrimitives
         return new ProcessOutput(proc.ExitCode, stdoutTask.GetAwaiter().GetResult(), stderrTask.GetAwaiter().GetResult());
     }
 
-    internal static bool TryRunCaptured(
+    public static async Task<ProcessOutput> RunCapturedAsync(
+        ProcessStartInfo startInfo,
+        System.Threading.CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(startInfo);
+
+        using Process? proc = PosixProcessLauncher.Start(startInfo);
+        if (proc is null)
+        {
+            return new ProcessOutput(-1, string.Empty, $"Failed to start process '{startInfo.FileName}'.");
+        }
+
+        Task<string> stdoutTask = startInfo.RedirectStandardOutput
+            ? proc.StandardOutput.ReadToEndAsync(cancellationToken)
+            : Task.FromResult(string.Empty);
+        Task<string> stderrTask = startInfo.RedirectStandardError
+            ? proc.StandardError.ReadToEndAsync(cancellationToken)
+            : Task.FromResult(string.Empty);
+
+        try
+        {
+            await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                proc.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // Already exited.
+            }
+
+            throw;
+        }
+
+        string stdout = await stdoutTask.ConfigureAwait(false);
+        string stderr = await stderrTask.ConfigureAwait(false);
+        return new ProcessOutput(proc.ExitCode, stdout, stderr);
+    }
+
+    public static bool TryRunCaptured(
         string fileName,
         string? workingDirectory,
         IEnumerable<string> arguments,

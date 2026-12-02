@@ -33,7 +33,7 @@ build: ## Prepare the Cadence CLI and compile the .NET solution
 doctor: ## Run system diagnostics and auto-heal development environment health
 	$(CADENCE_CLI) doctor --auto-fix
 
-dev: ## Start all local services and datastores via the .NET Aspire AppHost
+dev: ## Start all local services and datastores via the Cadence CLI orchestrator
 	$(CADENCE_CLI) dev
 
 ##@ Code Quality

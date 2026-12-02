@@ -78,7 +78,7 @@ public static class PostgresTestEvidence
         await File.WriteAllLinesAsync(Path.Combine(directory, $"{fixture}.database.txt"),
         [
             $"fixture={fixture}",
-            $"source={source switch { PostgresTestServerKind.Docker => $"Testcontainers {PostgresTestServer.DockerImage} (CADENCE_TEST_DOCKER=1)", _ => "CADENCE_TEST_POSTGRES" }}",
+            $"source={source switch { PostgresTestServerKind.Docker => $"Docker {PostgresTestServer.DockerImage} (CADENCE_TEST_DOCKER=1)", _ => "CADENCE_TEST_POSTGRES" }}",
             $"server_version={version}",
             $"extensions={extensions}",
             $"latest_migration={migration}",

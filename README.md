@@ -57,7 +57,6 @@ re-founded on the kernel. Both of these are true at once:
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `apps/<service>/`                   | ASP.NET Core 10 services (`src/Cadence.Apps.*.csproj`); each has a README                                             |
 | `apps/gateway/`                     | YARP gateway: validates the OIDC token and forwards signed caller identity                                            |
-| `apps/apphost/`                     | .NET Aspire AppHost for local orchestration                                                                           |
 | `apps/web/`, `apps/subject-portal/` | Vue 3 web client and participant PWA                                                                                  |
 | `packages/kernel/`                  | Clinical kernel projects                                                                                              |
 | `packages/*`                        | Shared libraries: security, database, telemetry, templating, contracts, DDF compiler, de-identification, testing, CLI |

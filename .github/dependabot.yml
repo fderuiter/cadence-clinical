@@ -23,9 +23,6 @@ updates:
       dotnet-ai:
         patterns:
           - "Microsoft.Extensions.AI*"
-      aspire:
-        patterns:
-          - "Aspire.*"
       identitymodel:
         patterns:
           - "Microsoft.IdentityModel.*"
@@ -71,8 +68,16 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "dotnet-ef"
         update-types: ["version-update:semver-major"]
-      - dependency-name: "Aspire.*"
+      # FluentAssertions 8.0.0+ is commercial Xceed-licensed; stay on Apache-2.0 7.x (ADR-2524).
+      - dependency-name: "FluentAssertions"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "FluentAssertions"
+        versions: [">= 8.0.0"]
+      # Orchestration and container test SDKs are retired in favor of cadence dev and DockerPostgresContainer.
+      - dependency-name: "Aspire.*"
+        versions: [">= 0.0.0"]
+      - dependency-name: "Testcontainers*"
+        versions: [">= 0.0.0"]
       # Test frameworks, analyzers, and AI provider SDKs upgrade majors only as locally verified lockstep migrations.
       - dependency-name: "xunit*"
         update-types: ["version-update:semver-major"]
@@ -214,7 +219,7 @@ updates:
         patterns:
           - "*"
     ignore:
-      # PostgreSQL image tag and @sha256 digest are locked across PostgresTestImage.cs, CI, AppHost, and compose (ADR-2533);
+      # PostgreSQL image tag and @sha256 digest are locked across PostgresTestImage.cs, CI, DevStackPlan.cs, and compose (ADR-2533);
       # block standalone compose bumps until all four locations are updated in lockstep.
       - dependency-name: "postgres"
 

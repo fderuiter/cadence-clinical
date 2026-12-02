@@ -40,7 +40,7 @@ public sealed class CadencePostgresOptions
 
 public static partial class CadenceDatabaseExtensions
 {
-    /// <summary>Connection string name used when a caller does not pass one (matches the Aspire AppHost's database resource).</summary>
+    /// <summary>Connection string name used when a caller does not pass one (the shared <c>cadence</c> database resource).</summary>
     public const string DefaultConnectionName = "cadence";
 
     /// <summary>Primary environment variable binding <c>ConnectionStrings:cadence</c> across runtime hosts and design-time tools.</summary>

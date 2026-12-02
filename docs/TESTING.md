@@ -72,7 +72,7 @@ Two opt-ins are checked in order, by every fixture below:
 
 1. `CADENCE_TEST_POSTGRES` is an Npgsql connection string to a server you already run, as a superuser. Each fixture
    creates a throwaway database on it (`cadence_it_*`, `cadence_kernel_it_*` or `cadence_e2e_*`) and drops it afterwards.
-2. `CADENCE_TEST_DOCKER=1` starts a Testcontainers container of `PostgresTestImage.Image`, whose default `postgres`
+2. `CADENCE_TEST_DOCKER=1` starts a `DockerPostgresContainer` container of `PostgresTestImage.Image`, whose default `postgres`
    user is a superuser. `PostgresTestServer` in `tests/Cadence.TestSupport/Database` makes this choice for the kernel
    fixtures.
 

@@ -25,10 +25,6 @@ public static partial class DependencyValidatorService
         [
             "Microsoft.AspNetCore.Authentication.JwtBearer",
         ],
-        ["SSH.NET"] =
-        [
-            "Testcontainers.PostgreSql",
-        ],
         ["Microsoft.Extensions.AI.Abstractions"] =
         [
             "Microsoft.Extensions.AI",
@@ -59,10 +55,6 @@ public static partial class DependencyValidatorService
     {
         ["AWSSDK.S3"] = ["S3", "IAmazonS3", "AmazonS3Client", "AmazonS3Config", "PutObjectRequest", "GetObjectRequest"],
         ["Anthropic"] = ["Anthropic", "AnthropicClient"],
-        ["Aspire.Hosting.AppHost"] = ["DistributedApplication", "IDistributedApplicationBuilder"],
-        ["Aspire.Hosting.JavaScript"] = ["AddViteApp", "AddNpmApp", "AddJavaScriptApp", "AddNodeApp"],
-        ["Aspire.Hosting.PostgreSQL"] = ["AddPostgres", "AddDatabase"],
-        ["Aspire.Hosting.Testing"] = ["DistributedApplicationTestingBuilder"],
         ["FluentAssertions"] = ["FluentAssertions", "Should"],
         ["FluentValidation"] = ["FluentValidation", "AbstractValidator", "IValidator", "ValidationException"],
         ["FluentValidation.DependencyInjectionExtensions"] =
@@ -194,7 +186,6 @@ public static partial class DependencyValidatorService
         ["System.CommandLine"] = ["CommandLine", "RootCommand", "Command", "Option", "Argument"],
         ["System.IdentityModel.Tokens.Jwt"] = ["JwtSecurityTokenHandler", "JwtSecurityToken", "JwtRegisteredClaimNames"],
         ["System.Security.Cryptography.Pkcs"] = ["SignedCms", "CmsSigner", "ContentInfo"],
-        ["Testcontainers.PostgreSql"] = ["PostgreSqlContainer", "PostgreSqlBuilder"],
         ["TngTech.ArchUnitNET.xUnitV3"] = ["ArchUnitNET", "ArchRuleDefinition", "Check"],
         ["Yarp.ReverseProxy"] = ["Yarp", "AddReverseProxy", "MapReverseProxy", "ReverseProxy"],
         ["fo-dicom"] = ["FellowOakDicom", "DicomFile", "DicomDataset", "DicomTag"],
@@ -234,12 +225,38 @@ public static partial class DependencyValidatorService
                 continue;
             }
 
+            foreach (var sdk in doc.Descendants("Sdk"))
+            {
+                string? sdkName = sdk.Attribute("Name")?.Value?.Trim();
+                if (!string.IsNullOrEmpty(sdkName) && sdkName.StartsWith("Aspire.", StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine($"[DEPENDENCY VIOLATION] {csprojPath} declares prohibited SDK '{sdkName}'; use 'cadence dev'.");
+                    errors++;
+                }
+            }
+
             var refs = new List<string>();
             foreach (var pkgRef in doc.Descendants("PackageReference"))
             {
                 string? include = pkgRef.Attribute("Include")?.Value?.Trim();
                 if (!string.IsNullOrEmpty(include))
                 {
+                    if (include.StartsWith("Aspire.", StringComparison.OrdinalIgnoreCase) ||
+                        include.StartsWith("Testcontainers", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(include, "SSH.NET", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Console.WriteLine($"[DEPENDENCY VIOLATION] {csprojPath} declares prohibited <PackageReference Include=\"{include}\" />.");
+                        errors++;
+                    }
+
+                    if (string.Equals(csprojPath, "packages/testing/src/Cadence.Testing.csproj", StringComparison.OrdinalIgnoreCase) &&
+                        (string.Equals(include, "FluentAssertions", StringComparison.OrdinalIgnoreCase) ||
+                         include.StartsWith("FluentAssertions.", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        Console.WriteLine($"[DEPENDENCY VIOLATION] {csprojPath} must remain assertion-framework-neutral and not reference '{include}'.");
+                        errors++;
+                    }
+
                     refs.Add(include);
                     allDirectReferences.Add(include);
                 }

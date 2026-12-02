@@ -172,13 +172,48 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
         PortCheckerService.DefaultPorts.Should().NotContain([7687, 8017, 8019]);
     }
 
+    [Fact]
+    public void ValidateDevEnvironment_RejectsRetiredAppHostOrProhibitedNugetPins()
+    {
+        SetupMockRepo(
+            docExecutionPort: 8002,
+            gatewayExecutionPort: 8002,
+            appHostExecutionPort: 8002);
+        DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot).Should().Be(0);
+
+        string retiredDir = Path.Combine(_tempRoot, "apps", "apphost");
+        Directory.CreateDirectory(retiredDir);
+        DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot).Should().Be(1,
+            "reintroducing apps/apphost must fail closed");
+        Directory.Delete(retiredDir, recursive: true);
+
+        foreach (string badPackageXml in new[]
+        {
+            """<PackageVersion Include="Aspire.Hosting.AppHost" Version="13.6.5" />""",
+            """<PackageVersion Include="Testcontainers.PostgreSql" Version="4.11.0" />""",
+            """<PackageVersion Include="FluentAssertions" Version="8.0.0" />""",
+        })
+        {
+            File.WriteAllText(
+                Path.Combine(_tempRoot, "Directory.Packages.props"),
+                $"<Project><ItemGroup>{badPackageXml}</ItemGroup></Project>");
+            DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot).Should().Be(1);
+        }
+
+        File.WriteAllText(
+            Path.Combine(_tempRoot, "Directory.Packages.props"),
+            """<Project><ItemGroup><PackageVersion Include="FluentAssertions" Version="7.2.2" /></ItemGroup></Project>""");
+        DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot).Should().Be(0);
+    }
+
     private static void CloneMinimalDevEnvWorkspace(string sourceRoot, string destRoot)
     {
         CopyRelativeFile(sourceRoot, destRoot, "Cadence.sln");
+        CopyRelativeFile(sourceRoot, destRoot, "Directory.Packages.props");
         CopyRelativeFile(sourceRoot, destRoot, "docs/LOCAL_DEV_ENVIRONMENT.md");
         CopyRelativeFile(sourceRoot, destRoot, "packages/topology/src/ServiceTopology.cs");
+        CopyRelativeFile(sourceRoot, destRoot, "packages/tooling_core/src/Services/DevStackPlan.cs");
         CopyRelativeFile(sourceRoot, destRoot, "apps/gateway/src/Program.cs");
-        CopyRelativeFile(sourceRoot, destRoot, "apps/apphost/src/Program.cs");
         CopyRelativeFile(sourceRoot, destRoot, "apps/web/vite.config.js");
         CopyRelativeFile(sourceRoot, destRoot, "apps/subject-portal/vite.config.js");
 
@@ -256,37 +291,35 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
         """;
         File.WriteAllText(Path.Combine(gatewayDir, "Program.cs"), gatewayContent);
 
-        string appHostDir = Path.Combine(_tempRoot, "apps", "apphost", "src");
-        Directory.CreateDirectory(appHostDir);
+        string devStackDir = Path.Combine(_tempRoot, "packages", "tooling_core", "src", "Services");
+        Directory.CreateDirectory(devStackDir);
 
         string viteLines = "";
         if (appHostWebPort is int webPort)
         {
-            viteLines += $"""
-            var web = builder.AddViteApp("web", "../../web")
-                .WithPnpm(install: false)
-                .WithEndpoint("http", endpoint => endpoint.Port = {webPort});
-            """;
+            viteLines += $"public const int WebPort = {webPort};\n";
         }
 
         if (appHostSubjectPortalPort is int portalPort)
         {
-            viteLines += $"""
-
-            var subjectPortal = builder.AddViteApp("subject-portal", "../../subject-portal")
-                .WithPnpm(install: false)
-                .WithEndpoint("http", endpoint => endpoint.Port = {portalPort});
-            """;
+            viteLines += $"public const int SubjectPortalPort = {portalPort};\n";
         }
 
-        string appHostContent = $"""
-        using System;
-        var builder = DistributedApplication.CreateBuilder(args);
-        Service("EXECUTION_SERVICE_URL", builder.AddProject<Projects.Cadence_Apps_Execution>("execution"), {appHostExecutionPort});
-        var gateway = builder.AddProject<Projects.Cadence_Apps_Gateway>("gateway")
-            .WithHttpEndpoint(port: 8000, name: "http");
-        {viteLines}
+        string devStackContent = $$"""
+        namespace Cadence.ToolingCore.Services;
+        public sealed partial class DevStackPlan
+        {
+            public const int KeycloakPort = 8080;
+            {{viteLines}}
+            private static object[] Sample() =>
+            [
+                new { Name = "execution", ProjectPath = "apps/execution/src/Cadence.Apps.Execution.csproj", Port = {{appHostExecutionPort}} },
+                new { Name = "gateway", ProjectPath = "apps/gateway/src/Cadence.Apps.Gateway.csproj", Port = 8000 },
+            ];
+            // Name: "execution", Port: {{appHostExecutionPort}}
+            // Name: "gateway", Port: 8000
+        }
         """;
-        File.WriteAllText(Path.Combine(appHostDir, "Program.cs"), appHostContent);
+        File.WriteAllText(Path.Combine(devStackDir, "DevStackPlan.cs"), devStackContent);
     }
 }

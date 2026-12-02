@@ -1,6 +1,4 @@
 using System;
-using System.IO;
-using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Apps.Execution.Infrastructure.Persistence;
@@ -15,8 +13,6 @@ using Microsoft.EntityFrameworkCore;
 
 using Npgsql;
 
-using Testcontainers.PostgreSql;
-
 using Xunit;
 
 namespace Cadence.IntegrationTests.Execution;
@@ -27,7 +23,7 @@ namespace Cadence.IntegrationTests.Execution;
 /// <list type="number">
 /// <item><c>CADENCE_TEST_POSTGRES</c>: an Npgsql connection string to an existing server; the fixture
 /// creates a throwaway database on it and drops it afterwards (works without Docker).</item>
-/// <item><c>CADENCE_TEST_DOCKER=1</c>: a Testcontainers container of <see cref="PostgresTestImage.Image"/>.</item>
+/// <item><c>CADENCE_TEST_DOCKER=1</c>: a <see cref="DockerPostgresContainer"/> of <see cref="PostgresTestImage.Image"/>.</item>
 /// </list>
 /// With neither set, <see cref="ConnectionString"/> is null and tests call <see cref="SkipIfUnavailable"/>
 /// so they report as skipped rather than passing against a stand-in. Once opted in, any startup
@@ -38,7 +34,7 @@ public sealed class ExecutionPostgresFixture : IAsyncLifetime
     private const string SkipReason =
         "PostgreSQL integration tests need CADENCE_TEST_POSTGRES=<connection string> or CADENCE_TEST_DOCKER=1.";
 
-    private PostgreSqlContainer? _container;
+    private DockerPostgresContainer? _container;
     private string? _adminConnectionString;
     private string? _databaseName;
 
@@ -103,22 +99,7 @@ public sealed class ExecutionPostgresFixture : IAsyncLifetime
 
     private async Task StartContainerAsync()
     {
-        var userSocket = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".docker/run/docker.sock");
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DOCKER_HOST")) && File.Exists(userSocket))
-        {
-            Environment.SetEnvironmentVariable("DOCKER_HOST", $"unix://{userSocket}");
-        }
-
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TESTCONTAINERS_RYUK_DISABLED")))
-        {
-            Environment.SetEnvironmentVariable("TESTCONTAINERS_RYUK_DISABLED", "true");
-        }
-
-        _container = new PostgreSqlBuilder(PostgresTestImage.Image)
-            .Build();
-
-        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        await _container.StartAsync(cts.Token).ConfigureAwait(false);
+        _container = await DockerPostgresContainer.StartAsync().ConfigureAwait(false);
         ConnectionString = _container.GetConnectionString();
     }
 

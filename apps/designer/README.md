@@ -45,4 +45,4 @@ export CADENCE_DATA_PROTECTION_KEY="$(openssl rand -base64 32)"
 dotnet run --project apps/designer/src/Cadence.Apps.Designer.csproj
 ```
 
-The Aspire AppHost ([apps/apphost](../apphost/README.md)) also starts this service on port 8001, as docker compose does (no datastore reference).
+`pnpm cadence dev` ([docs/LOCAL_DEV_ENVIRONMENT.md](../../docs/LOCAL_DEV_ENVIRONMENT.md)) also starts this service on port 8001, as docker compose does (no datastore reference).

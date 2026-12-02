@@ -793,11 +793,6 @@ public partial class ArchitectureSentinelTests
             string service = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(program))!);
             string source = File.ReadAllText(program);
 
-            if (service == "apphost")
-            {
-                continue;
-            }
-
             string[] required = service == "gateway"
                 ? ["AddCadenceDataProtection(", "AddJwtBearer(", "FallbackPolicy", "RequireAuthenticatedUser()", "UseAuthentication()", "UseAuthorization()", "AddSignedIdentityTransform"]
                 : ["AddCadenceSecurity(", "UseCadenceSecurity()"];

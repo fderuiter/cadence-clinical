@@ -1,6 +1,6 @@
 # Subject portal
 
-Participant-facing eCOA/ePRO and eConsent web app (Vue 3, Vite) with an offline sync queue and a service worker. In the Vite dev server it calls its own origin, and the dev server's `/api` proxy forwards to the API gateway (`CADENCE_GATEWAY_URL`, default `http://localhost:8000`), because the gateway sends no CORS headers (#5451). The AppHost's `full` profile runs it on port 5174.
+Participant-facing eCOA/ePRO and eConsent web app (Vue 3, Vite) with an offline sync queue and a service worker. In the Vite dev server it calls its own origin, and the dev server's `/api` proxy forwards to the API gateway (`CADENCE_GATEWAY_URL`, default `http://localhost:8000`), because the gateway sends no CORS headers (#5451). `pnpm cadence dev --profile full` runs it on port 5174.
 
 ## Layout
 

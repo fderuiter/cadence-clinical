@@ -13,7 +13,7 @@ public static class TestHostSettings
 {
     /// <summary>
     /// A syntactically valid, credential-free PostgreSQL connection string. It is never opened: the test
-    /// factories replace the DbContext provider (InMemory, SQLite or a Testcontainers instance).
+    /// factories replace the DbContext provider (InMemory, SQLite or a <c>DockerPostgresContainer</c> instance).
     /// </summary>
     public const string PostgresConnectionString = "Host=localhost;Port=5432;Database=cadence_test;Username=cadence_test";
 

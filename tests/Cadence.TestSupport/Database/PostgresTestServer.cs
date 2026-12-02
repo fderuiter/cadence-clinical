@@ -6,8 +6,6 @@ using Cadence.Testing.Persistence;
 
 using Npgsql;
 
-using Testcontainers.PostgreSql;
-
 namespace Cadence.TestSupport.Database;
 
 /// <summary>Where the PostgreSQL integration tests get their server from (docs/TESTING.md).</summary>
@@ -19,7 +17,7 @@ public enum PostgresTestServerKind
     /// <summary><c>CADENCE_TEST_POSTGRES</c>: a connection string to a server you run, as a superuser.</summary>
     External,
 
-    /// <summary><c>CADENCE_TEST_DOCKER=1</c>: a Testcontainers container of <see cref="PostgresTestImage.Image"/>.</summary>
+    /// <summary><c>CADENCE_TEST_DOCKER=1</c>: a <see cref="DockerPostgresContainer"/> of <see cref="PostgresTestImage.Image"/>.</summary>
     Docker,
 }
 
@@ -59,9 +57,9 @@ public sealed class PostgresTestServer : IAsyncDisposable
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private readonly PostgreSqlContainer? _container;
+    private readonly DockerPostgresContainer? _container;
 
-    private PostgresTestServer(PostgresTestServerKind kind, string superuserConnectionString, PostgreSqlContainer? container)
+    private PostgresTestServer(PostgresTestServerKind kind, string superuserConnectionString, DockerPostgresContainer? container)
     {
         Kind = kind;
         SuperuserConnectionString = superuserConnectionString;
@@ -101,18 +99,7 @@ public sealed class PostgresTestServer : IAsyncDisposable
             case PostgresTestServerKind.Docker:
                 // The image's default user is the superuser that initdb creates, which the kernel fixture needs to
                 // create its database and the non-owner application role.
-                var container = new PostgreSqlBuilder(DockerImage).WithUsername("postgres").Build();
-                try
-                {
-                    using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-                    await container.StartAsync(cts.Token).ConfigureAwait(false);
-                }
-                catch
-                {
-                    await container.DisposeAsync().ConfigureAwait(false);
-                    throw;
-                }
-
+                var container = await DockerPostgresContainer.StartAsync().ConfigureAwait(false);
                 return new PostgresTestServer(PostgresTestServerKind.Docker, container.GetConnectionString(), container);
 
             default:

@@ -146,7 +146,7 @@ public static partial class CadenceTelemetryExtensions
 
     /// <summary>
     /// Registers tracing, metrics and runtime instrumentation named after the service. When
-    /// <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> is configured (the Aspire AppHost sets it), traces, metrics and
+    /// <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> is configured, traces, metrics and
     /// logs are exported over OTLP; otherwise nothing is exported.
     /// </summary>
     public static WebApplicationBuilder AddCadenceTelemetry(this WebApplicationBuilder builder)

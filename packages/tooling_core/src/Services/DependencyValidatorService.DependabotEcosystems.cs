@@ -21,7 +21,6 @@ public static partial class DependencyValidatorService
             ["Microsoft.Extensions.AI*"]
         ),
         ("dotnet-ai", ["Microsoft.Extensions.AI*"], []),
-        ("aspire", ["Aspire.*"], []),
         ("identitymodel", ["Microsoft.IdentityModel.*", "System.IdentityModel.*"], []),
         ("opentelemetry", ["OpenTelemetry*"], []),
         ("masstransit", ["MassTransit*"], []),
@@ -40,7 +39,7 @@ public static partial class DependencyValidatorService
         "System.Security.Cryptography.*",
         "System.IO.*",
         "dotnet-ef",
-        "Aspire.*",
+        "FluentAssertions",
         "Fluid.Core",
         "xunit*",
         "Microsoft.NET.Test.Sdk",
@@ -52,6 +51,9 @@ public static partial class DependencyValidatorService
 
     private static readonly (string DependencyName, string VersionRange)[] RequiredNugetVersionIgnores =
     [
+        ("Aspire.*", ">= 0.0.0"),
+        ("Testcontainers*", ">= 0.0.0"),
+        ("FluentAssertions", ">= 8.0.0"),
         ("AWSSDK.*", ">= 4.1.0"),
         ("OpenTelemetry*", ">= 1.21.0"),
         ("SonarAnalyzer.CSharp", ">= 10.7.0"),
@@ -99,6 +101,12 @@ public static partial class DependencyValidatorService
         }
 
         int errors = 0;
+        if (block.Groups.ContainsKey("aspire"))
+        {
+            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} (nuget '/') must not declare retired group 'aspire'.");
+            errors++;
+        }
+
         foreach (var (groupName, patterns, excludePatterns) in RequiredNugetGroups)
         {
             if (!block.Groups.TryGetValue(groupName, out var group))

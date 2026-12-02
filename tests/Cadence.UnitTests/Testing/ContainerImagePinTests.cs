@@ -258,7 +258,8 @@ public sealed partial class ContainerImagePinTests
     {
         var propsDoc = XDocument.Load(Path.Combine(Root, "Directory.Build.props"));
         ReadMsBuildProperty(propsDoc, "DotNetServicingVersion").Should().Be("10.0.15");
-        ReadMsBuildProperty(propsDoc, "AspireHostingVersion").Should().Be("13.6.5");
+        propsDoc.Descendants("AspireHostingVersion").Should().BeEmpty(
+            "Aspire.AppHost.Sdk is retired in favor of cadence dev");
         ReadMsBuildProperty(propsDoc, "IdentityModelVersion").Should().Be("8.23.0");
         ReadMsBuildProperty(propsDoc, "DotNetAiVersion").Should().Be("10.11.1");
         ReadMsBuildProperty(propsDoc, "OpenTelemetryVersion").Should().Be("1.20.1");
@@ -266,12 +267,14 @@ public sealed partial class ContainerImagePinTests
         ReadMsBuildProperty(propsDoc, "MassTransitVersion").Should().Be("8.5.12");
         ReadMsBuildProperty(propsDoc, "FluentValidationVersion").Should().Be("12.2.0");
 
-        var appHostDoc = XDocument.Load(Path.Combine(Root, "apps", "apphost", "src", "Cadence.AppHost.csproj"));
-        string? appHostSdkVersion = appHostDoc.Descendants("Sdk")
-            .FirstOrDefault(e => e.Attribute("Name")?.Value == "Aspire.AppHost.Sdk")
-            ?.Attribute("Version")?.Value;
-        appHostSdkVersion.Should().Be("$(AspireHostingVersion)",
-            "Cadence.AppHost.csproj must inherit Aspire.AppHost.Sdk version from $(AspireHostingVersion)");
+        Directory.Exists(Path.Combine(Root, "apps", "apphost")).Should().BeFalse(
+            "apps/apphost is retired in favor of cadence dev");
+
+        var testingCsproj = XDocument.Load(Path.Combine(Root, "packages", "testing", "src", "Cadence.Testing.csproj"));
+        testingCsproj.Descendants("PackageReference")
+            .Select(e => e.Attribute("Include")?.Value ?? string.Empty)
+            .Should().NotContain(id => id.StartsWith("FluentAssertions", StringComparison.OrdinalIgnoreCase),
+                "Cadence.Testing must remain assertion-framework-neutral");
 
         var packagesDoc = XDocument.Load(Path.Combine(Root, "Directory.Packages.props"));
         var packageVersions = packagesDoc.Descendants("PackageVersion")
@@ -284,6 +287,10 @@ public sealed partial class ContainerImagePinTests
 
         foreach (var (id, version) in packageVersions)
         {
+            id.Should().NotStartWith("Aspire.", "Aspire SDK packages are retired");
+            id.Should().NotStartWith("Testcontainers", "Testcontainers packages are retired");
+            id.Should().NotBe("SSH.NET", "SSH.NET transitive pin was retired with Testcontainers");
+
             if (id.StartsWith("Microsoft.Extensions.AI", StringComparison.Ordinal))
             {
                 version.Should().Be("$(DotNetAiVersion)", $"{id} must reference $(DotNetAiVersion)");
@@ -294,10 +301,6 @@ public sealed partial class ContainerImagePinTests
                      string.Equals(id, "System.Security.Cryptography.Pkcs", StringComparison.Ordinal))
             {
                 version.Should().Be("$(DotNetServicingVersion)", $"{id} must reference $(DotNetServicingVersion)");
-            }
-            else if (id.StartsWith("Aspire.Hosting.", StringComparison.Ordinal))
-            {
-                version.Should().Be("$(AspireHostingVersion)", $"{id} must reference $(AspireHostingVersion)");
             }
             else if (id.StartsWith("Microsoft.IdentityModel.", StringComparison.Ordinal) ||
                      id.StartsWith("System.IdentityModel.", StringComparison.Ordinal))
@@ -313,6 +316,8 @@ public sealed partial class ContainerImagePinTests
         literalVersions.Should().OnlyHaveUniqueItems(
             "shared NuGet cohorts must use MSBuild properties in Directory.Build.props instead of repeating literal versions");
 
+        packageVersions.Should().Contain(("FluentAssertions", "7.2.2"),
+            "FluentAssertions must stay pinned to Apache-2.0 version 7.2.2 (ADR-2524)");
         packageVersions.Should().Contain(("TngTech.ArchUnitNET.xUnitV3", "0.13.5"),
             "Cadence.ArchitectureTests must bind ArchUnitNET through TngTech.ArchUnitNET.xUnitV3");
         packageVersions.Should().Contain(("xunit.v3", "4.0.3"));
@@ -327,7 +332,18 @@ public sealed partial class ContainerImagePinTests
             .And.Contain("\"TngTech.ArchUnitNET/0.13.5\"")
             .And.Contain("\"xunit.v3.assert/4.0.3\"")
             .And.NotContain("\"TngTech.ArchUnitNET.xUnit/")
-            .And.NotContain("\"xunit.assert/");
+            .And.NotContain("\"xunit.assert/")
+            .And.NotContain("\"Aspire.")
+            .And.NotContain("\"Testcontainers")
+            .And.NotContain("\"YamlDotNet/");
+
+        string unitAssetsPath = Path.Combine(Root, "tests", "Cadence.UnitTests", "obj", "project.assets.json");
+        File.Exists(unitAssetsPath).Should().BeTrue("Cadence.UnitTests must be restored before running tests");
+        string unitAssets = File.ReadAllText(unitAssetsPath);
+        unitAssets.Should().Contain("\"FluentAssertions/7.2.2\"")
+            .And.NotContain("\"Aspire.")
+            .And.NotContain("\"Testcontainers")
+            .And.NotContain("\"YamlDotNet/");
 
         foreach (string assetsFile in Directory.EnumerateFiles(Path.Combine(Root, "tests"), "project.assets.json", SearchOption.AllDirectories))
         {
@@ -336,6 +352,12 @@ public sealed partial class ContainerImagePinTests
                 $"{Path.GetRelativePath(Root, assetsFile)} must not resolve xunit.assert 2.x");
             assetsContent.Should().NotContain("\"TngTech.ArchUnitNET.xUnit/",
                 $"{Path.GetRelativePath(Root, assetsFile)} must not resolve legacy TngTech.ArchUnitNET.xUnit");
+            assetsContent.Should().NotContain("\"Aspire.",
+                $"{Path.GetRelativePath(Root, assetsFile)} must not resolve retired Aspire packages");
+            assetsContent.Should().NotContain("\"Testcontainers",
+                $"{Path.GetRelativePath(Root, assetsFile)} must not resolve retired Testcontainers packages");
+            assetsContent.Should().NotContain("\"SSH.NET/",
+                $"{Path.GetRelativePath(Root, assetsFile)} must not resolve retired SSH.NET packages");
         }
     }
 
@@ -357,8 +379,18 @@ public sealed partial class ContainerImagePinTests
 
         var (aspireExit, aspireOut) = RunSkewProbeBuild(
             """<_PackageDependenciesDesignTime Include="Aspire.Hosting.AppHost/13.5.4" Name="Aspire.Hosting.AppHost" />""");
-        aspireExit.Should().NotBe(0, "resolving an Aspire package version mismatched with $(AspireHostingVersion) must fail compilation");
+        aspireExit.Should().NotBe(0, "resolving any prohibited Aspire.* package must fail compilation");
         aspireOut.Should().Contain("CADDEP003");
+
+        var (testcontainersExit, testcontainersOut) = RunSkewProbeBuild(
+            """<ResolvedCompileFileDefinitions Include="Testcontainers.PostgreSql.dll" NuGetPackageId="Testcontainers.PostgreSql" NuGetPackageVersion="4.11.0" />""");
+        testcontainersExit.Should().NotBe(0, "resolving any prohibited Testcontainers* package must fail compilation");
+        testcontainersOut.Should().Contain("CADDEP003");
+
+        var (fluentAssertions8Exit, fluentAssertions8Out) = RunSkewProbeBuild(
+            """<ResolvedCompileFileDefinitions Include="FluentAssertions.dll" NuGetPackageId="FluentAssertions" NuGetPackageVersion="8.0.0" />""");
+        fluentAssertions8Exit.Should().NotBe(0, "resolving commercial FluentAssertions 8.0.0+ must fail compilation");
+        fluentAssertions8Out.Should().Contain("CADDEP005");
 
         var (legacyXunitAssertExit, legacyXunitAssertOut) = RunSkewProbeBuild(
             """<ResolvedCompileFileDefinitions Include="xunit.assert.dll" NuGetPackageId="xunit.assert" NuGetPackageVersion="2.4.1" />""");
@@ -393,6 +425,7 @@ public sealed partial class ContainerImagePinTests
 
         var (alignedXunitV3Exit, alignedXunitV3Out) = RunSkewProbeBuild(
             """
+            <ResolvedCompileFileDefinitions Include="FluentAssertions.dll" NuGetPackageId="FluentAssertions" NuGetPackageVersion="7.2.2" />
             <ResolvedCompileFileDefinitions Include="xunit.v3.core.dll" NuGetPackageId="xunit.v3.core" NuGetPackageVersion="4.0.3" />
             <ResolvedCompileFileDefinitions Include="xunit.v3.assert.dll" NuGetPackageId="xunit.v3.assert" NuGetPackageVersion="4.0.3" />
             <_PackageDependenciesDesignTime Include="xunit.analyzers/2.3.0" Name="xunit.analyzers" />
@@ -400,7 +433,7 @@ public sealed partial class ContainerImagePinTests
             <ResolvedCompileFileDefinitions Include="ArchUnitNET.dll" NuGetPackageId="TngTech.ArchUnitNET" NuGetPackageVersion="0.13.5" />
             <ResolvedCompileFileDefinitions Include="ArchUnitNET.xUnitV3.dll" NuGetPackageId="TngTech.ArchUnitNET.xUnitV3" NuGetPackageVersion="0.13.5" />
             """);
-        alignedXunitV3Exit.Should().Be(0, $"aligned xunit.v3 and TngTech.ArchUnitNET.xUnitV3 packages must pass: {alignedXunitV3Out}");
+        alignedXunitV3Exit.Should().Be(0, $"aligned FluentAssertions 7.x, xunit.v3, and TngTech.ArchUnitNET.xUnitV3 packages must pass: {alignedXunitV3Out}");
     }
 
     [Fact]
@@ -496,7 +529,7 @@ public sealed partial class ContainerImagePinTests
             .And.Contain("dotnet-10-servicing:")
             .And.Contain("- \"dotnet-ef\"")
             .And.Contain("dotnet-ai:")
-            .And.Contain("aspire:")
+            .And.NotContain("aspire:")
             .And.Contain("identitymodel:")
             .And.Contain("opentelemetry:")
             .And.Contain("masstransit:")
@@ -548,6 +581,14 @@ public sealed partial class ContainerImagePinTests
             "dependabot.yml must ignore version-update:semver-major for SonarAnalyzer.CSharp");
         NugetAnthropicMajorIgnoreRule().IsMatch(dependabot).Should().BeTrue(
             "dependabot.yml must ignore version-update:semver-major for Anthropic*");
+        NugetFluentAssertionsMajorIgnoreRule().IsMatch(dependabot).Should().BeTrue(
+            "dependabot.yml must ignore version-update:semver-major for FluentAssertions");
+        NugetFluentAssertionsV8IgnoreRule().IsMatch(dependabot).Should().BeTrue(
+            "dependabot.yml must ignore FluentAssertions >= 8.0.0 (ADR-2524)");
+        NugetAspireIgnoreRule().IsMatch(dependabot).Should().BeTrue(
+            "dependabot.yml must block retired Aspire.* packages");
+        NugetTestcontainersIgnoreRule().IsMatch(dependabot).Should().BeTrue(
+            "dependabot.yml must block retired Testcontainers* packages");
         NugetOpenTelemetryNet11IgnoreRule().IsMatch(dependabot).Should().BeTrue(
             "dependabot.yml must ignore OpenTelemetry >= 1.21.0 while targeting net10.0 (#5944, ADR-2527)");
         ScePythonIgnoreRule().IsMatch(dependabot).Should().BeTrue(
@@ -823,6 +864,40 @@ public sealed partial class ContainerImagePinTests
                 """,
                 StringComparison.Ordinal));
 
+        AssertMsBuildCohortMutationFails(
+            buildPropsContent.Replace(
+                "<DotNetServicingVersion>10.0.15</DotNetServicingVersion>",
+                "<DotNetServicingVersion>10.0.15</DotNetServicingVersion>\n    <AspireHostingVersion>13.6.5</AspireHostingVersion>",
+                StringComparison.Ordinal),
+            packagesPropsContent);
+
+        AssertMsBuildCohortMutationFails(
+            buildPropsContent,
+            packagesPropsContent.Replace(
+                """<PackageVersion Include="FluentAssertions" Version="7.2.2" />""",
+                """<PackageVersion Include="FluentAssertions" Version="8.0.0" />""",
+                StringComparison.Ordinal));
+
+        AssertMsBuildCohortMutationFails(
+            buildPropsContent,
+            packagesPropsContent.Replace(
+                """<PackageVersion Include="xunit.v3" Version="4.0.3" />""",
+                """
+                <PackageVersion Include="xunit.v3" Version="4.0.3" />
+                <PackageVersion Include="Aspire.Hosting.AppHost" Version="13.6.5" />
+                """,
+                StringComparison.Ordinal));
+
+        AssertMsBuildCohortMutationFails(
+            buildPropsContent,
+            packagesPropsContent.Replace(
+                """<PackageVersion Include="xunit.v3" Version="4.0.3" />""",
+                """
+                <PackageVersion Include="xunit.v3" Version="4.0.3" />
+                <PackageVersion Include="Testcontainers.PostgreSql" Version="4.11.0" />
+                """,
+                StringComparison.Ordinal));
+
         AssertMalformedManifestFails(
             ".github/dependabot.yml",
             dependabotContent.Replace("dotnet-testing:", "legacy-testing-group:", StringComparison.Ordinal));
@@ -944,8 +1019,9 @@ public sealed partial class ContainerImagePinTests
                 <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.6.0.109712" />
                 <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="3.11.0-beta1.24605.2" />
                 <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="$(DotNetServicingVersion)" />
-                <PackageVersion Include="Testcontainers.PostgreSql" Version="4.11.0" />
-                <PackageVersion Include="SSH.NET" Version="2025.1.0" />
+                <PackageVersion Include="Microsoft.Extensions.Options" Version="$(DotNetServicingVersion)" />
+                <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
+                <PackageVersion Include="FluentAssertions" Version="7.2.2" />
                 <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
                 <PackageVersion Include="xunit.v3" Version="4.0.3" />
               </ItemGroup>
@@ -987,7 +1063,8 @@ public sealed partial class ContainerImagePinTests
                   </PropertyGroup>
                   <ItemGroup>
                     <PackageReference Include="Microsoft.NET.Test.Sdk" />
-                    <PackageReference Include="Testcontainers.PostgreSql" />
+                    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+                    <PackageReference Include="FluentAssertions" />
                     <PackageReference Include="xunit.v3" />
                   </ItemGroup>
                 </Project>
@@ -995,18 +1072,23 @@ public sealed partial class ContainerImagePinTests
             File.WriteAllText(
                 Path.Combine(tempDir, "tests/Sample.Tests/PostgresTests.cs"),
                 """
-                using Testcontainers.PostgreSql;
+                using FluentAssertions;
+                using Microsoft.EntityFrameworkCore;
                 using Xunit;
                 namespace Sample.Tests;
                 public sealed class PostgresTests
                 {
                     [Fact]
-                    public void BuildsContainer() => _ = new PostgreSqlBuilder();
+                    public void ConfiguresNpgsql()
+                    {
+                        var options = new DbContextOptionsBuilder().UseNpgsql("Host=localhost").Options;
+                        options.Should().NotBeNull();
+                    }
                 }
                 """);
 
             DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(0,
-                "active PackageVersion pins, parent-backed SSH.NET transitive override, Minimal API OpenApi host, and test SDK references must pass");
+                "active PackageVersion pins, parent-backed Microsoft.Extensions.Options transitive override, Minimal API OpenApi host, and test SDK references must pass");
 
             // 1. Dead central NuGet pin (e.g., nClam) with zero PackageReference consumers must fail closed.
             File.WriteAllText(
@@ -1022,11 +1104,11 @@ public sealed partial class ContainerImagePinTests
                 "unreferenced NuGet PackageVersion pins in Directory.Packages.props must fail closed");
             File.WriteAllText(Path.Combine(tempDir, "Directory.Packages.props"), basePackagesProps);
 
-            // 2. Orphaned preserved transitive pin (SSH.NET when Testcontainers.PostgreSql has no consumer) must fail closed.
+            // 2. Orphaned preserved transitive pin (Microsoft.Extensions.Options when Npgsql.EntityFrameworkCore.PostgreSQL has no consumer) must fail closed.
             File.WriteAllText(
                 Path.Combine(tempDir, "Directory.Packages.props"),
                 basePackagesProps.Replace(
-                    """<PackageVersion Include="Testcontainers.PostgreSql" Version="4.11.0" />""",
+                    """<PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />""",
                     string.Empty,
                     StringComparison.Ordinal));
             File.WriteAllText(
@@ -1036,6 +1118,7 @@ public sealed partial class ContainerImagePinTests
                   <PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup>
                   <ItemGroup>
                     <PackageReference Include="Microsoft.NET.Test.Sdk" />
+                    <PackageReference Include="FluentAssertions" />
                     <PackageReference Include="xunit.v3" />
                   </ItemGroup>
                 </Project>
@@ -1043,12 +1126,13 @@ public sealed partial class ContainerImagePinTests
             File.WriteAllText(
                 Path.Combine(tempDir, "tests/Sample.Tests/PostgresTests.cs"),
                 """
+                using FluentAssertions;
                 using Xunit;
                 namespace Sample.Tests;
-                public sealed class PostgresTests { [Fact] public void Runs() { } }
+                public sealed class PostgresTests { [Fact] public void Runs() => "ok".Should().NotBeEmpty(); }
                 """);
             DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
-                "preserved transitive override SSH.NET without an active Testcontainers.PostgreSql consumer must fail closed");
+                "preserved transitive override Microsoft.Extensions.Options without an active parent consumer must fail closed");
 
             // Restore clean baseline before testing unused PackageReference detection.
             File.WriteAllText(Path.Combine(tempDir, "Directory.Packages.props"), basePackagesProps);
@@ -1059,7 +1143,8 @@ public sealed partial class ContainerImagePinTests
                   <PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup>
                   <ItemGroup>
                     <PackageReference Include="Microsoft.NET.Test.Sdk" />
-                    <PackageReference Include="Testcontainers.PostgreSql" />
+                    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+                    <PackageReference Include="FluentAssertions" />
                     <PackageReference Include="xunit.v3" />
                   </ItemGroup>
                 </Project>
@@ -1069,14 +1154,14 @@ public sealed partial class ContainerImagePinTests
             File.WriteAllText(
                 Path.Combine(tempDir, "tests/Sample.Tests/PostgresTests.cs"),
                 """
-                // using Testcontainers.PostgreSql; PostgreSqlBuilder
-                /* PostgreSqlContainer */
+                // using FluentAssertions; Should UseNpgsql
+                /* NpgsqlModelBuilderExtensions */
                 using Xunit;
                 namespace Sample.Tests;
                 public sealed class PostgresTests
                 {
                     [Fact]
-                    public void OnlyInLiterals() => _ = "Testcontainers.PostgreSql PostgreSqlBuilder";
+                    public void OnlyInLiterals() => _ = "FluentAssertions Should UseNpgsql";
                 }
                 """);
             DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
@@ -1085,17 +1170,44 @@ public sealed partial class ContainerImagePinTests
             File.WriteAllText(
                 Path.Combine(tempDir, "tests/Sample.Tests/PostgresTests.cs"),
                 """
-                using Testcontainers.PostgreSql;
+                using FluentAssertions;
+                using Microsoft.EntityFrameworkCore;
                 using Xunit;
                 namespace Sample.Tests;
                 public sealed class PostgresTests
                 {
                     [Fact]
-                    public void BuildsContainer() => _ = new PostgreSqlBuilder();
+                    public void ConfiguresNpgsql()
+                    {
+                        var options = new DbContextOptionsBuilder().UseNpgsql("Host=localhost").Options;
+                        options.Should().NotBeNull();
+                    }
                 }
                 """);
 
-            // 4. Health-probe-only host retaining Microsoft.AspNetCore.OpenApi without endpoints or OpenAPI registration must fail closed.
+            // 4. Referencing FluentAssertions in packages/testing/src/Cadence.Testing.csproj must fail closed.
+            Directory.CreateDirectory(Path.Combine(tempDir, "packages/testing/src"));
+            File.WriteAllText(
+                Path.Combine(tempDir, "packages/testing/src/Cadence.Testing.csproj"),
+                """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <ItemGroup>
+                    <PackageReference Include="FluentAssertions" />
+                  </ItemGroup>
+                </Project>
+                """);
+            File.WriteAllText(
+                Path.Combine(tempDir, "packages/testing/src/Probe.cs"),
+                """
+                using FluentAssertions;
+                namespace Cadence.Testing;
+                public static class Probe { public static void Check() => "ok".Should().NotBeEmpty(); }
+                """);
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
+                "packages/testing/src/Cadence.Testing.csproj must reject FluentAssertions references");
+            Directory.Delete(Path.Combine(tempDir, "packages"), recursive: true);
+
+            // 5. Health-probe-only host retaining Microsoft.AspNetCore.OpenApi without endpoints or OpenAPI registration must fail closed.
             File.WriteAllText(
                 Path.Combine(tempDir, "apps/sample/src/Program.cs"),
                 """
@@ -1720,6 +1832,18 @@ public sealed partial class ContainerImagePinTests
 
     [GeneratedRegex(@"dependency-name:\s*""Anthropic\*""\s*\r?\n\s*update-types:\s*\[""version-update:semver-major""\]")]
     private static partial Regex NugetAnthropicMajorIgnoreRule();
+
+    [GeneratedRegex(@"dependency-name:\s*""FluentAssertions""\s*\r?\n\s*update-types:\s*\[""version-update:semver-major""\]")]
+    private static partial Regex NugetFluentAssertionsMajorIgnoreRule();
+
+    [GeneratedRegex(@"dependency-name:\s*""FluentAssertions""\s*\r?\n\s*versions:\s*\[""\>= 8\.0\.0""\]")]
+    private static partial Regex NugetFluentAssertionsV8IgnoreRule();
+
+    [GeneratedRegex(@"dependency-name:\s*""Aspire\.\*""\s*\r?\n\s*versions:\s*\[""\>= 0\.0\.0""\]")]
+    private static partial Regex NugetAspireIgnoreRule();
+
+    [GeneratedRegex(@"dependency-name:\s*""Testcontainers\*""\s*\r?\n\s*versions:\s*\[""\>= 0\.0\.0""\]")]
+    private static partial Regex NugetTestcontainersIgnoreRule();
 
     private static IReadOnlyList<string> ValidateDependabotIgnoreUniqueness(string yamlContent) =>
         DependencyValidatorService.ValidateDependabotContent(yamlContent);

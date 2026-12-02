@@ -33,7 +33,7 @@ features:
     linkText: "Open Participant Demo"
     target: "_self"
   - title: "Maintainer & Repository Overview"
-    details: "Review the repository layout, .NET 10 Aspire and Docker Compose full-stack setup, Keycloak OIDC configuration, and developer CLI workflows."
+    details: "Review the repository layout, .NET 10 `cadence dev` and Docker Compose full-stack setup, Keycloak OIDC configuration, and developer CLI workflows."
     link: "/README"
     linkText: "Read Repository README"
   - title: "Clinical Kernel Specification"
@@ -57,7 +57,7 @@ Cadence Clinical separates **public browser evaluation** from **authenticated fu
 | Mode                                 | Where It Runs                                                                                     | Identity & API Layer                                                                                           | When to Use                                                                                          |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | **Hosted Staff & Participant Demos** | Co-hosted on GitHub Pages under `/cadence-clinical/demo/` and `/cadence-clinical/subject-portal/` | Offline synthetic evaluator persona + stateful in-browser Mock Service Worker (zero external API or IdP calls) | Instant product walkthroughs, UX evaluation, and feature previews with synthetic `CADENCE-101` data  |
-| **Local Full-Stack Development**     | Local workstation via `.NET Aspire` AppHost or `docker compose`                                   | Real Keycloak OIDC + PKCE, YARP API Gateway (`:8000`), `.NET 10` services, and PostgreSQL 18                   | Backend/frontend engineering, database migrations, OIDC authorization testing, and GxP qualification |
+| **Local Full-Stack Development**     | Local workstation via `pnpm cadence dev` or `docker compose`                                      | Real Keycloak OIDC + PKCE, YARP API Gateway (`:8000`), `.NET 10` services, and PostgreSQL 18                   | Backend/frontend engineering, database migrations, OIDC authorization testing, and GxP qualification |
 
 - Setting up a local stack? Follow the [Local Development Environment guide](LOCAL_DEV_ENVIRONMENT.md).
 - Looking for a specific design decision, architectural narrative, service contract, or compliance artifact? Start at the [Documentation Index](DOCUMENTATION_INDEX.md), the [Engineering Blog](blog/index.md), or the [ADR Log](adr/index.md).

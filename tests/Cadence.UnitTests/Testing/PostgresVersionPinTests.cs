@@ -28,7 +28,7 @@ public sealed partial class PostgresVersionPinTests
         "docker/docker-compose.yml",
         ".github/workflows/ci.yml",
         ".github/workflows/production-pipeline.yml",
-        "apps/apphost/src/Program.cs",
+        "packages/tooling_core/src/Services/DevStackPlan.cs",
     ];
 
     [Fact]
@@ -45,12 +45,11 @@ public sealed partial class PostgresVersionPinTests
     }
 
     [Fact]
-    public void AppHost_RunsTheTestImage()
+    public void DevStackPlan_RunsTheTestImage()
     {
-        string appHost = File.ReadAllText(Path.Combine(Root, "apps", "apphost", "src", "Program.cs"));
-        string[] parts = PostgresTestImage.Image["postgres:".Length..].Split("@sha256:");
-
-        appHost.Should().Contain($".WithImageTag(\"{parts[0]}\")").And.Contain($".WithImageSHA256(\"{parts[1]}\")");
+        DevStackPlan.DefaultPostgresImage.Should().Be(PostgresTestImage.Image);
+        string devStackPlan = File.ReadAllText(Path.Combine(Root, "packages", "tooling_core", "src", "Services", "DevStackPlan.cs"));
+        PostgresImages().Matches(devStackPlan).Select(m => m.Value).Should().Equal(PostgresTestImage.Image);
     }
 
     [Fact]
@@ -88,11 +87,11 @@ public sealed partial class PostgresVersionPinTests
         RunParityProbe(".github/workflows/production-pipeline.yml", PostgresTestImage.Image, driftedImage).Should().Be(1,
             "drifting the postgres service container @sha256 digest in .github/workflows/production-pipeline.yml must fail DependencyValidatorService");
 
-        RunParityProbe("apps/apphost/src/Program.cs", $".WithImageSHA256(\"{expectedDigest}\")", $".WithImageSHA256(\"{driftedDigest}\")")
-            .Should().Be(1, "drifting WithImageSHA256 in apps/apphost/src/Program.cs must fail DependencyValidatorService");
+        RunParityProbe("packages/tooling_core/src/Services/DevStackPlan.cs", PostgresTestImage.Image, driftedImage)
+            .Should().Be(1, "drifting DefaultPostgresImage digest in DevStackPlan.cs must fail DependencyValidatorService");
 
-        RunParityProbe("apps/apphost/src/Program.cs", $".WithImageTag(\"{expectedTag}\")", ".WithImageTag(\"18-bookworm\")")
-            .Should().Be(1, "drifting WithImageTag in apps/apphost/src/Program.cs must fail DependencyValidatorService");
+        RunParityProbe("packages/tooling_core/src/Services/DevStackPlan.cs", $"postgres:{expectedTag}@sha256:{expectedDigest}", $"postgres:18-bookworm@sha256:{expectedDigest}")
+            .Should().Be(1, "drifting DefaultPostgresImage tag in DevStackPlan.cs must fail DependencyValidatorService");
     }
 
     [Fact]

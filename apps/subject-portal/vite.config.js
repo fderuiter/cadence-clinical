@@ -24,7 +24,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const DEV_PORT = 5174;
-// Where the dev server's /api proxy forwards: the API gateway (the AppHost passes its endpoint; docker compose names
+// Where the dev server's /api proxy forwards: the API gateway (`cadence dev` passes its endpoint; docker compose names
 // the front proxy).
 const GATEWAY_URL = process.env.CADENCE_GATEWAY_URL || "http://localhost:8000";
 

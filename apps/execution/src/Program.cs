@@ -134,7 +134,7 @@ builder.Services.AddSingleton<IUcumNormalizationService, UcumNormalizationServic
 
 // ExecutionDbContext (Scoped, the EF Core default `AddDbContext` lifetime) -- the connection string mirrors
 // ExecutionDbContextFactory's own design-time convention exactly (same POSTGRES_CONNECTION_STRING
-// environment variable, set by docker/docker-compose.yml's services and by the Aspire AppHost). Both
+// environment variable, set by docker/docker-compose.yml's services and by `cadence dev`). Both
 // interceptors flagged forward by MIG-SUBJ-011/013's own doc comments are registered together here, exactly as those comments asked: ConcurrencyTokenIncrementInterceptor is
 // stateless (safe to share one instance across every scope), while GxPAuditInterceptor's current-user
 // delegate must be re-resolved per scope -- achieved by using AddDbContext's `(IServiceProvider, ...)`

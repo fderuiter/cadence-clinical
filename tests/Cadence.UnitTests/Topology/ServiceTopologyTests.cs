@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 
+using Cadence.ToolingCore.Services;
 using Cadence.Topology;
 
 using FluentAssertions;
@@ -12,7 +13,7 @@ using Xunit;
 namespace Cadence.UnitTests.Topology;
 
 /// <summary>
-/// The service topology manifest is the one list of services (#5315). The gateway and the AppHost read it; docker
+/// The service topology manifest is the one list of services (#5315). The gateway and <c>cadence dev</c> read it; docker
 /// compose and the docs that describe the topology can't, so these tests fail when one of them disagrees with it.
 /// </summary>
 public sealed class ServiceTopologyTests
@@ -64,7 +65,7 @@ public sealed class ServiceTopologyTests
 
     /// <summary>
     /// Validates the docs that list the services against the manifest: the gateway's address variables
-    /// (ENVIRONMENT_VARIABLES.md), the local ports (LOCAL_DEV_ENVIRONMENT.md and the AppHost README) and the running
+    /// (ENVIRONMENT_VARIABLES.md), the local ports (LOCAL_DEV_ENVIRONMENT.md and <see cref="DevStackPlan"/>) and the running
     /// services table (ARCHITECTURE.md §3) and the gateway's route table (its README).
     /// </summary>
     [Fact(DisplayName = "ServiceTopology_Docs_Match")]
@@ -72,7 +73,7 @@ public sealed class ServiceTopologyTests
     {
         var variables = Read("docs", "ENVIRONMENT_VARIABLES.md");
         var localDev = Read("docs", "LOCAL_DEV_ENVIRONMENT.md");
-        var appHost = Read("apps", "apphost", "README.md");
+        var devStackProjects = DevStackPlan.Build(Root).Projects.ToDictionary(p => p.Name, StringComparer.Ordinal);
         var architecture = Read("ARCHITECTURE.md");
         var gatewayRoutes = Read("apps", "gateway", "README.md");
 
@@ -81,7 +82,8 @@ public sealed class ServiceTopologyTests
             var port = service.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
             variables.Should().MatchRegex($@"\|\s*`{service.UrlVariable}`\s*\|\s*{port}\s*\|", service.Name);
             localDev.Should().MatchRegex($@"\|\s*(?:{Regex.Escape(service.Name)}|{Regex.Escape(service.Directory)})\b[^|]*\|\s*{port}\s*\|", service.Name);
-            appHost.Should().MatchRegex($@"\|\s*{port}\s*\|\s*{Regex.Escape(service.Name)}\s*\|", service.Name);
+            devStackProjects.Should().ContainKey(service.Name);
+            devStackProjects[service.Name].Port.Should().Be(service.Port, service.Name);
             architecture.Should().MatchRegex(
                 $@"\[{Regex.Escape(service.Directory)}\]\(apps/{Regex.Escape(service.Directory)}/README\.md\)\s*\|[^|]*\|\s*{port}\s*\|", service.Name);
             foreach (var prefix in service.RoutePrefixes)

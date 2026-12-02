@@ -49,7 +49,7 @@ public static partial class DependencyValidatorService
             return errors;
         }
 
-        if (!TryReadCanonicalPostgresImage(snapshot, sourcePath, out string expectedImage, out string expectedTag, out string expectedDigest))
+        if (!TryReadCanonicalPostgresImage(snapshot, sourcePath, out string expectedImage))
         {
             return errors + 1;
         }
@@ -57,7 +57,7 @@ public static partial class DependencyValidatorService
         errors += ValidatePostgresImageInFile(snapshot, composePath, expectedImage, minMatches: 1, required: hasSolution);
         errors += ValidatePostgresImageInFile(snapshot, ".github/workflows/ci.yml", expectedImage, minMatches: 2, required: hasSolution);
         errors += ValidatePostgresImageInFile(snapshot, ".github/workflows/production-pipeline.yml", expectedImage, minMatches: 1, required: hasSolution);
-        errors += ValidatePostgresImageInAppHost(snapshot, "apps/apphost/src/Program.cs", expectedTag, expectedDigest, required: hasSolution);
+        errors += ValidatePostgresImageInFile(snapshot, "packages/tooling_core/src/Services/DevStackPlan.cs", expectedImage, minMatches: 1, required: hasSolution);
         return errors;
     }
 
@@ -99,13 +99,9 @@ public static partial class DependencyValidatorService
     private static bool TryReadCanonicalPostgresImage(
         RepoSnapshot snapshot,
         string sourcePath,
-        out string expectedImage,
-        out string expectedTag,
-        out string expectedDigest)
+        out string expectedImage)
     {
         expectedImage = string.Empty;
-        expectedTag = string.Empty;
-        expectedDigest = string.Empty;
 
         if (!snapshot.TryReadText(sourcePath, out string source, out string? readError))
         {
@@ -131,8 +127,6 @@ public static partial class DependencyValidatorService
             return false;
         }
 
-        expectedTag = parsed.Groups["tag"].Value;
-        expectedDigest = parsed.Groups["digest"].Value;
         return true;
     }
 
@@ -172,46 +166,10 @@ public static partial class DependencyValidatorService
         foreach (string actual in matches.Where(m => !string.Equals(m, expectedImage, StringComparison.Ordinal)))
         {
             Console.WriteLine(
-                $"[DEPENDENCY VIOLATION] {relativePath} PostgreSQL image '{actual}' drifts from PostgresTestImage.Image ('{expectedImage}'); synchronize PostgresTestImage.cs, docker-compose.yml, CI workflows, and AppHost together (ADR-2533).");
+                $"[DEPENDENCY VIOLATION] {relativePath} PostgreSQL image '{actual}' drifts from PostgresTestImage.Image ('{expectedImage}'); synchronize PostgresTestImage.cs, docker-compose.yml, CI workflows, and DevStackPlan.cs together (ADR-2533).");
             errors++;
         }
 
         return errors;
-    }
-
-    private static int ValidatePostgresImageInAppHost(
-        RepoSnapshot snapshot,
-        string relativePath,
-        string expectedTag,
-        string expectedDigest,
-        bool required)
-    {
-        if (!snapshot.Exists(relativePath))
-        {
-            if (!required)
-            {
-                return 0;
-            }
-
-            Console.WriteLine($"[DEPENDENCY VIOLATION] Missing '{relativePath}' required for PostgresTestImage.Image parity.");
-            return 1;
-        }
-
-        if (!snapshot.TryReadText(relativePath, out string appHost, out string? readError))
-        {
-            Console.WriteLine($"[ERROR] Failed to read {relativePath}: {readError}");
-            return 1;
-        }
-
-        bool hasTag = appHost.Contains($".WithImageTag(\"{expectedTag}\")", StringComparison.Ordinal);
-        bool hasDigest = appHost.Contains($".WithImageSHA256(\"{expectedDigest}\")", StringComparison.Ordinal);
-        if (!hasTag || !hasDigest)
-        {
-            Console.WriteLine(
-                $"[DEPENDENCY VIOLATION] {relativePath} must pin PostgreSQL with .WithImageTag(\"{expectedTag}\") and .WithImageSHA256(\"{expectedDigest}\") to match PostgresTestImage.Image (ADR-2533).");
-            return 1;
-        }
-
-        return 0;
     }
 }

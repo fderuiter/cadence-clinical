@@ -12,14 +12,11 @@ public static partial class CodeMetadataCatalog
     [GeneratedRegex(@"\bconst\s+DEV_PORT\s*=\s*(\d+)\s*;")]
     private static partial Regex ViteDevPortRegex();
 
-    [GeneratedRegex(@"AddProject<[^>]+>\s*\(\s*""([^""]+)""\s*\)")]
-    private static partial Regex AppHostAddProjectRegex();
+    [GeneratedRegex(@"public\s+const\s+int\s+PostgresPort\s*=\s*(\d+)\s*;")]
+    private static partial Regex DevStackPostgresPortRegex();
 
-    [GeneratedRegex(@"AddViteApp\s*\(\s*""([^""]+)""")]
-    private static partial Regex AppHostAddViteAppRegex();
-
-    [GeneratedRegex(@"AddContainer\s*\(\s*""keycloak""[\s\S]{0,200}?\.WithHttpEndpoint\s*\(\s*port:\s*(\d+)")]
-    private static partial Regex AppHostKeycloakPortRegex();
+    [GeneratedRegex(@"public\s+const\s+int\s+KeycloakPort\s*=\s*(\d+)\s*;")]
+    private static partial Regex DevStackKeycloakPortRegex();
 
     [GeneratedRegex(@"Generated from the EF Core model of `([^`]+)`")]
     private static partial Regex SchemaModelTypeRegex();
@@ -139,76 +136,6 @@ public static partial class CodeMetadataCatalog
         return m.Success && int.TryParse(m.Groups[1].Value, CultureInfo.InvariantCulture, out int port)
             ? port
             : defaultPort;
-    }
-
-    private static (List<string> CoreBackends, List<string> CoreWebApps) ParseAppHostCoreProfile(string appHostSource)
-    {
-        string[] lines = appHostSource.ReplaceLineEndings("\n").Split('\n');
-        var coreProjects = new List<string>();
-        var coreWeb = new List<string>();
-        int fullBlockDepth = 0;
-        bool pendingIfFull = false;
-
-        foreach (string rawLine in lines)
-        {
-            string trimmed = rawLine.Trim();
-            if (trimmed.StartsWith("//", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (fullBlockDepth == 0 && Regex.IsMatch(trimmed, @"^if\s*\(\s*full\s*\)", RegexOptions.CultureInvariant))
-            {
-                pendingIfFull = true;
-            }
-
-            if (pendingIfFull || fullBlockDepth > 0)
-            {
-                int opens = trimmed.Count(c => c == '{');
-                int closes = trimmed.Count(c => c == '}');
-                if (pendingIfFull && opens > 0)
-                {
-                    fullBlockDepth += opens - closes;
-                    pendingIfFull = false;
-                }
-                else if (!pendingIfFull)
-                {
-                    fullBlockDepth += opens - closes;
-                    if (fullBlockDepth < 0)
-                    {
-                        fullBlockDepth = 0;
-                    }
-                }
-
-                continue;
-            }
-
-            foreach (Match pm in AppHostAddProjectRegex().Matches(trimmed))
-            {
-                string name = pm.Groups[1].Value;
-                if (!coreProjects.Contains(name, StringComparer.Ordinal))
-                {
-                    coreProjects.Add(name);
-                }
-            }
-
-            foreach (Match wm in AppHostAddViteAppRegex().Matches(trimmed))
-            {
-                string name = wm.Groups[1].Value;
-                if (!coreWeb.Contains(name, StringComparer.Ordinal))
-                {
-                    coreWeb.Add(name);
-                }
-            }
-        }
-
-        // Order core backends with gateway first when present, matching documentation order.
-        if (coreProjects.Remove("gateway"))
-        {
-            coreProjects.Insert(0, "gateway");
-        }
-
-        return (coreProjects, coreWeb);
     }
 
     private static IEnumerable<string> EnumerateProductionCSharpFiles(string repoRoot)

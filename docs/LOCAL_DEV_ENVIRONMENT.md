@@ -12,7 +12,7 @@ requests see [CONTRIBUTING.md](../CONTRIBUTING.md); for every setting see
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | .NET SDK              | 10.0 (pinned in [`global.json`](../global.json))                                                                                             | `dotnet --version`                                                                                  |
 | Node.js + pnpm        | Node 22.13+ on the 22.x line or Node 24+ as specified in [`package.json`](../package.json). Enable Corepack to use the `packageManager` pin. | Frontend workspace and the `pnpm cadence` shortcut                                                  |
-| Docker                | Recent Docker Engine or Desktop                                                                                                              | Compose stack and Testcontainers                                                                    |
+| Docker                | Recent Docker Engine or Desktop                                                                                                              | Compose stack and throwaway PostgreSQL containers (`DockerPostgresContainer`)                       |
 | PowerShell (optional) | 7+                                                                                                                                           | Windows setup/wizard scripts (`scripts/setup_wizard.ps1`; migrations use `pnpm cadence migrations`) |
 
 If Corepack is missing from your Node.js installation, install it with `npm install --global corepack`,
@@ -44,7 +44,7 @@ make verify                                       # pnpm cadence check + pnpm te
 ```
 
 The [PostgreSQL integration suite](TESTING.md#tests-that-need-postgresql) uses PostgreSQL 18 through
-an existing server or Testcontainers:
+an existing server or `DockerPostgresContainer`:
 
 ```bash
 # an existing server
@@ -100,33 +100,33 @@ only.
 - **Reset:** `docker compose -f docker/docker-compose.yml down -v` removes the database volume. Do this once
   if your database predates the schema-per-service layout (ADR-2447).
 
-### Option B: .NET Aspire AppHost
+### Option B: Cadence CLI orchestrator
 
 ```bash
-dotnet run --project apps/apphost/src/Cadence.AppHost.csproj
+pnpm cadence dev --profile full
 ```
 
-The AppHost starts PostgreSQL (database `cadence`, with pgAdmin), MinIO, Keycloak (with the `cadence` realm
-imported), all 18 .NET hosts (the gateway on 8000 and the 17 services on 8001–8016 and 8018), the web app
+`cadence dev` starts PostgreSQL (database `cadence`), MinIO, Keycloak (with the `cadence` realm imported), all 18 .NET
+hosts (the gateway on 8000 and the 17 services on 8001–8016 and 8018), the web app
 (`http://localhost:3000/cadence-clinical/`), and the subject portal (`http://localhost:5174/subject-portal/`) on the
-same host ports as docker compose. It sets `OTEL_EXPORTER_OTLP_ENDPOINT` so telemetry shows in the Aspire dashboard. Run
-`pnpm install --frozen-lockfile` and set its secret parameters with `dotnet user-secrets`
-first; [apps/apphost](../apps/apphost/README.md) lists them.
+same host ports as docker compose, forwarding `OTEL_EXPORTER_OTLP_ENDPOINT` when set in the host environment. Run
+`pnpm install --frozen-lockfile` and configure required keys in `.env` or the process environment first;
+[ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md) lists them.
 
 For kernel and Canvas work, the `core` profile runs PostgreSQL, Keycloak, the 6 core backend hosts (`gateway`,
 `execution`, `etmf`, `ctms`, `knowledge`, `kernel`) and the `web` app:
 
 ```bash
-dotnet run --project apps/apphost/src/Cadence.AppHost.csproj -- --AppHost:Profile=core
+pnpm cadence dev --profile core
 ```
 
-`ConnectionStrings:cadence` and `AppHost:OidcAuthority` replace the PostgreSQL and Keycloak containers with ones you
-already run, so the core profile also works without Docker, for example in a cloud dev container.
-[apps/apphost](../apps/apphost/README.md#run-locally) has the full command.
+`ConnectionStrings__cadence` (`--postgres`) and `AppHost__OidcAuthority` (`--oidc-authority`) replace the PostgreSQL and
+Keycloak containers with ones you already run, so the core profile also works without Docker, for example in a cloud dev
+container (`--dry-run` prints the resolved execution plan without starting processes).
 
 `scripts/local_stack_nodocker.sh up` does all of that in a container with no Docker: it starts a throwaway
-PostgreSQL 18 cluster on port 5433, Keycloak from its release tarball with the `cadence` realm, and the core profile
-in tmux session `apphost` (`status` and `down` check and stop it). The kernel host provisions the `cadence-local`
+PostgreSQL 18 cluster on port 5433, Keycloak from its release tarball with the `cadence` realm, and `pnpm cadence dev --profile core`
+in tmux session `cadence-dev` (`status` and `down` check and stop it). The kernel host provisions the `cadence-local`
 tenant the realm's users sign in to (ADR-2542) and seeds the demo study `CADENCE-101` with grants for them (ADR-2543):
 `crc.site101` sees `SITE-101` and its participants, `pi.site101` signs that site's forms, and `SITE-102` stays masked. Keycloak imports the realm only when
 it has none, so reset Keycloak's data once if it imported the realm before the users had fixed ids. Agents drive the running stack with

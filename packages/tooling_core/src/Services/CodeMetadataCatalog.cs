@@ -114,32 +114,27 @@ public static partial class CodeMetadataCatalog
 
         int webPort = ParseVitePort(Path.Combine(repoRoot, "apps", "web", "vite.config.js"), defaultPort: 3000);
         int subjectPortalPort = ParseVitePort(Path.Combine(repoRoot, "apps", "subject-portal", "vite.config.js"), defaultPort: 5174);
-        const int postgresPort = 5432;
-        int keycloakPort = 8080;
+        int postgresPort = DevStackPlan.PostgresPort;
+        int keycloakPort = DevStackPlan.KeycloakPort;
 
         var coreBackends = new List<string> { "gateway" };
         coreBackends.AddRange(services.Where(s => s.Core).Select(s => s.Name));
         var coreWebApps = new List<string> { "web" };
 
-        string appHostPath = Path.Combine(repoRoot, "apps", "apphost", "src", "Program.cs");
-        if (File.Exists(appHostPath))
+        string devStackPlanPath = Path.Combine(repoRoot, "packages", "tooling_core", "src", "Services", "DevStackPlan.cs");
+        if (File.Exists(devStackPlanPath))
         {
-            string appHostSource = File.ReadAllText(appHostPath);
-            var kcMatch = AppHostKeycloakPortRegex().Match(appHostSource);
+            string devStackSource = File.ReadAllText(devStackPlanPath);
+            var pgMatch = DevStackPostgresPortRegex().Match(devStackSource);
+            if (pgMatch.Success && int.TryParse(pgMatch.Groups[1].Value, CultureInfo.InvariantCulture, out int parsedPg))
+            {
+                postgresPort = parsedPg;
+            }
+
+            var kcMatch = DevStackKeycloakPortRegex().Match(devStackSource);
             if (kcMatch.Success && int.TryParse(kcMatch.Groups[1].Value, CultureInfo.InvariantCulture, out int parsedKc))
             {
                 keycloakPort = parsedKc;
-            }
-
-            var (parsedCoreBackends, parsedCoreWebApps) = ParseAppHostCoreProfile(appHostSource);
-            if (parsedCoreBackends.Count > 0)
-            {
-                coreBackends = parsedCoreBackends;
-            }
-
-            if (parsedCoreWebApps.Count > 0)
-            {
-                coreWebApps = parsedCoreWebApps;
             }
         }
 

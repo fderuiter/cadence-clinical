@@ -315,7 +315,7 @@ A module changes clinical state the way the kernel does: it implements a command
 
 ### Clinical Kernel Single-Database Schema Standard
 
-A persistence consolidation standard aligning .NET Aspire AppHost (`Cadence.AppHost`) and all EF Core microservice `DbContext` configurations onto a single logical PostgreSQL database (`cadence`) with schema-level isolation (`kernel.*`, `edc.*`, `ctms.*`, `etmf.*`, `quality.*`). Enables cross-domain ACID transactions, PostgreSQL Row-Level Security (RLS), composite foreign keys, and unified bitemporal point-in-time state reconstruction under 21 CFR Part 11 without distributed transactions.
+A persistence consolidation standard aligning `cadence dev` (`DevStackPlan`) and all EF Core microservice `DbContext` configurations onto a single logical PostgreSQL database (`cadence`) with schema-level isolation (`kernel.*`, `edc.*`, `ctms.*`, `etmf.*`, `quality.*`). Enables cross-domain ACID transactions, PostgreSQL Row-Level Security (RLS), composite foreign keys, and unified bitemporal point-in-time state reconstruction under 21 CFR Part 11 without distributed transactions.
 
 ### Kernel Tenant Isolation
 
@@ -338,9 +338,9 @@ A temporal data integrity standard under 21 CFR Part 11 that models mutable clin
 
 A clinical metadata storage pattern replacing dedicated graph database dependencies (Neo4j) with immutable, versioned hierarchical snapshots stored directly in PostgreSQL under the Clinical Kernel. Each protocol version is persisted as an immutable snapshot of its protocol design document (ADR-2472): arms, epochs, planned activities, collection specifications and concept references as strongly-typed C# 14 records, stored as JSON under a content hash. Graph visualizations and semantic diffs are computed on-demand or projected to read-only caches.
 
-### .NET Aspire Developer Orchestration Engine
+### Cadence CLI Developer Orchestration Engine
 
-A centralized cloud-native developer runtime orchestrator (`Cadence.AppHost`) utilizing .NET Aspire to provision containerized infrastructure dependencies (PostgreSQL, MinIO, Keycloak), launch API services, and provide an integrated real-time dashboard for OpenTelemetry traces, structured logs, and metrics during local development.
+A centralized developer runtime orchestrator (`cadence dev` over `DevStackPlan`, `ServiceTopology`, and `ProcessPrimitives`) that provisions containerized infrastructure dependencies (PostgreSQL, MinIO, Keycloak) or connects to existing endpoints and launches API services and Vite web clients during local development.
 
 ### .NET 10 Clean Architecture Port
 

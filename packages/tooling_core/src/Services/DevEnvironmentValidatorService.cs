@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 using Cadence.ToolingCore.Primitives;
 using Cadence.Topology;
@@ -43,7 +45,7 @@ public static partial class DevEnvironmentValidatorService
 
         string docPath = Path.Combine(repoRoot, "docs", "LOCAL_DEV_ENVIRONMENT.md");
         string gatewayPath = Path.Combine(repoRoot, "apps", "gateway", "src", "Program.cs");
-        string apphostPath = Path.Combine(repoRoot, "apps", "apphost", "src", "Program.cs");
+        string devStackPlanPath = Path.Combine(repoRoot, "packages", "tooling_core", "src", "Services", "DevStackPlan.cs");
 
         if (!File.Exists(docPath))
         {
@@ -57,18 +59,18 @@ public static partial class DevEnvironmentValidatorService
             return 1;
         }
 
-        if (!File.Exists(apphostPath))
+        if (!File.Exists(devStackPlanPath))
         {
-            Console.WriteLine($"[ERROR] AppHost Program.cs file not found: {apphostPath}");
+            Console.WriteLine($"[ERROR] DevStackPlan.cs file not found: {devStackPlanPath}");
             return 1;
         }
 
         var docMappings = ParseDocMappings(docPath, repoRoot);
         var gatewayMappings = ParseGatewayMappings(gatewayPath, repoRoot);
-        var appHostMappings = ParseAppHostMappings(apphostPath, repoRoot);
+        var orchestratorMappings = ParseOrchestratorMappings(devStackPlanPath, repoRoot);
         var viteMappings = ParseViteMappings(repoRoot);
 
-        bool hasError = false;
+        bool hasError = !ValidateRetiredSdksAndPackages(repoRoot, docPath, devStackPlanPath);
         string relativeDocPath = Path.GetRelativePath(repoRoot, docPath);
 
         // Check 1: Mismatches/missing between docs and gateway
@@ -89,25 +91,25 @@ public static partial class DevEnvironmentValidatorService
             }
         }
 
-        // Check 2: Mismatches/missing between docs and apphost
-        foreach (var (canonical, appHostInfo) in appHostMappings)
+        // Check 2: Mismatches/missing between docs and DevStackPlan / ServiceTopology orchestrator mappings
+        foreach (var (canonical, orchestratorInfo) in orchestratorMappings)
         {
             if (!docMappings.TryGetValue(canonical, out var docInfo))
             {
-                Console.WriteLine($"[ERROR] Service '{appHostInfo.RawServiceName}' defined in {appHostInfo.RelativeFilePath}:{appHostInfo.LineNumber} (port {appHostInfo.Port}) is missing from {relativeDocPath}.");
+                Console.WriteLine($"[ERROR] Service '{orchestratorInfo.RawServiceName}' defined in {orchestratorInfo.RelativeFilePath}:{orchestratorInfo.LineNumber} (port {orchestratorInfo.Port}) is missing from {relativeDocPath}.");
                 hasError = true;
             }
-            else if (docInfo.Port != appHostInfo.Port)
+            else if (docInfo.Port != orchestratorInfo.Port)
             {
-                Console.WriteLine($"[ERROR] Dev environment documentation drift detected between {docInfo.RelativeFilePath} and {appHostInfo.RelativeFilePath}:");
+                Console.WriteLine($"[ERROR] Dev environment documentation drift detected between {docInfo.RelativeFilePath} and {orchestratorInfo.RelativeFilePath}:");
                 Console.WriteLine($"  - Service '{canonical}':");
                 Console.WriteLine($"      {docInfo.RelativeFilePath}:{docInfo.LineNumber} specifies port {docInfo.Port} (expected)");
-                Console.WriteLine($"      {appHostInfo.RelativeFilePath}:{appHostInfo.LineNumber} specifies port {appHostInfo.Port} (actual)");
+                Console.WriteLine($"      {orchestratorInfo.RelativeFilePath}:{orchestratorInfo.LineNumber} specifies port {orchestratorInfo.Port} (actual)");
                 hasError = true;
             }
         }
 
-        // Check 3: Mismatches/missing between docs (and apphost when present) and Vite frontend configs
+        // Check 3: Mismatches/missing between docs (and DevStackPlan when present) and Vite frontend configs
         foreach (var (canonical, viteInfo) in viteMappings)
         {
             if (!docMappings.TryGetValue(canonical, out var docInfo))
@@ -124,11 +126,11 @@ public static partial class DevEnvironmentValidatorService
                 hasError = true;
             }
 
-            if (appHostMappings.TryGetValue(canonical, out var appHostInfo) && appHostInfo.Port != viteInfo.Port)
+            if (orchestratorMappings.TryGetValue(canonical, out var orchestratorInfo) && orchestratorInfo.Port != viteInfo.Port)
             {
-                Console.WriteLine($"[ERROR] Vite frontend port drift detected between {appHostInfo.RelativeFilePath} and {viteInfo.RelativeFilePath}:");
+                Console.WriteLine($"[ERROR] Vite frontend port drift detected between {orchestratorInfo.RelativeFilePath} and {viteInfo.RelativeFilePath}:");
                 Console.WriteLine($"  - Service '{canonical}':");
-                Console.WriteLine($"      {appHostInfo.RelativeFilePath}:{appHostInfo.LineNumber} specifies port {appHostInfo.Port}");
+                Console.WriteLine($"      {orchestratorInfo.RelativeFilePath}:{orchestratorInfo.LineNumber} specifies port {orchestratorInfo.Port}");
                 Console.WriteLine($"      {viteInfo.RelativeFilePath}:{viteInfo.LineNumber} specifies port {viteInfo.Port}");
                 hasError = true;
             }
@@ -206,7 +208,7 @@ public static partial class DevEnvironmentValidatorService
         {
             if (!docContent.Contains($"`{coreHost}`", StringComparison.Ordinal))
             {
-                Console.WriteLine($"[ERROR] {relativeDocPath} does not document core AppHost backend host '{coreHost}'.");
+                Console.WriteLine($"[ERROR] {relativeDocPath} does not document core profile backend host '{coreHost}'.");
                 ok = false;
             }
         }
@@ -288,5 +290,64 @@ public static partial class DevEnvironmentValidatorService
         var module = dbModules.FirstOrDefault(m => string.Equals(m.Module, svc.Name, StringComparison.Ordinal));
         string schema = module?.Schema ?? (string.Equals(svc.Name, "execution", StringComparison.Ordinal) ? "edc" : svc.Name);
         return $"`{schema}`";
+    }
+
+    private static bool ValidateRetiredSdksAndPackages(string repoRoot, string docPath, string devStackPlanPath)
+    {
+        bool ok = true;
+        if (Directory.Exists(Path.Combine(repoRoot, "apps", "apphost")))
+        {
+            Console.WriteLine("[ERROR] Retired directory 'apps/apphost' exists; local orchestration belongs in 'packages/cli' ('cadence dev').");
+            ok = false;
+        }
+
+        foreach (string path in new[] { docPath, devStackPlanPath })
+        {
+            string text = File.ReadAllText(path);
+            foreach (string token in new[] { "apps/apphost", "Cadence.AppHost", "Aspire.", "Testcontainers" })
+            {
+                if (text.Contains(token, StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine($"[ERROR] {Path.GetRelativePath(repoRoot, path)} references retired token '{token}'.");
+                    ok = false;
+                }
+            }
+        }
+
+        string packagesPropsPath = Path.Combine(repoRoot, "Directory.Packages.props");
+        if (File.Exists(packagesPropsPath))
+        {
+            try
+            {
+                var doc = XDocument.Load(packagesPropsPath);
+                foreach (var pkg in doc.Descendants("PackageVersion"))
+                {
+                    string id = pkg.Attribute("Include")?.Value?.Trim() ?? string.Empty;
+                    string version = pkg.Attribute("Version")?.Value?.Trim() ?? string.Empty;
+                    if (id.StartsWith("Aspire.", StringComparison.OrdinalIgnoreCase) ||
+                        id.StartsWith("Testcontainers", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Console.WriteLine($"[ERROR] Directory.Packages.props pins prohibited package '{id}'.");
+                        ok = false;
+                    }
+
+                    if ((string.Equals(id, "FluentAssertions", StringComparison.OrdinalIgnoreCase) ||
+                         id.StartsWith("FluentAssertions.", StringComparison.OrdinalIgnoreCase)) &&
+                        int.TryParse(version.Split('.')[0], NumberStyles.None, CultureInfo.InvariantCulture, out int major) &&
+                        major >= 8)
+                    {
+                        Console.WriteLine($"[ERROR] Directory.Packages.props pins commercial FluentAssertions '{version}' (>= 8.0.0).");
+                        ok = false;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Invalid XML in Directory.Packages.props: {ex.Message}");
+                ok = false;
+            }
+        }
+
+        return ok;
     }
 }

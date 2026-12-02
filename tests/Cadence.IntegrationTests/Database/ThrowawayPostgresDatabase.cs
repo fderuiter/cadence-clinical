@@ -1,6 +1,5 @@
 using System;
 using System.Security.Cryptography;
-using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Database.Tenancy;
@@ -8,8 +7,6 @@ using Cadence.Testing.Persistence;
 using Cadence.TestSupport.Database;
 
 using Npgsql;
-
-using Testcontainers.PostgreSql;
 
 using Xunit;
 
@@ -21,7 +18,7 @@ namespace Cadence.IntegrationTests.Database;
 /// <list type="number">
 /// <item><c>CADENCE_TEST_POSTGRES</c>: a connection string to a server you run; a <c>cadence_it_*</c> database is
 /// created on it.</item>
-/// <item><c>CADENCE_TEST_DOCKER=1</c>: a Testcontainers container of <see cref="PostgresTestImage.Image"/>.</item>
+/// <item><c>CADENCE_TEST_DOCKER=1</c>: a <see cref="DockerPostgresContainer"/> of <see cref="PostgresTestImage.Image"/>.</item>
 /// </list>
 /// With neither set, <see cref="ConnectionString"/> is null and tests call <see cref="SkipIfUnavailable"/>.
 /// No migrations are applied; that is left to the tests.
@@ -36,7 +33,7 @@ public sealed class ThrowawayPostgresDatabase : IAsyncLifetime
     private const string SkipReason =
         "PostgreSQL integration tests need CADENCE_TEST_POSTGRES=<connection string> or CADENCE_TEST_DOCKER=1.";
 
-    private PostgreSqlContainer? _container;
+    private DockerPostgresContainer? _container;
     private string? _adminConnectionString;
     private string? _databaseName;
     private string? _roleName;
@@ -55,9 +52,7 @@ public sealed class ThrowawayPostgresDatabase : IAsyncLifetime
         }
         else if (Environment.GetEnvironmentVariable("CADENCE_TEST_DOCKER") == "1")
         {
-            _container = new PostgreSqlBuilder(PostgresTestImage.Image).Build();
-            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-            await _container.StartAsync(cts.Token).ConfigureAwait(false);
+            _container = await DockerPostgresContainer.StartAsync().ConfigureAwait(false);
             _adminConnectionString = _container.GetConnectionString();
         }
         else
