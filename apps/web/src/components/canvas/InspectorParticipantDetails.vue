@@ -131,12 +131,8 @@ import {
   type CanvasParticipant,
 } from "../../stores/studyCanvas";
 import { recordParticipantConsentMutation } from "../../stores/studyCanvasParticipantMutations";
-import { defineLazyOverlay } from "../../utils/lazyOverlay";
+import ParticipantSiteAssignment from "./ParticipantSiteAssignment.vue";
 import ParticipantStateChange from "./ParticipantStateChange.vue";
-
-const ParticipantSiteAssignment = defineLazyOverlay(
-  () => import("./ParticipantSiteAssignment.vue")
-);
 
 const props = defineProps<{
   studyCode: string;

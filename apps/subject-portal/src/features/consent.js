@@ -1,5 +1,6 @@
 // 5. My Consent: approved content, comprehension check and consent signing.
 import { watch } from "vue";
+import { DEMO_CAMERA_CHECK_PNG_FRAMES } from "demo-fixtures";
 import {
   handoffFocus,
   interpretComprehensionResult,
@@ -14,7 +15,7 @@ import {
   MOCK_COMPREHENSION_CHECK,
 } from "../data/mock-data.js";
 import { state } from "../stores/state.js";
-import { isDemoBuild, isDemoModeActive } from "../utils/demoMode.js";
+import { isDemoModeActive } from "../utils/demoMode.js";
 import {
   formatConsentEditionLabel,
   formatConsentLanguageLabel,
@@ -479,16 +480,6 @@ function isValidPngBase64Frame(frameBase64) {
   }
 }
 
-async function loadDemoCameraCheckFrames() {
-  if (!isDemoBuild() && import.meta.env?.MODE !== "test") {
-    return [];
-  }
-  const { DEMO_CAMERA_CHECK_PNG_FRAMES } = await import("demo-fixtures/mocks");
-  return Array.isArray(DEMO_CAMERA_CHECK_PNG_FRAMES)
-    ? DEMO_CAMERA_CHECK_PNG_FRAMES
-    : [];
-}
-
 async function captureConsentedCameraFrames() {
   const getUserMedia = globalThis.navigator?.mediaDevices?.getUserMedia;
   if (typeof getUserMedia !== "function" || typeof document === "undefined") {
@@ -544,7 +535,11 @@ async function captureConsentedCameraFrames() {
       return null;
     }
 
-    const demoFrameSet = new Set(await loadDemoCameraCheckFrames());
+    const demoFrameSet = new Set(
+      Array.isArray(DEMO_CAMERA_CHECK_PNG_FRAMES)
+        ? DEMO_CAMERA_CHECK_PNG_FRAMES
+        : []
+    );
     const capturedFrames = [];
     for (let i = 0; i < 2; i += 1) {
       ctx.drawImage(videoEl, 0, 0, width, height);
@@ -614,7 +609,9 @@ export async function verifyBiometricLiveness(isFallback = false) {
   try {
     let response;
     if (demoMode) {
-      const demoFrames = [...(await loadDemoCameraCheckFrames())];
+      const demoFrames = Array.isArray(DEMO_CAMERA_CHECK_PNG_FRAMES)
+        ? [...DEMO_CAMERA_CHECK_PNG_FRAMES]
+        : [];
       if (demoFrames.length === 0) {
         setLivenessBlockedState(banner, LIVE_CAMERA_UNAVAILABLE_GUIDANCE);
         return;

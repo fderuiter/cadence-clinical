@@ -1,5 +1,5 @@
-import { createOpenApiClient, unwrapResponse } from "../client";
-import type { components, paths } from "../generated/kernel";
+import { requestGatewayJson } from "../gatewayTransport";
+import type { components } from "../generated/kernel";
 
 const loadRouteTransport = () => import("./entitlements.transport");
 
@@ -18,10 +18,8 @@ export type KernelUpgradeSubscriptionRequest =
 export type KernelActivateSubscriptionRequest =
   KernelSchemas["Kernel_KernelActivateSubscriptionRequest"];
 
-const entitlementsClient = createOpenApiClient<paths>();
-
 function requestKernelEntitlements(): Promise<KernelEntitlements> {
-  return unwrapResponse(entitlementsClient.GET("/api/v1/kernel/entitlements"));
+  return requestGatewayJson<KernelEntitlements>("/api/v1/kernel/entitlements");
 }
 
 type EntitlementsFacade = {

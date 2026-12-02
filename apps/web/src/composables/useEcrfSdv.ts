@@ -1,6 +1,5 @@
 import { computed, ref, type Ref } from "vue";
-import { handoffFocus } from "ui";
-import { MINIMUM_CHANGE_REASON_LENGTH } from "./useEcrfForm";
+import { handoffFocus, MINIMUM_CHANGE_REASON_LENGTH } from "ui";
 import { isUnrecordedValue } from "../api/observationValue";
 import type {
   EcrfForm,

@@ -14,3 +14,4 @@ Architectural Decision Record inventory for **6. Frontend & Design System**. Use
 - [ADR-FRONTEND-20261130-shared-fragment-anchor-primitive-and-sequential-heading-lint-gates: Shared fragment anchor primitive and sequential heading lint gates](2026-11-30-shared-fragment-anchor-primitive-and-sequential-heading-lint-gates.md) (2026-11-30)
 - [ADR-FRONTEND-20261130-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs: Upgrade Overlay Primitives dvh Tiers and Zero Raw Dialogs](2026-11-30-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs.md) (2026-11-30)
 - [ADR-FRONTEND-20261201-vue-frontend-constitution: Vue Frontend Constitution](2026-12-01-vue-frontend-constitution.md) (2026-12-01)
+- [ADR-FRONTEND-20261202-restore-web-and-portal-bundle-budgets-with-a-vendor-openapi-chunk: Restore web and portal bundle budgets with a vendor-openapi chunk](2026-12-02-restore-web-and-portal-bundle-budgets-with-a-vendor-openapi-chunk.md) (2026-12-02)

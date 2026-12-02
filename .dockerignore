@@ -17,6 +17,7 @@
 !global.json
 !.editorconfig
 !BannedSymbols.txt
+# Directory.Build.props feeds this HttpClient ban to the analyzers of every project.
 !tests/
 tests/*
 !tests/architecture/

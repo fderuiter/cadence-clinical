@@ -1,6 +1,6 @@
 import { computed, ref } from "vue";
-import { MINIMUM_CHANGE_REASON_LENGTH } from "ui";
 import { ApiError } from "../api/client";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "ui";
 import {
   describeQueryError,
   ecrfQueriesApi,

@@ -613,7 +613,8 @@ public partial class LocalCiPlanTests
             "unit-tests",
             "dotnet-tests",
             "accessibility-e2e",
-            "compliance");
+            "compliance",
+            "frontend-constitution");
 
         var parsed = ParseWorkflow(
         [
@@ -928,6 +929,7 @@ public partial class LocalCiPlanTests
             "dotnet-tests",
             "accessibility-e2e",
             "compliance",
+            "frontend-constitution",
         ];
 
         var releaseJob = Workflow.Single(j => j.Key == "release-and-archive");

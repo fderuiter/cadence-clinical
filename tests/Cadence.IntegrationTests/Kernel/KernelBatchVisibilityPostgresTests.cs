@@ -349,8 +349,8 @@ public sealed class KernelBatchVisibilityPostgresTests(KernelPostgresFixture fix
         dossier.Backward.Start.Should().Be(pA1.ToString());
         dossier.Backward.Nodes.Where(n => n.IsMasked).Select(n => n.Handle).Should().Equal(
             "masked:1", "masked:2", "masked:3", "masked:4", "masked:5");
-        harness.Recorder.ConnectionsOpened.Should().Be(4, "2 dossier walk leases + 1 GrantsHeldAsync lease + 1 PathsOfAsync lease");
-        harness.Recorder.SetConfigStatements.Should().Be(8);
+        harness.Recorder.ConnectionsOpened.Should().Be(3, "1 dossier lease held across both walks (ADR-2668) + 1 GrantsHeldAsync lease + 1 PathsOfAsync lease");
+        harness.Recorder.SetConfigStatements.Should().Be(6);
     }
 
     /// <summary>

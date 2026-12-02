@@ -151,6 +151,7 @@ public sealed class KernelProposalPostgresTests : IClassFixture<KernelPostgresFi
     /// </summary>
     [Fact(DisplayName = "Proposal_Agent_CannotApproveRejectOrAttest")]
     [KernelRule("K-AI-1")]
+    [KernelRule("K-AI-7")]
     public async Task ProposalAgentCannotApproveRejectOrAttest()
     {
         _fixture.SkipIfUnavailable();
@@ -160,7 +161,12 @@ public sealed class KernelProposalPostgresTests : IClassFixture<KernelPostgresFi
         await GrantAgentAsync(tenant, "proposal.create", AuthorityScope.Study(study), ct);
         foreach (var capability in new[] { "proposal.approve", "proposal.reject", "attestation.sign" })
         {
-            await GrantAgentAsync(tenant, capability, AuthorityScope.Tenant(), ct);
+            // The person the agent acts for may hold the approval verbs; the agent itself may not even be granted them (K-AI-7).
+            await GrantAsync(tenant, Requester, capability, AuthorityScope.Tenant(), ct);
+            var agentGrant = await _fixture.Sender.SendAsync(
+                new IssueGrant(tenant, GrantId.New(), AgentIdentity, capability, null, AuthorityScope.Tenant(), _fixture.Clock.UtcNow, null, false, KernelProtocolScenario.Key(), "Appointed to role"),
+                cancellationToken: ct);
+            agentGrant.Error!.Code.Should().Be(AuthorityErrors.AgentGrantNotPermitted.Code, capability);
         }
 
         UseProductionAuthorization();

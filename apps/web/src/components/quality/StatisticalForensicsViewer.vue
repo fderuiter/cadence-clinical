@@ -1267,7 +1267,7 @@
         {{ activeRun?.anomalous_sites_count }}
       </p>
 
-      <h3 class="mt-16 dossier-subheading">Flagged Outlier Summary</h3>
+      <h3 class="mt-16">Flagged Outlier Summary</h3>
       <ul class="dossier-list">
         <li
           v-for="site in siteRecords.filter((s) => s.is_anomalous_outlier)"
@@ -2693,10 +2693,6 @@ onMounted(() => {
 .dossier-list {
   padding-left: 20px;
   margin-top: 8px;
-}
-
-.dossier-subheading {
-  font-size: 1em;
 }
 
 /* ==========================================================================

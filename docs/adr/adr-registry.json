@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 604,
-    "active": 382,
+    "total": 605,
+    "active": 383,
     "byStatus": {
-      "Accepted": 124,
+      "Accepted": 125,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 255,
+    "activeWithConcreteEnforcement": 256,
     "activeWithScheduledEnforcement": 115,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 66.75
+    "enforcementCoveragePercent": 66.84
   },
   "adrs": [
     {
@@ -14477,6 +14477,33 @@
         "packages/ui/tests/clinical-workflows.test.ts",
         "packages/ui/tests/clinical-primitives.test.ts",
         ".github/workflows/web-ci.yml"
+      ]
+    },
+    {
+      "id": "ADR-FRONTEND-20261202-restore-web-and-portal-bundle-budgets-with-a-vendor-openapi-chunk",
+      "title": "Restore web and portal bundle budgets with a vendor-openapi chunk",
+      "category": "frontend",
+      "path": "docs/adr/frontend/2026-12-02-restore-web-and-portal-bundle-budgets-with-a-vendor-openapi-chunk.md",
+      "date": "2026-12-02",
+      "lastRevised": "2026-12-02",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "None"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-FRONTEND-20261130-share-transport-primitives-and-typed-api-slices",
+        "ADR-FRONTEND-20261201-vue-frontend-constitution"
+      ],
+      "enforcedBy": [
+        "apps/web/tests/cold_boot_bundle.spec.ts",
+        "apps/subject-portal/tests/cold_boot_bundle.spec.js",
+        "tools/frontend-checks/bundle-budget.mjs"
       ]
     },
     {

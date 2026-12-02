@@ -54,14 +54,22 @@ export function isSubscriptionExpiredProblem(status, errorBody) {
  * @returns {string|null}
  */
 export function notifySubscriptionExpiredIfNeeded(status, errorBody) {
-  if (!isSubscriptionExpiredProblem(status, errorBody)) return null;
-  const rawDetail = /** @type {{ detail?: unknown }} */ (errorBody).detail;
+  if (!isSubscriptionExpiredProblem(status, errorBody)) {
+    return null;
+  }
   const detail =
-    typeof rawDetail === "string" && rawDetail.trim() ? rawDetail.trim() : null;
+    typeof (/** @type {{ detail?: unknown }} */ (errorBody).detail) ===
+      "string" &&
+    /** @type {{ detail: string }} */ (errorBody).detail.trim().length > 0
+      ? /** @type {{ detail: string }} */ (errorBody).detail.trim()
+      : null;
   try {
-    useAuthStore().markSubscriptionExpired?.(
-      detail || SUBSCRIPTION_EXPIRED_GUIDANCE
-    );
+    const authStore = useAuthStore();
+    if (typeof authStore.markSubscriptionExpired === "function") {
+      authStore.markSubscriptionExpired(
+        detail || SUBSCRIPTION_EXPIRED_GUIDANCE
+      );
+    }
   } catch {
     // Pinia store not active (e.g. unit test outside app context)
   }
@@ -369,32 +377,41 @@ export async function fetchWithSingleFlightRetry(input, init, options = {}) {
 export function buildNormalizedGatewayHeaders(rawHeaders, changeReasonOption) {
   const headers = new Headers();
   let explicitReason = null;
-  const reasonKey = CHANGE_REASON_HEADER.toLowerCase();
-  const addEntry = (key, value, replace) => {
-    const strKey = String(key);
-    if (strKey.toLowerCase() === reasonKey) {
-      explicitReason = String(value);
-    } else if (replace) {
-      headers.set(strKey, String(value));
-    } else {
-      headers.append(strKey, String(value));
-    }
-  };
   if (typeof Headers !== "undefined" && rawHeaders instanceof Headers) {
-    rawHeaders.forEach((value, key) => addEntry(key, value, false));
+    rawHeaders.forEach((value, key) => {
+      if (key.toLowerCase() === CHANGE_REASON_HEADER.toLowerCase()) {
+        explicitReason = value;
+      } else {
+        headers.append(key, value);
+      }
+    });
   } else if (Array.isArray(rawHeaders)) {
-    for (const [key, value] of rawHeaders) addEntry(key, value, false);
+    for (const [key, value] of rawHeaders) {
+      if (String(key).toLowerCase() === CHANGE_REASON_HEADER.toLowerCase()) {
+        explicitReason = String(value);
+      } else {
+        headers.append(key, value);
+      }
+    }
   } else if (rawHeaders && typeof rawHeaders === "object") {
     for (const [key, value] of Object.entries(rawHeaders)) {
-      if (value !== undefined && value !== null) addEntry(key, value, true);
+      if (value === undefined || value === null) continue;
+      if (key.toLowerCase() === CHANGE_REASON_HEADER.toLowerCase()) {
+        explicitReason = String(value);
+      } else {
+        headers.set(key, String(value));
+      }
     }
   }
-  const reasonToEncode =
-    explicitReason !== null ? explicitReason : changeReasonOption || null;
-  if (reasonToEncode !== null) {
+  if (explicitReason !== null) {
     headers.set(
       CHANGE_REASON_HEADER,
-      ensureEncodedChangeReasonHeader(reasonToEncode)
+      ensureEncodedChangeReasonHeader(explicitReason)
+    );
+  } else if (changeReasonOption) {
+    headers.set(
+      CHANGE_REASON_HEADER,
+      ensureEncodedChangeReasonHeader(changeReasonOption)
     );
   }
   return headers;
