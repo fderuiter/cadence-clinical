@@ -5,6 +5,8 @@ using System.Linq;
 using Cadence.Kernel.References;
 using Cadence.Security.Rbac;
 
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -129,4 +131,11 @@ public static class CtmsScopeGuard
         string? targetKind = null,
         string? targetIdentifier = null) =>
         ClinicalScopeGuard.Forbidden(detail, title, ForbiddenCode, conditionCode, targetKind, targetIdentifier);
+
+    internal static TBuilder RequireDynamicCapability<TBuilder>(this TBuilder builder, string capability)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(new AuthorizeAttribute
+        {
+            Policy = PermissionPolicyProvider.PolicyName(capability),
+        });
 }

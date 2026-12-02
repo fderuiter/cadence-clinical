@@ -18,6 +18,7 @@ using Cadence.Rules.Validation;
 using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -46,15 +47,22 @@ public static class RuleBatchEndpoints
             .WithName("BatchValidateRules")
             .WithSummary("Executes study-wide parallel batch compilation and validation across pinned edit check rule packs.")
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .RequirePermission(DesignerPermissions.CompileProtocol);
+            .RequireDynamicCapability(DesignerPermissions.CompileProtocol);
 
         api.MapGet("/batch-validate/{jobId}", GetBatchValidationJob)
             .WithName("GetBatchValidationJob")
             .WithSummary("Retrieves the aggregated report for an asynchronous batch validation job.")
-            .RequirePermission(DesignerPermissions.CompileProtocol);
+            .RequireDynamicCapability(DesignerPermissions.CompileProtocol);
 
         api.MapRuleAmendmentRegressionEndpoints();
     }
+
+    internal static TBuilder RequireDynamicCapability<TBuilder>(this TBuilder builder, string capability)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(new AuthorizeAttribute
+        {
+            Policy = PermissionPolicyProvider.PolicyName(capability),
+        });
 
     public static async Task<Results<Ok<BatchValidationReport>, ProblemHttpResult>> BatchValidateRulesAsync(
         string id,

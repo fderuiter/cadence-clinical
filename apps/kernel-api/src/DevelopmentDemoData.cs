@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,6 +21,7 @@ using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Simulation;
 using Cadence.Kernel.Standards;
+using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
 using Cadence.Kernel.Validation;
@@ -107,6 +110,7 @@ internal static partial class DevelopmentDemoData
         "tenant.enroll_member",
         "qualification.record",
         "qualification_requirement.define",
+        "subscription.provision",
     ];
 
     internal const string CaptureQualificationCode = "protocol_training";
@@ -146,6 +150,8 @@ internal static partial class DevelopmentDemoData
         await seeder.SendAsync(
             new IssueGrant(tenant, ids.Grant("seeder"), DevelopmentTenantBootstrap.Operator, null, seederRole.RoleId, AuthorityScope.Tenant(), Epoch, null, false, Key("grant:seeder"), Reason),
             cancellationToken).ConfigureAwait(false);
+
+        await EnsureLocalSubscriptionAsync(tenant, scopes, cancellationToken).ConfigureAwait(false);
 
         var sponsor = await seeder.SendAsync(
             new RegisterOrganization(tenant, ids.Organization("sponsor"), Seed.Sponsor.Code, Seed.Sponsor.Name, OrganizationKind.Sponsor, Key("organization:sponsor"), Reason),
@@ -289,6 +295,46 @@ internal static partial class DevelopmentDemoData
                     Reason),
                 cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private static async Task EnsureLocalSubscriptionAsync(
+        TenantId tenant,
+        IServiceScopeFactory scopes,
+        CancellationToken cancellationToken)
+    {
+        SubscriptionId subscriptionId = DeriveLocalSubscriptionId(tenant);
+        await using var scope = scopes.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        services.GetRequiredService<ServiceActorScope>().Actor = DevelopmentTenantBootstrap.Operator;
+        var result = await services.GetRequiredService<IKernelCommandSender>()
+            .SendAsync(
+                new ProvisionSubscription(
+                    tenant,
+                    subscriptionId,
+                    CommercialTier.Complete,
+                    SubscriptionStatus.Active,
+                    null,
+                    Key("subscription:local"),
+                    Reason),
+                cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        if (!result.IsSuccess
+            && result.Error?.Code != CommercialErrors.SubscriptionAlreadyProvisioned.Code
+            && result.Error?.Code != KernelErrors.IdempotencyConflict.Code)
+        {
+            throw new InvalidOperationException(
+                $"Could not provision local demo subscription in tenant {tenant}: {result.Error?.Code} ({result.Error?.Message}).");
+        }
+    }
+
+    private static SubscriptionId DeriveLocalSubscriptionId(TenantId tenant)
+    {
+        Span<byte> hash = stackalloc byte[32];
+        SHA256.HashData(Encoding.UTF8.GetBytes($"cadence-development-demo:{tenant}:subscription:local"), hash);
+        var bytes = hash[..16];
+        bytes[6] = (byte)((bytes[6] & 0x0F) | 0x80);
+        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
+        return SubscriptionId.FromGuid(new Guid(bytes, bigEndian: true));
     }
 
     private static DevelopmentDemoSeed LoadCanonicalSeed()
