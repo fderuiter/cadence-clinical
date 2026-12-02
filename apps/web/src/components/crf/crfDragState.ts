@@ -54,6 +54,41 @@ export function writeCrfDragPayload(
   }
 }
 
+function isSectionPayload(
+  candidate: Record<string, unknown>
+): candidate is Extract<CrfDragPayload, { kind: "section" }> {
+  return (
+    candidate.kind === "section" &&
+    typeof candidate.sectionId === "string" &&
+    typeof candidate.sectionIndex === "number"
+  );
+}
+
+function isFieldPayload(
+  candidate: Record<string, unknown>
+): candidate is Extract<CrfDragPayload, { kind: "field" }> {
+  return (
+    candidate.kind === "field" &&
+    typeof candidate.sourceSectionId === "string" &&
+    typeof candidate.fieldId === "string" &&
+    typeof candidate.fieldIndex === "number"
+  );
+}
+
+function parseRawDragPayload(raw: string): CrfDragPayload | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return null;
+    const record = parsed as Record<string, unknown>;
+    if (isSectionPayload(record)) return record;
+    if (isFieldPayload(record)) return record;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function readCrfDragPayload(
   event?: DragEvent | null
 ): CrfDragPayload | null {
@@ -66,29 +101,10 @@ export function readCrfDragPayload(
   }
   try {
     const raw = dt.getData(CRF_DRAG_MIME) || dt.getData("text/plain");
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CrfDragPayload>;
-    if (
-      parsed &&
-      parsed.kind === "section" &&
-      typeof parsed.sectionId === "string" &&
-      typeof parsed.sectionIndex === "number"
-    ) {
-      return parsed as CrfDragPayload;
-    }
-    if (
-      parsed &&
-      parsed.kind === "field" &&
-      typeof parsed.sourceSectionId === "string" &&
-      typeof parsed.fieldId === "string" &&
-      typeof parsed.fieldIndex === "number"
-    ) {
-      return parsed as CrfDragPayload;
-    }
+    return parseRawDragPayload(raw);
   } catch {
     return null;
   }
-  return null;
 }
 
 export function clearCrfDragPayload(): void {

@@ -1,7 +1,17 @@
 # ADR-2497: Dual-Layer Gates for Source and Public Bundles
 
-- **Status:** Accepted
+- **ID:** ADR-2497
 - **Date:** 2026-11-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/PublicBundleValidatorServiceTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (de-identification and security compliance gates), HIPAA Safe Harbor (45 CFR §164.514(b)(2))
@@ -73,3 +83,9 @@ Cadence Clinical publishes three static web artifacts to GitHub Pages (ADR-2550)
 
 - **Affected Repositories / Services:** `packages/tooling_core`, `packages/cli`, `scripts/build-docs.js`, `scripts/stage-portal-demos.js`, `docs/.vitepress/config.mjs`, `apps/web`, `apps/subject-portal`, `.github/workflows/ci.yml`, `.github/workflows/deploy-docs.yml`.
 - **Verification Plan:** Unit suites in `Cadence.UnitTests` (`DeidComplianceServiceTests`, `SecretScannerTests`, `PublicBundleValidatorServiceTests`, `QualityGateRegistryTests`, `LocalCiPlanTests`), PostgreSQL 18 integration and browser-to-database verification (`Cadence.IntegrationTests`, `Cadence.E2ETests`), frontend Vitest and Playwright E2E accessibility suites (`subject-portal` and `web --project=accessibility`), Native AOT CLI publish, full `pnpm docs:build` + `pnpm docs:stage-demos` + `cadence check public-bundle`, and headless Chromium CSP verification across all co-hosted portal routes.
+
+## Amendment (2026-12-01)
+
+Keep strict build-specific CSP and bundle validation. Public demo builds are fixtures. Workspace remains a private staff application and Beacon retains its separate public perimeter and identity configuration.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

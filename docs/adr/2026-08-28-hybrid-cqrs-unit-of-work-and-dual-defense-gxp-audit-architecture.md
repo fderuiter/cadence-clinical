@@ -1,7 +1,21 @@
 # ADR-2229: Hybrid CQRS Unit of Work and Dual-Defense GxP Audit Architecture
 
-- **Status:** Superseded by [ADR-2428](2026-09-02-core-service-architecture-cqrs-transactional-outbox-and-gxp-interceptor-standard.md)
+- **ID:** ADR-2229
 - **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2428
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Retain the previously recorded replacement of the Python CQRS and audit setup. Current authority is recorded in [ADR-2428](2026-09-02-core-service-architecture-cqrs-transactional-outbox-and-gxp-interceptor-standard.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

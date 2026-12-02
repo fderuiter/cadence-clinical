@@ -1,9 +1,23 @@
 # ADR-2425: Randomization and Trial Supply Management
 
+- **ID:** ADR-2425
+- **Date:** 2026-08-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Allocate
+- **GxP-Impact:** Blinding/RLS, 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2640
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** The frozen Allocate contract uses approved, encrypted scheme versions and Core command authority with a dedicated PostgreSQL role and RLS. See [ADR-2640](2026-10-20-randomisation-allocates-from-approved-encrypted-scheme-versions.md).
+
 Also known as: ADR-132 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-31
 - **Authors:** @jules
 - **Deciders:** @fderuiter, @jules
 

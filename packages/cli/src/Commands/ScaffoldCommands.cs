@@ -135,8 +135,17 @@ public static class ScaffoldCommands
 
         string template = $@"# {adrId}: {cleanTitle}
 
-- **Status:** Accepted
+- **Status:** Proposed
 - **Date:** {todayIso}
+- **Last-Revised:** {todayIso}
+- **Category:** {normalizedDomain}
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

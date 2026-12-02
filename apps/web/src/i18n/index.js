@@ -67,6 +67,24 @@ function interpolateTemplate(template, params) {
   });
 }
 
+function isPlainParams(value) {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function resolveParams(paramsOrDefault, maybeParams) {
+  if (isPlainParams(paramsOrDefault)) return paramsOrDefault;
+  if (isPlainParams(maybeParams)) return maybeParams;
+  return undefined;
+}
+
+function lookupTemplate(messagesStore, activeLocale, fallbackLocale, key) {
+  const primary = resolveDotPath(messagesStore[activeLocale], key);
+  if (primary !== undefined || activeLocale === fallbackLocale) {
+    return primary;
+  }
+  return resolveDotPath(messagesStore[fallbackLocale], key);
+}
+
 function createNativeI18n() {
   const localeRef = ref(getStoredLocale());
   const fallbackLocaleRef = ref(DEFAULT_LOCALE);
@@ -92,30 +110,18 @@ function createNativeI18n() {
     }
 
     const defaultMsg =
-      typeof paramsOrDefault === "string" ? paramsOrDefault : undefined;
-    const params =
-      paramsOrDefault &&
-      typeof paramsOrDefault === "object" &&
-      !Array.isArray(paramsOrDefault)
-        ? paramsOrDefault
-        : maybeParams &&
-            typeof maybeParams === "object" &&
-            !Array.isArray(maybeParams)
-          ? maybeParams
-          : undefined;
-
+      typeof paramsOrDefault === "string" ? paramsOrDefault : key;
+    const params = resolveParams(paramsOrDefault, maybeParams);
     const activeLocale = localeRef.value || DEFAULT_LOCALE;
     const fallbackLocale = fallbackLocaleRef.value || DEFAULT_LOCALE;
+    const resolved = lookupTemplate(
+      messagesStore,
+      activeLocale,
+      fallbackLocale,
+      key
+    );
 
-    let template = resolveDotPath(messagesStore[activeLocale], key);
-    if (template === undefined && activeLocale !== fallbackLocale) {
-      template = resolveDotPath(messagesStore[fallbackLocale], key);
-    }
-    if (template === undefined) {
-      template = defaultMsg !== undefined ? defaultMsg : key;
-    }
-
-    return interpolateTemplate(template, params);
+    return interpolateTemplate(resolved ?? defaultMsg, params);
   }
 
   const globalComposer = {

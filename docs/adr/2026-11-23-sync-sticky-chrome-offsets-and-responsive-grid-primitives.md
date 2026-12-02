@@ -1,7 +1,17 @@
 # ADR-2665: Sync Sticky Chrome Offsets, Short-Viewport Sticky Release, and Responsive Grid Primitives
 
-- **Status:** Accepted
+- **ID:** ADR-2665
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** scripts/eslint/rules/require-scroll-wrapper-relative.mjs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015 (WCAG 2.2 Level AA SC 2.4.11 Focus Not Obscured, SC 1.4.10 Reflow, and SC 1.4.4 Resize Text), PRD-SYS-001 (GxP clinical workspace legibility across tablet, desktop, and magnified viewports)

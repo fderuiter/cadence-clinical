@@ -1,7 +1,17 @@
 # ADR-2248: Cadence Security Formatting and Query Style Alignment
 
-- **Status:** Accepted
+- **ID:** ADR-2248
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

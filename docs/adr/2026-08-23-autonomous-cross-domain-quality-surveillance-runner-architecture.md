@@ -1,7 +1,21 @@
 # ADR-2213: Autonomous Cross-Domain Quality Surveillance Runner Architecture
 
-- **Status:** Accepted
+- **ID:** ADR-2213
 - **Date:** 2026-08-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Assure
+- **GxP-Impact:** ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Assure composes authorized projections. Its target workflow does not harvest sibling service stores or bypass the governed agent harness. Current authority is recorded in [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

@@ -1,7 +1,17 @@
 # ADR-2220: Site Greenlight Governance Regulatory Binders and DOA Signing
 
-- **Status:** Accepted
+- **ID:** ADR-2220
 - **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Ctms/CtmsStudySiteScopePostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** Engineering Architecture Board, Clinical Operations Working Group
 
@@ -60,7 +70,7 @@ The platform requires:
 
 ## 4. Decision Outcome
 
-**- **Chosen Option:** ** Option 1 because it guarantees statutory regulatory compliance, enforces zero-trust execution boundaries, prevents premature subject enrollment with RFC 7807 `HTTP 423 Locked`, and provides end-to-end 21 CFR Part 11 audit traceability.
+**- **Chosen Option:\*\* \*\* Option 1 because it guarantees statutory regulatory compliance, enforces zero-trust execution boundaries, prevents premature subject enrollment with RFC 7807 `HTTP 423 Locked`, and provides end-to-end 21 CFR Part 11 audit traceability.
 
 ## 5. Consequences & Trade-offs
 
@@ -87,3 +97,9 @@ The platform requires:
   - `apps/ctms/tests/test_doa_audit_suite.py`
   - `apps/eisf/tests/` (74 passed tests)
   - `apps/etmf/tests/` (192 passed tests)
+
+## Amendment (2026-12-01)
+
+Atlas and Folio retain their scoped monitoring and site workflows. Core is authoritative for current grants, signatures and effective clinical evidence. Direct calls to retired service boundaries describe the earlier deployment.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

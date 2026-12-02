@@ -1,8 +1,24 @@
 # ADR-2288: Data-Driven Expected Document Lists (EDLs) & Completeness Tracking
 
+- **ID:** ADR-2288
+- **Date:** 2026-07-25
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** 21 CFR Part 11, ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 ## Status
 
-Accepted
+Amended.
 
 ## Context
 
@@ -41,3 +57,9 @@ Introduce an `ExpectedDocument` model and API.
 - ❌ Mitigated by inline RBAC checks blocking inspector roles from mutating EDL rows, and the system logging every EDL mutation (`EDL_UPDATE`) or view (`EDL_VIEW`, `COMPLETENESS`) action to the immutable TMFAuditLog.
 
 This decision implements requirements under Trace-4.
+
+## Amendment (2026-12-01)
+
+Keep configurable expected-document lists, immutable quality review transitions and validated reference taxonomy. Atlas owns its workflows and audit metadata in its PostgreSQL schema.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

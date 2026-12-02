@@ -7,13 +7,17 @@
 @babel/parser
 @babel/types
 @types/estree
+@vue/devtools-api
+ansi-styles
 ast-kit
+commander
 confbox
 entities
 eslint-visitor-keys
 estree-walker
 hookified
 ignore
+ini
 js-tokens
 json-schema-traverse
 local-pkg
@@ -21,5 +25,6 @@ magic-string
 pkg-types
 quansync
 string-width
+supports-color
 type-fest
 yargs-parser

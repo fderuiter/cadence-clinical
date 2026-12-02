@@ -1,7 +1,21 @@
 # ADR-2333: Multi-Node Signature Replay Prevention with Redis Fallback
 
-- **Status:** Accepted
+- **ID:** ADR-2333
 - **Date:** 2026-08-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2259
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Scope-bound and durable single-consumption signatures replace the historical Redis and local fallback. Current authority is recorded in [ADR-2259](2026-09-29-electronic-signature-step-up-re-authentication.md).
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 

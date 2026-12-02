@@ -1,9 +1,23 @@
 # ADR-2375: Write-Time Soft-Versioning and Active Inactive Cloning for eCRF Form Submissions
 
+- **ID:** ADR-2375
+- **Date:** 2026-08-13
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2622
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** eCRF form writes and associated regulated state use authoritative collection instances and one kernel command. See [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md).
+
 Also known as: ADR-2172 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-13
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

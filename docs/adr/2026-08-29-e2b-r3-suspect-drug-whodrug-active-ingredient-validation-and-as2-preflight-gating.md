@@ -1,11 +1,24 @@
 # ADR-2236: E2B R3 Suspect Drug WHODrug Active Ingredient Validation and AS2 PreFlight Gating
 
-- **Status:** Accepted
+- **ID:** ADR-2236
 - **Date:** 2026-08-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Vigil
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2464
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2464](2026-10-20-icsr-render-emits-ich-e2br3-validated-against-the-ich-schema.md). The accepted ICH E2B(R3) render and schema-validation contract governs the frozen Vigil baseline.
 
 ## 1. Context & Problem Statement
 

@@ -1,9 +1,19 @@
 # ADR-2432: Interactive SoA Builder Web Client (Phase 19)
 
-Also known as: ADR-134 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2432
 - **Date:** 2026-09-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+  Also known as: ADR-134 (former number)
+
 - **Authors:** @jules
 - **Deciders:** @jules
 
@@ -54,3 +64,9 @@ Do not share any rendering helpers between the ui package and other clinical sub
 
 - Implemented `createSoaBuilderMatrix` and `createClinicalVisitMatrix` in `packages/ui/index.js`.
 - Verified using dedicated unit tests in `packages/ui/tests/index.test.js`.
+
+## Amendment (2026-12-01)
+
+Keep shared frontend validation and study design presentation. Core provides the authoritative typed USDM contract and Blueprint expresses the workflow without reviving the retired Python implementation.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

@@ -3,7 +3,7 @@
  * docs/openapi/. Output goes to src/api/generated/<contract>.ts and is checked in; tests/api/generated_types.test.js
  * fails when it no longer matches the spec.
  *
- * Every `docs/openapi/*_openapi.json` contract except the aggregated `cdisc_openapi.json` is discovered automatically
+ * Every `docs/openapi/*_openapi.json` contract except the aggregated `cadence_openapi.json` is discovered automatically
  * (docs/web/API_MIGRATION.md).
  *
  * Usage: node scripts/generate-api-types.js [--check]
@@ -23,7 +23,7 @@ export const SPEC_DIR = path.resolve(WEB_DIR, "../../docs/openapi");
 export const OUTPUT_DIR = path.resolve(WEB_DIR, "src/api/generated");
 
 const SPEC_SUFFIX = "_openapi.json";
-const AGGREGATE_SPEC = "cdisc_openapi.json";
+const AGGREGATE_SPEC = "cadence_openapi.json";
 
 export function discoverOpenApiServices(specDir = SPEC_DIR) {
   if (!fs.existsSync(specDir)) return [];
@@ -68,8 +68,12 @@ async function main(check) {
     const file = outputPath(service);
     const rendered = await renderServiceTypes(service);
     if (check) {
-      const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
-      if (current !== rendered) stale.push(path.relative(WEB_DIR, file));
+      const current = fs.existsSync(file)
+        ? fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n")
+        : "";
+      if (current !== rendered.replace(/\r\n/g, "\n")) {
+        stale.push(path.relative(WEB_DIR, file));
+      }
       continue;
     }
     fs.writeFileSync(file, rendered);

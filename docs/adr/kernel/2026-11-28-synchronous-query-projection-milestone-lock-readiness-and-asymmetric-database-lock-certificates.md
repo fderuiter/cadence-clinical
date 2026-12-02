@@ -1,7 +1,21 @@
 # ADR-KERNEL-20261128-synchronous-query-projection-milestone-lock-readiness-and-asymmetric-database-lock-certificates: Synchronous Query Projection, Milestone Lock Readiness, and Asymmetric Database Lock Certificates
 
-- **Status:** Accepted
+- **ID:** ADR-KERNEL-20261128-synchronous-query-projection-milestone-lock-readiness-and-asymmetric-database-lock-certificates
 - **Date:** 2026-11-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** kernel
+- **Scope:** Core, Assure, Allocate
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Security/DatabaseLockCertificateAndScopeHierarchyTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -61,3 +75,9 @@ Database freeze and final database lock are GxP-critical clinical milestones (21
 
 - **Affected Repositories / Services:** `packages/kernel`, `packages/contracts`, `packages/ui`, `apps/kernel-api`, `apps/execution`, `apps/interop`, `apps/econsent`, `apps/web`, `docs/ENVIRONMENT_VARIABLES.md`, `.env.example`.
 - **Verification Plan:** Verified via `Cadence.ArchitectureTests`, `Cadence.Kernel.ConsumerTests`, `Cadence.UnitTests` (`Kernel`, `Execution`, `Interop`, `Econsent`, `Security`), `Cadence.IntegrationTests` on PostgreSQL 18 (`FORCE ROW LEVEL SECURITY` and cross-tenant isolation), Vitest (`packages/ui`, `apps/web`), and Playwright WCAG 2.2 AA accessibility suites.
+
+## Amendment (2026-12-01)
+
+Keep the lock readiness projections and signed certificate verification. Core owns the lock and Allocate consumes authorized evidence through its restricted boundary.
+
+See the [Product Taxonomy and Branding ADR](../platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

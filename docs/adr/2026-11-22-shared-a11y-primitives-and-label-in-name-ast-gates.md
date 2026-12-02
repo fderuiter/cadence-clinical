@@ -1,7 +1,17 @@
 # ADR-2822: Shared Accessibility Primitives (`ClinicalIconButton`, `ClinicalDropzone`) and Label-in-Name AST Gates
 
-- **Status:** Accepted
+- **ID:** ADR-2822
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** scripts/eslint/rules/no-unlabeled-glyph-button.mjs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015 (WCAG 2.2 Level A & AA SC 2.5.3 Label in Name, SC 4.1.2 Name/Role/Value, and SC 2.4.6 Headings and Labels compliance), PRD-SYS-001 (21 CFR Part 11 regulated workflow integrity)

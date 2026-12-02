@@ -64,6 +64,7 @@ public static partial class KernelBoundaryRules
     public static readonly IReadOnlySet<string> NonProductionProjectNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Cadence.ArchitectureTests",
+        "Cadence.Architecture.Tests",
         "Cadence.UnitTests",
         "Cadence.IntegrationTests",
         "Cadence.E2ETests",
@@ -164,13 +165,13 @@ public static partial class KernelBoundaryRules
                     BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
                 var properties = type.GetProperties(publicDeclared);
+                // A const string is a name (header, claim type, route key), never an ID value.
                 var fields = type.GetFields(publicDeclared).Where(f => !f.IsLiteral).ToArray();
 
                 var stringIdMembers = properties
                     .Where(p => p.PropertyType == typeof(string))
                     .Select(p => p.Name)
                     .Concat(fields
-                        // A const string is a name (header, claim type, route key), never an ID value.
                         .Where(f => f.FieldType == typeof(string))
                         .Select(f => f.Name))
                     .Where(IsKernelIdMemberName);

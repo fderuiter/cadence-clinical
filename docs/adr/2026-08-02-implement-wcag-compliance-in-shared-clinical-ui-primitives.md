@@ -1,9 +1,19 @@
 # ADR-2309: Implement WCAG compliance in shared clinical UI primitives
 
-Also known as: ADR-251 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2309
 - **Date:** 2026-08-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** eslint.config.mjs, packages/ui/tests/accessibility_matcher.test.js
+  Also known as: ADR-251 (former number)
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

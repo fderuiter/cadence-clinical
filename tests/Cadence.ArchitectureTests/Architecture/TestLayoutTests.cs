@@ -21,6 +21,7 @@ public class TestLayoutTests
         "Cadence.ArchitectureTests",
         "Cadence.E2ETests",
         "Cadence.TestSupport",
+        "architecture",
     ];
 
     [Fact]

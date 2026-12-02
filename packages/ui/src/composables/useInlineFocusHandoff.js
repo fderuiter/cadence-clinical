@@ -433,8 +433,3 @@ export function useInlineFocusHandoff(options = {}) {
     handoff,
   };
 }
-
-export {
-  handoffRetryFocus,
-  useRetryFocusHandoff,
-} from "./useRetryFocusHandoff.js";

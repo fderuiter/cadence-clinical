@@ -1,7 +1,17 @@
 # ADR-2535: Forward Verified CI GxP Evidence to Releases and Synchronize Service Migration Snapshots
 
-- **Status:** Accepted
+- **ID:** ADR-2535
 - **Date:** 2026-11-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Assure
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/GxpSnapshotPolicyTests.cs
 - **Authors:** @fderuiter, Stitch Agent
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053 (development guardrails and deterministic GxP verification evidence), PRD-EVT-001
@@ -60,3 +70,9 @@ On pushes to `main`, `release/*`, and `v*` tags, `.github/workflows/ci.yml` exec
 - `.github/workflows/ci.yml`, `.github/workflows/production-pipeline.yml`, and `.github/workflows/deploy-docs.yml`.
 - EF Core migrations under `apps/ctms/src/Infrastructure/Persistence/Migrations/`, `apps/tickets/src/Infrastructure/Persistence/Migrations/`, and `apps/payments/src/Infrastructure/Persistence/Migrations/`.
 - Browser & E2E verification across `apps/web/src/api/client.ts`, `apps/web/src/router/index.js`, `apps/web/src/mocks/demoHandlers.js`, `apps/subject-portal/src/index.js`, `apps/subject-portal/tests/e2e/`, and `tests/Cadence.IntegrationTests/Kernel/KernelObservationHostPostgresTests.cs`.
+
+## Amendment (2026-12-01)
+
+Keep executed-revision and PostgreSQL fixture evidence in qualified releases. Phase 4 and Phase 5 move ownership to product-specific schema and host verification.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

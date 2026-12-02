@@ -1,9 +1,23 @@
 # ADR-2332: Metadata-driven Additional Properties JSON column for ClinicalObservation
 
+- **ID:** ADR-2332
+- **Date:** 2026-08-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Lens
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-117 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-04
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -61,3 +75,9 @@ We need to purge these physical database columns and replace them with a dynamic
   - `apps/execution/database/migrate.py` (Schema evolution definition)
 - **Verification Plan:**
   - Verified via tests in `tests/test_lab_reference_range_persistence.py`.
+
+## Amendment (2026-12-01)
+
+Retain normalized lab ranges, units and typed laboratory values within the frozen Lens contract. Use PostgreSQL and Core observation identities without direct joins into sibling schemas.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

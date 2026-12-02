@@ -1,5 +1,10 @@
 # Goals and priorities
 
+> [!NOTE]
+> Archived priorities. [Product Taxonomy and Branding ADR](adr/platform/2026-12-01-product-taxonomy-and-branding.md)
+> and the [product matrix](product-matrix.md) govern delivery gates, priority
+> allocation and product scope. The verification links below retain historical evidence.
+
 The active objectives for Cadence Clinical. Each goal has a code-level outcome and a way to verify progress. See the [project plan](PROJECT_PLAN.md) for module ownership, delivery dependencies, and engineering practices.
 
 ## Now

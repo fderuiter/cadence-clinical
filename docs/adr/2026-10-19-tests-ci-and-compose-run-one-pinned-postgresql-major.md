@@ -1,7 +1,17 @@
 # ADR-2533: Tests, CI and Compose Run One Pinned PostgreSQL Major
 
-- **Status:** Accepted
+- **ID:** ADR-2533
 - **Date:** 2026-10-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** ADR-104
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2447, ADR-2531
+- **Enforced-By:** tests/Cadence.UnitTests/Testing/PostgresVersionPinTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053 (development guardrails: the generated GxP reports must report the environment that was

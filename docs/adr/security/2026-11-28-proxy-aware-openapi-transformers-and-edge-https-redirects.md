@@ -1,7 +1,21 @@
 # ADR-SECURITY-20261128-proxy-aware-openapi-transformers-and-edge-https-redirects: Proxy-Aware OpenAPI Transformers and Edge HTTPS Redirects
 
-- **Status:** Accepted
+- **ID:** ADR-SECURITY-20261128-proxy-aware-openapi-transformers-and-edge-https-redirects
 - **Date:** 2026-11-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** security
+- **Scope:** Core, Workspace, Beacon
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Gateway/GatewayOpenApiTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -60,3 +74,9 @@ Cadence microservices and the YARP API gateway operate behind external reverse p
 
 - **Affected Repositories / Services:** `packages/telemetry`, `packages/kernel/src/Cadence.Kernel.Modules`, `packages/tooling_core`, `apps/gateway`, `docker/nginx/tls/default.conf`, `docker/docker-compose.tls.yml`, `docs/openapi/*`.
 - **Verification Plan:** Verified via `HttpHardeningTests`, `TelemetryUnitTests`, `OpenApiDriftTests`, `GatewayOpenApiTests`, `GatewayRouteCoverageTests`, and `cadence check` (`openapi`, `api-clients`, `env-vars`, `adrs`).
+
+## Amendment (2026-12-01)
+
+Apply trusted proxy configuration at authorized edges. The host-specific OpenAPI and HTTPS behavior follows the target host topology.
+
+See the [Product Taxonomy and Branding ADR](../platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

@@ -1,12 +1,22 @@
 # ADR-2399: Support Tickets SLA/Overdue Escalation and Notification De-Duplication
 
-Also known as: ADR-101 (former number)
+- **ID:** ADR-2399
+- **Date:** 2026-08-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2610, ADR-2641, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Tickets/TicketPersistenceAndAuditPostgresTests.cs
+  Also known as: ADR-101 (former number)
 
 > [!NOTE]
 > Partly superseded by [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md): tickets runs as a module in the composition host instead of a separate service (#5377). The feature decisions below stand.
 
-- **Status:** Accepted
-- **Date:** 2026-08-24
 - **Authors:** Jules
 - **Deciders:** @fderuiter
 
@@ -78,3 +88,9 @@ We evaluated event-driven brokers but preferred a lightweight direct poller to k
 - **Verification Plan:**
   - Automated unit and integration tests written in `tests/test_tickets_escalation.py`.
   - Verified eligibility, stepwise priority cap, cooldown gating, idempotency, and gap-retry resilience.
+
+## Amendment (2026-12-01)
+
+Keep auditable ticket escalation and notification deduplication as staff workflow behavior. ADR-2610 replaced the separate service. ADR-2641 governs site-scoped escalation and controlled SOP resolution.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

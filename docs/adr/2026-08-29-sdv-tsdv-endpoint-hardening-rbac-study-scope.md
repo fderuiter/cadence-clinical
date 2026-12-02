@@ -1,9 +1,23 @@
 # ADR-2422: SDV and TSDV Endpoint Hardening, RBAC Permission Mapping, and Local Study Scope Enforcement
 
+- **ID:** ADR-2422
+- **Date:** 2026-08-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Folio, Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelAssertionPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-120 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-29
 - **Authors:** @jules
 - **Deciders:** @fderuiter, @jules
 
@@ -66,3 +80,9 @@ This ADR specifically relates to requirements under **PRD-QRY-005**, **PRD-QRY-0
   - `packages/security/rbac.py`
 - **Verification Plan:**
   - Executed unit and persistence tests locally: `uv run pytest tests/test_sdv.py tests/test_tsdv.py tests/test_sdv_tsdv_persistence.py tests/test_rbac.py --no-cov`.
+
+## Amendment (2026-12-01)
+
+Preserve guarded verification and separation of duties. Folio sends revision-bound verification commands and Core stores assertions and clinical audit.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

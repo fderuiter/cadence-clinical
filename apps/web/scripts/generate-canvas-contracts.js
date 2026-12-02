@@ -777,9 +777,9 @@ export async function generateCanvasContracts({
     const filePath = path.join(outputDir, fileName);
     if (check) {
       const current = fs.existsSync(filePath)
-        ? fs.readFileSync(filePath, "utf8")
+        ? fs.readFileSync(filePath, "utf8").replace(/\r\n/g, "\n")
         : "";
-      if (current !== expectedContent) {
+      if (current !== expectedContent.replace(/\r\n/g, "\n")) {
         stale.push(path.relative(baseDir, filePath));
       }
       continue;

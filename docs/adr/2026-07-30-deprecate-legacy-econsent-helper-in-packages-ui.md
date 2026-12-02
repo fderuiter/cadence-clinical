@@ -1,7 +1,17 @@
 # ADR-114: Deprecate legacy econsent helper in packages ui
 
-- **Status:** Accepted
+- **ID:** ADR-114
 - **Date:** 2026-07-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Beacon
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -50,3 +60,9 @@ The platform is moving towards a standardized Vue 3 single page application (SPA
 - Removed `packages/ui/econsent.js`.
 - Consolidated client-side integration and API contracts in `apps/web/src/api/econsent.js`.
 - Verified by running all unit, integration, and UI tests (e.g. `tests/test_econsent_capture.py` and front-end vitest specs) successfully.
+
+## Amendment (2026-12-01)
+
+Keep the retired shared helper disabled. Beacon's narrow participant contracts and the shared Vue primitives supply current consent presentation and validation boundaries.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

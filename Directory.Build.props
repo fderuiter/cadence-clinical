@@ -40,6 +40,10 @@
   </PropertyGroup>
 
   <!-- Global Code Analysis & Security Analyzers -->
+  <PropertyGroup>
+    <_CadenceLegacyRawHttpClientProject>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', 'packages', 'tooling_core', 'src', 'Cadence.ToolingCore.csproj'))</_CadenceLegacyRawHttpClientProject>
+    <_CadenceLegacyRawHttpClientTestProject>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', 'tests', 'Cadence.UnitTests', 'Cadence.UnitTests.csproj'))</_CadenceLegacyRawHttpClientTestProject>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.NetAnalyzers">
       <PrivateAssets>all</PrivateAssets>
@@ -54,5 +58,9 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" Link="BannedSymbols.txt" Condition="Exists('$(MSBuildThisFileDirectory)BannedSymbols.txt')" />
+    <!-- DoctorProvisioningContracts and TelemetryUnitTests each have one existing parameterless HttpClient. -->
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)tests/architecture/BannedSymbols.Http.txt"
+                     Link="BannedSymbols.Http.txt"
+                     Condition="'$(MSBuildProjectFullPath)' != '$(_CadenceLegacyRawHttpClientProject)' And '$(MSBuildProjectFullPath)' != '$(_CadenceLegacyRawHttpClientTestProject)'" />
   </ItemGroup>
 </Project>

@@ -1,7 +1,21 @@
 # ADR-2664: Enforce Default GxP Audits, Step-Up Electronic Signatures, and Attribution Sentinels Across Standalone Services
 
-- **Status:** Accepted
+- **ID:** ADR-2664
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** ADR-119, ADR-130, ADR-2418, ADR-2435, ADR-250
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/architecture/GxpComplianceTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SYS-003, PRD-SUB-001, PRD-SUB-005, PRD-SUB-006
@@ -52,3 +66,9 @@ Thirteen standalone services called `CadenceDatabaseExtensions.AddCadencePostgre
 
 - **Affected Repositories / Services:** `packages/database`, `packages/security`, all 15 standalone `DbContext` services (`ctms`, `econsent`, `eisf`, `etmf`, `execution`, `fileshare`, `imaging`, `interop`, `knowledge`, `notifications`, `org`, `payments`, `quality`, `safety`, `tickets`), `apps/web`, `docs/schema/`, `docs/openapi/`, `docs/SDLC/`, and `tests/`.
 - **Verification Plan:** Verified via `Cadence.ArchitectureTests` (`AuditAttributionSentinelTests`), `Cadence.UnitTests` (`RouteAuthorizationTests`, `SigTokenUseStoreWiringTests`), `Cadence.IntegrationTests` (`ServiceSchemaPostgresTests` against PostgreSQL 18), `pnpm --filter web test`, and `pnpm cadence check --base main`.
+
+## Amendment (2026-12-01)
+
+Shared audit attribution and step-up filters remain transition controls. Target clinical writes use canonical Core audit and the module command contract.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

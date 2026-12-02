@@ -1,7 +1,17 @@
 # ADR-2820: Recalibrate Shared Color Tokens and WCAG 2.2 AA Contrast Gates
 
-- **Status:** Accepted
+- **ID:** ADR-2820
 - **Date:** 2026-11-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** packages/ui/tests/design_system_harmony.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015

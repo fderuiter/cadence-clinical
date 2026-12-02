@@ -1,7 +1,17 @@
 # ADR-2816: Retire Orphaned Legacy Web Type Schemas
 
-- **Status:** Accepted
+- **ID:** ADR-2816
 - **Date:** 2026-11-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053 (development environment guardrails and build hygiene)
@@ -52,3 +62,9 @@ Zero production files in `apps/web` import `apps/web/src/types/usdm.ts` (25,597 
 
 - **Affected Repositories / Services:** `apps/web`, `.prettierignore`, `docs/TESTING.md`, `docs/openapi/README.md`, `tests/Cadence.UnitTests/Validation/OfflineSchemaDriftTests.cs`.
 - **Verification Plan:** Verified via `pnpm --filter web typecheck`, `pnpm --filter web lint`, `pnpm --filter web test`, `dotnet test`, and `pnpm cadence check`.
+
+## Amendment (2026-12-01)
+
+Keep the removal of orphaned web schemas. ADR-2678 retires the earlier OpenAPI snapshot retention clause.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

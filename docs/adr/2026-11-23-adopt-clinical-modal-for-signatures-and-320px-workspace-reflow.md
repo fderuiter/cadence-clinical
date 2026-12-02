@@ -1,7 +1,17 @@
 # ADR-2653: Adopt ClinicalModal for Electronic Signatures and Reflow Split-Pane Workspaces at 320px
 
-- **Status:** Accepted
+- **ID:** ADR-2653
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** scripts/eslint/rules/no-raw-overlays.mjs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015 (WCAG 2.1 SC 1.4.10 Reflow and WCAG 2.2 AA dialog focus containment), PRD-SYS-001 (21 CFR Part 11 electronic signature and GxP change-reason dismissal locks)
@@ -53,3 +63,9 @@ Following the initial migration of web overlays onto shared clinical dialog prim
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `eslint.config.mjs`, `docs/components/modal.md`, `docs/adr/index.md`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `pnpm --filter ui build`, `pnpm --filter ui test`, `pnpm lint`, `pnpm --filter web typecheck`, `pnpm --filter web test`, `pnpm --filter web exec playwright test tests/e2e/web-accessibility.spec.ts`, and Cadence CLI documentation/ADR checks.
+
+## Amendment (2026-12-01)
+
+Keep current shared Vue accessibility, density and layout controls. Phase 3 governs the Workspace frontend constitution and clinical primitives; Beacon consumes suitable primitives without inheriting staff routes or authority.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

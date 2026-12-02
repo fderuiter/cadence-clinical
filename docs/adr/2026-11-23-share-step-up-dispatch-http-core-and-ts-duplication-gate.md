@@ -1,7 +1,21 @@
 # ADR-2672: Share Step-Up Signature Dispatch, Web HTTP Core, and TypeScript Duplication Enforcement
 
-- **Status:** Accepted
+- **ID:** ADR-2672
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-FRONTEND-20261201-vue-frontend-constitution
+- **Enforced-By:** packages/ui/tests/clinical-workflows.test.ts, .dependency-cruiser.frontend.cjs, .github/workflows/web-ci.yml
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (21 CFR Part 11 electronic signature step-up re-authentication), PRD-SEC-001 (OIDC session refresh resilience)
@@ -54,3 +68,9 @@ Following the extraction of `buildStepUpVerificationPayload` and `SEMANTIC_ACTIO
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`, `packages/tooling_core`, `packages/cli`, `tests/Cadence.UnitTests`, `docs/cli.md`, `docs/adr/index.md`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `pnpm --filter ui build`, `pnpm --filter ui test`, `pnpm --filter subject-portal test`, `pnpm --filter web test`, `pnpm --filter web typecheck`, `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj`, `pnpm cadence generate-cli-docs --check`, and `pnpm cadence check duplication`.
+
+## Amendment (2026-12-01)
+
+Keep shared signature and transport primitives while enforcing separate configured staff and participant origins and scoped session boundaries.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

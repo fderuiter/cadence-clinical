@@ -1,7 +1,21 @@
 # ADR-185: Dynamic Dependency Matching and Clinical De-identification Consolidation
 
-- **Status:** Accepted
+- **ID:** ADR-185
 - **Date:** 2026-08-10
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @jules
 - **Deciders:** @engineering-lead, @compliance-officer
 - **Requirement Reference:** PRD-SYS-001
@@ -57,3 +71,9 @@ This decision outlines how we enforce these modular boundaries statically in our
 
 - **Affected Repositories / Services:** All shared workspace packages under `packages/` (specifically `deid`, `security`, `database`, `compliance`), the AST import validator script (`scripts/validate_imports.py`), and corresponding tests.
 - **Verification Plan:** Verified using pytest unit tests on the validator, as well as executing the validation script over the codebase to verify zero compliance/boundary errors.
+
+## Amendment (2026-12-01)
+
+Keep isolation of private clinical attributes at the data boundary. Export sanitized projections only through authorized contracts and preserve reproducible de-identification transformations.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

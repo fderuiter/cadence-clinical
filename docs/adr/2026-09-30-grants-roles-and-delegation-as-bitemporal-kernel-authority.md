@@ -1,7 +1,18 @@
 # ADR-2455: Grants, Roles and Delegation as Bitemporal Kernel Authority
 
-- **Status:** Accepted
+- **ID:** ADR-2455
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core, Atlas
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/AuthorityTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (audit entries for every authority change and every denial)

@@ -1,7 +1,17 @@
 # ADR-0001: Hybrid ESLint and In-Memory Accessibility Auditing
 
-- **Status:** Accepted
+- **ID:** ADR-0001
 - **Date:** 2026-07-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** eslint.config.mjs, packages/ui/tests/accessibility_matcher.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @engineering-lead, @quality-officer
 

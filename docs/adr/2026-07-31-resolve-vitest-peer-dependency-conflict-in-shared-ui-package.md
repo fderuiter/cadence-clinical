@@ -1,13 +1,26 @@
 # ADR-2298: Resolve Vitest Peer Dependency Conflict in Shared UI Package
 
-Also known as: ADR-121 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2298
 - **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+  Also known as: ADR-121 (former number)
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Deprecated on 2026-12-01. The recorded dependency or implementation workaround was specific to the retired prototype toolchain.
 
 ## 1. Context & Problem Statement
 

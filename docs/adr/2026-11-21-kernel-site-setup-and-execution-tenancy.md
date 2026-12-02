@@ -1,7 +1,21 @@
 # ADR-2552: Kernel Site Setup, Sandbox Site Provisioning, and Execution Tenant-Scoped Subject Uniqueness
 
-- **Status:** Accepted
+- **ID:** ADR-2552
 - **Date:** 2026-11-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Folio, Beacon
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelEnrollmentPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SUB-001, PRD-SYS-004, PRD-SYS-192
@@ -58,3 +72,9 @@ After ADR-2547 introduced self-service trial onboarding (`POST /api/v1/kernel/on
 
 - **Affected Repositories / Services:** `packages/kernel` (`Abstractions`, `Persistence`, `Api`), `apps/kernel-api`, `apps/execution`, `apps/web`, `docs/openapi`, `docs/schema`.
 - **Verification Plan:** Verified via `KernelStudyImportEndpointsTests`, `CommercialAndOnboardingUnitTests`, `ClinicalSubjectConfigurationTests`, `Cadence.ArchitectureTests`, PostgreSQL 18 forced-RLS integration tests (`KernelTrialOnboardingPostgresTests`, `ExecutionTenantIsolationPostgresTests`), and Vitest (`StudyCanvasSitesAndTenancy.spec.ts`).
+
+## Amendment (2026-12-01)
+
+Retain authoritative Core site and enrollment IDs. Folio and Beacon use authorized in-process or narrowly scoped public contracts at their proper boundaries.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

@@ -1,7 +1,18 @@
 # ADR-SECURITY-20261128-validate-service-gateway-storage-database-and-cors-options-on-startup: Validate Service, Gateway, Storage, Database, and CORS Options on Startup
 
-- **Status:** Accepted
+- **ID:** ADR-SECURITY-20261128-validate-service-gateway-storage-database-and-cors-options-on-startup
 - **Date:** 2026-11-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** security
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/ServiceOptionsStartupValidationTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (21 CFR Part 11 fail-closed configuration and access controls)
