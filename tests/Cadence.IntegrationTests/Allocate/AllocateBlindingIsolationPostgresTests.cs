@@ -11,6 +11,7 @@ using Cadence.Testing;
 using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 using Npgsql;
 
@@ -58,6 +59,7 @@ public sealed class AllocateBlindingIsolationPostgresTests(ThrowawayPostgresData
         // 1. Migrate AllocateDbContext using admin connection (creates cadence_allocate_role + forced RLS + barriers).
         DbContextOptions<AllocateDbContext> options = new DbContextOptionsBuilder<AllocateDbContext>()
             .UseNpgsql(adminCs)
+            .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
             .Options;
         await using (var db = new AllocateDbContext(options))
         {
@@ -123,7 +125,11 @@ public sealed class AllocateBlindingIsolationPostgresTests(ThrowawayPostgresData
 
                 await ExecuteNonQueryAsync(
                     adminConn,
-                    $"CREATE ROLE \"{allocateMemberRole}\" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE IN ROLE \"{AllocateBlindingIsolationSql.AllocateRoleName}\" PASSWORD '{password}';",
+                    $"""
+                    CREATE ROLE "{allocateMemberRole}" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE IN ROLE "{AllocateBlindingIsolationSql.AllocateRoleName}" PASSWORD '{password}';
+                    GRANT USAGE ON SCHEMA "kernel" TO "{allocateMemberRole}";
+                    GRANT EXECUTE ON FUNCTION "kernel".current_tenant_id() TO "{allocateMemberRole}";
+                    """,
                     ct);
             }
 
@@ -244,7 +250,14 @@ public sealed class AllocateBlindingIsolationPostgresTests(ThrowawayPostgresData
             await cleanupConn.OpenAsync(ct);
             foreach (string role in createdRoles)
             {
-                await ExecuteNonQueryAsync(cleanupConn, $"DROP ROLE IF EXISTS \"{role}\";", ct);
+                await ExecuteNonQueryAsync(
+                    cleanupConn,
+                    $"""
+                    REVOKE EXECUTE ON FUNCTION "kernel".current_tenant_id() FROM "{role}";
+                    REVOKE USAGE ON SCHEMA "kernel" FROM "{role}";
+                    DROP ROLE IF EXISTS "{role}";
+                    """,
+                    ct);
             }
         }
     }

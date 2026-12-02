@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,7 +22,9 @@ using Cadence.Kernel.References;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Products.Folio.Persistence;
+using Cadence.Security.Authentication;
 using Cadence.Testing;
+using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
 using Cadence.TestSupport.Database;
 
@@ -30,6 +33,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 
 using Npgsql;
@@ -64,6 +68,7 @@ public sealed class FolioEnrollmentSyncPostgresTests(
 
         DbContextOptions<FolioDbContext> options = new DbContextOptionsBuilder<FolioDbContext>()
             .UseNpgsql(database.AdminDatabaseConnectionString)
+            .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
             .Options;
 
         await using (var db = new FolioDbContext(options))
@@ -78,105 +83,136 @@ public sealed class FolioEnrollmentSyncPostgresTests(
         Guid participantA = Guid.CreateVersion7();
         Guid participantB = Guid.CreateVersion7();
 
-        await using (var adminConn = new NpgsqlConnection(database.AdminDatabaseConnectionString))
+        string suffix = Guid.NewGuid().ToString("N")[..12];
+        string appRole = $"cadence_it_folio_app_{suffix}";
+        string appPassword = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(20));
+        string appConnectionString = new NpgsqlConnectionStringBuilder(database.AdminDatabaseConnectionString)
         {
-            await adminConn.OpenAsync(ct);
+            Username = appRole,
+            Password = appPassword,
+        }.ConnectionString;
 
-            // Verify FORCE ROW LEVEL SECURITY on all folio tables.
-            await using (var rlsCmd = adminConn.CreateCommand())
+        try
+        {
+            await using (var adminConn = new NpgsqlConnection(database.AdminDatabaseConnectionString))
             {
-                rlsCmd.CommandText = """
-                    SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
-                    FROM pg_class c
-                    JOIN pg_namespace n ON n.oid = c.relnamespace
-                    WHERE n.nspname = 'folio' AND c.relkind = 'r'
-                    ORDER BY c.relname
-                    """;
-                var tables = new Dictionary<string, (bool Enabled, bool Forced)>(StringComparer.Ordinal);
-                await using NpgsqlDataReader reader = await rlsCmd.ExecuteReaderAsync(ct);
-                while (await reader.ReadAsync(ct))
+                await adminConn.OpenAsync(ct);
+
+                // Verify FORCE ROW LEVEL SECURITY on all folio tables.
+                await using (var rlsCmd = adminConn.CreateCommand())
                 {
-                    tables[reader.GetString(0)] = (reader.GetBoolean(1), reader.GetBoolean(2));
+                    rlsCmd.CommandText = """
+                        SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+                        FROM pg_class c
+                        JOIN pg_namespace n ON n.oid = c.relnamespace
+                        WHERE n.nspname = 'folio' AND c.relkind = 'r'
+                        ORDER BY c.relname
+                        """;
+                    var tables = new Dictionary<string, (bool Enabled, bool Forced)>(StringComparer.Ordinal);
+                    await using NpgsqlDataReader reader = await rlsCmd.ExecuteReaderAsync(ct);
+                    while (await reader.ReadAsync(ct))
+                    {
+                        tables[reader.GetString(0)] = (reader.GetBoolean(1), reader.GetBoolean(2));
+                    }
+
+                    tables.Keys.Should().Contain([
+                        "audit_log_entries",
+                        "folio_form_records",
+                        "folio_edit_check_results",
+                        "folio_query_records",
+                        "folio_sdv_verifications",
+                        "folio_esource_attestations",
+                    ]);
+                    foreach (var (enabled, forced) in tables.Values)
+                    {
+                        enabled.Should().BeTrue();
+                        forced.Should().BeTrue();
+                    }
                 }
 
-                tables.Keys.Should().Contain([
-                    "audit_log_entries",
-                    "folio_form_records",
-                    "folio_edit_check_results",
-                    "folio_query_records",
-                    "folio_sdv_verifications",
-                    "folio_esource_attestations",
-                ]);
-                foreach (var (enabled, forced) in tables.Values)
+                // Provision a dedicated NOSUPERUSER NOBYPASSRLS runtime role and seed two tenants' rows.
+                await using (var grantCmd = adminConn.CreateCommand())
                 {
-                    enabled.Should().BeTrue();
-                    forced.Should().BeTrue();
+                    grantCmd.CommandText = $"""
+                        CREATE ROLE "{appRole}" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '{appPassword}';
+                        GRANT USAGE ON SCHEMA "kernel" TO "{appRole}";
+                        GRANT EXECUTE ON FUNCTION "kernel".current_tenant_id() TO "{appRole}";
+                        GRANT USAGE ON SCHEMA folio TO "{appRole}";
+                        GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA folio TO "{appRole}";
+                        """;
+                    await grantCmd.ExecuteNonQueryAsync(ct);
                 }
-            }
 
-            // Grant cadence_app schema/table access and seed two tenants' rows.
-            await using (var grantCmd = adminConn.CreateCommand())
-            {
-                grantCmd.CommandText = """
-                    GRANT USAGE ON SCHEMA folio TO cadence_app;
-                    GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA folio TO cadence_app;
+                await using var seedCmd = adminConn.CreateCommand();
+                seedCmd.CommandText = """
+                    SELECT pg_catalog.set_config('cadence.tenant_id', @tenantAText, false);
+                    INSERT INTO folio.folio_form_records
+                        ("Id", tenant_id, study_key, site_key, participant_key, "VisitCode", "FormCode", "Status", "ObservationsJson", "AuditBlockHash", "UpdatedAtUtc", "CreatedAt", "CreatedBy", "ReasonForChange", "VersionIndex")
+                    VALUES
+                        (@formA, @tenantA, @study, @site, @partA, 'V1', 'VITALS', 'Draft', '{}', 'hash-a', NOW(), NOW(), 'crc-a', 'seed', 1);
+
+                    SELECT pg_catalog.set_config('cadence.tenant_id', @tenantBText, false);
+                    INSERT INTO folio.folio_form_records
+                        ("Id", tenant_id, study_key, site_key, participant_key, "VisitCode", "FormCode", "Status", "ObservationsJson", "AuditBlockHash", "UpdatedAtUtc", "CreatedAt", "CreatedBy", "ReasonForChange", "VersionIndex")
+                    VALUES
+                        (@formB, @tenantB, @study, @site, @partB, 'V1', 'VITALS', 'Draft', '{}', 'hash-b', NOW(), NOW(), 'crc-b', 'seed', 1);
                     """;
-                await grantCmd.ExecuteNonQueryAsync(ct);
+                seedCmd.Parameters.AddWithValue("tenantAText", tenantAlpha.ToString("D"));
+                seedCmd.Parameters.AddWithValue("tenantA", tenantAlpha);
+                seedCmd.Parameters.AddWithValue("tenantBText", tenantBeta.ToString("D"));
+                seedCmd.Parameters.AddWithValue("tenantB", tenantBeta);
+                seedCmd.Parameters.AddWithValue("formA", Guid.CreateVersion7());
+                seedCmd.Parameters.AddWithValue("formB", Guid.CreateVersion7());
+                seedCmd.Parameters.AddWithValue("study", studyId);
+                seedCmd.Parameters.AddWithValue("site", siteId);
+                seedCmd.Parameters.AddWithValue("partA", participantA);
+                seedCmd.Parameters.AddWithValue("partB", participantB);
+                await seedCmd.ExecuteNonQueryAsync(ct);
             }
 
-            await using var seedCmd = adminConn.CreateCommand();
-            seedCmd.CommandText = """
-                SELECT pg_catalog.set_config('cadence.tenant_id', @tenantAText, false);
-                INSERT INTO folio.folio_form_records
-                    ("Id", tenant_id, study_key, site_key, participant_key, "VisitCode", "FormCode", "Status", "ObservationsJson", "AuditBlockHash", "UpdatedAtUtc", "CreatedAt", "CreatedBy", "ReasonForChange", "VersionIndex")
-                VALUES
-                    (@formA, @tenantA, @study, @site, @partA, 'V1', 'VITALS', 'Draft', '{}', 'hash-a', NOW(), NOW(), 'crc-a', 'seed', 1);
+            await using var appConn = new NpgsqlConnection(appConnectionString);
+            await appConn.OpenAsync(ct);
 
-                SELECT pg_catalog.set_config('cadence.tenant_id', @tenantBText, false);
-                INSERT INTO folio.folio_form_records
-                    ("Id", tenant_id, study_key, site_key, participant_key, "VisitCode", "FormCode", "Status", "ObservationsJson", "AuditBlockHash", "UpdatedAtUtc", "CreatedAt", "CreatedBy", "ReasonForChange", "VersionIndex")
-                VALUES
-                    (@formB, @tenantB, @study, @site, @partB, 'V1', 'VITALS', 'Draft', '{}', 'hash-b', NOW(), NOW(), 'crc-b', 'seed', 1);
+            // Unbound session sees 0 rows.
+            await using (var unboundCmd = appConn.CreateCommand())
+            {
+                unboundCmd.CommandText = "SELECT COUNT(*) FROM folio.folio_form_records WHERE study_key = @study";
+                unboundCmd.Parameters.AddWithValue("study", studyId);
+                ((long)(await unboundCmd.ExecuteScalarAsync(ct))!).Should().Be(0);
+            }
+
+            // Session bound to tenantAlpha sees ONLY tenantAlpha's row.
+            await using (var bindCmd = appConn.CreateCommand())
+            {
+                bindCmd.CommandText = "SELECT pg_catalog.set_config('cadence.tenant_id', @tenantAText, false);";
+                bindCmd.Parameters.AddWithValue("tenantAText", tenantAlpha.ToString("D"));
+                await bindCmd.ExecuteNonQueryAsync(ct);
+            }
+
+            await using var alphaCmd = appConn.CreateCommand();
+            alphaCmd.CommandText = "SELECT COUNT(*) FROM folio.folio_form_records WHERE study_key = @study;";
+            alphaCmd.Parameters.AddWithValue("study", studyId);
+            ((long)(await alphaCmd.ExecuteScalarAsync(ct))!).Should().Be(1);
+        }
+        finally
+        {
+            using (var poolConn = new NpgsqlConnection(appConnectionString))
+            {
+                NpgsqlConnection.ClearPool(poolConn);
+            }
+
+            await using var cleanupConn = new NpgsqlConnection(database.AdminDatabaseConnectionString);
+            await cleanupConn.OpenAsync(ct);
+            await using var dropCmd = cleanupConn.CreateCommand();
+            dropCmd.CommandText = $"""
+                REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA folio FROM "{appRole}";
+                REVOKE USAGE ON SCHEMA folio FROM "{appRole}";
+                REVOKE EXECUTE ON FUNCTION "kernel".current_tenant_id() FROM "{appRole}";
+                REVOKE USAGE ON SCHEMA "kernel" FROM "{appRole}";
+                DROP ROLE IF EXISTS "{appRole}";
                 """;
-            seedCmd.Parameters.AddWithValue("tenantAText", tenantAlpha.ToString("D"));
-            seedCmd.Parameters.AddWithValue("tenantA", tenantAlpha);
-            seedCmd.Parameters.AddWithValue("tenantBText", tenantBeta.ToString("D"));
-            seedCmd.Parameters.AddWithValue("tenantB", tenantBeta);
-            seedCmd.Parameters.AddWithValue("formA", Guid.CreateVersion7());
-            seedCmd.Parameters.AddWithValue("formB", Guid.CreateVersion7());
-            seedCmd.Parameters.AddWithValue("study", studyId);
-            seedCmd.Parameters.AddWithValue("site", siteId);
-            seedCmd.Parameters.AddWithValue("partA", participantA);
-            seedCmd.Parameters.AddWithValue("partB", participantB);
-            await seedCmd.ExecuteNonQueryAsync(ct);
+            await dropCmd.ExecuteNonQueryAsync(ct);
         }
-
-        var appCsb = new NpgsqlConnectionStringBuilder(database.AdminDatabaseConnectionString)
-        {
-            Username = "cadence_app",
-            Password = new NpgsqlConnectionStringBuilder(database.ConnectionString).Password,
-        };
-
-        await using var appConn = new NpgsqlConnection(appCsb.ConnectionString);
-        await appConn.OpenAsync(ct);
-
-        // Unbound session sees 0 rows.
-        await using (var unboundCmd = appConn.CreateCommand())
-        {
-            unboundCmd.CommandText = "SELECT COUNT(*) FROM folio.folio_form_records WHERE study_key = @study";
-            unboundCmd.Parameters.AddWithValue("study", studyId);
-            ((long)(await unboundCmd.ExecuteScalarAsync(ct))!).Should().Be(0);
-        }
-
-        // Session bound to tenantAlpha sees ONLY tenantAlpha's row.
-        await using var alphaCmd = appConn.CreateCommand();
-        alphaCmd.CommandText = """
-            SELECT pg_catalog.set_config('cadence.tenant_id', @tenantAText, false);
-            SELECT COUNT(*) FROM folio.folio_form_records WHERE study_key = @study;
-            """;
-        alphaCmd.Parameters.AddWithValue("tenantAText", tenantAlpha.ToString("D"));
-        alphaCmd.Parameters.AddWithValue("study", studyId);
-        ((long)(await alphaCmd.ExecuteScalarAsync(ct))!).Should().Be(1);
     }
 
     [Fact]
@@ -213,28 +249,13 @@ public sealed class FolioEnrollmentSyncPostgresTests(
             new IssueGrant(tenant, GrantId.New(), Actor.Person(dmActor), "lock.read", null, AuthorityScope.Study(study), now, null, false, KernelProtocolScenario.Key(), "Grant lock readiness read"),
             ct);
 
-        await using var host = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder =>
-        {
-            builder.UseEnvironment("Development");
-            builder.ConfigureAppConfiguration((_, config) =>
-            {
-                config.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["ConnectionStrings:cadence"] = kernelFixture.ConnectionString,
-                    ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
-                    ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
-                    ["Security:GatewaySecret"] = TestSecurityContext.GatewaySecret,
-                    ["Security:AuditLogSecretKey"] = TestSecurityContext.AuditLogSecretKey,
-                });
-            });
-        });
+        await using var host = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
+            .UseEnvironment("Development")
+            .UseTestGatewaySecret()
+            .UseTestBiometricLivenessKey()
+            .UseSetting("ConnectionStrings:cadence", kernelFixture.ConnectionString));
 
-        var dmIdentity = TestSecurityContext.Identity(dmActor, "data_manager") with
-        {
-            TenantId = tenantCode,
-            ProductFamilies = [nameof(ProductFamily.Capture)],
-        };
-        using HttpClient client = host.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(dmIdentity));
+        using HttpClient client = host.CreateSignedClient(new GatewayIdentity(dmActor, ["data_manager"], [], TenantId: tenantCode));
 
         string studyRef = NodeRef.For(study).ToString();
 
