@@ -1,7 +1,17 @@
 # ADR-2652: Shared `ClinicalTabs`, Stack-Aware Focus Fallbacks, and Hub Accessibility AST Gates
 
-- **Status:** Accepted
+- **ID:** ADR-2652
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** packages/ui/tests/ClinicalTabs.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015 (WCAG 2.2 Level A & AA SC 1.3.1 Info and Relationships, SC 2.1.1 Keyboard, SC 2.4.3 Focus Order, SC 2.5.8 Target Size Minimum, and SC 4.1.2 Name, Role, Value compliance), PRD-SYS-001 (21 CFR Part 11 regulated workflow integrity)
@@ -64,3 +74,9 @@ Across the six live operational hubs in `apps/web` (`/etmf`, `/tickets`, `/knowl
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `eslint.config.mjs`, `docs/components/index.md`, `packages/ui/README.md`, `docs/adr/index.md`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `pnpm --filter ui build`, `pnpm --filter ui test`, `pnpm lint`, `pnpm exec eslint --max-warnings 0 .`, `pnpm test`, `pnpm build`, `pnpm build:demo`, `pnpm docs:build`, and `PLAYWRIGHT_CHROME_EXECUTABLE=/usr/bin/google-chrome pnpm --filter web exec playwright test --project=accessibility`.
+
+## Amendment (2026-12-01)
+
+Keep current shared Vue accessibility, density and layout controls. Phase 3 governs the Workspace frontend constitution and clinical primitives; Beacon consumes suitable primitives without inheriting staff routes or authority.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

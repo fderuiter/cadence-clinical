@@ -1,7 +1,17 @@
 # ADR-2673: Centralize CSS Button, Disclosure, and Programmatic Focus States and Migrate Live Clinical Hubs onto Shared UI Primitives
 
-- **Status:** Accepted
+- **ID:** ADR-2673
 - **Date:** 2026-11-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** packages/ui/tests/design_system_harmony.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015 (WCAG 2.2 Level A & AA SC 1.3.1 Info and Relationships, SC 1.4.3 Contrast Minimum, SC 1.4.11 Non-text Contrast, SC 2.1.1 Keyboard, SC 2.4.7 Focus Visible, SC 2.5.8 Target Size Minimum, and SC 4.1.2 Name, Role, Value compliance)

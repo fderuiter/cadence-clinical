@@ -1,7 +1,17 @@
 # ADR-2671: Composable Dirty Navigation Guards, Inline eCRF Draft Recovery Banners, and Edited-Row Contrast Tokens
 
-- **Status:** Accepted
+- **ID:** ADR-2671
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Scheduled: Phase 5
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (21 CFR Part 11 GxP record truth vs. uncommitted input provenance and explicit draft state legibility), PRD-CRF-015 (WCAG 2.2 Level AA `4.5:1` text and `3:1` non-text contrast across light and dark themes, accessible modal confirmations)

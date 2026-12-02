@@ -1,7 +1,17 @@
 # ADR-FRONTEND-20261128-slot-projected-clinicalrecordcard-mobile-mode-and-shared-use2dgrid: Slot-projected ClinicalRecordCard mobile mode and shared use2DGrid
 
-- **Status:** Accepted
+- **ID:** ADR-FRONTEND-20261128-slot-projected-clinicalrecordcard-mobile-mode-and-shared-use2dgrid
 - **Date:** 2026-11-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** frontend
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** packages/ui/tests/use2DGrid.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

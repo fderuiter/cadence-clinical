@@ -1,7 +1,17 @@
 # ADR-2490: Fail-Fast Startup Validation of Required Settings
 
-- **Status:** Accepted
+- **ID:** ADR-2490
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/ServiceOptionsStartupValidationTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-190
@@ -68,3 +78,9 @@ Two settings still failed late or silently:
 - **Verification Plan:**
   - `tests/Cadence.UnitTests/Execution/Security/DemographicsKeyStartupValidationTests.cs` checks that an empty, non-Base64 or wrong-length key stops the host at startup.
   - `tests/Cadence.UnitTests/Gateway/GatewayServiceUrlValidationTests.cs` checks that the gateway will not start outside Development without service addresses, or with a relative address.
+
+## Amendment (2026-12-01)
+
+The startup and edge validation rules apply to the target three hosts. Beacon validates its separate public identity and narrow participant perimeter.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

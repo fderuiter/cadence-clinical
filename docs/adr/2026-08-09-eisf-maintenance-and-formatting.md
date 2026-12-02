@@ -1,9 +1,23 @@
 # ADR-2350: eISF Browse, RBAC, Downloads, and Completeness
 
+- **ID:** ADR-2350
+- **Date:** 2026-08-09
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Atlas owns eISF operations and presents authorized projections through the platform. Current authority is recorded in [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 Also known as: ADR-065 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-09
 - **Authors:** @fderuiter
 - **Deciders:** @engineering_leads, @qa_lead
 

@@ -780,6 +780,11 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         CliLinterGateService.RunShellcheck(_tempDir, ["scripts/deploy.sh"], preCommit: true, getEnvironmentVariable: k => emptyPathEnv.GetValueOrDefault(k))
             .Should().Be(1, "shellcheck gate must fail closed when binary is missing");
 
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         CreateCadenceBinLinterStubs();
         CliLinterGateService.ResolveShellcheck(_tempDir, k => emptyPathEnv.GetValueOrDefault(k))
             .Should().NotBeNull("shellcheck resolution must prefer .cadence/bin");
@@ -2421,7 +2426,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         [
             "pnpm-lock.yaml",
             "docs/openapi/execution_openapi.json",
-            "docs/openapi/cdisc_openapi.json",
+            "docs/openapi/cadence_openapi.json",
             "apps/web/src/api/generated/execution.ts",
             "apps/web/src/api/types.ts",
             "docs/api/index.md",

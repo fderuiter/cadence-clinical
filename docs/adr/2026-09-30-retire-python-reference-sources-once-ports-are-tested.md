@@ -1,7 +1,17 @@
 # ADR-2492: Retire Python Reference Sources Once Their C# Ports Are Tested
 
-- **Status:** Accepted
+- **ID:** ADR-2492
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053 (development environment and agent guardrails: agents must not treat reference code as the implementation)
@@ -73,3 +83,9 @@ delegation checks, module-local audit mixins) describe behaviour the kernel spec
   `.github/dependabot.yml`.
 - **Verification Plan:** `dotnet build`, the unit, architecture and E2E suites and `pnpm cadence check` pass after the
   deletion; no C# code or test reads a deleted file.
+
+## Amendment (2026-12-01)
+
+Keep Python retired and the operational tooling in .NET. Preserve historical migration and reference inventories as implementation evidence.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

@@ -1,9 +1,23 @@
 # ADR-2362: Relational Outbox System across Execution and eTMF Services
 
+- **ID:** ADR-2362
+- **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** The independent prototype topology, legacy persistence or brand assumptions conflict with the approved product and host boundaries. Apply the current product ownership and migration phase. See [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 Also known as: ADR-2169 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-11
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

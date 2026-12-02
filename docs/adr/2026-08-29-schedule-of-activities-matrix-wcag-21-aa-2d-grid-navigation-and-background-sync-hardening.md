@@ -1,7 +1,17 @@
 # ADR-2235: Schedule of Activities Matrix WCAG 2.1 AA 2D Grid Navigation and Background Sync Hardening
 
-- **Status:** Accepted
+- **ID:** ADR-2235
 - **Date:** 2026-08-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** packages/ui/tests/use2DGrid.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

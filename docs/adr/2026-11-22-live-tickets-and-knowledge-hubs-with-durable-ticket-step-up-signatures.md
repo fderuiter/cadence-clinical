@@ -1,7 +1,17 @@
 # ADR-2645: Live Tickets and Knowledge Hubs with Durable Ticket Step-Up Signatures
 
-- **Status:** Accepted
+- **ID:** ADR-2645
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Tickets/TicketPersistenceAndAuditPostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-TCK-001, PRD-TCK-002, PRD-KNB-001, PRD-KNB-002, PRD-SYS-001, PRD-SYS-003, PRD-SYS-192, SRS-SYS-005
@@ -72,3 +82,9 @@ ADR-2641 established contextual SOP resolution (`GET /api/v1/knowledge/contextua
   - `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj`
   - `dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj` (`SignatureTokenSingleUsePostgresTests`, `TicketPersistenceAndAuditPostgresTests`)
   - `pnpm -r test`, `pnpm -r lint`, `pnpm build`, and `pnpm cadence check`
+
+## Amendment (2026-12-01)
+
+Keep contextual SOP and governed, auditable escalations as existing staff workflow capabilities. The 2+8 product map owns packaging and the host layout. Resolve authorization and signed writes through Core.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

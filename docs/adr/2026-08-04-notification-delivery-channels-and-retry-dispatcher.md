@@ -1,9 +1,23 @@
 # ADR-2334: Notification Delivery Channels and Retry Dispatcher
 
+- **ID:** ADR-2334
+- **Date:** 2026-08-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-054 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-04
 - **Authors:** @fpderutier
 - **Deciders:** @fpderutier
 
@@ -58,3 +72,9 @@ This decision implements requirements under Trace-8.
 
 - **Affected Repositories / Services:** `apps/notifications`
 - **Verification Plan:** Unit tests with mocked external SMTP and webhook HTTP connections to verify success, failures, retries, and bounded backoff.
+
+## Amendment (2026-12-01)
+
+Keep asynchronous notification delivery, retry and idempotency as Workspace capabilities. Use a durable outbox with authorized data and stable clinical references.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

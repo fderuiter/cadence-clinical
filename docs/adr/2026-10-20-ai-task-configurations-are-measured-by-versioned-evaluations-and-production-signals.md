@@ -1,7 +1,17 @@
 # ADR-2634: AI Task Configurations Are Measured by Versioned Evaluations and Production Signals
 
-- **Status:** Accepted
+- **ID:** ADR-2634
 - **Date:** 2026-10-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2489, ADR-2513, ADR-2532, ADR-2630, ADR-2631, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 6
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-051 (agent Proposals name the qualified task configuration version that wrote them)
@@ -198,3 +208,9 @@ The harness runs these checks on every case, in order, and the first failure fai
   - 21 CFR 11.70: qualification attests the run record's content hash.
   - GAMP 5: sets, rubrics and configurations are versioned configuration items under change control (pull requests).
   - HIPAA and GDPR: cases are de-identified and reviewed before commit, and the `deid` gate scans them.
+
+## Amendment (2026-12-01)
+
+Keep versioned evaluations and residency-bound inference. Phase 6 introduces the governed AI harness. Persisted clinical writes require verifiable citations, appropriate authority, recorded human sign-off, and audited Core commands.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

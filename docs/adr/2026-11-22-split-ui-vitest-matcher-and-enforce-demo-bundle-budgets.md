@@ -1,10 +1,19 @@
 # ADR-2537: Split UI Vitest Accessibility Matcher and Enforce Staged Demo Bundle Budgets
 
-- **Status:** Accepted
+- **ID:** ADR-2537
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** None
+- **Supersedes:** ADR-251
+- **Superseded-By:** None
+- **Amends:** ADR-251
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/PublicBundleValidatorServiceTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
-- **Amends:** [ADR-251](2026-08-02-centralized-accessibility-matcher-and-80-percent-coverage-gate.md)
 - **Requirements:** PRD-SYS-001 (WCAG accessibility enforcement without shipping test harnesses or OIDC SDKs into public demo bundles)
 
 ---
@@ -77,3 +86,9 @@ In addition, two other build and verification gaps inflated cold-boot transfer o
   - Vitest unit suites across `packages/ui`, `apps/web`, and `apps/subject-portal` verify `ui/vitest` matcher exports, dynamic `hls.js` loading only for non-demo `.m3u8` manifests, and preserved `isDemoBuild(env)` overrides.
   - `Cadence.UnitTests` and `cadence check dependencies` / `cadence check public-bundle` verify fail-closed rejection of runtime test dependencies, `axe-core`/`keycloak-js` bundle contamination, forbidden preload tags, and byte budget violations.
   - Playwright `staged-demo-subpath` (`apps/web`) and `staged-subpath.spec.js` (`apps/subject-portal`) verify active service-worker control, multi-chunk Rollup execution, zero `hls.js` requests on `#/documents`, and zero HTTP `>= 400` or off-origin requests.
+
+## Amendment (2026-12-01)
+
+Keep the dedicated accessibility matcher subpath and public bundle budgets. ADR-2692 retires the lazy hls.js exception, with real-stack qualification delivered in Phase 6.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

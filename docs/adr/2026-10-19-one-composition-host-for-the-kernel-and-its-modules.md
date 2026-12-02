@@ -1,11 +1,24 @@
 # ADR-2601: One Composition Host for the Kernel and Its Modules
 
-- **Status:** Accepted
+- **ID:** ADR-2601
 - **Date:** 2026-10-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Beacon, Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** ADR-2244, ADR-2540
+- **Related-ADRs:** ADR-2600, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter (gate 2 of epic #5310)
 - **Issues:** #5315, #5313 (part of #5310, gate 2)
-- **Amends:** ADR-2244 (how the modular monolith is hosted), ADR-2540 (the kernel API host)
 - **Requirements:** PRD-SYS-053
 
 ---
@@ -74,3 +87,9 @@ run.
 1. Background jobs, leader locks and in-process event delivery in the host, with an integration test that a committed
    event reaches a consumer once in effect (#5313, #5314).
 2. Module registration seams in the host and the manifest (#5315); Execution moves in under gate 3.
+
+## Amendment (2026-12-01)
+
+Keep one platform composition host for Core and product modules. Workspace and the isolated Beacon public edge are the two other approved Aspire hosts. Treat apps/kernel-api and route examples as source-location history.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

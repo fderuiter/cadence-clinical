@@ -1,9 +1,23 @@
 # ADR-2353: Medical Coding Engine and Query Subsystem Integration
 
+- **ID:** ADR-2353
+- **Date:** 2026-08-09
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-065 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-09
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter, @lead-architect
 
@@ -75,3 +89,9 @@ This decision implements requirements under PRD-QRY-001.
 - **Verification Plan:**
   - Validated by unit/integration tests in `tests/test_system_coding_queries.py`.
   - Executed tests using `pytest` ensuring 100% success rate.
+
+## Amendment (2026-12-01)
+
+Retain atomic coding assignment and query intent with auditable human review. Folio records clinical updates through Core, and any semantic AI suggestion follows the governed proposal path.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

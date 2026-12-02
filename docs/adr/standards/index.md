@@ -1,6 +1,6 @@
 # Clinical Data Interoperability & Standards ADRs (`standards`)
 
-Active Architectural Decision Records for **3. Clinical Data Interoperability & Standards**.
+Architectural Decision Record inventory for **3. Clinical Data Interoperability & Standards**. Use the [decision register](../README.md) for active decisions by product scope.
 
 - [ADR Hub](../index.md) · [ADR Template](../TEMPLATE.md) · [Frozen Legacy Decisions](../legacy-index.md#3-clinical-data-interoperability--standards)
 - Scaffold a new decision in this shard with `pnpm cadence scaffold adr --domain standards "<title>"`.

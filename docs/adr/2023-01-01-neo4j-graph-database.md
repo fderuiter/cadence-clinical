@@ -1,9 +1,29 @@
 # ADR-2262: Neo4j Graph Database for Clinical Metadata
 
+- **ID:** ADR-2262
+- **Date:** 2023-01-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** ADR-2245
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Neo4j-backed protocol storage was retired in favor of immutable PostgreSQL protocol revisions. Current authority is recorded in [ADR-2245](2026-09-29-native-postgresql-protocolversion-snapshots-and-neo4j-retirement.md).
+
 > [!NOTE]
 > Superseded by [ADR-2245](2026-09-29-native-postgresql-protocolversion-snapshots-and-neo4j-retirement.md). Neo4j is retired; protocol versions are immutable snapshots in PostgreSQL.
 
 ## Status
+
+Superseded
+
+Prior recorded stance
 
 Superseded by [ADR-2245](2026-09-29-native-postgresql-protocolversion-snapshots-and-neo4j-retirement.md)
 

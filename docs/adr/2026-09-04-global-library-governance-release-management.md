@@ -1,13 +1,26 @@
 # ADR-2431: Global Library Governance & Release Management
 
-Also known as: ADR-146 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2431
 - **Date:** 2026-09-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2460
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+  Also known as: ADR-146 (former number)
+
 - **Authors:** @jules
 - **Deciders:** @engineering-lead, @quality-officer
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2460](2026-09-30-standards-registry-and-mdr-as-governed-tenant-reference-data.md). The Core protocol design and governed reference data now own release and amendment authority.
 
 ## 1. Context & Problem Statement
 

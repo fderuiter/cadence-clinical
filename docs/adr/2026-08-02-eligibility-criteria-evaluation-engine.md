@@ -1,8 +1,23 @@
 # ADR-2306: Shared Eligibility Criteria Domain Contract, DSL Parser, and Deterministic Evaluator
 
+- **ID:** ADR-2306
+- **Date:** 2026-08-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-053 (former number)
 
-- **Status:** Accepted
 - Date: 2026-08-02
 - Authors: @fderuiter
 - Deciders: @sponsor, @pi
@@ -71,3 +86,9 @@ This decision implements requirements under PRD-MDR-007.
   - Write focused unit tests verifying parsing of comparison, logical, and nested boolean expressions.
   - Validate correct propagation of indeterminate values across logical and comparison operations.
   - Verify aggregate evaluation correct identification of eligibility state, failed IDs, and indeterminate IDs.
+
+## Amendment (2026-12-01)
+
+Keep the authoring and runtime interpretation deterministic against approved protocol versions. Blueprint publishes governed rule metadata and Core supplies canonical study data, with no new evaluator contract.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

@@ -113,7 +113,7 @@ public static class ApiDocsGeneratorService
         foreach (string specRel in indexedSpecs)
         {
             string name = Path.GetFileName(specRel)[..^"_openapi.json".Length];
-            if (name == "cdisc")
+            if (name == "cadence")
             {
                 continue;
             }
@@ -184,7 +184,7 @@ public static class ApiDocsGeneratorService
         foreach (string specPath in specs)
         {
             string contractName = Path.GetFileName(specPath)[..^"_openapi.json".Length];
-            if (contractName == "cdisc")
+            if (contractName == "cadence")
             {
                 continue;
             }
@@ -258,7 +258,7 @@ public static class ApiDocsGeneratorService
         var sb = new StringBuilder();
         sb.Append("# API Reference\n\n");
         sb.Append("Generated from `docs/openapi/*_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand.\n\n");
-        sb.Append("Each page lists the operations a .NET service serves. The specs come from the services themselves (`pnpm cadence sync-openapi-spec`), and the `openapi` quality gate fails when they drift. `docs/openapi/cdisc_openapi.json` aggregates them.\n\n");
+        sb.Append("Each page lists the operations a .NET service serves. The specs come from the services themselves (`pnpm cadence sync-openapi-spec`), and the `openapi` quality gate fails when they drift. `docs/openapi/cadence_openapi.json` aggregates them.\n\n");
         sb.Append("| Service | Operations |\n");
         sb.Append("| ------- | ---------- |\n");
         foreach (var svc in services)

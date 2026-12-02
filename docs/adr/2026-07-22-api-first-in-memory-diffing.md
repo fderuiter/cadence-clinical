@@ -1,7 +1,21 @@
 # ADR-042: Decoupled API-First In-Memory Diffing
 
-- **Status:** Accepted
+- **ID:** ADR-042
 - **Date:** 2026-07-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -63,3 +77,9 @@ This decision implements requirements under Trace-7.
 
 - **Affected Repositories / Services:** `apps/designer/main.py`
 - **Verification Plan:** Validated via automated test coverage in `tests/test_designer_differences.py`, specifically checking missing versions, offline registry handling, timeouts, and successful diff generation.
+
+## Amendment (2026-12-01)
+
+Keep protocol diffing in memory through authorized Blueprint and Core contracts. Protocol identity, candidate scope and version ownership come from Core.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

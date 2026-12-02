@@ -1,7 +1,21 @@
 # ADR-2666: Atomic Dual-Signer Step-Up Verification and Startup-Validated CGT Barcode Key
 
-- **Status:** Accepted
+- **ID:** ADR-2666
 - **Date:** 2026-11-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Allocate
+- **GxP-Impact:** Blinding/RLS, 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (21 CFR Part 11 electronic signature integrity), SRS-SYS-005 (Single-use step-up signature token verification)
@@ -57,3 +71,9 @@ Cell and Gene Therapy (CGT) chain-of-custody workflows in `Cadence.Apps.Executio
 
 - **Affected Repositories / Services:** `packages/engine_core`, `packages/security`, `packages/database`, `packages/testing`, `packages/ui`, `packages/tooling_core`, `apps/execution`, `apps/apphost`, `apps/web`, `docker/docker-compose.yml`, `.env.example`, `docs/`.
 - **Verification Plan:** Verified via `CgtEngineTests`, `SignatureTokenTests`, `SignatureTokenSingleUsePostgresTests`, `CgtApplicationServiceTests`, `CgtEndpointsSecurityTests`, `DemographicsKeyStartupValidationTests`, `CellGeneTherapyCocConsole.spec.ts`, `session_logout_signing.test.js`, `Cadence.ArchitectureTests`, and `pnpm cadence check`.
+
+## Amendment (2026-12-01)
+
+Keep site read and custody guards in the frozen Allocate contract. The dedicated PostgreSQL Allocate role and row-level security enforce treatment-arm isolation; staff projections cannot bypass the barrier.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

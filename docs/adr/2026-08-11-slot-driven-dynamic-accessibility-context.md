@@ -1,7 +1,17 @@
 # ADR-252: Implement slot-driven dynamic accessibility context in Vue 3 SPA components
 
-- **Status:** Accepted
+- **ID:** ADR-252
 - **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** packages/ui/tests/design_system_harmony.test.js
 - **Authors:** @jules
 - **Deciders:** @jules
 

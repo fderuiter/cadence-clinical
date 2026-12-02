@@ -1,7 +1,17 @@
 # ADR-2832: Expand IL Sentinels and Shrink-Only CLI Ratchets
 
-- **Status:** Accepted
+- **ID:** ADR-2832
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/architecture/GxpComplianceTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SEC-001

@@ -1,7 +1,21 @@
 # ADR-2160: Part 11 Electronic Signature Compliance Engine Improvements
 
-- **Status:** Accepted
+- **ID:** ADR-2160
 - **Date:** 2026-08-06
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/SignatureTokenTests.cs, tests/Cadence.IntegrationTests/Database/SignatureTokenSingleUsePostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -75,3 +89,9 @@ Allow deterministic PKCS#1 v1.5 verification to succeed silently (or with a warn
   - `packages/security/crypto_verifier.py`: Implemented legacy RSA-PSS fallback rejection and compliant audit logs.
 - **Verification & Testing**:
   - Tests validating compliance alerts, duplicate block rejections, and PKCS#1 v1.5 signature rejections are maintained in `tests/` and mapped to trace keys under `tests/test_etmf_signing_lifecycle.py`.
+
+## Amendment (2026-12-01)
+
+Preserve verified signer, intent, exact revision and timestamp. Follow the current key, token, and single-use consumption contract.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

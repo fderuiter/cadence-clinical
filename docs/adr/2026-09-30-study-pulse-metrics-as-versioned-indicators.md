@@ -1,7 +1,17 @@
 # ADR-2488: Study Pulse Metrics and Attention Rules as Versioned Indicators
 
-- **Status:** Accepted
+- **ID:** ADR-2488
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/IndicatorSetPostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

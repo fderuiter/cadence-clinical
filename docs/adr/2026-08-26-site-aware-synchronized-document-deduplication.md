@@ -1,9 +1,19 @@
 # ADR-2411: Site-Aware Synchronized Document Deduplication
 
-Also known as: ADR-112 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2411
 - **Date:** 2026-08-26
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+  Also known as: ADR-112 (former number)
+
 - **Authors:** @jules
 - **Deciders:** @engineering_leads
 
@@ -54,3 +64,9 @@ Prior to this specification, the eTMF receiving contract lacked site-aware corre
 
 - **Affected Repositories / Services:** `apps/etmf`, `apps/eisf`
 - **Verification Plan:** Verified via e2e boundary tests in `tests/test_etmf_sync_provenance.py`.
+
+## Amendment (2026-12-01)
+
+Keep tenant-scoped evidence durability and idempotent reconciliation. Use the owning product schema and Core's scoped evidence and audited write contracts. Beacon verifies participant scope on each retry.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

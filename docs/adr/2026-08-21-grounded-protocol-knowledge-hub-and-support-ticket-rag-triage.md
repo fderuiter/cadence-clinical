@@ -1,7 +1,21 @@
 # ADR-2192: Grounded Protocol Knowledge Hub and Support Ticket RAG Triage
 
-- **Status:** Accepted
+- **ID:** ADR-2192
 - **Date:** 2026-08-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Blueprint, Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 6
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -64,3 +78,9 @@ Clinical Research Associates (CRAs) and site personnel frequently encounter ambi
 - Implement `SupportTicketRAGTriageService` in `apps/tickets/services/rag_triage_service.py` with 85% confidence gating.
 - Render interactive citation links in `apps/web/src/components/tickets/TicketDetailDrawer.vue`.
 - Verify with unit and integration tests in `apps/tickets/tests/test_rag_support_triage.py`.
+
+## Amendment (2026-12-01)
+
+Keep cited correspondence and document suggestions in the governed AI proposal flow. Workspace is the staff surface and provider confidence cannot authorize mutations.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

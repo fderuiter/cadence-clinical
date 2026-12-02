@@ -35,7 +35,7 @@ using Yarp.ReverseProxy.Configuration;
 namespace Cadence.UnitTests.Gateway;
 
 /// <summary>
-/// Verifies that the API gateway serves unified (<c>/openapi/cdisc.json</c>) and per-contract
+/// Verifies that the API gateway serves unified (<c>/openapi/cadence.json</c>) and per-contract
 /// (<c>/openapi/{contract}.json</c>) OpenAPI documents plus Scalar UI in <c>Development</c>, rewrites <c>servers</c>
 /// from trusted forwarded headers, ignores untrusted spoofing, hides docs outside <c>Development</c>, and leaves
 /// YARP <c>/api/v1/*</c> routes untouched.
@@ -54,7 +54,7 @@ public sealed class GatewayOpenApiTests
 
         foreach (string openApiPath in new[]
                  {
-                     "/openapi/cdisc.json",
+                     "/openapi/cadence.json",
                      "/openapi/kernel.json",
                      "/openapi/execution_forms.json",
                      "/openapi/tickets.json",
@@ -68,7 +68,7 @@ public sealed class GatewayOpenApiTests
             urls.Should().Equal("http://gateway.cadence.local:8000");
         }
 
-        foreach (string scalarPath in new[] { "/scalar/cdisc", "/scalar/kernel", "/scalar/v1" })
+        foreach (string scalarPath in new[] { "/scalar/cadence", "/scalar/kernel", "/scalar/v1" })
         {
             using var scalarResponse = await client.GetAsync(scalarPath, ct);
             scalarResponse.StatusCode.Should().Be(HttpStatusCode.OK, $"'{scalarPath}' must render Scalar in Development");
@@ -87,7 +87,7 @@ public sealed class GatewayOpenApiTests
             "http://127.0.0.1:1",
             (CadenceHttpHardening.TrustedProxiesKey, "10.0.0.0/8"));
 
-        foreach (string documentPath in new[] { "/openapi/cdisc.json", "/openapi/tickets.json", "/openapi/v1.json" })
+        foreach (string documentPath in new[] { "/openapi/cadence.json", "/openapi/tickets.json", "/openapi/v1.json" })
         {
             var trusted = await gateway.Server.SendAsync(http =>
             {
@@ -170,7 +170,7 @@ public sealed class GatewayOpenApiTests
         });
         authClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        foreach (string path in new[] { "/openapi/cdisc.json", "/openapi/tickets.json", "/openapi/v1.json", "/scalar/cdisc" })
+        foreach (string path in new[] { "/openapi/cadence.json", "/openapi/tickets.json", "/openapi/v1.json", "/scalar/cadence" })
         {
             using var anonResponse = await anonClient.GetAsync(path, ct);
             anonResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
@@ -255,10 +255,10 @@ public sealed class GatewayOpenApiTests
                 using var missingContractResponse = await offlineClient.GetAsync("/openapi/execution.json", ct);
                 missingContractResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
-                using var unifiedResponse = await offlineClient.GetAsync("/openapi/cdisc.json", ct);
+                using var unifiedResponse = await offlineClient.GetAsync("/openapi/cadence.json", ct);
                 unifiedResponse.StatusCode.Should().Be(
                     HttpStatusCode.OK,
-                    "unified OpenAPI fallback must aggregate available local per-contract files even when cdisc_openapi.json is missing and upstreams are offline");
+                    "unified OpenAPI fallback must aggregate available local per-contract files even when cadence_openapi.json is missing and upstreams are offline");
 
                 using var unifiedDoc = JsonDocument.Parse(await unifiedResponse.Content.ReadAsStringAsync(ct));
                 unifiedDoc.RootElement.GetProperty("servers")[0].GetProperty("url").GetString()
@@ -304,7 +304,7 @@ public sealed class GatewayOpenApiTests
                 BaseAddress = new Uri("http://gateway.cadence.local:8000"),
             });
 
-            using var mixedResponse = await mixedClient.GetAsync("/openapi/cdisc.json", ct);
+            using var mixedResponse = await mixedClient.GetAsync("/openapi/cadence.json", ct);
             mixedResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
             using var mixedDoc = JsonDocument.Parse(await mixedResponse.Content.ReadAsStringAsync(ct));

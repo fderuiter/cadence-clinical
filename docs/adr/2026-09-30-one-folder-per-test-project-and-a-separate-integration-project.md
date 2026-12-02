@@ -1,7 +1,17 @@
 # ADR-2500: One Folder per Test Project and a Separate Integration Test Project
 
-- **Status:** Accepted
+- **ID:** ADR-2500
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** ADR-2163
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** .github/workflows/ci.yml
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053 (development environment and agent guardrails: the test suites must be fast to run

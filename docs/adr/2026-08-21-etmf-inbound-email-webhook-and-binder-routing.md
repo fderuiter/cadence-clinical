@@ -1,7 +1,21 @@
 # ADR-110: eTMF Inbound-Email Webhook and Binder Routing
 
-- **Status:** Accepted
+- **ID:** ADR-110
 - **Date:** 2026-08-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter, @gxp-lead
 - **Requirement Reference:** PRD-SYS-001
@@ -56,3 +70,9 @@ This decision implements requirements under PRD-SYS-001.
 
 - **Affected Repositories / Services:** `apps/etmf`, `apps/gateway`, `packages/security`
 - **Verification Plan:** Verify signature verification, routing, replay protection, size-limit checks, multi-attachment behavior, and idempotency using automated integration tests in `tests/test_etmf_inbound_email.py`.
+
+## Amendment (2026-12-01)
+
+Keep idempotent document intake, expiration classification and post-commit notifications under Atlas workflows. Use Atlas schema records and durable integration events.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

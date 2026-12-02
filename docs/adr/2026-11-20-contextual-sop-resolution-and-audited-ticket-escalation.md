@@ -1,7 +1,17 @@
 # ADR-2641: Contextual SOP Specificity Resolution and Audited Support Ticket Escalation
 
-- **Status:** Accepted
+- **ID:** ADR-2641
 - **Date:** 2026-11-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** ADR-2218
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Tickets/TicketPersistenceAndAuditPostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-KNB-001, PRD-KNB-002, PRD-TCK-001, PRD-TCK-002, PRD-SYS-001, PRD-SYS-003, PRD-SYS-192
@@ -74,3 +84,9 @@ Clinical trial staff operating across `/studies` (including `/studies/:studyCode
   - `ContextualHelpEndpointsTests` and `TicketEndpointsTests` in `tests/Cadence.UnitTests` verify 4-tier route specificity, 6-persona SOP coverage, 6-queue routing, Dual-Target SLAs via `FakeClock`, PII rejection, `X-Change-Reason` enforcement, `CallerScope` isolation, and `AuditLogEntry` hash chains.
   - `TicketPersistenceAndAuditPostgresTests` in `tests/Cadence.IntegrationTests` verifies end-to-end PostgreSQL schema migrations, cross-context reload, and Merkle chain integrity.
   - `contextual_help_drawer.test.js`, `knowledge_failures_4523.spec.js`, `TicketsView.spec.js`, and `generated_types.test.js` in `apps/web/tests` verify initial `/ecrf` mount loading, `role="alert"` + retry recovery, live API ticket escalation toasts, and demo-mode `SIM-...` session retention.
+
+## Amendment (2026-12-01)
+
+Keep contextual SOP and governed, auditable escalations as existing staff workflow capabilities. The 2+8 product map owns packaging and the host layout. Resolve authorization and signed writes through Core.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

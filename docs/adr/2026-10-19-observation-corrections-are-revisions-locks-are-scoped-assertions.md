@@ -1,12 +1,21 @@
 # ADR-2621: Observation Corrections Are Revisions; Locks Are Scoped Assertions
 
-- **Status:** Accepted
+- **ID:** ADR-2621
 - **Date:** 2026-10-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** ADR-2804
+- **Superseded-By:** None
+- **Amends:** ADR-2620
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter (chose Option C, "Split", on 2026-10-19)
 - **Issue:** #5404 (under #4719); blocks #4729
 - **Requirements:** PRD-SYS-001 (audit fields and audit entries), 21 CFR 11.10(e) and 11.50
-- **Amends:** kernel specification §5.2, §8.1 (K-FACT-1), §8.2, §10.5; ADR-2620 §4.1 Q3 and §4.2
 
 ---
 

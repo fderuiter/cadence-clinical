@@ -1,7 +1,17 @@
 # ADR-2674: Migrate Web Drawers to Bounded `ClinicalDrawer` and Enforce Viewport Reflow
 
-- **Status:** Accepted
+- **ID:** ADR-2674
 - **Date:** 2026-11-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** scripts/eslint/rules/no-raw-overlays.mjs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-015 (WCAG 2.1 SC 1.4.10 Reflow at 320px, WCAG 2.2 AA dialog focus containment, and tablet/mobile drawer scrollability), PRD-SYS-001 (21 CFR Part 11 electronic signature and GxP change-reason reachability inside clinical drawers and nested modals)
@@ -53,3 +63,9 @@ Following the modal dialog consolidation in ADR-2653, eleven slide-over drawers 
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `eslint.config.mjs`, `docs/components/modal.md`, `docs/adr/index.md`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `pnpm --filter "./packages/*" build`, `pnpm --filter ui test`, `pnpm lint`, `pnpm -r typecheck`, `pnpm --filter web exec vitest run`, `pnpm --filter web exec playwright test tests/e2e/drawer-reflow.spec.ts --project=accessibility`, targeted `web-accessibility.spec.ts` regression suites, and Cadence CLI documentation/ADR checks.
+
+## Amendment (2026-12-01)
+
+Keep current shared Vue accessibility, density and layout controls. Phase 3 governs the Workspace frontend constitution and clinical primitives; Beacon consumes suitable primitives without inheriting staff routes or authority.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

@@ -1,7 +1,21 @@
 # ADR-049: TMF Reference Model Taxonomy Integration
 
-- **Status:** Accepted
+- **ID:** ADR-049
 - **Date:** 2026-07-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas
+- **GxP-Impact:** ICH E6(R3), Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Validation/DiaTmfValidationTests.cs
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter, @jules
 
@@ -145,3 +159,9 @@ The platform's qualification suite provides cryptographic and programmatic assur
 ### 3. Conclusion & Sign-Off
 
 All acceptance criteria of Epic #101 and associated child issues are met. The TMF Reference Model Taxonomy Integration is formally closed and accepted into the baseline.
+
+## Amendment (2026-12-01)
+
+Keep configurable expected-document lists, immutable quality review transitions and validated reference taxonomy. Atlas owns its workflows and audit metadata in its PostgreSQL schema.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

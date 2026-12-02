@@ -1,7 +1,21 @@
 # ADR-SECURITY-20261130-fail-closed-json-scoping-guard-and-standalone-row-caps: Fail-Closed JSON Scoping Guard and Standalone Row Caps
 
-- **Status:** Accepted
+- **ID:** ADR-SECURITY-20261130-fail-closed-json-scoping-guard-and-standalone-row-caps
 - **Date:** 2026-11-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** security
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Database/StandaloneScopingRowCapsPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SYS-004, PRD-SYS-192
@@ -77,3 +91,9 @@ Four enforcement gaps remained in the defense-in-depth boundary:
   - Unit tests in `CadenceSecurityUnitTests`, `ExpiredSubscriptionStandaloneServicesTests` (all 20 backend surfaces + end-to-end verification harness), and `CommercialAndOnboardingUnitTests`.
   - PostgreSQL 18 integration tests in `StandaloneScopingRowCapsPostgresTests` verifying `pg_advisory_xact_lock` serialization under concurrent `Task.WhenAll` bursts.
   - Architecture boundary suite (`Cadence.ArchitectureTests`, `K-XS-2`) and `./bin/cadence check` quality gates.
+
+## Amendment (2026-12-01)
+
+Require the same fail-closed request and SQL scope checks under actual runtime roles. The target schema architecture follows the product boundary restrictions.
+
+See the [Product Taxonomy and Branding ADR](../platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

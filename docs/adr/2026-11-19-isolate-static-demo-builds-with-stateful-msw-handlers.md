@@ -1,7 +1,17 @@
 # ADR-2546: Isolate Static Demo Builds with Stateful MSW Handlers
 
-- **Status:** Accepted
+- **ID:** ADR-2546
 - **Date:** 2026-11-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/web/tests/demo_manifest_determinism.spec.ts
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (Operational boundary isolation and production vs. demo runtime separation)
@@ -64,3 +74,9 @@ Previously, demo builds had four isolation gaps:
 
 - **Affected Repositories / Services:** `apps/web`, `apps/subject-portal`, `packages/ui`.
 - **Verification Plan:** Unit suites (`apps/web/tests/demo_isolation_stateful_msw.spec.js`, `apps/subject-portal/tests/demo_isolation_portal.test.js`, `apps/subject-portal/tests/sw.test.js`), production bundle tree-shaking checks, and headless Chromium verification of compiled demo bundles under `/cadence-clinical/` and `/subject-portal/`.
+
+## Amendment (2026-12-01)
+
+Keep stateful fixtures isolated to approved static demonstrations during migration. Phase 6 qualification executes the real Aspire stack and retires MSW from the qualification path. Test-double results cannot qualify access control, signatures, or clinical mutations.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

@@ -1,7 +1,21 @@
 # ADR-2606: Clinical Canvas Casebook Unification and Kernel Protocol Governance Endpoints
 
-- **Status:** Accepted
+- **ID:** ADR-2606
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace, Core, Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelProtocolVersionPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SYS-004, PRD-SYS-192
@@ -58,3 +72,9 @@ Clinical data capture and protocol go-live workflows previously spanned split su
 
 - **Affected Repositories / Services:** `packages/kernel` (`Abstractions`, `Persistence`, `Api`), `packages/security` (`ProductFamilyGuardMiddleware`), `apps/kernel-api` (`Program.cs`, `TrialOnboardingService.cs`, `DevelopmentDemoData.cs`), `apps/execution` (`ClinicalSubject`, `SubjectApplicationService`, `SubjectEndpoints`), `packages/demo-fixtures`, `apps/web` (`router`, `canvas`, `ProtocolVersionsSection.vue`, `SiteActivationPanel.vue`, `ParticipantSiteAssignment.vue`), `docs/openapi/kernel_openapi.json`, `docs/api/kernel.md`.
 - **Verification Plan:** Verified via `KernelProtocolGovernanceEndpointsTests`, `ExpiredSubscriptionStandaloneServicesTests`, `CommercialAndOnboardingUnitTests`, `SubjectApplicationServiceAssignSiteTests`, `SubjectEndpointsRoutingTests`, `Cadence.ArchitectureTests`, `apps/web` Vitest suites, and Cadence CLI quality sentinels (`adrs`, `openapi`, `api-clients`, `demo-manifest`, `baseline-ratchet`, `public-bundle`).
+
+## Amendment (2026-12-01)
+
+Workspace owns the staff surface. Core owns protocol governance, the canonical command pipeline and signatures.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

@@ -1,13 +1,26 @@
 # ADR-2436: Decommission legacy rendering and v1 signatures
 
-Also known as: ADR-252 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2436
 - **Date:** 2026-09-08
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2261
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+  Also known as: ADR-252 (former number)
+
 - **Authors:** @google-labs-jules[bot]
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2261](2026-09-29-native-csharp-deid-engine-and-canonical-signing.md). The retired rendering and signature migration is recorded here. The current audited command path and signed caller checks govern active signature controls.
 
 ## 1. Context & Problem Statement
 

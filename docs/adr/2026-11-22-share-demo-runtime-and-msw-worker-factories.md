@@ -1,7 +1,17 @@
 # ADR-2538: Share Demo Runtime, Unbacked-Action Guards, and MSW Startup Factories
 
-- **Status:** Accepted
+- **ID:** ADR-2538
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/web/tests/demo_manifest_determinism.spec.ts
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (21 CFR Part 11 regulated workflow integrity, deterministic offline demo isolation, and production bundle hygiene)
@@ -58,3 +68,9 @@ Both interactive clinical applications (`apps/web` and `apps/subject-portal`) ma
 
 - **Affected Repositories / Services:** `packages/demo-fixtures`, `packages/ui`, `apps/web`, `apps/subject-portal`, `packages/tooling_core`, `packages/cli`, `tests/Cadence.UnitTests`, `docs/cli.md`, `docs/CI.md`, `docs/adr/index.md`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `pnpm --filter ui test`, `apps/web` and `apps/subject-portal` Vitest suites (`demo_manifest_determinism`, `demo_isolation_stateful_msw`, `demo_isolation_portal`, `msw_mock_gateway`, `unbacked_actions`), `pnpm --filter web build` and `pnpm --filter subject-portal build` zero-leak bundle checks, `dotnet test` (`DomainEngineUnitTests`, `QualityGateRegistryTests`), and `cadence check` (`duplication`, `adrs`, `cli-docs`, `doc-index`).
+
+## Amendment (2026-12-01)
+
+Keep stateful fixtures isolated to approved static demonstrations during migration. Phase 6 qualification executes the real Aspire stack and retires MSW from the qualification path. Test-double results cannot qualify access control, signatures, or clinical mutations.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

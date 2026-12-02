@@ -1,5 +1,10 @@
 # Cadence Clinical project plan
 
+> [!NOTE]
+> Archived delivery plan. [Product Taxonomy and Branding ADR](adr/platform/2026-12-01-product-taxonomy-and-branding.md)
+> and the [product matrix](product-matrix.md) govern the five-phase roadmap and
+> migration ownership. The issue links below retain historical evidence.
+
 Cadence is in active development with no deployment, live clinical records, or production users. The delivery goal is a fast, trustworthy path from approved protocol to database lock. Start with one synthetic medical-device study and carry it through study build, site execution, discrepancy resolution, and evidence handoff.
 
 Use [Goals and priorities](GOALS_AND_PRIORITIES.md) to select work. The [kernel specification](kernel/CLINICAL_KERNEL_SPECIFICATION.md) governs clinical semantics, the [architecture](../ARCHITECTURE.md) describes the runtime, and the [five-gates epic](https://github.com/fderuiter/cadence-clinical/issues/5310) tracks acceptance evidence. GitHub issues own item status.

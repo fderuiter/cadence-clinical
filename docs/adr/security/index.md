@@ -1,6 +1,6 @@
 # API Gateway, Security & Identity ADRs (`security`)
 
-Active Architectural Decision Records for **2. API Gateway, Security & Identity**.
+Architectural Decision Record inventory for **2. API Gateway, Security & Identity**. Use the [decision register](../README.md) for active decisions by product scope.
 
 - [ADR Hub](../index.md) · [ADR Template](../TEMPLATE.md) · [Frozen Legacy Decisions](../legacy-index.md#2-api-gateway-security--identity)
 - Scaffold a new decision in this shard with `pnpm cadence scaffold adr --domain security "<title>"`.

@@ -1,7 +1,21 @@
 # ADR-2541: Consolidate GxPAuditInterceptor on Cadence.Database and Remove Obsolete Security Interceptor
 
-- **Status:** Accepted
+- **ID:** ADR-2541
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** ADR-2170, ADR-2269, ADR-2377
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/architecture/GxpComplianceTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @cadence-platform
 - **Deciders:** Architecture Review Board
 
@@ -55,3 +69,9 @@ The security package interceptor delegated logging out-of-band to an `AuditDiges
 
 - **Affected Packages:** `packages/security`, `packages/database`
 - **Verification Plan:** Verified via `dotnet build Cadence.sln`, `dotnet test`, and `cadence check` CLI quality sentinels.
+
+## Amendment (2026-12-01)
+
+Shared database interception remains the legacy compatibility mechanism and product audit guard. Core's authoritative clinical command audit applies to module clinical writes.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

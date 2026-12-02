@@ -1,7 +1,18 @@
 # ADR-SECURITY-20261130-retire-gateway-tenant-readonly-shim: Retire Gateway IsTenantReadOnlyAsync Entitlement Cache Shim
 
-- **Status:** Accepted
+- **ID:** ADR-SECURITY-20261130-retire-gateway-tenant-readonly-shim
 - **Date:** 2026-11-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** security
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Security/StandaloneServiceScopeAuthorizationTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SYS-004, PRD-SYS-192
