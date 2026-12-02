@@ -208,9 +208,10 @@ public sealed class ProductFamilyGuardMiddleware : IMiddleware
             return null;
         }
 
-        // Baseline gateway & step-up signature surfaces
+        // Baseline gateway, core platform, & step-up signature surfaces
         if (StartsWithSegment(path, "/api/v1/status")
-            || StartsWithSegment(path, "/api/v1/signatures"))
+            || StartsWithSegment(path, "/api/v1/signatures")
+            || StartsWithSegment(path, "/api/v1/core"))
         {
             return null;
         }
@@ -227,9 +228,10 @@ public sealed class ProductFamilyGuardMiddleware : IMiddleware
             return ResolveExecutionFamilies(path, method);
         }
 
-        // Designer surfaces
+        // Designer / Blueprint surfaces
         if (StartsWithSegment(path, "/api/v1/studies")
-            || StartsWithSegment(path, "/api/v1/protocols"))
+            || StartsWithSegment(path, "/api/v1/protocols")
+            || StartsWithSegment(path, "/api/v1/blueprint"))
         {
             return BlueprintOnly;
         }
@@ -246,19 +248,22 @@ public sealed class ProductFamilyGuardMiddleware : IMiddleware
             return CaptureOnly;
         }
 
-        // Orbit operational surfaces
+        // Orbit / Atlas operational surfaces
         if (StartsWithSegment(path, "/api/v1/etmf")
             || StartsWithSegment(path, "/api/v1/ctms")
             || StartsWithSegment(path, "/api/v1/eisf")
             || StartsWithSegment(path, "/api/v1/org")
             || StartsWithSegment(path, "/api/v1/fileshare")
-            || StartsWithSegment(path, "/api/v1/payments"))
+            || StartsWithSegment(path, "/api/v1/payments")
+            || StartsWithSegment(path, "/api/v1/atlas"))
         {
             return OrbitOnly;
         }
 
-        // Engage participant surfaces
+        // Engage / Beacon participant surfaces
         if (StartsWithSegment(path, "/api/v1/econsent")
+            || StartsWithSegment(path, "/api/v1/beacon")
+            || StartsWithSegment(path, "/api/v1/participant")
             || StartsWithSegment(path, "/api/v1/ai/biometrics")
             || StartsWithSegment(path, "/api/v1/ai/biometric"))
         {
@@ -280,7 +285,8 @@ public sealed class ProductFamilyGuardMiddleware : IMiddleware
         // Assure quality & GxP training surfaces
         if (StartsWithSegment(path, "/api/v1/quality")
             || StartsWithSegment(path, "/api/v1/knowledge")
-            || StartsWithSegment(path, "/api/v1/training"))
+            || StartsWithSegment(path, "/api/v1/training")
+            || StartsWithSegment(path, "/api/v1/assure"))
         {
             return AssureOnly;
         }

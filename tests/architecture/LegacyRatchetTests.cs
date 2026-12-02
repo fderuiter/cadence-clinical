@@ -8,9 +8,9 @@ namespace Cadence.Architecture.Tests;
 
 public sealed partial class LegacyRatchetTests
 {
-    // C# member-call occurrences on main (3cffdf072). Source paths include migrations and exclude build outputs.
+    // C# member-call occurrences ratcheted downward in Phase 4 (217 -> 187 RequirePermission). Source paths include migrations and exclude build outputs.
     [Theory]
-    [InlineData("apps", 217, 70, 76)]
+    [InlineData("apps", 187, 70, 76)]
     [InlineData("platform", 0, 0, 0)]
     [InlineData("products", 0, 0, 0)]
     public void DirectPermissionAndPersistenceCallsStayWithinBudget(
