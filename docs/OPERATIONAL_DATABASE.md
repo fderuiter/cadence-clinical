@@ -44,23 +44,30 @@ services apply their schema by setting the connection's search path to `<schema>
 holds only PostgreSQL extensions. When you query a standalone service schema by hand, set the search path yourself:
 `SET search_path TO ctms, public;`.
 
-### Phase 4 Modular Monolith Spine & First-Wave Product Shells
+### Phase 4–5A Modular Monolith Spine & Product Shells
 
-Alongside the 18 existing `PersistenceModuleCatalog.All` modules above, Phase 4 introduces the consolidated composition
-host `Cadence.Platform.Host` (`platform/host/Cadence.Platform.Host.csproj`), the physically isolated public participant
-edge `Cadence.Beacon.Portal` (`products/beacon/portal/Cadence.Beacon.Portal.csproj`), and four first-wave product
-modules inheriting `GxPModuleDbContext` (`platform/core/Cadence.Core.GxP`):
+Alongside the 18 existing `PersistenceModuleCatalog.All` modules above, the consolidated composition host
+`Cadence.Platform.Host` (`platform/host/Cadence.Platform.Host.csproj`) and the physically isolated public participant
+edge `Cadence.Beacon.Portal` (`products/beacon/portal/Cadence.Beacon.Portal.csproj`) host product modules inheriting
+`GxPModuleDbContext` (`platform/core/Cadence.Core.GxP`):
 
-| Product   | Host(s)                                           | Schema      | DbContext            | Project                                                |
-| --------- | ------------------------------------------------- | ----------- | -------------------- | ------------------------------------------------------ |
-| Blueprint | `Cadence.Platform.Host`                           | `blueprint` | `BlueprintDbContext` | `products/blueprint/Cadence.Products.Blueprint.csproj` |
-| Atlas     | `Cadence.Platform.Host`                           | `atlas`     | `AtlasDbContext`     | `products/atlas/Cadence.Products.Atlas.csproj`         |
-| Beacon    | `Cadence.Platform.Host` / `Cadence.Beacon.Portal` | `beacon`    | `BeaconDbContext`    | `products/beacon/Cadence.Products.Beacon.csproj`       |
-| Assure    | `Cadence.Platform.Host`                           | `assure`    | `AssureDbContext`    | `products/assure/Cadence.Products.Assure.csproj`       |
+| Product   | Host(s)                                           | Schema      | DbContext            | Project                                                                        |
+| --------- | ------------------------------------------------- | ----------- | -------------------- | ------------------------------------------------------------------------------ |
+| Blueprint | `Cadence.Platform.Host`                           | `blueprint` | `BlueprintDbContext` | `products/blueprint/Cadence.Products.Blueprint.csproj`                         |
+| Atlas     | `Cadence.Platform.Host`                           | `atlas`     | `AtlasDbContext`     | `products/atlas/Cadence.Products.Atlas.csproj`                                 |
+| Beacon    | `Cadence.Platform.Host` / `Cadence.Beacon.Portal` | `beacon`    | `BeaconDbContext`    | `products/beacon/Cadence.Products.Beacon.csproj`                               |
+| Assure    | `Cadence.Platform.Host`                           | `assure`    | `AssureDbContext`    | `products/assure/Cadence.Products.Assure.csproj`                               |
+| Folio     | `Cadence.Platform.Host`                           | `folio`     | `FolioDbContext`     | `products/folio/Cadence.Products.Folio/Cadence.Products.Folio.csproj`          |
+| Allocate  | `Cadence.Platform.Host`                           | `allocate`  | `AllocateDbContext`  | `products/allocate/Cadence.Products.Allocate/Cadence.Products.Allocate.csproj` |
 
-Each first-wave product schema enforces forced PostgreSQL Row-Level Security (`GxPTenantRlsSql.EnableForTenantColumn`)
+Each product schema enforces forced PostgreSQL Row-Level Security (`GxPTenantRlsSql.EnableForTenantColumn`)
 across its `audit_log_entries` and domain tables, forbids cross-schema SQL joins, and binds writes through
 `Cadence.Core.GxP` (`IGxPCommandDispatcher` and `IGxPMerkleAuditService`).
+
+For `Allocate` (`allocate` schema), migrations additionally provision the dedicated `cadence_allocate_role` PostgreSQL
+blinding role (`NOSUPERUSER NOBYPASSRLS`) and attach a `RESTRICTIVE` RLS barrier (`allocate_blinding_role_barrier`)
+requiring both `cadence.tenant_id` and `cadence.blinding_scope = 'allocate'`, denying access (`42501`) to treatment
+arms, allocations, and unblinding events from Folio, Atlas, Beacon, Assure, Workspace, and Platform roles.
 
 ## Applying migrations
 

@@ -24,4 +24,15 @@ public interface IKernelEnrollmentSynchronizer
         DateTimeOffset screenedAt,
         string changeReason,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Synchronizes a subject lifecycle status transition into the Clinical Kernel over signed HTTP so Core
+    /// enrollment disposition stays aligned with Execution (1f920117, K-TRUTH-1).
+    /// </summary>
+    Task<Result<bool>> SynchronizeStatusChangeAsync(
+        Guid kernelEnrollmentId,
+        string targetStatus,
+        DateTimeOffset effectiveAt,
+        string changeReason,
+        CancellationToken cancellationToken) => Task.FromResult(Result<bool>.Success(true));
 }

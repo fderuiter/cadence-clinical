@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
-- **Enforced-By:** Scheduled: Phase 5
+- **Enforced-By:** tests/Cadence.UnitTests/Allocate/AllocateBlindingAndCustodyUnitTests.cs, tests/Cadence.IntegrationTests/Allocate/AllocateModuleIntegrationTests.cs
 
 > [!NOTE]
 > **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.

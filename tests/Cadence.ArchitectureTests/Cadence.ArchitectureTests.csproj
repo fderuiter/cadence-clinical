@@ -67,6 +67,10 @@
     <ProjectReference Include="..\..\products\assure\Cadence.Products.Assure\Cadence.Products.Assure.csproj" />
     <ProjectReference Include="..\..\products\atlas\Cadence.Products.Atlas.Contracts\Cadence.Products.Atlas.Contracts.csproj" />
     <ProjectReference Include="..\..\products\atlas\Cadence.Products.Atlas\Cadence.Products.Atlas.csproj" />
+    <ProjectReference Include="..\..\products\folio\Cadence.Products.Folio.Contracts\Cadence.Products.Folio.Contracts.csproj" />
+    <ProjectReference Include="..\..\products\folio\Cadence.Products.Folio\Cadence.Products.Folio.csproj" />
+    <ProjectReference Include="..\..\products\allocate\Cadence.Products.Allocate.Contracts\Cadence.Products.Allocate.Contracts.csproj" />
+    <ProjectReference Include="..\..\products\allocate\Cadence.Products.Allocate\Cadence.Products.Allocate.csproj" />
   </ItemGroup>
 
   <ItemGroup>

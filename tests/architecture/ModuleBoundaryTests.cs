@@ -19,7 +19,12 @@ public sealed class ModuleBoundaryTests
     [InlineData("Cadence.Products.Folio", "Cadence.Products.Atlas.Contracts", true)]
     [InlineData("Cadence.Products.Folio", "Cadence.Products.Atlas.Persistence", false)]
     [InlineData("Cadence.Products.Folio", "Cadence.Products.Allocate", false)]
+    [InlineData("Cadence.Products.Folio", "Cadence.Products.Allocate.Contracts", true)]
+    [InlineData("Cadence.Products.Atlas", "Cadence.Products.Allocate", false)]
     [InlineData("Cadence.Products.Atlas", "Cadence.Products.Allocate.Persistence", false)]
+    [InlineData("Cadence.Products.Beacon", "Cadence.Products.Allocate", false)]
+    [InlineData("Cadence.Products.Assure", "Cadence.Products.Allocate", false)]
+    [InlineData("Cadence.Products.Blueprint", "Cadence.Products.Allocate", false)]
     [InlineData("Cadence.Workspace.Web", "Cadence.Products.Allocate.Contracts", true)]
     [InlineData("Cadence.Workspace.Web", "Cadence.Products.Allocate.Persistence", false)]
     public void ReferencePolicyEnforcesProductAndBlindingBoundaries(string owner, string target, bool allowed)
