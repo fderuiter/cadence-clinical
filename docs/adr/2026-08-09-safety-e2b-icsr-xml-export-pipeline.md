@@ -1,12 +1,28 @@
 # ADR-064: E2B(R3) ICSR XML Export and Structural Validation
 
+- **ID:** ADR-064
+- **Date:** 2026-08-09
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Vigil
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2464
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** ICSR export uses an ICH E2B(R3) schema-validated representation. See [ADR-2464](2026-10-20-icsr-render-emits-ich-e2br3-validated-against-the-ich-schema.md).
+
+> Original header note: Status Superseded by [ADR-2464](2026-10-20-icsr-render-emits-ich-e2br3-validated-against-the-ich-schema.md)
+
 > [!NOTE]
 > **Superseded Notice (2026-10-20):** the simplified layout and structural check described here did not produce an
 > E2B(R3) message. The ICSR render now emits the HL7 v3 `MCCI_IN200100UV01` message and validates it against the
 > vendored ICH schema: [ADR-2464](2026-10-20-icsr-render-emits-ich-e2br3-validated-against-the-ich-schema.md).
 
-- **Status:** Superseded by [ADR-2464](2026-10-20-icsr-render-emits-ich-e2br3-validated-against-the-ich-schema.md)
-- **Date:** 2026-08-09
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter, @architect-lead
 

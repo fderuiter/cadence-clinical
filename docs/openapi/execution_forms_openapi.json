@@ -3985,7 +3985,7 @@
             "$ref": "#/components/schemas/ExecutionForms_ObservationValueMissingValue"
           }
         ],
-        "description": "The value of a recorded clinical fact (spec \u00A78.1, K-FACT-2, K-FACT-3, ADR-2623): exactly one of a quantity with its\nUCUM unit, a code from a pinned code-system version, text, a boolean, an ISO 8601 date or time at the precision it was\nknown, or a reasoned absence. It is the value \u003Cem\u003Eas entered\u003C/em\u003E: a normalised unit, a standardised result or a\ndecoded label is a derivation of it, never a replacement (K-FACT-2).",
+        "description": "The value of a recorded clinical fact (spec \u00A78.1, K-FACT-2, K-FACT-3, ADR-2623): exactly one of a quantity with its\r\nUCUM unit, a code from a pinned code-system version, text, a boolean, an ISO 8601 date or time at the precision it was\r\nknown, or a reasoned absence. It is the value \u003Cem\u003Eas entered\u003C/em\u003E: a normalised unit, a standardised result or a\r\ndecoded label is a derivation of it, never a replacement (K-FACT-2).",
         "discriminator": {
           "propertyName": "type",
           "mapping": {
@@ -4037,7 +4037,7 @@
             "description": "The code, exactly as the code system writes it."
           }
         },
-        "description": "A code from one pinned code-system version (spec \u00A76.1), such as an NCI CT submission value in CDISC CT 2025-09-26 or\na LOINC answer code. The version is part of the value, so the same code read years later still means what it meant."
+        "description": "A code from one pinned code-system version (spec \u00A76.1), such as an NCI CT submission value in CDISC CT 2025-09-26 or\r\na LOINC answer code. The version is part of the value, so the same code read years later still means what it meant."
       },
       "ExecutionForms_ObservationValueDateTimeValue": {
         "required": [
@@ -4059,7 +4059,7 @@
             "$ref": "#/components/schemas/ExecutionForms_DateTimePrecision"
           }
         },
-        "description": "An ISO 8601 date or date and time at the precision it was known (ISO 8601-1 reduced precision): \u00602026\u0060,\n\u00602026-03\u0060, \u00602026-03-14\u0060, \u00602026-03-14T09:30\u0060 or \u00602026-03-14T09:30:15\u0060. A time may carry \u003C!-- deid-ignore: ISO 8601 format examples, not PHI --\u003E\u0060Z\u0060 or an offset; without one it is the local time where it was observed. A partial date is never padded to a\nfull one."
+        "description": "An ISO 8601 date or date and time at the precision it was known (ISO 8601-1 reduced precision): \u00602026\u0060,\r\n\u00602026-03\u0060, \u00602026-03-14\u0060, \u00602026-03-14T09:30\u0060 or \u00602026-03-14T09:30:15\u0060. A time may carry \u003C!-- deid-ignore: ISO 8601 format examples, not PHI --\u003E\u0060Z\u0060 or an offset; without one it is the local time where it was observed. A partial date is never padded to a\r\nfull one."
       },
       "ExecutionForms_ObservationValueMissingValue": {
         "required": [
@@ -4084,7 +4084,7 @@
             "description": "More about why, such as the reason a test was not done (SDTM \u0060--REASND\u0060); optional."
           }
         },
-        "description": "A value that was not obtained, with why (K-FACT-3): the test was not done, the answer is unknown, the question does\nnot apply, and so on. It is a recorded fact in its own right, corrected like any other value."
+        "description": "A value that was not obtained, with why (K-FACT-3): the test was not done, the answer is unknown, the question does\r\nnot apply, and so on. It is a recorded fact in its own right, corrected like any other value."
       },
       "ExecutionForms_ObservationValueQuantityValue": {
         "required": [
@@ -4123,7 +4123,7 @@
             ]
           }
         },
-        "description": "A measured amount in the UCUM unit it was entered in (K-FACT-2), such as 120 \u0060mm[Hg]\u0060, with an optional\ncomparator for a bound such as \u0026lt;0.5 \u0060mg/dL\u0060. The decimal keeps the precision it was entered with (1.50 stays\n1.50)."
+        "description": "A measured amount in the UCUM unit it was entered in (K-FACT-2), such as 120 \u0060mm[Hg]\u0060, with an optional\r\ncomparator for a bound such as \u0026lt;0.5 \u0060mg/dL\u0060. The decimal keeps the precision it was entered with (1.50 stays\r\n1.50)."
       },
       "ExecutionForms_ObservationValueTextValue": {
         "required": [
@@ -4322,7 +4322,7 @@
             }
           }
         },
-        "description": "Canonical RFC 9457 \u0060ProblemDetails.extensions[\u0022explanation\u0022]\u0060 wire representation of an ADR-2482\nExplanation, shared across kernel error endpoints and standalone RBAC problem details."
+        "description": "Canonical RFC 9457 \u0060ProblemDetails.extensions[\u0022explanation\u0022]\u0060 wire representation of an ADR-2482\r\nExplanation, shared across kernel error endpoints and standalone RBAC problem details."
       },
       "ExecutionForms_ProblemExplanationStep": {
         "required": [

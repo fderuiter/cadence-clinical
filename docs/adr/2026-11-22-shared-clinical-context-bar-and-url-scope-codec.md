@@ -1,7 +1,21 @@
 # ADR-2651: Shared ClinicalContextBar and Canonical URL Scope Codec
 
-- **Status:** Accepted
+- **ID:** ADR-2651
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2481, ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-FRONTEND-20261201-vue-frontend-constitution
+- **Enforced-By:** tools/eslint-plugin-cadence/no-raw-identifier-display.mjs, .dependency-cruiser.frontend.cjs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (21 CFR Part 11 attributable clinical context across workflow transitions), PRD-CRF-015 (WCAG 2.2 Level AA navigation landmarks and minimum 44px touch targets)
@@ -52,3 +66,9 @@ Clinicians, site coordinators, and monitors regularly move between the study-cen
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `docs/components/`, `docs/adr/`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `pnpm --filter ui test`, `pnpm --filter web test`, `pnpm --filter subject-portal test`, `pnpm --filter web typecheck`, `pnpm lint`, `pnpm build`, `pnpm build:demo`, and `dotnet run --project packages/cli/src/Cadence.Cli.csproj -- check`.
+
+## Amendment (2026-12-01)
+
+Keep scoped navigation encoded by canonical NodeRefs. Phase 3 defines the executable Vue 3 and Vite guardrails.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

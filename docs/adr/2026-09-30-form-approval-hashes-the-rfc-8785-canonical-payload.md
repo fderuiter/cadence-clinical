@@ -1,7 +1,18 @@
 # ADR-2513: Form Approval Hashes the RFC 8785 Canonical Payload
 
-- **Status:** Accepted
+- **ID:** ADR-2513
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Blueprint, Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/JsonCanonicalizationTests.cs
+
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** SRS-EDC-003 (PI approval of a form with a Part 11 signature); related: PRD-DOC-003 (a signature bound to the content hash, here for form payloads instead of files)

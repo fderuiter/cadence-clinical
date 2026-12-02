@@ -245,17 +245,10 @@
   </div>
 </template>
 
-<script lang="ts">
-import { defineLazyOverlay } from "../../utils/lazyOverlay";
-
-const SignatureCaptureModal = defineLazyOverlay(
-  () => import("../SignatureCaptureModal.vue")
-);
-</script>
-
 <script setup lang="ts">
 import { computed, getCurrentInstance, ref, useSlots, watch } from "vue";
 import { ClinicalGovernanceBanner, ClinicalLiveRegion } from "ui";
+import { LazySignatureCaptureModal as SignatureCaptureModal } from "../../utils/lazyCanvasOverlays";
 import { type KernelLock, type KernelLockKind } from "../../api/kernelApi";
 import type {
   CoveringScopeLockItem,

@@ -1,11 +1,19 @@
 # ADR-2658: Resolve Shared UI from Workspace Source and Align Verification Scripts
 
-- **Status:** Accepted
+- **ID:** ADR-2658
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** ADR-2323
+- **Superseded-By:** None
+- **Amends:** ADR-2545
+- **Related-ADRs:** None
+- **Enforced-By:** packages/ui/tests/ui_consumer_reachability.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
-- **Supersedes:** [ADR-2323](2026-08-03-migrate-clinical-forms-to-pre-compiled-shared-ui-library.md)
-- **Amends:** [ADR-2545](2026-11-19-centralize-focus-containment-primitives.md)
 - **Requirements:** PRD-CRF-015 (WCAG 2.2 AA shared clinical form, modal, drawer, and accessibility primitive verification), PRD-SYS-001 (deterministic local verification and GxP quality gate parity)
 
 ---

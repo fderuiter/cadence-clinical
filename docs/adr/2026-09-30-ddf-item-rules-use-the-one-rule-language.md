@@ -1,7 +1,18 @@
 # ADR-2502: DDF Item Rules Use the One Rule Language
 
-- **Status:** Accepted
+- **ID:** ADR-2502
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Blueprint, Folio
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** ADR-2293, ADR-2295
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/DdfRulesTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-DDF-001 (XPath skip-logic rules with static circular dependency checks)

@@ -3457,7 +3457,7 @@ describe("ADR-2679 centralized Lucide icons and zero-emoji guardrails", () => {
     const helperViolations = [];
     for (const s of scopes) {
       for (const f of collect(pathMod.join(repoRoot, s))) {
-        const rel = pathMod.relative(repoRoot, f);
+        const rel = pathMod.relative(repoRoot, f).split(pathMod.sep).join("/");
         const text = fsMod.readFileSync(f, "utf8");
         emojiRe.lastIndex = 0;
         if (emojiRe.test(text)) emojiViolations.push(rel);

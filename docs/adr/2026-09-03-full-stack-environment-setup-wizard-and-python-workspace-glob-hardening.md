@@ -1,11 +1,24 @@
 # ADR-2240: Full-Stack Environment Setup Wizard and Python Workspace Glob Hardening
 
-- **Status:** Accepted
+- **ID:** ADR-2240
 - **Date:** 2026-09-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2444
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2444](2026-09-25-decommission-python-scripts-to-native-dotnet-10-tooling.md). Native Cadence CLI, .NET traceability and the current CI qualification workflow replace Python or dual-stack tooling.
 
 ## 1. Context & Problem Statement
 
@@ -56,11 +69,11 @@ _any_ C# change in the repository, including the `Cadence.Cli` fix below.
 
 ## 3. Options Considered
 
-### Option 1: **Add a single full-stack `scripts/setup_wizard.sh` (+ `.ps1` twin) that
+### Option 1: \*\*Add a single full-stack `scripts/setup_wizard.sh` (+ `.ps1` twin) that
 
 - **Overview:** detects its environment and orchestrates the existing per-stack scripts,
   wired into `make wizard`, the devcontainer, the Claude Code SessionStart
-  hook, and `dotnet cadence wizard onboarding` (Selected)**
+  hook, and `dotnet cadence wizard onboarding` (Selected)\*\*
 - _**Pros:**_
   - ✅ Satisfies architectural requirements
 - _**Cons:**_

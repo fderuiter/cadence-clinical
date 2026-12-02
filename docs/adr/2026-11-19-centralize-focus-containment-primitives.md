@@ -1,7 +1,17 @@
 # ADR-2545: Centralize Focus Containment Primitives
 
-- **Status:** Accepted
+- **ID:** ADR-2545
 - **Date:** 2026-11-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** None
+- **Supersedes:** ADR-2544
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2658, ADR-FRONTEND-20261130-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** packages/ui/tests/useFocusTrap.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Amended by:** [ADR-2658](2026-11-23-resolve-shared-ui-from-source-and-align-verification-scripts.md)
@@ -53,3 +63,9 @@ Even after introducing shared focus-trap primitives in `packages/ui` (ADR-2544),
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`, `docs/components/modal.md`, `docs/components/index.md`.
 - **Verification Plan:** Verified via `pnpm -r lint`, `pnpm --filter web typecheck`, `pnpm -r test`, `pnpm --filter subject-portal test:e2e`, and `pnpm cadence check`.
+
+## Amendment (2026-12-01)
+
+Keep shared overlay focus containment and keyboard coordination. ADR-2658 updates source resolution. The later shared overlay ADR governs mobile viewport behavior.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

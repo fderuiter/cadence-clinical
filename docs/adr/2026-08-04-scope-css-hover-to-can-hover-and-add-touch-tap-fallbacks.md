@@ -1,9 +1,19 @@
 # ADR-2337: Scope CSS hover to can hover and add touch tap fallbacks
 
-Also known as: ADR-256 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2337
 - **Date:** 2026-08-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** apps/web/tests/components/PointerEventsAndMobileDrawers.spec.js
+  Also known as: ADR-256 (former number)
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

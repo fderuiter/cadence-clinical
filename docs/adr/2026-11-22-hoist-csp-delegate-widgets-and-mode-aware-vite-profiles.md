@@ -1,7 +1,17 @@
 # ADR-2498: Hoist CSP Meta Directives, Delegate Clinical Widgets, and Scope Mode-Aware Vite CSP Profiles
 
-- **Status:** Accepted
+- **ID:** ADR-2498
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/PublicBundleValidatorServiceTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (de-identification and security compliance gates), WCAG 2.2 Level AA
@@ -75,3 +85,9 @@ ADR-2497 introduced browser `Content-Security-Policy` `<meta>` tags across the t
 
 - **Affected Repositories / Services:** `docs/.vitepress/config.mjs`, `scripts/vite-hoist-csp.mjs`, `apps/subject-portal`, `apps/web`, `packages/ui`, `packages/tooling_core`, `tests/Cadence.UnitTests`.
 - **Verification Plan:** xUnit tests in `PublicBundleValidatorServiceTests`, Vitest unit suites in `docs/.vitepress/navigation.test.mjs`, `packages/ui`, `apps/subject-portal`, and `apps/web`, full `pnpm docs:build` + `pnpm docs:stage-demos` + `cadence check public-bundle`, and Playwright Chromium accessibility + `securitypolicyviolation` verification across VitePress docs, `/subject-portal/`, and `/demo/` HLS/PDF previews.
+
+## Amendment (2026-12-01)
+
+Keep strict build-specific CSP and bundle validation. Public demo builds are fixtures. Workspace remains a private staff application and Beacon retains its separate public perimeter and identity configuration.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

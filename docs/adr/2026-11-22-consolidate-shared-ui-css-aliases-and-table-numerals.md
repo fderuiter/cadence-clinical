@@ -1,7 +1,17 @@
 # ADR-2650: Consolidate Shared UI CSS Aliases, Focus Resets, and Table Numerals
 
-- **Status:** Accepted
+- **ID:** ADR-2650
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** packages/ui/tests/design_system_harmony.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (21 CFR Part 11 regulated UI consistency and validation cues), PRD-CRF-015 (WCAG 2.2 Level AA keyboard focus indicators, 48px touch targets, and tabular numeral alignment)

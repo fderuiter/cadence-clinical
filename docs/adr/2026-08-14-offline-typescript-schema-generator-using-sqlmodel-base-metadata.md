@@ -1,7 +1,21 @@
 # ADR-2173: Offline TypeScript Schema Generator using SQLModel Base Metadata
 
-- **Status:** Accepted
+- **ID:** ADR-2173
 - **Date:** 2026-08-14
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** ADR-2233
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** OpenAPI and generated clients replace SQLModel metadata as frontend type inputs. Current authority is recorded in [ADR-2233](2026-09-02-migration-to-dotnet-10-architecture-and-standards.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

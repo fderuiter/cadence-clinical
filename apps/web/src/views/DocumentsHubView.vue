@@ -709,24 +709,25 @@ const sortedDocuments = computed(() => {
   });
 });
 
+function matchesOptionalScopeField(filterValue, recordValue) {
+  return !filterValue || !recordValue || recordValue === filterValue;
+}
+
+function matchesFolderScope(file, f) {
+  if (f.studyId && file.study_id !== f.studyId) return false;
+  return (
+    matchesOptionalScopeField(f.siteId, file.site_id) &&
+    matchesOptionalScopeField(f.zoneCode, file.zone_code) &&
+    matchesOptionalScopeField(f.sectionCode, file.section_code) &&
+    matchesOptionalScopeField(f.folderCode, file.folder_code)
+  );
+}
+
 const totalItems = computed(() => sortedDocuments.value.length);
 const scopedPoolCount = computed(() => {
   const f = fileshareStore.activeFilters;
-  return fileshareStore.files.filter((file) => {
-    if (f.studyId && file.study_id !== f.studyId) return false;
-    if (f.siteId && file.site_id && file.site_id !== f.siteId) return false;
-    if (f.zoneCode && file.zone_code && file.zone_code !== f.zoneCode)
-      return false;
-    if (
-      f.sectionCode &&
-      file.section_code &&
-      file.section_code !== f.sectionCode
-    )
-      return false;
-    if (f.folderCode && file.folder_code && file.folder_code !== f.folderCode)
-      return false;
-    return true;
-  }).length;
+  return fileshareStore.files.filter((file) => matchesFolderScope(file, f))
+    .length;
 });
 const hubStatusSummary = computed(() => {
   if (fileshareStore.isLoading) {

@@ -1,12 +1,25 @@
 # ADR-2464: ICSR Render Emits ICH E2B(R3) Validated Against the ICH Schema
 
-- **Status:** Accepted
+- **ID:** ADR-2464
 - **Date:** 2026-10-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Vigil
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** ADR-064, ADR-2236
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-PVG-004 (periodic aggregate safety reports), PRD-SYS-001 (audit fields and entries)
 - **Issues:** #5573
-- **Supersedes:** [ADR-064](2026-08-09-safety-e2b-icsr-xml-export-pipeline.md)
 
 ---
 
@@ -123,3 +136,9 @@ The same inspection found the DSUR compiler miscounting:
 - **Verification Plan:** `IcsrRenderTests` (golden file, schema validity of the complete and minimal reports, each
   missing and invalid element), `DsurCompilationTests` and `SafetyPersistencePostgresTests` (SAE count, arm grouping,
   unrounded `double precision` exposure, audit versions).
+
+## Amendment (2026-12-01)
+
+Maintain existing public standard wire format behavior within the frozen Vigil contract, through scoped data contracts.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

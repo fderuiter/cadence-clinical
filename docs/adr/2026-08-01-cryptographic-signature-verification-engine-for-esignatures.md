@@ -1,7 +1,21 @@
 # ADR-120: Cryptographic Signature Verification Engine for Electronic Signatures
 
-- **Status:** Accepted
+- **ID:** ADR-120
 - **Date:** 2026-08-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/SignatureTokenTests.cs, tests/Cadence.IntegrationTests/Database/SignatureTokenSingleUsePostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 
@@ -54,3 +68,9 @@ To meet the stringent standards of FDA 21 CFR Part 11 for electronic records and
   - `packages/security/crypto_verifier.py`
 - **Verification Plan:**
   - Verification is covered by comprehensive unit tests in `tests/test_clinical_validation_engines.py` and integration flows checking electronic signature validity.
+
+## Amendment (2026-12-01)
+
+Keep tamper-evident signature verification in shared security. Token acceptance follows ADR-2259 and the current signing authorities.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

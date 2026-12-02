@@ -1,7 +1,21 @@
 # ADR-2476: Synchronous CDISC ODM v1.3.2 and USDM v4 Protocol Draft Import and Self-Service Study Registration
 
-- **Status:** Accepted
+- **ID:** ADR-2476
 - **Date:** 2026-11-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/OdmDesignImporterTests.cs, tests/Cadence.UnitTests/Packages/UsdmDesignImporterTests.cs
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (signed reason for change and per-tenant audit trail), kernel spec K007, K-PROT-1, K-PROJ-1
@@ -58,3 +72,9 @@
 
 - **Affected Packages / Services:** `packages/kernel/src/Cadence.Kernel.Abstractions`, `packages/kernel/src/Cadence.Kernel.Persistence`, `packages/kernel/src/Cadence.Kernel.Api`, `packages/ddf`, `apps/kernel-api`, `apps/web`.
 - **Verification Plan:** Validated by `OdmDesignImporterTests` (all 36 bundled CDISC Library eCRF files, DTD/XXE blocking, 10 MB limit, vendor/terminology import notes), `KernelStudyImportEndpointsTests` (visibility filtering, permissions, signed `X-Change-Reason`, `Idempotency-Key` replay, `Draft`-only status), `Cadence.ArchitectureTests` (`StandardsBoundaryTests`, `KernelLayeringTests`), and Vitest specs (`StudyCanvasImport.spec.js`, `EcrfSchemaImport.spec.js`).
+
+## Amendment (2026-12-01)
+
+Keep synchronous ODM and USDM draft import with acknowledged mapping losses. Blueprint owns compilation; Core owns draft registration and canonical protocol versions through the platform host.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

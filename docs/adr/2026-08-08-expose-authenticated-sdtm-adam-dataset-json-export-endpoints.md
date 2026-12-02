@@ -1,9 +1,23 @@
 # ADR-2348: Expose Authenticated SDTM/ADaM Dataset-JSON Export Endpoints
 
+- **ID:** ADR-2348
+- **Date:** 2026-08-08
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** This cross-domain export prototype is outside current pilot scope. The phase roadmap governs any disposition of the existing interop modules. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 Also known as: ADR-059 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-08
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

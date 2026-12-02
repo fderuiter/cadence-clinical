@@ -1,7 +1,21 @@
 # ADR-2193: Multimodal eTMF and eISF Document Intelligence and DIA Reference Model Classifier
 
-- **Status:** Accepted
+- **ID:** ADR-2193
 - **Date:** 2026-08-21
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas, Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 6
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -71,3 +85,9 @@ Clinical Trial Master File (eTMF) and Investigator Site File (eISF) management r
 - Implement eISF document intelligence integration in `apps/eisf/presentation/routers/eisf.py`.
 - Update web UI in `apps/web/src/views/DocumentManagerView.vue` with document intelligence inspector and CRA QC review controls.
 - Verification through automated unit, integration, and GxP traceability tests under `apps/etmf/tests/test_document_intelligence.py` and `apps/eisf/tests/test_eisf_intelligence.py`.
+
+## Amendment (2026-12-01)
+
+Keep cited correspondence and document suggestions in the governed AI proposal flow. Workspace is the staff surface and provider confidence cannot authorize mutations.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

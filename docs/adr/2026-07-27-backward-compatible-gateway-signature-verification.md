@@ -1,7 +1,21 @@
 # ADR-085: Backward-Compatible Gateway Signature Verification
 
-- **Status:** Accepted
+- **ID:** ADR-085
 - **Date:** 2026-07-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2256
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Gateway and direct callers are validated fail closed under the signed caller contract. Legacy signature fallbacks grant no authority. Current authority is recorded in [ADR-2256](2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

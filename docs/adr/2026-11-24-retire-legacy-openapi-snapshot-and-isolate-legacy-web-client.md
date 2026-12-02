@@ -1,7 +1,17 @@
 # ADR-2678: Retire Legacy OpenAPI Snapshot, Isolate Legacy Web Client, and Prune Uncalled Web Types
 
-- **Status:** Accepted
+- **ID:** ADR-2678
 - **Date:** 2026-11-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** ADR-2816
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/web/tests/api/noRawGatewayFetchRule.spec.ts
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053 (development environment guardrails, contract drift prevention, and build hygiene)
@@ -60,3 +70,9 @@ Following the retirement of per-service Python OpenAPI snapshots in [ADR-2816](2
 
 - **Affected Repositories / Services:** `.gitattributes`, `packages/tooling_core`, `tests/Cadence.UnitTests`, `apps/web`, `eslint.config.mjs`, `docs/api/`, `docs/openapi/`, `docs/web/`, `docs/cli.md`, `docs/adr/`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `dotnet build Cadence.sln`, `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj`, `dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj`, `pnpm -r typecheck`, `pnpm lint`, `pnpm -r test` (including `interop_esource_and_legacy_types.spec.ts`, `EhrReconciliationDrawer.spec.ts`, `drawer_responsiveness.spec.js`, `chunkSplitAndBoot.spec.ts`, `cold_boot_bundle.spec.ts`, and `ui_consumer_reachability.test.js`), `pnpm --filter web build`, and `pnpm cadence check` (`openapi`, `api-clients`, `adrs`, `validate-doc-index`, `markdown`, `cli-docs`, `deid`, `duplication`).
+
+## Amendment (2026-12-01)
+
+Keep the live typed Workspace API slice and documented interop exception. This decision amends the legacy snapshot retention clause in ADR-2816.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

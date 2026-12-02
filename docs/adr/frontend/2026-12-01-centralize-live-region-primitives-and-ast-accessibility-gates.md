@@ -1,7 +1,17 @@
 # ADR-FRONTEND-20261201-centralize-live-region-primitives-and-ast-accessibility-gates: Centralize Live-Region Primitives and AST Accessibility Gates
 
-- **Status:** Accepted
+- **ID:** ADR-FRONTEND-20261201-centralize-live-region-primitives-and-ast-accessibility-gates
 - **Date:** 2026-12-01
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** frontend
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2656, ADR-FRONTEND-20261128-shared-governance-banners-and-single-surface-new-form-entry, ADR-FRONTEND-20261130-shared-fragment-anchor-primitive-and-sequential-heading-lint-gates, ADR-FRONTEND-20261201-vue-frontend-constitution
+- **Enforced-By:** scripts/eslint/rules/live-region-gates.mjs, packages/ui/tests/ClinicalLiveRegion.test.js, packages/ui/tests/live_region_eslint_rules.test.js, apps/web/tests/e2e/web-accessibility.spec.ts, apps/subject-portal/tests/e2e/portal-accessibility.spec.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

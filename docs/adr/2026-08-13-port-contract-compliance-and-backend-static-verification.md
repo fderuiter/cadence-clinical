@@ -1,7 +1,21 @@
 # ADR-2373: Port Contract Compliance & Backend Static Verification
 
-- **Status:** Accepted
+- **ID:** ADR-2373
 - **Date:** 2026-08-13
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2233
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** .NET analyzer and architecture gates replace mypy as the backend contract enforcement mechanism. Current authority is recorded in [ADR-2233](2026-09-02-migration-to-dotnet-10-architecture-and-standards.md).
+
 - **Authors:** @jules
 - **Deciders:** @jules
 

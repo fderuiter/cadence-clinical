@@ -1,10 +1,24 @@
 # ADR-100: Tickets-to-Notifications Integration Architecture
 
+- **ID:** ADR-100
+- **Date:** 2026-08-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Shared notifications follow the Workspace and platform boundary using authorized durable events. Current authority is recorded in [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 > [!NOTE]
 > Partly superseded by [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md): tickets runs as a module in the composition host instead of a separate service (#5377). The feature decisions below stand.
 
-- **Status:** Accepted
-- **Date:** 2026-08-23
 - **Authors:** Jules
 - **Deciders:** @fderuiter
 

@@ -1,7 +1,18 @@
 # ADR-2494: Field-Level Encryption and Keyed Lookup Hashes for Secrets at Rest
 
-- **Status:** Accepted
+- **ID:** ADR-2494
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Security/DataProtectionPersistenceTests.cs
+
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001

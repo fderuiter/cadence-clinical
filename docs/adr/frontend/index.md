@@ -1,6 +1,6 @@
 # Frontend & Design System ADRs (`frontend`)
 
-Active Architectural Decision Records for **6. Frontend & Design System**.
+Architectural Decision Record inventory for **6. Frontend & Design System**. Use the [decision register](../README.md) for active decisions by product scope.
 
 - [ADR Hub](../index.md) · [ADR Template](../TEMPLATE.md) · [Frozen Legacy Decisions](../legacy-index.md#6-frontend--design-system)
 - Scaffold a new decision in this shard with `pnpm cadence scaffold adr --domain frontend "<title>"`.
@@ -14,3 +14,4 @@ Active Architectural Decision Records for **6. Frontend & Design System**.
 - [ADR-FRONTEND-20261130-shared-fragment-anchor-primitive-and-sequential-heading-lint-gates: Shared fragment anchor primitive and sequential heading lint gates](2026-11-30-shared-fragment-anchor-primitive-and-sequential-heading-lint-gates.md) (2026-11-30)
 - [ADR-FRONTEND-20261130-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs: Upgrade Overlay Primitives dvh Tiers and Zero Raw Dialogs](2026-11-30-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs.md) (2026-11-30)
 - [ADR-FRONTEND-20261201-centralize-live-region-primitives-and-ast-accessibility-gates: Centralize Live-Region Primitives and AST Accessibility Gates](2026-12-01-centralize-live-region-primitives-and-ast-accessibility-gates.md) (2026-12-01)
+- [ADR-FRONTEND-20261201-vue-frontend-constitution: Vue Frontend Constitution](2026-12-01-vue-frontend-constitution.md) (2026-12-01)

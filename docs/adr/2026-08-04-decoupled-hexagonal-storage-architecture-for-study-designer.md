@@ -1,7 +1,21 @@
 # ADR-2158: Decoupled Hexagonal Storage Architecture for Study Designer
 
-- **Status:** Accepted
+- **ID:** ADR-2158
 - **Date:** 2026-08-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @google-labs-jules[bot], @jules
 - **Deciders:** @fderuiter
 
@@ -65,3 +79,9 @@ To resolve this, we have refactored the Study Designer using a hexagonal archite
 - **Verification Plan:**
   - Enforced programmatically using `pytest-archon` inside `tests/test_hexagonal_architecture.py` (`test_designer_core_isolation`).
   - Run pytest: `uv run pytest -o addopts="" tests/test_hexagonal_architecture.py tests/test_hexagonal_domain.py` to confirm boundary verification passes successfully.
+
+## Amendment (2026-12-01)
+
+Keep independent domain and persistence ports in the .NET vertical slices. Resolve shared clinical facts through kernel contracts and use the owning PostgreSQL schema for workflow state.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

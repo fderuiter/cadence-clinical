@@ -20,7 +20,7 @@ When you add or rename a non-ADR document under `docs/`, run `pnpm cadence gener
 | [Agent working notes index](agents/INDEX.md) | Current | Agent domain conventions, issue tracker, and triage labels (`docs/agents/`) |
 | [AI agents & governance index](ai/INDEX.md) | Current | Governed AI runtime, MCP grounding tools, and evaluation specs (`docs/ai/`) |
 | [REST API reference index](api/DOC_INDEX.md) | Generated | Per-service REST API Markdown pages generated from OpenAPI specs (`docs/api/`) |
-| [Former repository migration index](architecture/INDEX.md) | Historical | Archived records from the retired ten-repository extraction plan (`docs/architecture/`) |
+| [Architecture and domain charters](architecture/INDEX.md) | Current | Active domain controls and earlier repository migration records (`docs/architecture/`) |
 | [Engineering blog index](blog/DOC_INDEX.md) | Current | Published Cadence Clinical engineering blog posts (`docs/blog/`) |
 | [CDISC standards index](CDISC/INDEX.md) | Current | CDISC Library API description and USDM reference material (`docs/CDISC/`) |
 | [UI components index](components/DOC_INDEX.md) | Current | Shared Vue component catalog pages (`docs/components/`) |
@@ -46,6 +46,7 @@ When you add or rename a non-ADR document under `docs/`, run `pnpm cadence gener
 | [Frozen legacy ADRs (ADR-049–ADR-2899)](adr/legacy-index.md) | Historical | Frozen index of sequential `ADR-NNNN` records in `docs/adr/*.md` |
 | [Clinical operations & business modules ADRs](adr/operations/index.md) | Current | Domain shard `operations` (`ADR-OPERATIONS-YYYYMMDD-<slug>`) |
 | [Core platform & execution engine ADRs](adr/platform/index.md) | Current | Domain shard `platform` (`ADR-PLATFORM-YYYYMMDD-<slug>`) |
+| [Decision register and active product scopes](adr/README.md) | Current | ADR lifecycle, product lookup, supersession lineage, and enforcement coverage |
 | [API gateway, security & identity ADRs](adr/security/index.md) | Current | Domain shard `security` (`ADR-SECURITY-YYYYMMDD-<slug>`) |
 | [Clinical data interoperability & standards ADRs](adr/standards/index.md) | Current | Domain shard `standards` (`ADR-STANDARDS-YYYYMMDD-<slug>`) |
 | [ADR template](adr/TEMPLATE.md) | Current | Standard 6-section template for new Architectural Decision Records |

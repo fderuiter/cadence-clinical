@@ -1,7 +1,17 @@
 # ADR-2636: Inference Is Pluggable, Residency-Bound and Sandboxed
 
-- **Status:** Accepted
+- **ID:** ADR-2636
 - **Date:** 2026-10-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Intelligence/InferenceRouterTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Issue:** #5550 (epic #5545)
@@ -228,3 +238,9 @@ named secret; there is no default credential anywhere (ADR-2260). Each key is li
   - a request to any host other than the routed provider inside a sandbox is refused;
   - a provider whose supplier record is not `Approved` is refused outside Development;
   - the policy command is refused to an agent actor.
+
+## Amendment (2026-12-01)
+
+Keep versioned evaluations and residency-bound inference. Phase 6 introduces the governed AI harness. Persisted clinical writes require verifiable citations, appropriate authority, recorded human sign-off, and audited Core commands.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

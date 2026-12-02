@@ -1,7 +1,21 @@
 # ADR-048: SDV/TSDV Persistence Foundation and Migration Support
 
-- **Status:** Accepted
+- **ID:** ADR-048
 - **Date:** 2026-07-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2626
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Observation verification uses kernel assertions and transaction guards. Current authority is recorded in [ADR-2626](2026-11-23-observation-assertions-sdv-guards-and-cra-alerts.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

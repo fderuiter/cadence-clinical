@@ -1,7 +1,21 @@
 # ADR-2668: Cache Tenant Resolution, Scoped DbContext Connection Leasing, and Pending-Work Tenant Indexing
 
-- **Status:** Accepted
+- **ID:** ADR-2668
 - **Date:** 2026-11-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Security/StandaloneServiceScopeAuthorizationTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SYS-005
@@ -58,3 +72,9 @@ After enforcing PostgreSQL `ENABLE` and `FORCE ROW LEVEL SECURITY` (`ADR-2548`) 
 
 - **Affected Repositories / Services:** `packages/security`, `packages/database`, `apps/execution`, `apps/knowledge`, `apps/etmf`, `apps/fileshare`, `docs/schema/`, `docs/adr/`, `docs/DOCUMENTATION_INDEX.md`, `tests/Cadence.UnitTests`, `tests/Cadence.IntegrationTests`.
 - **Verification Plan:** Verified via `Cadence.UnitTests` (`StandaloneTenancyCachingAndStampingTests`, `EtmfExportTests`, `MediaTranscoderWorkerTests`, `DocumentConversionWorkerTests`), PostgreSQL 18 `Cadence.IntegrationTests` (`StandaloneTenantIsolationPostgresTests` wire-level `PgStatActivity` pool, `set_config`, RLS, Merkle audit chain, and worker directory function assertions), `Cadence.ArchitectureTests`, `cadence migrations verify all`, and `cadence check`.
+
+## Amendment (2026-12-01)
+
+Maintain request-scoped memoization and an injected IClock for TTL behavior. PostgreSQL sessions enforce the actual product role and cannot expose another product's rows.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

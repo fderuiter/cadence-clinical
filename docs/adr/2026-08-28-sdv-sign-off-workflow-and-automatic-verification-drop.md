@@ -1,9 +1,23 @@
 # ADR-2420: SDV Sign-Off Workflow & Automatic Verification Drop
 
+- **ID:** ADR-2420
+- **Date:** 2026-08-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2620
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Folio verification and correction use authoritative Core revision history and an atomic clinical transaction. See [ADR-2620](2026-10-15-ecrf-correction-transaction-boundary.md).
+
 Also known as: ADR-119 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-28
 - **Authors:** @jules
 - **Deciders:** @engineering-lead, @quality-officer
 

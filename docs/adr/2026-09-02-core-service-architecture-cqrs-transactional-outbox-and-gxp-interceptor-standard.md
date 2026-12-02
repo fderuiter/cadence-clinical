@@ -1,9 +1,23 @@
 # ADR-2428: Core Service Architecture CQRS Transactional Outbox and GxP Interceptor Standard
 
+- **ID:** ADR-2428
+- **Date:** 2026-09-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** ADR-2201, ADR-2229
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-2234 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-09-02
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -99,3 +113,9 @@ This decision record establishes the mandatory internal architecture, request di
 
 - Target files: Core primitives implemented in `packages/engine_core/src/` (`Result.cs`, `DomainError.cs`, `AuditLogEntry.cs`, `GxPAuditInterceptor.cs`).
 - Verification: Verified via unit test suite in `tests/Cadence.UnitTests/Cadence.UnitTests.csproj` with traceability tags (`PRD-SYS-053`).
+
+## Amendment (2026-12-01)
+
+Keep typed services, shared GxP interception, and durable transport where the integration requires it. Kernel and product clinical state commit under ADR-2600 with one audit trail per record.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

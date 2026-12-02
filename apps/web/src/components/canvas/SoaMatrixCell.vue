@@ -113,12 +113,6 @@
   </td>
 </template>
 
-<script lang="ts">
-import { defineLazyOverlay } from "../../utils/lazyOverlay";
-
-const SoaCellPopover = defineLazyOverlay(() => import("./SoaCellPopover.vue"));
-</script>
-
 <script setup lang="ts">
 import { computed, getCurrentInstance, onBeforeUnmount, ref } from "vue";
 import type { RouteLocationRaw } from "vue-router";
@@ -129,6 +123,7 @@ import {
   MapPin,
   Minus,
 } from "lucide-vue-next";
+import { LazySoaCellPopover as SoaCellPopover } from "../../utils/lazyCanvasOverlays";
 import type {
   KernelProtocolVersion,
   KernelSoaColumn,

@@ -1,9 +1,19 @@
 # ADR-2354: Debounced Clinical Code Lookup UI Primitive
 
-Also known as: ADR-065 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2354
 - **Date:** 2026-08-10
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** apps/web/tests/ct_validation.test.js
+  Also known as: ADR-065 (former number)
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

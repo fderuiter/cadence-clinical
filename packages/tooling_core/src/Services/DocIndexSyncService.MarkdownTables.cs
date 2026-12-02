@@ -241,6 +241,7 @@ public static partial class DocIndexSyncService
     private static bool IsAllowedHubAdrTarget(string cleanTarget)
     {
         if (cleanTarget.Equals("adr/index.md", StringComparison.OrdinalIgnoreCase) ||
+            cleanTarget.Equals("adr/README.md", StringComparison.OrdinalIgnoreCase) ||
             cleanTarget.Equals("adr/TEMPLATE.md", StringComparison.OrdinalIgnoreCase) ||
             cleanTarget.Equals("adr/legacy-index.md", StringComparison.OrdinalIgnoreCase))
         {

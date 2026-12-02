@@ -1,7 +1,21 @@
 # ADR-2238: Universal PostgreSQL Persistence Standard and Hybrid JSONB Record Projection
 
-- **Status:** Accepted
+- **ID:** ADR-2238
 - **Date:** 2026-09-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** ADR-068, ADR-2263
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -72,3 +86,9 @@ Under 21 CFR Part 11 and ICH GCP E6(R2) (`PRD-SYS-053`), every entity mutation r
 - **Documentation & Vocabulary:** Updated `CONTEXT.md` with `Universal PostgreSQL Persistence Standard` and `Hybrid Strongly-Typed JSONB Record Projection`.
 - **Database Layer:** Standardized on `packages/database/src/Cadence.Database.csproj` with PostgreSQL provider.
 - **Test Verification:** Verified via `tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj` and `tests/Cadence.UnitTests/Cadence.UnitTests.csproj` under `@req:PRD-SYS-053`.
+
+## Amendment (2026-12-01)
+
+Keep PostgreSQL and governed typed/JSON projections. Each product owns its schema. Core owns canonical clinical values and product queries must not join sibling schemas.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

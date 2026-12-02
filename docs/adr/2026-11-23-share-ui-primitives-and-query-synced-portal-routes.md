@@ -1,7 +1,17 @@
 # ADR-2657: Share UI Primitives and Synchronize Participant Portal Route Queries
 
-- **Status:** Accepted
+- **ID:** ADR-2657
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/subject-portal/tests/portal-router.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (21 CFR Part 11 electronic signature gating and audit provenance), PRD-CRF-015 (WCAG 2.2 Level AA orientation breadcrumbs, disabled-control guidance, and 48px touch targets), PRD-DCT-001 (BYOD participant portal deep-link restoration and mobile ergonomics), PRD-PAT-002 (plain-language receipt review and W-9 payout hold guidance), PRD-SYS-179 (protocol amendment re-consent scope isolation), PRD-SYS-182 (participant wallet ledger inspection)
@@ -52,3 +62,9 @@
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`, `apps/payments`, `tests/Cadence.UnitTests`, `docs/adr/`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `pnpm --filter ui build`, `pnpm --filter ui test`, `pnpm --filter ui lint`, `pnpm --filter subject-portal test`, `pnpm --filter subject-portal lint`, `pnpm --filter subject-portal test:e2e`, `pnpm --filter web typecheck`, `pnpm --filter web lint`, `dotnet test --filter ParticipantSelfServiceAndOcrTests`, and `cadence check` quality gates.
+
+## Amendment (2026-12-01)
+
+Keep shared Vue primitives, route intent and participant query-state behavior while protecting Beacon's independent public edge. Financial and Wallet prototype surfaces are outside the locked roadmap.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

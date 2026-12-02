@@ -63,6 +63,14 @@ const props = defineProps({
     type: String,
     default: "",
   },
+  virtualRowCount: {
+    type: Number,
+    default: undefined,
+  },
+  ariaBusy: {
+    type: Boolean,
+    default: false,
+  },
   plain: {
     type: Boolean,
     default: false,
@@ -561,7 +569,9 @@ const totalColumnSpan = computed(
 
 const slots = useSlots();
 
-const isTableBusy = computed(() => Boolean(props.loading || props.loadingMore));
+const isTableBusy = computed(() =>
+  Boolean(props.ariaBusy || props.loading || props.loadingMore)
+);
 
 const hasPaginationSlot = computed(() => Boolean(slots.pagination));
 
@@ -574,7 +584,7 @@ const showBuiltInPaginationBar = computed(() => {
 });
 
 const tableStatusSummary = computed(() => {
-  if (props.loading) {
+  if (props.loading || props.ariaBusy) {
     return `Loading ${effectiveTitle.value}…`;
   }
   if (paginatedData.value.length === 0) {
@@ -1064,6 +1074,7 @@ const handleRowKeydown = (event, row, idx) => {
         :data-testid="tableTestId || undefined"
         :aria-label="!labelledBy && ariaLabel ? ariaLabel : undefined"
         :aria-labelledby="effectiveTableLabelledBy"
+        :aria-rowcount="virtualRowCount"
         :aria-busy="isTableBusy ? 'true' : undefined"
       >
         <caption :class="captionVisible ? 'table-caption-visible' : 'sr-only'">
@@ -1072,7 +1083,7 @@ const handleRowKeydown = (event, row, idx) => {
           }}
         </caption>
         <thead>
-          <tr>
+          <tr :aria-rowindex="virtualRowCount === undefined ? undefined : 1">
             <th v-if="selectable" class="col-select" scope="col">
               <slot name="header-select">
                 <span class="sr-only">Select</span>

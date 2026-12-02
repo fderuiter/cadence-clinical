@@ -39,6 +39,7 @@ public static partial class AdrValidatorService
     private static readonly HashSet<string> RootIgnoreFiles = new(StringComparer.OrdinalIgnoreCase)
     {
         "TEMPLATE.md",
+        "README.md",
         "index.md",
         "legacy-index.md",
     };

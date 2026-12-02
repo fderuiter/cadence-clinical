@@ -1,7 +1,21 @@
 # ADR-2178: Standardized Hexagonal Architecture and Unified Developer Experience Suite
 
-- **Status:** Accepted
+- **ID:** ADR-2178
 - **Date:** 2026-08-14
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2233
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** The fixed fifteen-service developer stack and Python layering are historical. Current authority is recorded in [ADR-2233](2026-09-02-migration-to-dotnet-10-architecture-and-standards.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

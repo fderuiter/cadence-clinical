@@ -1,8 +1,24 @@
 # ADR-2300: Viewport-Aware Grid Inspector for eCRF designer
 
+- **ID:** ADR-2300
+- **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Blueprint, Workspace
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 ## Status
 
-Accepted
+Amended.
 
 ## Context
 
@@ -29,3 +45,9 @@ We implemented a client-side **Viewport-Aware Grid Inspector**:
 - **Negative:** Relies on client-side estimation, which approximates but does not guarantee absolute layout layout precision across all downstream mobile devices.
 
 This decision supports requirements under Trace-8 and Trace-11.
+
+## Amendment (2026-12-01)
+
+Preserve reusable Vue layout primitives for Folio and Blueprint in Workspace. Apply DESIGN.md and Phase 3 rules to component ownership, density, accessibility and localization.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

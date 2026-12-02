@@ -1,7 +1,17 @@
 # ADR-2462: Validation Findings Derived from Immutable Runs and Attested Decisions
 
-- **Status:** Accepted
+- **ID:** ADR-2462
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** ICH E6(R3), Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/Validation/ValidationFindingTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-004 (declarative rules and multi-layer edit checks), PRD-QRY-003 (cross-form edit check execution), PRD-CRF-013 (tenant data isolation)

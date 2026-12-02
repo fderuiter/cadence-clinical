@@ -1,7 +1,21 @@
 # ADR-2605: Signed Gateway Entitlements and Bitemporal Subscriptions
 
-- **Status:** Accepted
+- **ID:** ADR-2605
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Security/StandaloneServiceScopeAuthorizationTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SYS-004, PRD-SYS-192
@@ -58,3 +72,9 @@ Following `ADR-2547` and `ADR-2604`, self-service trial onboarding and gateway `
 
 - **Affected Repositories / Services:** `docker/cadence-realm.json`, `packages/security`, `apps/gateway`, `packages/kernel` (`Abstractions`, `Domain`, `Application`, `Persistence`, `Api`), `apps/kernel-api`, `apps/execution`, `apps/ctms`, `apps/etmf`, `apps/econsent`, `apps/safety`, `apps/payments`, `apps/tickets`, `apps/web`, `docs/openapi/kernel_openapi.json`, `docs/schema/kernel.md`, `docs/api/kernel.md`.
 - **Verification Plan:** Verified via `CadenceSecurityUnitTests` (including all 20 backend surfaces and all 9 non-closeout + 3 closeout electronic-signature routes), `CommercialAndOnboardingUnitTests`, `ExpiredSubscriptionStandaloneServicesTests`, `Cadence.ArchitectureTests`, PostgreSQL 18 forced-RLS and `KT001` bitemporal integration tests (`Cadence.IntegrationTests`), and `apps/web` Vitest suites (`trial_onboarding_and_plans.test.js`).
+
+## Amendment (2026-12-01)
+
+Shared signed entitlements remain fail closed. Commercial product families and entitlements follow the current taxonomy and do not substitute for clinical authorization.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

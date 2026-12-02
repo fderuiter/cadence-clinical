@@ -1,7 +1,17 @@
 # ADR-TOOLING-20261130-zero-baseline-standalone-slice-ceilings-and-assembly-scanned-persistence: Zero-Baseline Standalone Slice Ceilings and Assembly-Scanned Persistence
 
-- **Status:** Accepted
+- **ID:** ADR-TOOLING-20261130-zero-baseline-standalone-slice-ceilings-and-assembly-scanned-persistence
 - **Date:** 2026-11-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** tooling
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.ArchitectureTests/Architecture/PackageFileSizeSentinelTests.cs, tests/Cadence.ArchitectureTests/ArchitectureSentinelTests.PersistenceAndSlices.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

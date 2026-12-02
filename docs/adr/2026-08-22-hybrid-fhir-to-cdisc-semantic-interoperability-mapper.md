@@ -1,8 +1,24 @@
 # ADR-2390: Hybrid FHIR-to-CDISC Semantic Interoperability Mapper
 
+- **ID:** ADR-2390
+- **Date:** 2026-08-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** This cross-domain export prototype is outside current pilot scope. The phase roadmap governs any disposition of the existing interop modules. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 ## Status
 
-Accepted
+Deprecated.
 
 ## Context
 

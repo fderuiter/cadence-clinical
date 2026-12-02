@@ -1,7 +1,21 @@
 # ADR-2648: Restrict CTMS Delegation of Authority Sign-Off Permissions to Principal Investigator Roles
 
-- **Status:** Accepted
+- **ID:** ADR-2648
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Atlas
+- **GxP-Impact:** 21 CFR Part 11, ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Ctms/DoaEndpointsTests.cs
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-192
@@ -60,3 +74,9 @@ Because `RoleNormalization.NormalizeRole` maps `sub_investigator`, `sub investig
 - **Verification:**
   - `tests/Cadence.UnitTests/Ctms/DoaEndpointsTests.cs` verifies `PermissionMatrix.HasPermission` across PI, sub-investigator, investigator, and sysadmin roles, and exercises `WebApplicationFactory<Cadence.Apps.Ctms.Program>` confirming `sub_investigator` and `investigator` receive HTTP `403 Forbidden` with `SignedOff == false` while `principal_investigator` receives HTTP `200 OK` with `SignedOff == true`.
   - `apps/web/tests/canvas/contracts.spec.ts` verifies generated TypeScript permission parity and `canSignOffDoa` behavior.
+
+## Amendment (2026-12-01)
+
+Keep country-aware study-site activation and auditable prerequisites. Atlas owns activation workflow and Core evaluates effective scoped authority; in-process contracts replace service-owned evidence copies.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

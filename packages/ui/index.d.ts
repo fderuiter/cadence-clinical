@@ -543,6 +543,8 @@ export const ClinicalDataTable: DefineSlotsComponent<
     captionVisible?: boolean;
     labelledBy?: string;
     ariaLabel?: string;
+    virtualRowCount?: number;
+    ariaBusy?: boolean;
     plain?: boolean;
     density?: "compact" | "comfortable" | "touch" | string;
     mobileMode?: "auto" | "cards" | "scroll" | "table" | string;

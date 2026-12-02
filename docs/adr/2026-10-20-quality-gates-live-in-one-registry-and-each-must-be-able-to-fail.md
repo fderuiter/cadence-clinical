@@ -1,7 +1,18 @@
 # ADR-2534: Quality Gates Live in One Registry and Each Must Be Able to Fail
 
-- **Status:** Accepted
+- **ID:** ADR-2534
 - **Date:** 2026-10-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/QualityGateRegistryTests.cs
+
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053 (development guardrails: the checks that guard every commit must be real)

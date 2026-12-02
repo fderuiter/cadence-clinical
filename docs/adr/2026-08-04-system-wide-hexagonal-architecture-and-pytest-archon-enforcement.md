@@ -1,9 +1,23 @@
 # ADR-2338: System-Wide Hexagonal Architecture and Pytest-Archon Enforcement
 
+- **ID:** ADR-2338
+- **Date:** 2026-08-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2233
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** .NET layering and architecture sentinels replace Python and Pytest-Archon architecture enforcement. Current authority is recorded in [ADR-2233](2026-09-02-migration-to-dotnet-10-architecture-and-standards.md).
+
 Also known as: ADR-2156 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-04
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

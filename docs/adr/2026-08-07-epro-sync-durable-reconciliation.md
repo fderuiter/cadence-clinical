@@ -1,7 +1,21 @@
 # ADR-116: ePRO Sync Durable Reconciliation, Defeated Record Retention, and Structural Queries
 
-- **Status:** Accepted
+- **ID:** ADR-116
 - **Date:** 2026-08-07
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Beacon
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **GitHub Issue:** #389
@@ -65,3 +79,9 @@ This decision implements requirements under Trace-9.
 - **Affected Repositories / Services:** Interop microservice (`apps/interop/`).
 - **Verification Plan:** Verified via `tests/test_interop_defeated.py` validating correct persistence of defeated inputs on conflict scenarios, and robust handling of structural sync conflicts (rejection, query opening, exception logging).
 - **Pending/Future Scope Verification**: Client-side IndexedDB AES-GCM encryption and local signature manifestation verification are deferred to #389 and excluded from current automated testing.
+
+## Amendment (2026-12-01)
+
+Retain attributable offline consent and eCOA submissions, durable replay handling and conflict evidence. The independent Beacon participant edge authenticates and scopes each replay, binding signatures to the exact revision through Core.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.
