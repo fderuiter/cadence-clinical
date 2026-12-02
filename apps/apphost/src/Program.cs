@@ -306,12 +306,13 @@ var platformHost = builder.AddProject<Projects.Cadence_Platform_Host>("platform-
     .WithEnvironment("CADENCE_DATA_PROTECTION_KEYS_PATH", dataProtectionKeysPath)
     .WithEnvironment("CADENCE_TRUSTED_PROXIES", trustedProxies)
     .WithEnvironment("CADENCE_ALLOWED_HOSTS", allowedHosts);
-useDatabase(platformHost);
+useDatabase(platformHost.WithEnvironment("Database__MigrateOnStartup", "true"));
 
 builder.AddProject<Projects.Cadence_Beacon_Portal>("beacon-portal")
     .WithHttpEndpoint(port: 8021, name: "http")
     .WithHttpHealthCheck("/healthz/ready")
     .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
+    .WithEnvironment("AUDIT_LOG_SECRET_KEY", auditLogSecretKey)
     .WithEnvironment("CADENCE_DATA_PROTECTION_KEY", dataProtectionKey)
     .WithEnvironment("CADENCE_DATA_PROTECTION_KEYS_PATH", dataProtectionKeysPath)
     .WithEnvironment("CADENCE_TRUSTED_PROXIES", trustedProxies)
