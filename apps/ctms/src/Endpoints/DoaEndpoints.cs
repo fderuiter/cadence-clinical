@@ -36,7 +36,7 @@ public static class DoaEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission(AssignPermission).RequireCallerStudyAndSiteScope();
+            .RequireDynamicCapability(AssignPermission).RequireCallerStudyAndSiteScope();
 
         doa.MapPost("/revoke", RevokeDelegationAsync)
             .WithName("RevokeSiteTasks")
@@ -46,7 +46,7 @@ public static class DoaEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .RequirePermission(RevokePermission).RequireCallerStudyAndSiteScope();
+            .RequireDynamicCapability(RevokePermission).RequireCallerStudyAndSiteScope();
 
         doa.MapPost("/sign-off", SignOffDelegationAsync)
             .WithName("SignOffDelegation")
@@ -56,7 +56,7 @@ public static class DoaEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .RequirePermission(SignOffPermission).RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability(SignOffPermission).RequireCallerStudyAndSiteScope()
             .RequireElectronicSignature("ctms.doa.sign_off", http => http.Request.Path.Value ?? string.Empty);
 
         group.MapDoaQueryEndpoints();

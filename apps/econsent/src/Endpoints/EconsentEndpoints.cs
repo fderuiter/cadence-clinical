@@ -4,7 +4,9 @@ using System.Threading.Tasks;
 using Cadence.Apps.Econsent.Application;
 using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
+using Cadence.Security.Rbac;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -33,19 +35,19 @@ public static class EconsentEndpoints
 
         group.MapPost("/{template_id}/versions/{version_index}/publish", PublishTemplateVersionedAsync)
             .WithName("PublishTemplateVersioned")
-            .RequirePermission("econsent_template:publish").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("econsent_template:publish").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<PublishTemplateResponse>(StatusCodes.Status200OK);
 
         group.MapPost("/{template_id}/publish", PublishTemplateAsync)
             .WithName("PublishTemplate")
-            .RequirePermission("econsent_template:publish").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("econsent_template:publish").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<PublishTemplateResponse>(StatusCodes.Status200OK);
 
         group.MapPost("/{template_id}/versions/{version_index}/capture-consent", CaptureConsentAsync)
             .WithName("CaptureConsentVersioned")
-            .RequirePermission("econsent_consent:capture").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("econsent_consent:capture").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<CaptureConsentResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -54,7 +56,7 @@ public static class EconsentEndpoints
 
         group.MapPost("/{template_id}/capture-consent", CaptureConsentLegacyAsync)
             .WithName("CaptureConsentLegacy")
-            .RequirePermission("econsent_consent:capture").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("econsent_consent:capture").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<CaptureConsentResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -63,6 +65,13 @@ public static class EconsentEndpoints
 
         return app;
     }
+
+    private static TBuilder RequireDynamicCapability<TBuilder>(this TBuilder builder, string capability)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(new AuthorizeAttribute
+        {
+            Policy = PermissionPolicyProvider.PolicyName(capability),
+        });
 
     private static string CaptureConsentActionFor(HttpContext httpContext)
     {

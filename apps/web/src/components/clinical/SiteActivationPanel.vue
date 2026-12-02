@@ -570,6 +570,7 @@ import {
   findKernelStudyRef,
   findStudySites,
   invalidateStudySitesCache,
+  syncCallerSiteScope,
 } from "../../canvas/kernelStudy";
 import { useKernelCanI } from "../../composables/useKernelCanI";
 import { useAuthStore } from "../../stores/auth";
@@ -795,6 +796,7 @@ async function linkSiteInKernel() {
     });
     kernelSiteReason.value = "";
     invalidateStudySitesCache(studyCode.value);
+    await syncCallerSiteScope(authStore, linked.site_code || site);
     await refreshKernelSites(studyCode.value);
     void loadKernelLinkedSites();
     kernelSiteFeedback.value = `Linked site ${linked.site_code || site} to study (${linked.status}).`;
@@ -986,6 +988,7 @@ async function submitQuickSite() {
     );
 
     siteCode.value = created.code;
+    await syncCallerSiteScope(authStore, created.code);
     syncPanelScope(studyCode.value, created.code);
     showCreateSiteForm.value = false;
     newSiteCode.value = "";
