@@ -1,4 +1,4 @@
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse } from "ui/testing";
 import { demoNowIso } from "../../utils/demoMode.js";
 import { resolveDemoCaller } from "../demoPolicy.js";
 import { parseDemoProtocolImportRequest } from "../demoStudyImport.js";

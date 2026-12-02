@@ -19,7 +19,11 @@ import {
   clearSessionKey,
   clearAllSubmissions,
 } from "../src/sync-queue.js";
-import { resetMockWalletLedger } from "../src/mocks/handlers.js";
+import { setupMockServer } from "ui/testing";
+import {
+  gatewayHandlers,
+  resetMockWalletLedger,
+} from "../src/mocks/handlers.js";
 
 function buildReceiptSvgFile(lines, fileName, mimeType = "image/svg+xml") {
   const textNodes = lines
@@ -35,8 +39,11 @@ function buildReceiptSvgFile(lines, fileName, mimeType = "image/svg+xml") {
 describe("Mobile Receipt OCR & Direct ACH Reimbursement Engine", () => {
   const mockUserId = "subject_ocr_001";
   let activeApp = null;
+  let mockServer = null;
 
   beforeEach(async () => {
+    mockServer = setupMockServer(...gatewayHandlers);
+    mockServer.listen({ onUnhandledRequest: "bypass" });
     state.session.userId = mockUserId;
     state.session.roles = "Subject";
     state.session.token = "test_ocr_token";
@@ -101,6 +108,10 @@ describe("Mobile Receipt OCR & Direct ACH Reimbursement Engine", () => {
     }
     clearSessionKey(mockUserId);
     await clearAllSubmissions();
+    if (mockServer) {
+      mockServer.close();
+      mockServer = null;
+    }
     vi.restoreAllMocks();
   });
 

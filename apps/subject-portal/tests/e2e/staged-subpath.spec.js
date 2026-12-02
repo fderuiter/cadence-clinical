@@ -6,7 +6,7 @@ const STAGED_PORTAL_URL =
 test.describe("Staged /cadence-clinical/subject-portal/ Subpath Bundle & Service Worker Verification", () => {
   test.use({ serviceWorkers: "allow" });
 
-  test("boots under /cadence-clinical/subject-portal/ with sw.js?msw=1 active and zero axe-core or keycloak-js chunks", async ({
+  test("boots under /cadence-clinical/subject-portal/ with standalone sw.js active and zero mockServiceWorker.js, axe-core, or keycloak-js requests", async ({
     page,
   }) => {
     const requestedUrls = [];
@@ -33,9 +33,8 @@ test.describe("Staged /cadence-clinical/subject-portal/ Subpath Bundle & Service
       const reg = await navigator.serviceWorker.ready;
       return reg.active?.scriptURL || null;
     });
-    expect(activeWorkerUrl).toContain(
-      "/cadence-clinical/subject-portal/sw.js?msw=1"
-    );
+    expect(activeWorkerUrl).toContain("/cadence-clinical/subject-portal/sw.js");
+    expect(activeWorkerUrl).not.toContain("msw=1");
 
     const pinSetupModal = page.locator("#portal-pin-setup-modal");
     if (
@@ -65,7 +64,7 @@ test.describe("Staged /cadence-clinical/subject-portal/ Subpath Bundle & Service
     expect(portalChunkUrls.length).toBeGreaterThanOrEqual(2);
 
     const contaminatedRequests = requestedUrls.filter((u) =>
-      /\/assets\/(?:axe|axe-core|keycloak|vendor-auth)(?:[-.][^/?]+)?\.m?js\b/i.test(
+      /mockServiceWorker\.js|\/assets\/(?:axe|axe-core|keycloak|vendor-auth)(?:[-.][^/?]+)?\.m?js\b/i.test(
         u
       )
     );

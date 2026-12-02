@@ -4,7 +4,6 @@ import vue from "@vitejs/plugin-vue";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { createStripMockWorkerInProdPlugin } from "../../scripts/vite-strip-mock-worker.mjs";
 import {
   buildModeAwareCspContent,
   configureVitePreviewTimeouts,
@@ -182,7 +181,6 @@ export default defineConfig({
         configurePreviewServer: configureVitePreviewTimeouts,
       };
     })(),
-    createStripMockWorkerInProdPlugin(__dirname),
     createDemoFixturesPlugin(__dirname),
     createConstantFoldDemoModePlugin(__dirname),
   ],
@@ -250,6 +248,10 @@ export default defineConfig({
                 normalizedId.lastIndexOf("node_modules/") +
                   "node_modules/".length
               );
+
+              if (pkgPath.startsWith("openapi-fetch/")) {
+                return "auth";
+              }
 
               if (
                 pkgPath.startsWith("vue/") ||

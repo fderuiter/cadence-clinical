@@ -21,6 +21,3 @@ local-pkg
 magic-string
 pkg-types
 quansync
-string-width
-type-fest
-yargs-parser

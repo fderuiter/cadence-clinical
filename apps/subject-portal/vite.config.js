@@ -3,7 +3,6 @@ import vue from "@vitejs/plugin-vue";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { createStripMockWorkerInProdPlugin } from "../../scripts/vite-strip-mock-worker.mjs";
 import {
   buildModeAwareCspContent,
   configureVitePreviewTimeouts,
@@ -45,14 +44,7 @@ export default defineConfig(({ mode }) => ({
       "../../packages/ui/index.js",
       "../../packages/usdm-schemas/src/epro-validator.ts",
     ],
-    include: [
-      "vue",
-      "vue-router",
-      "pinia",
-      "keycloak-js",
-      "msw",
-      "msw/browser",
-    ],
+    include: ["vue", "vue-router", "pinia", "keycloak-js"],
   },
   plugins: [
     vue(),
@@ -147,8 +139,7 @@ export default defineConfig(({ mode }) => ({
                 !fileName.endsWith(".map") &&
                 fileName !== "sw.js" &&
                 fileName !== "index.html" &&
-                fileName !== "manifest.json" &&
-                !fileName.endsWith("mockServiceWorker.js")
+                fileName !== "manifest.json"
             )
             .sort();
 
@@ -169,7 +160,6 @@ export default defineConfig(({ mode }) => ({
         },
       };
     })(),
-    createStripMockWorkerInProdPlugin(__dirname),
     createDemoFixturesPlugin(__dirname),
     createConstantFoldDemoModePlugin(__dirname),
   ],
@@ -187,6 +177,28 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalizedId = id.replace(/\\/g, "/");
+          if (!normalizedId.includes("node_modules/")) {
+            return undefined;
+          }
+          const pkgPath = normalizedId.slice(
+            normalizedId.lastIndexOf("node_modules/") + "node_modules/".length
+          );
+          if (
+            pkgPath.startsWith("vue/") ||
+            pkgPath.startsWith("@vue/") ||
+            pkgPath.startsWith("vue-router/") ||
+            pkgPath.startsWith("pinia/")
+          ) {
+            return "vendor-vue";
+          }
+          return undefined;
+        },
+      },
+    },
   },
   test: {
     environment: "jsdom",

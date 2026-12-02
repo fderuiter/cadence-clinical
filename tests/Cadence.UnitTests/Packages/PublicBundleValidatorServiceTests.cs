@@ -236,6 +236,11 @@ public sealed class PublicBundleValidatorServiceTests : IDisposable
         Write("docs/.vitepress/dist/demo/index.html", CleanHtml());
         Write("docs/.vitepress/dist/demo/assets/vendor-auth-abc123.js", "export const kc = 1;\n");
         PublicBundleValidatorService.ValidatePublicBundles(_dir).Should().Be(1);
+
+        Directory.Delete(Path.Combine(_dir, "docs/.vitepress/dist/demo"), recursive: true);
+        Write("apps/web/dist/assets/browser-demo.js", "export const err = 'DEMO_UNMOCKED_ENDPOINT';\n");
+        PublicBundleValidatorService.ValidatePublicBundles(_dir).Should().Be(1,
+            "standalone demo builds in apps/web/dist detected via DEMO_UNMOCKED_ENDPOINT must reject keycloak-js chunks without relying on mockServiceWorker.js");
     }
 
     [Fact]

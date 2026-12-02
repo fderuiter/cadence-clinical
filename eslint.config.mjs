@@ -45,7 +45,6 @@ export default [
       "docs/.vitepress/.temp/**",
       "docs/.vitepress/cache/**",
       "docs/.vitepress/dist/**",
-      "**/mockServiceWorker.js",
       "apps/web/src/api/types.ts",
     ],
   },

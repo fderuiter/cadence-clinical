@@ -752,13 +752,19 @@ public sealed partial class ContainerImagePinTests
             "@vue/test-utils",
             "jsdom",
             "fake-indexeddb",
-            "msw",
         })
         {
             AssertMalformedManifestFails(
                 "packages/ui/package.json",
                 $$"""{ "dependencies": { "{{testPackage}}": "catalog:" } }""");
         }
+
+        AssertMalformedManifestFails(
+            "packages/ui/package.json",
+            """{ "dependencies": { "msw": "^3.0.8" } }""");
+        AssertMalformedManifestFails(
+            "packages/ui/package.json",
+            """{ "devDependencies": { "msw": "^3.0.8" } }""");
 
         string cleanDevDepsDir = CreateTempDir();
         try
@@ -775,8 +781,7 @@ public sealed partial class ContainerImagePinTests
                     "vitest": "catalog:",
                     "@vue/test-utils": "catalog:",
                     "jsdom": "catalog:",
-                    "fake-indexeddb": "catalog:",
-                    "msw": "catalog:"
+                    "fake-indexeddb": "catalog:"
                   }
                 }
                 """);

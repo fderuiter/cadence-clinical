@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
-test.describe("Staged /cadence-clinical/demo/ Subpath Bundle & MSW Verification", () => {
-  test("boots with MSW service worker and Rollup chunking active while downloading 0 bytes of axe-core, keycloak-js, and hls.js on #/documents", async ({
+test.describe("Staged /cadence-clinical/demo/ Subpath Bundle & In-Process Mock Gateway Verification", () => {
+  test("boots with in-process mock gateway and Rollup chunking active while downloading 0 bytes of mockServiceWorker.js, axe-core, keycloak-js, and hls.js on #/documents", async ({
     page,
   }) => {
     const requestedUrls: string[] = [];
@@ -19,15 +19,6 @@ test.describe("Staged /cadence-clinical/demo/ Subpath Bundle & MSW Verification"
 
     await page.goto("/cadence-clinical/demo/");
     await expect(page.locator("#main-content")).toBeVisible();
-
-    const activeWorkerUrl = await page.evaluate(async () => {
-      if (!("serviceWorker" in navigator)) return null;
-      const reg = await navigator.serviceWorker.ready;
-      return reg.active?.scriptURL || null;
-    });
-    expect(activeWorkerUrl).toContain(
-      "/cadence-clinical/demo/mockServiceWorker.js"
-    );
 
     const jsChunkUrls = requestedUrls.filter((u) =>
       /\/cadence-clinical\/demo\/assets\/[^?]+\.js(?:$|\?)/.test(u)
@@ -49,7 +40,7 @@ test.describe("Staged /cadence-clinical/demo/ Subpath Bundle & MSW Verification"
     expect(failedAssetUrls).toEqual([]);
 
     const contaminatedRequests = requestedUrls.filter((u) =>
-      /\/assets\/(?:axe|axe-core|keycloak|vendor-auth|hls|vendor-media)(?:[-.][^/?]+)?\.m?js\b/i.test(
+      /mockServiceWorker\.js|\/assets\/(?:axe|axe-core|keycloak|vendor-auth|hls|vendor-media)(?:[-.][^/?]+)?\.m?js\b/i.test(
         u
       )
     );

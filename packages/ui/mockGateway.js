@@ -445,7 +445,7 @@ const GATEWAY_API_PREFIXES = [
 
 /**
  * Whether a request URL targets the API gateway (port 8000) or a service path,
- * so the mock service worker should intercept it instead of passing it through.
+ * so the mock gateway router should intercept it instead of passing it through.
  * @param {URL} url
  * @returns {boolean}
  */
@@ -457,7 +457,7 @@ export function isGatewayApiCall(url) {
 }
 
 /**
- * Normalizes a Vite BASE_URL into a leading-and-trailing-slash Service Worker scope.
+ * Normalizes a Vite BASE_URL into a leading-and-trailing-slash base path.
  * @param {string|undefined} baseUrl
  * @param {string} [fallback="/"]
  * @returns {string}
@@ -469,163 +469,746 @@ export function normalizeMswBasePath(baseUrl, fallback = "/") {
   return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;
 }
 
-/**
- * Resolves base-aware MSW `serviceWorker` registration options (`url` and `{ scope }`).
- * @param {string|undefined} baseUrl
- * @param {{ workerScript?: string, fallbackBase?: string }|string} [config]
- * @returns {{ url: string, options: { scope: string } }}
- */
-export function resolveMswServiceWorkerOptions(baseUrl, config = {}) {
-  const resolvedConfig =
-    typeof config === "string" ? { workerScript: config } : config || {};
-  const fallbackBase = resolvedConfig.fallbackBase || "/";
-  const rawScript = resolvedConfig.workerScript || "mockServiceWorker.js";
-  const cleanScript = rawScript.replace(/^\/+/, "");
-  const scope = normalizeMswBasePath(baseUrl, fallbackBase);
-  return {
-    url: `${scope}${cleanScript}`,
-    options: { scope },
-  };
-}
+export const normalizeMockBasePath = normalizeMswBasePath;
+
+const PASSTHROUGH_SYMBOL = Symbol.for("cadence.mockGateway.passthrough");
+const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 
 /**
- * Waits until the active Service Worker controls the page (or ready/timeout).
- * @param {number} [timeoutMs=1500]
+ * Zero-dependency Fetch Response helper compatible with `new HttpResponse(body, init)`
+ * and `HttpResponse.json(data, init)`.
  */
-export async function waitForMswController(timeoutMs = 1500) {
-  if (
-    typeof navigator === "undefined" ||
-    !("serviceWorker" in navigator) ||
-    navigator.serviceWorker.controller
-  ) {
-    return;
+export class HttpResponse extends Response {
+  /**
+   * @param {BodyInit | null} [body]
+   * @param {ResponseInit} [init]
+   */
+  constructor(body = null, init = undefined) {
+    super(body, init);
   }
-  await Promise.race([
-    new Promise((resolve) => {
-      navigator.serviceWorker.addEventListener("controllerchange", resolve, {
-        once: true,
-      });
-    }),
-    navigator.serviceWorker.ready,
-    new Promise((resolve) => setTimeout(resolve, timeoutMs)),
-  ]);
-}
 
-/**
- * Waits specifically for `navigator.serviceWorker.controller` attachment (`controllerchange` or timeout)
- * when `navigator.serviceWorker.ready` resolved before the active worker claimed control of the client.
- * @param {number} [timeoutMs=1500]
- */
-export async function ensureServiceWorkerController(timeoutMs = 1500) {
-  if (
-    typeof navigator === "undefined" ||
-    !("serviceWorker" in navigator) ||
-    typeof navigator.serviceWorker?.addEventListener !== "function" ||
-    navigator.serviceWorker.controller
-  ) {
-    return;
+  /**
+   * @param {any} data
+   * @param {ResponseInit} [init]
+   * @returns {HttpResponse}
+   */
+  static json(data, init = undefined) {
+    const headers = new Headers(init?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    const status = init?.status ?? 200;
+    const body = NULL_BODY_STATUSES.has(status)
+      ? null
+      : data === undefined
+        ? "null"
+        : JSON.stringify(data);
+    return new HttpResponse(body, { ...init, headers });
   }
-  await new Promise((resolve) => {
-    let timer = null;
-    const done = () => {
-      if (timer !== null) {
-        clearTimeout(timer);
-      }
-      navigator.serviceWorker?.removeEventListener?.("controllerchange", done);
-      resolve();
-    };
-    navigator.serviceWorker.addEventListener("controllerchange", done, {
-      once: true,
+
+  /**
+   * @param {string | null} [body]
+   * @param {ResponseInit} [init]
+   * @returns {HttpResponse}
+   */
+  static text(body = "", init = undefined) {
+    const headers = new Headers(init?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "text/plain;charset=UTF-8");
+    }
+    return new HttpResponse(body ?? "", { ...init, headers });
+  }
+
+  /**
+   * @param {ArrayBuffer | ArrayBufferView} [body]
+   * @param {ResponseInit} [init]
+   * @returns {HttpResponse}
+   */
+  static arrayBuffer(body = new ArrayBuffer(0), init = undefined) {
+    const headers = new Headers(init?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/octet-stream");
+    }
+    if (!headers.has("Content-Length")) {
+      headers.set("Content-Length", String(body ? body.byteLength : 0));
+    }
+    return new HttpResponse(/** @type {BodyInit} */ (body), {
+      ...init,
+      headers,
     });
-    if (navigator.serviceWorker.controller) {
-      done();
-      return;
-    }
-    timer = setTimeout(done, timeoutMs);
-  });
+  }
+
+  /**
+   * @returns {Response}
+   */
+  static error() {
+    return Response.error();
+  }
 }
 
 /**
- * Creates a memoized MSW browser worker `startMswWorker` function without importing `msw` in `ui`.
- * @param {{
- *   getWorker?: () => { start: (options: Record<string, any>) => Promise<any> } | null | undefined,
- *   resolveServiceWorkerOptions?: (baseUrl?: string) => { url: string, options: { scope: string } },
- *   isDemoBuild?: (env?: Record<string, any>) => boolean,
- *   beforeStart?: (customOptions: Record<string, any>) => any,
- *   startedLogMessage?: string,
- *   warningLogPrefix?: string,
- *   controllerTimeoutMs?: number,
- * }} [config]
+ * Signals that an intercepted request should bypass mock handlers and delegate
+ * to the underlying fetch transport.
+ * @returns {HttpResponse}
  */
-export function createMswWorkerStarter(config = {}) {
-  const {
-    getWorker = () => null,
-    resolveServiceWorkerOptions = (baseUrl) =>
-      resolveMswServiceWorkerOptions(baseUrl),
-    isDemoBuild = (env) =>
-      env?.MODE === "demo" || env?.VITE_DEMO_MODE === "true",
-    beforeStart,
-    startedLogMessage = "[MSW] Mock Service Worker started.",
-    warningLogPrefix = "[MSW] Service worker startup warning:",
-    controllerTimeoutMs = 1500,
-  } = config;
+export function passthrough() {
+  const response = new HttpResponse(null, {
+    status: 200,
+    headers: { "x-msw-intention": "passthrough" },
+  });
+  Object.defineProperty(response, PASSTHROUGH_SYMBOL, {
+    value: true,
+    enumerable: false,
+  });
+  return response;
+}
 
-  let startPromise = null;
+/**
+ * Checks whether a Response was produced by `passthrough()`.
+ * @param {Response | null | undefined} response
+ * @returns {boolean}
+ */
+export function isPassthroughResponse(response) {
+  if (!response || typeof response !== "object") {
+    return false;
+  }
+  if (/** @type {any} */ (response)[PASSTHROUGH_SYMBOL]) {
+    return true;
+  }
+  return (
+    typeof response.headers?.get === "function" &&
+    response.headers.get("x-msw-intention") === "passthrough"
+  );
+}
 
-  return async function startMswWorker(customOptions = {}) {
-    if (typeof beforeStart === "function") {
-      const shortcut = await beforeStart(customOptions);
-      if (shortcut !== undefined) {
-        return shortcut;
-      }
+/**
+ * @typedef {Record<string, string>} MockRouteParams
+ * @typedef {{ request: Request, params: MockRouteParams }} MockResolverContext
+ * @typedef {(context: MockResolverContext) => Response | undefined | null | void | Promise<Response | undefined | null | void>} MockRouteResolver
+ * @typedef {{
+ *   info: { method: string, header: string, path: string | RegExp },
+ *   match: (request: Request, baseUrl?: string) => MockRouteParams | null,
+ *   run: (input: { request: Request, baseUrl?: string }) => Promise<{ response: Response, params: MockRouteParams } | null>,
+ * }} MockRequestHandler
+ * @typedef {{
+ *   onUnhandledRequest?: "bypass" | "warn" | "error",
+ *   onUnhandledFrame?: "bypass" | "warn" | "error",
+ *   quiet?: boolean,
+ *   baseUrl?: string,
+ * }} MockListenOptions
+ * @typedef {{
+ *   listen: (options?: MockListenOptions) => void,
+ *   use: (...handlers: MockRequestHandler[]) => void,
+ *   resetHandlers: (...nextHandlers: MockRequestHandler[]) => void,
+ *   close: () => void,
+ * }} MockServer
+ */
+
+/**
+ * @param {string} value
+ * @returns {string}
+ */
+function safeDecodeParam(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * @param {string} raw
+ * @returns {string}
+ */
+function escapeRegexChar(raw) {
+  return raw.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Compiles a path/URL segment pattern (`*` wildcards and `:param` tokens) into a RegExp and ordered param names.
+ * @param {string} patternBody
+ * @returns {{ regex: RegExp, paramNames: string[] }}
+ */
+function compileSegmentPattern(patternBody) {
+  /** @type {string[]} */
+  const paramNames = [];
+  let source = "^";
+  let i = 0;
+
+  while (i < patternBody.length) {
+    const ch = patternBody[i];
+    if (ch === "*") {
+      source += "(?:.*)";
+      i += 1;
+      continue;
     }
+    if (
+      ch === ":" &&
+      (i === 0 || patternBody[i - 1] === "/") &&
+      /[A-Za-z_]/.test(patternBody[i + 1] || "")
+    ) {
+      let end = i + 2;
+      while (
+        end < patternBody.length &&
+        /[A-Za-z0-9_]/.test(patternBody[end])
+      ) {
+        end += 1;
+      }
+      paramNames.push(patternBody.slice(i + 1, end));
+      source += "([^/]+)";
+      i = end;
+      continue;
+    }
+    source += escapeRegexChar(ch);
+    i += 1;
+  }
 
-    const activeWorker = customOptions.worker ?? getWorker();
-    if (typeof window === "undefined" || !activeWorker) {
+  if (!patternBody.endsWith("*") && !patternBody.endsWith("/")) {
+    source += "\\/?";
+  }
+  source += "$";
+
+  return { regex: new RegExp(source), paramNames };
+}
+
+/**
+ * @param {string | undefined} baseUrl
+ * @returns {string}
+ */
+function resolveDefaultOrigin(baseUrl) {
+  if (typeof baseUrl === "string" && /^https?:\/\//i.test(baseUrl)) {
+    try {
+      return new URL(baseUrl).origin;
+    } catch {
+      // fall through
+    }
+  }
+  if (
+    typeof globalThis.location?.origin === "string" &&
+    globalThis.location.origin.startsWith("http")
+  ) {
+    return globalThis.location.origin;
+  }
+  return "http://localhost";
+}
+
+/**
+ * @param {string | RegExp} pattern
+ * @returns {(url: URL) => MockRouteParams | null}
+ */
+function createUrlMatcher(pattern) {
+  if (pattern instanceof RegExp) {
+    return (url) => {
+      const fullTarget = `${url.origin}${url.pathname}`;
+      if (pattern.test(fullTarget) || pattern.test(url.pathname)) {
+        return {};
+      }
+      return null;
+    };
+  }
+
+  const normalizedPattern = String(pattern);
+  if (normalizedPattern === "*") {
+    return () => ({});
+  }
+
+  const extractParams = (compiled, candidate) => {
+    const m = compiled.regex.exec(candidate);
+    if (!m) return null;
+    /** @type {MockRouteParams} */
+    const params = {};
+    for (let idx = 0; idx < compiled.paramNames.length; idx += 1) {
+      params[compiled.paramNames[idx]] = safeDecodeParam(m[idx + 1] ?? "");
+    }
+    return params;
+  };
+
+  if (normalizedPattern.startsWith("*/")) {
+    const compiled = compileSegmentPattern(normalizedPattern.slice(2));
+    return (url) => {
+      const rawPath = url.pathname.replace(/^\/+/, "");
+      const direct = extractParams(compiled, rawPath);
+      if (direct) return direct;
+
+      const stripped = stripGatewayPathPrefix(rawPath);
+      if (stripped !== rawPath) {
+        const fromStripped = extractParams(compiled, stripped);
+        if (fromStripped) return fromStripped;
+      }
+
+      const apiIdx = rawPath.indexOf("/api/");
+      if (apiIdx > 0) {
+        const fromSubpathApi = extractParams(
+          compiled,
+          rawPath.slice(apiIdx + 1)
+        );
+        if (fromSubpathApi) return fromSubpathApi;
+      }
+      return null;
+    };
+  }
+
+  if (normalizedPattern.startsWith("/")) {
+    const compiled = compileSegmentPattern(normalizedPattern);
+    return (url) => extractParams(compiled, url.pathname);
+  }
+
+  const compiledFull = compileSegmentPattern(normalizedPattern);
+  return (url) => extractParams(compiledFull, `${url.origin}${url.pathname}`);
+}
+
+/**
+ * @param {string} expectedMethod
+ * @param {string | RegExp} pathPattern
+ * @param {MockRouteResolver} resolver
+ * @returns {MockRequestHandler}
+ */
+function createHttpHandler(expectedMethod, pathPattern, resolver) {
+  const methodUpper = expectedMethod.toUpperCase();
+  const matchUrl = createUrlMatcher(pathPattern);
+
+  /**
+   * @param {Request} request
+   * @param {string} [baseUrl]
+   * @returns {MockRouteParams | null}
+   */
+  function match(request, baseUrl) {
+    const reqMethod = String(request?.method || "GET").toUpperCase();
+    if (methodUpper !== "ALL" && reqMethod !== methodUpper) {
       return null;
     }
-    if (startPromise && !customOptions.worker) {
-      return startPromise;
+    const origin = resolveDefaultOrigin(baseUrl);
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(String(request.url), origin);
+    } catch {
+      return null;
     }
+    return matchUrl(parsedUrl);
+  }
 
-    const serviceWorker = resolveServiceWorkerOptions(customOptions.baseUrl);
-    const onUnhandledFrame = isDemoBuild(customOptions.env) ? "error" : "warn";
+  /**
+   * @param {{ request: Request, baseUrl?: string }} input
+   * @returns {Promise<{ response: Response, params: MockRouteParams } | null>}
+   */
+  async function run({ request, baseUrl }) {
+    const params = match(request, baseUrl);
+    if (!params) {
+      return null;
+    }
+    const resolverRequest =
+      typeof request?.clone === "function" ? request.clone() : request;
+    const response = await resolver({ request: resolverRequest, params });
+    if (!response) {
+      return null;
+    }
+    return { response, params };
+  }
 
-    const runStart = async () => {
-      try {
-        const registration = await activeWorker.start({
-          onUnhandledFrame,
-          quiet: Boolean(customOptions.quiet),
-          serviceWorker,
-        });
-        await waitForMswController(controllerTimeoutMs);
-        await ensureServiceWorkerController(controllerTimeoutMs);
-        if (startedLogMessage) {
-          console.log(startedLogMessage);
-        }
-        return registration;
-      } catch (err) {
-        if (!customOptions.worker) {
-          startPromise = null;
-        }
-        const resolvedEnv = customOptions.env ?? import.meta.env;
-        if (resolvedEnv?.MODE !== "test") {
-          console.warn(warningLogPrefix, err);
-        }
-        return null;
-      }
+  return {
+    info: {
+      method: methodUpper,
+      header: `${methodUpper} ${String(pathPattern)}`,
+      path: pathPattern,
+    },
+    match,
+    run,
+  };
+}
+
+export const http = {
+  /** @param {string | RegExp} path @param {MockRouteResolver} resolver */
+  all: (path, resolver) => createHttpHandler("ALL", path, resolver),
+  /** @param {string | RegExp} path @param {MockRouteResolver} resolver */
+  get: (path, resolver) => createHttpHandler("GET", path, resolver),
+  /** @param {string | RegExp} path @param {MockRouteResolver} resolver */
+  post: (path, resolver) => createHttpHandler("POST", path, resolver),
+  /** @param {string | RegExp} path @param {MockRouteResolver} resolver */
+  put: (path, resolver) => createHttpHandler("PUT", path, resolver),
+  /** @param {string | RegExp} path @param {MockRouteResolver} resolver */
+  patch: (path, resolver) => createHttpHandler("PATCH", path, resolver),
+  /** @param {string | RegExp} path @param {MockRouteResolver} resolver */
+  delete: (path, resolver) => createHttpHandler("DELETE", path, resolver),
+  /** @param {string | RegExp} path @param {MockRouteResolver} resolver */
+  head: (path, resolver) => createHttpHandler("HEAD", path, resolver),
+  /** @param {string | RegExp} path @param {MockRouteResolver} resolver */
+  options: (path, resolver) => createHttpHandler("OPTIONS", path, resolver),
+};
+
+/**
+ * Evaluates a list of mock handlers sequentially against `request`, falling through
+ * whenever a handler does not match or returns `undefined`.
+ *
+ * @param {ReadonlyArray<MockRequestHandler>} handlers
+ * @param {Request} request
+ * @param {{ baseUrl?: string }} [options]
+ * @returns {Promise<Response | undefined>}
+ */
+export async function getResponse(handlers, request, options = {}) {
+  if (!Array.isArray(handlers) || handlers.length === 0) {
+    return undefined;
+  }
+  for (const handler of handlers) {
+    if (!handler || typeof handler.run !== "function") {
+      continue;
+    }
+    const result = await handler.run({
+      request,
+      baseUrl: options?.baseUrl,
+    });
+    if (result?.response) {
+      return result.response;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Builds a normalized `Request` from `fetch(input, init)` arguments without consuming
+ * `input`'s stream if `input` is a `Request` that may still pass through to native `fetch`.
+ *
+ * @param {RequestInfo | URL} input
+ * @param {RequestInit | undefined} init
+ * @param {string} baseHref
+ * @returns {Promise<Request>}
+ */
+async function buildInterceptedRequest(input, init, baseHref) {
+  const rawUrl = input instanceof Request ? input.url : String(input);
+  const resolvedUrl = new URL(rawUrl, baseHref).href;
+
+  if (input instanceof Request) {
+    const method = String(init?.method || input.method || "GET").toUpperCase();
+    const headers = new Headers(init?.headers || input.headers);
+    const hasBody = method !== "GET" && method !== "HEAD";
+    let body;
+    if (init?.body !== undefined) {
+      body = init.body;
+    } else if (hasBody && input.body !== null) {
+      const buf = await input.clone().arrayBuffer();
+      body = buf.byteLength > 0 ? buf : undefined;
+    }
+    return new Request(resolvedUrl, {
+      method,
+      headers,
+      body: body ?? undefined,
+      signal: init?.signal || input.signal,
+    });
+  }
+
+  return new Request(resolvedUrl, init);
+}
+
+/**
+ * Resolves unhandled-request policy (`"bypass" | "warn" | "error"`).
+ * @param {MockListenOptions | undefined} options
+ * @param {"bypass" | "warn" | "error"} [fallback="bypass"]
+ * @returns {"bypass" | "warn" | "error"}
+ */
+function resolveUnhandledPolicy(options, fallback = "bypass") {
+  const raw = options?.onUnhandledRequest ?? options?.onUnhandledFrame;
+  if (raw === "error" || raw === "warn" || raw === "bypass") {
+    return raw;
+  }
+  return fallback;
+}
+
+/**
+ * Installs an in-process `fetch` router on `target` (default `globalThis`).
+ * When `target.fetch` is Cadence's `authorizedFetch` wrapper, attaches as the inner
+ * network transport so bearer-token, RFC 8187 `X-Change-Reason`, and demo-persona
+ * header injection in `authorization.js` run ahead of route matching.
+ *
+ * @param {{
+ *   handlers?: MockRequestHandler[],
+ *   target?: typeof globalThis,
+ *   baseUrl?: string,
+ *   onUnhandledRequest?: "bypass" | "warn" | "error",
+ *   onUnhandledFrame?: "bypass" | "warn" | "error",
+ * }} [config]
+ */
+export function installMockFetchRouter(config = {}) {
+  const target = config.target ?? globalThis;
+  let baseHandlers = Array.isArray(config.handlers) ? [...config.handlers] : [];
+  /** @type {MockRequestHandler[]} */
+  let runtimeHandlers = [];
+  let unhandledPolicy = resolveUnhandledPolicy(config, "bypass");
+
+  if (!target || typeof target.fetch !== "function") {
+    return {
+      uninstall() {},
+      use(...extra) {
+        runtimeHandlers = [...extra, ...runtimeHandlers];
+      },
+      resetHandlers(...next) {
+        runtimeHandlers = [];
+        if (next.length > 0) baseHandlers = [...next];
+      },
     };
+  }
 
-    if (customOptions.worker) {
-      return runStart();
+  const currentFetch = /** @type {any} */ (target.fetch);
+  if (currentFetch.__cadenceMockRouterController) {
+    return currentFetch.__cadenceMockRouterController;
+  }
+  if (
+    currentFetch.__cadenceAuthorized &&
+    typeof currentFetch.__cadenceGetTransport === "function"
+  ) {
+    const existingTransport = currentFetch.__cadenceGetTransport();
+    if (existingTransport?.__cadenceMockRouterController) {
+      return existingTransport.__cadenceMockRouterController;
     }
-    startPromise = runStart();
-    return startPromise;
+  }
+
+  const attachToAuthorizedTransport =
+    Boolean(currentFetch.__cadenceAuthorized) &&
+    typeof currentFetch.__cadenceGetTransport === "function" &&
+    typeof currentFetch.__cadenceSetTransport === "function";
+
+  const restoredFetch = attachToAuthorizedTransport
+    ? currentFetch.__cadenceGetTransport()
+    : currentFetch;
+
+  const underlyingFetch = attachToAuthorizedTransport
+    ? restoredFetch
+    : (
+        /** @type {RequestInfo | URL} */ reqInput,
+        /** @type {RequestInit | undefined} */ reqInit
+      ) => currentFetch.call(target, reqInput, reqInit);
+
+  const routerFetch = async (
+    /** @type {RequestInfo | URL} */ input,
+    /** @type {RequestInit | undefined} */ init
+  ) => {
+    const baseHref =
+      config.baseUrl ||
+      target.location?.href ||
+      (typeof globalThis.location?.href === "string"
+        ? globalThis.location.href
+        : "") ||
+      "http://localhost/";
+
+    const request = await buildInterceptedRequest(input, init, baseHref);
+    const activeHandlers =
+      runtimeHandlers.length > 0
+        ? [...runtimeHandlers, ...baseHandlers]
+        : baseHandlers;
+
+    const mocked = await getResponse(activeHandlers, request, {
+      baseUrl: config.baseUrl || target.location?.origin,
+    });
+
+    if (mocked && !isPassthroughResponse(mocked)) {
+      return mocked;
+    }
+
+    if (!mocked) {
+      const message = `[Mock Fetch Router] Unhandled ${request.method} ${request.url}`;
+      if (unhandledPolicy === "error") {
+        throw new Error(message);
+      }
+      if (unhandledPolicy === "warn") {
+        console.warn(message);
+      }
+    }
+
+    return underlyingFetch(input, init);
+  };
+
+  let installed = true;
+  const controller = {
+    /** @param {MockListenOptions} [nextOptions] */
+    configure(nextOptions) {
+      unhandledPolicy = resolveUnhandledPolicy(nextOptions, unhandledPolicy);
+    },
+    /** @param {...MockRequestHandler} extra */
+    use(...extra) {
+      runtimeHandlers = [...extra, ...runtimeHandlers];
+    },
+    /** @param {...MockRequestHandler} next */
+    resetHandlers(...next) {
+      runtimeHandlers = [];
+      if (next.length > 0) {
+        baseHandlers = [...next];
+      }
+    },
+    uninstall() {
+      if (!installed) return;
+      installed = false;
+      const latestFetch = /** @type {any} */ (target.fetch);
+      if (attachToAuthorizedTransport && latestFetch === currentFetch) {
+        currentFetch.__cadenceSetTransport(restoredFetch);
+        return;
+      }
+      if (
+        latestFetch?.__cadenceAuthorized &&
+        typeof latestFetch.__cadenceGetTransport === "function" &&
+        typeof latestFetch.__cadenceSetTransport === "function" &&
+        latestFetch.__cadenceGetTransport() === routerFetch
+      ) {
+        latestFetch.__cadenceSetTransport(restoredFetch);
+        return;
+      }
+      if (latestFetch === routerFetch) {
+        target.fetch = restoredFetch;
+      }
+    },
+  };
+
+  Object.defineProperty(routerFetch, "__cadenceMockRouterController", {
+    value: controller,
+    enumerable: false,
+  });
+
+  if (attachToAuthorizedTransport) {
+    currentFetch.__cadenceSetTransport(routerFetch);
+  } else {
+    target.fetch = /** @type {typeof fetch} */ (routerFetch);
+  }
+
+  return controller;
+}
+
+/**
+ * Creates an in-process mock server (`listen`, `use`, `resetHandlers`, `close`)
+ * for Vitest unit and integration suites.
+ *
+ * @param {...MockRequestHandler} initialHandlers
+ * @returns {MockServer}
+ */
+export function setupMockServer(...initialHandlers) {
+  let baseHandlers = [...initialHandlers];
+  /** @type {MockRequestHandler[]} */
+  let pendingRuntimeHandlers = [];
+  /** @type {ReturnType<typeof installMockFetchRouter> | null} */
+  let activeRouter = null;
+
+  return {
+    listen(options = {}) {
+      const policy = resolveUnhandledPolicy(options, "bypass");
+      if (activeRouter) {
+        if (
+          "configure" in activeRouter &&
+          typeof activeRouter.configure === "function"
+        ) {
+          activeRouter.configure({ onUnhandledRequest: policy });
+        }
+        return;
+      }
+      activeRouter = installMockFetchRouter({
+        handlers: baseHandlers,
+        target: globalThis,
+        baseUrl: options?.baseUrl,
+        onUnhandledRequest: policy,
+      });
+      if (pendingRuntimeHandlers.length > 0) {
+        activeRouter.use(...pendingRuntimeHandlers);
+      }
+    },
+    use(...extraHandlers) {
+      pendingRuntimeHandlers = [...extraHandlers, ...pendingRuntimeHandlers];
+      if (activeRouter) {
+        activeRouter.use(...extraHandlers);
+      }
+    },
+    resetHandlers(...nextHandlers) {
+      pendingRuntimeHandlers = [];
+      if (nextHandlers.length > 0) {
+        baseHandlers = [...nextHandlers];
+      }
+      if (activeRouter) {
+        activeRouter.resetHandlers(...nextHandlers);
+      }
+    },
+    close() {
+      pendingRuntimeHandlers = [];
+      if (activeRouter) {
+        activeRouter.uninstall();
+        activeRouter = null;
+      }
+    },
   };
 }
 
 /**
- * Evaluates an unhandled request at the MSW catch-all boundary.
+ * Builds a singleton browser demo/opt-in mock gateway starter (`startMockGateway`)
+ * backed by `installMockFetchRouter` with zero Service Worker registration.
+ *
+ * @param {{
+ *   getHandlers: () => MockRequestHandler[],
+ *   isDemoBuild: (env?: Record<string, any>) => boolean,
+ *   getDefaultEnv?: () => Record<string, any> | undefined,
+ *   startedLogMessage?: string,
+ *   warningLogPrefix?: string,
+ * }} config
+ */
+export function createMockGatewayStarter(config) {
+  /** @type {ReturnType<typeof installMockFetchRouter> | null} */
+  let singletonController = null;
+
+  /**
+   * @param {{
+   *   env?: Record<string, any>,
+   *   target?: typeof globalThis,
+   *   baseUrl?: string,
+   *   handlers?: MockRequestHandler[],
+   *   onUnhandledRequest?: "bypass" | "warn" | "error",
+   *   quiet?: boolean,
+   * }} [customOptions]
+   */
+  const start = async (customOptions = {}) => {
+    const env = customOptions.env ?? config.getDefaultEnv?.() ?? {};
+    const shouldStart =
+      env?.MODE === "demo" ||
+      env?.VITE_DEMO_MODE === "true" ||
+      env?.VITE_ENABLE_MSW === "true" ||
+      Boolean(config.isDemoBuild(env));
+
+    if (!shouldStart) {
+      return null;
+    }
+
+    const useDefaultTarget = customOptions.target === undefined;
+    const target = customOptions.target ?? globalThis;
+    if (useDefaultTarget && singletonController) {
+      return singletonController;
+    }
+
+    try {
+      const controller = installMockFetchRouter({
+        handlers: customOptions.handlers ?? config.getHandlers(),
+        target,
+        baseUrl: customOptions.baseUrl,
+        onUnhandledRequest: customOptions.onUnhandledRequest ?? "bypass",
+      });
+      if (useDefaultTarget) {
+        singletonController = controller;
+      }
+      if (!customOptions.quiet && config.startedLogMessage) {
+        console.info(config.startedLogMessage);
+      }
+      return controller;
+    } catch (err) {
+      console.warn(
+        config.warningLogPrefix || "[Mock Gateway] Router startup warning:",
+        err instanceof Error ? err.message : err
+      );
+      return null;
+    }
+  };
+
+  start.reset = () => {
+    if (singletonController) {
+      singletonController.uninstall();
+      singletonController = null;
+    }
+  };
+
+  return start;
+}
+
+/**
+ * Evaluates an unhandled request at the mock gateway catch-all boundary.
  * Fails closed with 501/503 in isolated demo builds while preserving passthrough in live dev/test modes.
  * @param {Request} request
  * @param {{ demoActive?: boolean, appLabel?: string }} [options]

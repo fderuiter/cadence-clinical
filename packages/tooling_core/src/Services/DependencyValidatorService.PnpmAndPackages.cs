@@ -12,6 +12,7 @@ public static partial class DependencyValidatorService
 {
     private static readonly string[] WorkspaceContainers = ["apps", "packages"];
     private static readonly string[] ForbiddenPackages = ["node-forge", "elliptic", "jose"];
+    private static readonly string[] ForbiddenRetiredPackages = ["msw"];
     private static readonly string[] ForbiddenRuntimeTestPackages =
     [
         "axe-core",
@@ -20,7 +21,6 @@ public static partial class DependencyValidatorService
         "@vue/test-utils",
         "jsdom",
         "fake-indexeddb",
-        "msw",
     ];
     private static readonly string[] DependencySections =
     [
@@ -133,6 +133,12 @@ public static partial class DependencyValidatorService
                 Console.WriteLine($"[ERROR] {relativePath} catalog entry '{rawLine.Trim()}' must specify a non-empty package name and version.");
                 errors++;
                 continue;
+            }
+
+            if (ForbiddenRetiredPackages.Contains(key, StringComparer.Ordinal))
+            {
+                Console.WriteLine($"[DEPENDENCY VIOLATION] Retired package '{key}' is forbidden in {relativePath} catalog; use 'ui/testing' instead.");
+                errors++;
             }
 
             parsed[key] = value;
@@ -270,6 +276,15 @@ public static partial class DependencyValidatorService
             if (depsObj.TryGetProperty(forbidden, out _))
             {
                 Console.WriteLine($"[SECURITY VIOLATION] Forbidden client-side crypto package '{forbidden}' detected in {relativePath} ({section}).");
+                errors++;
+            }
+        }
+
+        foreach (string retired in ForbiddenRetiredPackages)
+        {
+            if (depsObj.TryGetProperty(retired, out _))
+            {
+                Console.WriteLine($"[DEPENDENCY VIOLATION] Retired package '{retired}' is forbidden in {relativePath} ({section}); use 'ui/testing' instead.");
                 errors++;
             }
         }

@@ -56,8 +56,8 @@ export async function initializeApp() {
   hydrateSiteSupportContact();
   await restoreSession();
 
-  // Initialize and await MSW Mock Gateway Worker in explicit demo builds or opt-in MSW runs before network calls or mounting
-  const shouldEnableMsw =
+  // Initialize and await in-process Mock Gateway Router in explicit demo builds or opt-in mock runs before network calls or mounting
+  const shouldEnableMockGateway =
     import.meta.env.MODE === "demo" ||
     import.meta.env.VITE_DEMO_MODE === "true" ||
     import.meta.env.VITE_ENABLE_MSW === "true";
@@ -65,13 +65,13 @@ export async function initializeApp() {
   if (
     typeof window !== "undefined" &&
     !window.__MOCK_TEST_ENV__ &&
-    shouldEnableMsw
+    shouldEnableMockGateway
   ) {
     try {
-      const { startMswWorker } = await import("../mocks/browser.js");
-      await startMswWorker();
+      const { startMockGateway } = await import("../mocks/browser.js");
+      await startMockGateway();
     } catch (err) {
-      console.warn("[MSW] Failed to initialize worker:", err);
+      console.warn("[Mock Gateway] Failed to initialize fetch router:", err);
     }
   }
 
@@ -255,18 +255,17 @@ export async function initializeApp() {
     await checkPendingReconsent();
   }
 
-  // Graceful Service Worker Registration (skipped when startMswWorker already registered unified sw.js?msw=1)
+  // Graceful Service Worker Registration for offline shell caching across production and demo builds
   if (
     typeof navigator !== "undefined" &&
     "serviceWorker" in navigator &&
-    !window.__MOCK_TEST_ENV__ &&
-    !shouldEnableMsw
+    !window.__MOCK_TEST_ENV__
   ) {
     const swBase = (import.meta.env.BASE_URL || "/subject-portal/").replace(
       /\/?$/,
       "/"
     );
-    window.addEventListener("load", () => {
+    const registerPortalServiceWorker = () => {
       navigator.serviceWorker
         .register(`${swBase}sw.js`, { scope: swBase })
         .then((reg) => {
@@ -275,7 +274,14 @@ export async function initializeApp() {
         .catch((err) => {
           console.error("Service Worker registration failed:", err);
         });
-    });
+    };
+    if (typeof document !== "undefined" && document.readyState === "complete") {
+      registerPortalServiceWorker();
+    } else {
+      window.addEventListener("load", registerPortalServiceWorker, {
+        once: true,
+      });
+    }
   }
 
   // Switch database context and prompt PIN unlock/setup before running startup sync

@@ -427,11 +427,16 @@ export function installAuthorizedFetch(target = globalThis) {
     return;
   }
 
-  const boundOriginal = original.bind(target);
+  let currentTransport = original.__cadenceMockRouterController
+    ? original
+    : original.bind(target);
+  const dispatchTransport = (reqInput, reqInit) =>
+    currentTransport(reqInput, reqInit);
+
   const authorizedFetch = async (input, init = {}) => {
     const url = input instanceof Request ? input.url : input;
     if (!isGatewayRequest(url)) {
-      return boundOriginal(input, init);
+      return dispatchTransport(input, init);
     }
     const headers = buildNormalizedGatewayHeaders(
       init.headers || (input instanceof Request ? input.headers : undefined),
@@ -450,7 +455,7 @@ export function installAuthorizedFetch(target = globalThis) {
     const response = await fetchWithSingleFlightRetry(
       input,
       { ...init, headers },
-      { fetchImpl: boundOriginal, canRetry: !hadExplicitAuth }
+      { fetchImpl: dispatchTransport, canRetry: !hadExplicitAuth }
     );
     if (response.status === 403) {
       const errBody = await response
@@ -462,5 +467,12 @@ export function installAuthorizedFetch(target = globalThis) {
     return response;
   };
   authorizedFetch.__cadenceAuthorized = true;
+  authorizedFetch.__cadenceGetTransport = () => currentTransport;
+  authorizedFetch.__cadenceSetTransport = (nextTransport) => {
+    currentTransport =
+      typeof nextTransport === "function"
+        ? nextTransport
+        : original.bind(target);
+  };
   target.fetch = authorizedFetch;
 }

@@ -3,8 +3,12 @@ import {
   evaluateDemoExpenseClaim,
   extractDemoReceiptOcr,
 } from "demo-fixtures/mocks";
-import { http, HttpResponse, passthrough } from "msw";
-import { evaluateDemoBoundaryRequest } from "ui/testing";
+import {
+  evaluateDemoBoundaryRequest,
+  http,
+  HttpResponse,
+  passthrough,
+} from "ui/testing";
 import { isDemoBuild } from "../utils/demoMode.js";
 import { createPortalDemoHandlers, portalDemoStore } from "./demoHandlers.js";
 

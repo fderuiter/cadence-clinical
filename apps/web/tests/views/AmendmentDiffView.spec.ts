@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { getResponse } from "msw";
+import { getResponse } from "ui/testing";
 import AmendmentDiffView from "@/views/AmendmentDiffView.vue";
 import { AVAILABLE_SCREENS } from "@/router/availability";
 import { router as appRouter } from "@/router";

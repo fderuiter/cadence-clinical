@@ -24,12 +24,6 @@ const ASSETS =
         ...DEV_ENTRY_ASSETS,
         `${SW_BASE}manifest.json`,
       ];
-const DEMO_SHELL_ASSETS = [...CORE_SHELL_ASSETS, ...INJECTED_BUNDLE_ASSETS];
-const IS_MSW_MODE =
-  typeof importScripts === "function" &&
-  typeof self !== "undefined" &&
-  typeof self.location?.search === "string" &&
-  new URLSearchParams(self.location.search).get("msw") === "1";
 
 // Helper to fetch with timeout
 function fetchWithTimeout(request, timeoutMs) {
@@ -69,11 +63,10 @@ function cacheReachableAssetsIndividually(cache, urls) {
 
 // Install event: Pre-cache core shell resources without failing atomically on optional dev paths
 self.addEventListener("install", (event) => {
-  const preCacheAssets = IS_MSW_MODE ? DEMO_SHELL_ASSETS : ASSETS;
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       console.log("[Service Worker] Pre-caching offline assets");
-      return cache.addAll(preCacheAssets).catch((err) => {
+      return cache.addAll(ASSETS).catch((err) => {
         console.warn(
           "[Service Worker] Some pre-cache assets could not be retrieved during install; caching shell assets individually:",
           err
@@ -81,25 +74,25 @@ self.addEventListener("install", (event) => {
         return cache
           .addAll(CORE_SHELL_ASSETS)
           .then(() => {
-            const extraAssets = preCacheAssets.filter(
+            const extraAssets = ASSETS.filter(
               (assetUrl) => !CORE_SHELL_ASSETS.includes(assetUrl)
             );
             return cacheReachableAssetsIndividually(cache, extraAssets);
           })
-          .catch(() => cacheReachableAssetsIndividually(cache, preCacheAssets));
+          .catch(() => cacheReachableAssetsIndividually(cache, ASSETS));
       });
     })
   );
   self.skipWaiting();
 });
 
-// Activate event: Clean up old caches while preserving MSW client-tracking caches
+// Activate event: Clean up stale caches
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME && !key.startsWith("msw:")) {
+          if (key !== CACHE_NAME) {
             console.log("[Service Worker] Removing old cache:", key);
             return caches.delete(key);
           }
@@ -111,7 +104,7 @@ self.addEventListener("activate", (event) => {
 });
 
 // Fetch event: Network-First falling back to Cache for static shell assets;
-// in MSW mode, non-static/API calls delegate directly to mockServiceWorker.js.
+// dynamic API calls bypass the static asset timeout behavior to avoid returning stale data.
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") {
     return;
@@ -127,8 +120,7 @@ self.addEventListener("fetch", (event) => {
   const isStaticAsset =
     url.origin === self.location.origin &&
     url.pathname.startsWith(SW_BASE) &&
-    !/(^|\/)api\//.test(url.pathname) &&
-    !url.pathname.endsWith("/mockServiceWorker.js");
+    !/(^|\/)api\//.test(url.pathname);
 
   if (isStaticAsset) {
     // Limit network requests for application shell assets to a maximum of 2 seconds before racing to the local cache fallback
@@ -167,15 +159,8 @@ self.addEventListener("fetch", (event) => {
           });
         })
     );
-    if (IS_MSW_MODE && typeof event.stopImmediatePropagation === "function") {
-      event.stopImmediatePropagation();
-    }
-  } else if (!IS_MSW_MODE) {
+  } else {
     // Uncached dynamic API calls bypass this static asset timeout behavior to avoid returning stale data.
     event.respondWith(fetch(event.request));
   }
 });
-
-if (IS_MSW_MODE) {
-  importScripts("./mockServiceWorker.js");
-}

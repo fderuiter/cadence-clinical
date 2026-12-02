@@ -2,14 +2,14 @@ import "fake-indexeddb/auto";
 import { createApp, nextTick } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import { setupServer } from "msw/node";
+import { setupMockServer } from "ui/testing";
 import { getApiBaseUrl } from "../src/api/client.js";
 import DemoBanner from "../src/components/DemoBanner.vue";
 import { login, logout } from "../src/features/auth.js";
 import {
+  installPortalMockRouter,
   normalizePortalBasePath,
-  resolvePortalServiceWorkerOptions,
-  startMswWorker,
+  startMockGateway,
 } from "../src/mocks/browser.js";
 import { createPortalDemoStore } from "../src/mocks/demoHandlers.js";
 import { buildPortalGatewayHandlers } from "../src/mocks/handlers.js";
@@ -59,104 +59,55 @@ describe("Subject Portal Demo Isolation & Stateful MSW Handlers", () => {
     expect(getApiBaseUrl()).not.toContain("localhost:8000");
   });
 
-  it("resolves single-scope unified service worker options (/subject-portal/sw.js?msw=1)", async () => {
+  it("normalizes portal base paths and installs in-process mock fetch router in demo builds without Service Worker multiplexing", async () => {
     expect(normalizePortalBasePath("/subject-portal/")).toBe(
       "/subject-portal/"
     );
     expect(normalizePortalBasePath("subject-portal")).toBe("/subject-portal/");
-    expect(resolvePortalServiceWorkerOptions("/subject-portal/")).toEqual({
-      url: "/subject-portal/sw.js?msw=1",
-      options: { scope: "/subject-portal/" },
-    });
-
-    const fakeWorker = {
-      start: vi.fn().mockResolvedValue({ scope: "/subject-portal/" }),
-    };
-    const registration = await startMswWorker({
-      worker: fakeWorker,
-      baseUrl: "/subject-portal/",
-      env: { MODE: "demo" },
-      quiet: true,
-    });
-
-    expect(registration).toEqual({ scope: "/subject-portal/" });
-    expect(fakeWorker.start).toHaveBeenCalledWith({
-      onUnhandledFrame: "error",
-      quiet: true,
-      serviceWorker: {
-        url: "/subject-portal/sw.js?msw=1",
-        options: { scope: "/subject-portal/" },
-      },
-    });
-
-    expect(
-      resolvePortalServiceWorkerOptions("/cadence-clinical/subject-portal/")
-    ).toEqual({
-      url: "/cadence-clinical/subject-portal/sw.js?msw=1",
-      options: { scope: "/cadence-clinical/subject-portal/" },
-    });
-
-    const originalDescriptor = Object.getOwnPropertyDescriptor(
-      globalThis.navigator,
-      "serviceWorker"
+    expect(normalizePortalBasePath("/cadence-clinical/subject-portal")).toBe(
+      "/cadence-clinical/subject-portal/"
     );
-    const listeners = new Set();
-    const fakeServiceWorker = {
-      controller: null,
-      ready: Promise.resolve({ active: {} }),
-      addEventListener: vi.fn((event, cb) => {
-        if (event === "controllerchange") {
-          listeners.add(cb);
-        }
-      }),
-      removeEventListener: vi.fn((event, cb) => {
-        if (event === "controllerchange") {
-          listeners.delete(cb);
-        }
-      }),
+
+    const baseFetch = vi.fn(async () => new Response("live", { status: 200 }));
+    const fakeTarget = {
+      fetch: baseFetch,
+      location: new URL("http://localhost:5174/subject-portal/"),
     };
-    Object.defineProperty(globalThis.navigator, "serviceWorker", {
-      configurable: true,
-      value: fakeServiceWorker,
+
+    const skipped = await startMockGateway({
+      env: { MODE: "production", VITE_DEMO_MODE: "false" },
+      target: fakeTarget,
+      quiet: true,
     });
+    expect(skipped).toBeNull();
+    expect(fakeTarget.fetch).toBe(baseFetch);
 
-    try {
-      let startupSettled = false;
-      const pendingStartup = startMswWorker({
-        worker: fakeWorker,
-        baseUrl: "/subject-portal/",
-        env: { MODE: "demo" },
-        quiet: true,
-      }).then((res) => {
-        startupSettled = true;
-        return res;
-      });
+    const store = createPortalDemoStore();
+    const controller = await startMockGateway({
+      env: { MODE: "demo" },
+      target: fakeTarget,
+      handlers: buildPortalGatewayHandlers({ forceDemo: true, store }),
+      quiet: true,
+    });
+    expect(controller).not.toBeNull();
 
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(startupSettled).toBe(false);
+    const healthRes = await fakeTarget.fetch("http://localhost:5174/health");
+    expect(healthRes.status).toBe(200);
 
-      fakeServiceWorker.controller = {
-        scriptURL: "/subject-portal/sw.js?msw=1",
-      };
-      for (const cb of [...listeners]) {
-        cb();
-      }
+    controller.uninstall();
+    expect(fakeTarget.fetch).toBe(baseFetch);
 
-      const settledReg = await pendingStartup;
-      expect(startupSettled).toBe(true);
-      expect(settledReg).toEqual({ scope: "/subject-portal/" });
-    } finally {
-      if (originalDescriptor) {
-        Object.defineProperty(
-          globalThis.navigator,
-          "serviceWorker",
-          originalDescriptor
-        );
-      } else {
-        delete globalThis.navigator.serviceWorker;
-      }
-    }
+    const directRouter = installPortalMockRouter({
+      target: fakeTarget,
+      handlers: buildPortalGatewayHandlers({ forceDemo: true, store }),
+    });
+    const assignmentRes = await fakeTarget.fetch(
+      "http://localhost:5174/api/v1/interop/assignments/subject/SUBJ-101-001",
+      { headers: PORTAL_HEADERS }
+    );
+    expect(assignmentRes.status).toBe(200);
+    directRouter.uninstall();
+    expect(fakeTarget.fetch).toBe(baseFetch);
   });
 
   it("uses hash history in demo builds for subpath deep-link safety and web history in standard builds", () => {
@@ -215,7 +166,7 @@ describe("Subject Portal Demo Isolation & Stateful MSW Handlers", () => {
 
     beforeEach(() => {
       store = createPortalDemoStore();
-      server = setupServer(
+      server = setupMockServer(
         ...buildPortalGatewayHandlers({ forceDemo: true, store })
       );
       server.listen({ onUnhandledRequest: "error" });

@@ -31,7 +31,6 @@
     "@vitest/coverage-v8": "catalog:",
     "fake-indexeddb": "catalog:",
     "jsdom": "catalog:",
-    "msw": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

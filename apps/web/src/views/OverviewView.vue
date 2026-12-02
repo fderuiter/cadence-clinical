@@ -316,7 +316,6 @@ import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../catalog/productCatalog.js";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
 import { PERSONA_PRESETS, useAuthStore } from "../stores/auth";
 import { useOnboardingStore } from "../stores/onboarding";
-import { useStudyCanvasStore } from "../stores/studyCanvas";
 import "../stores/workspaceScope";
 import {
   DEMO_MODULE_CATALOG,
@@ -336,10 +335,9 @@ try {
 }
 const authStore = useAuthStore();
 const onboardingStore = useOnboardingStore();
-const activeCanvasStore = computed(() => {
-  const pinia = getActivePinia();
-  return pinia ? useStudyCanvasStore(pinia) : null;
-});
+const activeCanvasStore = computed(
+  () => getActivePinia()?.state?.value?.studyCanvas ?? null
+);
 const { activeStudyCode } = useActiveStudyScope();
 const workspaceScope = computed(() =>
   resolveWorkspaceNavigationScope(

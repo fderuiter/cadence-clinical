@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 602,
-    "active": 381,
+    "total": 603,
+    "active": 382,
     "byStatus": {
-      "Accepted": 122,
+      "Accepted": 123,
       "Amended": 259,
       "Proposed": 0,
       "Superseded": 178,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 247,
+    "activeWithConcreteEnforcement": 248,
     "activeWithScheduledEnforcement": 122,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 64.83
+    "enforcementCoveragePercent": 64.92
   },
   "adrs": [
     {
@@ -14406,6 +14406,33 @@
       "relatedAdrs": [],
       "enforcedBy": [
         "scripts/eslint/rules/no-raw-overlays.mjs"
+      ]
+    },
+    {
+      "id": "ADR-FRONTEND-20261201-retire-msw-with-in-process-fetch-router",
+      "title": "Retire MSW with an In-Process Fetch Router",
+      "category": "frontend",
+      "path": "docs/adr/frontend/2026-12-01-retire-msw-with-in-process-fetch-router.md",
+      "date": "2026-12-01",
+      "lastRevised": "2026-12-01",
+      "status": "Accepted",
+      "scope": [
+        "Workspace",
+        "Beacon"
+      ],
+      "gxpImpact": [
+        "None"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2537",
+        "ADR-2538",
+        "ADR-2546"
+      ],
+      "enforcedBy": [
+        "packages/ui/tests/mockGateway.test.js"
       ]
     },
     {

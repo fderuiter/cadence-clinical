@@ -32,7 +32,7 @@ function stagePortalDemos({
       subpath: "demo",
       basePath: `${normalizedBase}demo/`,
       distDir: path.join(rootDir, "apps", "web", "dist"),
-      requiredFiles: ["index.html", "mockServiceWorker.js"],
+      requiredFiles: ["index.html"],
     },
     {
       label: "Participant Demo (apps/subject-portal)",
@@ -40,12 +40,7 @@ function stagePortalDemos({
       subpath: "subject-portal",
       basePath: `${normalizedBase}subject-portal/`,
       distDir: path.join(rootDir, "apps", "subject-portal", "dist"),
-      requiredFiles: [
-        "index.html",
-        "manifest.json",
-        "mockServiceWorker.js",
-        "sw.js",
-      ],
+      requiredFiles: ["index.html", "manifest.json", "sw.js"],
     },
   ];
 

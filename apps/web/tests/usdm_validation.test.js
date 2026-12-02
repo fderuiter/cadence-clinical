@@ -12,7 +12,7 @@ import { useAuthStore } from "../src/stores/auth.js";
 import { useToastStore } from "../src/stores/toasts.js";
 import { soaClient } from "../src/api/soaClient.js";
 import { stateTrackingPlugin } from "../src/stores/plugins.js";
-import { setupServer } from "msw/node";
+import { setupMockServer } from "ui/testing";
 import { createWebDemoHandlers } from "../src/mocks/demoHandlers.js";
 
 describe("Shared Zod Schema Client-Side Validation", () => {
@@ -365,7 +365,7 @@ describe("Shared Zod Schema Client-Side Validation", () => {
       "ACT-MED",
     ]);
 
-    const server = setupServer(...createWebDemoHandlers());
+    const server = setupMockServer(...createWebDemoHandlers());
     server.listen({ onUnhandledRequest: "bypass" });
     try {
       const response = await fetch(

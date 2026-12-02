@@ -1,4 +1,4 @@
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse } from "ui/testing";
 import { demoNowIso, nextDemoStep } from "../../utils/demoMode.js";
 import { readJsonBody } from "./shared.js";
 

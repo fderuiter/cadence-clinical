@@ -214,62 +214,8 @@ describe("Subject Portal Service Worker (sw.js)", () => {
     expect(mockCaches.match).toHaveBeenCalledWith(request);
   });
 
-  describe("Single-scope MSW coordination mode (?msw=1)", () => {
-    let importScriptsSpy;
-
-    beforeEach(() => {
-      listeners = {};
-      importScriptsSpy = vi.fn();
-      globalThis.self = {
-        location: {
-          origin: "http://localhost:5174",
-          pathname: "/subject-portal/sw.js",
-          search: "?msw=1",
-        },
-        addEventListener: vi.fn((event, callback) => {
-          listeners[event] = callback;
-        }),
-        skipWaiting: vi.fn(),
-        clients: {
-          claim: vi.fn(),
-        },
-      };
-
-      const runMswSW = new Function(
-        "self",
-        "caches",
-        "Response",
-        "Request",
-        "setTimeout",
-        "clearTimeout",
-        "importScripts",
-        swCode
-      );
-      runMswSW(
-        globalThis.self,
-        globalThis.caches,
-        globalThis.Response,
-        globalThis.Request,
-        setTimeout,
-        clearTimeout,
-        importScriptsSpy
-      );
-    });
-
-    it("loads mockServiceWorker.js via importScripts and pre-caches compiled DEMO_SHELL_ASSETS", async () => {
-      expect(importScriptsSpy).toHaveBeenCalledWith("./mockServiceWorker.js");
-
-      const mockEvent = { waitUntil: vi.fn((p) => p) };
-      await listeners["install"](mockEvent);
-
-      expect(mockCache.addAll).toHaveBeenCalledWith([
-        "/subject-portal/",
-        "/subject-portal/index.html",
-        "/subject-portal/manifest.json",
-      ]);
-    });
-
-    it("preserves msw:* Cache Storage buckets during activate while deleting stale portal caches", async () => {
+  describe("Subpath & injected bundle asset caching (standalone offline shell)", () => {
+    it("deletes all non-current caches including legacy msw:* buckets during activate", async () => {
       mockCaches.keys.mockResolvedValue([
         "old-portal-cache",
         "portal-cache-v1",
@@ -280,43 +226,13 @@ describe("Subject Portal Service Worker (sw.js)", () => {
       await listeners["activate"](mockEvent);
 
       expect(mockCaches.delete).toHaveBeenCalledWith("old-portal-cache");
-      expect(mockCaches.delete).not.toHaveBeenCalledWith("portal-cache-v1");
-      expect(mockCaches.delete).not.toHaveBeenCalledWith(
+      expect(mockCaches.delete).toHaveBeenCalledWith(
         "msw:active-clients:http://localhost:5174/subject-portal/"
       );
+      expect(mockCaches.delete).not.toHaveBeenCalledWith("portal-cache-v1");
     });
 
-    it("stops immediate propagation on static shell assets and delegates API calls to MSW", async () => {
-      const shellResponse = new globalThis.Response("<html></html>", {
-        status: 200,
-        type: "basic",
-      });
-      globalThis.fetch = vi.fn().mockResolvedValue(shellResponse);
-
-      const staticEvent = {
-        request: new globalThis.Request(
-          "http://localhost:5174/subject-portal/index.html"
-        ),
-        respondWith: vi.fn(),
-        stopImmediatePropagation: vi.fn(),
-      };
-      await listeners["fetch"](staticEvent);
-      expect(staticEvent.respondWith).toHaveBeenCalledTimes(1);
-      expect(staticEvent.stopImmediatePropagation).toHaveBeenCalledTimes(1);
-
-      const apiEvent = {
-        request: new globalThis.Request(
-          "http://localhost:5174/api/v1/interop/assignments?subject_id=subject_001"
-        ),
-        respondWith: vi.fn(),
-        stopImmediatePropagation: vi.fn(),
-      };
-      await listeners["fetch"](apiEvent);
-      expect(apiEvent.respondWith).not.toHaveBeenCalled();
-      expect(apiEvent.stopImmediatePropagation).not.toHaveBeenCalled();
-    });
-
-    it("derives shell cache paths from subpath scope (/cadence-clinical/subject-portal/)", async () => {
+    it("derives shell cache paths and pre-caches INJECTED_BUNDLE_ASSETS under subpath scope (/cadence-clinical/subject-portal/)", async () => {
       const subpathListeners = {};
       const subpathCache = {
         put: vi.fn().mockResolvedValue(undefined),
@@ -333,7 +249,7 @@ describe("Subject Portal Service Worker (sw.js)", () => {
         location: {
           origin: "https://fderuiter.github.io",
           pathname: "/cadence-clinical/subject-portal/sw.js",
-          search: "?msw=1",
+          search: "",
         },
         addEventListener: vi.fn((event, callback) => {
           subpathListeners[event] = callback;
@@ -342,6 +258,11 @@ describe("Subject Portal Service Worker (sw.js)", () => {
         clients: { claim: vi.fn() },
       };
 
+      const compiledSwCode = swCode.replace(
+        "const INJECTED_BUNDLE_ASSETS = [];",
+        "const INJECTED_BUNDLE_ASSETS = [\n  `${SW_BASE}assets/index-demo.js`,\n  `${SW_BASE}assets/index-demo.css`,\n];"
+      );
+
       const runSubpathSW = new Function(
         "self",
         "caches",
@@ -349,8 +270,7 @@ describe("Subject Portal Service Worker (sw.js)", () => {
         "Request",
         "setTimeout",
         "clearTimeout",
-        "importScripts",
-        swCode
+        compiledSwCode
       );
       runSubpathSW(
         subpathSelf,
@@ -358,14 +278,15 @@ describe("Subject Portal Service Worker (sw.js)", () => {
         globalThis.Response,
         globalThis.Request,
         setTimeout,
-        clearTimeout,
-        vi.fn()
+        clearTimeout
       );
 
       await subpathListeners["install"]({ waitUntil: vi.fn((p) => p) });
       expect(subpathCache.addAll).toHaveBeenCalledWith([
         "/cadence-clinical/subject-portal/",
         "/cadence-clinical/subject-portal/index.html",
+        "/cadence-clinical/subject-portal/assets/index-demo.js",
+        "/cadence-clinical/subject-portal/assets/index-demo.css",
         "/cadence-clinical/subject-portal/manifest.json",
       ]);
 
@@ -379,11 +300,18 @@ describe("Subject Portal Service Worker (sw.js)", () => {
           "https://fderuiter.github.io/cadence-clinical/subject-portal/manifest.json"
         ),
         respondWith: vi.fn(),
-        stopImmediatePropagation: vi.fn(),
       };
       await subpathListeners["fetch"](manifestEvent);
       expect(manifestEvent.respondWith).toHaveBeenCalledTimes(1);
-      expect(manifestEvent.stopImmediatePropagation).toHaveBeenCalledTimes(1);
+
+      const apiEvent = {
+        request: new globalThis.Request(
+          "https://fderuiter.github.io/api/v1/interop/assignments?subject_id=subject_001"
+        ),
+        respondWith: vi.fn(),
+      };
+      await subpathListeners["fetch"](apiEvent);
+      expect(apiEvent.respondWith).toHaveBeenCalledTimes(1);
     });
   });
 });

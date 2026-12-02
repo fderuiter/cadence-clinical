@@ -53,7 +53,7 @@ const handleSessionEnded = (ctx) => {
 };
 
 async function bootstrapApp() {
-  // The MSW mock gateway runs only in a demo build, or when explicitly enabled for local UI work; it must never
+  // The in-process mock gateway runs only in a demo build, or when explicitly enabled for local UI work; it must never
   // answer in place of the real API unannounced, and in demo builds it must be ready before any view mounts (ADR-2329).
   if (
     import.meta.env.MODE === "demo" ||
@@ -61,10 +61,10 @@ async function bootstrapApp() {
     import.meta.env.VITE_ENABLE_MSW === "true"
   ) {
     try {
-      const { startMswWorker } = await import("./mocks/browser.js");
-      await startMswWorker();
+      const { startMockGateway } = await import("./mocks/browser.js");
+      await startMockGateway();
     } catch (err) {
-      console.warn("[MSW] Failed to initialize worker:", err);
+      console.warn("[Mock Gateway] Failed to initialize fetch router:", err);
     }
   }
 

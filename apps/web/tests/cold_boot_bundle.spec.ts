@@ -537,6 +537,11 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       { label: "vue-i18n", pattern: /(?:^|\/)vue-i18n(?:\/|$)/ },
       { label: "@intlify", pattern: /(?:^|\/)@intlify(?:\/|$)/ },
       { label: "src/locales/", pattern: /src\/locales\// },
+      {
+        label: "packages/ui/mockGateway.js",
+        pattern: /packages\/ui\/mockGateway\.js$/,
+      },
+      { label: "src/mocks/", pattern: /src\/mocks\// },
     ];
     for (const { label, pattern } of forbiddenProdBundlePatterns) {
       const offending = allBundleModuleIds.filter((id) => pattern.test(id));

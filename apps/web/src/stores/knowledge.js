@@ -5,6 +5,11 @@ import { collectionInstanceId, parseNodeRef } from "../canvas/nodeRef";
 import { describeApiError } from "../utils/apiErrors.js";
 import { demoNowIso, isDemoBuild } from "../utils/demoMode.js";
 import { useAuthStore } from "./auth.js";
+import {
+  clearBridgedCanvasEscalationContext,
+  getBridgedCanvasEscalationContext,
+  setBridgedCanvasEscalationContext,
+} from "./canvasEscalationBridge";
 import { getSyncedStudyScope } from "./studyScopeBridge";
 
 function getLoadedStudyCanvasStore() {
@@ -685,7 +690,7 @@ export const useKnowledgeStore = defineStore("knowledge", {
     wasOpenBeforeEscalation: false,
     drawerTriggerElement: null,
     escalationPayload: null,
-    canvasEscalationContext: null,
+    canvasEscalationContext: getBridgedCanvasEscalationContext(),
     escalatedTickets: isDemoBuild() ? loadSessionEscalatedTickets() : [],
     lastEscalatedTicket: null,
     drawerTickets: [],
@@ -718,8 +723,10 @@ export const useKnowledgeStore = defineStore("knowledge", {
       );
       const isCanvasPath =
         scope.pathname === "/studies" || scope.pathname.startsWith("/studies/");
-      if (isCanvasPath && state.canvasEscalationContext) {
-        const ctx = state.canvasEscalationContext;
+      const bridgedCanvasCtx =
+        state.canvasEscalationContext || getBridgedCanvasEscalationContext();
+      if (isCanvasPath && bridgedCanvasCtx) {
+        const ctx = bridgedCanvasCtx;
         if (!scope.study_id && ctx.studyCode) {
           scope.study_id = ctx.studyCode;
         }
@@ -822,11 +829,11 @@ export const useKnowledgeStore = defineStore("knowledge", {
     },
 
     setCanvasEscalationContext(context) {
-      this.canvasEscalationContext =
-        context && typeof context === "object" ? { ...context } : null;
+      this.canvasEscalationContext = setBridgedCanvasEscalationContext(context);
     },
 
     clearCanvasEscalationContext() {
+      clearBridgedCanvasEscalationContext();
       this.canvasEscalationContext = null;
     },
 
@@ -1189,13 +1196,15 @@ export const useKnowledgeStore = defineStore("knowledge", {
             "study",
           ]) || routeScope.study_id;
 
+      const activeCanvasEscalationCtx =
+        this.canvasEscalationContext || getBridgedCanvasEscalationContext();
       const canvasCtx =
         isCanvasRoute &&
-        this.canvasEscalationContext &&
+        activeCanvasEscalationCtx &&
         (!studyFromRoute ||
-          !this.canvasEscalationContext.studyCode ||
-          this.canvasEscalationContext.studyCode === studyFromRoute)
-          ? this.canvasEscalationContext
+          !activeCanvasEscalationCtx.studyCode ||
+          activeCanvasEscalationCtx.studyCode === studyFromRoute)
+          ? activeCanvasEscalationCtx
           : null;
 
       const rawSection = (

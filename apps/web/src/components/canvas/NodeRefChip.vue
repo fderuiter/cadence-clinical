@@ -28,7 +28,6 @@ import type { RouteLocationRaw } from "vue-router";
 import { getTopActiveModalContainer, hasActiveModalFocusTrap } from "ui";
 import { ensureNodesResolved, getNodeDisplay } from "../../canvas/nodeResolver";
 import { openEntityPeekDrawer } from "../../composables/useEntityPeekDrawer";
-import { useStudyCanvasStore } from "../../stores/studyCanvas";
 
 const props = withDefaults(
   defineProps<{
@@ -158,12 +157,24 @@ function onSelectClick(event?: MouseEvent) {
   if (currentRoute.value?.name === "study" && summary.value.ref) {
     const pinia = getActivePinia();
     if (pinia) {
-      const canvasStore = useStudyCanvasStore(pinia);
+      const canvasStore = (
+        pinia as unknown as {
+          _s?: Map<
+            string,
+            {
+              requestInspectorFocus?: (req: {
+                nodeRef: string;
+                scrollIntoView?: boolean;
+              }) => unknown;
+            }
+          >;
+        }
+      )._s?.get("studyCanvas");
       const targetRef = summary.value.ref;
       void Promise.resolve()
         .then(() => nextTick())
         .then(() =>
-          canvasStore.requestInspectorFocus({
+          canvasStore?.requestInspectorFocus?.({
             nodeRef: targetRef,
             scrollIntoView: true,
           })

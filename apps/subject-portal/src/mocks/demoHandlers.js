@@ -8,7 +8,7 @@ import {
   buildDemoHealthPayload,
   buildSignatureVerificationOutcome,
 } from "demo-fixtures/mocks";
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse } from "ui/testing";
 import {
   MOCK_APPROVED_CONTENT,
   MOCK_ASSIGNMENTS,

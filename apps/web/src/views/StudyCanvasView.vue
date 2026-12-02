@@ -1193,7 +1193,10 @@ import {
 import { useAuthStore } from "../stores/auth";
 import { useCanvasSelection } from "../composables/useCanvasSelection";
 import { useEntityPeekDrawer } from "../composables/useEntityPeekDrawer";
-import { useKnowledgeStore } from "../stores/knowledge.js";
+import {
+  clearBridgedCanvasEscalationContext,
+  setBridgedCanvasEscalationContext,
+} from "../stores/canvasEscalationBridge";
 import { useUnsavedNavigationGuard } from "../composables/useUnsavedNavigationGuard";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
 import {
@@ -1269,7 +1272,6 @@ interface StudyQuery {
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
-const knowledgeStore = useKnowledgeStore();
 const canvas = useStudyCanvasStore();
 const { setActiveStudyCode } = useActiveStudyScope();
 const inAppShell = inject<boolean>("inAppShell", false);
@@ -3678,7 +3680,7 @@ watch(
     proposalRef: proposalRef.value || "",
   }),
   (scopeSnapshot) => {
-    knowledgeStore.setCanvasEscalationContext(scopeSnapshot);
+    setBridgedCanvasEscalationContext(scopeSnapshot);
   },
   { immediate: true }
 );
@@ -4155,7 +4157,7 @@ watch(
   }
 );
 onUnmounted(() => {
-  knowledgeStore.clearCanvasEscalationContext();
+  clearBridgedCanvasEscalationContext();
   stopReturnFocusObserver();
   stopInspectorScrollPin();
   unregisterInspectorFocus?.();

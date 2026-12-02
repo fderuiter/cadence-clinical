@@ -18,7 +18,6 @@ import {
 import { isScreenAvailable } from "../router/availability.js";
 import { isDemoBuild } from "../utils/demoMode.js";
 import { shouldUseDemoDefaults, useClinicalScopeStore } from "./clinicalScope";
-import { useStudyCanvasStore } from "./studyCanvas";
 import {
   clearActiveStudyScope,
   getExistingBridgedStudyScope,
@@ -80,12 +79,19 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
             activeStudyId?: string;
             activeSiteId?: string;
             activeSubjectId?: string;
+            studyCode?: string;
+            openStudy?: (next: string) => void;
+            clearActiveRecord?: () => void;
+            record?: {
+              subjectCode?: string;
+              loading?: boolean;
+            };
           }
         >;
       })
     | undefined;
   const scopeStore = useClinicalScopeStore(pinia);
-  const canvasStore = useStudyCanvasStore(pinia);
+  const canvasStore = pinia?._s?.get("studyCanvas");
   const demoDefaults = shouldUseDemoDefaults(pinia);
   const explicitFlags = pinia
     ? getOrCreateExplicitWorkspaceScopeFlags(pinia)
@@ -95,7 +101,7 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
 
   const prevStudy =
     cleanScopeString(scopeStore.activeStudyId) ||
-    cleanScopeString(canvasStore.studyCode) ||
+    cleanScopeString(canvasStore?.studyCode) ||
     cleanScopeString(getSyncedStudyScope(pinia));
   const prevSite = cleanScopeString(scopeStore.activeSiteId);
 
@@ -145,16 +151,26 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
     if (clinicalInstance) {
       clinicalInstance.activeStudyId = nextStudy;
     }
-    if (canvasStore.studyCode !== nextStudy) {
-      canvasStore.openStudy(nextStudy);
+    if (canvasStore && canvasStore.studyCode !== nextStudy) {
+      if (typeof canvasStore.openStudy === "function") {
+        canvasStore.openStudy(nextStudy);
+      } else {
+        canvasStore.studyCode = nextStudy;
+      }
     }
     if (nextStudy) {
       syncActiveStudyScope(nextStudy, pinia);
     } else {
       clearActiveStudyScope();
     }
-  } else if (nextStudy && canvasStore.studyCode !== nextStudy) {
-    canvasStore.openStudy(nextStudy);
+  } else if (nextStudy) {
+    if (canvasStore && canvasStore.studyCode !== nextStudy) {
+      if (typeof canvasStore.openStudy === "function") {
+        canvasStore.openStudy(nextStudy);
+      } else {
+        canvasStore.studyCode = nextStudy;
+      }
+    }
     syncActiveStudyScope(nextStudy, pinia);
   }
 
@@ -174,10 +190,11 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
       hasExplicitSubject &&
       !nextSubject &&
       options.syncRouteQuery &&
-      !canvasStore.record.loading &&
-      canvasStore.record.subjectCode
+      canvasStore &&
+      !canvasStore.record?.loading &&
+      canvasStore.record?.subjectCode
     ) {
-      canvasStore.clearActiveRecord();
+      canvasStore.clearActiveRecord?.();
     }
   }
 
@@ -324,12 +341,9 @@ export function resolveHydratedWorkspaceScope(
       ? existingCanvas.studyCode
       : demoDefaults
         ? ""
-        : useStudyCanvasStore(pinia).studyCode
+        : getSyncedStudyScope(pinia)
   );
   const scopeStore = useClinicalScopeStore(pinia);
-  if (!existingCanvas && !demoDefaults) {
-    useStudyCanvasStore(pinia);
-  }
 
   const explicitStudy =
     cleanScopeString(props?.studyId) ||

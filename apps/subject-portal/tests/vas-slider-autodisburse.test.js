@@ -7,6 +7,8 @@ import {
   syncOfflineQueue,
   dispatchApi,
 } from "../src/index.js";
+import { setupMockServer } from "ui/testing";
+import { gatewayHandlers } from "../src/mocks/handlers.js";
 import {
   initSessionKey,
   clearSessionKey,
@@ -17,8 +19,11 @@ import {
 
 describe("Visual Analog Scale Sliders and Auto-Disbursement Engine", () => {
   const mockUserId = "subject_vas_001";
+  let mockServer = null;
 
   beforeEach(async () => {
+    mockServer = setupMockServer(...gatewayHandlers);
+    mockServer.listen({ onUnhandledRequest: "bypass" });
     state.session.userId = mockUserId;
     state.session.roles = "Subject";
     state.session.token = "test_vas_token";
@@ -42,6 +47,10 @@ describe("Visual Analog Scale Sliders and Auto-Disbursement Engine", () => {
   afterEach(async () => {
     clearSessionKey(mockUserId);
     await clearAllSubmissions();
+    if (mockServer) {
+      mockServer.close();
+      mockServer = null;
+    }
     vi.restoreAllMocks();
   });
 

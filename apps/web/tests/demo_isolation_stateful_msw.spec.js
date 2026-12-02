@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { setupServer } from "msw/node";
 import { createPinia, setActivePinia } from "pinia";
+import { setupMockServer } from "ui/testing";
 import { getApiBaseUrl } from "../src/api/authorization.js";
 import { createOpenApiClient, getBaseUrl } from "../src/api/client";
 import ProposalReview from "../src/components/ai/ProposalReview.vue";
 import {
-  ensureServiceWorkerController,
+  installWebMockRouter,
   normalizeBasePath,
-  resolveWebServiceWorkerOptions,
-  startMswWorker,
+  startMockGateway,
 } from "../src/mocks/browser.js";
 import { createWebDemoStore } from "../src/mocks/demoStore.js";
 import { buildWebGatewayHandlers } from "../src/mocks/handlers.js";
@@ -32,27 +31,15 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
     vi.restoreAllMocks();
   });
 
-  describe("Base-aware MSW worker registration & startup", () => {
-    it("resolves mockServiceWorker.js relative to BASE_URL with matching scope", () => {
+  describe("Base-aware mock gateway startup & subpath history", () => {
+    it("normalizes BASE_URL values across root and subpath deployments", () => {
       expect(normalizeBasePath("/cadence-clinical/")).toBe(
         "/cadence-clinical/"
       );
       expect(normalizeBasePath("cadence-clinical")).toBe("/cadence-clinical/");
       expect(normalizeBasePath("")).toBe("/");
-
-      expect(resolveWebServiceWorkerOptions("/cadence-clinical/")).toEqual({
-        url: "/cadence-clinical/mockServiceWorker.js",
-        options: { scope: "/cadence-clinical/" },
-      });
-      expect(resolveWebServiceWorkerOptions("/")).toEqual({
-        url: "/mockServiceWorker.js",
-        options: { scope: "/" },
-      });
-      expect(resolveWebServiceWorkerOptions("/cadence-clinical/demo/")).toEqual(
-        {
-          url: "/cadence-clinical/demo/mockServiceWorker.js",
-          options: { scope: "/cadence-clinical/demo/" },
-        }
+      expect(normalizeBasePath("/cadence-clinical/demo")).toBe(
+        "/cadence-clinical/demo/"
       );
     });
 
@@ -71,96 +58,52 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       expect(prodHistory.base).not.toContain("#");
     });
 
-    it("awaits worker.start with error unhandled-frame mode in demo builds", async () => {
-      let markStarted;
-      const startBarrier = new Promise((resolve) => {
-        markStarted = resolve;
-      });
-      const fakeWorker = {
-        start: vi.fn(() => startBarrier),
-      };
-
-      let settled = false;
-      const startup = startMswWorker({
-        worker: fakeWorker,
-        baseUrl: "/cadence-clinical/",
-        env: { MODE: "demo" },
-        quiet: true,
-      }).then((res) => {
-        settled = true;
-        return res;
-      });
-
-      expect(settled).toBe(false);
-      markStarted({ scope: "/cadence-clinical/" });
-      const registration = await startup;
-
-      expect(settled).toBe(true);
-      expect(registration).toEqual({ scope: "/cadence-clinical/" });
-      expect(fakeWorker.start).toHaveBeenCalledWith({
-        onUnhandledFrame: "error",
-        quiet: true,
-        serviceWorker: {
-          url: "/cadence-clinical/mockServiceWorker.js",
-          options: { scope: "/cadence-clinical/" },
-        },
-      });
-    });
-
-    it("waits for controllerchange when navigator.serviceWorker.ready resolves before controller is set", async () => {
-      const originalDescriptor = Object.getOwnPropertyDescriptor(
-        globalThis.navigator,
-        "serviceWorker"
+    it("installs in-process fetch router only in demo or opt-in runs and restores fetch on uninstall", async () => {
+      const baseFetch = vi.fn(
+        async () => new Response("live-network", { status: 200 })
       );
-      const listeners = new Set();
-      const fakeServiceWorker = {
-        controller: null,
-        ready: Promise.resolve({ active: {} }),
-        addEventListener: vi.fn((event, cb) => {
-          if (event === "controllerchange") {
-            listeners.add(cb);
-          }
-        }),
-        removeEventListener: vi.fn((event, cb) => {
-          if (event === "controllerchange") {
-            listeners.delete(cb);
-          }
-        }),
+      const fakeTarget = {
+        fetch: baseFetch,
+        location: new URL("http://localhost:3000/cadence-clinical/demo/"),
       };
 
-      Object.defineProperty(globalThis.navigator, "serviceWorker", {
-        configurable: true,
-        value: fakeServiceWorker,
+      const skipped = await startMockGateway({
+        env: { MODE: "production", VITE_DEMO_MODE: "false" },
+        target: fakeTarget,
+        quiet: true,
+      });
+      expect(skipped).toBeNull();
+      expect(fakeTarget.fetch).toBe(baseFetch);
+
+      const store = createWebDemoStore();
+      const controller = await startMockGateway({
+        env: { MODE: "demo" },
+        target: fakeTarget,
+        handlers: buildWebGatewayHandlers({ forceDemo: true, store }),
+        quiet: true,
+      });
+      expect(controller).not.toBeNull();
+
+      const healthRes = await fakeTarget.fetch(
+        "http://localhost:3000/api/v1/kernel/health"
+      );
+      expect(healthRes.status).toBe(200);
+      expect(await healthRes.json()).toEqual({
+        status: "healthy",
+        module: "kernel-demo",
       });
 
-      try {
-        let settled = false;
-        const waitPromise = ensureServiceWorkerController(1000).then(() => {
-          settled = true;
-        });
+      controller.uninstall();
+      expect(fakeTarget.fetch).toBe(baseFetch);
 
-        await Promise.resolve();
-        await Promise.resolve();
-        expect(settled).toBe(false);
-
-        fakeServiceWorker.controller = { scriptURL: "/mockServiceWorker.js" };
-        for (const cb of [...listeners]) {
-          cb();
-        }
-
-        await waitPromise;
-        expect(settled).toBe(true);
-      } finally {
-        if (originalDescriptor) {
-          Object.defineProperty(
-            globalThis.navigator,
-            "serviceWorker",
-            originalDescriptor
-          );
-        } else {
-          delete globalThis.navigator.serviceWorker;
-        }
-      }
+      const direct = installWebMockRouter({
+        target: fakeTarget,
+        handlers: buildWebGatewayHandlers({ forceDemo: true, store }),
+      });
+      const rootHealth = await fakeTarget.fetch("http://localhost:3000/health");
+      expect(rootHealth.status).toBe(200);
+      direct.uninstall();
+      expect(fakeTarget.fetch).toBe(baseFetch);
     });
   });
 
@@ -185,7 +128,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
 
     beforeEach(() => {
       store = createWebDemoStore();
-      server = setupServer(
+      server = setupMockServer(
         ...buildWebGatewayHandlers({ forceDemo: true, store })
       );
       server.listen({ onUnhandledRequest: "error" });
@@ -839,7 +782,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
     beforeEach(() => {
       vi.stubEnv("VITE_DEMO_MODE", "true");
       store = createWebDemoStore();
-      server = setupServer(
+      server = setupMockServer(
         ...buildWebGatewayHandlers({ forceDemo: true, store })
       );
       server.listen({ onUnhandledRequest: "error" });
