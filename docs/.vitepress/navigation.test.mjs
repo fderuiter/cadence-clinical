@@ -196,9 +196,10 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     expect(sidebarLinks.has("/adr/index")).toBe(false);
     expect(sidebarLinks.has("/migration/index")).toBe(false);
 
-    // All 23 route-scoped sidebar groups omit boolean collapsed flags to avoid nested button controls
+    // All 24 route-scoped sidebar groups (including the Active domain charters group from #6389) omit boolean
+    // collapsed flags to avoid nested button controls
     const allSidebarGroups = Object.values(sidebar).flat();
-    expect(allSidebarGroups).toHaveLength(23);
+    expect(allSidebarGroups).toHaveLength(24);
     for (const group of allSidebarGroups) {
       expect(
         "collapsed" in group,
