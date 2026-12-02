@@ -1012,6 +1012,129 @@ export function createKernelGraphDomain(ctx) {
   ctx.getNode = getNode;
   ctx.getDependents = getDependents;
 
+  const VISIT_ELEMENT_UUIDS = new Set([
+    "00000000-0000-0000-0000-000000006201", // deid-ignore
+    "00000000-0000-0000-0000-000000006202", // deid-ignore
+    "00000000-0000-0000-0000-000000006203", // deid-ignore
+  ]);
+
+  function resolveProtocolElementParent(rawUuid) {
+    if (!VISIT_ELEMENT_UUIDS.has(rawUuid)) {
+      return {
+        ref: "protocol_element:00000000-0000-0000-0000-000000006201@1", // deid-ignore
+        edgeKind: "required_by",
+      };
+    }
+    const epochRef =
+      rawUuid === "00000000-0000-0000-0000-000000006201" // deid-ignore
+        ? "protocol_element:00000000-0000-0000-0000-000000006101@1" // deid-ignore
+        : "protocol_element:00000000-0000-0000-0000-000000006102@1"; // deid-ignore
+    return { ref: epochRef, edgeKind: "defined_by" };
+  }
+
+  function isProtocolElementGoverned(rawUuid, pinnedVer) {
+    if (
+      rawUuid.startsWith(
+        "00000000-0000-0000-0000-0000000069" // deid-ignore
+      )
+    ) {
+      return false;
+    }
+    const versions = Array.from(state.protocolVersions?.values?.() || []);
+    const matching = versions.filter((v) => Number(v.number) === pinnedVer);
+    if (matching.length === 0) {
+      return true;
+    }
+    return matching.some(
+      (v) => String(v.status || "").toLowerCase() === "approved"
+    );
+  }
+
+  function buildProtocolElementLineage(
+    nodeRef,
+    startMask,
+    direction,
+    depth,
+    now
+  ) {
+    const [unpinned, verPart] = String(nodeRef).split("@");
+    const rawUuid = unpinned.replace(/^protocol_element:/, "");
+    const pinnedVer = Number(verPart || 1);
+    const parent = resolveProtocolElementParent(rawUuid);
+    const nodes = [
+      {
+        handle: "n0",
+        kind: "protocol_element",
+        ref: nodeRef,
+        mask: startMask,
+        distance: 0,
+      },
+      {
+        handle: "n1",
+        kind: "protocol_element",
+        ref: parent.ref,
+        mask: null,
+        distance: 1,
+      },
+    ];
+    const edges = [
+      {
+        from: "n0",
+        to: "n1",
+        kind: parent.edgeKind,
+        activity: null,
+        recorded_at: "2026-08-01T09:00:00Z", // deid-ignore
+        valid_from: "2026-08-01T09:00:00Z", // deid-ignore
+      },
+    ];
+    if (isProtocolElementGoverned(rawUuid, pinnedVer)) {
+      nodes.push(
+        {
+          handle: "n2",
+          kind: "protocol_version",
+          ref: pinnedVer >= 2 ? VERSION_V2_REF : VERSION_V1_REF,
+          mask: null,
+          distance: 1,
+        },
+        {
+          handle: "n3",
+          kind: "study",
+          ref: STUDY_REF,
+          mask: null,
+          distance: 2,
+        }
+      );
+      edges.push(
+        {
+          from: "n0",
+          to: "n2",
+          kind: "governed_by",
+          activity: null,
+          recorded_at: "2026-08-01T09:00:00Z", // deid-ignore
+          valid_from: "2026-08-01T09:00:00Z", // deid-ignore
+        },
+        {
+          from: "n2",
+          to: "n3",
+          kind: "belongs_to",
+          activity: null,
+          recorded_at: "2026-07-01T09:00:00Z", // deid-ignore
+          valid_from: "2026-07-01T09:00:00Z", // deid-ignore
+        }
+      );
+    }
+    return {
+      start: nodeRef,
+      direction,
+      depth,
+      valid_at: now,
+      known_at: now,
+      nodes,
+      edges,
+      truncated: false,
+    };
+  }
+
   const methods = {
     buildDecision,
 
@@ -2204,104 +2327,16 @@ export function createKernelGraphDomain(ctx) {
     getLineage(nodeRef, direction = "upstream", depth = 3, caller = null) {
       const now = new Date().toISOString();
       const startNode = getNode(nodeRef, caller);
+      const startMask = startNode?.mask ?? null;
       const refStr = String(nodeRef || "").trim();
       if (refStr.startsWith("protocol_element:")) {
-        const rawUuid = refStr.split("@")[0].replace(/^protocol_element:/, "");
-        const pinnedVer = Number(refStr.split("@")[1] || 1);
-        const isVisitElement =
-          rawUuid === "00000000-0000-0000-0000-000000006201" || // deid-ignore
-          rawUuid === "00000000-0000-0000-0000-000000006202" || // deid-ignore
-          rawUuid === "00000000-0000-0000-0000-000000006203"; // deid-ignore
-        const parentElemRef = isVisitElement
-          ? rawUuid === "00000000-0000-0000-0000-000000006201" // deid-ignore
-            ? "protocol_element:00000000-0000-0000-0000-000000006101@1" // deid-ignore
-            : "protocol_element:00000000-0000-0000-0000-000000006102@1" // deid-ignore
-          : "protocol_element:00000000-0000-0000-0000-000000006201@1"; // deid-ignore
-        const parentEdgeKind = isVisitElement ? "defined_by" : "required_by";
-        const isCustomDraftElem = rawUuid.startsWith(
-          "00000000-0000-0000-0000-0000000069" // deid-ignore
-        );
-        const matchingVersions = Array.from(
-          state.protocolVersions?.values?.() || []
-        ).filter((v) => Number(v.number) === pinnedVer);
-        const hasApprovedVersion =
-          !isCustomDraftElem &&
-          (matchingVersions.length === 0 ||
-            matchingVersions.some(
-              (v) => String(v.status || "").toLowerCase() === "approved"
-            ));
-        const nodes = [
-          {
-            handle: "n0",
-            kind: "protocol_element",
-            ref: nodeRef,
-            mask: startNode?.mask ?? null,
-            distance: 0,
-          },
-          {
-            handle: "n1",
-            kind: "protocol_element",
-            ref: parentElemRef,
-            mask: null,
-            distance: 1,
-          },
-        ];
-        const edges = [
-          {
-            from: "n0",
-            to: "n1",
-            kind: parentEdgeKind,
-            activity: null,
-            recorded_at: "2026-08-01T09:00:00Z", // deid-ignore
-            valid_from: "2026-08-01T09:00:00Z", // deid-ignore
-          },
-        ];
-        if (hasApprovedVersion) {
-          nodes.push(
-            {
-              handle: "n2",
-              kind: "protocol_version",
-              ref: pinnedVer >= 2 ? VERSION_V2_REF : VERSION_V1_REF,
-              mask: null,
-              distance: 1,
-            },
-            {
-              handle: "n3",
-              kind: "study",
-              ref: STUDY_REF,
-              mask: null,
-              distance: 2,
-            }
-          );
-          edges.push(
-            {
-              from: "n0",
-              to: "n2",
-              kind: "governed_by",
-              activity: null,
-              recorded_at: "2026-08-01T09:00:00Z", // deid-ignore
-              valid_from: "2026-08-01T09:00:00Z", // deid-ignore
-            },
-            {
-              from: "n2",
-              to: "n3",
-              kind: "belongs_to",
-              activity: null,
-              recorded_at: "2026-07-01T09:00:00Z", // deid-ignore
-              valid_from: "2026-07-01T09:00:00Z", // deid-ignore
-            }
-          );
-        }
-        return {
-          start: nodeRef,
+        return buildProtocolElementLineage(
+          nodeRef,
+          startMask,
           direction,
           depth,
-          valid_at: now,
-          known_at: now,
-          nodes,
-          edges,
-          truncated: false,
-        };
+          now
+        );
       }
       return {
         start: nodeRef,
@@ -2314,7 +2349,7 @@ export function createKernelGraphDomain(ctx) {
             handle: "n0",
             kind: String(nodeRef).split(":")[0] || "node",
             ref: nodeRef,
-            mask: startNode?.mask ?? null,
+            mask: startMask,
             distance: 0,
           },
           {

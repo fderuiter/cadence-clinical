@@ -3000,28 +3000,39 @@ function onSoaFocusCell(payload: {
   inspectorRef.value?.expand();
 }
 
+function resolveSoaSelectionTargets(payload: SoaSelectionPayload) {
+  const nextVersion = payload.versionRef || versionScopeText.value || undefined;
+  const rawNode = payload.nodeRef || undefined;
+  const parsedNode = rawNode ? parseNodeRef(rawNode) : null;
+  return {
+    nextVersion,
+    validNode: parsedNode ? rawNode : undefined,
+    isProtocolVersionNode: parsedNode?.kind === "protocol_version",
+    focusNodeRef: rawNode || nextVersion || null,
+  };
+}
+
 async function selectSoa(payload: SoaSelectionPayload) {
-  const nextVersion = payload.versionRef || versionScopeText.value;
-  const nextNode = payload.nodeRef;
-  if (!nextVersion && (!nextNode || !parseNodeRef(nextNode))) return;
+  const targets = resolveSoaSelectionTargets(payload);
+  if (!targets.nextVersion && !targets.validNode) return;
   focusedSoaCell.value = null;
   await router.push(
     scopedStudyLocation({
       stage: "design",
       section: "schedule-of-activities",
-      version: nextVersion || undefined,
-      node: nextNode && parseNodeRef(nextNode) ? nextNode : undefined,
+      version: targets.nextVersion,
+      node: targets.validNode,
       visit: payload.visitId || undefined,
       spec: payload.specId || undefined,
     })
   );
   await nextTick();
-  if (nextNode && parseNodeRef(nextNode)?.kind === "protocol_version") {
+  if (targets.isProtocolVersionNode) {
     await activeVersionLoadPromise;
   }
   await nextTick();
   await canvas.requestInspectorFocus({
-    nodeRef: nextNode || nextVersion || null,
+    nodeRef: targets.focusNodeRef,
     scrollIntoView: true,
   });
 }
