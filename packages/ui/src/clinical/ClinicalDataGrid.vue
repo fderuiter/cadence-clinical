@@ -31,7 +31,10 @@ const tableRows = computed(() =>
     key: row.key,
     label: row.label,
     ...Object.fromEntries(
-      props.columns.map((column) => [`cell:${column.key}`, row.cells[column.key]])
+      props.columns.map((column) => [
+        `cell:${column.key}`,
+        row.cells[column.key],
+      ])
     ),
   }))
 );
