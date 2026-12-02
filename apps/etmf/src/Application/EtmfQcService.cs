@@ -94,28 +94,16 @@ public sealed class EtmfQcService(
             });
         }
 
-        if (!EtmfClassificationEngine.TryDecodeDocumentPayload(
-            request.ContentBase64,
-            request.Content,
-            out var payloadBytes,
-            out var textExcerpt,
-            out var payloadError))
-        {
-            return TypedResults.BadRequest(new { error = payloadError });
-        }
-
-        if (!EtmfClassificationEngine.TryValidateAndCanonicalizeUploadMimeType(
+        if (EtmfClassificationEngine.TryPrepareRegulatedUploadPayload(
             filename: request.Filename,
             rawMimeType: request.MimeType,
-            payloadBytes: payloadBytes,
-            rawContentText: request.Content,
-            hasBinaryBase64: !string.IsNullOrWhiteSpace(request.ContentBase64),
-            allowPlainTextFallbackForTextOnlyPdfFixture: true,
-            out var mimeType,
-            out var mimeStatusCode,
-            out var mimeError))
+            contentBase64: request.ContentBase64,
+            rawContent: request.Content,
+            out var payloadBytes,
+            out var textExcerpt,
+            out var mimeType) is { } qcUploadRejected)
         {
-            return TypedResults.Json(new { error = mimeError }, statusCode: mimeStatusCode);
+            return qcUploadRejected;
         }
 
         var now = clock.UtcNow;

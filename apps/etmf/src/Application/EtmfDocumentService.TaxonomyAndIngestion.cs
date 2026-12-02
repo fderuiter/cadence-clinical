@@ -200,28 +200,16 @@ public sealed partial class EtmfDocumentService
             return TypedResults.BadRequest(new { error = "21 CFR Part 11 requires a reason_for_change of at least 10 characters." });
         }
 
-        if (!EtmfClassificationEngine.TryDecodeDocumentPayload(
-            request.ContentBase64,
-            request.Content,
-            out var payloadBytes,
-            out var textExcerpt,
-            out var payloadError))
-        {
-            return TypedResults.BadRequest(new { error = payloadError });
-        }
-
-        if (!EtmfClassificationEngine.TryValidateAndCanonicalizeUploadMimeType(
+        if (EtmfClassificationEngine.TryPrepareRegulatedUploadPayload(
             filename: request.Filename,
             rawMimeType: request.MimeType,
-            payloadBytes: payloadBytes,
-            rawContentText: request.Content,
-            hasBinaryBase64: !string.IsNullOrWhiteSpace(request.ContentBase64),
-            allowPlainTextFallbackForTextOnlyPdfFixture: false,
-            out var mimeType,
-            out var mimeStatusCode,
-            out var mimeError))
+            contentBase64: request.ContentBase64,
+            rawContent: request.Content,
+            out var payloadBytes,
+            out var textExcerpt,
+            out var mimeType) is { } uploadRejected)
         {
-            return TypedResults.Json(new { error = mimeError }, statusCode: mimeStatusCode);
+            return uploadRejected;
         }
 
         var now = clock.UtcNow;

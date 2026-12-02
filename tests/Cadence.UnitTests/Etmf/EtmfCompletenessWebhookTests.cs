@@ -173,7 +173,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         var stage1572Resp = await etmfCraClient.PostAsJsonAsync(
             "/api/v1/etmf/intelligence/stage-qc",
             new StageDocumentQCRequest(
-                Content: "FDA Form 1572 signed by Principal Investigator at SITE-102",
+                Content: "%PDF-1.7\nFDA Form 1572 signed by Principal Investigator at SITE-102",
                 Filename: "FDA_Form_1572_SITE_102.pdf",
                 StudyId: StudyId,
                 SiteId: SiteId,
@@ -186,7 +186,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         var stageIrbResp = await etmfCraClient.PostAsJsonAsync(
             "/api/v1/etmf/intelligence/stage-qc",
             new StageDocumentQCRequest(
-                Content: "IRB approval notification letter for SITE-102",
+                Content: "%PDF-1.7\nIRB approval notification letter for SITE-102",
                 Filename: "IRB_Approval_SITE_102.pdf",
                 StudyId: StudyId,
                 SiteId: SiteId,
@@ -310,7 +310,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         var stageIrbResp = await etmfCraClient.PostAsJsonAsync(
             "/api/v1/etmf/intelligence/stage-qc",
             new StageDocumentQCRequest(
-                Content: "IRB approval notification letter for SITE-102",
+                Content: "%PDF-1.7\nIRB approval notification letter for SITE-102",
                 Filename: "IRB_Approval_SITE_102.pdf",
                 StudyId: StudyId,
                 SiteId: SiteId,
@@ -327,7 +327,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         var stageCvResp = await etmfCraClient.PostAsJsonAsync(
             "/api/v1/etmf/intelligence/stage-qc",
             new StageDocumentQCRequest(
-                Content: "Investigator CV 2026 for SITE-102 Principal Investigator",
+                Content: "%PDF-1.7\nInvestigator CV 2026 for SITE-102 Principal Investigator",
                 Filename: "Investigator_CV_2026.pdf",
                 StudyId: StudyId,
                 SiteId: SiteId,
@@ -430,7 +430,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         var stageIrbResp = await etmfCraSelfClient.PostAsJsonAsync(
             "/api/v1/etmf/intelligence/stage-qc",
             new StageDocumentQCRequest(
-                Content: "IRB approval notification letter for SITE-102",
+                Content: "%PDF-1.7\nIRB approval notification letter for SITE-102",
                 Filename: "IRB_Approval_SITE_102.pdf",
                 StudyId: StudyId,
                 SiteId: SiteId,
@@ -448,7 +448,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         var stageResp = await etmfCraSelfClient.PostAsJsonAsync(
             "/api/v1/etmf/intelligence/stage-qc",
             new StageDocumentQCRequest(
-                Content: "inert-canary-1572-self-approval-marker",
+                Content: "%PDF-1.7\ninert-canary-1572-self-approval-marker",
                 Filename: "FDA_Form_1572_Signed.pdf",
                 StudyId: StudyId,
                 SiteId: SiteId,
@@ -543,7 +543,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         var stageResp = await etmfAlphaCraClient.PostAsJsonAsync(
             "/api/v1/etmf/intelligence/stage-qc",
             new StageDocumentQCRequest(
-                Content: "FDA Form 1572 signed by Principal Investigator at SITE-102",
+                Content: "%PDF-1.7\nFDA Form 1572 signed by Principal Investigator at SITE-102",
                 Filename: "FDA_Form_1572_SITE_102_Alpha.pdf",
                 StudyId: StudyId,
                 SiteId: SiteId,

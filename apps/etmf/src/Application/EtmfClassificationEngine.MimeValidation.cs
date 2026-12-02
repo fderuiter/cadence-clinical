@@ -48,13 +48,46 @@ public static partial class EtmfClassificationEngine
         return mediaType.Trim().ToString().ToLowerInvariant();
     }
 
+    internal static IResult? TryPrepareRegulatedUploadPayload(
+        string filename,
+        string? rawMimeType,
+        string? contentBase64,
+        string? rawContent,
+        out byte[] payloadBytes,
+        out string textExcerpt,
+        out string canonicalMimeType)
+    {
+        canonicalMimeType = string.Empty;
+        if (!TryDecodeDocumentPayload(
+            contentBase64,
+            rawContent,
+            out payloadBytes,
+            out textExcerpt,
+            out var payloadError))
+        {
+            return TypedResults.BadRequest(new { error = payloadError });
+        }
+
+        if (!TryValidateAndCanonicalizeUploadMimeType(
+            filename: filename,
+            rawMimeType: rawMimeType,
+            payloadBytes: payloadBytes,
+            rawContentText: rawContent,
+            out canonicalMimeType,
+            out var mimeStatusCode,
+            out var mimeError))
+        {
+            return TypedResults.Json(new { error = mimeError }, statusCode: mimeStatusCode);
+        }
+
+        return null;
+    }
+
     internal static bool TryValidateAndCanonicalizeUploadMimeType(
         string filename,
         string? rawMimeType,
         ReadOnlySpan<byte> payloadBytes,
         string? rawContentText,
-        bool hasBinaryBase64,
-        bool allowPlainTextFallbackForTextOnlyPdfFixture,
         out string canonicalMimeType,
         out int errorStatusCode,
         out string? errorMessage)
@@ -103,31 +136,31 @@ public static partial class EtmfClassificationEngine
         if (declaresPdf)
         {
             if (string.Equals(extension, ".pdf", StringComparison.Ordinal)
-                && !string.Equals(normalizedMime, PdfMimeType, StringComparison.Ordinal)
-                && !string.Equals(normalizedMime, PlainTextMimeType, StringComparison.Ordinal))
+                && !string.Equals(normalizedMime, PdfMimeType, StringComparison.Ordinal))
             {
                 errorStatusCode = StatusCodes.Status400BadRequest;
                 errorMessage = $"Filename '{filename}' has a .pdf extension that conflicts with declared MIME type '{normalizedMime}'.";
                 return false;
             }
 
-            if (HasPdfMagicBytes(payloadBytes))
-            {
-                canonicalMimeType = PdfMimeType;
-                return true;
-            }
-
-            if (!hasBinaryBase64
-                && allowPlainTextFallbackForTextOnlyPdfFixture
+            if (extension.Length > 0
+                && !string.Equals(extension, ".pdf", StringComparison.Ordinal)
                 && string.Equals(normalizedMime, PdfMimeType, StringComparison.Ordinal))
             {
-                canonicalMimeType = PlainTextMimeType;
-                return true;
+                errorStatusCode = StatusCodes.Status400BadRequest;
+                errorMessage = $"Filename '{filename}' has a '{extension}' extension that conflicts with declared MIME type '{PdfMimeType}'.";
+                return false;
             }
 
-            errorStatusCode = StatusCodes.Status400BadRequest;
-            errorMessage = "Documents declared as application/pdf or using a .pdf filename must begin with a valid '%PDF-' magic header.";
-            return false;
+            if (!HasPdfMagicBytes(payloadBytes))
+            {
+                errorStatusCode = StatusCodes.Status400BadRequest;
+                errorMessage = "Documents declared as application/pdf or using a .pdf filename must begin with a valid '%PDF-' magic header.";
+                return false;
+            }
+
+            canonicalMimeType = PdfMimeType;
+            return true;
         }
 
         canonicalMimeType = normalizedMime;
