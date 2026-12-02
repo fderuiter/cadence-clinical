@@ -88,7 +88,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { getActivePinia } from "pinia";
-import { handoffFocus } from "ui";
+import { handoffFocus, MINIMUM_CHANGE_REASON_LENGTH } from "ui";
 import type { RouteLocationRaw } from "vue-router";
 import {
   actionTakesText,
@@ -103,7 +103,6 @@ import {
   type ReassignQueryOptions,
   type TransitionQueryOptions,
 } from "../../composables/useFormQueries";
-import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import { useAuthStore } from "../../stores/auth";
 import QueryBulkToolbar from "./QueryBulkToolbar.vue";
 import QueryThreadCard from "./QueryThreadCard.vue";

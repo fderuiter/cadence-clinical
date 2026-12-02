@@ -1,7 +1,21 @@
 # ADR-2667: Fail-Closed Site Scope for Pharmacist and Subject Roles
 
-- **Status:** Accepted
+- **ID:** ADR-2667
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Allocate, Beacon
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-013, PRD-SYS-192
@@ -59,3 +73,9 @@ Because `SiteAccessEvaluator.CanAccessSite`, `ClinicalScopeGuard.IsSiteBound`, `
 
 - **Affected Repositories / Services:** `packages/security`, `apps/payments`, `apps/payments/README.md`, `packages/security/README.md`, `tests/Cadence.UnitTests`.
 - **Verification Plan:** Verified via `CadenceSecurityUnitTests`, `ExecutionCallerScopeTests`, `DeviceEndpointsTests`, `RouteAuthorizationTests`, `ParticipantSelfServiceAndOcrTests`, `PaymentsCallerAuthorizationTests`, `Cadence.ArchitectureTests`, and `cadence check` quality gates.
+
+## Amendment (2026-12-01)
+
+Keep fail-closed site-scoped pharmacist and participant authorization through the shared clinical scope guard, PostgreSQL runtime roles and Beacon's separate participant perimeter.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

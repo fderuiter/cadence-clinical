@@ -7,6 +7,8 @@ namespace Cadence.Security.Authentication;
 
 public sealed partial class SubscriptionScopingGuardMiddleware
 {
+    private const int MaxEmbeddedJsonDepth = 8;
+
     private static string? InspectJsonElement(
         JsonElement element,
         TenantScopingCaps scoping,

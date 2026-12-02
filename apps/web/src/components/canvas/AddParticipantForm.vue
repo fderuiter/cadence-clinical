@@ -229,6 +229,7 @@ import { describeKernelError, kernelApi } from "../../api/kernelApi";
 import {
   findStudySites,
   invalidateStudySitesCache,
+  syncCallerSiteScope,
   type StudySiteOption,
 } from "../../canvas/kernelStudy";
 import { useAuthStore } from "../../stores/auth";
@@ -379,22 +380,7 @@ async function submitInlineSite() {
       idempotencyKey: nextInlineKey("inline-study-site"),
     });
     invalidateStudySitesCache(canvas.studyCode);
-
-    if (
-      Array.isArray(authStore.siteIds) &&
-      authStore.siteIds.length > 0 &&
-      !authStore.siteIds.includes(created.code)
-    ) {
-      authStore.siteIds = [...authStore.siteIds, created.code];
-    }
-    if (
-      Array.isArray(authStore.assignedSites) &&
-      !authStore.assignedSites.includes("*") &&
-      authStore.assignedSites.length > 0 &&
-      !authStore.assignedSites.includes(created.code)
-    ) {
-      authStore.assignedSites = [...authStore.assignedSites, created.code];
-    }
+    await syncCallerSiteScope(authStore, created.code);
 
     const optionLabel =
       created.name && created.name !== created.code

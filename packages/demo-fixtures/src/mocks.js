@@ -636,4 +636,6 @@ export function evaluateDemoExpenseClaim(
   };
 }
 
-export { DEMO_CAMERA_CHECK_PNG_FRAMES } from "./cameraCheckFrames.js";
+// Defined in the package root so the subject-portal boot path does not pull the
+// MSW-only mock helpers in this module out of the lazy demo worker chunk.
+export { DEMO_CAMERA_CHECK_PNG_FRAMES } from "./index.js";

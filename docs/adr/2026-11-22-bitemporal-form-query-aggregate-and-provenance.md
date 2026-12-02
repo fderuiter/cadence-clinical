@@ -1,7 +1,21 @@
 # ADR-2625: Bitemporal FormQuery Aggregate, Separation of Duties, and SLA Escalation
 
-- **Status:** Accepted
+- **ID:** ADR-2625
 - **Date:** 2026-11-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** ADR-2221
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Execution/ExecutionFormQueryHostPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-QRY-001 (query raising, automated answering on value correction, separation of duties on closure), PRD-QRY-002 (query ownership, SLA aging escalation, and de-identified study-lead digests), PRD-SYS-001 (signed reason for change and per-tenant audit trail), kernel spec K-XS-2, K-TIME-2, K-TIME-3
@@ -61,3 +75,9 @@
 
 - **Affected Packages / Services:** `packages/kernel`, `apps/execution/module`, `apps/web`, `docs/schema`, `docs/openapi`, `docs/api`.
 - **Verification Plan:** Verified by `ExecutionFormQueryTests`, `ExecutionFormQueryPostgresTests`, `ExecutionFormQueryHostPostgresTests`, `ExecutionOutboxEditChecksPostgresTests`, `RouteAuthorizationTests`, `Cadence.ArchitectureTests`, and `apps/web` Vitest suites (`ecrfQueriesApi.test.js`, `useFormQueries.spec.ts`, `EcrfFormPanel.spec.ts`, `StudyCanvasQueries.spec.js`, `StudyCanvasRecord.spec.js`).
+
+## Amendment (2026-12-01)
+
+Folio owns operational query state while Core tracks revision-bound clinical assertions. Both use the authorized command transaction.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

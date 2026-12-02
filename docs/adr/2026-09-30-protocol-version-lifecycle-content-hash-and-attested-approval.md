@@ -1,7 +1,18 @@
 # ADR-2452: Protocol Version Lifecycle, Content-Hash Freezing and Attested Approval
 
-- **Status:** Accepted
+- **ID:** ADR-2452
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core, Blueprint
+- **GxP-Impact:** USDM/DDF, 21 CFR Part 11
+- **Supersedes:** ADR-2175
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelProtocolVersionPostgresTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-012 (version pinning and lock enforcement), PRD-SYS-001 (audit entries on every lifecycle change)

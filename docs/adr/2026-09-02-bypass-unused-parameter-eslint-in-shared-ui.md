@@ -1,8 +1,26 @@
 # ADR-2427: Bypass Unused Parameter ESLint in Shared UI
 
+- **ID:** ADR-2427
+- **Date:** 2026-09-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2553
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2553](2026-11-23-unify-root-eslint-gates-globals-and-demo-fixtures-typecheck.md). Use the unified ESLint and source-verification gates for the workspace.
+
 ## Status
 
-Accepted
+Superseded
+
+Historical status: Accepted
 
 ## Context
 

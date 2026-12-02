@@ -128,6 +128,9 @@ describe("vite-strip-demo-fixtures plugin", () => {
     const fixturesId = resolveId("demo-fixtures");
     expect(fixturesId).toContain("\0virtual:demo-fixtures-prod-stub");
     expect(load(fixturesId!)).toContain("export const DEMO_MANIFEST");
+    expect(load(fixturesId!)).toContain(
+      "export const DEMO_CAMERA_CHECK_PNG_FRAMES"
+    );
 
     const runtimeId = resolveId("demo-fixtures/runtime");
     expect(runtimeId).toContain("\0virtual:demo-fixtures-runtime-prod-stub");

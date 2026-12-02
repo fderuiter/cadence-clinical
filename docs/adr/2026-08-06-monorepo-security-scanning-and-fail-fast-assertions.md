@@ -1,7 +1,21 @@
 # ADR-2344: Global Monorepo Security Scanning and Fail-Fast Startup Assertions
 
-- **Status:** Accepted
+- **ID:** ADR-2344
 - **Date:** 2026-08-06
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2260
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Fail-closed secrets and startup checks use the shared security package and concrete CI gates. Current authority is recorded in [ADR-2260](2026-09-29-no-default-credentials-and-fail-closed-secret-resolution.md).
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 

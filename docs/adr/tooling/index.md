@@ -1,6 +1,6 @@
 # DevOps, Tooling & CI/CD ADRs (`tooling`)
 
-Active Architectural Decision Records for **7. DevOps, Tooling & CI/CD**.
+Architectural Decision Record inventory for **7. DevOps, Tooling & CI/CD**. Use the [decision register](../README.md) for active decisions by product scope.
 
 - [ADR Hub](../index.md) · [ADR Template](../TEMPLATE.md) · [Frozen Legacy Decisions](../legacy-index.md#7-devops-tooling--cicd)
 - Scaffold a new decision in this shard with `pnpm cadence scaffold adr --domain tooling "<title>"`.

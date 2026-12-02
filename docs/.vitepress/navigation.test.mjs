@@ -121,8 +121,9 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
         .map((entry) => entry.link.split("#")[0])
     );
 
-    // Active docs/ + home pages plus the 6 active (non-Historical) staged root guides/policies (CONTEXT.md is Historical)
-    const activeStagedNonReadmeRootRoutes = new Set(
+    // Every active root guide/policy in the index is one of the staged root docs. All 7 stay staged, but
+    // CONTEXT.md is indexed as Historical since the 2+8 foundation (#6389), so 6 of them are active portal routes.
+    const activeStagedRootRoutes = new Set(
       parsedEntries
         .filter(
           (entry) =>
@@ -134,11 +135,20 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
         )
         .map((entry) => entry.link.split("#")[0])
     );
-    expect(activeStagedNonReadmeRootRoutes.size).toBe(
-      stagedNonReadmeRootCount - 1
+    const stagedRootRoutes = new Set(
+      Object.entries(STAGED_ROOT_DOCS)
+        .filter(([src]) => src !== "README.md")
+        .map(([, dest]) => `/${dest.replace(/\.md$/, "")}`)
     );
+    for (const route of activeStagedRootRoutes) {
+      expect(stagedRootRoutes.has(route), `${route} is staged`).toBe(true);
+    }
+    expect(activeStagedRootRoutes.size).toBe(6);
+    expect(activeStagedRootRoutes.has("/CONTEXT")).toBe(false);
+
+    // Active docs/ + home pages plus the active staged root guides/policies
     expect(allActiveNonAdrPortalRoutes.size).toBe(
-      activeDocsAndHomeRoutes.size + activeStagedNonReadmeRootRoutes.size
+      activeDocsAndHomeRoutes.size + activeStagedRootRoutes.size
     );
 
     const sidebar = synthesizeSidebarFromIndex(indexPath, {
@@ -186,7 +196,8 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     expect(sidebarLinks.has("/adr/index")).toBe(false);
     expect(sidebarLinks.has("/migration/index")).toBe(false);
 
-    // All 24 route-scoped sidebar groups omit boolean collapsed flags to avoid nested button controls
+    // All 24 route-scoped sidebar groups (including the Active domain charters group from #6389) omit boolean
+    // collapsed flags to avoid nested button controls
     const allSidebarGroups = Object.values(sidebar).flat();
     expect(allSidebarGroups).toHaveLength(24);
     for (const group of allSidebarGroups) {
@@ -847,15 +858,16 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     ).toBeGreaterThan(catalog.getSearchBoostMultiplier("CI.md"));
   });
 
-  it("parses and compiles all 41 Mermaid diagrams across 20 portal pages cleanly and preserves inline code v-pre", async () => {
+  it("parses and compiles all 42 Mermaid diagrams across 21 portal pages cleanly and preserves inline code v-pre", async () => {
     const result = await validatePortalMermaidDiagrams(docsDir, {
       repoRoot,
       includeUnstagedRootDocs: true,
       silent: true,
     });
 
-    expect(result.pagesWithMermaid).toBe(20);
-    expect(result.diagramCount).toBe(41);
+    // Includes the ADR supersession graph in docs/adr/README.md (generate-adr-register.mjs, #6391).
+    expect(result.pagesWithMermaid).toBe(21);
+    expect(result.diagramCount).toBe(42);
 
     const dataLifecycleMd = fs.readFileSync(
       path.join(docsDir, "DATA_LIFECYCLE.md"),

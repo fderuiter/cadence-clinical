@@ -1,9 +1,23 @@
 # ADR-2369: Secure Unblinding Signature Fallback Restriction & Scope Normalization
 
+- **ID:** ADR-2369
+- **Date:** 2026-08-12
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Allocate
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** ADR-2259
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Unblinding requires the strict step-up signature contract and canonical database authorization. Current authority is recorded in [ADR-2259](2026-09-29-electronic-signature-step-up-re-authentication.md).
+
 Also known as: ADR-86 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-12
 - **Authors:** @fderuiter
 - **Deciders:** @engineering-lead, @security-architect
 

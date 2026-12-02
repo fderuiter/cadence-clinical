@@ -130,9 +130,9 @@ description.
   (`tests/Cadence.UnitTests/Execution`, `tests/Cadence.UnitTests/Kernel`, …). Shared fakes go in
   `tests/Cadence.TestSupport` ([docs/TESTING.md](docs/TESTING.md#test-projects)).
   Use xUnit v3 and FluentAssertions, and the helpers in `packages/testing`
-  ([AGENTS.md](AGENTS.md#implementation)).
+  ([implementation rules](AGENTS.md#implementation)).
 - A test that verifies a requirement carries both an `@req:<ID>` tag in its XML doc comment and a
-  `[GxPRequirement("<ID>")]` attribute ([AGENTS.md](AGENTS.md#implementation)).
+  `[GxPRequirement("<ID>")]` attribute ([implementation rules](AGENTS.md#implementation)).
   Tags on a class do not count, the ID must exist in the PRD or SRS, and a requirement is qualified only
   when a test declaring it ran and passed ([docs/TESTING.md](docs/TESTING.md#linking-a-test-to-a-requirement)).
 - After adding or changing such tests, run `pnpm cadence gxp sync`. It runs the tests, validates the tags
@@ -161,7 +161,7 @@ Every PR updates what its change makes stale, in the same PR:
 | Domain vocabulary                                                           | [CONTEXT.md](CONTEXT.md)                                                                                                  |
 | A requirement                                                               | [PRD](docs/SDLC/01_Product_Requirements_Document_PRD.md) or [SRS](docs/SRS.md) with its ID                                |
 | A significant decision (new dependency, datastore, contract or schema rule) | A new ADR (`pnpm cadence scaffold adr --domain <domain> "<title>"`), indexed in `docs/adr/<domain>/index.md`              |
-| Anything that supersedes an ADR                                             | The old ADR's status and its shard index ([AGENTS.md](AGENTS.md#implementation))                                          |
+| Anything that supersedes an ADR                                             | The old ADR's status, both supersession fields, and the [decision register](docs/adr/README.md)                           |
 | Kernel concepts or invariants                                               | Raise on the kernel epic; the spec changes only through its owners                                                        |
 | A new document                                                              | Its owning category shard (`pnpm cadence generate-doc-index`, [docs/DOCUMENTATION_INDEX.md](docs/DOCUMENTATION_INDEX.md)) |
 

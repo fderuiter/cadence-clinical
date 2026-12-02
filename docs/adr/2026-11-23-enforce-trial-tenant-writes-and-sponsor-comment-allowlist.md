@@ -1,7 +1,21 @@
 # ADR-2662: Enforce Verified Trial-Tenant Writes Centrally and Switch Ticket Comments to a Sponsor Allowlist
 
-- **Status:** Accepted
+- **ID:** ADR-2662
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Workspace
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Security/StandaloneServiceScopeAuthorizationTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-TCK-001, PRD-TCK-002, PRD-SYS-053, PRD-SYS-192
@@ -66,3 +80,9 @@ Self-service trial workspaces (`^trial-[0-9a-f]{12}\z`) assign the `trial_coordi
   - `tests/Cadence.UnitTests/Tickets/TicketEndpointsTests.cs` verifies HTTP `403` across enterprise `trial_coordinator` ticket routes, site-assigned read isolation, standalone `trial-*` `PUBLIC`-only comments and audit trails, and multi-role founder `INTERNAL_SPONSOR` retention.
   - `tests/Cadence.UnitTests/Packages/PermissionPolicyTests.cs` and `CadenceSecurityUnitTests.cs` verify `IsVerifiedTrialTenant`, `IsSiteBound`, `SiteAccessEvaluator.CanAccessSite`, and `PermissionAuthorizationHandler` write-grant filtering across single-role and multi-role principals.
   - `apps/web/tests/views/TicketsView.spec.js` verifies `TicketDetailDrawer.vue` hides `INTERNAL_SPONSOR` filters and radio options for standalone `trial_coordinator` callers while preserving `PUBLIC` comment submission in `trial-*` tenants and sponsor visibility for multi-role founders.
+
+## Amendment (2026-12-01)
+
+Apply verified scope to clinical writes and sponsor ticket access. Ticket decisions stay in Workspace and authorize through public Core authority interfaces.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

@@ -1,7 +1,21 @@
 # ADR-2183: Comprehensive Clinical Issue and Operations Hub Architecture
 
-- **Status:** Accepted
+- **ID:** ADR-2183
 - **Date:** 2026-08-15
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Workspace owns shared operational navigation. Product-owned operational state stays in its own schema and Core supplies governed clinical projections. Current authority is recorded in [ADR-PLATFORM-20261201-product-taxonomy-and-branding](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

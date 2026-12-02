@@ -1,12 +1,21 @@
 # ADR-2530: Measure Web Coverage over All Source with a Ratchet Floor
 
-- **Status:** Accepted
+- **ID:** ADR-2530
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** ADR-251
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/web/vitest.config.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053 (development environment guardrails: the quality gates a contributor runs must
   report the truth about the change)
-- **Amends:** [ADR-251](2026-08-02-centralized-accessibility-matcher-and-80-percent-coverage-gate.md)
 
 ---
 
@@ -106,3 +115,9 @@ The same steps apply to `packages/ui`, whose clinical components (`ClinicalModal
 have no tests yet: a change that touches one adds its tests and raises the package floor. Whoever closes a milestone's
 last issue checks the measured figure against the table and raises the floor in that change; a milestone the figure
 misses stays open on its epic.
+
+## Amendment (2026-12-01)
+
+Keep the whole-source coverage floor under a shrink-only regression policy. ADR-2537 governs the separate accessibility matcher.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

@@ -1,7 +1,17 @@
 # ADR-2808: ModalErrorAlert Component and useAsyncRetry Composable Standard
 
-- **Status:** Accepted
+- **ID:** ADR-2808
 - **Date:** 2026-10-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Scheduled: Phase 3
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

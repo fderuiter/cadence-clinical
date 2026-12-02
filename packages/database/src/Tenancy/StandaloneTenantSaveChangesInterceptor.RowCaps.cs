@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -19,28 +17,6 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor
 {
     private const string ParticipantCapAdvisoryLockNamespace = "standalone:participant_cap";
     private const string SiteCapAdvisoryLockNamespace = "standalone:site_cap";
-
-    private static readonly ConcurrentDictionary<IModel, string?> CtmsDistinctSitesSqlCache = new();
-
-    private static readonly MethodInfo CountByGuidTenantAsyncMethod =
-        typeof(NonNpgsqlCapQueries).GetMethod(
-            nameof(NonNpgsqlCapQueries.CountByGuidTenantAsync),
-            BindingFlags.Public | BindingFlags.Static)!;
-
-    private static readonly MethodInfo CountByGuidTenantSyncMethod =
-        typeof(NonNpgsqlCapQueries).GetMethod(
-            nameof(NonNpgsqlCapQueries.CountByGuidTenantSync),
-            BindingFlags.Public | BindingFlags.Static)!;
-
-    private static readonly MethodInfo ReadSitesByTenantAsyncMethod =
-        typeof(NonNpgsqlCapQueries).GetMethod(
-            nameof(NonNpgsqlCapQueries.ReadSitesByTenantAsync),
-            BindingFlags.Public | BindingFlags.Static)!;
-
-    private static readonly MethodInfo ReadSitesByTenantSyncMethod =
-        typeof(NonNpgsqlCapQueries).GetMethod(
-            nameof(NonNpgsqlCapQueries.ReadSitesByTenantSync),
-            BindingFlags.Public | BindingFlags.Static)!;
 
     private static async ValueTask EnforceTenantRowCountCapsAsync(
         DbContext context,

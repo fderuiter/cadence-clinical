@@ -16,12 +16,12 @@ public class TestLayoutTests
 {
     private static readonly string[] ProjectFolders =
     [
-        "architecture",
         "Cadence.UnitTests",
         "Cadence.IntegrationTests",
         "Cadence.ArchitectureTests",
         "Cadence.E2ETests",
         "Cadence.TestSupport",
+        "architecture",
     ];
 
     [Fact]

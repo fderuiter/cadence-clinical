@@ -1,7 +1,17 @@
 # ADR-253: Lightweight Path Pattern Boundary Linter
 
-- **Status:** Accepted
+- **ID:** ADR-253
 - **Date:** 2026-08-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Validation/PathBoundaryLinterTests.cs
 - **Authors:** @google-labs-jules[bot], @fderuiter
 - **Deciders:** @fderuiter, @engineering_leads, @qa_lead
 

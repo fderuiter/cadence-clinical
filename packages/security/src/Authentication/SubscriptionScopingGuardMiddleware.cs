@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -32,7 +33,6 @@ public sealed partial class SubscriptionScopingGuardMiddleware : IMiddleware
     private const long MaxUnboundedJsonBytes = 64L * 1024 * 1024;
     private const int ReadChunkBytes = 16 * 1024;
     private const int MaxJsonDepth = 64;
-    private const int MaxEmbeddedJsonDepth = 8;
 
     private static readonly JsonDocumentOptions InspectionJsonOptions = new()
     {

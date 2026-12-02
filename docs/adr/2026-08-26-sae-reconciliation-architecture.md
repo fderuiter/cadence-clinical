@@ -1,9 +1,23 @@
 # ADR-2409: SAE Reconciliation Architecture
 
+- **ID:** ADR-2409
+- **Date:** 2026-08-26
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Vigil, Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-111 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-26
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter, @architect-lead
 
@@ -96,3 +110,9 @@ Execute the complete safety reconciliation and background job validation suite t
 uv run pytest tests/test_sae_reconciliation.py tests/test_sae_reconciliation_jobs.py --no-cov
 uv run python scripts/validate_adrs.py
 ```
+
+## Amendment (2026-12-01)
+
+Keep scoped reconciliation for the frozen Vigil contract. Read canonical Core evidence through an authorized projection.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

@@ -95,3 +95,11 @@ export function toDemoAuthUser(persona) {
     tenantId: persona.tenantId,
   });
 }
+
+// Two-frame 2x2 PNG sequence for the demo consent camera check. It lives here,
+// not in ./mocks.js, so boot code can use it without hoisting the MSW-only mock
+// helpers into the entry chunk.
+export const DEMO_CAMERA_CHECK_PNG_FRAMES = Object.freeze([
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNQSX4NRAwQCgAlagXJu/VFxAAAAABJRU5ErkJggg==",
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGOQc1gPRAwQCgAbNgQ16pJthAAAAABJRU5ErkJggg==",
+]);

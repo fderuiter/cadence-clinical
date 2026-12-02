@@ -1,9 +1,23 @@
 # ADR-2400: Autonomous Multi Criteria Cohort Reasoning and Synthetic Feasibility Engine
 
+- **ID:** ADR-2400
+- **Date:** 2026-08-25
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** The prototype workflow is outside the approved product scope and delivery sequence in the product matrix. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 Also known as: ADR-2218 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-25
 - **Authors:** @google-labs-jules[bot]
 - **Deciders:** @fderuiter
 

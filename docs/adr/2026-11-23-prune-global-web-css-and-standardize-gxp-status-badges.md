@@ -1,7 +1,17 @@
 # ADR-2654: Prune Global Web CSS Overrides, Standardize GxP Status Badges, and Gate AI Token Exclusivity
 
-- **Status:** Accepted
+- **ID:** ADR-2654
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** packages/ui/tests/design_system_harmony.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (21 CFR Part 11 GxP record state legibility and AI provenance clarity), PRD-CRF-015 (WCAG 2.2 Level AA contrast, focus indicators, and clinical typography)

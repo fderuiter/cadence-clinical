@@ -1,7 +1,17 @@
 # ADR-2254: Rules as Versioned Data, Continuous Standards Conformance and a Unified Rules Engine (K008)
 
-- **Status:** Accepted
+- **ID:** ADR-2254
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/Rules/RulePackTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

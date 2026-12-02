@@ -1119,6 +1119,7 @@ public sealed class RulesetServiceTests : IDisposable
         "DOTNET_TESTS_RESULT",
         "ACCESSIBILITY_E2E_RESULT",
         "COMPLIANCE_RESULT",
+        "FRONTEND_CONSTITUTION_RESULT",
     ];
 
     private static string ExtractCiGateScript(string[] lines)

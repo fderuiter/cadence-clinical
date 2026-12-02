@@ -1,7 +1,17 @@
 # ADR-180: Subject Portal Accessibility Auditing and Verification
 
-- **Status:** Accepted
+- **ID:** ADR-180
 - **Date:** 2026-08-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Beacon
+- **GxP-Impact:** 21 CFR Part 11, Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** apps/subject-portal/tests/e2e/portal-accessibility.spec.js
 - **Authors:** @jules
 - **Deciders:** @jules
 

@@ -1,7 +1,21 @@
 # ADR-2165: Hexagonal Architecture Standard
 
-- **Status:** Accepted
+- **ID:** ADR-2165
 - **Date:** 2026-08-08
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -80,3 +94,9 @@ apps/<service_name>/
 - **Base Framework:** Updated `packages/hexagonal` to be pure Python and moved `@map_database_exceptions` to `packages/database`.
 - **Shared Library Migration:** Extracted `packages/compliance` from the previous application.
 - **Automated Enforcement:** Verified via `pytest-archon` test suite in `packages/hexagonal/tests/test_hexagonal_architecture.py`.
+
+## Amendment (2026-12-01)
+
+Retain Domain, Application, ports and adapters as module seams. Apply native .NET architecture rules and compose products in the platform host.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

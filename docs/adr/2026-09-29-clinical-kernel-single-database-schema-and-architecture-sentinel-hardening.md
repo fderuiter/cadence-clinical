@@ -1,7 +1,21 @@
 # ADR-2247: Clinical Kernel Single Database Schema and Architecture Sentinel Hardening
 
-- **Status:** Accepted
+- **ID:** ADR-2247
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** ADR-2279, ADR-2290
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter, Antigravity AI
 - **Deciders:** @fderuiter
 - **Supercedes:** ADR-2244 (Extended & Hardened)
@@ -81,3 +95,9 @@ Following the clean-break migration to .NET 10 (ADR-2243) and the establishment 
 5. **Sprint 2 Core Kernel**:
    - Implement PostgreSQL Native Bitemporality (Issue #4725).
    - Implement ProtocolVersion Snapshots & DDF Compiler (Issue #4724).
+
+## Amendment (2026-12-01)
+
+Keep the shared PostgreSQL deployment and architecture sentinels. Product schema owners enforce zero cross-schema SQL joins and Allocate uses the protected role.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

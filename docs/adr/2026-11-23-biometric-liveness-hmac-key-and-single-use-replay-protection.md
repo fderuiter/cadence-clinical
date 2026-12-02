@@ -1,7 +1,17 @@
 # ADR-2660: Enforce Configured Biometric Liveness HMAC Key and Single-Use Replay Protection
 
-- **Status:** Accepted
+- **ID:** ADR-2660
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** ICH E6(R3)
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-SECURITY-20261128-bind-scope-claims-and-image-verification-in-biometric-liveness-tokens
+- **Enforced-By:** tests/Cadence.UnitTests/Intelligence/BiometricLivenessTests.cs
 - **Authors:** @fderuiter, Stitch Agent
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (21 CFR Part 11 electronic signature and step-up verification), SRS-SYS-005 (e-signature step-up, single use), SRS-EDC-003 (Part 11 signature manifest)
@@ -61,3 +71,9 @@ Remote electronic consent capture (`POST /api/v1/econsent/templates/{template_id
 - `apps/intelligence/src/Endpoints/BiometricEndpoints.cs`, `apps/econsent/src/Endpoints/EconsentEndpoints.cs`, `apps/econsent/src/Program.cs`, `apps/kernel-api/src/Program.cs`, and `apps/apphost/src/Program.cs`.
 - `apps/econsent/src/Infrastructure/Persistence/Configurations/EconsentConfigurations.cs`, migration `20261123161128_EnforceUniqueBiometricLivenessTokenHash`, and `docs/schema/econsent.md`.
 - Tests: `BiometricLivenessTests`, `EconsentEndpointsTests`, `FieldProtectionHostWiringTests`, and `AppHostModelTests` in `tests/Cadence.UnitTests`.
+
+## Amendment (2026-12-01)
+
+Keep keyed, bounded, single-use liveness tokens inside Beacon consent. The scope and image verification changes in the later Security ADR also apply.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

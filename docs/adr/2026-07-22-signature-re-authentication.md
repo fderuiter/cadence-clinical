@@ -1,6 +1,26 @@
 # ADR-2276: Signature Re-Authentication
 
+- **ID:** ADR-2276
+- **Date:** 2026-07-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2259
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** The canonical step-up protocol binds the verified signer, action, revision, intent, and timestamp. Current authority is recorded in [ADR-2259](2026-09-29-electronic-signature-step-up-re-authentication.md).
+
 ## Status
+
+Superseded
+
+Prior recorded stance
 
 Accepted
 

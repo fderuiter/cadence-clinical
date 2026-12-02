@@ -189,18 +189,18 @@ public static class Program
             return 1;
         }
 
-        // Aggregate unified gateway specification (cdisc_openapi.json)
-        Console.WriteLine("\n[INFO] Building aggregated gateway specification 'cdisc_openapi.json'...");
+        // Aggregate unified gateway specification (cadence_openapi.json)
+        Console.WriteLine("\n[INFO] Building aggregated gateway specification 'cadence_openapi.json'...");
         try
         {
             var aggregatedSpec = AggregateOpenApiSpecs(outputDir, repoRoot, exportedSchemas);
-            string aggregatedFilePath = Path.Combine(outputDir, "cdisc_openapi.json");
+            string aggregatedFilePath = Path.Combine(outputDir, "cadence_openapi.json");
             await WriteJsonToFileAsync(aggregatedSpec, aggregatedFilePath);
             Console.WriteLine($"[SUCCESS] Exported aggregated gateway specification -> {aggregatedFilePath}");
         }
         catch (Exception ex)
         {
-            await Console.Error.WriteLineAsync($"[ERROR] Failed to generate aggregated cdisc_openapi.json: {ex.Message}");
+            await Console.Error.WriteLineAsync($"[ERROR] Failed to generate aggregated cadence_openapi.json: {ex.Message}");
             return 1;
         }
 
@@ -491,6 +491,7 @@ public static class Program
         {
             WriteIndented = true
         };
+        OpenApiSyncService.NormalizeLineEndings(obj);
         string json = obj.ToJsonString(options) + "\n";
         await File.WriteAllTextAsync(filePath, json);
     }

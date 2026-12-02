@@ -1,7 +1,17 @@
 # ADR-2655: Unify Modal Focus Coordination, Safe Confirmation Dialogs, and Persistent Accessible Toasts
 
-- **Status:** Accepted
+- **ID:** ADR-2655
 - **Date:** 2026-11-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/web/tests/focus_containment_overlays.spec.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (21 CFR Part 11 explicit audit justification and regulated action safeguards), PRD-CRF-015 (WCAG 2.2 Level AA SC 2.1.1 Keyboard, SC 2.1.2 No Keyboard Trap, SC 2.2.1 Timing Adjustable, SC 2.4.3 Focus Order, SC 4.1.2 Name, Role, Value, SC 4.1.3 Status Messages, and WAI-ARIA `alertdialog` pattern)
@@ -56,3 +66,9 @@ Audits across `packages/ui`, `apps/web`, and `apps/subject-portal` surfaced thre
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`, `docs/adr/`, `docs/components/`, `docs/DOCUMENTATION_INDEX.md`.
 - **Verification Plan:** Verified via `pnpm --filter ui build`, `pnpm --filter ui test`, `pnpm --filter web test`, `pnpm --filter subject-portal test`, `pnpm --filter web typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`, `pnpm build:demo`, Playwright headless Chromium verification, and Cadence CLI ADR/markdown/de-identification checks.
+
+## Amendment (2026-12-01)
+
+Keep current shared Vue accessibility, density and layout controls. Phase 3 governs the Workspace frontend constitution and clinical primitives; Beacon consumes suitable primitives without inheriting staff routes or authority.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

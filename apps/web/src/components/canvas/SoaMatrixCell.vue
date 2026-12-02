@@ -123,13 +123,7 @@
 </template>
 
 <script setup lang="ts">
-import {
-  computed,
-  defineAsyncComponent,
-  getCurrentInstance,
-  onBeforeUnmount,
-  ref,
-} from "vue";
+import { computed, getCurrentInstance, onBeforeUnmount, ref } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import {
   CalendarClock,
@@ -147,10 +141,7 @@ import {
   formatSoaVisitTiming,
   type SoaResolvedFootnote,
 } from "./soaInspectorContext";
-
-const ClinicalPopover = defineAsyncComponent(
-  () => import("./LazySoaCellPopover")
-);
+import { LazySoaCellPopover as ClinicalPopover } from "./lazyCanvasDetails";
 
 const props = defineProps<{
   row: KernelSoaRow;

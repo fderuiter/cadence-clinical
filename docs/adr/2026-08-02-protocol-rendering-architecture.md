@@ -1,9 +1,23 @@
 # ADR-2311: Protocol Document Rendering Architecture and Content Contract
 
+- **ID:** ADR-2311
+- **Date:** 2026-08-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-053 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-02
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -85,11 +99,13 @@ Generate structured HTML from presentation models using Jinja2, compile PDFs usi
 
 1. **The Problem:** WeasyPrint's PDF layout rendering is a synchronous, CPU-intensive C-extension wrapper. Running it directly inside an `async def` handler will block the entire process, including other active requests.
 2. **The Solution:** The Designer service must execute all PDF rendering and DOCX generation operations inside standard thread pools (e.g. using FastAPI's `run_in_threadpool` helper or starlette background tasks), safely delegating the heavy computations to worker threads:
+
    ```python
    from fastapi.concurrency import run_in_threadpool
 
    pdf_bytes = await run_in_threadpool(render_pdf, presentation_model)
    ```
+
 3. For very large protocols (>200 pages) requiring asynchronous generation feedback, the platform will utilize an out-of-band celery/redis worker queue, returning an HTTP 202 accepted status and a status-polling URL.
 
 #### C. Native-Library Requirements
@@ -129,3 +145,9 @@ The content contract mandates:
   1. Verify schema validation, default-factories, and Part 11 rules (such as `reason_for_change` non-empty constraint when `version_index > 1`) using automated tests.
   2. Verify that `usdm_model.Study` or related objects integrate perfectly within the presentation model schemas.
   3. Verify that standard build and dependency installations succeed with `uv lock`.
+
+## Amendment (2026-12-01)
+
+Retain deterministic rendering of an approved protocol and its schedule through Blueprint; use the current .NET document and protocol contracts.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

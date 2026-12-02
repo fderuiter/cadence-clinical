@@ -31,5 +31,5 @@ the Tier 1 external pilot gate.
 - Persist an attributable audit trail through acceptance, rejection and expiry.
   A signed proposal reconciles to the exact approved revision and execution result.
 
-Phase 4 acceptance links the four AI and real-path findings in
-[Product Taxonomy and Branding ADR](../adr/platform/2026-12-01-product-taxonomy-and-branding.md).
+Phase 6 acceptance links the four AI and real-path findings in the
+[Product Taxonomy and Branding ADR](../adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap).

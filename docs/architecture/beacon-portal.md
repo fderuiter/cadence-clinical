@@ -6,6 +6,7 @@ Cadence Beacon owns participant consent, comprehension, eCOA/ePRO,
 participant-facing enrollment workflow, and amendment re-consent. Cadence Core
 owns canonical enrollment, consent status, signature, provenance and historical
 revisions. The public Vue/Vite edge deploys as `Cadence.Beacon.Portal`.
+See the [active Beacon decisions](../adr/README.md#product-scope-lookup).
 
 ## Perimeter and interaction
 

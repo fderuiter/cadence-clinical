@@ -1,13 +1,22 @@
 # ADR-2518: DSUR Approval Is Its Own Capability, Signed by the Verified Caller
 
-- **Status:** Accepted
+- **ID:** ADR-2518
 - **Date:** 2026-10-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Vigil
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** ADR-2591
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Safety/DsurApprovalPostgresTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-PVG-008 (physician e-signatures on safety packages), PRD-PVG-004 (locked periodic reports),
   PRD-SYS-001 (audit fields and entries)
 - **Issues:** #5462
-- **Amends:** [ADR-2591](2026-09-30-synchronous-in-process-dsur-compilation-and-cryptographic-signing-engine.md)
   (the approval path only)
 
 ---
@@ -80,3 +89,9 @@ signature in the Part 11 sense:
   `packages/database` (`AddCadencePostgresDbContext` options hook).
 - **Verification Plan:** `tests/Cadence.UnitTests/Safety/` (`DsurCompilerEngineTests`, `DsurApprovalAuthorityTests`) and
   `tests/Cadence.IntegrationTests/Safety/DsurApprovalPostgresTests.cs`.
+
+## Amendment (2026-12-01)
+
+Preserve dedicated DSUR approval and verified signer checks inside the frozen Vigil contract. Any future UI work is gated on Tier 1 pilot readiness.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

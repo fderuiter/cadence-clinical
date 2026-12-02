@@ -1,12 +1,25 @@
 # ADR-105: Codebase Cleanup, Test Pipeline Fixes, and Documentation Preflight Standardization
 
-- **Status:** Accepted
+- **ID:** ADR-105
 - **Date:** 2026-08-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2443
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2443](2026-09-25-decommission-legacy-python-services-and-default-dotnet10-runtime.md). The .NET-first runtime and native validation pipeline supersede the Python WeasyPrint setup assumptions.
 
 ## 1. Context & Problem Statement
 

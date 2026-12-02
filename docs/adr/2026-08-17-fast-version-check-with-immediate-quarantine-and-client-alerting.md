@@ -1,9 +1,19 @@
 # ADR-2381: Fast Version-Check with Immediate Quarantine and Client Alerting
 
-Also known as: ADR-2179 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2381
 - **Date:** 2026-08-17
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Beacon
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** apps/subject-portal/tests/sync-queue.test.js
+  Also known as: ADR-2179 (former number)
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirement:** PRD-SYS-001

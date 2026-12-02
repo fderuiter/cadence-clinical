@@ -1,7 +1,17 @@
 # ADR-2525: Dependabot Bumps Merge as One Locally Validated Batch
 
-- **Status:** Accepted
+- **ID:** ADR-2525
 - **Date:** 2026-10-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2524
+- **Enforced-By:** .github/workflows/ci.yml
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053 (development guardrails: a dependency update must not change what the platform needs

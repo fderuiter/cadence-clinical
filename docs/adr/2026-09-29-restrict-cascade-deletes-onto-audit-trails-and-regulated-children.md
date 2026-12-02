@@ -1,7 +1,18 @@
 # ADR-2258: Restrict Cascade Deletes onto Audit Trails and Regulated Child Records
 
-- **Status:** Accepted
+- **ID:** ADR-2258
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/architecture/GxpComplianceTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

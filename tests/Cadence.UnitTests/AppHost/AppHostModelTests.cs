@@ -30,10 +30,12 @@ public sealed class AppHostModelTests
     private static readonly Dictionary<string, int> ServicePorts = ServiceTopology.Services
         .ToDictionary(s => s.Name, s => s.Port, StringComparer.Ordinal)
         .Append(new KeyValuePair<string, int>("gateway", ServiceTopology.GatewayPort))
+        .Append(new KeyValuePair<string, int>("platform-host", 8020))
+        .Append(new KeyValuePair<string, int>("beacon-portal", 8021))
         .ToDictionary(StringComparer.Ordinal);
 
     private static readonly string[] WithoutDatabase =
-        ["gateway", .. ServiceTopology.Services.Where(s => !s.Database).Select(s => s.Name)];
+        ["gateway", "beacon-portal", .. ServiceTopology.Services.Where(s => !s.Database).Select(s => s.Name)];
 
     [Fact]
     public async Task EveryService_IsAProjectOnItsComposePort()
@@ -135,7 +137,8 @@ public sealed class AppHostModelTests
         var resources = await ResourcesAsync("--AppHost:Profile=core");
         var projects = resources.Values.OfType<ProjectResource>().ToDictionary(p => p.Name, StringComparer.Ordinal);
 
-        projects.Keys.Should().BeEquivalentTo(["gateway", .. ServiceTopology.Services.Where(s => s.Core).Select(s => s.Name)]);
+        projects.Keys.Should().BeEquivalentTo(
+            ["gateway", "platform-host", "beacon-portal", .. ServiceTopology.Services.Where(s => s.Core).Select(s => s.Name)]);
         resources.Should().ContainKey("web");
         resources.Should().NotContainKey("subject-portal");
         resources.Should().NotContainKey("minio");

@@ -1,7 +1,17 @@
 # ADR-2458: The IdentityVault
 
-- **Status:** Accepted
+- **ID:** ADR-2458
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelIdentityVaultPostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001 (identity reveals and changes are audited, naming the actor), PRD-CRF-013 (direct
@@ -154,3 +164,9 @@ accepted, so a rollback can be re-applied.
     PostgreSQL. It checks that no kernel row holds the identifiers, that a reveal without the capability is denied and
     audited, that the application role cannot read the vault tables, that tenants are isolated, and that residency is
     enforced.
+
+## Amendment (2026-12-01)
+
+Retain encrypted identity-vault isolation and layer-specific authority. The vault is private to Core and outside all product schemas. Products use scoped contracts without cross-schema joins or direct vault reads.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

@@ -214,6 +214,7 @@ public static class CiPlan
         ["classify"] = "classifies changed paths on pull requests and merge-group runs and labels same-repository pull requests through the GitHub API",
         ["release-and-archive"] = "calls the production pipeline on pushes or ref-guarded dispatches to main, release/* and v* tags",
         ["deploy-docs"] = "deploys the documentation portal to GitHub Pages on pushes or ref-guarded dispatches to main",
+        ["frontend-constitution"] = "calls the reusable .github/workflows/web-ci.yml workflow, whose gates run locally through the `pnpm frontend:*` scripts instead",
     };
 
     /// <summary>Container matrix targets in <c>.github/workflows/ci.yml</c>.</summary>
@@ -432,6 +433,10 @@ public static class CiPlan
             new("dotnet-quality", "Run architecture tests")
             {
                 Commands = [Dotnet("test", "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj", "--no-build")],
+            },
+            new("dotnet-quality", "Run module architecture and ADR governance tests")
+            {
+                Commands = [Dotnet("test", "tests/architecture/Cadence.Architecture.Tests.csproj", "--no-build")],
             },
         ]);
 

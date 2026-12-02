@@ -1,11 +1,24 @@
 # ADR-095: CI Schema Introspection and Gateway Aggregation Resilience
 
-- **Status:** Accepted
+- **ID:** ADR-095
 - **Date:** 2026-07-27
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2536
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2536](2026-11-22-unify-18-module-migrations-and-strip-schema-doc-counts.md). Migration tooling verifies schema metadata fail-closed; the old gateway aggregation and CI stub policy is historical.
 
 ## 1. Context & Problem Statement
 

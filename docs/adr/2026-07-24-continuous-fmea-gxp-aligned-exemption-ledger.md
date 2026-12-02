@@ -1,6 +1,26 @@
 # ADR-2285: Continuous FMEA GxP-Aligned Exemption Ledger
 
+- **ID:** ADR-2285
+- **Date:** 2026-07-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/VulnerabilityAuditorServiceTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 ## Status
+
+Amended
+
+Prior recorded stance
 
 Accepted
 
@@ -44,3 +64,9 @@ We introduce a centralized compliance ledger file at `docs/SDLC/vulnerability_ex
 - ❌ Slightly higher overhead for developers to register and document exemptions.
 
 This decision implements requirements under Trace-1.
+
+## Amendment (2026-12-01)
+
+Preserve reviewed FMEA exemptions in the controlled ledger. The native dependency auditor and CI gate replace the Python validator script.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

@@ -1,6 +1,7 @@
 # Cadence Clinical product matrix
 
 [Product Taxonomy and Branding ADR](adr/platform/2026-12-01-product-taxonomy-and-branding.md) locks the 2+8 taxonomy.
+The [decision register](adr/README.md) maps active ADRs to these product scopes.
 This matrix owns product names, approved responsibilities, accents, target database
 schemas, route namespaces, and migration destinations. Each namespace below is a
 target contract. The existing paths identify source ownership. Phase 1 keeps
@@ -37,7 +38,7 @@ current route handlers, schemas, frontend packages, and runtime entry points int
 - File storage for essential documents from `apps/fileshare/` belongs with Atlas
   through the shared storage port. Any remaining general file-sharing capability,
   `apps/payments/` finance, and the statistical computing environment in
-  `apps/interop/` require a Phase 2 disposition under the existing scaffold
-  migration work. They carry no additional commercial ownership or pilot scope.
+  `apps/interop/` require a disposition during the Phase 4 shell and Phase 5
+  execution migration work. They carry no additional commercial ownership or pilot scope.
 - Preserve compatibility until named real-path checks pass. Expose human-readable
   product and workflow names in the UI. The 85% / 15% / 0% split governs work.

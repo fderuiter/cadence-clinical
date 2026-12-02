@@ -1,13 +1,26 @@
 # ADR-2329: Compile-Time Vite Build Mode for Interactive Public Demo
 
-Also known as: ADR-253 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2329
 - **Date:** 2026-08-04
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** ADR-2550
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+  Also known as: ADR-253 (former number)
+
 - **Authors:** @jules
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2550](2026-11-20-co-host-interactive-demos-on-github-pages-subpaths.md). Public documentation and static demo fixtures use the deployed subpath and explicit bundle isolation policy.
 
 ## 1. Context & Problem Statement
 

@@ -28,6 +28,7 @@ public static partial class KernelBoundaryRules
 
     public const string KernelPersistenceAssemblyName = "Cadence.Kernel.Persistence";
     public const string KernelHostAssemblyName = "Cadence.Kernel.Host";
+    public const string PlatformHostAssemblyName = "Cadence.Platform.Host";
 
     /// <summary>
     /// The kernel assemblies a product module may not reference (K-XS-2, ADR-2600). Modules bind to
@@ -63,8 +64,8 @@ public static partial class KernelBoundaryRules
     /// <summary>Test and benchmark projects in Cadence.sln that are not production runtime/tooling assemblies.</summary>
     public static readonly IReadOnlySet<string> NonProductionProjectNames = new HashSet<string>(StringComparer.Ordinal)
     {
-        "Cadence.Architecture.Tests",
         "Cadence.ArchitectureTests",
+        "Cadence.Architecture.Tests",
         "Cadence.UnitTests",
         "Cadence.IntegrationTests",
         "Cadence.E2ETests",
@@ -165,13 +166,13 @@ public static partial class KernelBoundaryRules
                     BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
                 var properties = type.GetProperties(publicDeclared);
+                // A const string is a name (header, claim type, route key), never an ID value.
                 var fields = type.GetFields(publicDeclared).Where(f => !f.IsLiteral).ToArray();
 
                 var stringIdMembers = properties
                     .Where(p => p.PropertyType == typeof(string))
                     .Select(p => p.Name)
                     .Concat(fields
-                        // A const string is a name (header, claim type, route key), never an ID value.
                         .Where(f => f.FieldType == typeof(string))
                         .Select(f => f.Name))
                     .Where(IsKernelIdMemberName);
@@ -233,6 +234,7 @@ public static partial class KernelBoundaryRules
         name is not null &&
         (IsKernelAssembly(name)
          || name.Equals(KernelHostAssemblyName, StringComparison.Ordinal)
+         || name.Equals(PlatformHostAssemblyName, StringComparison.Ordinal)
          || NonProductionProjectNames.Contains(name)
          || ToolingAssemblyNames.Contains(name, StringComparer.Ordinal));
 

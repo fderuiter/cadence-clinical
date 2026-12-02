@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -15,6 +17,28 @@ namespace Cadence.Database.Tenancy;
 
 public sealed partial class StandaloneTenantSaveChangesInterceptor
 {
+    private static readonly ConcurrentDictionary<IModel, string?> CtmsDistinctSitesSqlCache = new();
+
+    private static readonly MethodInfo CountByGuidTenantAsyncMethod =
+        typeof(NonNpgsqlCapQueries).GetMethod(
+            nameof(NonNpgsqlCapQueries.CountByGuidTenantAsync),
+            BindingFlags.Public | BindingFlags.Static)!;
+
+    private static readonly MethodInfo CountByGuidTenantSyncMethod =
+        typeof(NonNpgsqlCapQueries).GetMethod(
+            nameof(NonNpgsqlCapQueries.CountByGuidTenantSync),
+            BindingFlags.Public | BindingFlags.Static)!;
+
+    private static readonly MethodInfo ReadSitesByTenantAsyncMethod =
+        typeof(NonNpgsqlCapQueries).GetMethod(
+            nameof(NonNpgsqlCapQueries.ReadSitesByTenantAsync),
+            BindingFlags.Public | BindingFlags.Static)!;
+
+    private static readonly MethodInfo ReadSitesByTenantSyncMethod =
+        typeof(NonNpgsqlCapQueries).GetMethod(
+            nameof(NonNpgsqlCapQueries.ReadSitesByTenantSync),
+            BindingFlags.Public | BindingFlags.Static)!;
+
     private static string BuildTenantRowCountSql(IEntityType entityType)
     {
         string tableName = entityType.GetTableName()

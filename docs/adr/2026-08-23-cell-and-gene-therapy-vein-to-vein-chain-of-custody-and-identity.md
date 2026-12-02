@@ -1,7 +1,21 @@
 # ADR-2206: Cell & Gene Therapy Vein-to-Vein Chain of Custody and Identity
 
-- **Status:** Accepted
+- **ID:** ADR-2206
 - **Date:** 2026-08-23
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Allocate, Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -77,3 +91,9 @@ Under **PRD-SCM-005** and **PRD-SCM-006**, the Cadence RTSM and Execution engine
 - **Verification Plan:**
   - Comprehensive unit and integration tests in `apps/execution/tests/test_rtsm_cell_gene_therapy_coc_coi.py`.
   - GxP compliance synchronization via `scripts/sync_gxp.py`.
+
+## Amendment (2026-12-01)
+
+Preserve typed custody and identity provenance for existing workflows under the frozen Allocate contract. Authority and clinical evidence belong to Core and Allocate maintains restricted supply scope.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

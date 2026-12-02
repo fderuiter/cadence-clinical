@@ -1,7 +1,17 @@
 # ADR-2515: Step-Up Tokens Are Single Use Across Instances and Restarts
 
-- **Status:** Accepted
+- **ID:** ADR-2515
 - **Date:** 2026-10-15
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Database/SignatureTokenSingleUsePostgresTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter (pre-deployment containment brief, 2026-10-15)
 - **Requirements:** SRS-SYS-005 (e-signature step-up, single use), SRS-EDC-003 (Part 11 signature manifest),

@@ -1,9 +1,23 @@
 # ADR-2364: Standardize PR Templates and Centralize Shared Hashing & Radio Grid Layouts
 
+- **ID:** ADR-2364
+- **Date:** 2026-08-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 3
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-85 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-11
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -57,3 +71,9 @@ This decision implements requirements under Trace-8.
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/subject-portal`, `apps/web`.
 - **Verification Plan:** Verified via standard Vitest unit tests in `packages/ui/tests/signing.test.js` and `apps/subject-portal/tests/portal.test.js`, alongside workspace lint and Cypress/Playwright execution flows.
+
+## Amendment (2026-12-01)
+
+Preserve reusable Vue layout primitives for Folio and Blueprint in Workspace. Apply DESIGN.md and Phase 3 rules to component ownership, density, accessibility and localization.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

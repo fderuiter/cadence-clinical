@@ -1,7 +1,18 @@
 # ADR-KERNEL-20261128-targeted-sdv-flags-medical-review-assertions-and-closeout-readiness: Targeted SDV Flags, Medical Review Assertions, and Closeout Readiness
 
-- **Status:** Accepted
+- **ID:** ADR-KERNEL-20261128-targeted-sdv-flags-medical-review-assertions-and-closeout-readiness
 - **Date:** 2026-11-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** kernel
+- **Scope:** Core, Folio, Assure
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelAssertionPostgresTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-QRY-005 (source data verification preconditions and open-query blocking), PRD-QRY-006 (revision-bound verification and review assertions), PRD-SYS-001 (21 CFR Part 11 complete observation and assertion audit trail), K-FACT-1, K-TIME-1, K-ID-1, K-AUTH-4

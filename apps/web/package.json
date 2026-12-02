@@ -1,6 +1,7 @@
 {
   "author": "",
   "dependencies": {
+    "@tanstack/vue-query": "5.108.4",
     "demo-fixtures": "workspace:*",
     "keycloak-js": "catalog:",
     "lucide-vue-next": "catalog:",

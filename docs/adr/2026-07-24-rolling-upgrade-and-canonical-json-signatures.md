@@ -1,7 +1,21 @@
 # ADR-057: Rolling Versioning and Transition Support for Canonical JSON Signatures
 
-- **Status:** Accepted
+- **ID:** ADR-057
 - **Date:** 2026-07-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core, Workspace
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2256
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** The historical gateway contract is replaced by the fail-closed signed .NET caller contract. See [ADR-2256](2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @engineering-lead, @gxp-auditor
 

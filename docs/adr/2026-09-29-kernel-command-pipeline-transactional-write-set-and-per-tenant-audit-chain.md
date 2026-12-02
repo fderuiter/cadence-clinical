@@ -1,7 +1,18 @@
 # ADR-2449: Kernel Command Pipeline, Transactional Write Set and Per-Tenant Audit Chain
 
-- **Status:** Accepted
+- **ID:** ADR-2449
 - **Date:** 2026-09-29
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** ADR-2268
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2244, ADR-2246, ADR-2247, ADR-2251, ADR-2257, ADR-2446
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelCommandPipelinePostgresTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Issue:** #4779 (epic #4719)

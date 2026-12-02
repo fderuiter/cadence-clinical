@@ -366,7 +366,7 @@ import { extractAiProvenanceAttributes } from "../../utils/aiProvenanceLabels";
 import {
   formatClinicalEnum,
   formatClinicalStatus,
-} from "../../utils/clinicalLabels";
+} from "../../utils/clinicalEnumLabels";
 
 const props = defineProps({
   isOpen: {

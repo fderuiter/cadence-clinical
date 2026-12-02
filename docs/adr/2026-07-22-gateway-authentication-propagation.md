@@ -1,8 +1,26 @@
 # ADR-2270: Centralized API Gateway Authentication and Header Propagation
 
+- **ID:** ADR-2270
+- **Date:** 2026-07-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core, Workspace
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** ADR-2256
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** The historical gateway contract is replaced by the fail-closed signed .NET caller contract. See [ADR-2256](2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md).
+
 ## Status
 
-- **Status:** Superseded by [ADR-2256](2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md)
+Superseded.
+
+> Previous lifecycle note: Superseded by [ADR-2256](2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md)
 
 > [!NOTE]
 > **Superseded Notice (2026-09-29):** This record described the gateway identity propagation design. The .NET 10 enforcement of it, failing closed with no default secret, is [ADR-2256](2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md).

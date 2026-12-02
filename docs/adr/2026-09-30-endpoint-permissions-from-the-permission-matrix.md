@@ -1,7 +1,17 @@
 # ADR-2510: Endpoint Permissions from the Permission Matrix
 
-- **Status:** Accepted
+- **ID:** ADR-2510
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.ArchitectureTests/Architecture/PermissionMatrixSentinelTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-CRF-009
