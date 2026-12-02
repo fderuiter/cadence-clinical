@@ -357,7 +357,13 @@ qualification) by the kernel's policy evaluator (ADR-2251), not from role string
     over the decision's text; their status is derived from the runs and decisions on read (ADR-2462).
   - A Participant is identity only. Each Enrollment in a study keeps a bitemporal status history, takes a
     gap-free enrollment number under the study's lock, and needs an attestation to withdraw (ADR-2453).
-- **Still to come:** the product services moving from their own `DbContext` and schema onto kernel concepts (ADR-2610).
+- **Modular monolith product schemas (`Cadence.Platform.Host`):** Blueprint (`blueprint`, `/api/v1/blueprint`),
+  Atlas (`atlas`, `/api/v1/atlas`), Beacon (`beacon`, `/api/v1/beacon`, with public participant edge on
+  `Cadence.Beacon.Portal`), Assure (`assure`, `/api/v1/assure`), Folio (`folio`, `/api/v1/folio`), and Allocate
+  (`allocate`, `/api/v1/allocate`, Tier 3 Contract Freeze — 0% UI, isolated behind the dedicated
+  `cadence_allocate_role` PostgreSQL blinding barrier and `RESTRICTIVE` RLS) each own an isolated PostgreSQL schema
+  with forced tenant RLS and zero cross-schema SQL joins (see [OPERATIONAL_DATABASE.md](docs/OPERATIONAL_DATABASE.md)).
+- **Still to come:** the remaining standalone product services moving from their own `DbContext` and schema onto kernel concepts (ADR-2610).
 - **Audit:** the EF Core `GxPAuditInterceptor` (`packages/database`) populates `CreatedAt`, `CreatedBy`,
   `ReasonForChange` and `VersionIndex` (21 CFR Part 11) and attributes every write to a real user or a named service
   account ([ADR-2257](docs/adr/2026-09-29-attributable-audit-actors-and-named-service-accounts.md)). Four standalone
