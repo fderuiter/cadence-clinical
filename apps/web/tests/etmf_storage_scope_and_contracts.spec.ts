@@ -815,7 +815,10 @@ describe("eTMF binary storage, scope propagation, role gates, and mapped contrac
             study_id: "CADENCE-101",
             site_id: "SITE-101",
             filename: "valid-staged.pdf",
-            content: "%PDF-1.7\nSigned FDA Form 1572",
+            content_base64: Buffer.from(
+              "%PDF-1.7\nSigned FDA Form 1572",
+              "utf8"
+            ).toString("base64"),
             mime_type: "application/pdf",
             reason_for_change: "Testing MSW stage-qc valid PDF acceptance",
           }),
@@ -829,12 +832,30 @@ describe("eTMF binary storage, scope propagation, role gates, and mapped contrac
         `https://cadence.local/api/v1/etmf/documents/${encodeURIComponent(staged.document_id)}/content`
       );
       expect(contentResp.status).toBe(200);
+      expect(contentResp.headers.get("Content-Type")).toBe("application/pdf");
       expect(contentResp.headers.get("X-Content-Type-Options")).toBe("nosniff");
       expect(contentResp.headers.get("Content-Security-Policy")).toBe(
         "sandbox"
       );
       expect(contentResp.headers.get("Content-Disposition")).toContain(
         "attachment"
+      );
+      expect(await contentResp.text()).toBe("%PDF-1.7\nSigned FDA Form 1572");
+
+      demoStore.state.etmfDocuments.unshift({
+        id: "doc-legacy-markup-txt",
+        filename: "legacy-notes.txt",
+        mime_type: "text/plain",
+        content: "<body><object data='x'></object></body>",
+        status: "DRAFT",
+        version_index: 1,
+      });
+      const coercedResp = await fetch(
+        "https://cadence.local/api/v1/etmf/documents/doc-legacy-markup-txt/content"
+      );
+      expect(coercedResp.status).toBe(200);
+      expect(coercedResp.headers.get("Content-Type")).toBe(
+        "application/octet-stream"
       );
     } finally {
       server.close();

@@ -13,6 +13,8 @@ const ETMF_EXT_MIMES = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
 const ALLOWED_ETMF_MIMES = new Set(Object.values(ETMF_EXT_MIMES));
+const ACTIVE_MARKUP_RE =
+  /<(!doctype\s+(html|svg)|html|head|body|svg|script|iframe|object|embed)\b/i;
 
 function decodeRegulatedEtmfSample(body) {
   const b64 = String(body.contentBase64 ?? body.content_base64 ?? "").trim();
@@ -71,9 +73,7 @@ function validateRegulatedEtmfUpload(rawBody) {
   if (decoded.error) {
     return { status: 400, error: decoded.error };
   }
-  if (
-    /<(!doctype\s+(html|svg)|html|svg|script|iframe)\b/i.test(decoded.sample)
-  ) {
+  if (ACTIVE_MARKUP_RE.test(decoded.sample)) {
     return {
       status: 400,
       error: "Active HTML, SVG, or script payloads are not permitted.",
@@ -89,17 +89,18 @@ function validateRegulatedEtmfUpload(rawBody) {
         "Documents declared as application/pdf or using a .pdf filename must begin with a valid '%PDF-' magic header.",
     };
   }
-  return mimeCheck;
+  return { mime: mimeCheck.mime, sample: decoded.sample };
 }
 
 function resolveSafeStoredMime(storedMime, bodyPayload) {
-  if (!ALLOWED_ETMF_MIMES.has(storedMime)) {
+  const textPayload = String(bodyPayload);
+  if (
+    !ALLOWED_ETMF_MIMES.has(storedMime) ||
+    ACTIVE_MARKUP_RE.test(textPayload)
+  ) {
     return "application/octet-stream";
   }
-  if (
-    storedMime === "application/pdf" &&
-    !String(bodyPayload).startsWith("%PDF-")
-  ) {
+  if (storedMime === "application/pdf" && !textPayload.startsWith("%PDF-")) {
     return "application/octet-stream";
   }
   return storedMime;
@@ -310,7 +311,11 @@ export function createEtmfAndTicketsHandlers(store) {
       }
       return HttpResponse.json(
         store.ingestEtmfDocument(
-          { ...body, mime_type: check.mime },
+          {
+            ...body,
+            mime_type: check.mime,
+            content: body?.content ?? check.sample,
+          },
           decodeReasonHeader(request)
         ),
         { status: 201 }
@@ -326,7 +331,11 @@ export function createEtmfAndTicketsHandlers(store) {
         );
       }
       return HttpResponse.json(
-        store.stageEtmfQcDocument({ ...body, mime_type: check.mime }),
+        store.stageEtmfQcDocument({
+          ...body,
+          mime_type: check.mime,
+          content: body?.content ?? check.sample,
+        }),
         { status: 201 }
       );
     }),
