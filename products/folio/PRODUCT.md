@@ -1,0 +1,34 @@
+# Cadence Folio
+
+| Attribute         | Value                                                 |
+| ----------------- | ----------------------------------------------------- |
+| **Tier**          | Tier 1 (Electronic Data Capture, eCRF, Queries & SDV) |
+| **Visual Accent** | Clinical Cobalt (`#1D4ED8` / `--accent-folio`)        |
+| **Schema**        | `folio` (PostgreSQL, forced tenant RLS on all tables) |
+| **Staff API**     | `/api/v1/folio` (hosted in `Cadence.Platform.Host`)   |
+| **Contracts**     | `products/folio/Cadence.Products.Folio.Contracts`     |
+| **Module**        | `products/folio/Cadence.Products.Folio`               |
+
+## Mission & Boundaries
+
+Cadence Folio owns Electronic Data Capture (EDC) workflows: eCRF form entry and observation capture, deterministic edit-check execution, data query lifecycle (raise, answer, close), Source Data Verification (SDV), 21 CFR Part 11 eSource attestation, and subject enrollment lifecycle synchronization into Cadence Core.
+
+Per **K-TRUTH-1** and **K-SCOPE-1**, Cadence Core owns canonical participant identity, enrollment disposition, and audit chain integrity. Folio persists only Folio capture workflow records in schema `folio` using strongly typed kernel identifiers (`ClinicalTenantId`, `ClinicalStudyId`, `ClinicalSiteId`, `ClinicalParticipantId`) and never joins across schemas.
+
+### Blinding & Allocate Isolation
+
+Cadence Folio has **zero** dependency on `Cadence.Products.Allocate` and **zero** access to schema `allocate.*`. Treatment arm assignments and randomization schedules remain strictly isolated under the dedicated `allocate` PostgreSQL role and RLS boundary (K-AUTH-4, K-XS-1).
+
+## Vertical Slices
+
+1. **Forms (`Forms/FolioFormService.cs`):** Opens participant eCRF forms, records clinical observations with optimistic concurrency (`VersionIndex`), and binds investigator 21 CFR Part 11 e-signatures via `IGxPESignatureService`.
+2. **Edit Checks (`EditChecks/FolioEditCheckService.cs`):** Executes deterministic range/completeness edit-check rules against captured form observations and records Merkle-audited findings.
+3. **Queries (`Queries/FolioQueryService.cs`):** Manages discrepancy queries through `Open -> Answered -> Closed` transitions with mandatory non-system actor attribution and reason for change.
+4. **SDV (`Sdv/FolioSdvService.cs`):** Records monitor Source Data Verification attestations against specific form revisions (`FormVersionIndex`).
+5. **eSource (`ESource/FolioESourceService.cs`):** Attests direct electronic source records with SHA-256 payload digests and Part 11 e-signatures.
+6. **Subjects & Core Enrollment Sync (`Subjects/FolioEnrollmentSyncService.cs`, `1f920117`):** Synchronizes participant screening and lifecycle status transitions (`Screening -> Enrolled | ScreenFailed | Withdrawn`, `Enrolled -> Randomized | Active | Withdrawn`, `Active -> Completed | Withdrawn`) through Core's `IGxPEnrollmentService` so `ASSURE.SCREENING_ENROLLMENTS` and Kernel `ScreeningEnrollment` lock-readiness blockers clear deterministically before Final Database Lock.
+
+## Security & Persistence Controls
+
+- **Fail-Closed Authorization:** All `/api/v1/folio/*` routes require authentication (`RequireAuthorization()`) and explicit GxP capability checks (`RequireGxPCapability(...)`).
+- **Schema & Tenant Isolation:** `FolioDbContext` inherits `GxPModuleDbContext` targeting schema `folio`. Every domain entity implements `IGxPAuditable`, maps `tenant_id` (`NOT NULL`), enforces optimistic concurrency via `VersionIndex`, uses `DeleteBehavior.Restrict`, and enables forced PostgreSQL RLS via `GxPTenantRlsSql.EnableForTenantColumn("folio", ...)` on `audit_log_entries` and all domain tables.

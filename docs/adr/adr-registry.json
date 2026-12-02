@@ -9,10 +9,10 @@
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 256,
-    "activeWithScheduledEnforcement": 115,
+    "activeWithConcreteEnforcement": 263,
+    "activeWithScheduledEnforcement": 108,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 66.84
+    "enforcementCoveragePercent": 68.67
   },
   "adrs": [
     {
@@ -532,7 +532,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.UnitTests/Allocate/AllocateBlindingAndCustodyUnitTests.cs",
+        "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs"
       ]
     },
     {
@@ -1816,7 +1817,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.UnitTests/Folio/FolioModuleUnitTests.cs",
+        "tests/Cadence.IntegrationTests/Folio/FolioModuleIntegrationTests.cs"
       ]
     },
     {
@@ -5729,7 +5731,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.UnitTests/Folio/FolioModuleUnitTests.cs",
+        "tests/Cadence.IntegrationTests/Folio/FolioEnrollmentSyncPostgresTests.cs"
       ]
     },
     {
@@ -10897,7 +10900,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.UnitTests/Allocate/AllocateBlindingAndCustodyUnitTests.cs",
+        "tests/Cadence.IntegrationTests/Allocate/AllocateModuleIntegrationTests.cs"
       ]
     },
     {
@@ -12204,7 +12208,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.UnitTests/Folio/FolioModuleUnitTests.cs",
+        "tests/Cadence.IntegrationTests/Folio/FolioModuleIntegrationTests.cs"
       ]
     },
     {
@@ -13262,7 +13267,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.IntegrationTests/Allocate/AllocateModuleIntegrationTests.cs",
+        "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs"
       ]
     },
     {
@@ -14269,7 +14275,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.IntegrationTests/Allocate/AllocateModuleIntegrationTests.cs",
+        "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs"
       ]
     },
     {

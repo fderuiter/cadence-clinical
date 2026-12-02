@@ -296,6 +296,23 @@ public sealed partial class SubjectApplicationService
             return SubjectErrors.WithdrawalReasonTooShort(SubjectAuthority.MinimumWithdrawalReasonLength);
         }
 
+        if (kernelEnrollmentSynchronizer is not null
+            && subject.KernelEnrollmentId is { } kernelId
+            && kernelId != Guid.Empty
+            && TryMapKernelEnrollmentStatus(target, out string kernelTargetStatus))
+        {
+            var syncResult = await kernelEnrollmentSynchronizer.SynchronizeStatusChangeAsync(
+                kernelId,
+                kernelTargetStatus,
+                _clock.UtcNow,
+                changeReason,
+                ct).ConfigureAwait(false);
+            if (syncResult.IsFailure)
+            {
+                return Result<SubjectResponse>.Failure(syncResult.Error!);
+            }
+        }
+
         // Unblinding records who broke the blind, why and when on the subject itself, not only in the audit
         // entry (#4951); every other target is a plain transition.
         DomainError? transitionError = target == SubjectState.Unblinded
@@ -312,6 +329,20 @@ public sealed partial class SubjectApplicationService
         await subjects.SaveChangesAsync(ct).ConfigureAwait(false);
 
         return SubjectResponse.FromAggregate(subject);
+    }
+
+    private static bool TryMapKernelEnrollmentStatus(SubjectState target, out string kernelStatus)
+    {
+        kernelStatus = target switch
+        {
+            SubjectState.Enrolled => "Enrolled",
+            SubjectState.ScreenFailed => "ScreenFailed",
+            SubjectState.Randomized => "Randomized",
+            SubjectState.Active => "Active",
+            SubjectState.Completed => "Completed",
+            _ => string.Empty,
+        };
+        return kernelStatus.Length > 0;
     }
 
     /// <summary>
