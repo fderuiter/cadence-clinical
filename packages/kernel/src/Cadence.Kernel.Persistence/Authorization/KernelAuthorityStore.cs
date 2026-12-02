@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Application.Authorization;
+using Cadence.Kernel.Application.Simulation;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
@@ -2311,8 +2312,9 @@ internal sealed class KernelAuthorityStore(
                 }
 
             case NodeKinds.ProtocolElement:
-                // An element belongs to the study of the protocol versions that govern it (ADR-2474).
+                // An element belongs to the study of the protocol versions that govern or draft it (ADR-2474).
                 await LoadRawPathsAsync(db, tenant, kind, rawIds, ProtocolElementPathsSql, resolved, potentiallyBlinded, ct).ConfigureAwait(false);
+                await LoadDraftProtocolElementPathsAsync(db, tenant, rawIds, resolved, ct).ConfigureAwait(false);
                 break;
 
             case NodeKinds.FormQuery:
@@ -2527,6 +2529,60 @@ internal sealed class KernelAuthorityStore(
         string CollectionSpecId,
         string ItemId,
         bool IsBlinded);
+
+    private static async Task LoadDraftProtocolElementPathsAsync(
+        KernelDbContext db,
+        TenantId tenant,
+        IReadOnlyList<Guid> rawIds,
+        Dictionary<(string Kind, Guid Id), ScopePath> resolved,
+        CancellationToken ct)
+    {
+        var unresolved = rawIds
+            .Where(id => !resolved.ContainsKey((NodeKinds.ProtocolElement, id)))
+            .ToHashSet();
+        if (unresolved.Count == 0)
+        {
+            return;
+        }
+
+        var draftRows = await (
+                from pv in db.ProtocolVersions.AsNoTracking()
+                join study in db.Studies.AsNoTracking() on new { pv.TenantId, Id = pv.StudyId } equals new { study.TenantId, study.Id }
+                where pv.TenantId == tenant
+                    && (pv.Status == ProtocolVersionStatus.Draft || pv.Status == ProtocolVersionStatus.InReview)
+                orderby pv.Number descending
+                select new { pv.StudyId, study.SponsorId, pv.Content })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        foreach (var row in draftRows)
+        {
+            if (unresolved.Count == 0)
+            {
+                break;
+            }
+
+            var diff = ProtocolStructuralDiff.Compare(null, row.Content);
+            if (!diff.IsSuccess)
+            {
+                continue;
+            }
+
+            var scope = new ScopePath(row.SponsorId, row.StudyId);
+            foreach (var change in diff.Value!)
+            {
+                if (change.ElementId == ProtocolStructuralDiff.RootId)
+                {
+                    continue;
+                }
+
+                var elementGuid = ProtocolElementId.For(row.StudyId, change.ElementId).Value;
+                if (unresolved.Remove(elementGuid))
+                {
+                    resolved[(NodeKinds.ProtocolElement, elementGuid)] = scope;
+                }
+            }
+        }
+    }
 
     private static ScopePath? BuildScopePath(Guid? organizationId, Guid? studyId, string? country, Guid? studySiteId)
     {

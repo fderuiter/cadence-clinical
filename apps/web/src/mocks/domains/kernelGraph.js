@@ -452,14 +452,19 @@ export function createKernelGraphDomain(ctx) {
       };
       const rawUuid = unpinned.replace(/^protocol_element:/, "");
       const hit = elemMap[rawUuid];
+      const isCustomDraft = rawUuid.startsWith(
+        "00000000-0000-0000-0000-0000000069" // deid-ignore
+      );
       return {
         ref: nodeRef,
         kind: "protocol_element",
         title: hit
           ? hit[1]
-          : `Governed Protocol Element (${rawUuid.slice(-4)})`,
+          : isCustomDraft
+            ? `Draft Protocol Element (${rawUuid.slice(-4)})`
+            : `Governed Protocol Element (${rawUuid.slice(-4)})`,
         code: hit ? hit[0] : rawUuid.slice(-6),
-        status: "APPROVED",
+        status: isCustomDraft ? "DRAFT" : "APPROVED",
         mask: null,
       };
     }
@@ -858,6 +863,100 @@ export function createKernelGraphDomain(ctx) {
 
   function getDependents(nodeRef, depth = 3, caller = null) {
     const now = new Date().toISOString();
+    const refStr = String(nodeRef || "").trim();
+    if (refStr.startsWith("protocol_element:")) {
+      const rawUuid = refStr.split("@")[0].replace(/^protocol_element:/, "");
+      const isVisitElement =
+        rawUuid === "00000000-0000-0000-0000-000000006201" || // deid-ignore
+        rawUuid === "00000000-0000-0000-0000-000000006202" || // deid-ignore
+        rawUuid === "00000000-0000-0000-0000-000000006203"; // deid-ignore
+      const elemGroups = isVisitElement
+        ? [
+            {
+              kind: "protocol_element",
+              count:
+                rawUuid === "00000000-0000-0000-0000-000000006202" // deid-ignore
+                  ? 1
+                  : 2,
+              objects:
+                rawUuid === "00000000-0000-0000-0000-000000006202" // deid-ignore
+                  ? [
+                      {
+                        handle: "dep-form-vs",
+                        kind: "protocol_element",
+                        ref: "protocol_element:00000000-0000-0000-0000-000000006301@1", // deid-ignore
+                        mask: null,
+                        distance: 1,
+                      },
+                    ]
+                  : [
+                      {
+                        handle: "dep-form-vs",
+                        kind: "protocol_element",
+                        ref: "protocol_element:00000000-0000-0000-0000-000000006301@1", // deid-ignore
+                        mask: null,
+                        distance: 1,
+                      },
+                      {
+                        handle: "dep-form-lb",
+                        kind: "protocol_element",
+                        ref: "protocol_element:00000000-0000-0000-0000-000000006302@1", // deid-ignore
+                        mask: null,
+                        distance: 1,
+                      },
+                    ],
+            },
+          ]
+        : [
+            {
+              kind: "concept",
+              count: 2,
+              objects:
+                rawUuid === "00000000-0000-0000-0000-000000006302" // deid-ignore
+                  ? [
+                      {
+                        handle: "dep-concept-hba1c",
+                        kind: "concept",
+                        ref: "concept:00000000-0000-0000-0000-000000007005@1", // deid-ignore
+                        mask: null,
+                        distance: 1,
+                      },
+                      {
+                        handle: "dep-concept-egfr",
+                        kind: "concept",
+                        ref: "concept:00000000-0000-0000-0000-000000007006@1", // deid-ignore
+                        mask: null,
+                        distance: 1,
+                      },
+                    ]
+                  : [
+                      {
+                        handle: "dep-concept-sysbp",
+                        kind: "concept",
+                        ref: "concept:00000000-0000-0000-0000-000000007001@1", // deid-ignore
+                        mask: null,
+                        distance: 1,
+                      },
+                      {
+                        handle: "dep-concept-diabp",
+                        kind: "concept",
+                        ref: "concept:00000000-0000-0000-0000-000000007002@1", // deid-ignore
+                        mask: null,
+                        distance: 1,
+                      },
+                    ],
+            },
+          ];
+      return {
+        start: nodeRef,
+        depth,
+        valid_at: now,
+        known_at: now,
+        groups: elemGroups,
+        total: elemGroups.reduce((sum, g) => sum + g.count, 0),
+        truncated: false,
+      };
+    }
     const groups = [
       {
         kind: "enrollment",
@@ -2105,6 +2204,105 @@ export function createKernelGraphDomain(ctx) {
     getLineage(nodeRef, direction = "upstream", depth = 3, caller = null) {
       const now = new Date().toISOString();
       const startNode = getNode(nodeRef, caller);
+      const refStr = String(nodeRef || "").trim();
+      if (refStr.startsWith("protocol_element:")) {
+        const rawUuid = refStr.split("@")[0].replace(/^protocol_element:/, "");
+        const pinnedVer = Number(refStr.split("@")[1] || 1);
+        const isVisitElement =
+          rawUuid === "00000000-0000-0000-0000-000000006201" || // deid-ignore
+          rawUuid === "00000000-0000-0000-0000-000000006202" || // deid-ignore
+          rawUuid === "00000000-0000-0000-0000-000000006203"; // deid-ignore
+        const parentElemRef = isVisitElement
+          ? rawUuid === "00000000-0000-0000-0000-000000006201" // deid-ignore
+            ? "protocol_element:00000000-0000-0000-0000-000000006101@1" // deid-ignore
+            : "protocol_element:00000000-0000-0000-0000-000000006102@1" // deid-ignore
+          : "protocol_element:00000000-0000-0000-0000-000000006201@1"; // deid-ignore
+        const parentEdgeKind = isVisitElement ? "defined_by" : "required_by";
+        const isCustomDraftElem = rawUuid.startsWith(
+          "00000000-0000-0000-0000-0000000069" // deid-ignore
+        );
+        const matchingVersions = Array.from(
+          state.protocolVersions?.values?.() || []
+        ).filter((v) => Number(v.number) === pinnedVer);
+        const hasApprovedVersion =
+          !isCustomDraftElem &&
+          (matchingVersions.length === 0 ||
+            matchingVersions.some(
+              (v) => String(v.status || "").toLowerCase() === "approved"
+            ));
+        const nodes = [
+          {
+            handle: "n0",
+            kind: "protocol_element",
+            ref: nodeRef,
+            mask: startNode?.mask ?? null,
+            distance: 0,
+          },
+          {
+            handle: "n1",
+            kind: "protocol_element",
+            ref: parentElemRef,
+            mask: null,
+            distance: 1,
+          },
+        ];
+        const edges = [
+          {
+            from: "n0",
+            to: "n1",
+            kind: parentEdgeKind,
+            activity: null,
+            recorded_at: "2026-08-01T09:00:00Z", // deid-ignore
+            valid_from: "2026-08-01T09:00:00Z", // deid-ignore
+          },
+        ];
+        if (hasApprovedVersion) {
+          nodes.push(
+            {
+              handle: "n2",
+              kind: "protocol_version",
+              ref: pinnedVer >= 2 ? VERSION_V2_REF : VERSION_V1_REF,
+              mask: null,
+              distance: 1,
+            },
+            {
+              handle: "n3",
+              kind: "study",
+              ref: STUDY_REF,
+              mask: null,
+              distance: 2,
+            }
+          );
+          edges.push(
+            {
+              from: "n0",
+              to: "n2",
+              kind: "governed_by",
+              activity: null,
+              recorded_at: "2026-08-01T09:00:00Z", // deid-ignore
+              valid_from: "2026-08-01T09:00:00Z", // deid-ignore
+            },
+            {
+              from: "n2",
+              to: "n3",
+              kind: "belongs_to",
+              activity: null,
+              recorded_at: "2026-07-01T09:00:00Z", // deid-ignore
+              valid_from: "2026-07-01T09:00:00Z", // deid-ignore
+            }
+          );
+        }
+        return {
+          start: nodeRef,
+          direction,
+          depth,
+          valid_at: now,
+          known_at: now,
+          nodes,
+          edges,
+          truncated: false,
+        };
+      }
       return {
         start: nodeRef,
         direction,

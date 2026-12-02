@@ -34,6 +34,7 @@ interface CanvasStateSlice {
   knownParticipantsByEnrollmentId?: Record<string, SubjectSummary>;
   record?: { subjectCode?: string; enrollmentId?: string | null };
   participantsFilter?: { siteId?: string };
+  activeDesignVersionByStudy?: Record<string, string>;
 }
 
 export interface ScopedWorkflowPathOptions {

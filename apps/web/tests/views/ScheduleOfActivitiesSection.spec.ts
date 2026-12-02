@@ -898,7 +898,7 @@ describe("Design stage & Schedule of Activities matrix (ADR-2540)", () => {
       /^form_version_snapshot:/
     );
 
-    // Forked Draft v3 inherits ancestor protocol_element for baseline elements, has null form_version_snapshot, and null on newly added draft forms
+    // Forked Draft v3 inherits ancestor protocol_element for baseline elements, resolves deterministic @3 draft protocol_element on newly added forms, and omits form_version_snapshot before approval
     const forkedRes = store.forkProtocolVersion(v2.ref, {
       intent: "Add home diary",
       rationale: "Patient burden",
@@ -922,10 +922,12 @@ describe("Design stage & Schedule of Activities matrix (ADR-2540)", () => {
       (r: { collection_spec_id: string }) => r.collection_spec_id === "DM"
     );
     expect(addedRow).toBeDefined();
-    expect(addedRow.protocol_element).toBeNull();
+    expect(addedRow.protocol_element).toMatch(
+      /^protocol_element:00000000-0000-0000-0000-0000000069\d\d@3$/ // deid-ignore
+    );
     expect(addedRow.form_version_snapshot).toBeNull();
 
-    // Brand-new study root Draft v1 has null protocol_element and null form_version_snapshot across all elements
+    // Brand-new study root Draft v1 resolves deterministic @1 draft protocol_element refs while omitting sealed form_version_snapshot
     const sponsorRef = store.listOrganizations("Sponsor")[0].ref;
     const createdStudy = store.createStudy(
       {
@@ -943,9 +945,225 @@ describe("Design stage & Schedule of Activities matrix (ADR-2540)", () => {
     );
     const rootSoa = store.getScheduleOfActivities(rootImport.data.version.ref);
     expect(rootSoa.content_hash).toBeNull();
-    expect(rootSoa.epochs[0].protocol_element).toBeNull();
-    expect(rootSoa.columns[0].protocol_element).toBeNull();
-    expect(rootSoa.rows[0].protocol_element).toBeNull();
+    expect(rootSoa.epochs[0].protocol_element).toMatch(
+      /^protocol_element:.*@1$/
+    );
+    expect(rootSoa.columns[0].protocol_element).toMatch(
+      /^protocol_element:.*@1$/
+    );
+    expect(rootSoa.rows[0].protocol_element).toMatch(/^protocol_element:.*@1$/);
     expect(rootSoa.rows[0].form_version_snapshot).toBeNull();
+  });
+
+  it("inspects parent Version 1 in #canvas-inspector when clicking Amends while keeping Version 2 open, with an explicit Switch workspace action", async () => {
+    await open(
+      `/studies/CAD-101?stage=design&section=schedule-of-activities&version=${encodeURIComponent(
+        V2_DRAFT_REF
+      )}&node=${encodeURIComponent(V2_DRAFT_REF)}`
+    );
+
+    await vi.waitFor(() => {
+      expect(wrapper!.find("#soa-amends-chip").exists()).toBe(true);
+    });
+
+    await wrapper!.find("#soa-amends-chip").trigger("click");
+    await router.isReady();
+    await flushPromises();
+
+    // Active SoA matrix stays locked to Draft Version 2 while inspector displays Version 1
+    expect(router.currentRoute.value.query.version).toBe(V2_DRAFT_REF);
+    expect(router.currentRoute.value.query.node).toBe(V1_REF);
+    expect(
+      (wrapper!.find("#soa-version-select").element as HTMLSelectElement).value
+    ).toBe(V2_DRAFT_REF);
+    expect(wrapper!.find("#canvas-inspector-title").text()).toBe("Version 1");
+    expect(wrapper!.find("#inspector-version-status").text()).toBe("Approved");
+
+    const switchBtn = wrapper!.find("#inspector-switch-version");
+    expect(switchBtn.exists()).toBe(true);
+    expect(switchBtn.text()).toBe("Switch workspace to Version 1");
+
+    await switchBtn.trigger("click");
+    await router.isReady();
+    await flushPromises();
+
+    expect(router.currentRoute.value.query.version).toContain(
+      "protocol_version:0192f3c4-5e6a-7b8c-9d0e-0000000000b1"
+    );
+    expect(
+      (wrapper!.find("#soa-version-select").element as HTMLSelectElement).value
+    ).toBe(V1_REF);
+    expect(wrapper!.find("#inspector-switch-version").exists()).toBe(false);
+  });
+
+  it("displays both visit and form details on cell click, toggles Trace and Impact between Collection form and Planned visit, and inspects draft elements on unapproved Version 1", async () => {
+    vi.mocked(kernelApi.trace).mockImplementation(async (nodeRef) => ({
+      start: String(nodeRef),
+      direction: "backward",
+      depth: 3,
+      valid_at: "2026-11-30T00:00:00Z", // deid-ignore
+      known_at: "2026-11-30T00:00:00Z", // deid-ignore
+      nodes: [
+        {
+          handle: "n0",
+          kind: "protocol_element",
+          ref: String(nodeRef),
+          mask: null,
+          distance: 0,
+        },
+        {
+          handle: "n1",
+          kind: "protocol_element",
+          ref: nodeRef === VISIT_SCREEN_EL ? EPOCH_SCREEN_EL : VISIT_SCREEN_EL,
+          mask: null,
+          distance: 1,
+        },
+      ],
+      edges: [
+        {
+          from: "n0",
+          to: "n1",
+          kind: nodeRef === VISIT_SCREEN_EL ? "defined_by" : "required_by",
+          activity: null,
+          recorded_at: "2026-11-30T00:00:00Z", // deid-ignore
+          valid_from: "2026-11-30T00:00:00Z", // deid-ignore
+        },
+      ],
+      truncated: false,
+    }));
+    vi.mocked(kernelApi.dependents).mockImplementation(async (nodeRef) => ({
+      start: String(nodeRef),
+      depth: 3,
+      valid_at: "2026-11-30T00:00:00Z", // deid-ignore
+      known_at: "2026-11-30T00:00:00Z", // deid-ignore
+      groups: [
+        {
+          kind: nodeRef === VISIT_SCREEN_EL ? "protocol_element" : "concept",
+          count: 1,
+          objects: [
+            {
+              handle: "d1",
+              kind:
+                nodeRef === VISIT_SCREEN_EL ? "protocol_element" : "concept",
+              ref: nodeRef === VISIT_SCREEN_EL ? FORM_VS_EL : CONCEPT_SYSBP,
+              mask: null,
+              distance: 1,
+            },
+          ],
+        },
+      ],
+      total: 1,
+      truncated: false,
+    }));
+
+    // Test on an unapproved root Version 1 that resolves deterministic @1 draft protocol_element refs
+    const V1_DRAFT_ROOT = {
+      ...V1,
+      ref: "protocol_version:0192f3c4-5e6a-7b8c-9d0e-0000000000b1@1",
+      status: "Draft",
+      content_hash: null,
+      approval_attestation: null,
+    };
+    const SOA_V1_DRAFT_ROOT = {
+      ...SOA_GOVERNED,
+      version: V1_DRAFT_ROOT.ref,
+      content_hash: null,
+      rows: [
+        {
+          ...SOA_GOVERNED.rows[0],
+          form_version_snapshot: null,
+        },
+      ],
+    };
+    vi.mocked(kernelApi.listProtocolVersions).mockResolvedValue([
+      V1_DRAFT_ROOT,
+    ]);
+    vi.mocked(kernelApi.getProtocolVersion).mockResolvedValue(V1_DRAFT_ROOT);
+    vi.mocked(kernelApi.getScheduleOfActivities).mockResolvedValue(
+      SOA_V1_DRAFT_ROOT
+    );
+
+    await open("/studies/CAD-101?stage=design&section=schedule-of-activities");
+    await vi.waitFor(() => {
+      expect(wrapper!.find("#soa-matrix-table").exists()).toBe(true);
+    });
+
+    // Clicking column on unapproved v1 inspects draft visit protocol_element
+    await wrapper!.find("#soa-col-visit\\.screening").trigger("click");
+    await router.isReady();
+    await flushPromises();
+    expect(router.currentRoute.value.query.node).toBe(VISIT_SCREEN_EL);
+
+    // Clicking row on unapproved v1 inspects draft form protocol_element
+    await wrapper!.find("#soa-row-btn-FORM-VS").trigger("click");
+    await router.isReady();
+    await flushPromises();
+    expect(router.currentRoute.value.query.node).toBe(FORM_VS_EL);
+
+    // Clicking scheduled cell shows both visit and form details plus target toggle
+    await wrapper!.find("#soa-cell-FORM-VS-visit\\.screening").trigger("click");
+    await router.isReady();
+    await flushPromises();
+
+    expect(router.currentRoute.value.query.node).toBe(FORM_VS_EL);
+    expect(wrapper!.find("#inspector-soa-visit").text()).toContain(
+      "Screening Visit"
+    );
+    expect(wrapper!.find("#inspector-soa-window").text()).toContain(
+      "Day -7 (-7/+0d)"
+    );
+    expect(wrapper!.find("#inspector-soa-visit-element").exists()).toBe(true);
+    expect(wrapper!.find("#inspector-soa-form").text()).toContain(
+      "Vital Signs"
+    );
+    expect(wrapper!.find("#inspector-soa-form-meta").text()).toContain(
+      "1 item"
+    );
+    expect(wrapper!.find("#inspector-soa-form-element").exists()).toBe(true);
+    expect(wrapper!.find("#inspector-cell-target-toggle").exists()).toBe(true);
+    expect(
+      wrapper!.find("#btn-cell-target-form").attributes("aria-pressed")
+    ).toBe("true");
+    expect(
+      wrapper!.find("#btn-cell-target-visit").attributes("aria-pressed")
+    ).toBe("false");
+
+    // Trace defaults to Collection form element
+    await wrapper!.find("#verb-trace").trigger("click");
+    await flushPromises();
+    expect(kernelApi.trace).toHaveBeenLastCalledWith(FORM_VS_EL);
+
+    // Toggle target to Planned visit -> updates ?node=VISIT_SCREEN_EL and reloads Trace & Impact for visit
+    await wrapper!.find("#btn-cell-target-visit").trigger("click");
+    await router.isReady();
+    await flushPromises();
+
+    expect(router.currentRoute.value.query.node).toBe(VISIT_SCREEN_EL);
+    expect(
+      wrapper!.find("#btn-cell-target-visit").attributes("aria-pressed")
+    ).toBe("true");
+
+    await wrapper!.find("#verb-trace").trigger("click");
+    await flushPromises();
+    expect(kernelApi.trace).toHaveBeenLastCalledWith(VISIT_SCREEN_EL);
+
+    await wrapper!.find("#verb-impact").trigger("click");
+    await flushPromises();
+    expect(kernelApi.dependents).toHaveBeenLastCalledWith(VISIT_SCREEN_EL);
+    expect(kernelApi.amendmentImpact).not.toHaveBeenCalled();
+
+    // Reloading shared URL restores Planned visit cell target
+    const sharedCellUrl = router.currentRoute.value.fullPath;
+    wrapper!.unmount();
+    wrapper = undefined;
+    await open(sharedCellUrl);
+    await vi.waitFor(() => {
+      expect(wrapper!.find("#inspector-cell-target-toggle").exists()).toBe(
+        true
+      );
+    });
+    expect(
+      wrapper!.find("#btn-cell-target-visit").attributes("aria-pressed")
+    ).toBe("true");
   });
 });

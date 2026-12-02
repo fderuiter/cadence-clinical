@@ -5,9 +5,13 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Application.Protocol;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Lineage;
 using Cadence.Kernel.Persistence.Tenancy;
+using Cadence.Kernel.Protocol;
+using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Time;
 
@@ -98,7 +102,7 @@ internal sealed class KernelLineageStore(
         var (validAt, knownAt) = ResolveTimes(query.ValidAt, query.KnownAt);
 
         await using var db = contexts.Create(tenant);
-        var walk = await WalkAsync(db, tenant, query, validAt, knownAt, cancellationToken).ConfigureAwait(false);
+        var walk = await WalkWithDraftFallbackAsync(db, tenant, reader, query, validAt, knownAt, cancellationToken).ConfigureAwait(false);
         var masks = await MaskAsync(tenant, reader, [walk], cancellationToken).ConfigureAwait(false);
         return Build(walk, query, validAt, knownAt, new HandleBook(masks));
     }
@@ -119,8 +123,8 @@ internal sealed class KernelLineageStore(
         var forwardQuery = backwardQuery with { Direction = LineageDirection.Forward };
 
         await using var db = contexts.Create(tenant);
-        var backwardWalk = await WalkAsync(db, tenant, backwardQuery, valid, known, cancellationToken).ConfigureAwait(false);
-        var forwardWalk = await WalkAsync(db, tenant, forwardQuery, valid, known, cancellationToken).ConfigureAwait(false);
+        var backwardWalk = await WalkWithDraftFallbackAsync(db, tenant, reader, backwardQuery, valid, known, cancellationToken).ConfigureAwait(false);
+        var forwardWalk = await WalkWithDraftFallbackAsync(db, tenant, reader, forwardQuery, valid, known, cancellationToken).ConfigureAwait(false);
 
         // One handle book for both walks, so a masked object has the same handle on both sides of the dossier.
         var masks = await MaskAsync(tenant, reader, [backwardWalk, forwardWalk], cancellationToken).ConfigureAwait(false);
@@ -162,7 +166,7 @@ internal sealed class KernelLineageStore(
         Walk walk;
         await using (var db = contexts.Create(tenant))
         {
-            walk = await WalkAsync(db, tenant, lineageQuery, validAt, knownAt, cancellationToken).ConfigureAwait(false);
+            walk = await WalkWithDraftFallbackAsync(db, tenant, reader, lineageQuery, validAt, knownAt, cancellationToken).ConfigureAwait(false);
         }
 
         var start = query.Node.Unversioned();
@@ -285,6 +289,175 @@ internal sealed class KernelLineageStore(
         var truncated = rows.Count > MaxEdges || rows.Exists(r => r.Depth > query.Depth);
         var within = rows.Where(r => r.Depth <= query.Depth).Take(MaxEdges).ToList();
         return new Walk(query, within, truncated);
+    }
+
+    private async Task<Walk> WalkWithDraftFallbackAsync(
+        KernelDbContext db,
+        TenantId tenant,
+        Actor reader,
+        LineageQuery query,
+        DateTimeOffset validAt,
+        DateTimeOffset knownAt,
+        CancellationToken cancellationToken)
+    {
+        var walk = await WalkAsync(db, tenant, query, validAt, knownAt, cancellationToken).ConfigureAwait(false);
+        if (walk.Rows.Count > 0 || query.Node.Kind != NodeKinds.ProtocolElement)
+        {
+            return walk;
+        }
+
+        return await TryWalkDraftProtocolElementAsync(db, tenant, reader, query, knownAt, cancellationToken).ConfigureAwait(false)
+            ?? walk;
+    }
+
+    private async Task<Walk?> TryWalkDraftProtocolElementAsync(
+        KernelDbContext db,
+        TenantId tenant,
+        Actor reader,
+        LineageQuery query,
+        DateTimeOffset knownAt,
+        CancellationToken cancellationToken)
+    {
+        var drafts = await db.ProtocolVersions.AsNoTracking()
+            .Where(p => p.TenantId == tenant
+                && (p.Status == ProtocolVersionStatus.Draft || p.Status == ProtocolVersionStatus.InReview))
+            .OrderByDescending(p => p.Number)
+            .Select(p => new { p.Id, p.StudyId, p.Number, p.ParentVersionId })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (drafts.Count == 0)
+        {
+            return null;
+        }
+
+        var studyIds = drafts.Select(d => d.StudyId).Distinct().ToList();
+        var studyVersions = await db.ProtocolVersions.AsNoTracking()
+            .Where(p => p.TenantId == tenant && studyIds.Contains(p.StudyId))
+            .Select(p => new { p.Id, p.StudyId, p.Number, p.ParentVersionId, p.Content })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var byId = studyVersions.ToDictionary(v => v.Id);
+
+        foreach (var draft in drafts)
+        {
+            if (query.Node.Version is { } requestedVer && draft.Number < requestedVer)
+            {
+                continue;
+            }
+
+            if (!byId.TryGetValue(draft.Id, out var current) || !ProtocolDesignDocument.Read(current.Content).IsValid)
+            {
+                continue;
+            }
+
+            var chainIds = new List<ProtocolVersionId> { current.Id };
+            var chainRows = new List<(int Number, string Content)> { (current.Number, current.Content) };
+            var parentId = current.ParentVersionId;
+            var visited = new HashSet<ProtocolVersionId> { current.Id };
+            var validChain = true;
+            while (parentId is { } nextId)
+            {
+                if (!visited.Add(nextId)
+                    || !byId.TryGetValue(nextId, out var parent)
+                    || !ProtocolDesignDocument.Read(parent.Content).IsValid)
+                {
+                    validChain = false;
+                    break;
+                }
+
+                chainIds.Add(parent.Id);
+                chainRows.Add((parent.Number, parent.Content));
+                parentId = parent.ParentVersionId;
+            }
+
+            if (!validChain)
+            {
+                continue;
+            }
+
+            chainRows.Reverse();
+            var (elements, designEdges) = ProtocolElementLineage.DesignEdges(current.StudyId, chainRows);
+            var matchedOrigin = elements.Values.FirstOrDefault(e =>
+                e.Id == query.Node.Id && (query.Node.Version is null || e.Version == query.Node.Version));
+            if (matchedOrigin is null)
+            {
+                continue;
+            }
+
+            var scopeNodes = chainIds.Select(id => NodeRef.For(id)).Append(NodeRef.For(current.StudyId)).Distinct().ToList();
+            var scopeMasks = await visibility.MaskAsync(tenant, reader, scopeNodes, cancellationToken).ConfigureAwait(false);
+            if (scopeMasks.Count > 0)
+            {
+                return null;
+            }
+
+            var allowedKinds = query.EdgeKinds is { Count: > 0 } set ? set : null;
+            var filteredEdges = allowedKinds is null
+                ? designEdges
+                : [.. designEdges.Where(e => allowedKinds.Contains(e.Kind))];
+            var adjacency = filteredEdges.ToLookup(e =>
+                query.Direction == LineageDirection.Backward ? e.To : e.From);
+
+            var rows = new List<EdgeRow>();
+            var seenEdges = new HashSet<(NodeRef From, NodeRef To, LineageEdgeKind Kind)>();
+            var reachedDepth = new Dictionary<NodeRef, int> { [matchedOrigin] = 0 };
+            var frontier = new Queue<NodeRef>();
+            frontier.Enqueue(matchedOrigin);
+            var truncated = false;
+
+            while (frontier.TryDequeue(out var node))
+            {
+                var currentDepth = reachedDepth[node];
+                if (currentDepth > query.Depth)
+                {
+                    continue;
+                }
+
+                foreach (var edge in adjacency[node])
+                {
+                    var nextDepth = currentDepth + 1;
+                    if (nextDepth > query.Depth)
+                    {
+                        truncated = true;
+                        continue;
+                    }
+
+                    if (seenEdges.Add((edge.From, edge.To, edge.Kind)))
+                    {
+                        if (rows.Count >= MaxEdges)
+                        {
+                            truncated = true;
+                            break;
+                        }
+
+                        rows.Add(new EdgeRow(
+                            Guid.Empty,
+                            edge.From.Kind,
+                            edge.From.Id,
+                            edge.From.Version ?? 1,
+                            edge.To.Kind,
+                            edge.To.Id,
+                            edge.To.Version ?? 1,
+                            edge.Kind.ToString(),
+                            Guid.Empty,
+                            knownAt,
+                            null,
+                            nextDepth));
+                    }
+
+                    var nextNode = query.Direction == LineageDirection.Backward ? edge.From : edge.To;
+                    if (!reachedDepth.ContainsKey(nextNode))
+                    {
+                        reachedDepth[nextNode] = nextDepth;
+                        frontier.Enqueue(nextNode);
+                    }
+                }
+            }
+
+            return new Walk(query, rows, truncated);
+        }
+
+        return null;
     }
 
     private async Task<IReadOnlyDictionary<NodeRef, MaskReason>> MaskAsync(

@@ -30,6 +30,7 @@ vi.mock("../../src/api/kernelApi", () => ({
     search: vi.fn(),
     listProtocolVersions: vi.fn(),
     getProtocolVersion: vi.fn(),
+    getNode: vi.fn(),
     getCommands: vi.fn(),
     trace: vi.fn(),
     dependents: vi.fn(),
@@ -1338,6 +1339,146 @@ describe("Clinical Canvas protocol versions and amendment impact (ADR-2540, K-PR
     );
     expect(wrapper.find("#protocol-versions-section").text()).toContain(
       "Withdrawn"
+    );
+  });
+
+  it("decouples ?version= workspace scope from ?node= inspector target across deep links, child chips, reloads, explicit version switching, and palette navigation", async () => {
+    const authStore = useAuthStore();
+    authStore.isAuthenticated = true;
+    authStore.rawRoles = ["Sponsor Designer"];
+    authStore.user = {
+      id: "0192f3c4-5e6a-7b8c-9d0e-0000000000c1",
+      username: "designer1",
+      firstName: "Dana",
+      lastName: "Designer",
+    };
+
+    const ARTIFACT_VER_REF =
+      "artifact_version:0192f3c4-5e6a-7b8c-9d0e-000000009001@1";
+    vi.mocked(kernelGovernanceApi.listStudyArtifacts).mockResolvedValue([
+      {
+        artifact_ref: "artifact:0192f3c4-5e6a-7b8c-9d0e-000000009000@1",
+        artifact_version_ref: ARTIFACT_VER_REF,
+        title: "Central IRB Initial Approval",
+        kind: "IrbEthicsApproval",
+        version_number: 1,
+        content_hash: "sha256:irb-v1",
+      },
+    ]);
+    vi.mocked(kernelApi.getNode).mockImplementation(async (ref) => ({
+      ref: String(ref),
+      kind: String(ref).split(":")[0],
+      code: "IRB-1",
+      title: "Central IRB Initial Approval",
+      status: "RECORDED",
+      mask: null,
+    }));
+
+    // 1. Deep link specifying only ?node=protocol_version:... initializes BOTH workspace version and inspector target
+    await open(
+      `/studies/CAD-101?stage=design&section=protocol-versions&node=${encodeURIComponent(V2)}`
+    );
+    await vi.waitFor(() => {
+      expect(wrapper.find("#protocol-governance-heading").exists()).toBe(true);
+    });
+
+    expect(wrapper.find("#protocol-governance-heading").text()).toBe(
+      "Version 2 governance"
+    );
+    expect(wrapper.find("#protocol-version-2").attributes("aria-pressed")).toBe(
+      "true"
+    );
+    expect(wrapper.find("#canvas-inspector-title").text()).toBe("Version 2");
+
+    // 2. Clicking parent Version 1 chip in the versions table inspects Version 1 while keeping Version 2 active in governance card
+    const parentChip = wrapper
+      .findAll("#protocol-versions-section tbody .node-ref-chip")
+      .find((el) => el.text().includes("Version 1"));
+    expect(parentChip).toBeDefined();
+    await parentChip.trigger("click");
+    await router.isReady();
+    await flushPromises();
+
+    expect(router.currentRoute.value.query.version).toBe(V2);
+    expect(router.currentRoute.value.query.node).toBe(V1);
+    expect(wrapper.find("#protocol-governance-heading").text()).toBe(
+      "Version 2 governance"
+    );
+    expect(wrapper.find("#protocol-version-2").attributes("aria-pressed")).toBe(
+      "true"
+    );
+    expect(wrapper.find("#canvas-inspector-title").text()).toBe("Version 1");
+    expect(wrapper.find("#inspector-switch-version").text()).toBe(
+      "Switch workspace to Version 1"
+    );
+
+    // 3. Clicking child artifact_version chip loads artifact in inspector without resetting Version 2 governance card
+    const artifactChip = wrapper.find(
+      "#protocol-artifacts-list .node-ref-chip"
+    );
+    expect(artifactChip.exists()).toBe(true);
+    await artifactChip.trigger("click");
+    await router.isReady();
+    await flushPromises();
+
+    expect(router.currentRoute.value.query.version).toBe(V2);
+    expect(router.currentRoute.value.query.node).toBe(ARTIFACT_VER_REF);
+    expect(wrapper.find("#protocol-governance-heading").text()).toBe(
+      "Version 2 governance"
+    );
+    expect(wrapper.find("#canvas-inspector-title").text()).toBe(
+      "IRB-1 · Central IRB Initial Approval"
+    );
+
+    // 4. Reloading the shared URL restores both active Design version (Version 2) and inspected child record
+    const reloadPath = router.currentRoute.value.fullPath;
+    wrapper.unmount();
+    wrapper = undefined;
+    await open(reloadPath);
+    await vi.waitFor(() => {
+      expect(wrapper.find("#protocol-governance-heading").exists()).toBe(true);
+    });
+    expect(wrapper.find("#protocol-governance-heading").text()).toBe(
+      "Version 2 governance"
+    );
+    expect(wrapper.find("#canvas-inspector-title").text()).toBe(
+      "IRB-1 · Central IRB Initial Approval"
+    );
+
+    // 5. Command palette execution preserves active Design protocol version across Design views
+    const { executePaletteTarget } =
+      await import("../../src/canvas/paletteExecution");
+    const canvasStore = useStudyCanvasStore();
+    await executePaletteTarget(
+      {
+        kind: "concept",
+        nodeRef: "concept:0192f3c4-5e6a-7b8c-9d0e-0000000000f1@1",
+        studyCode: "CAD-101",
+      },
+      {
+        router,
+        currentRouteName: "study",
+        currentQuery: router.currentRoute.value.query,
+        scope: {
+          studyCode: "CAD-101",
+          siteId: "",
+          explicitSiteId: "",
+          subjectCode: "",
+          participantRef: "",
+          enrollmentId: "",
+          recordParticipantParam: "",
+          inspectorNodeParam: ARTIFACT_VER_REF,
+          versionParam: canvasStore.getActiveDesignVersion("CAD-101"),
+        },
+      }
+    );
+    await router.isReady();
+    await flushPromises();
+
+    expect(router.currentRoute.value.query.version).toBe(V2);
+    expect(router.currentRoute.value.query.section).toBe("protocol-versions");
+    expect(router.currentRoute.value.query.node).toBe(
+      "concept:0192f3c4-5e6a-7b8c-9d0e-0000000000f1"
     );
   });
 });

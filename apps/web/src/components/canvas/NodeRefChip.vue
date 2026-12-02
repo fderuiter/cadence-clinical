@@ -26,6 +26,7 @@ import { computed, getCurrentInstance, nextTick, watch } from "vue";
 import { getActivePinia } from "pinia";
 import type { RouteLocationRaw } from "vue-router";
 import { getTopActiveModalContainer, hasActiveModalFocusTrap } from "ui";
+import { parseNodeRef } from "../../canvas/nodeRef";
 import { ensureNodesResolved, getNodeDisplay } from "../../canvas/nodeResolver";
 import { openEntityPeekDrawer } from "../../composables/useEntityPeekDrawer";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
@@ -94,6 +95,13 @@ const tooltipText = computed(() => {
   return `Inspect ${s.kindLabel.toLowerCase()} (${s.label})`;
 });
 
+function firstQueryString(value: unknown): string {
+  if (Array.isArray(value)) {
+    return typeof value[0] === "string" ? value[0].trim() : "";
+  }
+  return typeof value === "string" ? value.trim() : "";
+}
+
 const toLocation = computed<RouteLocationRaw | null>(() => {
   if (!hasRouter || !routerLinkComponent) return null;
   if (props.to) return props.to;
@@ -104,10 +112,37 @@ const toLocation = computed<RouteLocationRaw | null>(() => {
       ? route.params.studyCode.trim()
       : "";
   if (route?.name === "study" && studyCode && summary.value.ref) {
+    const rawQuery = route.query ?? {};
+    const stage = firstQueryString(rawQuery.stage).toLowerCase();
+    const section = firstQueryString(rawQuery.section).toLowerCase();
+    const isDesignView =
+      stage === "design" ||
+      section === "protocol-versions" ||
+      section === "schedule-of-activities";
+    const explicitVersion = firstQueryString(rawQuery.version);
+    const explicitNode = firstQueryString(rawQuery.node);
+    let pinnedDesignVersion = "";
+    if (isDesignView) {
+      if (parseNodeRef(explicitVersion)?.kind === "protocol_version") {
+        pinnedDesignVersion = explicitVersion;
+      } else if (parseNodeRef(explicitNode)?.kind === "protocol_version") {
+        pinnedDesignVersion = explicitNode;
+      } else {
+        const pinia = getActivePinia();
+        if (pinia) {
+          pinnedDesignVersion =
+            useStudyCanvasStore(pinia).getActiveDesignVersion(studyCode);
+        }
+      }
+    }
     return {
       name: "study",
       params: { studyCode },
-      query: { ...(route.query ?? {}), node: summary.value.ref },
+      query: {
+        ...rawQuery,
+        ...(pinnedDesignVersion ? { version: pinnedDesignVersion } : {}),
+        node: summary.value.ref,
+      },
     };
   }
   return null;

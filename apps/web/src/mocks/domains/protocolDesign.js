@@ -50,13 +50,23 @@ const DEMO_ELEMENT_BASE_UUIDS = {
 };
 
 function demoElementRef(elementId, versionNumber = 1) {
-  const uuid = DEMO_ELEMENT_BASE_UUIDS[elementId];
-  if (!uuid) return null;
-  const ver =
-    (elementId === "visit-week4" || elementId === "form-chem-panel") &&
+  const cleanId = String(elementId || "").trim();
+  if (!cleanId) return null;
+  let uuid = DEMO_ELEMENT_BASE_UUIDS[cleanId];
+  let ver =
+    (cleanId === "visit-week4" || cleanId === "form-chem-panel") &&
     Number(versionNumber) >= 2
       ? 2
       : 1;
+  if (!uuid) {
+    let hash = 0;
+    for (let i = 0; i < cleanId.length; i += 1) {
+      hash = (hash * 31 + cleanId.charCodeAt(i)) % 99;
+    }
+    const suffix = String(6900 + Math.abs(hash)).padStart(12, "0");
+    uuid = `00000000-0000-0000-0000-${suffix}`; // deid-ignore
+    ver = Math.max(1, Number(versionNumber) || 1);
+  }
   return `protocol_element:${uuid}@${ver}`;
 }
 
@@ -1482,16 +1492,28 @@ export function createProtocolDesignDomain(ctx) {
       const parentVersion = version?.parent_version
         ? getProtocolVersion(version.parent_version)
         : null;
-      const hasApprovedAncestor =
-        !isGoverned &&
-        Boolean(parentVersion) &&
-        !parentVersion.mask &&
-        String(parentVersion.status || "").toLowerCase() === "approved";
-      const elementVerNum = isGoverned
-        ? verNum
-        : hasApprovedAncestor
-          ? Number(parentVersion.number || 1)
-          : null;
+      let ancestorMasked = Boolean(version?.mask);
+      let cursor = version;
+      const seenVersions = new Set();
+      while (cursor?.parent_version && !ancestorMasked) {
+        const parentKey = unpinRef(cursor.parent_version);
+        if (seenVersions.has(parentKey)) break;
+        seenVersions.add(parentKey);
+        const pv = getProtocolVersion(cursor.parent_version);
+        if (pv?.mask) {
+          ancestorMasked = true;
+          break;
+        }
+        cursor = pv;
+      }
+      const canResolveElements = !ancestorMasked;
+      const elementVerNum = !canResolveElements
+        ? null
+        : isGoverned
+          ? verNum
+          : parentVersion && !parentVersion.mask
+            ? Number(parentVersion.number || 1)
+            : verNum;
       const baselineRows = [
         {
           collection_spec_id: "form-vital-signs",
@@ -1589,7 +1611,9 @@ export function createProtocolDesignDomain(ctx) {
             frequency: 2,
             repeating: false,
             footnotes: [],
-            protocol_element: null,
+            protocol_element: canResolveElements
+              ? demoElementRef(rawId, verNum)
+              : null,
             form_version_snapshot: null,
           });
         }

@@ -1,4 +1,5 @@
 import { computed, ref, watch } from "vue";
+import { getActivePinia } from "pinia";
 import {
   describeKernelError,
   isMasked,
@@ -18,6 +19,7 @@ import {
 import { pickDefaultProtocolVersionRef } from "../../canvas/protocolVersionDefaults";
 import { openEntityPeekDrawer } from "../../composables/useEntityPeekDrawer";
 import { useKernelStudyRef } from "../../composables/useKernelStudyRef";
+import { useStudyCanvasStore } from "../../stores/studyCanvas";
 import {
   formatSoaRowFrequency,
   formatSoaVisitTiming,
@@ -280,8 +282,15 @@ export function useScheduleOfActivities(
   }
 
   watch(
-    resolvedActiveVersionRef,
-    (versionRef) => {
+    [() => props.studyCode, resolvedActiveVersionRef],
+    ([code, versionRef]) => {
+      const pinia = getActivePinia();
+      if (pinia && code) {
+        useStudyCanvasStore(pinia).setActiveDesignVersion(
+          code,
+          versionRef || null
+        );
+      }
       if (versionRef) {
         void loadSchedule(versionRef);
       } else {
@@ -406,8 +415,19 @@ export function useScheduleOfActivities(
     });
   }
 
+  function inspectParentVersion() {
+    if (!parentVersionNodeRef.value) return;
+    callbacks.onSelect({
+      versionRef: resolvedActiveVersionRef.value,
+      nodeRef: parentVersionNodeRef.value,
+      visitId: null,
+      specId: null,
+    });
+  }
+
   function openParentVersionPeek() {
     if (!parentVersionNodeRef.value) return;
+    inspectParentVersion();
     openEntityPeekDrawer({
       nodeRef: parentVersionNodeRef.value,
       label: parentVersionLabel.value || "Parent protocol version",
@@ -477,6 +497,7 @@ export function useScheduleOfActivities(
       onColumnClick,
       onRowClick,
       onCellClick,
+      inspectParentVersion,
       openParentVersionPeek,
     },
   };

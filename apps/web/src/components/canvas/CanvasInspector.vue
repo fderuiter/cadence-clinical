@@ -55,6 +55,47 @@
           </details>
         </header>
 
+        <div
+          v-if="
+            soaContext?.kind === 'cell' &&
+            (soaContext.formElementRef || soaContext.visitElementRef)
+          "
+          id="inspector-cell-target-toggle"
+          class="cell-target-toggle"
+          role="group"
+          aria-label="Cell lineage target"
+        >
+          <span class="cell-target-label">Inspect target</span>
+          <div class="cell-target-buttons">
+            <button
+              id="btn-cell-target-form"
+              type="button"
+              class="cell-target-btn"
+              :class="{
+                'cell-target-btn--active': soaContext.activeTarget === 'form',
+              }"
+              :aria-pressed="soaContext.activeTarget === 'form'"
+              :disabled="!soaContext.formElementRef"
+              @click="emit('select-cell-target', 'form')"
+            >
+              Collection form
+            </button>
+            <button
+              id="btn-cell-target-visit"
+              type="button"
+              class="cell-target-btn"
+              :class="{
+                'cell-target-btn--active': soaContext.activeTarget === 'visit',
+              }"
+              :aria-pressed="soaContext.activeTarget === 'visit'"
+              :disabled="!soaContext.visitElementRef"
+              @click="emit('select-cell-target', 'visit')"
+            >
+              Planned visit
+            </button>
+          </div>
+        </div>
+
         <div ref="toolbarRef" class="verbs" role="toolbar" aria-label="Verbs">
           <button
             id="verb-details"
@@ -173,12 +214,14 @@
           :study-code="studyCode"
           :soa-context="soaContext"
           :protocol-version="protocolVersion"
+          :workspace-version-ref="workspaceVersionRef"
         />
 
         <InspectorRecordDetails
           v-else-if="protocolVersion"
           :study-code="studyCode"
           :protocol-version="protocolVersion"
+          :workspace-version-ref="workspaceVersionRef"
         />
 
         <template v-else-if="participant || genericDisplay">
@@ -345,6 +388,7 @@ const props = defineProps<CanvasInspectorProps>();
 
 const emit = defineEmits<{
   (e: "update:collapsed", collapsed: boolean): void;
+  (e: "select-cell-target", target: "form" | "visit"): void;
 }>();
 
 const instance = getCurrentInstance();
@@ -396,6 +440,64 @@ defineExpose({ expand, openExplain, openVerb });
 
 <style scoped src="./canvasInspector.css"></style>
 <style scoped>
+.cell-target-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--neutral-light);
+}
+
+.cell-target-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--neutral-dark);
+}
+
+.cell-target-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cell-target-btn {
+  flex: 1 1 auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--semantic-color-surface);
+  color: var(--semantic-color-text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cell-target-btn--active {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.cell-target-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cell-target-btn:focus-visible {
+  outline: 2px solid var(--accent, var(--semantic-color-interactive-primary));
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .cell-target-btn {
+    min-height: 44px;
+  }
+}
+
 .inspector-title--code,
 .inspector-mono {
   font-family: var(--semantic-font-mono);

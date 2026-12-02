@@ -26,7 +26,22 @@ import {
   type ExplainRequestOptions,
 } from "../../stores/studyCanvas";
 import { useInspectorSimulation } from "./useInspectorSimulation";
-import type { SoaInspectorContext } from "./soaInspectorContext";
+import {
+  sameProtocolElementId,
+  type SoaInspectorContext,
+} from "./soaInspectorContext";
+
+function isCellTargetNodeRef(
+  genericNodeRef: string | undefined,
+  soaContext: SoaInspectorContext
+): boolean {
+  const clean = (genericNodeRef ?? "").trim();
+  if (!clean) return true;
+  return (
+    sameProtocolElementId(clean, soaContext.formElementRef) ||
+    sameProtocolElementId(clean, soaContext.visitElementRef)
+  );
+}
 
 export interface CanvasInspectorProps {
   studyCode: string;
@@ -34,6 +49,7 @@ export interface CanvasInspectorProps {
   nodeRef: string;
   missing: boolean;
   soaContext?: SoaInspectorContext | null;
+  workspaceVersionRef?: string;
   protocolVersion?: KernelProtocolVersion | null;
   protocolVersionError?: string;
   genericNodeRef?: string;
@@ -120,6 +136,13 @@ export function useCanvasInspectorController(
 
   const activeNodeRef = computed(() => {
     if (props.soaContext) {
+      if (
+        props.soaContext.kind === "cell" &&
+        props.soaContext.protocolElementRef &&
+        isCellTargetNodeRef(props.genericNodeRef, props.soaContext)
+      ) {
+        return props.soaContext.protocolElementRef;
+      }
       if (props.genericNode?.ref) return props.genericNode.ref;
       if (genericDisplay.value?.ref) return genericDisplay.value.ref;
       if (props.soaContext.protocolElementRef) {
@@ -189,6 +212,14 @@ export function useCanvasInspectorController(
   const kernelRef = computed(() => {
     if (props.soaContext) {
       if (
+        props.soaContext.kind === "cell" &&
+        props.soaContext.protocolElementRef &&
+        parseNodeRef(props.soaContext.protocolElementRef) &&
+        isCellTargetNodeRef(props.genericNodeRef, props.soaContext)
+      ) {
+        return props.soaContext.protocolElementRef;
+      }
+      if (
         genericDisplay.value &&
         !genericDisplay.value.masked &&
         parseNodeRef(genericDisplay.value.ref)
@@ -237,7 +268,9 @@ export function useCanvasInspectorController(
 
   const lineageMode = computed(() => {
     if (currentVerb.value === "trace") return "trace";
-    return props.protocolVersion?.parent_version && !props.participant
+    return props.protocolVersion?.parent_version &&
+      !props.participant &&
+      parseNodeRef(kernelRef.value)?.kind === "protocol_version"
       ? "amendment"
       : "impact";
   });

@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Application.Navigation;
+using Cadence.Kernel.Application.Protocol;
 using Cadence.Kernel.Application.Simulation;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Domain.Entities;
@@ -18,6 +19,7 @@ using Cadence.Kernel.Lineage;
 using Cadence.Kernel.Navigation;
 using Cadence.Kernel.Persistence.Lineage;
 using Cadence.Kernel.Persistence.Tenancy;
+using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Standards;
@@ -928,6 +930,20 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
                             NodeRef.For(versionId),
                             FallbackParent: NodeRef.For(studyId));
                     }
+                }
+            }
+
+            var unresolvedParentGuids = elementGuids
+                .Where(g => !found.ContainsKey(NodeRef.For(ProtocolElementId.FromGuid(g))))
+                .ToHashSet();
+            if (unresolvedParentGuids.Count > 0)
+            {
+                var draftNodes = await LoadDraftProtocolElementsCoreAsync(db, tenant, unresolvedParentGuids, cancellationToken).ConfigureAwait(false);
+                foreach (var (elementGuid, scopeNode) in draftNodes)
+                {
+                    found[NodeRef.For(ProtocolElementId.FromGuid(elementGuid))] = new ScopeParent(
+                        scopeNode.ZoomParent,
+                        FallbackParent: scopeNode.FallbackParent);
                 }
             }
         }
@@ -2032,7 +2048,7 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         if (edges.Count == 0)
         {
-            return result;
+            return await LoadDraftProtocolElementsCoreAsync(db, tenant, [.. elementGuids], cancellationToken).ConfigureAwait(false);
         }
 
         var governingByElement = new Dictionary<Guid, ProtocolVersionId>();
@@ -2078,6 +2094,95 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
                 new NodeSummary(NodeRef.For(id, latest.Value), elementId is null ? "Protocol element" : $"Protocol element {elementId}", elementId),
                 NodeRef.For(versionId),
                 FallbackParent: NodeRef.For(owner.StudyId));
+        }
+
+        var unresolved = elementGuids.Where(g => !result.ContainsKey(g)).ToHashSet();
+        if (unresolved.Count > 0)
+        {
+            var draftNodes = await LoadDraftProtocolElementsCoreAsync(db, tenant, unresolved, cancellationToken).ConfigureAwait(false);
+            foreach (var (elementGuid, scopeNode) in draftNodes)
+            {
+                result.TryAdd(elementGuid, scopeNode);
+            }
+        }
+
+        return result;
+    }
+
+    private static async Task<Dictionary<Guid, ScopeNode>> LoadDraftProtocolElementsCoreAsync(
+        KernelDbContext db,
+        TenantId tenant,
+        HashSet<Guid> unresolvedGuids,
+        CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<Guid, ScopeNode>(unresolvedGuids.Count);
+        if (unresolvedGuids.Count == 0)
+        {
+            return result;
+        }
+
+        var draftHeaders = await db.ProtocolVersions.AsNoTracking()
+            .Where(p => p.TenantId == tenant
+                && (p.Status == ProtocolVersionStatus.Draft || p.Status == ProtocolVersionStatus.InReview))
+            .OrderByDescending(p => p.Number)
+            .Select(p => new { p.Id, p.StudyId, p.Number, p.ParentVersionId })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (draftHeaders.Count == 0)
+        {
+            return result;
+        }
+
+        var studyIds = draftHeaders.Select(d => d.StudyId).Distinct().ToList();
+        var studyVersions = await db.ProtocolVersions.AsNoTracking()
+            .Where(p => p.TenantId == tenant && studyIds.Contains(p.StudyId))
+            .Select(p => new { p.Id, p.StudyId, p.Number, p.ParentVersionId, p.Content })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var byId = studyVersions.ToDictionary(v => v.Id);
+
+        foreach (var draft in draftHeaders)
+        {
+            if (result.Count == unresolvedGuids.Count || !byId.TryGetValue(draft.Id, out var current))
+            {
+                continue;
+            }
+
+            var chainRows = new List<(int Number, string Content)> { (current.Number, current.Content) };
+            var parentId = current.ParentVersionId;
+            var visited = new HashSet<ProtocolVersionId> { current.Id };
+            var validChain = ProtocolDesignDocument.Read(current.Content).IsValid;
+            while (validChain && parentId is { } nextId)
+            {
+                if (!visited.Add(nextId)
+                    || !byId.TryGetValue(nextId, out var parent)
+                    || !ProtocolDesignDocument.Read(parent.Content).IsValid)
+                {
+                    validChain = false;
+                    break;
+                }
+
+                chainRows.Add((parent.Number, parent.Content));
+                parentId = parent.ParentVersionId;
+            }
+
+            if (!validChain)
+            {
+                continue;
+            }
+
+            chainRows.Reverse();
+            var elements = ProtocolElementLineage.Elements(current.StudyId, chainRows);
+            foreach (var (elementId, elementRef) in elements)
+            {
+                if (unresolvedGuids.Contains(elementRef.Id) && !result.ContainsKey(elementRef.Id))
+                {
+                    result[elementRef.Id] = new ScopeNode(
+                        new NodeSummary(elementRef, $"Protocol element {elementId}", elementId),
+                        NodeRef.For(current.Id),
+                        FallbackParent: NodeRef.For(current.StudyId));
+                }
+            }
         }
 
         return result;

@@ -35,6 +35,17 @@
               : "Unspecified"
           }}
         </dd>
+        <template
+          v-if="soaContext.kind === 'cell' && soaContext.visitElementRef"
+        >
+          <dt>Visit element</dt>
+          <dd id="inspector-soa-visit-element">
+            <NodeRefChip
+              :node-ref="soaContext.visitElementRef"
+              :to="cellElementSelectionLocation(soaContext.visitElementRef)"
+            />
+          </dd>
+        </template>
       </template>
 
       <template v-if="soaContext.row">
@@ -61,6 +72,17 @@
               :key="conceptRef"
               :node-ref="conceptRef"
               :to="conceptSelectionLocation(conceptRef)"
+            />
+          </dd>
+        </template>
+        <template
+          v-if="soaContext.kind === 'cell' && soaContext.formElementRef"
+        >
+          <dt>Form element</dt>
+          <dd id="inspector-soa-form-element">
+            <NodeRefChip
+              :node-ref="soaContext.formElementRef"
+              :to="cellElementSelectionLocation(soaContext.formElementRef)"
             />
           </dd>
         </template>
@@ -224,6 +246,16 @@
     </dl>
 
     <router-link
+      v-if="switchWorkspaceVersionLocation"
+      id="inspector-switch-version"
+      data-testid="inspector-switch-version"
+      class="inspector-link"
+      :to="switchWorkspaceVersionLocation"
+    >
+      Switch workspace to Version {{ protocolVersion.number }}
+    </router-link>
+
+    <router-link
       v-if="versionSoaLocation"
       id="inspector-open-soa"
       class="inspector-link"
@@ -288,12 +320,16 @@ import {
 import type { getNodeDisplay } from "../../canvas/nodeResolver";
 import { useScopedNavigation } from "../../composables/useScopedNavigation";
 import NodeRefChip from "./NodeRefChip.vue";
-import type { SoaInspectorContext } from "./soaInspectorContext";
+import {
+  protocolVersionRefsMatch,
+  type SoaInspectorContext,
+} from "./soaInspectorContext";
 
 const props = defineProps<{
   studyCode: string;
   soaContext?: SoaInspectorContext | null;
   protocolVersion?: KernelProtocolVersion | null;
+  workspaceVersionRef?: string;
   genericDisplay?: ReturnType<typeof getNodeDisplay> | null;
   genericNodeLoading?: boolean;
 }>();
@@ -320,6 +356,46 @@ const versionSoaLocation = computed<RouteLocationRaw | null>(() => {
   });
 });
 
+const switchWorkspaceVersionLocation = computed<RouteLocationRaw | null>(() => {
+  if (!hasRouter || !props.protocolVersion?.ref) return null;
+  const routeVersion =
+    typeof route.value?.query?.version === "string"
+      ? route.value.query.version.trim()
+      : "";
+  const activeVersion =
+    (props.workspaceVersionRef ?? "").trim() || routeVersion;
+  if (
+    !activeVersion ||
+    protocolVersionRefsMatch(activeVersion, props.protocolVersion.ref)
+  ) {
+    return null;
+  }
+  return scopedStudyLocation({
+    stage: "design",
+    section: isOnSoaSection.value
+      ? "schedule-of-activities"
+      : "protocol-versions",
+    version: props.protocolVersion.ref,
+    node: props.protocolVersion.ref,
+    visit: undefined,
+    spec: undefined,
+  });
+});
+
+function cellElementSelectionLocation(
+  elementRef: string
+): RouteLocationRaw | null {
+  if (!hasRouter || !props.soaContext) return null;
+  return scopedStudyLocation({
+    stage: "design",
+    section: "schedule-of-activities",
+    version: props.soaContext.versionRef || undefined,
+    node: elementRef,
+    visit: props.soaContext.column?.activity_id || undefined,
+    spec: props.soaContext.row?.collection_spec_id || undefined,
+  });
+}
+
 function conceptSelectionLocation(conceptRef: string): RouteLocationRaw | null {
   if (!hasRouter || !props.soaContext) return null;
   return scopedStudyLocation({
@@ -343,6 +419,9 @@ const draftSummaryHeadline = computed(() => {
   }
   if (ctx.draftSummary?.title) {
     return `${ctx.draftSummary.title} (${ctx.draftSummary.form_count} forms, ${ctx.draftSummary.item_count} items)`;
+  }
+  if (ctx.protocolElementRef) {
+    return "Ungoverned draft schedule — draft protocol element lineage is active; form snapshot IDs seal upon approval.";
   }
   return "Ungoverned draft schedule — protocol element and form snapshot IDs seal upon approval.";
 });

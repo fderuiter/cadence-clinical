@@ -47,6 +47,9 @@ export interface SoaInspectorContext {
   governanceStatusLabel: string;
   isUngoverned: boolean;
   protocolElementRef: string | null;
+  formElementRef: string | null;
+  visitElementRef: string | null;
+  activeTarget: "form" | "visit";
   formSnapshotRef: string | null;
   concepts: string[];
   itemCount: number;
@@ -81,6 +84,25 @@ export function protocolVersionRefsMatch(
     return parsedLeft.version === parsedRight.version;
   }
   return true;
+}
+
+export function sameProtocolElementId(
+  left: string | null | undefined,
+  right: string | null | undefined
+): boolean {
+  const cleanLeft = (left ?? "").trim();
+  const cleanRight = (right ?? "").trim();
+  if (!cleanLeft || !cleanRight) return false;
+  if (cleanLeft === cleanRight) return true;
+  const parsedLeft = parseNodeRef(cleanLeft);
+  const parsedRight = parseNodeRef(cleanRight);
+  return Boolean(
+    parsedLeft &&
+    parsedRight &&
+    parsedLeft.kind === "protocol_element" &&
+    parsedRight.kind === "protocol_element" &&
+    parsedLeft.id === parsedRight.id
+  );
 }
 
 export function formatSoaVisitTiming(col: KernelSoaColumn): string {
@@ -136,6 +158,7 @@ export function buildSoaInspectorContext(options: {
   version: KernelProtocolVersion | null | undefined;
   fallbackVersion?: KernelProtocolVersion | null;
   versionRef: string;
+  inspectedNodeRef?: string | null;
   visitId?: string | null;
   specId?: string | null;
   draftSummary?: KernelProtocolDraftSummary | null;
@@ -239,9 +262,36 @@ export function buildSoaInspectorContext(options: {
         ? column.name
         : row!.name;
 
-  const rawElementRef = row?.protocol_element ?? column?.protocol_element ?? "";
+  const rawFormElementRef = row?.protocol_element ?? "";
+  const formElementRef =
+    rawFormElementRef && parseNodeRef(rawFormElementRef)
+      ? rawFormElementRef
+      : null;
+  const rawVisitElementRef = column?.protocol_element ?? "";
+  const visitElementRef =
+    rawVisitElementRef && parseNodeRef(rawVisitElementRef)
+      ? rawVisitElementRef
+      : null;
+
+  const activeTarget: "form" | "visit" =
+    kind === "visit"
+      ? "visit"
+      : kind === "spec"
+        ? "form"
+        : visitElementRef &&
+            sameProtocolElementId(options.inspectedNodeRef, visitElementRef) &&
+            !sameProtocolElementId(options.inspectedNodeRef, formElementRef)
+          ? "visit"
+          : formElementRef
+            ? "form"
+            : visitElementRef
+              ? "visit"
+              : "form";
+
   const protocolElementRef =
-    rawElementRef && parseNodeRef(rawElementRef) ? rawElementRef : null;
+    activeTarget === "visit"
+      ? (visitElementRef ?? formElementRef)
+      : (formElementRef ?? visitElementRef);
   const rawFormSnap = row?.form_version_snapshot ?? "";
   const formSnapshotRef =
     rawFormSnap && parseNodeRef(rawFormSnap) ? rawFormSnap : null;
@@ -308,6 +358,9 @@ export function buildSoaInspectorContext(options: {
     governanceStatusLabel,
     isUngoverned: !isApproved,
     protocolElementRef,
+    formElementRef,
+    visitElementRef,
+    activeTarget,
     formSnapshotRef,
     concepts,
     itemCount,

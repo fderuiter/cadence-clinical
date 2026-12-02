@@ -10,6 +10,7 @@ using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Execution;
+using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Lineage;
 using Cadence.Kernel.Navigation;
 using Cadence.Kernel.Persistence;
@@ -193,6 +194,65 @@ public sealed class ProtocolElementLineagePostgresTests(KernelPostgresFixture fi
         var path = await navigator.GetZoomPathAsync(tenant, objective, ct);
         path!.Select(s => s.Level).Should().Equal(NodeKinds.Tenant, NodeKinds.Study, NodeKinds.ProtocolVersion, NodeKinds.ProtocolElement);
         path![2].Ref!.Unversioned().Should().Be(NodeRef.For(amendment));
+    }
+
+    [Fact(DisplayName = "UnapprovedDraftVersion_ResolvesDraftElementSummaryScopeAndLineage_WithoutPersistingGovernanceRows")]
+    public async Task UnapprovedDraftVersionResolvesDraftElementSummaryScopeAndLineageWithoutPersistingGovernanceRows()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, study) = await _scenario.NewStudyAsync(ct);
+        var sbpConcept = await _scenario.OkAsync(
+            new DefineConcept(tenant, ConceptId.New(), ConceptOrigin.Sponsor, null, ConceptKind.BiomedicalConcept, "Systolic BP", "SBP.", KernelProtocolScenario.Key(), "Define SBP"),
+            ct);
+        var draftDesign = Design with
+        {
+            Epochs = [new Epoch("ep.treatment", "Treatment", 1)],
+            PlannedActivities =
+            [
+                new PlannedActivity("act.day1", "Day 1 Visit", "ep.treatment", [ActivityLocation.Site], ["cs.vitals"], new ActivityTiming(1, 0, 1)),
+            ],
+            CollectionSpecs =
+            [
+                new CollectionSpec("cs.vitals", "Vital Signs", [new CollectionItem("item.sbp", sbpConcept, "mm[Hg]", Required: true)]),
+            ],
+        };
+        var draftVersion = ProtocolVersionId.New();
+        (await _scenario.CreateDraftAsync(tenant, study, draftVersion, ct, ProtocolDesignDocument.Write(draftDesign))).IsSuccess.Should().BeTrue();
+
+        var visitElement = Element(study, "act.day1").AtVersion(1);
+        var formElement = Element(study, "cs.vitals").AtVersion(1);
+
+        (await fixture.AuthorityStore.PathOfAsync(tenant, visitElement, ct))
+            .Should().Be(await fixture.AuthorityStore.PathOfAsync(tenant, NodeRef.For(study), ct));
+
+        var navigator = new KernelNavigator(new KernelScopeGraph(fixture.TenantContexts));
+        (await navigator.ResolveAsync(tenant, visitElement, ct))
+            .Should().Be(new NodeSummary(visitElement, "Protocol element act.day1", "act.day1"));
+        (await navigator.ResolveAsync(tenant, formElement, ct))
+            .Should().Be(new NodeSummary(formElement, "Protocol element cs.vitals", "cs.vitals"));
+
+        var visitTrace = await fixture.Lineage.TraceAsync(
+            tenant, fixture.CurrentActor.Actor!, new LineageQuery(visitElement, LineageDirection.Backward), ct);
+        visitTrace.Nodes.Select(n => n.Ref).Should().Contain(Element(study, "ep.treatment").AtVersion(1));
+        visitTrace.Edges.Should().NotContain(e => e.Kind == LineageEdgeKind.GovernedBy);
+
+        var visitImpact = await fixture.Lineage.DependentsAsync(
+            tenant, fixture.CurrentActor.Actor!, new DependentsQuery(visitElement), ct);
+        visitImpact.Groups.SelectMany(g => g.Objects).Select(o => o.Ref)
+            .Should().Contain([formElement, Element(study, "item.sbp").AtVersion(1)]);
+
+        var formTrace = await fixture.Lineage.TraceAsync(
+            tenant, fixture.CurrentActor.Actor!, new LineageQuery(formElement, LineageDirection.Backward), ct);
+        formTrace.Nodes.Select(n => n.Ref).Should().Contain(visitElement);
+
+        await using var db = fixture.CreateContext(tenant);
+        (await db.LineageNodes.AsNoTracking().AnyAsync(n => n.Kind == NodeKinds.ProtocolElement, ct))
+            .Should().BeFalse("draft reads never persist LineageNodes before approval");
+        (await db.LineageEdges.AsNoTracking().AnyAsync(e => e.ToKind == NodeKinds.ProtocolElement && e.Kind == LineageEdgeKind.GovernedBy, ct))
+            .Should().BeFalse("draft reads never persist GovernedBy edges before approval");
+        (await db.FormVersionSnapshots.AsNoTracking().AnyAsync(s => s.ProtocolVersionId == draftVersion, ct))
+            .Should().BeFalse("draft reads never seal form version snapshots before approval");
     }
 
     /// <summary>

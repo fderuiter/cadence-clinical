@@ -548,14 +548,19 @@ public sealed class KernelProtocolGovernanceEndpointsTests : IDisposable
         var factory = CreateFactory();
         using var designer = factory.CreateSignedClient(DesignerIdentity);
 
-        // 1. Before approval, v1 omits protocol_element and form_version_snapshot; once approved, both are emitted.
+        // 1. Before approval, unapproved root v1 resolves deterministic draft protocol_element refs while omitting sealed form_version_snapshot; once approved, both are emitted.
         using (var unapprovedSoa = await designer.GetAsync($"/api/v1/kernel/protocol-versions/{v1Ref}/schedule-of-activities", ct))
         {
             unapprovedSoa.StatusCode.Should().Be(HttpStatusCode.OK, await unapprovedSoa.Content.ReadAsStringAsync(ct));
             var doc = JsonDocument.Parse(await unapprovedSoa.Content.ReadAsStringAsync(ct)).RootElement;
-            doc.GetProperty("columns")[0].GetProperty("protocol_element").ValueKind.Should().Be(JsonValueKind.Null);
-            doc.GetProperty("rows")[0].GetProperty("protocol_element").ValueKind.Should().Be(JsonValueKind.Null);
+            doc.GetProperty("epochs")[0].GetProperty("protocol_element").GetString()
+                .Should().Be(NodeRef.For(ProtocolElementId.For(_store.StudyId, "ep.screening"), 1).ToString());
+            doc.GetProperty("columns")[0].GetProperty("protocol_element").GetString()
+                .Should().Be(NodeRef.For(ProtocolElementId.For(_store.StudyId, "visit.screening"), 1).ToString());
+            doc.GetProperty("rows")[0].GetProperty("protocol_element").GetString()
+                .Should().Be(NodeRef.For(ProtocolElementId.For(_store.StudyId, "cs.vitals"), 1).ToString());
             doc.GetProperty("rows")[0].GetProperty("form_version_snapshot").ValueKind.Should().Be(JsonValueKind.Null);
+            _store.ReadAll<FormVersionSnapshot>().Should().BeEmpty("draft schedule reads never seal form snapshots before formal approval");
         }
 
         string v1Hash;

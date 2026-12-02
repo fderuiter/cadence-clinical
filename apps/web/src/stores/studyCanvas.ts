@@ -309,6 +309,8 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
     scheduleError: null as string | null,
     /** Incremented when inspector simulation persistence or review sign-off mutates protocol governance readiness. */
     protocolGovernanceRevision: 0,
+    /** Active Design workspace `protocol_version` NodeRef per upper-cased study code so chips and links preserve unpinned defaults. */
+    activeDesignVersionByStudy: {} as Record<string, string>,
     /**
      * The open participant's record: the participant's kernel enrollment, by subject code. Its eCRF queries are read
      * by enrollment id (#5461); `enrollmentId` is null when the kernel has no single enrollment for the participant.
@@ -366,6 +368,28 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
       };
     },
 
+    /** Records the active Design workspace `protocol_version` NodeRef for `studyCode`. */
+    setActiveDesignVersion(
+      studyCode: string | null | undefined,
+      versionRef: string | null | undefined
+    ) {
+      const code = (studyCode ?? this.studyCode).trim().toUpperCase();
+      if (!code) return;
+      const cleanRef = (versionRef ?? "").trim();
+      if (!cleanRef || parseNodeRef(cleanRef)?.kind !== "protocol_version") {
+        delete this.activeDesignVersionByStudy[code];
+        return;
+      }
+      this.activeDesignVersionByStudy[code] = cleanRef;
+    },
+
+    /** Reads the active Design workspace `protocol_version` NodeRef for `studyCode`, or empty string. */
+    getActiveDesignVersion(studyCode?: string | null): string {
+      const code = (studyCode ?? this.studyCode).trim().toUpperCase();
+      if (!code) return "";
+      return this.activeDesignVersionByStudy[code] ?? "";
+    },
+
     /** Clears per-study cached schedules, participant maps, pulse, and kernel lookup caches across auth, tenant, account, or persona transitions. */
     clearSessionCaches() {
       this.clearParticipantAllocationCache();
@@ -413,6 +437,7 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
       this.scheduleOptions = null;
       this.scheduleLoading = false;
       this.scheduleError = null;
+      this.activeDesignVersionByStudy = {};
       if (typeof clearKernelStudyCache === "function") {
         clearKernelStudyCache();
       }

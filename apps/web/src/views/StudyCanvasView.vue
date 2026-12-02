@@ -461,7 +461,7 @@
             v-else-if="section?.id === 'protocol-versions'"
             :key="studyCode"
             :study-code="studyCode"
-            :selected-ref="selectedVersionText || versionScopeText"
+            :selected-ref="versionScopeText"
             @select="selectVersion"
           />
 
@@ -632,6 +632,7 @@
           :node-ref="inspectedNodeText"
           :missing="isSelectedParticipantMissing"
           :soa-context="soaInspectorContext"
+          :workspace-version-ref="activeWorkspaceVersionRef"
           :protocol-version="inspectedVersion"
           :protocol-version-error="inspectedVersionError"
           :generic-node-ref="selectedGenericNodeRef"
@@ -662,6 +663,7 @@
           :assist-prompt="askText"
           @update:collapsed="inspectorCollapsed = $event"
           @retry-protocol-version="retryProtocolVersionLoad"
+          @select-cell-target="onSelectSoaCellTarget"
         />
       </div>
     </template>
@@ -1857,6 +1859,7 @@ async function submitCreateStudy() {
           {
             stage: "design",
             section: "protocol-versions",
+            version: imported.version?.ref || undefined,
             node: imported.version?.ref || undefined,
           },
           created.code
@@ -2194,6 +2197,15 @@ function soaNewFormCellLocationFor(specId: string, visitId?: string | null) {
   });
 }
 
+const activeWorkspaceVersionRef = computed(
+  () =>
+    versionScopeText.value ||
+    soaSnapshot.value.versionRef ||
+    (stage.value?.id === "design"
+      ? canvas.getActiveDesignVersion(studyCode.value)
+      : "")
+);
+
 const soaInspectorContext = computed(() => {
   if (section.value?.id !== "schedule-of-activities") return null;
   return buildSoaInspectorContext({
@@ -2205,6 +2217,7 @@ const soaInspectorContext = computed(() => {
       versionScopeText.value ||
       soaSnapshot.value.versionRef ||
       selectedVersionText.value,
+    inspectedNodeRef: inspectedNodeText.value,
     visitId: effectiveSoaVisitId.value,
     specId: effectiveSoaSpecId.value,
     draftSummary: soaDraftSummary.value,
@@ -2508,7 +2521,15 @@ function scopedStudyLocation(query: StudyQuery = {}, code = studyCode.value) {
   const preservedSite = siteFilter.value || zoomSite.value || undefined;
   const preservedParticipant = activeParticipantScopeParam.value || undefined;
   const preservedNode = activeInspectorParticipantNodeParam.value || undefined;
-  const preservedVersion = versionScopeText.value || undefined;
+  const targetIsDesign =
+    query.stage === "design" ||
+    query.section === "protocol-versions" ||
+    query.section === "schedule-of-activities" ||
+    (!query.stage && stage.value?.id === "design");
+  const preservedVersion =
+    versionScopeText.value ||
+    (targetIsDesign ? canvas.getActiveDesignVersion(code) : "") ||
+    undefined;
   const promotedParticipant = promoteParticipantInspectorNode(
     preservedNode,
     query.node
@@ -3005,6 +3026,20 @@ async function selectSoa(payload: SoaSelectionPayload) {
   });
 }
 
+async function onSelectSoaCellTarget(target: "form" | "visit") {
+  const ctx = soaInspectorContext.value;
+  if (!ctx || ctx.kind !== "cell") return;
+  const targetRef =
+    target === "visit" ? ctx.visitElementRef : ctx.formElementRef;
+  if (!targetRef) return;
+  await selectSoa({
+    versionRef: ctx.versionRef || activeWorkspaceVersionRef.value,
+    nodeRef: targetRef,
+    visitId: effectiveSoaVisitId.value || ctx.column?.activity_id || null,
+    specId: effectiveSoaSpecId.value || ctx.row?.collection_spec_id || null,
+  });
+}
+
 function applyParticipantFilter(filter: {
   status: string;
   siteId: string;
@@ -3105,7 +3140,7 @@ async function goToPaletteTarget(target: PaletteTarget) {
       explicitSiteId: siteFilter.value,
       recordParticipantParam: single(route.query.participant).trim(),
       inspectorNodeParam: single(route.query.node).trim(),
-      versionParam: versionScopeText.value || undefined,
+      versionParam: activeWorkspaceVersionRef.value || undefined,
     },
     onFocusInspector: async (nodeRef) => {
       if (target.participant) {

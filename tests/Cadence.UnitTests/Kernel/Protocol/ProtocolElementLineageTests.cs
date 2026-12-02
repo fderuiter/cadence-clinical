@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Cadence.Kernel;
 using Cadence.Kernel.Application.Protocol;
 using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Lineage;
+using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Simulation;
@@ -188,6 +191,127 @@ public sealed class ProtocolElementLineageTests
         follow(Id("arm.B").AtVersion(1)).Should().BeTrue();
         follow(Id("arm.D").AtVersion(1)).Should().BeFalse("an element the change leaves alone is not impacted");
         follow(NodeRef.For(ObservationId.New(), 1)).Should().BeTrue("what depends on the version as a whole is impacted");
+    }
+
+    [Fact(DisplayName = "ResolveScheduleElements_UnapprovedRootAndVisibleChain_ComputesDraftElementsAndRespectsMaskedAncestors")]
+    public async Task ResolveScheduleElementsUnapprovedRootAndVisibleChainComputesDraftElementsAndRespectsMaskedAncestors()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tenant = TenantId.New();
+        var v1Id = ProtocolVersionId.New();
+        var v2Id = ProtocolVersionId.New();
+        var baseDesign = Complete();
+        var amendedDesign = baseDesign with
+        {
+            PlannedActivities =
+            [
+                .. baseDesign.PlannedActivities,
+                new PlannedActivity("act.week24", "Week 24 visit", "ep.treatment", [ActivityLocation.Site], ["cs.vitals"], new ActivityTiming(168, 3, 3)),
+            ],
+        };
+
+        var draftReader = new InMemoryChainReader(
+            tenant,
+            [
+                new(v1Id, Study, 1, null, ProtocolVersionStatus.Draft, null, null, null, null),
+            ],
+            new Dictionary<ProtocolVersionId, string>
+            {
+                [v1Id] = Write(baseDesign),
+            });
+
+        var rootElements = await ProtocolElementLineage.ResolveScheduleElementsAsync(
+            draftReader,
+            tenant,
+            v1Id,
+            ancestorsVisibleAsync: (_, _) => Task.FromResult(true),
+            ct);
+        rootElements["ep.treatment"].Should().Be(Id("ep.treatment").AtVersion(1));
+        rootElements["act.week12"].Should().Be(Id("act.week12").AtVersion(1));
+        rootElements["cs.vitals"].Should().Be(Id("cs.vitals").AtVersion(1));
+        rootElements["item.sbp"].Should().Be(Id("item.sbp").AtVersion(1));
+
+        var otherTenantElements = await ProtocolElementLineage.ResolveScheduleElementsAsync(
+            draftReader,
+            TenantId.New(),
+            v1Id,
+            ancestorsVisibleAsync: (_, _) => Task.FromResult(true),
+            ct);
+        otherTenantElements.Should().BeEmpty();
+
+        var amendmentReader = new InMemoryChainReader(
+            tenant,
+            [
+                new(v2Id, Study, 2, v1Id, ProtocolVersionStatus.Draft, null, "Add week 24", null, null),
+                new(v1Id, Study, 1, null, ProtocolVersionStatus.Approved, "sha256:v1", null, AttestationId.New(), null),
+            ],
+            new Dictionary<ProtocolVersionId, string>
+            {
+                [v1Id] = Write(baseDesign),
+                [v2Id] = Write(amendedDesign),
+            });
+
+        var visibleChainElements = await ProtocolElementLineage.ResolveScheduleElementsAsync(
+            amendmentReader,
+            tenant,
+            v2Id,
+            ancestorsVisibleAsync: (_, _) => Task.FromResult(true),
+            ct);
+        visibleChainElements["act.week12"].Should().Be(Id("act.week12").AtVersion(1));
+        visibleChainElements["cs.vitals"].Should().Be(Id("cs.vitals").AtVersion(1));
+        visibleChainElements["act.week24"].Should().Be(Id("act.week24").AtVersion(2));
+
+        var maskedAncestorElements = await ProtocolElementLineage.ResolveScheduleElementsAsync(
+            amendmentReader,
+            tenant,
+            v2Id,
+            ancestorsVisibleAsync: (ancestors, _) => Task.FromResult(!ancestors.Contains(v1Id)),
+            ct);
+        maskedAncestorElements.Should().BeEmpty("masked ancestors withhold differential or ancestor element identifiers");
+    }
+
+    [Fact(DisplayName = "DesignEdges_ExposesVisitAndFormLineageWithoutGovernedByEdges")]
+    public void DesignEdgesExposesVisitAndFormLineageWithoutGovernedByEdges()
+    {
+        var baseDesign = Complete();
+        var reworded = baseDesign with
+        {
+            Objectives = [baseDesign.Objectives[0] with { Text = "Updated objective." }],
+        };
+
+        var (elements, edges) = ProtocolElementLineage.DesignEdges(
+            Study,
+            [(1, Write(baseDesign)), (2, Write(reworded))]);
+
+        elements["act.week12"].Should().Be(Id("act.week12").AtVersion(1));
+        elements["cs.vitals"].Should().Be(Id("cs.vitals").AtVersion(1));
+        elements["obj.1"].Should().Be(Id("obj.1").AtVersion(2));
+        edges.Should().NotContain(e => e.Kind == LineageEdgeKind.GovernedBy);
+        edges.Should().Contain([
+            new ElementEdge(Id("ep.treatment").AtVersion(1), Id("act.week12").AtVersion(1), LineageEdgeKind.DefinedBy),
+            new ElementEdge(Id("act.week12").AtVersion(1), Id("cs.vitals").AtVersion(1), LineageEdgeKind.RequiredBy),
+            new ElementEdge(Id("cs.vitals").AtVersion(1), Id("item.sbp").AtVersion(1), LineageEdgeKind.RequiredBy),
+            new ElementEdge(Id("obj.1").AtVersion(1), Id("obj.1").AtVersion(2), LineageEdgeKind.Supersedes),
+        ]);
+    }
+
+    private sealed class InMemoryChainReader(
+        TenantId expectedTenant,
+        IReadOnlyList<ProtocolVersionSummary> summaries,
+        IReadOnlyDictionary<ProtocolVersionId, string> contents) : IProtocolVersionReader
+    {
+        public Task<IReadOnlyList<ProtocolVersionSummary>> ListForStudyAsync(TenantId tenant, StudyId study, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ProtocolVersionSummary>>(
+                tenant == expectedTenant && study == Study ? summaries : []);
+
+        public Task<ProtocolVersionSummary?> GetAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken) =>
+            Task.FromResult(tenant == expectedTenant ? summaries.FirstOrDefault(s => s.Id == version) : null);
+
+        public Task<SoaMatrix?> GetScheduleOfActivitiesAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken) =>
+            Task.FromResult<SoaMatrix?>(null);
+
+        public Task<string?> GetContentAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken) =>
+            Task.FromResult(tenant == expectedTenant && contents.TryGetValue(version, out var raw) ? raw : null);
     }
 
     private static string Write(ProtocolDesign design) => ProtocolDesignDocument.Write(design);

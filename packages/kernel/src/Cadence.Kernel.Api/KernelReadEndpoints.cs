@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Application.Execution;
+using Cadence.Kernel.Application.Protocol;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Execution;
 using Cadence.Kernel.Explanations;
@@ -861,10 +862,11 @@ public static class KernelReadEndpoints
             return KernelProblems.NotFound(node);
         }
 
-        // The schedule is the version's content, so a version the caller may not see is refused, not masked.
+        // The schedule is the version's content, so a version (or study) the caller may not see is refused, not masked.
         var versionNode = NodeRef.For(version.Id);
-        var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [versionNode], cancellationToken).ConfigureAwait(false);
-        if (masks.For(versionNode) is { } mask)
+        var studyNode = NodeRef.For(version.StudyId);
+        var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [versionNode, studyNode], cancellationToken).ConfigureAwait(false);
+        if ((masks.For(versionNode) ?? masks.For(studyNode)) is { } mask)
         {
             return KernelProblems.NotVisible($"You can't see this protocol version ({mask}), so its Schedule of Activities is not shown.");
         }
@@ -874,22 +876,46 @@ public static class KernelReadEndpoints
             return KernelProblems.BadRequest("Not a typed design", $"{node} holds content that is not a typed protocol design, so it has no Schedule of Activities.");
         }
 
-        var includeApprovedAncestor = false;
-        if (version.Status != ProtocolVersionStatus.Approved && version.ParentVersionId is { } parentId)
+        var rawScheduleElements = await ProtocolElementLineage.ResolveScheduleElementsAsync(
+            reader,
+            tenant,
+            id,
+            async (ancestorIds, ct) =>
+            {
+                var ancestorNodes = ancestorIds.Select(ancestorId => NodeRef.For(ancestorId)).ToList();
+                var ancestorMasks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, ancestorNodes, ct).ConfigureAwait(false);
+                return ancestorNodes.All(n => ancestorMasks.For(n) is null);
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        var scheduleElements = rawScheduleElements;
+        if (rawScheduleElements.Count > 0)
         {
-            var parentNode = NodeRef.For(parentId);
-            var parentMasks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [parentNode], cancellationToken).ConfigureAwait(false);
-            includeApprovedAncestor = parentMasks.For(parentNode) is null;
+            var elementTargets = rawScheduleElements.Values
+                .SelectMany(n => (IEnumerable<NodeRef>)[n, n.Unversioned()])
+                .Distinct()
+                .ToList();
+            var elementMasks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, elementTargets, cancellationToken).ConfigureAwait(false);
+            if (elementMasks.Count > 0)
+            {
+                var visibleElements = new Dictionary<string, NodeRef>(rawScheduleElements.Count, StringComparer.Ordinal);
+                foreach (var (elementId, elementRef) in rawScheduleElements)
+                {
+                    if (elementMasks.For(elementRef) is null && elementMasks.For(elementRef.Unversioned()) is null)
+                    {
+                        visibleElements[elementId] = elementRef;
+                    }
+                }
+
+                scheduleElements = visibleElements;
+            }
         }
 
-        var governedElements = await reader
-            .GetGovernedProtocolElementsAsync(tenant, id, includeApprovedAncestor, cancellationToken)
-            .ConfigureAwait(false);
         var formSnapshots = await reader
             .GetFormVersionSnapshotsAsync(tenant, id, cancellationToken)
             .ConfigureAwait(false);
 
-        return TypedResults.Ok(KernelScheduleOfActivitiesResponse.From(version, matrix, governedElements, formSnapshots));
+        return TypedResults.Ok(KernelScheduleOfActivitiesResponse.From(version, matrix, scheduleElements, formSnapshots));
     }
 
     /// <summary>

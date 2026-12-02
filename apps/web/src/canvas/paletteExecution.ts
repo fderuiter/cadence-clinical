@@ -534,7 +534,10 @@ export async function executePaletteTarget(
           stage: "design",
           section: "protocol-versions",
         };
-        if (unpinnedTargetRef) query.node = unpinnedTargetRef;
+        if (unpinnedTargetRef) {
+          query.version = unpinnedTargetRef;
+          query.node = unpinnedTargetRef;
+        }
         await pushScopedStudy(
           resolvedStudy,
           "",
@@ -590,6 +593,21 @@ export async function executePaletteTarget(
       return;
     }
 
+    const currentStage = cleanQueryString(context.currentQuery?.stage);
+    const currentSection = cleanQueryString(context.currentQuery?.section);
+    const sameOpenStudy =
+      context.currentRouteName === "study" &&
+      (!priorStudyCode || resolvedStudy === priorStudyCode);
+    const inDesignWorkspace =
+      sameOpenStudy &&
+      (currentStage === "design" ||
+        currentSection === "protocol-versions" ||
+        currentSection === "schedule-of-activities");
+    const preservedDesignVersion = inDesignWorkspace
+      ? cleanQueryString(context.currentQuery?.version) ||
+        cleanQueryString(effectiveScope.versionParam)
+      : "";
+
     if (
       kind === "concept" ||
       kind === "code_system" ||
@@ -599,6 +617,17 @@ export async function executePaletteTarget(
     ) {
       if (resolvedStudy && context.currentRouteName === "study") {
         const query: Record<string, string> = {};
+        if (inDesignWorkspace) {
+          query.stage = currentStage || "design";
+          if (currentSection) query.section = currentSection;
+          if (preservedDesignVersion) query.version = preservedDesignVersion;
+          const currentVisit = cleanQueryString(context.currentQuery?.visit);
+          const currentSpec = cleanQueryString(context.currentQuery?.spec);
+          if (currentSection === "schedule-of-activities") {
+            if (currentVisit) query.visit = currentVisit;
+            if (currentSpec) query.spec = currentSpec;
+          }
+        }
         if (unpinnedTargetRef) query.node = unpinnedTargetRef;
         await pushScopedStudy(
           resolvedStudy,
@@ -630,6 +659,11 @@ export async function executePaletteTarget(
 
     if (resolvedStudy) {
       const query: Record<string, string> = {};
+      if (inDesignWorkspace) {
+        query.stage = currentStage || "design";
+        if (currentSection) query.section = currentSection;
+        if (preservedDesignVersion) query.version = preservedDesignVersion;
+      }
       if (resolvedSite) query.site = resolvedSite;
       if (unpinnedTargetRef) query.node = unpinnedTargetRef;
       await pushScopedStudy(

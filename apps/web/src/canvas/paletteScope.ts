@@ -700,6 +700,7 @@ export function resolveActiveWorkspaceScope(
     knownParticipantsByEnrollmentId?: Record<string, SubjectSummary>;
     record?: { subjectCode?: string; enrollmentId?: string | null };
     participantsFilter?: { siteId?: string };
+    activeDesignVersionByStudy?: Record<string, string>;
   } | null,
   clinicalStore?: {
     activeStudyId?: string;
@@ -892,12 +893,29 @@ export function resolveActiveWorkspaceScope(
         : routeParamStudy
           ? rawNodeParam
           : "";
+  const rawStageParam = cleanQueryString(route?.query?.stage).toLowerCase();
+  const rawSectionParam = cleanQueryString(route?.query?.section).toLowerCase();
+  const isDesignScope =
+    rawStageParam === "design" ||
+    rawSectionParam === "protocol-versions" ||
+    rawSectionParam === "schedule-of-activities";
+  const storedDesignVersion =
+    studyCode && canvasStore?.activeDesignVersionByStudy
+      ? cleanQueryString(
+          canvasStore.activeDesignVersionByStudy[studyCode.toUpperCase()]
+        )
+      : "";
+  const parsedStoredDesignVersion = parseNodeRef(storedDesignVersion);
   const versionParam =
     routeParamStudy && parsedVersionParam?.kind === "protocol_version"
       ? formatNodeRef(parsedVersionParam)
       : routeParamStudy && parsedNodeParam?.kind === "protocol_version"
         ? formatNodeRef(parsedNodeParam)
-        : "";
+        : routeParamStudy &&
+            isDesignScope &&
+            parsedStoredDesignVersion?.kind === "protocol_version"
+          ? formatNodeRef(parsedStoredDesignVersion)
+          : "";
 
   return {
     studyCode,
@@ -923,6 +941,7 @@ export function resolveWorkspaceNavigationScope(
     knownParticipantsByEnrollmentId?: Record<string, SubjectSummary>;
     record?: { subjectCode?: string; enrollmentId?: string | null };
     participantsFilter?: { siteId?: string };
+    activeDesignVersionByStudy?: Record<string, string>;
   } | null,
   clinicalStore?: {
     activeStudyId?: string;

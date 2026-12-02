@@ -130,6 +130,166 @@ internal static class ProtocolElementLineage
     private static bool IsApprovedGoverning(ProtocolVersionSummary summary) =>
         summary.ApprovalAttestationId is not null
         || summary.Status is ProtocolVersionStatus.Approved or ProtocolVersionStatus.Superseded;
+
+    /// <summary>
+    /// Resolves <c>protocol_element</c> lineage nodes for a Schedule of Activities read: governed elements when
+    /// <paramref name="versionId"/> is approved, or deterministic draft element identifiers across its visible parent
+    /// chain when unapproved, without persisting any governance records or snapshots. Returns empty when any ancestor
+    /// along <see cref="ProtocolVersionSummary.ParentVersionId"/> is missing, unreadable/masked for the caller, or not a
+    /// valid typed <see cref="ProtocolDesign"/>.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<string, NodeRef>> ResolveScheduleElementsAsync(
+        IProtocolVersionReader reader,
+        TenantId tenant,
+        ProtocolVersionId versionId,
+        Func<IReadOnlyList<ProtocolVersionId>, CancellationToken, Task<bool>>? ancestorsVisibleAsync,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        if (await reader.GetAsync(tenant, versionId, cancellationToken).ConfigureAwait(false) is not { } current)
+        {
+            return EmptyElements;
+        }
+
+        if (IsApprovedGoverning(current))
+        {
+            return await reader.GetGovernedProtocolElementsAsync(
+                tenant,
+                versionId,
+                includeApprovedAncestorWhenUnapproved: false,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        var allVersions = await reader.ListForStudyAsync(tenant, current.StudyId, cancellationToken).ConfigureAwait(false);
+        var byId = allVersions.ToDictionary(v => v.Id);
+        byId[current.Id] = current;
+
+        var chainSummaries = new List<ProtocolVersionSummary> { current };
+        var ancestorId = current.ParentVersionId;
+        var chainVisited = new HashSet<ProtocolVersionId> { current.Id };
+        while (ancestorId is { } nextId)
+        {
+            if (!chainVisited.Add(nextId))
+            {
+                return EmptyElements;
+            }
+
+            var ancestor = byId.GetValueOrDefault(nextId)
+                ?? await reader.GetAsync(tenant, nextId, cancellationToken).ConfigureAwait(false);
+            if (ancestor is null)
+            {
+                return EmptyElements;
+            }
+
+            chainSummaries.Add(ancestor);
+            ancestorId = ancestor.ParentVersionId;
+        }
+
+        if (chainSummaries.Count > 1 && ancestorsVisibleAsync is not null)
+        {
+            var ancestorIds = chainSummaries.Skip(1).Select(s => s.Id).ToList();
+            if (!await ancestorsVisibleAsync(ancestorIds, cancellationToken).ConfigureAwait(false))
+            {
+                return EmptyElements;
+            }
+        }
+
+        chainSummaries.Reverse();
+        var chain = new List<(int Number, string Content)>(chainSummaries.Count);
+        foreach (var summary in chainSummaries)
+        {
+            var content = await reader.GetContentAsync(tenant, summary.Id, cancellationToken).ConfigureAwait(false);
+            if (content is null)
+            {
+                if (await reader.GetDesignAsync(tenant, summary.Id, cancellationToken).ConfigureAwait(false) is not { } fallbackDesign)
+                {
+                    return EmptyElements;
+                }
+
+                content = ProtocolDesignDocument.Write(fallbackDesign);
+            }
+            else if (!ProtocolDesignDocument.Read(content).IsValid)
+            {
+                return EmptyElements;
+            }
+
+            chain.Add((summary.Number, content));
+        }
+
+        return Elements(current.StudyId, chain);
+    }
+
+    /// <summary>
+    /// Computes deterministic <c>protocol_element</c> nodes and structural design edges (<c>RequiredBy</c>,
+    /// <c>DefinedBy</c>, and <c>Supersedes</c>) in memory for the final version of <paramref name="chain"/> without
+    /// emitting <c>GovernedBy</c> approval edges.
+    /// </summary>
+    public static (IReadOnlyDictionary<string, NodeRef> Elements, IReadOnlyList<ElementEdge> Edges) DesignEdges(
+        StudyId study,
+        IReadOnlyList<(int Number, string Content)> chain)
+    {
+        ArgumentNullException.ThrowIfNull(chain);
+        if (chain.Count == 0)
+        {
+            throw new ArgumentException("The chain holds at least one protocol version.", nameof(chain));
+        }
+
+        var versions = new Dictionary<string, int>(StringComparer.Ordinal);
+        var edges = new List<ElementEdge>();
+        string? before = null;
+        foreach (var (number, content) in chain)
+        {
+            var previous = new Dictionary<string, int>(versions, StringComparer.Ordinal);
+            foreach (var change in Changes(before, content))
+            {
+                if (change.Change == ElementChangeKind.Removed)
+                {
+                    versions.Remove(change.ElementId);
+                }
+                else
+                {
+                    versions[change.ElementId] = number;
+                    if (change.Change == ElementChangeKind.Changed && previous.TryGetValue(change.ElementId, out var prevVer))
+                    {
+                        edges.Add(new ElementEdge(
+                            NodeRef.For(ProtocolElementId.For(study, change.ElementId), prevVer),
+                            NodeRef.For(ProtocolElementId.For(study, change.ElementId), number),
+                            LineageEdgeKind.Supersedes));
+                    }
+                }
+            }
+
+            before = content;
+        }
+
+        var elements = versions.ToDictionary(
+            pair => pair.Key,
+            pair => NodeRef.For(ProtocolElementId.For(study, pair.Key), pair.Value),
+            StringComparer.Ordinal);
+        var design = ProtocolDesignDocument.Read(before!).Design;
+        if (design is null)
+        {
+            return (elements, [.. edges.Distinct()]);
+        }
+
+        foreach (var (from, to, kind) in References(design))
+        {
+            if (elements.TryGetValue(from, out var fromNode) && elements.TryGetValue(to, out var toNode))
+            {
+                edges.Add(new ElementEdge(fromNode, toNode, kind));
+            }
+        }
+
+        foreach (var (element, input) in Definitions(design))
+        {
+            if (elements.TryGetValue(element, out var elementNode))
+            {
+                edges.Add(new ElementEdge(input, elementNode, LineageEdgeKind.DefinedBy));
+            }
+        }
+
+        return (elements, [.. edges.Distinct()]);
+    }
     /// <summary>
     /// What approving the last version of <paramref name="chain"/> writes: every element of its design as a part, new
     /// when this version added or changed it; <see cref="LineageEdgeKind.Supersedes"/> from a changed element's previous

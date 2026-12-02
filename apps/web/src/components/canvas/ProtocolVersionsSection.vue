@@ -1255,6 +1255,16 @@ const effectiveActiveVersionRef = computed(
   () => activeVersion.value?.ref ?? activeSummaryVersionRef.value
 );
 
+watch(
+  [() => props.studyCode, effectiveActiveVersionRef],
+  ([code, verRef]) => {
+    if (code) {
+      canvasStore.setActiveDesignVersion(code, verRef || null);
+    }
+  },
+  { immediate: true }
+);
+
 const { scopedStudyLocation } = useScopedNavigation(() => props.studyCode);
 const scheduleLocation = computed(() => {
   const refText = effectiveActiveVersionRef.value;

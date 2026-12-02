@@ -50,22 +50,30 @@
           {{ activeVersion.status }}
         </span>
 
-        <button
+        <div
           v-if="parentVersionNodeRef && parentVersionLabel"
-          type="button"
-          class="soa-parent-chip"
-          :aria-label="`Amends ${parentDisplayText}. Peek parent protocol version`"
-          @click="openParentVersionPeek"
+          class="soa-parent-group"
         >
           <span class="soa-meta-label">Amends:</span>
-          <span class="noderef-chip node-ref-chip">{{
-            parentDisplayText
-          }}</span>
-          <span class="soa-parent-peek-btn" data-testid="soa-parent-peek-btn">
+          <NodeRefChip
+            id="soa-amends-chip"
+            :node-ref="parentVersionNodeRef"
+            :fallback-title="parentVersionLabel"
+            :to="chipLocationFor(parentVersionNodeRef)"
+            @select="inspectParentVersion"
+          />
+          <button
+            type="button"
+            class="soa-parent-chip"
+            data-testid="soa-parent-peek-btn"
+            :aria-label="`Amends ${parentDisplayText}. Peek parent protocol version`"
+            @click="openParentVersionPeek"
+          >
+            <span class="sr-only">Amends: {{ parentDisplayText }} </span>
             <Eye :size="13" aria-hidden="true" />
-            <span>{{ parentPeekLabel }}</span>
-          </span>
-        </button>
+            <span class="soa-parent-peek-btn">{{ parentPeekLabel }}</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -445,6 +453,7 @@ const {
   onColumnClick,
   onRowClick,
   onCellClick,
+  inspectParentVersion,
   openParentVersionPeek,
 } = helpers;
 
