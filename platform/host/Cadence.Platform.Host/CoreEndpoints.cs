@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
+using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 
@@ -61,6 +62,8 @@ internal static class CoreEndpoints
             .WithName("CheckCoreAuthority")
             .WithSummary("Evaluates whether the caller holds the specified GxP capability.")
             .RequireGxPCapability("core.authority.read");
+
+        endpoints.MapCoreEnrollmentEndpoints();
 
         return endpoints;
     }
