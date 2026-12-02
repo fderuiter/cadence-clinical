@@ -11,7 +11,7 @@ import {
   tryNodeRef,
 } from "../canvas/nodeRef";
 import { seedNodeSummary } from "../canvas/nodeResolver";
-import { buildStudiesWorkspacePath } from "../canvas/palette";
+import { buildStudiesWorkspacePath } from "../canvas/paletteScope";
 import { seedKernelStudyRef } from "../canvas/kernelStudy";
 import { syncActiveStudyScope } from "./useActiveStudyScope";
 import { useKernelStudyRef } from "./useKernelStudyRef";

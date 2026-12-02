@@ -367,7 +367,7 @@ import { formatCommandTitle } from "../../canvas/nodeResolver";
 import { isDemoBuild } from "../../utils/demoMode";
 import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import CanvasErrorAlert from "./CanvasErrorAlert.vue";
-import InspectorParticipantDetails from "./InspectorParticipantDetails.vue";
+import { LazyInspectorParticipantDetails as InspectorParticipantDetails } from "./lazyCanvasDetails";
 import InspectorRecordDetails from "./InspectorRecordDetails.vue";
 import KernelActPanel from "./KernelActPanel.vue";
 import KernelExplanation from "./KernelExplanation.vue";

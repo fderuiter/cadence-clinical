@@ -124,15 +124,15 @@ The **High-Density Clinical Workbench** serves staff in the Vue + Vite Workspace
 
 ## Colors
 
-| Identity | Color | Application |
-| --- | --- | --- |
-| Cadence Core | Charcoal `#1E293B` | Platform identity and dark chrome with white text |
-| Cadence Workspace | White, cool off-white, slate ink | Shared surfaces, hierarchy, and secondary labels |
-| Cadence Blueprint | Indigo `#4338CA` | Protocol and study design |
-| Cadence Folio | Cobalt `#1D4ED8` | Electronic data capture |
-| Cadence Atlas | Teal `#0F766E` | Site operations, monitoring, and eTMF |
-| Cadence Beacon | Emerald `#047857` | Consent, participant portal, and eCOA |
-| Cadence Assure | Slate-Gold with gold `#854D0E` on the shared slate neutral system | Quality, CAPA, and inspection readiness |
+| Identity          | Color                                                             | Application                                       |
+| ----------------- | ----------------------------------------------------------------- | ------------------------------------------------- |
+| Cadence Core      | Charcoal `#1E293B`                                                | Platform identity and dark chrome with white text |
+| Cadence Workspace | White, cool off-white, slate ink                                  | Shared surfaces, hierarchy, and secondary labels  |
+| Cadence Blueprint | Indigo `#4338CA`                                                  | Protocol and study design                         |
+| Cadence Folio     | Cobalt `#1D4ED8`                                                  | Electronic data capture                           |
+| Cadence Atlas     | Teal `#0F766E`                                                    | Site operations, monitoring, and eTMF             |
+| Cadence Beacon    | Emerald `#047857`                                                 | Consent, participant portal, and eCOA             |
+| Cadence Assure    | Slate-Gold with gold `#854D0E` on the shared slate neutral system | Quality, CAPA, and inspection readiness           |
 
 Amber for Cadence Allocate, Crimson for Cadence Vigil, and Violet for Cadence Lens are reserved. The Tier 3 UI contract freeze applies until Tier 1 reaches external pilot readiness. Delivery velocity is 85% Tier 1, 15% Tier 2, and 0% Tier 3.
 

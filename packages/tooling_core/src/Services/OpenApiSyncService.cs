@@ -304,6 +304,56 @@ public static class OpenApiSyncService
         ];
     }
 
+    /// <summary>
+    /// Rewrites every CRLF or lone CR inside the document's string values as LF, in place. XML doc comments carry the
+    /// checkout's line endings into descriptions, so without this a Windows <c>core.autocrlf</c> checkout exports a
+    /// spec that differs from the one Linux CI exports.
+    /// </summary>
+    public static void NormalizeLineEndings(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                foreach (string key in obj.Select(p => p.Key).ToList())
+                {
+                    if (TryNormalizeString(obj[key], out JsonValue? normalized))
+                    {
+                        obj[key] = normalized;
+                    }
+                    else
+                    {
+                        NormalizeLineEndings(obj[key]);
+                    }
+                }
+                break;
+            case JsonArray array:
+                for (int i = 0; i < array.Count; i++)
+                {
+                    if (TryNormalizeString(array[i], out JsonValue? normalized))
+                    {
+                        array[i] = normalized;
+                    }
+                    else
+                    {
+                        NormalizeLineEndings(array[i]);
+                    }
+                }
+                break;
+        }
+    }
+
+    private static bool TryNormalizeString(JsonNode? node, out JsonValue? normalized)
+    {
+        normalized = null;
+        if (node is not JsonValue value || !value.TryGetValue(out string? text) || !text.Contains('\r', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        normalized = JsonValue.Create(text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n'));
+        return true;
+    }
+
     private static IEnumerable<string> StaleSpecs(string exportedDir, string committedDir)
     {
         if (!Directory.Exists(committedDir))

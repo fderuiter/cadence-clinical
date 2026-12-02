@@ -312,7 +312,7 @@ import {
   isLiveQuery,
   isSystemQuery,
 } from "../../composables/useFormQueries";
-import { MINIMUM_CHANGE_REASON_LENGTH } from "../../composables/useEcrfForm";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "ui";
 import { QUERY_ACTION_TEXT } from "./QueryBulkToolbar.vue";
 import QueryContextLinks from "./QueryContextLinks.vue";
 

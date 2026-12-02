@@ -116,7 +116,6 @@
 <script setup>
 import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { kernelApi } from "../api/kernelApi";
 import {
   COMMERCIAL_TIERS,
   findCommercialTier,
@@ -145,6 +144,7 @@ async function submitOnboarding() {
   errorMessage.value = "";
   isSubmitting.value = true;
   try {
+    const { kernelApi } = await import("../api/kernelApi");
     const response = await kernelApi.bootstrapTrial({
       organization_name: trimmedName,
       residency: residency.value || null,

@@ -1,6 +1,6 @@
 // 5. My Consent: approved content, comprehension check and consent signing.
 import { watch } from "vue";
-import { DEMO_CAMERA_CHECK_PNG_FRAMES } from "demo-fixtures/mocks";
+import { DEMO_CAMERA_CHECK_PNG_FRAMES } from "demo-fixtures";
 import {
   handoffFocus,
   interpretComprehensionResult,

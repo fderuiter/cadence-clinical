@@ -491,6 +491,7 @@ public static class Program
         {
             WriteIndented = true
         };
+        OpenApiSyncService.NormalizeLineEndings(obj);
         string json = obj.ToJsonString(options) + "\n";
         await File.WriteAllTextAsync(filePath, json);
     }
