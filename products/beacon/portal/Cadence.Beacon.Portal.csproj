@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <AssemblyName>Cadence.Beacon.Portal</AssemblyName>
+    <RootNamespace>Cadence.Beacon.Portal</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\platform\core\Cadence.Core.GxP\Cadence.Core.GxP.csproj" />
+    <ProjectReference Include="..\Cadence.Products.Beacon.Contracts\Cadence.Products.Beacon.Contracts.csproj" />
+    <ProjectReference Include="..\Cadence.Products.Beacon\Cadence.Products.Beacon.csproj" />
+  </ItemGroup>
+
+</Project>

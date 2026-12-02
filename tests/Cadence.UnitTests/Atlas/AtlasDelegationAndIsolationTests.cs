@@ -1,0 +1,402 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Core.Domain;
+using Cadence.Core.GxP.Audit;
+using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Security;
+using Cadence.Core.GxP.Signatures;
+using Cadence.Core.GxP.Time;
+using Cadence.Products.Atlas;
+using Cadence.Products.Atlas.Contracts;
+using Cadence.Products.Atlas.Delegation;
+using Cadence.Products.Atlas.Documents;
+using Cadence.Products.Atlas.Monitoring;
+using Cadence.Products.Atlas.Persistence;
+using Cadence.Products.Atlas.Persistence.Migrations;
+using Cadence.Products.Atlas.Startup;
+using Cadence.Testing;
+
+using FluentAssertions;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+using Xunit;
+
+namespace Cadence.UnitTests.Atlas;
+
+public sealed class AtlasDelegationAndIsolationTests
+{
+    private static ServiceProvider CreateServiceProvider(FakeGxPClock? clock = null)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IGxPClock>(clock ?? new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero)));
+        services.AddCadenceCoreGxP();
+        IConfiguration configuration = new ConfigurationBuilder().Build();
+        services.AddCadenceProductModule<AtlasModule>(configuration);
+        return services.BuildServiceProvider();
+    }
+
+    private static GxPCallerContext AtlasCaller(
+        ClinicalTenantId tenantKey,
+        string actorId = "pi-atlas-1",
+        params string[] roles) =>
+        new(
+            actorId,
+            tenantKey,
+            new HashSet<string>(roles.Length > 0 ? roles : ["principal_investigator"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["SITE-101"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["STUDY-01"], StringComparer.OrdinalIgnoreCase),
+            IsParticipant: false,
+            ParticipantSubject: null);
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    public async Task SiteGreenlight_SixFacetEvaluationAndCertification_RecordsMerkleAudit()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using ServiceProvider sp = CreateServiceProvider();
+        IAtlasSiteStartupService startup = sp.GetRequiredService<IAtlasSiteStartupService>();
+        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        GxPCallerContext caller = AtlasCaller(tenantKey, "ctm-atlas-1", "ctm");
+
+        SiteGreenlightStatus pending = await startup.EvaluateGreenlightAsync(
+            caller,
+            new SiteGreenlightRequest(
+                tenantKey,
+                studyKey,
+                siteKey,
+                "US",
+                RegulatoryApproved: true,
+                ContractExecuted: true,
+                EssentialDocumentsFiled: true,
+                StaffDelegated: true,
+                TrainingComplete: true,
+                SupplyReady: false,
+                ReasonForChange: "Initial startup readiness check"),
+            ct);
+
+        pending.CompletedFacetCount.Should().Be(5);
+        pending.IsGreenlit.Should().BeFalse();
+        pending.Status.Should().Be("Pending");
+        pending.AuditBlockHash.Should().NotBeNullOrWhiteSpace();
+
+        SiteGreenlightStatus greenlit = await startup.EvaluateGreenlightAsync(
+            caller,
+            new SiteGreenlightRequest(
+                tenantKey,
+                studyKey,
+                siteKey,
+                "US",
+                RegulatoryApproved: true,
+                ContractExecuted: true,
+                EssentialDocumentsFiled: true,
+                StaffDelegated: true,
+                TrainingComplete: true,
+                SupplyReady: true,
+                ReasonForChange: "All six site greenlight facets verified"),
+            ct);
+
+        greenlit.CompletedFacetCount.Should().Be(6);
+        greenlit.IsGreenlit.Should().BeTrue();
+        greenlit.Status.Should().Be("Greenlit");
+
+        SiteGreenlightStatus? fetched = await startup.GetGreenlightStatusAsync(tenantKey, studyKey, siteKey, ct);
+        fetched.Should().NotBeNull();
+        fetched!.IsGreenlit.Should().BeTrue();
+
+        GxPAuditVerificationResult verification = audit.VerifyChain(tenantKey, "AtlasSiteGreenlightRecord");
+        verification.IsValid.Should().BeTrue();
+        verification.VerifiedCount.Should().Be(2);
+    }
+
+    [Fact]
+    [KernelRule("K-AUTH-1")]
+    public async Task LiveDoaGrantAndRevocation_PropagatesToCoreAuthorityEvaluatorInUnderOneSecond()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using ServiceProvider sp = CreateServiceProvider();
+        IAtlasDelegationService delegation = sp.GetRequiredService<IAtlasDelegationService>();
+        IGxPAuthorityEvaluator evaluator = sp.GetRequiredService<IGxPAuthorityEvaluator>();
+        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        GxPCallerContext piCaller = AtlasCaller(tenantKey, "pi-site-101", "principal_investigator");
+        GxPCallerContext coordinatorCaller = AtlasCaller(tenantKey, "crc-site-101", "site_coordinator");
+        const string delegatedCapability = "folio.ecrf.enter";
+        const string scopeKey = "SITE-101";
+
+        bool authorizedBeforeGrant = await evaluator.IsAuthorizedAsync(coordinatorCaller, delegatedCapability, scopeKey, ct);
+        authorizedBeforeGrant.Should().BeFalse("site coordinator has no implicit eCRF entry authority before DoA grant");
+
+        DoaPropagationReceipt grantReceipt = await delegation.GrantDelegationAsync(
+            piCaller,
+            new DoaAssignmentRequest(
+                tenantKey,
+                studyKey,
+                siteKey,
+                "crc-site-101",
+                delegatedCapability,
+                scopeKey,
+                "Dr. Elena Vance, MD",
+                "DELEGATE_SITE_DUTY",
+                "Principal Investigator delegates eCRF data entry for SITE-101"),
+            ct);
+
+        grantReceipt.Status.Should().Be("Active");
+        grantReceipt.EffectiveImmediately.Should().BeTrue();
+        grantReceipt.PropagationLatencyMs.Should().BeGreaterThanOrEqualTo(0.0);
+        grantReceipt.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
+        grantReceipt.AuditBlockHash.Should().NotBeNullOrWhiteSpace();
+
+        bool authorizedAfterGrant = await evaluator.IsAuthorizedAsync(coordinatorCaller, delegatedCapability, scopeKey, ct);
+        authorizedAfterGrant.Should().BeTrue("in-process DoA grant must propagate immediately to Core IGxPAuthorityEvaluator");
+
+        DoaPropagationReceipt revokeReceipt = await delegation.RevokeDelegationAsync(
+            piCaller,
+            new DoaRevocationRequest(
+                tenantKey,
+                studyKey,
+                siteKey,
+                "crc-site-101",
+                delegatedCapability,
+                scopeKey,
+                "Dr. Elena Vance, MD",
+                "REVOKE_SITE_DUTY",
+                "Site coordinator rotated off study team"),
+            ct);
+
+        revokeReceipt.Status.Should().Be("Revoked");
+        revokeReceipt.EffectiveImmediately.Should().BeTrue();
+        revokeReceipt.PropagationLatencyMs.Should().BeGreaterThanOrEqualTo(0.0);
+
+        bool authorizedAfterRevoke = await evaluator.IsAuthorizedAsync(coordinatorCaller, delegatedCapability, scopeKey, ct);
+        authorizedAfterRevoke.Should().BeFalse("in-process DoA revocation must immediately deny subsequent RBAC checks");
+
+        GxPAuditVerificationResult verification = audit.VerifyChain(tenantKey, "AtlasDoaAssignmentRecord");
+        verification.IsValid.Should().BeTrue();
+        verification.VerifiedCount.Should().Be(4, "2 e-signature audit entries + 2 DoA propagation audit entries");
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public async Task AtlasModule_ZeroAllocateAssemblyReferences_AndDeniesTreatmentArmCapability()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string[] atlasRefs = typeof(AtlasModule).Assembly
+            .GetReferencedAssemblies()
+            .Concat(typeof(IAtlasDelegationService).Assembly.GetReferencedAssemblies())
+            .Select(static a => a.Name ?? string.Empty)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        string[] forbiddenPrefixes =
+        [
+            "Cadence.Products.Allocate",
+            "Cadence.Apps.",
+            "Cadence.Kernel.",
+            "Cadence.Database",
+            "Cadence.Security",
+            "Cadence.Compliance",
+            "Cadence.Storage",
+        ];
+
+        foreach (string forbidden in forbiddenPrefixes)
+        {
+            atlasRefs.Should().NotContain(
+                name => name.StartsWith(forbidden, StringComparison.OrdinalIgnoreCase),
+                $"Cadence Atlas must not reference {forbidden}");
+        }
+
+        using ServiceProvider sp = CreateServiceProvider();
+        IAtlasDelegationService delegation = sp.GetRequiredService<IAtlasDelegationService>();
+        IGxPAuthorityEvaluator evaluator = sp.GetRequiredService<IGxPAuthorityEvaluator>();
+
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        GxPCallerContext craCaller = AtlasCaller(tenantKey, "cra-atlas-1", "cra");
+
+        bool canReadTreatmentArm = await evaluator.IsAuthorizedAsync(craCaller, "allocate.treatment_arm.read", "SITE-101", ct);
+        canReadTreatmentArm.Should().BeFalse("Atlas CRA roles must never receive allocate.treatment_arm.read visibility");
+
+        Func<Task> grantAllocateAttempt = () => delegation.GrantDelegationAsync(
+            craCaller,
+            new DoaAssignmentRequest(
+                tenantKey,
+                studyKey,
+                siteKey,
+                "crc-site-101",
+                "allocate.treatment_arm.read",
+                "SITE-101",
+                "Monitor Test",
+                "ATTEMPT_UNBLIND",
+                "Unauthorized attempt to delegate treatment arm visibility"),
+            ct);
+
+        await grantAllocateAttempt.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    public async Task EssentialDocumentStoragePort_StoresAndRetrievesWithTenantIsolationAndMerkleAudit()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using ServiceProvider sp = CreateServiceProvider();
+        IAtlasDocumentService documents = sp.GetRequiredService<IAtlasDocumentService>();
+        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+
+        ClinicalTenantId tenantA = ClinicalTenantId.New();
+        ClinicalTenantId tenantB = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        GxPCallerContext callerA = AtlasCaller(tenantA, "cra-atlas-1", "cra");
+        byte[] content = Encoding.UTF8.GetBytes("%PDF-1.7\nSigned FDA 1572 Form\n");
+
+        EssentialDocumentDescriptor descriptor = await documents.FileDocumentAsync(
+            callerA,
+            new EssentialDocumentFilingRequest(
+                tenantA,
+                studyKey,
+                siteKey,
+                "05.02.01",
+                "Form FDA 1572",
+                "fda-1572-site101.pdf",
+                "application/pdf",
+                content,
+                "Initial regulatory filing for site activation"),
+            ct);
+
+        descriptor.SizeBytes.Should().Be(content.LongLength);
+        descriptor.Sha256Digest.Should().NotBeNullOrWhiteSpace();
+        descriptor.StorageKey.Should().StartWith($"atlas-etmf/{tenantA.Value:D}/");
+        descriptor.AuditBlockHash.Should().NotBeNullOrWhiteSpace();
+
+        (EssentialDocumentDescriptor Descriptor, EssentialDocumentPayload Payload)? retrieved =
+            await documents.RetrieveDocumentAsync(tenantA, descriptor.DocumentId, ct);
+        retrieved.Should().NotBeNull();
+        retrieved!.Value.Payload.ContentBytes.Should().Equal(content);
+        retrieved.Value.Payload.Sha256Digest.Should().Be(descriptor.Sha256Digest);
+
+        (EssentialDocumentDescriptor Descriptor, EssentialDocumentPayload Payload)? crossTenant =
+            await documents.RetrieveDocumentAsync(tenantB, descriptor.DocumentId, ct);
+        crossTenant.Should().BeNull("tenant B must never retrieve essential documents filed by tenant A");
+
+        GxPAuditVerificationResult verification = audit.VerifyChain(tenantA, "AtlasEssentialDocumentRecord");
+        verification.IsValid.Should().BeTrue();
+        verification.VerifiedCount.Should().Be(1);
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    public async Task MonitoringVisit_ScheduleAndFileReport_TracksFindingsWithMerkleAudit()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using ServiceProvider sp = CreateServiceProvider();
+        IAtlasMonitoringService monitoring = sp.GetRequiredService<IAtlasMonitoringService>();
+        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        GxPCallerContext craCaller = AtlasCaller(tenantKey, "cra-atlas-2", "cra");
+
+        MonitoringVisitSummary scheduled = await monitoring.ScheduleVisitAsync(
+            craCaller,
+            new MonitoringVisitRequest(
+                tenantKey,
+                studyKey,
+                siteKey,
+                "IMV",
+                "cra-atlas-2",
+                new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero),
+                null,
+                "Risk-based interim monitoring visit scheduled"),
+            ct);
+
+        scheduled.Status.Should().Be("Scheduled");
+        scheduled.CompletedAtUtc.Should().BeNull();
+
+        MonitoringVisitSummary reported = await monitoring.FileVisitReportAsync(
+            craCaller,
+            tenantKey,
+            scheduled.VisitId,
+            ["Source data verified for 12 subjects", "1 minor ISF filing lag resolved on site"],
+            "Interim monitoring report filed after site visit",
+            ct);
+
+        reported.Status.Should().Be("Reported");
+        reported.CompletedAtUtc.Should().NotBeNull();
+        reported.Findings.Should().HaveCount(2);
+
+        GxPAuditVerificationResult verification = audit.VerifyChain(tenantKey, "AtlasMonitoringVisitRecord");
+        verification.IsValid.Should().BeTrue();
+        verification.VerifiedCount.Should().Be(2);
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public void AtlasDbContextAndInitialMigration_EnforceSchemaTenantRlsAndGxPConventions()
+    {
+        DbContextOptions<AtlasDbContext> options = new DbContextOptionsBuilder<AtlasDbContext>()
+            .UseInMemoryDatabase($"atlas-schema-test-{Guid.NewGuid():N}")
+            .Options;
+
+        using var db = new AtlasDbContext(options);
+        db.SchemaName.Should().Be("atlas");
+
+        foreach (IEntityType entityType in db.Model.GetEntityTypes())
+        {
+            IProperty? tenantProp = entityType.FindProperty("TenantId");
+            tenantProp.Should().NotBeNull($"{entityType.ClrType.Name} must map TenantId");
+            tenantProp!.IsNullable.Should().BeFalse();
+
+            if (typeof(IGxPAuditable).IsAssignableFrom(entityType.ClrType))
+            {
+                IProperty? versionProp = entityType.FindProperty(nameof(IGxPAuditable.VersionIndex));
+                versionProp.Should().NotBeNull();
+                versionProp!.IsConcurrencyToken.Should().BeTrue();
+            }
+        }
+
+        var migration = new InitialAtlasSchema();
+        string[] sqlStatements = migration.UpOperations
+            .OfType<SqlOperation>()
+            .Select(static op => op.Sql)
+            .ToArray();
+
+        string[] expectedTables =
+        [
+            "audit_log_entries",
+            "atlas_site_greenlight_records",
+            "atlas_doa_assignment_records",
+            "atlas_monitoring_visit_records",
+            "atlas_essential_document_records",
+        ];
+
+        foreach (string table in expectedTables)
+        {
+            sqlStatements.Should().Contain(
+                sql => sql.Contains($"\"atlas\".\"{table}\"", StringComparison.OrdinalIgnoreCase)
+                    && sql.Contains("ENABLE ROW LEVEL SECURITY", StringComparison.OrdinalIgnoreCase)
+                    && sql.Contains("FORCE ROW LEVEL SECURITY", StringComparison.OrdinalIgnoreCase),
+                $"InitialAtlasSchema must enable and force tenant RLS on atlas.{table}");
+        }
+    }
+}

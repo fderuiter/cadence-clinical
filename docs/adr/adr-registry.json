@@ -14611,6 +14611,31 @@
       ]
     },
     {
+      "id": "ADR-PLATFORM-20261201-non-commercial-capability-dispositions",
+      "title": "Non-Commercial Capability Dispositions",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-01-non-commercial-capability-dispositions.md",
+      "date": "2026-12-01",
+      "lastRevised": "2026-12-01",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+      ],
+      "enforcedBy": [
+        "tests/architecture/ModuleBoundaryTests.cs",
+        "tests/architecture/LegacyRatchetTests.cs"
+      ]
+    },
+    {
       "id": "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
       "title": "Product Taxonomy and Branding",
       "category": "platform",

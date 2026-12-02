@@ -28,6 +28,7 @@ public static partial class KernelBoundaryRules
 
     public const string KernelPersistenceAssemblyName = "Cadence.Kernel.Persistence";
     public const string KernelHostAssemblyName = "Cadence.Kernel.Host";
+    public const string PlatformHostAssemblyName = "Cadence.Platform.Host";
 
     /// <summary>
     /// The kernel assemblies a product module may not reference (K-XS-2, ADR-2600). Modules bind to
@@ -233,6 +234,7 @@ public static partial class KernelBoundaryRules
         name is not null &&
         (IsKernelAssembly(name)
          || name.Equals(KernelHostAssemblyName, StringComparison.Ordinal)
+         || name.Equals(PlatformHostAssemblyName, StringComparison.Ordinal)
          || NonProductionProjectNames.Contains(name)
          || ToolingAssemblyNames.Contains(name, StringComparer.Ordinal));
 

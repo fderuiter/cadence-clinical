@@ -8,4 +8,5 @@ Architectural Decision Record inventory for **1. Core Platform & Execution Engin
 
 ## Decisions
 
+- [ADR-PLATFORM-20261201-non-commercial-capability-dispositions: Non-Commercial Capability Dispositions](2026-12-01-non-commercial-capability-dispositions.md) (2026-12-01)
 - [ADR-PLATFORM-20261201-product-taxonomy-and-branding: Product Taxonomy and Branding](2026-12-01-product-taxonomy-and-branding.md) (2026-12-01)
