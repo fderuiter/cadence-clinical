@@ -296,4 +296,25 @@ if (full)
     useOidcOnWeb(subjectPortal);
 }
 
+// Phase 4 modular monolith spine and physically isolated public Beacon participant edge (ADR-PLATFORM-20261201).
+var platformHost = builder.AddProject<Projects.Cadence_Platform_Host>("platform-host")
+    .WithHttpEndpoint(port: 8020, name: "http")
+    .WithHttpHealthCheck("/healthz/ready")
+    .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
+    .WithEnvironment("AUDIT_LOG_SECRET_KEY", auditLogSecretKey)
+    .WithEnvironment("CADENCE_DATA_PROTECTION_KEY", dataProtectionKey)
+    .WithEnvironment("CADENCE_DATA_PROTECTION_KEYS_PATH", dataProtectionKeysPath)
+    .WithEnvironment("CADENCE_TRUSTED_PROXIES", trustedProxies)
+    .WithEnvironment("CADENCE_ALLOWED_HOSTS", allowedHosts);
+useDatabase(platformHost);
+
+builder.AddProject<Projects.Cadence_Beacon_Portal>("beacon-portal")
+    .WithHttpEndpoint(port: 8021, name: "http")
+    .WithHttpHealthCheck("/healthz/ready")
+    .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
+    .WithEnvironment("CADENCE_DATA_PROTECTION_KEY", dataProtectionKey)
+    .WithEnvironment("CADENCE_DATA_PROTECTION_KEYS_PATH", dataProtectionKeysPath)
+    .WithEnvironment("CADENCE_TRUSTED_PROXIES", trustedProxies)
+    .WithEnvironment("CADENCE_ALLOWED_HOSTS", allowedHosts);
+
 await builder.Build().RunAsync();

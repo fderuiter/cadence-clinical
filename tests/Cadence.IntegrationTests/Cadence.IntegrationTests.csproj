@@ -50,6 +50,11 @@
     <ProjectReference Include="..\..\packages\storage\src\Cadence.Storage.csproj" />
     <ProjectReference Include="..\..\packages\tooling_core\src\Cadence.ToolingCore.csproj" />
     <ProjectReference Include="..\..\packages\cli\src\Cadence.Cli.csproj" />
+    <ProjectReference Include="..\..\platform\core\Cadence.Core.GxP\Cadence.Core.GxP.csproj" />
+    <ProjectReference Include="..\..\platform\host\Cadence.Platform.Host\Cadence.Platform.Host.csproj" />
+    <ProjectReference Include="..\..\products\beacon\Cadence.Products.Beacon.Contracts\Cadence.Products.Beacon.Contracts.csproj" />
+    <ProjectReference Include="..\..\products\beacon\Cadence.Products.Beacon\Cadence.Products.Beacon.csproj" />
+    <ProjectReference Include="..\..\products\beacon\portal\Cadence.Beacon.Portal.csproj" />
   </ItemGroup>
 
   <ItemGroup>

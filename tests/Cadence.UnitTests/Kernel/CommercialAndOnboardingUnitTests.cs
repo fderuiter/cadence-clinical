@@ -1216,6 +1216,7 @@ public sealed class CommercialAndOnboardingUnitTests
                 LinkSiteToStudy lss => lss.StudySiteId,
                 RegisterPerson rp => rp.PersonId,
                 RegisterTenantMembership rtm => rtm.TenantMembershipId,
+                ProvisionSubscription ps => ps.SubscriptionId,
                 DefineConcept dc => new ConceptRef(dc.ConceptId, 1),
                 CreateProtocolDraft cpd => new ProtocolVersionState(cpd.ProtocolVersionId, cpd.StudyId, 1, ProtocolVersionStatus.Draft, null),
                 SubmitProtocolVersionForReview spv => new ProtocolVersionState(spv.ProtocolVersionId, default, 1, ProtocolVersionStatus.InReview, "sha256:0000000000000000000000000000000000000000000000000000000000000000"),
