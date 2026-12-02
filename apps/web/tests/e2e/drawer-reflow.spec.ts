@@ -416,6 +416,8 @@ test.describe("Bounded ClinicalDrawer Viewport Reflow & Scrollable Body Verifica
         (await filterInput.inputValue()) !== ""
       ) {
         await filterInput.fill("");
+        // The scope filters apply on `change`, which a user triggers by leaving the field.
+        await filterInput.blur();
       }
     }
     const ticketCard = page.locator("button.ticket-card").first();

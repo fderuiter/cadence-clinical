@@ -247,7 +247,11 @@
 
 <script setup lang="ts">
 import { computed, getCurrentInstance, ref, useSlots, watch } from "vue";
-import { ClinicalGovernanceBanner, ClinicalLiveRegion } from "ui";
+import {
+  ClinicalGovernanceBanner,
+  ClinicalLiveRegion,
+  MINIMUM_CHANGE_REASON_LENGTH,
+} from "ui";
 import { LazySignatureCaptureModal as SignatureCaptureModal } from "../../utils/lazyCanvasOverlays";
 import { type KernelLock, type KernelLockKind } from "../../api/kernelApi";
 import type {
@@ -255,7 +259,6 @@ import type {
   DirectScopeLockItem,
 } from "../../canvas/kernelLocks";
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
-import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import { useSignedKernelLock } from "../../composables/useSignedKernelLock";
 import LockBlockerList from "./LockBlockerList.vue";
 import NodeRefChip from "./NodeRefChip.vue";

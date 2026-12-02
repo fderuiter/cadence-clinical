@@ -263,6 +263,11 @@ export default defineConfig({
               if (pkgPath.startsWith("keycloak-js/")) {
                 return "vendor-auth";
               }
+              // The typed OpenAPI client every API slice shares; its own vendor chunk keeps
+              // third-party code out of the shared application chunks it would otherwise land in.
+              if (pkgPath.startsWith("openapi-fetch/")) {
+                return "vendor-openapi";
+              }
               if (
                 pkgPath.startsWith("vuedraggable/") ||
                 pkgPath.startsWith("sortablejs/")

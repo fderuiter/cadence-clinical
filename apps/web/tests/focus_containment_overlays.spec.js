@@ -572,6 +572,10 @@ describe("Centralized Focus Containment & Reactive Inert Primitives", () => {
     const ProtocolTrainingConsole = (
       await import("../src/components/clinical/ProtocolTrainingConsole.vue")
     ).default;
+    const pendingLazy = globalThis.__CADENCE_LAZY_OVERLAY_PROMISES__;
+    while (pendingLazy && pendingLazy.size > 0) {
+      await Promise.all(Array.from(pendingLazy));
+    }
     const { trainingApi } = await import("../src/api/training.js");
     const { useAuthStore } = await import("../src/stores/auth.js");
     const { signInAs } = await import("./helpers/signIn.js");

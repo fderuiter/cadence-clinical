@@ -1,5 +1,6 @@
 // 5. My Consent: approved content, comprehension check and consent signing.
 import { watch } from "vue";
+import { DEMO_CAMERA_CHECK_PNG_FRAMES } from "demo-fixtures";
 import {
   handoffFocus,
   interpretComprehensionResult,
@@ -38,16 +39,6 @@ export const LIVENESS_EXPIRED_MESSAGE =
 
 let livenessExpiryTimer = null;
 let livenessWatcherStop = null;
-let demoCameraFramesPromise = null;
-
-function loadDemoCameraFrames() {
-  demoCameraFramesPromise ??= import("demo-fixtures/mocks").then((mod) =>
-    Array.isArray(mod.DEMO_CAMERA_CHECK_PNG_FRAMES)
-      ? mod.DEMO_CAMERA_CHECK_PNG_FRAMES
-      : []
-  );
-  return demoCameraFramesPromise;
-}
 
 function clearLivenessExpiryTimer() {
   if (livenessExpiryTimer) {
@@ -544,7 +535,11 @@ async function captureConsentedCameraFrames() {
       return null;
     }
 
-    const demoFrameSet = new Set(await loadDemoCameraFrames());
+    const demoFrameSet = new Set(
+      Array.isArray(DEMO_CAMERA_CHECK_PNG_FRAMES)
+        ? DEMO_CAMERA_CHECK_PNG_FRAMES
+        : []
+    );
     const capturedFrames = [];
     for (let i = 0; i < 2; i += 1) {
       ctx.drawImage(videoEl, 0, 0, width, height);
@@ -614,7 +609,9 @@ export async function verifyBiometricLiveness(isFallback = false) {
   try {
     let response;
     if (demoMode) {
-      const demoFrames = [...(await loadDemoCameraFrames())];
+      const demoFrames = Array.isArray(DEMO_CAMERA_CHECK_PNG_FRAMES)
+        ? [...DEMO_CAMERA_CHECK_PNG_FRAMES]
+        : [];
       if (demoFrames.length === 0) {
         setLivenessBlockedState(banner, LIVE_CAMERA_UNAVAILABLE_GUIDANCE);
         return;

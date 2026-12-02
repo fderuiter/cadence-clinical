@@ -52,12 +52,21 @@
       </component>
     </div>
 
-    <SoaCellPopover
+    <ClinicalPopover
       v-if="popoverOpen"
-      :popover-id="popoverId"
+      :id="popoverId"
       :model-value="popoverOpen"
       :anchor="anchorWrapRef"
-      :label="`${row.name} at ${col.name} details`"
+      placement="top"
+      align="center"
+      :preferred-width="288"
+      :min-height="80"
+      :hover-bridge="true"
+      :close-on-escape="true"
+      :teleport="true"
+      role="region"
+      :aria-label="`${row.name} at ${col.name} details`"
+      popover-class="soa-cell-popover"
       @update:model-value="onPopoverModelUpdate"
       @mouseenter="onPopoverMouseEnter"
       @mouseleave="onPopoverMouseLeave"
@@ -109,7 +118,7 @@
           <span>{{ conductLinkLabel }}</span>
         </component>
       </div>
-    </SoaCellPopover>
+    </ClinicalPopover>
   </td>
 </template>
 
@@ -123,7 +132,6 @@ import {
   MapPin,
   Minus,
 } from "lucide-vue-next";
-import { LazySoaCellPopover as SoaCellPopover } from "../../utils/lazyCanvasOverlays";
 import type {
   KernelProtocolVersion,
   KernelSoaColumn,
@@ -133,6 +141,7 @@ import {
   formatSoaVisitTiming,
   type SoaResolvedFootnote,
 } from "./soaInspectorContext";
+import { LazySoaCellPopover as ClinicalPopover } from "./lazyCanvasDetails";
 
 const props = defineProps<{
   row: KernelSoaRow;

@@ -271,7 +271,7 @@ import {
   toDirectScopeLocks,
 } from "../../canvas/kernelLocks";
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
-import { MINIMUM_CHANGE_REASON_LENGTH } from "../../composables/useEcrfForm";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "ui";
 import type { useEcrfSdv } from "../../composables/useEcrfSdv";
 import NodeRefChip from "../canvas/NodeRefChip.vue";
 import ScopeLockControls, {

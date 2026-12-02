@@ -121,13 +121,13 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
         .map((entry) => entry.link.split("#")[0])
     );
 
-    // 6 of the 7 non-README staged root docs remain active (CONTEXT.md is Historical)
-    const activeStagedNonReadmeRootRoutes = new Set(
+    // Every active root guide/policy in the index is one of the staged root docs. All 7 stay staged, but
+    // CONTEXT.md is indexed as Historical since the 2+8 foundation (#6389), so 6 of them are active portal routes.
+    const activeStagedRootRoutes = new Set(
       parsedEntries
         .filter(
           (entry) =>
             ["Normative", "Current", "Generated"].includes(entry.status) &&
-            entry.section !== "Architecture decision records" &&
             entry.rawHref.startsWith("../") &&
             entry.rawHref !== "../README.md" &&
             entry.link.startsWith("/") &&
@@ -135,10 +135,20 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
         )
         .map((entry) => entry.link.split("#")[0])
     );
-    expect(activeStagedNonReadmeRootRoutes.size).toBe(6);
-    expect(activeStagedNonReadmeRootRoutes.has("/CONTEXT")).toBe(false);
+    const stagedRootRoutes = new Set(
+      Object.entries(STAGED_ROOT_DOCS)
+        .filter(([src]) => src !== "README.md")
+        .map(([, dest]) => `/${dest.replace(/\.md$/, "")}`)
+    );
+    for (const route of activeStagedRootRoutes) {
+      expect(stagedRootRoutes.has(route), `${route} is staged`).toBe(true);
+    }
+    expect(activeStagedRootRoutes.size).toBe(6);
+    expect(activeStagedRootRoutes.has("/CONTEXT")).toBe(false);
+
+    // Active docs/ + home pages plus the active staged root guides/policies
     expect(allActiveNonAdrPortalRoutes.size).toBe(
-      activeDocsAndHomeRoutes.size + activeStagedNonReadmeRootRoutes.size
+      activeDocsAndHomeRoutes.size + activeStagedRootRoutes.size
     );
 
     const sidebar = synthesizeSidebarFromIndex(indexPath, {
@@ -186,7 +196,8 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     expect(sidebarLinks.has("/adr/index")).toBe(false);
     expect(sidebarLinks.has("/migration/index")).toBe(false);
 
-    // All 24 route-scoped sidebar groups omit boolean collapsed flags to avoid nested button controls
+    // All 24 route-scoped sidebar groups (including the Active domain charters group from #6389) omit boolean
+    // collapsed flags to avoid nested button controls
     const allSidebarGroups = Object.values(sidebar).flat();
     expect(allSidebarGroups).toHaveLength(24);
     for (const group of allSidebarGroups) {
@@ -854,6 +865,7 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
       silent: true,
     });
 
+    // Includes the ADR supersession graph in docs/adr/README.md (generate-adr-register.mjs, #6391).
     expect(result.pagesWithMermaid).toBe(21);
     expect(result.diagramCount).toBe(42);
 
