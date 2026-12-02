@@ -26,7 +26,7 @@ public static class DoaQueryEndpoints
             .Produces<DoaLogResponseDto>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission(DoaEndpoints.ReadPermission).RequireSiteScope("site_id");
+            .RequireDynamicCapability(DoaEndpoints.ReadPermission).RequireSiteScope("site_id");
 
         doa.MapGet("/sites/{site_id}/export-pdf", ExportSiteDoaPdfAsync)
             .WithName("ExportSiteDoaPdf")
@@ -34,7 +34,7 @@ public static class DoaQueryEndpoints
             .Produces(StatusCodes.Status200OK, contentType: "application/pdf")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission(DoaEndpoints.ReadPermission).RequireSiteScope("site_id")
+            .RequireDynamicCapability(DoaEndpoints.ReadPermission).RequireSiteScope("site_id")
             .RequireElectronicSignature("ctms.doa.export_pdf", http => http.Request.Path.Value ?? string.Empty);
 
         return group;

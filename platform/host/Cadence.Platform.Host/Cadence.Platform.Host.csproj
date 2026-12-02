@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <AssemblyName>Cadence.Platform.Host</AssemblyName>
+    <RootNamespace>Cadence.Platform.Host</RootNamespace>
+    <Description>Cadence Clinical modular monolith platform host composing Core GxP services, Clinical Kernel, and product modules.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Cadence.Core.GxP\Cadence.Core.GxP.csproj" />
+    <ProjectReference Include="..\..\..\products\assure\Cadence.Products.Assure\Cadence.Products.Assure.csproj" />
+    <ProjectReference Include="..\..\..\products\atlas\Cadence.Products.Atlas\Cadence.Products.Atlas.csproj" />
+    <ProjectReference Include="..\..\..\products\beacon\Cadence.Products.Beacon\Cadence.Products.Beacon.csproj" />
+    <ProjectReference Include="..\..\..\products\blueprint\Cadence.Products.Blueprint\Cadence.Products.Blueprint.csproj" />
+    <ProjectReference Include="..\..\..\packages\database\src\Cadence.Database.csproj" />
+    <ProjectReference Include="..\..\..\packages\security\src\Cadence.Security.csproj" />
+    <ProjectReference Include="..\..\..\packages\telemetry\src\Cadence.Telemetry.csproj" />
+    <ProjectReference Include="..\..\..\packages\kernel\src\Cadence.Kernel.Abstractions\Cadence.Kernel.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\packages\kernel\src\Cadence.Kernel.Modules\Cadence.Kernel.Modules.csproj" />
+    <ProjectReference Include="..\..\..\packages\kernel\src\Cadence.Kernel.Api\Cadence.Kernel.Api.csproj" />
+    <ProjectReference Include="..\..\..\packages\kernel\src\Cadence.Kernel.Application\Cadence.Kernel.Application.csproj" />
+    <ProjectReference Include="..\..\..\packages\kernel\src\Cadence.Kernel.Domain\Cadence.Kernel.Domain.csproj" />
+    <ProjectReference Include="..\..\..\packages\kernel\src\Cadence.Kernel.Persistence\Cadence.Kernel.Persistence.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+  </ItemGroup>
+</Project>

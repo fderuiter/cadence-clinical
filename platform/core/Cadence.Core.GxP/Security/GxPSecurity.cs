@@ -1,0 +1,337 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Core.GxP.Identity;
+using Cadence.Database.Tenancy;
+using Cadence.Security.Rbac;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Cadence.Core.GxP.Security;
+
+/// <summary>Resolved GxP caller identity and clinical scope context (K-SCOPE-1).</summary>
+/// <param name="ActorId">Verified subject identifier for the authenticated caller.</param>
+/// <param name="TenantId">Resolved strongly-typed tenant identifier.</param>
+/// <param name="Roles">Normalized role codes held by the caller.</param>
+/// <param name="AssignedSites">Site codes assigned to the caller.</param>
+/// <param name="AssignedStudies">Study codes assigned to the caller (may contain <c>*</c>).</param>
+/// <param name="IsParticipant">True when the caller is a clinical trial participant.</param>
+/// <param name="ParticipantSubject">Optional participant subject identifier when <paramref name="IsParticipant"/> is true.</param>
+public sealed record GxPCallerContext(
+    string ActorId,
+    ClinicalTenantId TenantId,
+    IReadOnlySet<string> Roles,
+    IReadOnlySet<string> AssignedSites,
+    IReadOnlySet<string> AssignedStudies,
+    bool IsParticipant,
+    string? ParticipantSubject);
+
+/// <summary>Fail-closed caller resolution and study/site/participant scope guard (K-SCOPE-1).</summary>
+public interface IGxPScopeGuard
+{
+    /// <summary>Resolves the verified <see cref="GxPCallerContext"/> from <paramref name="httpContext"/>.</summary>
+    /// <param name="httpContext">Current HTTP request context.</param>
+    /// <returns>The resolved caller context; unauthenticated contexts yield an empty <see cref="GxPCallerContext.ActorId"/>.</returns>
+    GxPCallerContext ResolveCaller(HttpContext httpContext);
+
+    /// <summary>Returns true when <paramref name="caller"/> is authorized to access <paramref name="studyCode"/>.</summary>
+    /// <param name="caller">Resolved caller context.</param>
+    /// <param name="studyCode">Target study code.</param>
+    bool CanAccessStudy(GxPCallerContext caller, string studyCode);
+
+    /// <summary>Returns true when <paramref name="caller"/> is authorized to access <paramref name="siteCode"/>.</summary>
+    /// <param name="caller">Resolved caller context.</param>
+    /// <param name="siteCode">Target site code.</param>
+    bool CanAccessSite(GxPCallerContext caller, string siteCode);
+
+    /// <summary>Returns true when <paramref name="caller"/> is authorized to access <paramref name="participantSubject"/>.</summary>
+    /// <param name="caller">Resolved caller context.</param>
+    /// <param name="participantSubject">Target participant subject identifier.</param>
+    bool CanAccessParticipant(GxPCallerContext caller, string participantSubject);
+}
+
+/// <summary>Evaluates GxP capability authorization for a resolved caller and optional scope key (K-AUTH-1).</summary>
+public interface IGxPAuthorityEvaluator
+{
+    /// <summary>Determines whether <paramref name="caller"/> holds <paramref name="capability"/> within <paramref name="scopeKey"/>.</summary>
+    /// <param name="caller">Resolved caller context.</param>
+    /// <param name="capability">Required capability token (e.g. <c>core.modules.read</c>).</param>
+    /// <param name="scopeKey">Optional scope key (study or site code).</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    Task<bool> IsAuthorizedAsync(
+        GxPCallerContext caller,
+        string capability,
+        string? scopeKey,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>Dynamic in-process authority store supporting live Delegation of Authority grants and revocations.</summary>
+public interface IGxPAuthorityStore
+{
+    /// <summary>Grants <paramref name="capability"/> to <paramref name="actorId"/> within <paramref name="tenantId"/> and optional <paramref name="scopeKey"/>.</summary>
+    void Grant(ClinicalTenantId tenantId, string actorId, string capability, string? scopeKey = null);
+
+    /// <summary>Revokes <paramref name="capability"/> from <paramref name="actorId"/> within <paramref name="tenantId"/> and optional <paramref name="scopeKey"/>.</summary>
+    void Revoke(ClinicalTenantId tenantId, string actorId, string capability, string? scopeKey = null);
+
+    /// <summary>Returns true when an active grant exists for the given tenant, actor, capability, and optional scope.</summary>
+    bool HasGrant(ClinicalTenantId tenantId, string actorId, string capability, string? scopeKey = null);
+
+    /// <summary>Returns true when an explicit revocation exists for the given tenant, actor, capability, and optional scope.</summary>
+    bool IsRevoked(ClinicalTenantId tenantId, string actorId, string capability, string? scopeKey = null);
+}
+
+internal sealed class InMemoryGxPAuthorityStore : IGxPAuthorityStore
+{
+    private readonly ConcurrentDictionary<string, bool> _entries = new(StringComparer.OrdinalIgnoreCase);
+
+    public void Grant(ClinicalTenantId tenantId, string actorId, string capability, string? scopeKey = null)
+    {
+        if (tenantId.IsEmpty || string.IsNullOrWhiteSpace(actorId) || string.IsNullOrWhiteSpace(capability))
+        {
+            return;
+        }
+
+        _entries[BuildKey(tenantId, actorId, capability, scopeKey)] = true;
+    }
+
+    public void Revoke(ClinicalTenantId tenantId, string actorId, string capability, string? scopeKey = null)
+    {
+        if (tenantId.IsEmpty || string.IsNullOrWhiteSpace(actorId) || string.IsNullOrWhiteSpace(capability))
+        {
+            return;
+        }
+
+        _entries[BuildKey(tenantId, actorId, capability, scopeKey)] = false;
+    }
+
+    public bool HasGrant(ClinicalTenantId tenantId, string actorId, string capability, string? scopeKey = null)
+    {
+        if (tenantId.IsEmpty || string.IsNullOrWhiteSpace(actorId) || string.IsNullOrWhiteSpace(capability))
+        {
+            return false;
+        }
+
+        if (IsRevoked(tenantId, actorId, capability, scopeKey))
+        {
+            return false;
+        }
+
+        if (_entries.TryGetValue(BuildKey(tenantId, actorId, capability, scopeKey), out bool scopedAllowed) && scopedAllowed)
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(scopeKey)
+            && _entries.TryGetValue(BuildKey(tenantId, actorId, capability, null), out bool tenantAllowed)
+            && tenantAllowed)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    public bool IsRevoked(ClinicalTenantId tenantId, string actorId, string capability, string? scopeKey = null)
+    {
+        if (tenantId.IsEmpty || string.IsNullOrWhiteSpace(actorId) || string.IsNullOrWhiteSpace(capability))
+        {
+            return false;
+        }
+
+        if (_entries.TryGetValue(BuildKey(tenantId, actorId, capability, scopeKey), out bool scoped) && !scoped)
+        {
+            return true;
+        }
+
+        return !string.IsNullOrWhiteSpace(scopeKey)
+            && _entries.TryGetValue(BuildKey(tenantId, actorId, capability, null), out bool tenantWide)
+            && !tenantWide;
+    }
+
+    private static string BuildKey(ClinicalTenantId tenantId, string actorId, string capability, string? scopeKey) =>
+        $"{tenantId.Value:D}|{actorId.Trim()}|{capability.Trim()}|{(scopeKey ?? string.Empty).Trim()}";
+}
+
+internal sealed class DefaultGxPScopeGuard : IGxPScopeGuard
+{
+    private static readonly HashSet<string> EmptySet = new(StringComparer.OrdinalIgnoreCase);
+
+    public GxPCallerContext ResolveCaller(HttpContext httpContext)
+    {
+        ArgumentNullException.ThrowIfNull(httpContext);
+        Principal? principal = ClinicalScopeGuard.ResolvePrincipal(httpContext);
+        if (principal is null || string.IsNullOrWhiteSpace(principal.UserId))
+        {
+            return new GxPCallerContext(
+                string.Empty,
+                new ClinicalTenantId(Guid.Empty),
+                EmptySet,
+                EmptySet,
+                EmptySet,
+                false,
+                null);
+        }
+
+        Guid tenantGuid = StandaloneTenantModelExtensions.ParseOrEmpty(principal.TenantId);
+        var roles = new HashSet<string>(principal.Roles, StringComparer.OrdinalIgnoreCase);
+        var sites = new HashSet<string>(principal.AssignedSites, StringComparer.OrdinalIgnoreCase);
+        var studies = new HashSet<string>(principal.AssignedStudies, StringComparer.OrdinalIgnoreCase);
+        bool isParticipant = roles.Contains("participant") || roles.Contains("subject");
+        string? participantSubject = isParticipant ? principal.UserId : null;
+
+        return new GxPCallerContext(
+            principal.UserId.Trim(),
+            new ClinicalTenantId(tenantGuid),
+            roles,
+            sites,
+            studies,
+            isParticipant,
+            participantSubject);
+    }
+
+    public bool CanAccessStudy(GxPCallerContext caller, string studyCode)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        if (string.IsNullOrWhiteSpace(caller.ActorId) || caller.TenantId.IsEmpty || string.IsNullOrWhiteSpace(studyCode))
+        {
+            return false;
+        }
+
+        return caller.AssignedStudies.Contains("*") || caller.AssignedStudies.Contains(studyCode.Trim());
+    }
+
+    public bool CanAccessSite(GxPCallerContext caller, string siteCode)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        if (string.IsNullOrWhiteSpace(caller.ActorId) || caller.TenantId.IsEmpty || string.IsNullOrWhiteSpace(siteCode))
+        {
+            return false;
+        }
+
+        if (caller.AssignedSites.Contains("*") || caller.AssignedSites.Contains(siteCode.Trim()))
+        {
+            return true;
+        }
+
+        return caller.AssignedSites.Count == 0
+            && caller.AssignedStudies.Contains("*")
+            && !caller.IsParticipant;
+    }
+
+    public bool CanAccessParticipant(GxPCallerContext caller, string participantSubject)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        if (string.IsNullOrWhiteSpace(caller.ActorId) || caller.TenantId.IsEmpty || string.IsNullOrWhiteSpace(participantSubject))
+        {
+            return false;
+        }
+
+        if (caller.IsParticipant)
+        {
+            return string.Equals(caller.ParticipantSubject, participantSubject.Trim(), StringComparison.Ordinal);
+        }
+
+        return caller.AssignedStudies.Count > 0;
+    }
+}
+
+internal sealed class DefaultGxPAuthorityEvaluator(IGxPAuthorityStore store) : IGxPAuthorityEvaluator
+{
+    private readonly IGxPAuthorityStore _store = store ?? throw new ArgumentNullException(nameof(store));
+
+    public Task<bool> IsAuthorizedAsync(
+        GxPCallerContext caller,
+        string capability,
+        string? scopeKey,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        if (string.IsNullOrWhiteSpace(caller.ActorId)
+            || caller.TenantId.IsEmpty
+            || string.IsNullOrWhiteSpace(capability))
+        {
+            return Task.FromResult(false);
+        }
+
+        if (_store.IsRevoked(caller.TenantId, caller.ActorId, capability, scopeKey))
+        {
+            return Task.FromResult(false);
+        }
+
+        if (_store.HasGrant(caller.TenantId, caller.ActorId, capability, scopeKey))
+        {
+            return Task.FromResult(true);
+        }
+
+        bool hasAdminRole = caller.Roles.Contains(RoleNormalization.ROLE_SYSADMIN)
+            || caller.Roles.Contains("sponsor_admin");
+        return Task.FromResult(hasAdminRole);
+    }
+}
+
+/// <summary>Endpoint filter extensions enforcing fail-closed GxP capability checks on Minimal API routes.</summary>
+public static class GxPEndpointExtensions
+{
+    /// <summary>Requires the caller to be authenticated, tenant-scoped, and authorized for <paramref name="capability"/>.</summary>
+    /// <param name="builder">Route handler builder.</param>
+    /// <param name="capability">Required GxP capability token.</param>
+    public static RouteHandlerBuilder RequireGxPCapability(this RouteHandlerBuilder builder, string capability)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(capability);
+        return builder.AddEndpointFilter(new GxPCapabilityEndpointFilter(capability));
+    }
+
+    /// <summary>Requires all routes in <paramref name="group"/> to be authenticated, tenant-scoped, and authorized for <paramref name="capability"/>.</summary>
+    /// <param name="group">Route group builder.</param>
+    /// <param name="capability">Required GxP capability token.</param>
+    public static RouteGroupBuilder RequireGxPCapability(this RouteGroupBuilder group, string capability)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        ArgumentException.ThrowIfNullOrWhiteSpace(capability);
+        return group.AddEndpointFilter(new GxPCapabilityEndpointFilter(capability));
+    }
+
+    private sealed class GxPCapabilityEndpointFilter(string capability) : IEndpointFilter
+    {
+        public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+        {
+            var scopeGuard = context.HttpContext.RequestServices.GetRequiredService<IGxPScopeGuard>();
+            var evaluator = context.HttpContext.RequestServices.GetRequiredService<IGxPAuthorityEvaluator>();
+            GxPCallerContext caller = scopeGuard.ResolveCaller(context.HttpContext);
+            if (string.IsNullOrWhiteSpace(caller.ActorId))
+            {
+                return Results.StatusCode(StatusCodes.Status401Unauthorized);
+            }
+
+            if (caller.TenantId.IsEmpty)
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Forbidden",
+                    detail: "Caller does not carry an active tenant scope.");
+            }
+
+            bool authorized = await evaluator
+                .IsAuthorizedAsync(caller, capability, scopeKey: null, context.HttpContext.RequestAborted)
+                .ConfigureAwait(false);
+            if (!authorized)
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Forbidden",
+                    detail: $"Caller is not authorized for GxP capability '{capability}'.");
+            }
+
+            return await next(context).ConfigureAwait(false);
+        }
+    }
+}

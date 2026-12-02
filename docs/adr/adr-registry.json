@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 603,
-    "active": 381,
+    "total": 604,
+    "active": 382,
     "byStatus": {
-      "Accepted": 123,
+      "Accepted": 124,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 254,
+    "activeWithConcreteEnforcement": 255,
     "activeWithScheduledEnforcement": 115,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 66.67
+    "enforcementCoveragePercent": 66.75
   },
   "adrs": [
     {
@@ -14608,6 +14608,31 @@
       ],
       "enforcedBy": [
         "tests/Cadence.IntegrationTests/Kernel/KernelActivityPostgresTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261201-non-commercial-capability-dispositions",
+      "title": "Non-Commercial Capability Dispositions",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-01-non-commercial-capability-dispositions.md",
+      "date": "2026-12-01",
+      "lastRevised": "2026-12-01",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+      ],
+      "enforcedBy": [
+        "tests/architecture/ModuleBoundaryTests.cs",
+        "tests/architecture/LegacyRatchetTests.cs"
       ]
     },
     {
