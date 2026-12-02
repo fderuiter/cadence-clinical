@@ -362,8 +362,8 @@ import {
   canStageEtmfQc,
   ETMF_STAGE_ROLE_REASON,
 } from "../../canvas/authority/etmfTraining";
+import { extractAiProvenanceAttributes } from "../../utils/aiProvenanceLabels";
 import {
-  extractAiProvenanceAttributes,
   formatClinicalEnum,
   formatClinicalStatus,
 } from "../../utils/clinicalLabels";

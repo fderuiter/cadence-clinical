@@ -1,13 +1,13 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { requestStepUpSignature } from "../../../api/signatureVerification";
 import { trainingApi } from "../../../api/training";
-import { canAssignTrainingCurriculum } from "../../../canvas/authority";
+import { canAssignTrainingCurriculum } from "../../../canvas/authority/etmfTraining";
 import { useActiveStudyScope } from "../../../composables/useActiveStudyScope";
 import { useAuthStore } from "../../../stores/auth";
 import {
   TRAINING_ASSIGNMENT_COMPLETE_SEMANTIC_ACTION,
   trainingAssignmentCompleteAction,
-} from "../../../utils/signatureBinding";
+} from "../../../utils/trainingSignatureBinding";
 
 const distinctSorted = (values) =>
   [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));

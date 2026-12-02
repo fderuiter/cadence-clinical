@@ -53,6 +53,7 @@
     </div>
 
     <ClinicalPopover
+      v-if="popoverOpen"
       :id="popoverId"
       :model-value="popoverOpen"
       :anchor="anchorWrapRef"
@@ -122,7 +123,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance, onBeforeUnmount, ref } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  getCurrentInstance,
+  onBeforeUnmount,
+  ref,
+} from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import {
   CalendarClock,
@@ -131,7 +138,6 @@ import {
   MapPin,
   Minus,
 } from "lucide-vue-next";
-import { ClinicalPopover } from "ui";
 import type {
   KernelProtocolVersion,
   KernelSoaColumn,
@@ -141,6 +147,10 @@ import {
   formatSoaVisitTiming,
   type SoaResolvedFootnote,
 } from "./soaInspectorContext";
+
+const ClinicalPopover = defineAsyncComponent(
+  () => import("./LazySoaCellPopover")
+);
 
 const props = defineProps<{
   row: KernelSoaRow;

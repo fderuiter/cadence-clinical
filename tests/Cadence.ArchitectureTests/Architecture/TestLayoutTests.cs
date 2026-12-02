@@ -16,6 +16,7 @@ public class TestLayoutTests
 {
     private static readonly string[] ProjectFolders =
     [
+        "architecture",
         "Cadence.UnitTests",
         "Cadence.IntegrationTests",
         "Cadence.ArchitectureTests",

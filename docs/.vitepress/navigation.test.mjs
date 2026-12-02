@@ -121,9 +121,24 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
         .map((entry) => entry.link.split("#")[0])
     );
 
-    // Active docs/ + home pages plus the 7 additional staged root guides/policies
+    // Active docs/ + home pages plus the 6 active (non-Historical) staged root guides/policies (CONTEXT.md is Historical)
+    const activeStagedNonReadmeRootRoutes = new Set(
+      parsedEntries
+        .filter(
+          (entry) =>
+            ["Normative", "Current", "Generated"].includes(entry.status) &&
+            entry.rawHref.startsWith("../") &&
+            entry.rawHref !== "../README.md" &&
+            entry.link.startsWith("/") &&
+            !entry.fromDescription
+        )
+        .map((entry) => entry.link.split("#")[0])
+    );
+    expect(activeStagedNonReadmeRootRoutes.size).toBe(
+      stagedNonReadmeRootCount - 1
+    );
     expect(allActiveNonAdrPortalRoutes.size).toBe(
-      activeDocsAndHomeRoutes.size + stagedNonReadmeRootCount
+      activeDocsAndHomeRoutes.size + activeStagedNonReadmeRootRoutes.size
     );
 
     const sidebar = synthesizeSidebarFromIndex(indexPath, {
@@ -171,9 +186,9 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     expect(sidebarLinks.has("/adr/index")).toBe(false);
     expect(sidebarLinks.has("/migration/index")).toBe(false);
 
-    // All 23 route-scoped sidebar groups omit boolean collapsed flags to avoid nested button controls
+    // All 24 route-scoped sidebar groups omit boolean collapsed flags to avoid nested button controls
     const allSidebarGroups = Object.values(sidebar).flat();
-    expect(allSidebarGroups).toHaveLength(23);
+    expect(allSidebarGroups).toHaveLength(24);
     for (const group of allSidebarGroups) {
       expect(
         "collapsed" in group,

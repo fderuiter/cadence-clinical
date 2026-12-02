@@ -32,12 +32,12 @@ Adopt option 2. **Cadence Core** and **Cadence Workspace** are always included.
 The [product matrix](../../product-matrix.md) is the canonical inventory of names,
 ownership, accents, schemas, routes, and destination paths.
 
-| Lifecycle pillar | Products |
-| --- | --- |
-| Protocol and study design | Cadence Blueprint |
-| Site operations and trial conduct | Cadence Atlas, Cadence Folio, Cadence Allocate |
-| Participant engagement and evidence collection | Cadence Beacon, Cadence Vigil, Cadence Lens |
-| Quality and inspection readiness | Cadence Assure |
+| Lifecycle pillar                               | Products                                       |
+| ---------------------------------------------- | ---------------------------------------------- |
+| Protocol and study design                      | Cadence Blueprint                              |
+| Site operations and trial conduct              | Cadence Atlas, Cadence Folio, Cadence Allocate |
+| Participant engagement and evidence collection | Cadence Beacon, Cadence Vigil, Cadence Lens    |
+| Quality and inspection readiness               | Cadence Assure                                 |
 
 Delivery capacity is allocated 85% to Tier 1 (Blueprint, Folio, Atlas, Beacon),
 15% to Tier 2 (Assure), and 0% to Tier 3 (Allocate, Vigil, Lens). Tier 3 contracts
@@ -69,13 +69,13 @@ deployment and identities and a narrow participant contract to reach the platfor
 
 ## 6. Implementation & Verification
 
-| Phase | Delivery and exit evidence | Live P1 closure |
-| --- | --- | --- |
-| 1. Foundation lock | Adopt this decision, publish domain and visual contracts, execute architecture checks, and sync Stitch Steer evidence in suggestion mode. | Establish the baseline and owners for all eight findings. |
-| 2. Core and platform cutover | Establish host and slice boundaries, shared command and audit path, tenant/site RLS, and restricted Allocate database roles. Exercise signed, scoped mutations and blinding with real PostgreSQL. | `d8e860e5` direct state writes and commits, `e3cedc42` static permission bindings. Ratchet legacy exceptions through Phase 3 as slices migrate. |
-| 3. Product and perimeter migration | Exercise Atlas greenlight and delegation, authoritative enrollment, signed changes, and physical Beacon perimeter isolation through the target hosts. | `b0cae243` Atlas onboarding entitlements, `1f920117` enrollment status sync. Verify resolution of the final Phase 2 ratchet entries. |
-| 4. Tier 1 and AI harness | Execute real browser traces, registered and qualified tasks, server-owned evaluations, and signed, cited proposals. Cut over Stitch to the verified v2 context. | `a816c3ec` mock-forced E2E, `a52c7730` unregistered Tier 1/2 tasks, `a03fb0f8` client-supplied evaluation runs, `4987adaf` hardcoded signing availability. |
-| 5. Pilot and inspection evidence | Demonstrate a reproducible end-to-end synthetic study, validated lock readiness, and an Assure evidence binder. Document the external pilot decision and scope. | Verify closure evidence for all eight findings and the scorecard before considering further Tier 3 UI. |
+| Phase                              | Delivery and exit evidence                                                                                                                                                                        | Live P1 closure                                                                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Foundation lock                 | Adopt this decision, publish domain and visual contracts, execute architecture checks, and sync Stitch Steer evidence in suggestion mode.                                                         | Establish the baseline and owners for all eight findings.                                                                                                  |
+| 2. Core and platform cutover       | Establish host and slice boundaries, shared command and audit path, tenant/site RLS, and restricted Allocate database roles. Exercise signed, scoped mutations and blinding with real PostgreSQL. | `d8e860e5` direct state writes and commits, `e3cedc42` static permission bindings. Ratchet legacy exceptions through Phase 3 as slices migrate.            |
+| 3. Product and perimeter migration | Exercise Atlas greenlight and delegation, authoritative enrollment, signed changes, and physical Beacon perimeter isolation through the target hosts.                                             | `b0cae243` Atlas onboarding entitlements, `1f920117` enrollment status sync. Verify resolution of the final Phase 2 ratchet entries.                       |
+| 4. Tier 1 and AI harness           | Execute real browser traces, registered and qualified tasks, server-owned evaluations, and signed, cited proposals. Cut over Stitch to the verified v2 context.                                   | `a816c3ec` mock-forced E2E, `a52c7730` unregistered Tier 1/2 tasks, `a03fb0f8` client-supplied evaluation runs, `4987adaf` hardcoded signing availability. |
+| 5. Pilot and inspection evidence   | Demonstrate a reproducible end-to-end synthetic study, validated lock readiness, and an Assure evidence binder. Document the external pilot decision and scope.                                   | Verify closure evidence for all eight findings and the scorecard before considering further Tier 3 UI.                                                     |
 
 The Executive Parity Scorecard requires version-pinned Blueprint compilation and
 amendment regression evidence, Folio real-path eCRF to verification and correction,

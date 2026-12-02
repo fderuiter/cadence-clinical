@@ -311,12 +311,11 @@ import {
   buildStudiesWorkspacePath,
   resolveSiteReadinessPath,
   resolveWorkspaceNavigationScope,
-} from "../canvas/palette";
+} from "../canvas/paletteScope";
 import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../catalog/productCatalog.js";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
 import { PERSONA_PRESETS, useAuthStore } from "../stores/auth";
 import { useOnboardingStore } from "../stores/onboarding";
-import { useStudyCanvasStore } from "../stores/studyCanvas";
 import "../stores/workspaceScope";
 import {
   DEMO_MODULE_CATALOG,
@@ -338,7 +337,8 @@ const authStore = useAuthStore();
 const onboardingStore = useOnboardingStore();
 const activeCanvasStore = computed(() => {
   const pinia = getActivePinia();
-  return pinia ? useStudyCanvasStore(pinia) : null;
+  void pinia?.state?.value?.studyCanvas;
+  return pinia?._s?.get("studyCanvas") || null;
 });
 const { activeStudyCode } = useActiveStudyScope();
 const workspaceScope = computed(() =>

@@ -12,18 +12,18 @@ These rules apply to every change. `CLAUDE.md` points here.
 
 ## Locked 2+8 product map
 
-| Tier | Product | Responsibility |
-| --- | --- | --- |
-| Foundation | Cadence Core | Canonical USDM protocol, clinical registry and history, tenant/site scope, signatures and audit |
-| Foundation | Cadence Workspace | Vue/Vite staff SPA, search, tables, shared clinical drawers and governed proposals |
-| 1 | Cadence Blueprint | Protocol and study design, USDM/DDF compilation, amendment and edit-check regression |
-| 1 | Cadence Folio | Electronic data capture, eCRF, queries, SDV/SDR and eSource |
-| 1 | Cadence Atlas | Site greenlight, delegation, monitoring and eTMF/eISF |
-| 1 | Cadence Beacon | Consent, participant portal, eCOA/ePRO and re-consent |
-| 2 | Cadence Assure | Critical-to-quality, CAPA, DB lock-readiness and inspection evidence |
-| 3 | Cadence Allocate | Randomization, supply and blinding |
-| 3 | Cadence Vigil | Safety, SAE reconciliation and adjudication |
-| 3 | Cadence Lens | Labs, reference ranges and imaging |
+| Tier       | Product           | Responsibility                                                                                  |
+| ---------- | ----------------- | ----------------------------------------------------------------------------------------------- |
+| Foundation | Cadence Core      | Canonical USDM protocol, clinical registry and history, tenant/site scope, signatures and audit |
+| Foundation | Cadence Workspace | Vue/Vite staff SPA, search, tables, shared clinical drawers and governed proposals              |
+| 1          | Cadence Blueprint | Protocol and study design, USDM/DDF compilation, amendment and edit-check regression            |
+| 1          | Cadence Folio     | Electronic data capture, eCRF, queries, SDV/SDR and eSource                                     |
+| 1          | Cadence Atlas     | Site greenlight, delegation, monitoring and eTMF/eISF                                           |
+| 1          | Cadence Beacon    | Consent, participant portal, eCOA/ePRO and re-consent                                           |
+| 2          | Cadence Assure    | Critical-to-quality, CAPA, DB lock-readiness and inspection evidence                            |
+| 3          | Cadence Allocate  | Randomization, supply and blinding                                                              |
+| 3          | Cadence Vigil     | Safety, SAE reconciliation and adjudication                                                     |
+| 3          | Cadence Lens      | Labs, reference ranges and imaging                                                              |
 
 Tier 1 receives 85% of delivery capacity, Tier 2 receives 15%, and Tier 3 receives
 0%. Tier 3 contracts are frozen and new Tier 3 UI requires Tier 1 external pilot
@@ -88,19 +88,19 @@ the two densities and product accents.
 
 ## Build and verify
 
-| Check | Command |
-| --- | --- |
-| Solution | `dotnet build Cadence.sln` |
-| Phase 1 architecture tests | `dotnet test tests/architecture/Cadence.Architecture.Tests.csproj` |
-| Existing architecture tests | `dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj` |
-| .NET unit tests | `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj` |
-| Kernel consumer tests | `dotnet test packages/kernel/consumer-tests/Cadence.Kernel.ConsumerTests/Cadence.Kernel.ConsumerTests.csproj` |
-| Fast and integration suites | `pnpm cadence test --fast`, `pnpm cadence test --integration` |
-| Frontend | `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm test` |
-| Real browser journeys | `pnpm --filter subject-portal test:e2e`, `pnpm --filter web test:e2e`, `pnpm --filter web test:e2e:workflows` |
-| Traceability | `pnpm cadence check rtm`, `pnpm cadence gxp sync` after any requirement tag change |
-| Migrations | `pnpm cadence migrations add <module> <MigrationName>`, `pnpm cadence migrations verify [module\|all]`, `pnpm cadence generate-schema-doc` after model changes |
-| Docs and ADRs | `pnpm cadence generate-doc-index`, `pnpm cadence check adrs` |
+| Check                       | Command                                                                                                                                                        |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Solution                    | `dotnet build Cadence.sln`                                                                                                                                     |
+| Phase 1 architecture tests  | `dotnet test tests/architecture/Cadence.Architecture.Tests.csproj`                                                                                             |
+| Existing architecture tests | `dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj`                                                                                 |
+| .NET unit tests             | `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj`                                                                                                 |
+| Kernel consumer tests       | `dotnet test packages/kernel/consumer-tests/Cadence.Kernel.ConsumerTests/Cadence.Kernel.ConsumerTests.csproj`                                                  |
+| Fast and integration suites | `pnpm cadence test --fast`, `pnpm cadence test --integration`                                                                                                  |
+| Frontend                    | `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm test`                                                                                                       |
+| Real browser journeys       | `pnpm --filter subject-portal test:e2e`, `pnpm --filter web test:e2e`, `pnpm --filter web test:e2e:workflows`                                                  |
+| Traceability                | `pnpm cadence check rtm`, `pnpm cadence gxp sync` after any requirement tag change                                                                             |
+| Migrations                  | `pnpm cadence migrations add <module> <MigrationName>`, `pnpm cadence migrations verify [module\|all]`, `pnpm cadence generate-schema-doc` after model changes |
+| Docs and ADRs               | `pnpm cadence generate-doc-index`, `pnpm cadence check adrs`                                                                                                   |
 
 Use `CADENCE_TEST_POSTGRES=<connection string>` or `CADENCE_TEST_DOCKER=1`
 for actual PostgreSQL coverage. Add `CADENCE_TEST_BROWSER=1` for the integration

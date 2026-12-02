@@ -177,6 +177,7 @@ public static partial class DependencyValidatorService
         ],
         ["ModelContextProtocol.AspNetCore"] = ["ModelContextProtocol", "AddMcpServer", "MapMcp"],
         ["NSubstitute"] = ["NSubstitute", "Substitute"],
+        ["NetArchTest.Rules"] = ["NetArchTest", "Types"],
         ["Npgsql"] = ["Npgsql", "NpgsqlConnection", "NpgsqlDataSource", "NpgsqlCommand"],
         ["Npgsql.EntityFrameworkCore.PostgreSQL"] =
         [
@@ -215,6 +216,7 @@ public static partial class DependencyValidatorService
         if (snapshot.Exists("Directory.Build.props") &&
             TryLoadXmlDocument(snapshot, "Directory.Build.props", out var buildPropsDoc))
         {
+            errors += RejectInlineCentralPackageOverrides("Directory.Build.props", buildPropsDoc);
             foreach (var pkgRef in buildPropsDoc.Descendants("PackageReference"))
             {
                 string? include = pkgRef.Attribute("Include")?.Value?.Trim();
@@ -234,6 +236,7 @@ public static partial class DependencyValidatorService
                 continue;
             }
 
+            errors += RejectInlineCentralPackageOverrides(csprojPath, doc);
             var refs = new List<string>();
             foreach (var pkgRef in doc.Descendants("PackageReference"))
             {
@@ -320,6 +323,31 @@ public static partial class DependencyValidatorService
                         $"[DEPENDENCY VIOLATION] {csprojPath} declares unused <PackageReference Include=\"{pkgId}\" />; remove the dead reference or consume its APIs in non-comment C# code.");
                     errors++;
                 }
+            }
+        }
+
+        return errors;
+    }
+
+    private static int RejectInlineCentralPackageOverrides(string manifestPath, XDocument doc)
+    {
+        int errors = 0;
+        foreach (var pkgVer in doc.Descendants("PackageVersion"))
+        {
+            string id = pkgVer.Attribute("Include")?.Value?.Trim() ?? pkgVer.Attribute("Update")?.Value?.Trim() ?? "<unknown>";
+            Console.WriteLine(
+                $"[DEPENDENCY VIOLATION] {manifestPath} declares inline <PackageVersion Include=\"{id}\" />; move all NuGet version pins to Directory.Packages.props.");
+            errors++;
+        }
+
+        foreach (var pkgRef in doc.Descendants("PackageReference"))
+        {
+            if (pkgRef.Attribute("Version") is not null || pkgRef.Attribute("VersionOverride") is not null)
+            {
+                string id = pkgRef.Attribute("Include")?.Value?.Trim() ?? pkgRef.Attribute("Update")?.Value?.Trim() ?? "<unknown>";
+                Console.WriteLine(
+                    $"[DEPENDENCY VIOLATION] {manifestPath} declares inline Version/VersionOverride on <PackageReference Include=\"{id}\" />; manage all NuGet versions centrally in Directory.Packages.props.");
+                errors++;
             }
         }
 

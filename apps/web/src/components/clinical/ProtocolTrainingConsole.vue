@@ -302,7 +302,7 @@
 
 <script setup>
 import { ClinicalModal, ClinicalTabs } from "ui";
-import { TRAINING_ASSIGN_ROLE_REASON } from "../../canvas/authority";
+import { TRAINING_ASSIGN_ROLE_REASON } from "../../canvas/authority/etmfTraining";
 import { formatRoleLabel } from "../../utils/clinicalLabels";
 import SupportDetails from "../canvas/SupportDetails.vue";
 import TrainingCurriculumAuthorModal from "./training/TrainingCurriculumAuthorModal.vue";

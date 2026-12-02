@@ -63,6 +63,7 @@ public static partial class KernelBoundaryRules
     /// <summary>Test and benchmark projects in Cadence.sln that are not production runtime/tooling assemblies.</summary>
     public static readonly IReadOnlySet<string> NonProductionProjectNames = new HashSet<string>(StringComparer.Ordinal)
     {
+        "Cadence.Architecture.Tests",
         "Cadence.ArchitectureTests",
         "Cadence.UnitTests",
         "Cadence.IntegrationTests",

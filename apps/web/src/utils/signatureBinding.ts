@@ -15,12 +15,10 @@ export function ctmsDoaExportPdfAction(siteId: string): string {
 }
 export const CTMS_DOA_EXPORT_PDF_SEMANTIC_ACTION = "ctms.doa.export_pdf";
 
-/** Builds the step-up action path and semantic action for personal protocol training attestation. */
-export function trainingAssignmentCompleteAction(assignmentId: string): string {
-  return `/api/v1/training/assignments/${encodeURIComponent(assignmentId)}/complete`;
-}
-export const TRAINING_ASSIGNMENT_COMPLETE_SEMANTIC_ACTION =
-  "training.assignment.complete";
+export {
+  TRAINING_ASSIGNMENT_COMPLETE_SEMANTIC_ACTION,
+  trainingAssignmentCompleteAction,
+} from "./trainingSignatureBinding";
 
 /** Legacy batch binding helper retained for backward-compatible signature contract tests. */
 export const DELEGATION_SIGN_OFF_ACTION = CTMS_DOA_SIGN_OFF_ACTION;

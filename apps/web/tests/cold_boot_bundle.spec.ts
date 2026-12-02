@@ -754,7 +754,7 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
         maxChunkNodeModulesBytes = 280 * 1024;
       } else if (fileName.includes("vendor-auth")) {
         maxChunkNodeModulesBytes = 75 * 1024;
-      } else if (/\/auth-[^/]+\.js$/.test(fileName)) {
+      } else if (/\/client-[^/]+\.js$/.test(fileName)) {
         maxChunkNodeModulesBytes = 18 * 1024;
       } else if (fileName.includes("routeIcons")) {
         maxChunkNodeModulesBytes = 16 * 1024;

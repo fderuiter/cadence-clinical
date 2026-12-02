@@ -1108,6 +1108,41 @@ public sealed partial class ContainerImagePinTests
                 """);
             DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
                 "health-probe-only hosts without OpenAPI registration or Minimal API endpoints must reject Microsoft.AspNetCore.OpenApi");
+
+            File.WriteAllText(
+                Path.Combine(tempDir, "apps/sample/src/Program.cs"),
+                """
+                using Microsoft.AspNetCore.Builder;
+                var app = WebApplication.CreateBuilder(args).Build();
+                app.MapGet("/api/items", () => "ok");
+                app.Run();
+                """);
+
+            // 5. Inline <PackageVersion> or Version/VersionOverride on <PackageReference> inside a .csproj must fail closed.
+            File.WriteAllText(
+                Path.Combine(tempDir, "apps/sample/src/Sample.csproj"),
+                """
+                <Project Sdk="Microsoft.NET.Sdk.Web">
+                  <ItemGroup>
+                    <PackageVersion Include="NetArchTest.Rules" Version="1.3.2" />
+                    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+                  </ItemGroup>
+                </Project>
+                """);
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
+                "inline <PackageVersion> elements inside .csproj files must fail closed instead of bypassing Directory.Packages.props");
+
+            File.WriteAllText(
+                Path.Combine(tempDir, "apps/sample/src/Sample.csproj"),
+                """
+                <Project Sdk="Microsoft.NET.Sdk.Web">
+                  <ItemGroup>
+                    <PackageReference Include="Microsoft.AspNetCore.OpenApi" VersionOverride="10.0.15" />
+                  </ItemGroup>
+                </Project>
+                """);
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
+                "inline Version/VersionOverride attributes on <PackageReference> inside .csproj files must fail closed");
         }
         finally
         {
