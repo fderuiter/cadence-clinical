@@ -427,9 +427,11 @@ public sealed class EtmfStorageAndEndpointsTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         var craClient = CreateClient(["cra"], [StudyId], [SiteId], "cra.auditor");
 
+        const string legacyHtmlId = "doc-legacy-html";
         const string legacyHtmlBody = "<!doctype html><html><body>Legacy imported markup</body></html>";
         string legacyHtmlSha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(legacyHtmlBody)));
 
+        const string legacyTextPdfId = "doc-legacy-textpdf";
         const string legacyTextPdfBody = "Legacy imported text fixture without PDF header";
         string legacyTextPdfSha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(legacyTextPdfBody)));
 
@@ -437,7 +439,7 @@ public sealed class EtmfStorageAndEndpointsTests : IDisposable
         {
             var db = scope.ServiceProvider.GetRequiredService<EtmfDbContext>();
             db.TmfDocuments.AddRange(
-                new TmfDocument("DOC-LEGACY-HTML")
+                new TmfDocument(legacyHtmlId)
                 {
                     StudyId = StudyId,
                     SiteId = SiteId,
@@ -455,7 +457,7 @@ public sealed class EtmfStorageAndEndpointsTests : IDisposable
                     ContentChecksum = legacyHtmlSha,
                 },
                 TmfDocument.CreateDraft(
-                    id: "DOC-LEGACY-TEXTPDF",
+                    id: legacyTextPdfId,
                     studyId: StudyId,
                     filename: "legacy_fixture_notes.pdf",
                     createdBy: "legacy.migrator",
@@ -474,7 +476,7 @@ public sealed class EtmfStorageAndEndpointsTests : IDisposable
             await db.SaveChangesAsync(ct);
         }
 
-        var htmlResp = await craClient.GetAsync("/api/v1/etmf/documents/DOC-LEGACY-HTML/content", ct);
+        var htmlResp = await craClient.GetAsync($"/api/v1/etmf/documents/{legacyHtmlId}/content", ct);
         htmlResp.StatusCode.Should().Be(HttpStatusCode.OK);
         htmlResp.Content.Headers.ContentType!.MediaType.Should().Be("application/octet-stream");
         htmlResp.Content.Headers.ContentDisposition.Should().NotBeNull();
@@ -485,7 +487,7 @@ public sealed class EtmfStorageAndEndpointsTests : IDisposable
         htmlResp.Headers.GetValues("Content-Security-Policy").Single().Should().Be("sandbox");
         htmlResp.Headers.GetValues("X-Content-SHA256").Single().Should().Be(legacyHtmlSha);
 
-        var textPdfResp = await craClient.GetAsync("/api/v1/etmf/documents/DOC-LEGACY-TEXTPDF/content", ct);
+        var textPdfResp = await craClient.GetAsync($"/api/v1/etmf/documents/{legacyTextPdfId}/content", ct);
         textPdfResp.StatusCode.Should().Be(HttpStatusCode.OK);
         textPdfResp.Content.Headers.ContentType!.MediaType.Should().Be("application/octet-stream");
         textPdfResp.Content.Headers.ContentDisposition!.DispositionType.Should().Be("attachment");

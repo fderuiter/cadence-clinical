@@ -109,6 +109,21 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     expect(stagedNonReadmeRootCount).toBe(7);
     expect(activeDocsAndHomeRoutes.size).toBeGreaterThanOrEqual(75);
 
+    const activeStagedNonReadmeRootRoutes = new Set(
+      parsedEntries
+        .filter(
+          (entry) =>
+            ["Normative", "Current", "Generated"].includes(entry.status) &&
+            entry.section !== "Architecture decision records" &&
+            entry.rawHref.startsWith("../") &&
+            entry.rawHref !== "../README.md" &&
+            entry.link.startsWith("/") &&
+            !entry.fromDescription
+        )
+        .map((entry) => entry.link.split("#")[0])
+    );
+    expect(activeStagedNonReadmeRootRoutes.size).toBe(6);
+
     const allActiveNonAdrPortalRoutes = new Set(
       parsedEntries
         .filter(
@@ -121,9 +136,9 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
         .map((entry) => entry.link.split("#")[0])
     );
 
-    // Active docs/ + home pages plus the 7 additional staged root guides/policies
+    // Active docs/ + home pages plus the 6 active staged root guides/policies (CONTEXT.md is Historical)
     expect(allActiveNonAdrPortalRoutes.size).toBe(
-      activeDocsAndHomeRoutes.size + stagedNonReadmeRootCount
+      activeDocsAndHomeRoutes.size + activeStagedNonReadmeRootRoutes.size
     );
 
     const sidebar = synthesizeSidebarFromIndex(indexPath, {
@@ -171,9 +186,9 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     expect(sidebarLinks.has("/adr/index")).toBe(false);
     expect(sidebarLinks.has("/migration/index")).toBe(false);
 
-    // All 23 route-scoped sidebar groups omit boolean collapsed flags to avoid nested button controls
+    // All 24 route-scoped sidebar groups omit boolean collapsed flags to avoid nested button controls
     const allSidebarGroups = Object.values(sidebar).flat();
-    expect(allSidebarGroups).toHaveLength(23);
+    expect(allSidebarGroups).toHaveLength(24);
     for (const group of allSidebarGroups) {
       expect(
         "collapsed" in group,
@@ -832,15 +847,15 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     ).toBeGreaterThan(catalog.getSearchBoostMultiplier("CI.md"));
   });
 
-  it("parses and compiles all 41 Mermaid diagrams across 20 portal pages cleanly and preserves inline code v-pre", async () => {
+  it("parses and compiles all 42 Mermaid diagrams across 21 portal pages cleanly and preserves inline code v-pre", async () => {
     const result = await validatePortalMermaidDiagrams(docsDir, {
       repoRoot,
       includeUnstagedRootDocs: true,
       silent: true,
     });
 
-    expect(result.pagesWithMermaid).toBe(20);
-    expect(result.diagramCount).toBe(41);
+    expect(result.pagesWithMermaid).toBe(21);
+    expect(result.diagramCount).toBe(42);
 
     const dataLifecycleMd = fs.readFileSync(
       path.join(docsDir, "DATA_LIFECYCLE.md"),

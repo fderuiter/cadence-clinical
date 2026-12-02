@@ -17,6 +17,11 @@
 !global.json
 !.editorconfig
 !BannedSymbols.txt
+!tests/
+tests/*
+!tests/architecture/
+tests/architecture/*
+!tests/architecture/BannedSymbols.Http.txt
 
 # ------------------------------------------------------------------------------
 # 2. Backend .NET Services, Modules & Embedded Resources

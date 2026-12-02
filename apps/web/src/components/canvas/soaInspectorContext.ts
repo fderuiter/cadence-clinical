@@ -29,6 +29,23 @@ export interface SoaResolvedFootnote {
   text: string;
 }
 
+export type SoaPopoverRow = Pick<KernelSoaRow, "name" | "protocol_element">;
+
+export type SoaPopoverColumn = Pick<
+  KernelSoaColumn,
+  | "name"
+  | "study_day"
+  | "window_before"
+  | "window_after"
+  | "locations"
+  | "protocol_element"
+>;
+
+export type SoaPopoverVersion = Pick<
+  KernelProtocolVersion,
+  "number" | "status"
+>;
+
 export interface SoaInspectorContext {
   kind: "cell" | "visit" | "spec";
   headerKind: string;
