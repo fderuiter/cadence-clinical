@@ -1074,6 +1074,7 @@ public sealed class KernelTrialOnboardingPostgresTests(ExecutionFormModulePostgr
         string environment) =>
         new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment(environment)
+            .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost")
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
             .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)

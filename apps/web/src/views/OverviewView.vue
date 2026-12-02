@@ -311,7 +311,7 @@ import {
   buildStudiesWorkspacePath,
   resolveSiteReadinessPath,
   resolveWorkspaceNavigationScope,
-} from "../canvas/palette";
+} from "../canvas/paletteScope";
 import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../catalog/productCatalog.js";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
 import { PERSONA_PRESETS, useAuthStore } from "../stores/auth";

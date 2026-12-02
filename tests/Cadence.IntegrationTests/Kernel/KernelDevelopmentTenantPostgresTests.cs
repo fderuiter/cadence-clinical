@@ -111,11 +111,14 @@ public sealed class KernelDevelopmentTenantPostgresTests(ExecutionFormModulePost
         var ct = TestContext.Current.CancellationToken;
         string code = $"dev-{Guid.NewGuid():N}"[..20];
         long auditAfterFirstStart;
+        List<string> hitsAfterFirstStart;
 
         using (var first = Host(code, demoData: true))
         {
             using var crc = first.CreateSignedClient(new GatewayIdentity(CrcSubject, [], [], TenantId: code));
-            var study = (await GetAsync(crc, "/api/v1/kernel/search?q=CADENCE-101", ct)).EnumerateArray()
+            var hits = (await GetAsync(crc, "/api/v1/kernel/search?q=CADENCE-101", ct)).EnumerateArray().ToList();
+            hitsAfterFirstStart = [.. hits.Select(h => h.GetProperty("ref").GetString()!)];
+            var study = hits
                 .Should().ContainSingle(h => h.GetProperty("code").GetString() == "CADENCE-101").Subject.GetProperty("ref").GetString()!;
 
             var studySites = (await GetAsync(crc, $"/api/v1/kernel/nodes/{Uri.EscapeDataString(study)}/children", ct)).EnumerateArray()
@@ -150,7 +153,10 @@ public sealed class KernelDevelopmentTenantPostgresTests(ExecutionFormModulePost
         using (var second = Host(code, demoData: true))
         {
             using var crc = second.CreateSignedClient(new GatewayIdentity(CrcSubject, [], [], TenantId: code));
-            (await GetAsync(crc, "/api/v1/kernel/search?q=CADENCE-101", ct)).GetArrayLength().Should().Be(1);
+            // The replay writes nothing: the coordinator finds exactly the nodes they found before the restart (the demo study
+            // and the CADENCE-101 training record artifact), with the same references.
+            (await GetAsync(crc, "/api/v1/kernel/search?q=CADENCE-101", ct)).EnumerateArray()
+                .Select(h => h.GetProperty("ref").GetString()!).Should().Equal(hitsAfterFirstStart);
         }
 
         await using (var connection = new NpgsqlConnection(fixture.AdminConnectionString))

@@ -49,6 +49,7 @@ export const DEFAULT_DEMO_SITE = null;
 export const DEFAULT_DEMO_PARTICIPANT = null;
 export const DEMO_PERSONA_BY_WORKFLOW = EMPTY_RECORD;
 export const DEMO_PERSONA_BY_WORKSPACE = EMPTY_RECORD;
+export const DEMO_CAMERA_CHECK_PNG_FRAMES = EMPTY_LIST;
 
 export function getDemoSiteByCode() {
   return null;

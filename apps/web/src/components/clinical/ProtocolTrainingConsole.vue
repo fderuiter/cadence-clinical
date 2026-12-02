@@ -290,6 +290,7 @@
     </ClinicalModal>
 
     <TrainingCurriculumAuthorModal
+      v-if="showAuthorModal"
       v-model="showAuthorModal"
       v-model:form="authorForm"
       :study-id="effectiveStudyId"
@@ -302,13 +303,13 @@
 
 <script setup>
 import { ClinicalModal, ClinicalTabs } from "ui";
-import { TRAINING_ASSIGN_ROLE_REASON } from "../../canvas/authority";
+import { TRAINING_ASSIGN_ROLE_REASON } from "../../canvas/authority/etmfTraining";
 import { formatRoleLabel } from "../../utils/clinicalLabels";
 import SupportDetails from "../canvas/SupportDetails.vue";
-import TrainingCurriculumAuthorModal from "./training/TrainingCurriculumAuthorModal.vue";
 import TrainingModulesReaderTab from "./training/TrainingModulesReaderTab.vue";
 import TrainingSelectorHeader from "./training/TrainingSelectorHeader.vue";
 import { useProtocolTrainingConsole } from "./training/useProtocolTrainingConsole";
+import { LazyTrainingCurriculumAuthorModal as TrainingCurriculumAuthorModal } from "./training/lazyTrainingDialogs";
 
 const props = defineProps({
   studyId: {

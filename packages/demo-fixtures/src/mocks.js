@@ -636,7 +636,6 @@ export function evaluateDemoExpenseClaim(
   };
 }
 
-export const DEMO_CAMERA_CHECK_PNG_FRAMES = Object.freeze([
-  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNQSX4NRAwQCgAlagXJu/VFxAAAAABJRU5ErkJggg==",
-  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGOQc1gPRAwQCgAbNgQ16pJthAAAAABJRU5ErkJggg==",
-]);
+// Defined in the package root so the subject-portal boot path does not pull the
+// MSW-only mock helpers in this module out of the lazy demo worker chunk.
+export { DEMO_CAMERA_CHECK_PNG_FRAMES } from "./index.js";

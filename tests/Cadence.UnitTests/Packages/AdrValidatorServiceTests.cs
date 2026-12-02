@@ -170,6 +170,7 @@ public sealed class AdrValidatorServiceTests : IDisposable
         string hubContent = "# Architectural Decision Records (Index)\n\nStatic hub.\n";
         string legacyContent = "# Frozen Legacy ADRs\n\n### 2. API Gateway, Security & Identity\n\n- [ADR-0100: Initial](2025-01-01-initial.md)\n";
         File.WriteAllText(Path.Combine(adrDir, "TEMPLATE.md"), "# ADR-[NUMBER]: Title\n");
+        File.WriteAllText(Path.Combine(adrDir, "README.md"), "# Decision register\n");
         File.WriteAllText(Path.Combine(adrDir, "index.md"), hubContent);
         File.WriteAllText(Path.Combine(adrDir, "legacy-index.md"), legacyContent);
         File.WriteAllText(Path.Combine(adrDir, "2025-01-01-initial.md"), "# ADR-0100: Initial\n\n- **Status:** Accepted\n");
@@ -262,6 +263,7 @@ public sealed class AdrValidatorServiceTests : IDisposable
 
         File.WriteAllText(Path.Combine(repo, "docs", "SDLC", "prd.md"), "#### PRD-SYS-001: Gateway routing\n");
         File.WriteAllText(Path.Combine(repo, "docs", "adr", "TEMPLATE.md"), "# ADR-[NUMBER]: Title\n");
+        File.WriteAllText(Path.Combine(repo, "docs", "adr", "README.md"), "# Decision register\n");
         File.WriteAllText(
             Path.Combine(repo, "docs", "adr", "2025-01-01-initial.md"),
             "# ADR-0100: Initial\n\n## Status\nAccepted\n\n## Context\nBaseline.\n\n## Decision\nKeep.\n\n## Alternatives Considered\nNone.\n\n## Trade-offs\nNone.\n");

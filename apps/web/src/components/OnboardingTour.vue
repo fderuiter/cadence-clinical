@@ -104,7 +104,7 @@ import { getActivePinia } from "pinia";
 import {
   buildScopedStudyLocation,
   resolveActiveWorkspaceScope,
-} from "../canvas/palette";
+} from "../canvas/paletteScope";
 import {
   isTourRouteAuthorized,
   useOnboardingStore,

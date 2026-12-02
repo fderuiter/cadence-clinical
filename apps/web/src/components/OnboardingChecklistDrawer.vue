@@ -188,7 +188,7 @@ import { ClinicalDrawer } from "ui";
 import {
   buildScopedWorkflowPath,
   resolveWorkspaceNavigationScope,
-} from "../canvas/palette";
+} from "../canvas/paletteScope";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
 import {
   resolveAuthorizedTaskRoute,

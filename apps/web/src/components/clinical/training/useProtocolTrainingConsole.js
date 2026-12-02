@@ -1,7 +1,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { requestStepUpSignature } from "../../../api/signatureVerification";
 import { trainingApi } from "../../../api/training";
-import { canAssignTrainingCurriculum } from "../../../canvas/authority";
+import { canAssignTrainingCurriculum } from "../../../canvas/authority/etmfTraining";
 import { useActiveStudyScope } from "../../../composables/useActiveStudyScope";
 import { useAuthStore } from "../../../stores/auth";
 import {

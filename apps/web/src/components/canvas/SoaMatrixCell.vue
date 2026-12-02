@@ -53,6 +53,7 @@
     </div>
 
     <ClinicalPopover
+      v-if="popoverOpen"
       :id="popoverId"
       :model-value="popoverOpen"
       :anchor="anchorWrapRef"
@@ -131,7 +132,6 @@ import {
   MapPin,
   Minus,
 } from "lucide-vue-next";
-import { ClinicalPopover } from "ui";
 import type {
   KernelProtocolVersion,
   KernelSoaColumn,
@@ -141,6 +141,7 @@ import {
   formatSoaVisitTiming,
   type SoaResolvedFootnote,
 } from "./soaInspectorContext";
+import { LazySoaCellPopover as ClinicalPopover } from "./lazyCanvasDetails";
 
 const props = defineProps<{
   row: KernelSoaRow;
