@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Core.GxP.Execution;
+using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Modules;
+using Cadence.Products.Assure;
+using Cadence.Products.Assure.Contracts;
+using Cadence.Products.Assure.Endpoints;
+using Cadence.Products.Folio;
+using Cadence.Products.Folio.Contracts;
+using Cadence.Testing;
+using Cadence.Testing.Security;
+
+using FluentAssertions;
+
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+
+using Xunit;
+
+namespace Cadence.IntegrationTests.Folio;
+
+/// <summary>
+/// Integration tests for <see cref="FolioModule"/> hosted in <c>Cadence.Platform.Host</c>,
+/// verifying fail-closed 401/403 authorization, <c>/api/v1/folio/*</c> vertical slice routes,
+/// <c>/api/v1/core/enrollments/{id}/status</c>, and Folio -> Core -> Assure lock readiness clearing
+/// <c>ASSURE.SCREENING_ENROLLMENTS</c> (1f920117).
+/// </summary>
+[Trait("Category", "Integration")]
+public sealed class FolioModuleIntegrationTests
+{
+    private static readonly JsonSerializerOptions SnakeCaseJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+    };
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public async Task FolioEndpoints_FailClosedForAnonymousAndUnauthorizedCallers()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using var factory = CreateFactory();
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+
+        var request = new FolioOpenFormRequest(
+            tenantKey, studyKey, siteKey, participantKey, "VISIT-1", "VITALS", "Unauthorized attempt");
+
+        using HttpClient anonymousClient = factory.CreateClient();
+        HttpResponseMessage anonResponse = await anonymousClient.PostAsJsonAsync("/api/v1/folio/forms", request, SnakeCaseJson, ct);
+        anonResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var nonPrivileged = TestSecurityContext.Identity("cra-no-folio", "CRA") with { TenantId = tenantKey.ToString() };
+        using HttpClient craClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(nonPrivileged));
+        HttpResponseMessage forbiddenResponse = await craClient.PostAsJsonAsync("/api/v1/folio/forms", request, SnakeCaseJson, ct);
+        forbiddenResponse.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-PROV-1")]
+    public async Task FolioVerticalSlicesAndCoreAssureLockReadiness_EndToEnd()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using var factory = CreateFactory();
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+
+        var admin = TestSecurityContext.Identity("folio-admin-01", "sysadmin") with { TenantId = tenantKey.ToString() };
+        using HttpClient client = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(admin));
+
+        // 1. Forms + Observations + Sign.
+        HttpResponseMessage openRes = await client.PostAsJsonAsync(
+            "/api/v1/folio/forms",
+            new FolioOpenFormRequest(tenantKey, studyKey, siteKey, participantKey, "VISIT-1", "VITALS", "Open visit eCRF"),
+            SnakeCaseJson,
+            ct);
+        openRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        FolioFormSummary? form = await openRes.Content.ReadFromJsonAsync<FolioFormSummary>(SnakeCaseJson, ct);
+        form.Should().NotBeNull();
+
+        HttpResponseMessage obsRes = await client.PostAsJsonAsync(
+            "/api/v1/folio/forms/observations",
+            new FolioRecordObservationRequest(tenantKey, form!.FormId, "SYSBP", "122", 1, "Record blood pressure"),
+            SnakeCaseJson,
+            ct);
+        obsRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        HttpResponseMessage signRes = await client.PostAsJsonAsync(
+            "/api/v1/folio/forms/sign",
+            new FolioSignFormRequest(tenantKey, form.FormId, "Dr. Jane PI", "Investigator sign-off"),
+            SnakeCaseJson,
+            ct);
+        signRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        FolioFormSummary? signedForm = await signRes.Content.ReadFromJsonAsync<FolioFormSummary>(SnakeCaseJson, ct);
+        signedForm!.Status.Should().Be("Signed");
+
+        // 2. EditCheck, Query, SDV, eSource vertical slices.
+        (await client.PostAsJsonAsync(
+            "/api/v1/folio/edit-checks",
+            new FolioEvaluateEditCheckRequest(tenantKey, studyKey, form.FormId, "EC-BP-01", "SYSBP", 70, 180, true, "Range check"),
+            SnakeCaseJson,
+            ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        HttpResponseMessage queryRes = await client.PostAsJsonAsync(
+            "/api/v1/folio/queries",
+            new FolioRaiseQueryRequest(tenantKey, studyKey, form.FormId, "SYSBP", "Confirm measurement time", "DM review"),
+            SnakeCaseJson,
+            ct);
+        queryRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        FolioQuerySummary? query = await queryRes.Content.ReadFromJsonAsync<FolioQuerySummary>(SnakeCaseJson, ct);
+
+        (await client.PostAsJsonAsync(
+            "/api/v1/folio/queries/answer",
+            new FolioAnswerQueryRequest(tenantKey, query!.QueryId, "Measured at 09:00", "Site answer"),
+            SnakeCaseJson,
+            ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.PostAsJsonAsync(
+            "/api/v1/folio/queries/close",
+            new FolioCloseQueryRequest(tenantKey, query.QueryId, "Confirmed", "CRA close"),
+            SnakeCaseJson,
+            ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await client.PostAsJsonAsync(
+            "/api/v1/folio/sdv",
+            new FolioRecordSdvRequest(tenantKey, studyKey, form.FormId, "EHR-01", "Verified", "Monitor SDV"),
+            SnakeCaseJson,
+            ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await client.PostAsJsonAsync(
+            "/api/v1/folio/esource",
+            new FolioESourceAttestationRequest(tenantKey, studyKey, form.FormId, "EHR-R4", "EXT-01", "{\"bp\":122}", "Dr. Jane PI", "eSource attest"),
+            SnakeCaseJson,
+            ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 3. Screen participant via Folio -> Core has Screening enrollment -> Assure reports ASSURE.SCREENING_ENROLLMENTS.
+        HttpResponseMessage screenRes = await client.PostAsJsonAsync(
+            "/api/v1/folio/subjects/screen",
+            new FolioScreenSubjectRequest(tenantKey, studyKey, siteKey, participantKey, "SUBJ-INT-01", "Screen participant"),
+            SnakeCaseJson,
+            ct);
+        screenRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        GxPEnrollmentRecord? screened = await screenRes.Content.ReadFromJsonAsync<GxPEnrollmentRecord>(SnakeCaseJson, ct);
+        screened.Should().NotBeNull();
+
+        HttpResponseMessage blockedReadinessRes = await client.PostAsJsonAsync(
+            "/api/v1/assure/lock-readiness",
+            new LockReadinessRequest(tenantKey, studyKey, 0, 0, 0, "Pre-sync readiness"),
+            SnakeCaseJson,
+            ct);
+        blockedReadinessRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        LockReadinessSnapshot? blocked = await blockedReadinessRes.Content.ReadFromJsonAsync<LockReadinessSnapshot>(SnakeCaseJson, ct);
+        blocked!.IsLockReady.Should().BeFalse();
+        blocked.Blockers.Should().Contain(b => b.BlockerCode == "ASSURE.SCREENING_ENROLLMENTS");
+
+        // 4. Transition enrollment via /api/v1/core/enrollments/{id}/status -> clears ASSURE.SCREENING_ENROLLMENTS -> Assure lock succeeds.
+        HttpResponseMessage coreStatusRes = await client.PostAsJsonAsync(
+            $"/api/v1/core/enrollments/{screened!.EnrollmentId:D}/status",
+            new CoreChangeEnrollmentStatusHttpRequest(GxPEnrollmentStatus.Enrolled, "Confirm eligibility in Core"),
+            SnakeCaseJson,
+            ct);
+        coreStatusRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        GxPEnrollmentRecord? enrolled = await coreStatusRes.Content.ReadFromJsonAsync<GxPEnrollmentRecord>(SnakeCaseJson, ct);
+        enrolled!.Status.Should().Be(GxPEnrollmentStatus.Enrolled);
+        enrolled.EnrollmentNumber.Should().Be(1);
+
+        HttpResponseMessage readyRes = await client.PostAsJsonAsync(
+            "/api/v1/assure/lock-readiness",
+            new LockReadinessRequest(tenantKey, studyKey, 0, 0, 0, "Post-sync readiness"),
+            SnakeCaseJson,
+            ct);
+        readyRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        LockReadinessSnapshot? ready = await readyRes.Content.ReadFromJsonAsync<LockReadinessSnapshot>(SnakeCaseJson, ct);
+        ready!.IsLockReady.Should().BeTrue();
+        ready.ReadinessScorePercent.Should().Be(100);
+
+        HttpResponseMessage lockRes = await client.PostAsJsonAsync(
+            "/api/v1/assure/lock",
+            new AssureEndpoints.StudyLockRequest(tenantKey, studyKey, "QA Director", "Final study database lock"),
+            SnakeCaseJson,
+            ct);
+        lockRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        StudyLockEnforcementResult? lockResult = await lockRes.Content.ReadFromJsonAsync<StudyLockEnforcementResult>(SnakeCaseJson, ct);
+        lockResult!.IsLocked.Should().BeTrue();
+    }
+
+    private static WebApplicationFactory<Cadence.Platform.Host.Program> CreateFactory() =>
+        new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["PlatformHost:EnableKernelPersistence"] = "false",
+                    ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
+                    ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
+                    ["Security:GatewaySecret"] = TestSecurityContext.GatewaySecret,
+                    ["Security:AuditLogSecretKey"] = TestSecurityContext.AuditLogSecretKey,
+                });
+            });
+            builder.ConfigureServices((context, services) =>
+            {
+                services.AddCadenceProductModule<FolioModule>(context.Configuration);
+                services.AddCadenceProductModule<AssureModule>(context.Configuration);
+            });
+        });
+}
