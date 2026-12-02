@@ -195,7 +195,7 @@ public static class OpenApiSyncService
         }
 
         var orderedFiles = specFiles
-            .Where(f => !f.Equals("cdisc_openapi.json", StringComparison.OrdinalIgnoreCase))
+            .Where(f => !f.Equals("cadence_openapi.json", StringComparison.OrdinalIgnoreCase))
             .OrderBy(f => f, StringComparer.Ordinal)
             .ToList();
 

@@ -1,0 +1,223 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+
+using Cadence.Core.GxP.Identity;
+using Cadence.Products.Beacon.Contracts;
+using Cadence.Products.Beacon.Persistence;
+
+namespace Cadence.Products.Beacon.Consent;
+
+/// <summary>
+/// Thread-safe in-process workflow store backing Beacon vertical slices and tests.
+/// </summary>
+public sealed class BeaconWorkflowStore
+{
+    private readonly ConcurrentDictionary<string, ConsentTemplateSummary> _templates = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, List<BeaconConsentRecord>> _consentRecords = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, List<BeaconReconsentRequirement>> _reconsentRequirements = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, BeaconOfflineSubmissionReceipt> _offlineReceipts = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, bool> _consumedLivenessHashes = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, bool> _ineligibleParticipants = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, object> _locks = new(StringComparer.Ordinal);
+
+    public void PinTemplate(ClinicalTenantId tenantKey, ClinicalStudyId studyKey, ConsentTemplateSummary template)
+    {
+        string key = TemplateKey(tenantKey, studyKey, template.TemplateCode, template.ConsentRevision, template.Locale);
+        _templates[key] = template;
+    }
+
+    public ConsentTemplateSummary? FindTemplate(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        string templateCode,
+        string consentRevision,
+        string locale)
+    {
+        string key = TemplateKey(tenantKey, studyKey, templateCode, consentRevision, locale);
+        return _templates.TryGetValue(key, out ConsentTemplateSummary? summary) ? summary : null;
+    }
+
+    public IReadOnlyList<ConsentTemplateSummary> ListTemplates(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        string? locale)
+    {
+        string prefix = $"{tenantKey.Value:D}|{studyKey.Value:D}|";
+        return _templates
+            .Where(kv => kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Select(kv => kv.Value)
+            .Where(t => string.IsNullOrWhiteSpace(locale) || string.Equals(t.Locale, locale.Trim(), StringComparison.OrdinalIgnoreCase))
+            .OrderBy(t => t.TemplateCode, StringComparer.Ordinal)
+            .ThenBy(t => t.ConsentRevision, StringComparer.Ordinal)
+            .ThenBy(t => t.Locale, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    public bool TryConsumeLivenessHash(string livenessTokenHash) =>
+        _consumedLivenessHashes.TryAdd(livenessTokenHash, true);
+
+    public void AddConsentRecord(BeaconConsentRecord record)
+    {
+        string pKey = ParticipantScopeKey(record.TenantId, record.StudyKey, record.ParticipantKey);
+        object gate = _locks.GetOrAdd(pKey, static _ => new object());
+        lock (gate)
+        {
+            List<BeaconConsentRecord> list = _consentRecords.GetOrAdd(pKey, static _ => []);
+            list.Add(record);
+
+            if (_reconsentRequirements.TryGetValue(pKey, out List<BeaconReconsentRequirement>? reqs))
+            {
+                foreach (BeaconReconsentRequirement req in reqs)
+                {
+                    if (!req.IsSatisfied
+                        && string.Equals(req.TemplateCode, record.TemplateCode, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(req.RequiredRevision, record.ConsentRevision, StringComparison.OrdinalIgnoreCase))
+                    {
+                        req.IsSatisfied = true;
+                        req.SatisfiedAtUtc = record.SignedAtUtc;
+                        req.VersionIndex++;
+                    }
+                }
+            }
+        }
+    }
+
+    public IReadOnlyList<BeaconConsentRecord> GetConsentRecords(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey)
+    {
+        string pKey = ParticipantScopeKey(tenantKey, studyKey, participantKey);
+        object gate = _locks.GetOrAdd(pKey, static _ => new object());
+        lock (gate)
+        {
+            return _consentRecords.TryGetValue(pKey, out List<BeaconConsentRecord>? list)
+                ? list.ToArray()
+                : [];
+        }
+    }
+
+    public void AddReconsentRequirement(BeaconReconsentRequirement requirement)
+    {
+        string pKey = ParticipantScopeKey(requirement.TenantId, requirement.StudyKey, requirement.ParticipantKey);
+        object gate = _locks.GetOrAdd(pKey, static _ => new object());
+        lock (gate)
+        {
+            List<BeaconReconsentRequirement> list = _reconsentRequirements.GetOrAdd(pKey, static _ => []);
+            if (!list.Any(r =>
+                string.Equals(r.TemplateCode, requirement.TemplateCode, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(r.RequiredRevision, requirement.RequiredRevision, StringComparison.OrdinalIgnoreCase)))
+            {
+                list.Add(requirement);
+            }
+        }
+    }
+
+    public IReadOnlyList<BeaconReconsentRequirement> GetPendingReconsents(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey)
+    {
+        string pKey = ParticipantScopeKey(tenantKey, studyKey, participantKey);
+        object gate = _locks.GetOrAdd(pKey, static _ => new object());
+        lock (gate)
+        {
+            return _reconsentRequirements.TryGetValue(pKey, out List<BeaconReconsentRequirement>? list)
+                ? list.Where(static r => !r.IsSatisfied).ToArray()
+                : [];
+        }
+    }
+
+    public void MarkWithdrawn(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        DateTimeOffset withdrawnAtUtc,
+        string reason)
+    {
+        string pKey = ParticipantScopeKey(tenantKey, studyKey, participantKey);
+        object gate = _locks.GetOrAdd(pKey, static _ => new object());
+        lock (gate)
+        {
+            if (_consentRecords.TryGetValue(pKey, out List<BeaconConsentRecord>? list))
+            {
+                foreach (BeaconConsentRecord record in list)
+                {
+                    if (string.Equals(record.Status, "Active", StringComparison.Ordinal))
+                    {
+                        record.Status = "Withdrawn";
+                        record.WithdrawnAtUtc = withdrawnAtUtc;
+                        record.ReasonForChange = reason;
+                        record.VersionIndex++;
+                    }
+                }
+            }
+        }
+    }
+
+    public void MarkIneligible(ClinicalTenantId tenantKey, ClinicalStudyId studyKey, ClinicalParticipantId participantKey)
+    {
+        string pKey = ParticipantScopeKey(tenantKey, studyKey, participantKey);
+        _ineligibleParticipants[pKey] = true;
+    }
+
+    public bool IsIneligible(ClinicalTenantId tenantKey, ClinicalStudyId studyKey, ClinicalParticipantId participantKey)
+    {
+        string pKey = ParticipantScopeKey(tenantKey, studyKey, participantKey);
+        return _ineligibleParticipants.TryGetValue(pKey, out bool ineligible) && ineligible;
+    }
+
+    public (BeaconOfflineSubmissionReceipt Receipt, bool WasDuplicate) GetOrAddOfflineReceipt(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        string idempotencyKey,
+        Func<BeaconOfflineSubmissionReceipt> factory)
+    {
+        string key = OfflineReceiptKey(tenantKey, studyKey, participantKey, idempotencyKey);
+        if (_offlineReceipts.TryGetValue(key, out BeaconOfflineSubmissionReceipt? existing))
+        {
+            return (existing, true);
+        }
+
+        BeaconOfflineSubmissionReceipt created = factory();
+        BeaconOfflineSubmissionReceipt stored = _offlineReceipts.GetOrAdd(key, created);
+        return (stored, !ReferenceEquals(stored, created));
+    }
+
+    public IReadOnlyList<BeaconOfflineSubmissionReceipt> ListOfflineReceipts(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey)
+    {
+        string prefix = $"{tenantKey.Value:D}|{studyKey.Value:D}|{participantKey.Value:D}|";
+        return _offlineReceipts
+            .Where(kv => kv.Key.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(kv => kv.Value)
+            .OrderBy(r => r.ConfirmedAtUtc)
+            .ToArray();
+    }
+
+    private static string TemplateKey(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        string templateCode,
+        string revision,
+        string locale) =>
+        $"{tenantKey.Value:D}|{studyKey.Value:D}|{templateCode.Trim()}|{revision.Trim()}|{locale.Trim()}";
+
+    private static string ParticipantScopeKey(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey) =>
+        $"{tenantKey.Value:D}|{studyKey.Value:D}|{participantKey.Value:D}";
+
+    private static string OfflineReceiptKey(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        string idempotencyKey) =>
+        $"{tenantKey.Value:D}|{studyKey.Value:D}|{participantKey.Value:D}|{idempotencyKey.Trim()}";
+}

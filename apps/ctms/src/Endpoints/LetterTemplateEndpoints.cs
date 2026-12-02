@@ -47,7 +47,7 @@ public static class LetterTemplateEndpoints
             .Produces<string>(StatusCodes.Status200OK, "text/plain")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .RequirePermission(RenderPermission).RequireCallerStudyAndSiteScope();
+            .RequireDynamicCapability(RenderPermission).RequireCallerStudyAndSiteScope();
 
         group.MapPost("/letters/compile", CompileAndDispatchLetterAsync)
             .WithName("CompileSiteVisitLetterPdf")
@@ -56,7 +56,7 @@ public static class LetterTemplateEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission(RenderPermission).RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability(RenderPermission).RequireCallerStudyAndSiteScope()
             .RequireElectronicSignature("ctms.letter.compile", http => http.Request.Path.Value ?? string.Empty);
 
         group.MapGet("/letters/{letterId}/pdf", GetLetterPdfAsync)
@@ -65,7 +65,7 @@ public static class LetterTemplateEndpoints
             .Produces(StatusCodes.Status200OK, contentType: "application/pdf")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission(RenderPermission).RequireCallerStudyAndSiteScope();
+            .RequireDynamicCapability(RenderPermission).RequireCallerStudyAndSiteScope();
 
         return group;
     }

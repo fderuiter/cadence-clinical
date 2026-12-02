@@ -10,8 +10,8 @@
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-2481, ADR-PLATFORM-20261201-product-taxonomy-and-branding
-- **Enforced-By:** Scheduled: Phase 3
+- **Related-ADRs:** ADR-2481, ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-FRONTEND-20261201-vue-frontend-constitution
+- **Enforced-By:** tools/eslint-plugin-cadence/no-raw-identifier-display.mjs, .dependency-cruiser.frontend.cjs
 
 > [!NOTE]
 > The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.

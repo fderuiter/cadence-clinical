@@ -27,7 +27,7 @@ public static partial class SecretsBaselineCleanerService
     /// <see cref="SecretScanner"/>, and <see cref="SecurityAuditorService"/>.
     /// </summary>
     public const string CanonicalExcludePattern =
-        @"(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|docs/CDISC/|docs/NCI/|docs/openapi/|docs/schema/|docs/SDLC/runs/|Migrations/[^/]+\.Designer\.cs$|report.*\.xml|coverage.*\.xml|\.cadence/|baselines/|\.(pdf|xlsx|xls|docx|doc|png|jpg|jpeg|gif|svg|ico|woff|woff2|eot|ttf|otf|mp4|webm|mp3|wav|zip|tar\.gz|gz|sqlite|db)$)";
+        @"(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|docs/CDISC/|docs/NCI/|docs/openapi/|docs/schema/|docs/SDLC/runs/|docs/adr/adr-registry\.json|Migrations/[^/]+\.Designer\.cs$|report.*\.xml|coverage.*\.xml|\.cadence/|baselines/|\.(pdf|xlsx|xls|docx|doc|png|jpg|jpeg|gif|svg|ico|woff|woff2|eot|ttf|otf|mp4|webm|mp3|wav|zip|tar\.gz|gz|sqlite|db)$)";
 
     [GeneratedRegex(CanonicalExcludePattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ExcludePatternRegex();

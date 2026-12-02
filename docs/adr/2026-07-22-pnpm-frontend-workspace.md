@@ -10,8 +10,8 @@
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
-- **Enforced-By:** Scheduled: Phase 3
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-FRONTEND-20261201-vue-frontend-constitution
+- **Enforced-By:** .github/workflows/web-ci.yml, tools/frontend-checks/approved-dependencies.mjs, .dependency-cruiser.frontend.cjs
 
 ## Status
 
