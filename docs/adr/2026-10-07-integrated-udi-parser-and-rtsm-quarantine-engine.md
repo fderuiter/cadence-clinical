@@ -1,7 +1,21 @@
 # ADR-2812: Integrated GS1 and HIBCC UDI Parser with Automated RTSM Quarantine Engine
 
-- **Status:** Accepted
+- **ID:** ADR-2812
 - **Date:** 2026-10-07
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Allocate
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Deprecated (2026-12-01).** The Tier 3 contract freeze prevents adoption of this prototype extension into the approved roadmap. Existing capabilities remain governed by the frozen product contract. See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
 - **Authors:** @stitch-agent
 - **Deciders:** @architecture-lead, @clinical-operations
 

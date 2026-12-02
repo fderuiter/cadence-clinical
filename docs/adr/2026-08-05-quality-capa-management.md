@@ -1,12 +1,26 @@
 # ADR-2342: Quality & CAPA Management, Platform Placement, and Traceability
 
+- **ID:** ADR-2342
+- **Date:** 2026-08-05
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Assure
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-056 (former number)
 
 > [!NOTE]
 > Partly superseded by [ADR-2610](2026-10-15-scaffold-services-become-modules-merge-or-are-deleted.md): quality runs as a module in the composition host instead of a separate service (#5376). The feature decisions below stand.
 
-- **Status:** Accepted
-- **Date:** 2026-08-05
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -72,3 +86,9 @@ This decision implements requirements under Trace-7.
 - **Verification Plan:**
   - **Unit/Integration Testing:** Verify full CRUD lifecycles, role-based forbidden checks, transition constraints, optimistic locking, and audit log atomicity in `tests/test_quality_workflow.py`.
   - **ADR Validation:** Ensure correct ADR indexing and file patterns via `python scripts/validate_adrs.py`.
+
+## Amendment (2026-12-01)
+
+Keep the deviation, root-cause and CAPA workflow in Assure. Assure projects lock readiness and Core authorizes and enforces clinical locks.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

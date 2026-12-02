@@ -11,6 +11,8 @@
       "default": "./src/utils/themeController.js"
     },
     "./testing": "./mockGateway.js",
+    "./clinical": "./src/clinical/index.ts",
+    "./workflows": "./src/workflows/index.ts",
     "./vitest": {
       "types": "./accessibility-matcher.d.ts",
       "default": "./accessibility-matcher.js"

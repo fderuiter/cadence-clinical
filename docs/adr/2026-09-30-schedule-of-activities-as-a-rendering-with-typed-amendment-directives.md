@@ -1,7 +1,17 @@
 # ADR-2475: Schedule of Activities as a Rendering, with Typed Amendment Directives
 
-- **Status:** Accepted
+- **ID:** ADR-2475
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** ADR-2343
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/Protocol/ScheduleOfActivitiesTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

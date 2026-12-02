@@ -1,7 +1,17 @@
 # ADR-2198: Self-Hosted CI Runner and Trunk-Based Branching Lifecycle
 
-- **Status:** Accepted
-- Date: 2026-08-22
+- **ID:** ADR-2198
+- **Date:** 2026-08-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** .github/workflows/ci.yml
 - Authors: @fderuiter
 - Deciders: @fderuiter
 
@@ -78,3 +88,9 @@ This decision maps to system reliability and operational requirements under `PRD
 - **Verification Plan:**
   - Validate ADR compliance via `uv run python scripts/validate_adrs.py`.
   - Test runner connectivity by triggering a test workflow on a feature branch PR.
+
+## Amendment (2026-12-01)
+
+Keep the single-repository trunk workflow and current qualified CI checks. The deployment topology is the three-host design, independent of the runner implementation.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

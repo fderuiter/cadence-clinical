@@ -62,6 +62,14 @@ const props = defineProps({
     type: String,
     default: "",
   },
+  virtualRowCount: {
+    type: Number,
+    default: undefined,
+  },
+  ariaBusy: {
+    type: Boolean,
+    default: false,
+  },
   plain: {
     type: Boolean,
     default: false,
@@ -1017,6 +1025,8 @@ const handleRowKeydown = (event, row, idx) => {
         :data-testid="tableTestId || undefined"
         :aria-label="!labelledBy && ariaLabel ? ariaLabel : undefined"
         :aria-labelledby="effectiveTableLabelledBy"
+        :aria-rowcount="virtualRowCount"
+        :aria-busy="ariaBusy || undefined"
       >
         <caption :class="captionVisible ? 'table-caption-visible' : 'sr-only'">
           {{
@@ -1024,7 +1034,7 @@ const handleRowKeydown = (event, row, idx) => {
           }}
         </caption>
         <thead>
-          <tr>
+          <tr :aria-rowindex="virtualRowCount === undefined ? undefined : 1">
             <th v-if="selectable" class="col-select" scope="col">
               <slot name="header-select">
                 <span class="sr-only">Select</span>

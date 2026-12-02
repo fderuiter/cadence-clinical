@@ -95,7 +95,7 @@ public sealed partial class TrialOnboardingService(
             return IdentityErrors.ResidencyInvalid;
         }
 
-        CommercialTier requestedTier = CommercialTier.Individual;
+        CommercialTier requestedTier = CommercialTier.Complete;
         if (!string.IsNullOrWhiteSpace(input.Tier)
             && !Enum.TryParse(input.Tier.Trim(), ignoreCase: true, out requestedTier))
         {
@@ -310,13 +310,19 @@ public sealed partial class TrialOnboardingService(
             return crcRoleErr;
         }
 
-        if (await EnsureRoleDefinedAsync(
+        if (await EnsureRoleAndGrantAsync(
                 tenant,
                 ids.Role("TRIAL_DATA_MANAGER"),
                 "TRIAL_DATA_MANAGER",
                 "Trial data manager",
                 TrialDataManagerCapabilities,
+                ids.Grant("founder:trial-data-manager"),
+                Actor.Person(subject),
+                AuthorityScope.Tenant(),
+                GrantEpoch,
+                withGrantOption: false,
                 ids,
+                "trial-data-manager",
                 reason,
                 cancellationToken).ConfigureAwait(false) is { } dmRoleErr)
         {

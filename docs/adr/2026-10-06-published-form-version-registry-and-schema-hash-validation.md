@@ -1,13 +1,29 @@
 # ADR-2809: Published Form Version Registry and Schema Hash Validation
 
+- **ID:** ADR-2809
+- **Date:** 2026-10-06
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2622
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** eCRF form writes and associated regulated state use authoritative collection instances and one kernel command. See [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md).
+
+> Original header note: Status Superseded by [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md)
+
 > [!NOTE]
 > Superseded by [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md). eCRF forms are
 > kernel collection instances recorded against a CollectionSpec version, so Execution's `PublishedFormVersionRegistry`,
 > its `FormVersionPublishedConsumer` and its form submissions were deleted (#5460). The kernel still raises
 > `FormVersionPublished`.
 
-- **Status:** Superseded by [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md)
-- **Date:** 2026-10-06
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

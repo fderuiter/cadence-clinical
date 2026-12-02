@@ -1,7 +1,21 @@
 # ADR-2185: Dynamic Subject Enrollment and eCRF Visit Execution with Real Time Edit Checks
 
-- **Status:** Accepted
+- **ID:** ADR-2185
 - **Date:** 2026-08-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core, Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2624
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** Use Core-owned enrollment and collection evidence with versioned form metadata and edit-check verification. See [ADR-2624](2026-11-21-outbox-collection-edit-checks-and-pre-commit-preview.md).
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

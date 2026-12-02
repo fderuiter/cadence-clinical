@@ -113,8 +113,8 @@ same host ports as docker compose. It sets `OTEL_EXPORTER_OTLP_ENDPOINT` so tele
 `pnpm install --frozen-lockfile` and set its secret parameters with `dotnet user-secrets`
 first; [apps/apphost](../apps/apphost/README.md) lists them.
 
-For kernel and Canvas work, the `core` profile runs PostgreSQL, Keycloak, the 6 core backend hosts (`gateway`,
-`execution`, `etmf`, `ctms`, `knowledge`, `kernel`) and the `web` app:
+For kernel and Canvas work, the `core` profile runs PostgreSQL, Keycloak, the 8 core backend hosts (`gateway`,
+`execution`, `etmf`, `ctms`, `knowledge`, `kernel`, `platform-host` on 8020, `beacon-portal` on 8021) and the `web` app:
 
 ```bash
 dotnet run --project apps/apphost/src/Cadence.AppHost.csproj -- --AppHost:Profile=core

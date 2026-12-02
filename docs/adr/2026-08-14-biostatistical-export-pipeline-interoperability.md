@@ -1,9 +1,23 @@
 # ADR-2376: Biostatistical Export Pipeline Interoperability and Architecture
 
+- **ID:** ADR-2376
+- **Date:** 2026-08-14
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2243
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** The pure-Python export pipeline is a historical implementation of the retired runtime. Current authority is recorded in [ADR-2243](2026-09-28-topological-tier-based-dotnet-10-migration-and-python-decommissioning.md).
+
 Also known as: ADR-094 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-14
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

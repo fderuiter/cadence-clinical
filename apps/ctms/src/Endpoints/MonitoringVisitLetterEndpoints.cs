@@ -23,7 +23,7 @@ public static class MonitoringVisitLetterEndpoints
             .Produces<List<GeneratedLetterResponseDto>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission(MonitoringVisitEndpoints.ReadLetterPermission).RequireCallerStudyAndSiteScope();
+            .RequireDynamicCapability(MonitoringVisitEndpoints.ReadLetterPermission).RequireCallerStudyAndSiteScope();
 
         group.MapGet("/monitoring-visits/{visit_id}/letters/{letter_type}", GetMonitoringVisitLetterByTypeAsync)
             .WithTags("MonitoringVisitEndpoints")
@@ -32,7 +32,7 @@ public static class MonitoringVisitLetterEndpoints
             .Produces<GeneratedLetterResponseDto>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission(MonitoringVisitEndpoints.ReadLetterTypePermission).RequireCallerStudyAndSiteScope();
+            .RequireDynamicCapability(MonitoringVisitEndpoints.ReadLetterTypePermission).RequireCallerStudyAndSiteScope();
 
         return group;
     }

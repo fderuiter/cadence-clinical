@@ -1,6 +1,26 @@
 # ADR-2279: Unified Database Management and Pre-Boot Migrations
 
+- **ID:** ADR-2279
+- **Date:** 2026-07-22
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Data Integrity
+- **Supersedes:** None
+- **Superseded-By:** ADR-2247
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Shared PostgreSQL and controlled host-side migration composition replace the Python database session manager. Current authority is recorded in [ADR-2247](2026-09-29-clinical-kernel-single-database-schema-and-architecture-sentinel-hardening.md).
+
 ## Status
+
+Superseded
+
+Prior recorded stance
 
 Accepted
 

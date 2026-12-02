@@ -1,13 +1,26 @@
 # ADR-2429: Unified GxP Traceability and Tooling Pipeline for .NET 10 Migration
 
-Also known as: ADR-2235 (former number)
-
-- **Status:** Accepted
+- **ID:** ADR-2429
 - **Date:** 2026-09-02
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Assure
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2444
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+  Also known as: ADR-2235 (former number)
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Superseded on 2026-12-01 by [ADR-2444](2026-09-25-decommission-python-scripts-to-native-dotnet-10-tooling.md). Native Cadence CLI, .NET traceability and the current CI qualification workflow replace Python or dual-stack tooling.
 
 ## 1. Context & Problem Statement
 

@@ -1,12 +1,26 @@
 # ADR-2631: Agent Task Configurations Are Versioned and Qualified per Tenant
 
+- **ID:** ADR-2631
+- **Date:** 2026-10-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Workspace, Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 6
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 > [!NOTE]
 > Amended 2026-10-20 by #5574 (PR #5580): qualification names an evaluation run stored with `RecordEvaluationRun`
 > ([ADR-2634](2026-10-20-ai-task-configurations-are-measured-by-versioned-evaluations-and-production-signals.md) §4.4)
 > instead of taking a caller-stated `passed` flag. §4.2 step 3 and the open items in §5 describe the amended rule.
 
-- **Status:** Accepted
-- **Date:** 2026-10-20
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Issue:** #5385 (epic #5545)
@@ -138,3 +152,9 @@ the version exists and its content hash is current when someone signs it.
   runner routing and refusals) and `tests/Cadence.IntegrationTests/Intelligence` on PostgreSQL 18 as the application
   role (unqualified, changed and suspended configurations refused; the qualifier's own signature, accepted evidence
   and a complete configuration required; Row-Level Security; no delete).
+
+## Amendment (2026-12-01)
+
+Task configuration, qualification, cited writes and human approval remain binding for the governed harness.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

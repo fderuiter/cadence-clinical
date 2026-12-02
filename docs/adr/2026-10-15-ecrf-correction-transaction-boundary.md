@@ -1,12 +1,26 @@
 # ADR-2620: The eCRF Correction Transaction Boundary
 
+- **ID:** ADR-2620
+- **Date:** 2026-10-15
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core, Folio
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** ADR-139, ADR-2420
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2621, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 5
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 > [!NOTE]
 > Amended by [ADR-2621](2026-10-19-observation-corrections-are-revisions-locks-are-scoped-assertions.md): the kernel
 > specification adopts this ADR's revision model for corrections (K-FACT-1), and the per-observation
 > `ObservationLock` is replaced by scoped `Locked`/`Frozen` Assertions under #4729.
 
-- **Status:** Accepted
-- **Date:** 2026-10-15
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Issue:** #5366 (part of #5310, gate 2), the correction step of #5365
@@ -127,3 +141,9 @@ authoritative value, so a correction is complete when the kernel commit returns.
 - **Verification:** `tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs` (persistence, rollback at
   every commit stage, stale version, lock against correction race) and
   `KernelObservationHostPostgresTests.cs` (the HTTP path through the real host, and the browser-to-database check).
+
+## Amendment (2026-12-01)
+
+Keep the correction and its audit effects inside one transaction. Core owns revision history; scoped lock and freeze assertions replace the per-observation lock, and Folio consumes approved kernel and module contracts.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

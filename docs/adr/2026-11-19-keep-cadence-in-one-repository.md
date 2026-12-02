@@ -1,7 +1,17 @@
 # ADR-2603: Keep Cadence in One Repository
 
-- **Status:** Accepted
+- **ID:** ADR-2603
 - **Date:** 2026-11-19
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2602
+- **Enforced-By:** Process
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053
 - **Issues:** #5310, #5699

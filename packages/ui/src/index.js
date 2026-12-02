@@ -47,10 +47,12 @@ import {
 } from "./composables/useFocusTrap.js";
 import {
   handoffFocus,
-  handoffRetryFocus,
   useInlineFocusHandoff,
-  useRetryFocusHandoff,
 } from "./composables/useInlineFocusHandoff.js";
+import {
+  handoffRetryFocus,
+  useRetryFocusHandoff,
+} from "./composables/useRetryFocusHandoff.js";
 import {
   flushRegisteredDraftSources,
   flushRegisteredDraftSourcesSync,

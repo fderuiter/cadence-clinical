@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="NetArchTest.Rules" Version="1.3.2" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="NetArchTest.Rules" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../packages/database/src/Cadence.Database.csproj" />
+    <ProjectReference Include="../../packages/kernel/src/Cadence.Kernel.Modules/Cadence.Kernel.Modules.csproj" />
+    <LegacyProject Include="../../apps/**/*.csproj" Exclude="../../apps/**/bin/**;../../apps/**/obj/**;../../apps/**/node_modules/**" />
+    <TargetProject Include="../../platform/**/*.csproj;../../products/**/*.csproj"
+                   Exclude="../../platform/**/bin/**;../../platform/**/obj/**;../../platform/**/node_modules/**;../../products/**/bin/**;../../products/**/obj/**;../../products/**/node_modules/**" />
+    <ProjectReference Include="@(LegacyProject);@(TargetProject)" />
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>LegacyProject</_Parameter1>
+      <_Parameter2>@(LegacyProject->'%(Filename)', '|')</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TargetProject</_Parameter1>
+      <_Parameter2>@(TargetProject->'%(Filename)', '|')</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

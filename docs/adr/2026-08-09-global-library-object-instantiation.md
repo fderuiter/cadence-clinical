@@ -1,9 +1,23 @@
 # ADR-2352: Global Library Object Instantiation in Clinical Studies
 
+- **ID:** ADR-2352
+- **Date:** 2026-08-09
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Scheduled: Phase 4
+
+> [!NOTE]
+> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+
 Also known as: ADR-062 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-09
 - **Authors:** @fderuiter
 - **Deciders:** @lead_architect, @gxp_compliance_officer
 
@@ -75,3 +89,9 @@ When a study designer instantiates a library template, the platform clones the t
   - `apps/designer/main.py` (added `POST /api/v1/studies/{study_id}/library-instances` and Pydantic schemas)
 - **Verification Plan:**
   - Unit/integration tests added in `tests/test_global_library_api.py` validating successful instantiation, explicit version selection, and correct rejection of cross-sponsor/unauthorized requests.
+
+## Amendment (2026-12-01)
+
+Keep versioned library instantiation with stable source provenance. Blueprint owns design and compilation, applying Core concept and protocol contracts.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.

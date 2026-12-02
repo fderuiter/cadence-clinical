@@ -1,9 +1,23 @@
 # ADR-2296: On-Demand Consent Status Validation and Audit Hooks
 
+- **ID:** ADR-2296
+- **Date:** 2026-07-31
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Beacon
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2600
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Consent and clinical writes use authoritative Core state and the kernel command path. Current authority is recorded in [ADR-2600](2026-10-19-modules-write-through-the-kernel-command-path.md).
+
 Also known as: ADR-121 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-07-31
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

@@ -1,9 +1,23 @@
 # ADR-2377: Pluggable Relational SQLModel Database Store for Security Audit Logs
 
+- **ID:** ADR-2377
+- **Date:** 2026-08-14
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2541
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded on 2026-12-01.** Shared GxP audit interception replaces the pluggable SQLModel audit writer. Current authority is recorded in [ADR-2541](2026-09-30-consolidate-gxp-audit-interceptor-on-database-package.md).
+
 Also known as: ADR-2173 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-14
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

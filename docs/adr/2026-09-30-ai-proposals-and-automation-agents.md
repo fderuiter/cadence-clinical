@@ -1,7 +1,18 @@
 # ADR-2489: AI Proposals and Automation Agents
 
-- **Status:** Accepted
+- **ID:** ADR-2489
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Core, Workspace
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Kernel/ProposalTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

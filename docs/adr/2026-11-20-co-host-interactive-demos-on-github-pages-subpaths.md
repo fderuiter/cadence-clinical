@@ -1,10 +1,19 @@
 # ADR-2550: Co-Host Interactive Demos on GitHub Pages Subpaths
 
-- **Status:** Accepted
+- **ID:** ADR-2550
 - **Date:** 2026-11-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Workspace, Beacon
+- **GxP-Impact:** None
+- **Supersedes:** ADR-071, ADR-2329
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/PublicBundleValidatorServiceTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
-- **Supersedes:** [ADR-071](2026-08-14-github-pages-documentation-hosting.md)
 - **Requirements:** PRD-SYS-001 (Operational boundary isolation and public evaluation portal integrity)
 
 ---

@@ -1,9 +1,19 @@
 # ADR-2386: Unified De-identification Compliance Scan CLI, Pre-commit Hook, and Blocking CI Gate
 
-Also known as: ADR-097 (former number)
+- **ID:** ADR-2386
+- **Date:** 2026-08-17
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/PublicBundleValidatorServiceTests.cs
+  Also known as: ADR-097 (former number)
 
-- **Status:** Accepted
-- Date: 2026-08-17
 - Authors: @fderuiter
 - Deciders: @fderuiter
 - Requirement Reference: PRD-TMF-005
@@ -66,3 +76,9 @@ To ensure GxP and HIPAA compliance, clinical trial platforms must strictly preve
 
 - **Affected Repositories / Services:** Added `packages/deid`, configured `.pre-commit-config.yaml`, updated `pyproject.toml`, and integrated the blocking check within `.github/workflows/ci.yml`.
 - **Verification Plan:** Verified via local unit and CLI integration tests in `tests/test_deid.py`, running `uv run python -m packages.deid.cli` across the workspace.
+
+## Amendment (2026-12-01)
+
+Keep fail-closed source and public bundle checks. Current native C# scanners and the registered baseline define exclusions.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

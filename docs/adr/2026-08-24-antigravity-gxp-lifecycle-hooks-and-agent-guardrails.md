@@ -1,9 +1,23 @@
 # ADR-2397: Antigravity GxP Lifecycle Hooks and AI Coding Guardrails
 
+- **ID:** ADR-2397
+- **Date:** 2026-08-24
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 Also known as: ADR-2192 (former number)
 
-- **Status:** Accepted
-- **Date:** 2026-08-24
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -97,3 +111,9 @@ However, unregulated agent operations introduce significant risks in regulated l
 - Comprehensive unit and contract tests in `tests/test_antigravity_gxp_hooks.py` with `@req:PRD-SYS-053`.
 - Architecture sentinel validation via `uv run python scripts/validate_adrs.py`.
 - Full GxP compliance document regeneration via `uv run python scripts/sync_gxp.py`.
+
+## Amendment (2026-12-01)
+
+Retain attributable agent hook evidence through the current repository gates. Current qualification artifacts are produced by the integration owner.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

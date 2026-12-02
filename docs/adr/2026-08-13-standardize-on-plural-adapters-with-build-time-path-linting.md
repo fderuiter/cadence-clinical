@@ -1,11 +1,24 @@
 # ADR-2172: Standardize on Plural Adapters with Build-time Path Linting
 
-- **Status:** Accepted
+- **ID:** ADR-2172
 - **Date:** 2026-08-13
+- **Last-Revised:** 2026-12-01
+- **Status:** Deprecated
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Process
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
 ---
+
+> [!NOTE]
+> Deprecated on 2026-12-01. The recorded dependency or implementation workaround was specific to the retired prototype toolchain.
 
 ## 1. Context & Problem Statement
 

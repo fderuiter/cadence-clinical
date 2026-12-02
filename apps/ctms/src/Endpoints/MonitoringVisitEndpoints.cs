@@ -35,7 +35,7 @@ public static class MonitoringVisitEndpoints
             .WithSummary("List monitoring visits filtered by study, site, CRA, or status.")
             .Produces<List<MonitoringVisitResponseDto>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .RequirePermission(ReadPermission).RequireCallerStudyAndSiteScope();
+            .RequireDynamicCapability(ReadPermission).RequireCallerStudyAndSiteScope();
 
         group.MapPost("/monitoring-visits", ScheduleMonitoringVisitAsync)
             .WithName("ScheduleMonitoringVisit")
@@ -43,7 +43,7 @@ public static class MonitoringVisitEndpoints
             .Produces<MonitoringVisitResponseDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .RequirePermission(CreatePermission).RequireCallerStudyAndSiteScope();
+            .RequireDynamicCapability(CreatePermission).RequireCallerStudyAndSiteScope();
 
         group.MapPost("/monitoring-visits/{visit_id}/complete", CompleteMonitoringVisitAsync)
             .WithName("CompleteMonitoringVisit")
@@ -52,7 +52,7 @@ public static class MonitoringVisitEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission(UpdatePermission).RequireCallerStudyAndSiteScope();
+            .RequireDynamicCapability(UpdatePermission).RequireCallerStudyAndSiteScope();
 
         group.MapPost("/monitoring-visits/{visit_id}/sign-off", SignOffMonitoringVisitAsync)
             .WithName("SignOffMonitoringVisit")
@@ -61,7 +61,7 @@ public static class MonitoringVisitEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission(SignOffPermission).RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability(SignOffPermission).RequireCallerStudyAndSiteScope()
             .RequireElectronicSignature("ctms.monitoring_visit.sign_off", http => http.Request.Path.Value ?? string.Empty);
 
         group.MapMonitoringVisitLetterEndpoints();

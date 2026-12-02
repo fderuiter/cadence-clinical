@@ -354,7 +354,7 @@ public static partial class PreCommitOpenApiService
             string[] projects = Directory.GetFiles(dir, "*.csproj");
             if (projects.Length == 1)
             {
-                return Path.GetRelativePath(fullRepoRoot, projects[0]);
+                return Path.GetRelativePath(fullRepoRoot, projects[0]).Replace('\\', '/');
             }
 
             if (string.Equals(dir, fullRepoRoot, StringComparison.Ordinal))

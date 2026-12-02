@@ -1,7 +1,21 @@
 # ADR-2547: Keycloak Self-Registration and Clinical Kernel Trial Bootstrap
 
-- **Status:** Accepted
+- **ID:** ADR-2547
 - **Date:** 2026-11-20
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Core
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.UnitTests/Gateway/KeycloakRealmTenantTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001, PRD-SYS-004, PRD-SYS-192
@@ -55,3 +69,9 @@ Cadence Clinical previously restricted Keycloak sign-in to pre-seeded users in `
 
 - **Affected Repositories / Services:** `packages/kernel` (`Abstractions`, `Domain`, `Application`, `Persistence`, `Api`), `apps/kernel-api`, `apps/apphost`, `apps/web`, `docker/cadence-realm.json`, `docker/docker-compose.yml`.
 - **Verification Plan:** Verified via `CommercialAndOnboardingUnitTests`, `KernelDbContextModelTests`, `KeycloakRealmTenantTests`, PostgreSQL 18 forced-RLS integration tests (`KernelTrialOnboardingPostgresTests`, `KernelSchemaPostgresTests`), and Vitest suites (`trial_onboarding_and_plans.test.js`, `screen_availability.test.js`).
+
+## Amendment (2026-12-01)
+
+Keep Keycloak subject and tenant identity separate from commercial subscriptions and entitlements. The product matrix defines commercial ownership.
+
+See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.

@@ -1,12 +1,29 @@
 # ADR-062: PI-only Atomic Batch Electronic Sign-Off in Execution
 
+- **ID:** ADR-062
+- **Date:** 2026-08-08
+- **Last-Revised:** 2026-12-01
+- **Status:** Superseded
+- **Category:** legacy
+- **Scope:** Cross-Cutting
+- **GxP-Impact:** 21 CFR Part 11
+- **Supersedes:** None
+- **Superseded-By:** ADR-2622
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** Process
+
+> [!NOTE]
+> **Superseded (2026-12-01).** eCRF form writes and associated regulated state use authoritative collection instances and one kernel command. See [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md).
+
+> Original header note: Status Superseded by [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md)
+> Original header note: Date 2026-08-08 (Updated: 2026-08-25)
+
 > [!NOTE]
 > Superseded by [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md). Execution's form
 > submissions and their batch sign-off endpoint were deleted (#5460); a form signature is a kernel attestation over the
 > collection instance's member revisions, built under #5463.
 
-- **Status:** Superseded by [ADR-2622](2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md)
-- **Date:** 2026-08-08 (Updated: 2026-08-25)
 - **Authors:** @fderuiter
 - **Deciders:** @engineering-lead, @quality-compliance
 

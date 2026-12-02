@@ -1,7 +1,18 @@
 # ADR-328: Preservation of CDASH Type Definition Pristine State
 
-- **Status:** Accepted
+- **ID:** ADR-328
 - **Date:** 2026-09-11
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** Scheduled: Phase 3
+
 - **Authors:** @jules
 - **Deciders:** @validator, @reviewer
 

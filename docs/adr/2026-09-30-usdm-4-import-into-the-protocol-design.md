@@ -1,7 +1,18 @@
 # ADR-2473: CDISC USDM 4 Import into the Protocol Design
 
-- **Status:** Accepted
+- **ID:** ADR-2473
 - **Date:** 2026-09-30
+- **Last-Revised:** 2026-12-01
+- **Status:** Accepted
+- **Category:** legacy
+- **Scope:** Blueprint
+- **GxP-Impact:** USDM/DDF
+- **Supersedes:** ADR-2266, ADR-2267, ADR-2280, ADR-2441
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** None
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/UsdmDesignImporterTests.cs
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

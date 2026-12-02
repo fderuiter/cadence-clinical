@@ -1,7 +1,17 @@
 # ADR-147: Task-Driven CRA Workspace Routing & Multi-Select Batch SDV
 
-- **Status:** Accepted
+- **ID:** ADR-147
 - **Date:** 2026-08-03
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** legacy
+- **Scope:** Atlas, Folio
+- **GxP-Impact:** None
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** apps/web/tests/batch_verification_gxp.test.js
 - **Authors:** @google-labs-jules[bot]
 - **Deciders:** @lead-architect, @fderuiter, @quality-officer
 - **Requirements:** PRD-SYS-001
@@ -88,3 +98,9 @@ To support efficient monitoring workflows and maintain strict compliance with re
     4. Compliance lockout rejection if the authentication token exceeds 60 seconds.
     5. Automatic clear of verification states and dispatch of high-priority workspace notifications on verified field edits.
   - Validated that the test suite compiles and runs successfully under Vitest.
+
+## Amendment (2026-12-01)
+
+Atlas and Folio retain their scoped monitoring and site workflows. Core is authoritative for current grants, signatures and effective clinical evidence. Direct calls to retired service boundaries describe the earlier deployment.
+
+See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).

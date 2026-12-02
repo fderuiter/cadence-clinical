@@ -35,6 +35,8 @@
     <ProjectReference Include="..\..\knowledge\src\Cadence.Apps.Knowledge.csproj" />
     <ProjectReference Include="..\..\payments\src\Cadence.Apps.Payments.csproj" />
     <ProjectReference Include="..\..\kernel-api\src\Cadence.Kernel.Host.csproj" />
+    <ProjectReference Include="..\..\..\platform\host\Cadence.Platform.Host\Cadence.Platform.Host.csproj" />
+    <ProjectReference Include="..\..\..\products\beacon\portal\Cadence.Beacon.Portal.csproj" />
   </ItemGroup>
 
   <!-- The service topology manifest (#5315): a library the AppHost reads, not a service it runs. -->

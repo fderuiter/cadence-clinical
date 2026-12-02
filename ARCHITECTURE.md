@@ -1,5 +1,11 @@
 # Cadence Architecture
 
+> [!NOTE]
+> Archived architecture narrative. [Product Taxonomy and Branding ADR](docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md)
+> and the [product matrix](docs/product-matrix.md) govern target topology, product
+> ownership, naming and delivery gates. The service inventory below records the
+> runtime layout used at the start of the migration.
+
 This document describes the system in two views: the **target architecture** (kernel, engines and
 applications) and the **running system today** (a gateway in front of 16 ASP.NET Core product services and the kernel API host). The
 gap between them is closed by the kernel roadmap and by
@@ -183,16 +189,16 @@ Other runtime pieces:
 
 <!-- runtime-components:begin (generated from packages/topology/src/ServiceTopology.cs and apps/*/vite.config.js by `pnpm cadence generate-cli-docs`; do not edit) -->
 
-| Component              | Path                          | Notes                                                                                                                                                                                                                                                                                           |
-| ---------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web client             | `apps/web`                    | Vue 3 + Vite (port 3000, compose `web`); signs in through Keycloak                                                                                                                                                                                                                              |
-| Subject portal         | `apps/subject-portal`         | Participant PWA (port 5174, compose `subject-portal`)                                                                                                                                                                                                                                           |
-| Aspire AppHost         | `apps/apphost`                | Local orchestration of PostgreSQL (database `cadence`), MinIO, Keycloak, all 18 .NET hosts and the web apps; the `core` profile runs the 6 core backend hosts (`gateway`, `execution`, `etmf`, `ctms`, `knowledge`, `kernel`) and `web` only, optionally on an existing PostgreSQL and Keycloak |
-| Keycloak               | `docker/cadence-realm.json`   | OIDC identity provider (port 8080), realm `cadence`                                                                                                                                                                                                                                             |
-| PostgreSQL 18          | compose `postgres`            | One `cadence` database partitioned across 18 EF Core module schemas (ADR-2447)                                                                                                                                                                                                                  |
-| MinIO, ClamAV          | compose profile `storage`     | Object storage (fileshare, through `packages/storage`) and upload scanning (no service calls ClamAV yet)                                                                                                                                                                                        |
-| Front proxy            | compose `front-proxy` (nginx) | Port 8000; forwards the web apps' API calls to the gateway                                                                                                                                                                                                                                      |
-| Other compose services | `docker/docker-compose.yml`   | `dotnet-dev` (profile `dotnet` SDK container with isolated NuGet and MSBuild volumes)                                                                                                                                                                                                           |
+| Component              | Path                          | Notes                                                                                                                                                                                                                                                                                                                             |
+| ---------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web client             | `apps/web`                    | Vue 3 + Vite (port 3000, compose `web`); signs in through Keycloak                                                                                                                                                                                                                                                                |
+| Subject portal         | `apps/subject-portal`         | Participant PWA (port 5174, compose `subject-portal`)                                                                                                                                                                                                                                                                             |
+| Aspire AppHost         | `apps/apphost`                | Local orchestration of PostgreSQL (database `cadence`), MinIO, Keycloak, all 18 .NET hosts and the web apps; the `core` profile runs the 8 core backend hosts (`gateway`, `execution`, `etmf`, `ctms`, `knowledge`, `kernel`, `platform-host`, `beacon-portal`) and `web` only, optionally on an existing PostgreSQL and Keycloak |
+| Keycloak               | `docker/cadence-realm.json`   | OIDC identity provider (port 8080), realm `cadence`                                                                                                                                                                                                                                                                               |
+| PostgreSQL 18          | compose `postgres`            | One `cadence` database partitioned across 18 EF Core module schemas (ADR-2447)                                                                                                                                                                                                                                                    |
+| MinIO, ClamAV          | compose profile `storage`     | Object storage (fileshare, through `packages/storage`) and upload scanning (no service calls ClamAV yet)                                                                                                                                                                                                                          |
+| Front proxy            | compose `front-proxy` (nginx) | Port 8000; forwards the web apps' API calls to the gateway                                                                                                                                                                                                                                                                        |
+| Other compose services | `docker/docker-compose.yml`   | `dotnet-dev` (profile `dotnet` SDK container with isolated NuGet and MSBuild volumes)                                                                                                                                                                                                                                             |
 
 <!-- runtime-components:end -->
 
@@ -409,7 +415,7 @@ qualification) by the kernel's policy evaluator (ADR-2251), not from role string
 
 ## 7. Migration path
 
-Cadence develops and integrates in one repository under [ADR-2603](docs/adr/2026-11-19-keep-cadence-in-one-repository.md). Follow the [project plan](docs/PROJECT_PLAN.md) for current delivery order, module owners, and acceptance evidence. The [kernel roadmap (spec §15)](docs/kernel/CLINICAL_KERNEL_SPECIFICATION.md#15-roadmap) describes the longer-term capability phases:
+Cadence develops and integrates in one repository under [ADR-2603](docs/adr/2026-11-19-keep-cadence-in-one-repository.md). The [seven-phase master roadmap](docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap) governs product delivery order, and the [decision register](docs/adr/README.md) indexes active ADRs by product. The [kernel roadmap (spec §15)](docs/kernel/CLINICAL_KERNEL_SPECIFICATION.md#15-roadmap) describes the longer-term capability phases:
 
 | Phase                          | Outcome                                                                              |
 | ------------------------------ | ------------------------------------------------------------------------------------ |

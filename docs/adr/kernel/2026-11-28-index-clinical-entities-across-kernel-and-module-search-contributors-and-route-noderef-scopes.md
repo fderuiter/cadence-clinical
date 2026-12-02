@@ -1,7 +1,21 @@
 # ADR-KERNEL-20261128-index-clinical-entities-across-kernel-and-module-search-contributors-and-route-noderef-scopes: Index clinical entities across kernel and module search contributors and route NodeRef scopes
 
-- **Status:** Accepted
+- **ID:** ADR-KERNEL-20261128-index-clinical-entities-across-kernel-and-module-search-contributors-and-route-noderef-scopes
 - **Date:** 2026-11-28
+- **Last-Revised:** 2026-12-01
+- **Status:** Amended
+- **Category:** kernel
+- **Scope:** Core, Workspace, Folio
+- **GxP-Impact:** Blinding/RLS
+- **Supersedes:** None
+- **Superseded-By:** None
+- **Amends:** None
+- **Related-ADRs:** ADR-2484, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelSearchPostgresTests.cs
+
+> [!NOTE]
+> The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.
+
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -54,3 +68,9 @@ ADR-2484 established tenant-scoped PostgreSQL full-text search (`to_tsvector('si
 
 - **Affected Repositories / Services:** `packages/kernel` (`Cadence.Kernel.Abstractions`, `Cadence.Kernel.Application`, `Cadence.Kernel.Persistence`, `Cadence.Kernel.Api`), `apps/execution/module` (`Cadence.Modules.Execution`), `apps/intelligence` (`Cadence.Modules.Intelligence`), and `apps/web`.
 - **Verification Plan:** Verified via `KernelSearchTests`, `AgentToolTests`, `KernelLayeringTests`, PostgreSQL `KernelSearchPostgresTests` and `ExecutionFormQueryHostPostgresTests` (`EXPLAIN` GIN index plans + RLS + `K-AUTH-4` blinding), Vitest (`CommandPaletteOverlay.spec.js`, `clinical_context_bar_route_scope.spec.ts`, `cold_boot_bundle.spec.ts`), and Playwright E2E accessibility and routing tests (`web-accessibility.spec.ts`).
+
+## Amendment (2026-12-01)
+
+Public search contributors return authorized projections across product boundaries. Compose results in-process without SQL joins between product schemas.
+
+See the [Product Taxonomy and Branding ADR](../platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.
