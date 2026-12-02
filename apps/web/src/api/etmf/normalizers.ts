@@ -2,6 +2,8 @@
  * Payload normalization helpers for .NET camelCase and Python snake_case eTMF records.
  */
 
+export { inferRegulatedDocumentMimeType } from "../../utils/etmfMime";
+
 export function normalizeClassificationCandidate(
   raw: Record<string, unknown> | null
 ) {

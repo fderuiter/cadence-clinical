@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { DEMO_STUDY, getDemoPersonaByWorkflow } from "demo-fixtures";
 import { etmfService } from "../api/etmf";
+import { inferRegulatedDocumentMimeType } from "../utils/etmfMime";
 import { getSyncedStudyScope, syncActiveStudyScope } from "./studyScopeBridge";
 import {
   formatScopeForbiddenGuidance,
@@ -14,6 +15,8 @@ import {
   nextDemoStep,
 } from "../utils/demoMode.js";
 import { useAuthStore } from "./auth.js";
+
+export { inferRegulatedDocumentMimeType };
 
 export function arrayBufferToBase64(buffer) {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
@@ -691,6 +694,7 @@ export const useEtmfStore = defineStore("etmf", {
               contentBase64 = arrayBufferToBase64(buf);
             }
           }
+          const resolvedFilename = formData.get("filename") || "document.pdf";
           body = {
             study_id:
               String(formData.get("study_id") || "").trim() ||
@@ -701,10 +705,13 @@ export const useEtmfStore = defineStore("etmf", {
               null,
             artifact_type:
               formData.get("artifact_type") || "Clinical Trial Protocol",
-            filename: formData.get("filename") || "document.pdf",
+            filename: resolvedFilename,
             content: formData.get("content") || null,
             content_base64: contentBase64,
-            mime_type: formData.get("mime_type") || "application/pdf",
+            mime_type: inferRegulatedDocumentMimeType(
+              resolvedFilename,
+              formData.get("mime_type") || rawFile?.type
+            ),
             artifact_code:
               formData.get("artifact_code") ||
               this.selectedArtifactId ||
@@ -718,15 +725,19 @@ export const useEtmfStore = defineStore("etmf", {
           changeReason =
             String(formData?.reason_for_change || "").trim() ||
             "Initial upload";
+          const resolvedFilename = formData?.filename || "document.pdf";
           body = {
             study_id: formData?.study_id || this.currentStudyId,
             site_id: formData?.site_id || this.currentSiteId || null,
             artifact_type: formData?.artifact_type || "Clinical Trial Protocol",
-            filename: formData?.filename || "document.pdf",
+            filename: resolvedFilename,
             content: formData?.content ?? null,
             content_base64:
               formData?.content_base64 ?? formData?.contentBase64 ?? null,
-            mime_type: formData?.mime_type || "application/pdf",
+            mime_type: inferRegulatedDocumentMimeType(
+              resolvedFilename,
+              formData?.mime_type ?? formData?.mimeType
+            ),
             artifact_code:
               formData?.artifact_code || this.selectedArtifactId || "01.01.01",
             zone: formData?.zone || 1,
@@ -943,10 +954,12 @@ export const useEtmfStore = defineStore("etmf", {
               artifact_code: primary?.artifact_code ?? "",
               artifact_type: primary?.artifact_type ?? "",
               filename: result.filename || scopedPayload.filename,
-              mime_type:
+              mime_type: inferRegulatedDocumentMimeType(
+                result.filename || scopedPayload.filename,
                 result?.intelligence_report?.mime_type ||
-                scopedPayload.mime_type ||
-                "application/pdf",
+                  scopedPayload.mime_type ||
+                  scopedPayload.mimeType
+              ),
               content_checksum:
                 result?.intelligence_report?.sha256_hash || null,
               created_at: result.staged_at || "",

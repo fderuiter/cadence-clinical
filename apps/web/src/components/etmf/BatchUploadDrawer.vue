@@ -355,7 +355,11 @@ import {
 } from "ui";
 import { AlertTriangle, FileSearch, UploadCloud, X } from "lucide-vue-next";
 import SupportDetails from "../canvas/SupportDetails.vue";
-import { useEtmfStore, arrayBufferToBase64 } from "../../stores/etmf.js";
+import {
+  useEtmfStore,
+  arrayBufferToBase64,
+  inferRegulatedDocumentMimeType,
+} from "../../stores/etmf.js";
 import { useAuthStore } from "../../stores/auth.js";
 import { useToastStore } from "../../stores/toasts.js";
 import {
@@ -677,7 +681,10 @@ async function startBatchUpload() {
         filename: item.file.name,
         content: textContent,
         content_base64: contentBase64,
-        mime_type: item.file.type || "application/pdf",
+        mime_type: inferRegulatedDocumentMimeType(
+          item.file.name,
+          item.file.type
+        ),
         study_id: targetStudyId,
         site_id: targetSiteId,
         reason_for_change: reasonForChange.value,

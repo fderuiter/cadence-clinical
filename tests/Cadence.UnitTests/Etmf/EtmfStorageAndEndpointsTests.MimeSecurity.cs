@@ -197,7 +197,20 @@ public sealed partial class EtmfStorageAndEndpointsTests
             ct);
         conflictingMimeStageResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        // 4. Ingest text-only upload declared as application/pdf -> 400 Bad Request
+        // 4. Stage-QC non-PDF extension/MIME conflict (.docx filename paired with text/plain) -> 400 Bad Request
+        var conflictingDocxStageResp = await crcClient.PostAsJsonAsync(
+            "/api/v1/etmf/intelligence/stage-qc",
+            new StageDocumentQCRequest(
+                Content: "Plain text body disguised under a .docx filename",
+                Filename: "Disguised_Synopsis.docx",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                MimeType: "text/plain",
+                ReasonForChange: Reason),
+            ct);
+        conflictingDocxStageResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // 5. Ingest text-only upload declared as application/pdf -> 400 Bad Request
         var textOnlyIngestResp = await crcClient.PostAsJsonAsync(
             "/api/v1/etmf/ingest",
             new IngestDocumentRequest(
@@ -233,7 +246,7 @@ public sealed partial class EtmfStorageAndEndpointsTests
         }
         _webhookRecorder.Calls.Should().BeEmpty();
 
-        // 5. Valid %PDF- magic-byte QC staging upload succeeds with canonical application/pdf MIME type.
+        // 6. Valid %PDF- magic-byte QC staging upload and .txt plain-text QC staging upload both succeed cleanly.
         var validPdfStageResp = await crcClient.PostAsJsonAsync(
             "/api/v1/etmf/intelligence/stage-qc",
             new StageDocumentQCRequest(
@@ -253,6 +266,22 @@ public sealed partial class EtmfStorageAndEndpointsTests
         var persisted = await detailResp.Content.ReadFromJsonAsync<EtmfDocView>(ct);
         persisted!.MimeType.Should().Be("application/pdf");
         persisted.ObjectKey.Should().NotBeNullOrWhiteSpace();
+
+        var validTxtStageResp = await crcClient.PostAsJsonAsync(
+            "/api/v1/etmf/intelligence/stage-qc",
+            new StageDocumentQCRequest(
+                Content: "Site startup readiness notes for clinical QC review",
+                Filename: "Site_Startup_Notes.txt",
+                StudyId: StudyId,
+                SiteId: SiteId,
+                MimeType: null,
+                ReasonForChange: Reason),
+            ct);
+        validTxtStageResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var stagedTxt = await validTxtStageResp.Content.ReadFromJsonAsync<CraqcStagingItem>(ct);
+        var txtDetailResp = await crcClient.GetAsync($"/api/v1/etmf/documents/{stagedTxt!.DocumentId}", ct);
+        var persistedTxt = await txtDetailResp.Content.ReadFromJsonAsync<EtmfDocView>(ct);
+        persistedTxt!.MimeType.Should().Be("text/plain");
     }
 
     [Fact]

@@ -180,6 +180,7 @@ describe("SsuGreenlightConsole essential document staging (#4523)", () => {
     const [call] = recordedStageCalls;
     expect(call.authHeader).toBe("Bearer live-jwt-token");
     expect(call.body.filename).toBe("FDA_1572_Site101.pdf");
+    expect(call.body.contentBase64).toBe(Buffer.from(bytes).toString("base64"));
     expect(call.body.studyId).toBe("PROTOCOL-2026-01");
     expect(call.body.siteId).toBe("SITE-101");
     expect(call.body.artifactHint).toContain(`[sha256:${expectedHash}]`);

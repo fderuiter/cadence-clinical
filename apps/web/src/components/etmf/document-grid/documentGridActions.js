@@ -1,5 +1,8 @@
 import { etmfService } from "../../../api/etmf";
-import { arrayBufferToBase64 } from "../../../stores/etmf";
+import {
+  arrayBufferToBase64,
+  inferRegulatedDocumentMimeType,
+} from "../../../stores/etmf";
 import { useToastStore } from "../../../stores/toasts.js";
 
 export async function executeCommitTaxonomy({
@@ -169,7 +172,10 @@ export async function executeSubmitDocumentUpload({
       formData.append("content_base64", arrayBufferToBase64(rawBuffer));
     }
     formData.append("file", file);
-    formData.append("mime_type", file.type || "application/pdf");
+    formData.append(
+      "mime_type",
+      inferRegulatedDocumentMimeType(file.name, file.type)
+    );
     formData.append("artifact_code", artifactCode);
     formData.append("zone", String(zoneInt));
     formData.append("section", sectionStr);

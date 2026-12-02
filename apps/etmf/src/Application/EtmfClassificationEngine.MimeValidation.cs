@@ -104,16 +104,19 @@ public static partial class EtmfClassificationEngine
             return false;
         }
 
+        string? expectedMimeForExtension = extension switch
+        {
+            ".pdf" => PdfMimeType,
+            ".txt" => PlainTextMimeType,
+            ".doc" => MsWordMimeType,
+            ".docx" => DocxMimeType,
+            _ => null,
+        };
+
         string normalizedMime = NormalizeMimeType(rawMimeType);
         if (string.IsNullOrEmpty(normalizedMime))
         {
-            normalizedMime = extension switch
-            {
-                ".txt" => PlainTextMimeType,
-                ".doc" => MsWordMimeType,
-                ".docx" => DocxMimeType,
-                _ => PdfMimeType,
-            };
+            normalizedMime = expectedMimeForExtension ?? PdfMimeType;
         }
 
         if (!AllowedUploadMimeTypes.Contains(normalizedMime))
@@ -130,28 +133,16 @@ public static partial class EtmfClassificationEngine
             return false;
         }
 
-        bool declaresPdf = string.Equals(normalizedMime, PdfMimeType, StringComparison.Ordinal)
-            || string.Equals(extension, ".pdf", StringComparison.Ordinal);
-
-        if (declaresPdf)
+        if (expectedMimeForExtension is not null
+            && !string.Equals(normalizedMime, expectedMimeForExtension, StringComparison.Ordinal))
         {
-            if (string.Equals(extension, ".pdf", StringComparison.Ordinal)
-                && !string.Equals(normalizedMime, PdfMimeType, StringComparison.Ordinal))
-            {
-                errorStatusCode = StatusCodes.Status400BadRequest;
-                errorMessage = $"Filename '{filename}' has a .pdf extension that conflicts with declared MIME type '{normalizedMime}'.";
-                return false;
-            }
+            errorStatusCode = StatusCodes.Status400BadRequest;
+            errorMessage = $"Filename '{filename}' has a '{extension}' extension that conflicts with declared MIME type '{normalizedMime}'.";
+            return false;
+        }
 
-            if (extension.Length > 0
-                && !string.Equals(extension, ".pdf", StringComparison.Ordinal)
-                && string.Equals(normalizedMime, PdfMimeType, StringComparison.Ordinal))
-            {
-                errorStatusCode = StatusCodes.Status400BadRequest;
-                errorMessage = $"Filename '{filename}' has a '{extension}' extension that conflicts with declared MIME type '{PdfMimeType}'.";
-                return false;
-            }
-
+        if (string.Equals(normalizedMime, PdfMimeType, StringComparison.Ordinal))
+        {
             if (!HasPdfMagicBytes(payloadBytes))
             {
                 errorStatusCode = StatusCodes.Status400BadRequest;

@@ -1135,6 +1135,7 @@ import {
   resolveRouteAndRouter,
 } from "../../composables/useRouteScopeSync";
 import { useAuthStore } from "../../stores/auth";
+import { inferRegulatedDocumentMimeType } from "../../stores/etmf.js";
 import { useToastStore } from "../../stores/toasts.js";
 import {
   resolveHydratedWorkspaceScope,
@@ -1353,19 +1354,23 @@ async function submitDoc() {
   try {
     const rawBuffer = await docForm.file.arrayBuffer();
     const fileHash = await sha256Hex(rawBuffer);
+    const contentBase64 =
+      rawBuffer.byteLength > 0 ? arrayBufferToBase64(rawBuffer) : null;
     const contentText =
-      new TextDecoder("utf-8", { fatal: false }).decode(rawBuffer) ||
-      arrayBufferToBase64(rawBuffer);
+      new TextDecoder("utf-8", { fatal: false })
+        .decode(rawBuffer)
+        .slice(0, 8192) || contentBase64;
     const taxonomy =
       DOC_TYPE_TAXONOMY[docForm.type] || DOC_TYPE_TAXONOMY.FDA_1572;
     const fileName = docForm.file.name || docForm.fileName;
 
     const stagedDoc = await etmfService.stageQcDocument({
       content: contentText,
+      contentBase64,
       studyId: activeStudyId.value,
       siteId: activeSiteId.value,
       filename: fileName,
-      mimeType: docForm.file.type || "application/pdf",
+      mimeType: inferRegulatedDocumentMimeType(fileName, docForm.file.type),
       artifactHint: `${taxonomy.artifactType} (${taxonomy.artifactCode}) [sha256:${fileHash}]`,
       reasonForChange:
         docForm.reasonForChange?.trim() ||

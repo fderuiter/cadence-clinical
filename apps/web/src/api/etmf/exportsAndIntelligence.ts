@@ -13,6 +13,7 @@ import {
   type SubmitQcReviewPayload,
 } from "../etmf";
 import {
+  inferRegulatedDocumentMimeType,
   normalizeIntelligenceReport,
   normalizeQcStagingItem,
   normalizeTmfDocument,
@@ -142,7 +143,10 @@ export const etmfExportsAndIntelligenceSlice = {
       filename: body.filename,
       studyId: body.studyId ?? body.study_id ?? "",
       siteId: body.siteId ?? body.site_id ?? null,
-      mimeType: body.mimeType ?? body.mime_type ?? "application/pdf",
+      mimeType: inferRegulatedDocumentMimeType(
+        body.filename,
+        body.mimeType ?? body.mime_type
+      ),
       artifactHint: body.artifactHint ?? body.artifact_hint ?? null,
       taxonomyVersion:
         body.taxonomyVersion ?? body.taxonomy_version ?? "v3.2.0-complete",

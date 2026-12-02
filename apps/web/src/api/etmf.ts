@@ -2,7 +2,10 @@ import { buildAuditHeaders } from "ui";
 import { createOpenApiClient, unwrapResponse } from "./client";
 import type { components, paths as EtmfPaths } from "./generated/etmf";
 import { openApiClient } from "./legacyClient";
-import { normalizeTmfDocument } from "./etmf/normalizers";
+import {
+  inferRegulatedDocumentMimeType,
+  normalizeTmfDocument,
+} from "./etmf/normalizers";
 
 type EtmfSchemas = components["schemas"];
 
@@ -199,15 +202,18 @@ export const etmfService = {
 
   async ingestDocument(body: unknown, options: Record<string, unknown> = {}) {
     const raw = (body ?? {}) as Record<string, unknown>;
+    const filename = String(raw.filename ?? raw.file_name ?? "document.pdf");
     const wireBody: EtmfSchemas["Etmf_IngestDocumentRequest"] = {
-      filename: String(raw.filename ?? raw.file_name ?? "document.pdf"),
+      filename,
       content: (raw.content as string | null) ?? null,
       contentBase64:
         ((raw.contentBase64 ?? raw.content_base64) as string | null) ?? null,
       studyId: (raw.studyId ?? raw.study_id ?? null) as string | null,
       siteId: (raw.siteId ?? raw.site_id ?? null) as string | null,
-      mimeType:
-        ((raw.mimeType ?? raw.mime_type) as string | null) ?? "application/pdf",
+      mimeType: inferRegulatedDocumentMimeType(
+        filename,
+        raw.mimeType ?? raw.mime_type
+      ),
       zone: (raw.zone as number | string) ?? 1,
       section: (raw.section as string | null) ?? null,
       artifactCode: (raw.artifactCode ?? raw.artifact_code ?? null) as

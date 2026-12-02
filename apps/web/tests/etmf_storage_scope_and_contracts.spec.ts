@@ -13,7 +13,10 @@ import { etmfService } from "../src/api/etmf";
 import { kernelApi } from "../src/api/kernelApi";
 import { ApiError } from "../src/api/client";
 import { useAuthStore } from "../src/stores/auth";
-import { useEtmfStore } from "../src/stores/etmf";
+import {
+  inferRegulatedDocumentMimeType,
+  useEtmfStore,
+} from "../src/stores/etmf";
 import { signInAs } from "./helpers/signIn.js";
 
 describe("eTMF binary storage, scope propagation, role gates, and mapped contracts", () => {
@@ -735,5 +738,23 @@ describe("eTMF binary storage, scope propagation, role gates, and mapped contrac
     expect(fallbackBlob).toBeInstanceOf(Blob);
     expect(fallbackBlob.type).toBe("application/octet-stream");
     binaryFallbackModal.unmount();
+  });
+
+  it("infers canonical regulatory MIME types from filename extensions when browser File.type is omitted", () => {
+    expect(inferRegulatedDocumentMimeType("Site_Notes.txt", "")).toBe(
+      "text/plain"
+    );
+    expect(inferRegulatedDocumentMimeType("Legacy_Form.DOC", undefined)).toBe(
+      "application/msword"
+    );
+    expect(inferRegulatedDocumentMimeType("Protocol_Synopsis.docx", null)).toBe(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    );
+    expect(inferRegulatedDocumentMimeType("FDA_Form_1572.pdf", "")).toBe(
+      "application/pdf"
+    );
+    expect(
+      inferRegulatedDocumentMimeType("protocol-canary.pdf", "TEXT/HTML")
+    ).toBe("TEXT/HTML");
   });
 });
