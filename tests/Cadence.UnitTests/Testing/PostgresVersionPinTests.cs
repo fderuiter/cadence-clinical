@@ -28,7 +28,7 @@ public sealed partial class PostgresVersionPinTests
         "docker/docker-compose.yml",
         ".github/workflows/ci.yml",
         ".github/workflows/production-pipeline.yml",
-        "apps/apphost/src/Program.cs",
+        "packages/tooling_core/src/Services/LocalDevOrchestrator.cs",
     ];
 
     [Fact]
@@ -45,12 +45,12 @@ public sealed partial class PostgresVersionPinTests
     }
 
     [Fact]
-    public void AppHost_RunsTheTestImage()
+    public void LocalDevOrchestrator_RunsTheTestImage()
     {
-        string appHost = File.ReadAllText(Path.Combine(Root, "apps", "apphost", "src", "Program.cs"));
-        string[] parts = PostgresTestImage.Image["postgres:".Length..].Split("@sha256:");
+        string orchestrator = File.ReadAllText(Path.Combine(Root, "packages", "tooling_core", "src", "Services", "LocalDevOrchestrator.cs"));
 
-        appHost.Should().Contain($".WithImageTag(\"{parts[0]}\")").And.Contain($".WithImageSHA256(\"{parts[1]}\")");
+        LocalDevOrchestrator.DefaultPostgresImage.Should().Be(PostgresTestImage.Image);
+        PostgresImages().Matches(orchestrator).Select(m => m.Value).Should().Equal(PostgresTestImage.Image);
     }
 
     [Fact]
@@ -68,16 +68,17 @@ public sealed partial class PostgresVersionPinTests
     }
 
     [Fact]
-    public void DependencyValidatorService_RejectsPostgresImageOrDigestDriftAcrossComposeCiAndAppHost()
+    public void DependencyValidatorService_RejectsPostgresImageOrDigestDriftAcrossComposeCiAndOrchestrator()
     {
         string[] parts = PostgresTestImage.Image["postgres:".Length..].Split("@sha256:");
         string expectedTag = parts[0];
         string expectedDigest = parts[1];
         string driftedDigest = (expectedDigest[0] == '0' ? '1' : '0') + expectedDigest[1..];
         string driftedImage = $"postgres:{expectedTag}@sha256:{driftedDigest}";
+        string driftedTagImage = $"postgres:18-bookworm@sha256:{expectedDigest}";
 
         RunParityProbe(null, string.Empty, string.Empty).Should().Be(0,
-            "matching PostgresTestImage.Image references across compose, CI workflows, and AppHost must pass");
+            "matching PostgresTestImage.Image references across compose, CI workflows, and LocalDevOrchestrator must pass");
 
         RunParityProbe("docker/docker-compose.yml", PostgresTestImage.Image, driftedImage).Should().Be(1,
             "drifting the postgres @sha256 digest in docker/docker-compose.yml must fail DependencyValidatorService");
@@ -88,11 +89,11 @@ public sealed partial class PostgresVersionPinTests
         RunParityProbe(".github/workflows/production-pipeline.yml", PostgresTestImage.Image, driftedImage).Should().Be(1,
             "drifting the postgres service container @sha256 digest in .github/workflows/production-pipeline.yml must fail DependencyValidatorService");
 
-        RunParityProbe("apps/apphost/src/Program.cs", $".WithImageSHA256(\"{expectedDigest}\")", $".WithImageSHA256(\"{driftedDigest}\")")
-            .Should().Be(1, "drifting WithImageSHA256 in apps/apphost/src/Program.cs must fail DependencyValidatorService");
+        RunParityProbe("packages/tooling_core/src/Services/LocalDevOrchestrator.cs", PostgresTestImage.Image, driftedImage)
+            .Should().Be(1, "drifting the postgres @sha256 digest in LocalDevOrchestrator.cs must fail DependencyValidatorService");
 
-        RunParityProbe("apps/apphost/src/Program.cs", $".WithImageTag(\"{expectedTag}\")", ".WithImageTag(\"18-bookworm\")")
-            .Should().Be(1, "drifting WithImageTag in apps/apphost/src/Program.cs must fail DependencyValidatorService");
+        RunParityProbe("packages/tooling_core/src/Services/LocalDevOrchestrator.cs", PostgresTestImage.Image, driftedTagImage)
+            .Should().Be(1, "drifting the postgres tag in LocalDevOrchestrator.cs must fail DependencyValidatorService");
     }
 
     [Fact]

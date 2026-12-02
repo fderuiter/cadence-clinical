@@ -23,9 +23,6 @@ updates:
       dotnet-ai:
         patterns:
           - "Microsoft.Extensions.AI*"
-      aspire:
-        patterns:
-          - "Aspire.*"
       identitymodel:
         patterns:
           - "Microsoft.IdentityModel.*"
@@ -58,6 +55,14 @@ updates:
       # MassTransit 9 is commercial and needs a license key; 8.x stays under Apache 2.0 (#5520, ADR-2524).
       - dependency-name: "MassTransit*"
         update-types: ["version-update:semver-major"]
+      # FluentAssertions 8.0.0+ requires a commercial Xceed license; 7.x stays under Apache 2.0 (ADR-2524).
+      - dependency-name: "FluentAssertions"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "FluentAssertions"
+        versions: [">= 8.0.0"]
+      # Retired orchestration and container SDKs; replaced by native Cadence.Cli orchestration and DockerPostgresContainer.
+      - dependency-name: "Aspire.*"
+      - dependency-name: "Testcontainers*"
       # .NET major versions are locked to .NET 10 across global.json and Directory.Build.props (ADR-2233, ADR-2527).
       - dependency-name: "Microsoft.AspNetCore.*"
         update-types: ["version-update:semver-major"]
@@ -70,8 +75,6 @@ updates:
       - dependency-name: "System.IO.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "dotnet-ef"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "Aspire.*"
         update-types: ["version-update:semver-major"]
       # Test frameworks, analyzers, and AI provider SDKs upgrade majors only as locally verified lockstep migrations.
       - dependency-name: "xunit*"
@@ -214,7 +217,7 @@ updates:
         patterns:
           - "*"
     ignore:
-      # PostgreSQL image tag and @sha256 digest are locked across PostgresTestImage.cs, CI, AppHost, and compose (ADR-2533);
+      # PostgreSQL image tag and @sha256 digest are locked across PostgresTestImage.cs, CI, LocalDevOrchestrator, and compose (ADR-2533);
       # block standalone compose bumps until all four locations are updated in lockstep.
       - dependency-name: "postgres"
 

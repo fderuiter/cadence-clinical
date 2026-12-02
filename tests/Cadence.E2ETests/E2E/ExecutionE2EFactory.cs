@@ -1,7 +1,7 @@
 using System;
-using System.IO;
 using System.Net.Http;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Apps.Execution.Application.Abstractions;
@@ -25,8 +25,6 @@ using Microsoft.Extensions.Logging;
 
 using Npgsql;
 
-using Testcontainers.PostgreSql;
-
 using Xunit;
 
 namespace Cadence.E2ETests.E2E;
@@ -37,7 +35,7 @@ namespace Cadence.E2ETests.E2E;
 /// <list type="number">
 /// <item><c>CADENCE_TEST_POSTGRES</c>: an Npgsql connection string to an existing server; the factory
 /// creates a throwaway database on it and drops it afterwards (works without Docker).</item>
-/// <item><c>CADENCE_TEST_DOCKER=1</c>: a Testcontainers container of <see cref="PostgresTestImage.Image"/>.</item>
+/// <item><c>CADENCE_TEST_DOCKER=1</c>: a Docker container of <see cref="PostgresTestImage.Image"/>.</item>
 /// </list>
 /// With neither set the host runs on the EF Core in-memory provider, which is enough for routing and
 /// read paths. Tests that write through enrollment (which needs real transactions and advisory locks)
@@ -48,7 +46,7 @@ public class ExecutionE2EFactory : WebApplicationFactory<Cadence.Apps.Execution.
     private const string SkipReason =
         "This E2E test writes through PostgreSQL; set CADENCE_TEST_POSTGRES=<connection string> or CADENCE_TEST_DOCKER=1.";
 
-    private PostgreSqlContainer? _postgresContainer;
+    private DockerPostgresContainer? _postgresContainer;
     private string? _adminConnectionString;
     private string? _databaseName;
     private string? _connectionString;
@@ -76,21 +74,8 @@ public class ExecutionE2EFactory : WebApplicationFactory<Cadence.Apps.Execution.
         }
         else if (Environment.GetEnvironmentVariable("CADENCE_TEST_DOCKER") == "1")
         {
-            var userSocket = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".docker/run/docker.sock");
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DOCKER_HOST")) && File.Exists(userSocket))
-            {
-                Environment.SetEnvironmentVariable("DOCKER_HOST", $"unix://{userSocket}");
-            }
-
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TESTCONTAINERS_RYUK_DISABLED")))
-            {
-                Environment.SetEnvironmentVariable("TESTCONTAINERS_RYUK_DISABLED", "true");
-            }
-
-            _postgresContainer = new PostgreSqlBuilder(PostgresTestImage.Image)
-                .Build();
-
-            await _postgresContainer.StartAsync().ConfigureAwait(false);
+            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            _postgresContainer = await DockerPostgresContainer.StartNewAsync(PostgresTestImage.Image, cancellationToken: cts.Token).ConfigureAwait(false);
             _connectionString = _postgresContainer.GetConnectionString();
         }
     }

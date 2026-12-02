@@ -129,19 +129,19 @@ public static partial class ArchitectureDriftValidatorService
             ok = false;
         }
 
-        var appHostRow = lines.FirstOrDefault(l => l.TrimStart().StartsWith('|') && l.Contains("`apps/apphost`", StringComparison.Ordinal));
-        if (appHostRow is null)
+        var cliOrchestratorRow = lines.FirstOrDefault(l => l.TrimStart().StartsWith('|') && l.Contains("`packages/cli`", StringComparison.Ordinal));
+        if (cliOrchestratorRow is null)
         {
-            Console.WriteLine("[ERROR] ARCHITECTURE.md runtime components table is missing the apps/apphost row.");
+            Console.WriteLine("[ERROR] ARCHITECTURE.md runtime components table is missing the packages/cli row.");
             ok = false;
         }
         else
         {
             foreach (string coreHost in topology.CoreBackendHosts)
             {
-                if (!appHostRow.Contains($"`{coreHost}`", StringComparison.Ordinal))
+                if (!cliOrchestratorRow.Contains($"`{coreHost}`", StringComparison.Ordinal))
                 {
-                    Console.WriteLine($"[ERROR] ARCHITECTURE.md apps/apphost row omits core backend host '{coreHost}'.");
+                    Console.WriteLine($"[ERROR] ARCHITECTURE.md packages/cli row omits core backend host '{coreHost}'.");
                     ok = false;
                 }
             }

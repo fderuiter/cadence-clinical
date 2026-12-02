@@ -9,7 +9,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="$(DotNetServicingVersion)" />
     <!-- Gateway OIDC bearer-token validation against Keycloak (#4761). -->
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="$(DotNetServicingVersion)" />
-    <!-- WebApplicationFactory and Aspire require the same Microsoft.Extensions servicing versions. -->
+    <!-- WebApplicationFactory requires aligned Microsoft.Extensions servicing versions. -->
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="$(DotNetServicingVersion)" />
@@ -25,12 +25,6 @@
     <!-- OpenTelemetry.Instrumentation.Runtime skipped 1.20.2 (1.20.1 -> 1.21.0); pin to $(OpenTelemetryVersion) to avoid NU1603/CADDEP001. -->
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="$(OpenTelemetryVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="$(DotNetServicingVersion)" />
-
-    <!-- Aspire AppHost & Orchestration (keep all Aspire.Hosting.* packages aligned with Aspire.AppHost.Sdk in Cadence.AppHost.csproj) -->
-    <PackageVersion Include="Aspire.Hosting.AppHost" Version="$(AspireHostingVersion)" />
-    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="$(AspireHostingVersion)" />
-    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="$(AspireHostingVersion)" />
-    <PackageVersion Include="Aspire.Hosting.Testing" Version="$(AspireHostingVersion)" />
 
     <!-- Persistence & Database Drivers -->
     <PackageVersion Include="Npgsql" Version="$(NpgsqlVersion)" />
@@ -63,10 +57,9 @@
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
-    <PackageVersion Include="FluentAssertions" Version="8.11.0" />
+    <!-- Stay on FluentAssertions 7.x (Apache-2.0); 8.0.0+ requires a commercial Xceed license (ADR-2524). -->
+    <PackageVersion Include="FluentAssertions" Version="7.2.2" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
-    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
-    <PackageVersion Include="SSH.NET" Version="2026.0.0" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.5" />
 

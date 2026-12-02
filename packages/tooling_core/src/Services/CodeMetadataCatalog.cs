@@ -115,33 +115,11 @@ public static partial class CodeMetadataCatalog
         int webPort = ParseVitePort(Path.Combine(repoRoot, "apps", "web", "vite.config.js"), defaultPort: 3000);
         int subjectPortalPort = ParseVitePort(Path.Combine(repoRoot, "apps", "subject-portal", "vite.config.js"), defaultPort: 5174);
         const int postgresPort = 5432;
-        int keycloakPort = 8080;
+        const int keycloakPort = 8080;
 
         var coreBackends = new List<string> { "gateway" };
         coreBackends.AddRange(services.Where(s => s.Core).Select(s => s.Name));
         var coreWebApps = new List<string> { "web" };
-
-        string appHostPath = Path.Combine(repoRoot, "apps", "apphost", "src", "Program.cs");
-        if (File.Exists(appHostPath))
-        {
-            string appHostSource = File.ReadAllText(appHostPath);
-            var kcMatch = AppHostKeycloakPortRegex().Match(appHostSource);
-            if (kcMatch.Success && int.TryParse(kcMatch.Groups[1].Value, CultureInfo.InvariantCulture, out int parsedKc))
-            {
-                keycloakPort = parsedKc;
-            }
-
-            var (parsedCoreBackends, parsedCoreWebApps) = ParseAppHostCoreProfile(appHostSource);
-            if (parsedCoreBackends.Count > 0)
-            {
-                coreBackends = parsedCoreBackends;
-            }
-
-            if (parsedCoreWebApps.Count > 0)
-            {
-                coreWebApps = parsedCoreWebApps;
-            }
-        }
 
         int[] checkedPorts = [gatewayPort, .. services.Select(s => s.Port), webPort, subjectPortalPort, postgresPort, keycloakPort];
         return new TopologySnapshot(

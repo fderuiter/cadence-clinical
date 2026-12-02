@@ -256,7 +256,7 @@ public static class GateDocs
             rows);
     }
 
-    /// <summary>The <c>ARCHITECTURE.md</c> §3 runtime-components table derived from topology, AppHost, and Vite configs.</summary>
+    /// <summary>The <c>ARCHITECTURE.md</c> §3 runtime-components table derived from topology and Vite configs.</summary>
     public static string RenderArchitectureRuntimeComponentsTable(string repoRoot)
     {
         var topology = CodeMetadataCatalog.GetTopology(repoRoot);
@@ -271,7 +271,7 @@ public static class GateDocs
         [
             ["Web client", "`apps/web`", $"Vue 3 + Vite (port {topology.WebPort.ToString(CultureInfo.InvariantCulture)}, compose `web`); signs in through Keycloak"],
             ["Subject portal", "`apps/subject-portal`", $"Participant PWA (port {topology.SubjectPortalPort.ToString(CultureInfo.InvariantCulture)}, compose `subject-portal`)"],
-            ["Aspire AppHost", "`apps/apphost`", $"Local orchestration of PostgreSQL (database `cadence`), MinIO, Keycloak, all {totalDotnetHosts.ToString(CultureInfo.InvariantCulture)} .NET hosts and the web apps; the `core` profile runs the {topology.CoreBackendHosts.Count.ToString(CultureInfo.InvariantCulture)} core backend hosts ({coreHosts}) and `web` only, optionally on an existing PostgreSQL and Keycloak"],
+            ["Cadence CLI", "`packages/cli`", $"Local orchestration (`cadence dev`) of PostgreSQL (database `cadence`), MinIO, Keycloak, all {totalDotnetHosts.ToString(CultureInfo.InvariantCulture)} .NET hosts and the web apps; the `core` profile runs the {topology.CoreBackendHosts.Count.ToString(CultureInfo.InvariantCulture)} core backend hosts ({coreHosts}) and `web` only, optionally on an existing PostgreSQL and Keycloak"],
             ["Keycloak", "`docker/cadence-realm.json`", $"OIDC identity provider (port {topology.KeycloakPort.ToString(CultureInfo.InvariantCulture)}), realm `cadence`"],
             ["PostgreSQL 18", "compose `postgres`", schemaCountText],
             ["MinIO, ClamAV", "compose profile `storage`", "Object storage (fileshare, through `packages/storage`) and upload scanning (no service calls ClamAV yet)"],

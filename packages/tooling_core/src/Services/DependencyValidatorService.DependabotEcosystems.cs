@@ -21,7 +21,6 @@ public static partial class DependencyValidatorService
             ["Microsoft.Extensions.AI*"]
         ),
         ("dotnet-ai", ["Microsoft.Extensions.AI*"], []),
-        ("aspire", ["Aspire.*"], []),
         ("identitymodel", ["Microsoft.IdentityModel.*", "System.IdentityModel.*"], []),
         ("opentelemetry", ["OpenTelemetry*"], []),
         ("masstransit", ["MassTransit*"], []),
@@ -40,7 +39,7 @@ public static partial class DependencyValidatorService
         "System.Security.Cryptography.*",
         "System.IO.*",
         "dotnet-ef",
-        "Aspire.*",
+        "FluentAssertions",
         "Fluid.Core",
         "xunit*",
         "Microsoft.NET.Test.Sdk",
@@ -53,8 +52,15 @@ public static partial class DependencyValidatorService
     private static readonly (string DependencyName, string VersionRange)[] RequiredNugetVersionIgnores =
     [
         ("AWSSDK.*", ">= 4.1.0"),
+        ("FluentAssertions", ">= 8.0.0"),
         ("OpenTelemetry*", ">= 1.21.0"),
         ("SonarAnalyzer.CSharp", ">= 10.7.0"),
+    ];
+
+    private static readonly string[] RequiredNugetUnconditionalIgnores =
+    [
+        "Aspire.*",
+        "Testcontainers*",
     ];
 
     private static readonly HashSet<string> RequiredNugetGroupNames =
@@ -99,6 +105,12 @@ public static partial class DependencyValidatorService
         }
 
         int errors = 0;
+        if (block.Groups.ContainsKey("aspire"))
+        {
+            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} (nuget '/') must not declare retired group 'aspire'.");
+            errors++;
+        }
+
         foreach (var (groupName, patterns, excludePatterns) in RequiredNugetGroups)
         {
             if (!block.Groups.TryGetValue(groupName, out var group))
@@ -140,6 +152,19 @@ public static partial class DependencyValidatorService
             {
                 Console.WriteLine(
                     $"[DEPENDENCY VIOLATION] {relativePath} (nuget '/') must ignore versions ['{range}'] for '{dep}'.");
+                errors++;
+            }
+        }
+
+        foreach (string dep in RequiredNugetUnconditionalIgnores)
+        {
+            if (!block.Ignores.Any(i =>
+                    string.Equals(i.DependencyName, dep, StringComparison.Ordinal) &&
+                    !i.HasUpdateTypes &&
+                    (i.Versions.Count == 0 || i.Versions.Contains(">= 0", StringComparer.Ordinal))))
+            {
+                Console.WriteLine(
+                    $"[DEPENDENCY VIOLATION] {relativePath} (nuget '/') must unconditionally ignore forbidden package pattern '{dep}'.");
                 errors++;
             }
         }

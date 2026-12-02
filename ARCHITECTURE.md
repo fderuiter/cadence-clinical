@@ -149,7 +149,7 @@ The full list is in the [ADR index](docs/adr/index.md).
 
 Every backend is an ASP.NET Core 10 Minimal API host under `apps/<name>/src`, built from
 `Cadence.sln`. The service topology manifest ([`packages/topology`](packages/topology/README.md), #5315) holds each
-service's port, address variable and gateway routes; the gateway and the AppHost are built from it, and
+service's port, address variable and gateway routes; the gateway and `cadence dev` (`LocalDevOrchestrator`) are built from it, and
 `ServiceTopologyTests` fails when `docker/docker-compose.yml` or this table disagrees with it. Each service has a
 README with its details.
 
@@ -182,23 +182,23 @@ README with its details.
 serves real workflows but still keeps its own `DbContext`, module-local audit table and `string` study, site and
 participant IDs, which the kernel replaces as it becomes a module (ADR-2610 §5). "Scaffold" means the host, security,
 health checks and usually a `DbContext` exist, but the service maps few or no endpoints. Until the composition host
-(#5315) and each follow-up land, the table above is what runs; each move removes the old host's gateway cluster,
-AppHost entry and compose service together.
+(#5315) and each follow-up land, the table above is what runs; each move removes the old host's gateway cluster and
+compose service together.
 
 Other runtime pieces:
 
 <!-- runtime-components:begin (generated from packages/topology/src/ServiceTopology.cs and apps/*/vite.config.js by `pnpm cadence generate-cli-docs`; do not edit) -->
 
-| Component              | Path                          | Notes                                                                                                                                                                                                                                                                                           |
-| ---------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web client             | `apps/web`                    | Vue 3 + Vite (port 3000, compose `web`); signs in through Keycloak                                                                                                                                                                                                                              |
-| Subject portal         | `apps/subject-portal`         | Participant PWA (port 5174, compose `subject-portal`)                                                                                                                                                                                                                                           |
-| Aspire AppHost         | `apps/apphost`                | Local orchestration of PostgreSQL (database `cadence`), MinIO, Keycloak, all 18 .NET hosts and the web apps; the `core` profile runs the 6 core backend hosts (`gateway`, `execution`, `etmf`, `ctms`, `knowledge`, `kernel`) and `web` only, optionally on an existing PostgreSQL and Keycloak |
-| Keycloak               | `docker/cadence-realm.json`   | OIDC identity provider (port 8080), realm `cadence`                                                                                                                                                                                                                                             |
-| PostgreSQL 18          | compose `postgres`            | One `cadence` database partitioned across 18 EF Core module schemas (ADR-2447)                                                                                                                                                                                                                  |
-| MinIO, ClamAV          | compose profile `storage`     | Object storage (fileshare, through `packages/storage`) and upload scanning (no service calls ClamAV yet)                                                                                                                                                                                        |
-| Front proxy            | compose `front-proxy` (nginx) | Port 8000; forwards the web apps' API calls to the gateway                                                                                                                                                                                                                                      |
-| Other compose services | `docker/docker-compose.yml`   | `dotnet-dev` (profile `dotnet` SDK container with isolated NuGet and MSBuild volumes)                                                                                                                                                                                                           |
+| Component              | Path                          | Notes                                                                                                                                                                                                                                                                                                           |
+| ---------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web client             | `apps/web`                    | Vue 3 + Vite (port 3000, compose `web`); signs in through Keycloak                                                                                                                                                                                                                                              |
+| Subject portal         | `apps/subject-portal`         | Participant PWA (port 5174, compose `subject-portal`)                                                                                                                                                                                                                                                           |
+| Cadence CLI            | `packages/cli`                | Local orchestration (`cadence dev`) of PostgreSQL (database `cadence`), MinIO, Keycloak, all 18 .NET hosts and the web apps; the `core` profile runs the 6 core backend hosts (`gateway`, `execution`, `etmf`, `ctms`, `knowledge`, `kernel`) and `web` only, optionally on an existing PostgreSQL and Keycloak |
+| Keycloak               | `docker/cadence-realm.json`   | OIDC identity provider (port 8080), realm `cadence`                                                                                                                                                                                                                                                             |
+| PostgreSQL 18          | compose `postgres`            | One `cadence` database partitioned across 18 EF Core module schemas (ADR-2447)                                                                                                                                                                                                                                  |
+| MinIO, ClamAV          | compose profile `storage`     | Object storage (fileshare, through `packages/storage`) and upload scanning (no service calls ClamAV yet)                                                                                                                                                                                                        |
+| Front proxy            | compose `front-proxy` (nginx) | Port 8000; forwards the web apps' API calls to the gateway                                                                                                                                                                                                                                                      |
+| Other compose services | `docker/docker-compose.yml`   | `dotnet-dev` (profile `dotnet` SDK container with isolated NuGet and MSBuild volumes)                                                                                                                                                                                                                           |
 
 <!-- runtime-components:end -->
 

@@ -58,19 +58,19 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
         SetupMockRepo(
             docExecutionPort: 8002,
             gatewayExecutionPort: 9002,
-            appHostExecutionPort: 8002);
+            orchestratorExecutionPort: 8002);
 
         int result = DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot);
         result.Should().Be(1);
     }
 
     [Fact]
-    public void ValidateDevEnvironment_WhenPortMismatchedInAppHost_ReturnsError()
+    public void ValidateDevEnvironment_WhenPortMismatchedInOrchestrator_ReturnsError()
     {
         SetupMockRepo(
             docExecutionPort: 8002,
             gatewayExecutionPort: 8002,
-            appHostExecutionPort: 9002);
+            orchestratorExecutionPort: 9002);
 
         int result = DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot);
         result.Should().Be(1);
@@ -82,7 +82,7 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
         SetupMockRepo(
             docExecutionPort: 8002,
             gatewayExecutionPort: 8002,
-            appHostExecutionPort: 8002,
+            orchestratorExecutionPort: 8002,
             includeExtraGatewayService: true);
 
         int result = DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot);
@@ -111,20 +111,20 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
         SetupMockRepo(
             docExecutionPort: 8002,
             gatewayExecutionPort: 8002,
-            appHostExecutionPort: 8002,
+            orchestratorExecutionPort: 8002,
             docFrontendPorts: "5173 / 5174",
-            appHostWebPort: 3000,
-            appHostSubjectPortalPort: 5174);
+            orchestratorWebPort: 3000,
+            orchestratorSubjectPortalPort: 5174);
 
         DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot).Should().Be(1);
 
         SetupMockRepo(
             docExecutionPort: 8002,
             gatewayExecutionPort: 8002,
-            appHostExecutionPort: 8002,
+            orchestratorExecutionPort: 8002,
             docFrontendPorts: "3000 / 5174",
-            appHostWebPort: 3000,
-            appHostSubjectPortalPort: 5174);
+            orchestratorWebPort: 3000,
+            orchestratorSubjectPortalPort: 5174);
 
         DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot).Should().Be(0);
     }
@@ -135,10 +135,10 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
         SetupMockRepo(
             docExecutionPort: 8002,
             gatewayExecutionPort: 8002,
-            appHostExecutionPort: 8002,
+            orchestratorExecutionPort: 8002,
             docFrontendPorts: "3000 / 5174",
-            appHostWebPort: 3000,
-            appHostSubjectPortalPort: 5174);
+            orchestratorWebPort: 3000,
+            orchestratorSubjectPortalPort: 5174);
 
         string webDir = Path.Combine(_tempRoot, "apps", "web");
         string portalDir = Path.Combine(_tempRoot, "apps", "subject-portal");
@@ -152,6 +152,36 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
 
         File.WriteAllText(Path.Combine(webDir, "vite.config.js"), "const DEV_PORT = 3000;\nexport default { server: { port: DEV_PORT } };\n");
 
+        DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot).Should().Be(0);
+    }
+
+    [Fact]
+    public void ValidateDevEnvironment_RejectsRetiredAppHostForbiddenSdksAndFluentAssertions8()
+    {
+        SetupMockRepo(
+            docExecutionPort: 8002,
+            gatewayExecutionPort: 8002,
+            orchestratorExecutionPort: 8002);
+
+        DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot).Should().Be(0);
+
+        string retiredAppHost = Path.Combine(_tempRoot, "apps", "apphost", "src", "Program.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(retiredAppHost)!);
+        File.WriteAllText(retiredAppHost, "// retired");
+        DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot).Should().Be(1);
+        File.Delete(retiredAppHost);
+
+        string packagesProps = Path.Combine(_tempRoot, "Directory.Packages.props");
+        File.WriteAllText(packagesProps, "<Project><ItemGroup><PackageVersion Include=\"Aspire.Hosting.AppHost\" Version=\"13.6.5\" /></ItemGroup></Project>");
+        DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot).Should().Be(1);
+
+        File.WriteAllText(packagesProps, "<Project><ItemGroup><PackageVersion Include=\"Testcontainers.PostgreSql\" Version=\"4.11.0\" /></ItemGroup></Project>");
+        DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot).Should().Be(1);
+
+        File.WriteAllText(packagesProps, "<Project><ItemGroup><PackageVersion Include=\"FluentAssertions\" Version=\"8.11.0\" /></ItemGroup></Project>");
+        DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot).Should().Be(1);
+
+        File.WriteAllText(packagesProps, "<Project><ItemGroup><PackageVersion Include=\"FluentAssertions\" Version=\"7.2.2\" /></ItemGroup></Project>");
         DevEnvironmentValidatorService.ValidateDevEnvironment(_tempRoot).Should().Be(0);
     }
 
@@ -175,10 +205,12 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
     private static void CloneMinimalDevEnvWorkspace(string sourceRoot, string destRoot)
     {
         CopyRelativeFile(sourceRoot, destRoot, "Cadence.sln");
+        CopyRelativeFile(sourceRoot, destRoot, "Directory.Build.props");
+        CopyRelativeFile(sourceRoot, destRoot, "Directory.Packages.props");
         CopyRelativeFile(sourceRoot, destRoot, "docs/LOCAL_DEV_ENVIRONMENT.md");
         CopyRelativeFile(sourceRoot, destRoot, "packages/topology/src/ServiceTopology.cs");
+        CopyRelativeFile(sourceRoot, destRoot, "packages/tooling_core/src/Services/LocalDevOrchestrator.cs");
         CopyRelativeFile(sourceRoot, destRoot, "apps/gateway/src/Program.cs");
-        CopyRelativeFile(sourceRoot, destRoot, "apps/apphost/src/Program.cs");
         CopyRelativeFile(sourceRoot, destRoot, "apps/web/vite.config.js");
         CopyRelativeFile(sourceRoot, destRoot, "apps/subject-portal/vite.config.js");
 
@@ -218,11 +250,11 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
     private void SetupMockRepo(
         int docExecutionPort,
         int gatewayExecutionPort,
-        int appHostExecutionPort,
+        int orchestratorExecutionPort,
         bool includeExtraGatewayService = false,
         string? docFrontendPorts = null,
-        int? appHostWebPort = null,
-        int? appHostSubjectPortalPort = null)
+        int? orchestratorWebPort = null,
+        int? orchestratorSubjectPortalPort = null)
     {
         File.WriteAllText(Path.Combine(_tempRoot, "Cadence.sln"), "");
 
@@ -256,37 +288,55 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
         """;
         File.WriteAllText(Path.Combine(gatewayDir, "Program.cs"), gatewayContent);
 
-        string appHostDir = Path.Combine(_tempRoot, "apps", "apphost", "src");
-        Directory.CreateDirectory(appHostDir);
+        string orchestratorDir = Path.Combine(_tempRoot, "packages", "tooling_core", "src", "Services");
+        Directory.CreateDirectory(orchestratorDir);
 
         string viteLines = "";
-        if (appHostWebPort is int webPort)
+        if (orchestratorWebPort is int webPort)
         {
             viteLines += $"""
-            var web = builder.AddViteApp("web", "../../web")
-                .WithPnpm(install: false)
-                .WithEndpoint("http", endpoint => endpoint.Port = {webPort});
+            frontends["web"] = new LocalDevFrontendSpec(
+                Name: "web",
+                WorkingDirectory: "apps/web",
+                Port: {webPort},
+                BaseUrl: "http://localhost:{webPort}");
             """;
         }
 
-        if (appHostSubjectPortalPort is int portalPort)
+        if (orchestratorSubjectPortalPort is int portalPort)
         {
             viteLines += $"""
 
-            var subjectPortal = builder.AddViteApp("subject-portal", "../../subject-portal")
-                .WithPnpm(install: false)
-                .WithEndpoint("http", endpoint => endpoint.Port = {portalPort});
+            frontends["subject-portal"] = new LocalDevFrontendSpec(
+                Name: "subject-portal",
+                WorkingDirectory: "apps/subject-portal",
+                Port: {portalPort},
+                BaseUrl: "http://localhost:{portalPort}");
             """;
         }
 
-        string appHostContent = $"""
-        using System;
-        var builder = DistributedApplication.CreateBuilder(args);
-        Service("EXECUTION_SERVICE_URL", builder.AddProject<Projects.Cadence_Apps_Execution>("execution"), {appHostExecutionPort});
-        var gateway = builder.AddProject<Projects.Cadence_Apps_Gateway>("gateway")
-            .WithHttpEndpoint(port: 8000, name: "http");
-        {viteLines}
+        string orchestratorContent = $$"""
+        namespace Cadence.ToolingCore.Services;
+        public static class LocalDevOrchestrator
+        {
+            public static void Sample()
+            {
+                services["execution"] = new LocalDevServiceSpec(
+                    Name: "execution",
+                    ProjectPath: "apps/execution/src/Cadence.Apps.Execution.csproj",
+                    Port: {{orchestratorExecutionPort}});
+                services["gateway"] = new LocalDevServiceSpec(
+                    Name: "gateway",
+                    ProjectPath: "apps/gateway/src/Cadence.Apps.Gateway.csproj",
+                    Port: 8000);
+                containers["keycloak"] = new LocalDevContainerSpec(
+                    Name: "keycloak",
+                    Image: "keycloak",
+                    Ports: [(8080, 8080)]);
+                {{viteLines}}
+            }
+        }
         """;
-        File.WriteAllText(Path.Combine(appHostDir, "Program.cs"), appHostContent);
+        File.WriteAllText(Path.Combine(orchestratorDir, "LocalDevOrchestrator.cs"), orchestratorContent);
     }
 }

@@ -48,7 +48,7 @@ public static partial class DependencyValidatorService
         "docker/docker-compose.yml",
         ".github/workflows/ci.yml",
         ".github/workflows/production-pipeline.yml",
-        "apps/apphost/src/Program.cs",
+        "packages/tooling_core/src/Services/LocalDevOrchestrator.cs",
     ];
 
     private sealed record RepoSnapshot(string RepoRoot, GitIndexReader? Reader)

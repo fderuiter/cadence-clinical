@@ -10,20 +10,20 @@ public static partial class DevEnvironmentValidatorService
     [GeneratedRegex(@"GetServiceUrl\s*\(\s*""([^""]+)""\s*,\s*(\d+)\s*\)")]
     private static partial Regex GatewayServiceUrlRegex();
 
-    [GeneratedRegex(@"Service\s*\(\s*""([^""]+)""\s*,\s*[^,]+\s*,\s*(\d+)")]
-    private static partial Regex AppHostServiceRegex();
+    [GeneratedRegex(@"new\s+LocalDev(?:Service|Frontend)Spec\s*\(")]
+    private static partial Regex OrchestratorSpecHeaderRegex();
 
-    [GeneratedRegex(@"\(\s*""([A-Z0-9_]+_SERVICE_URL)""\s*,\s*(\d+)\s*\)")]
-    private static partial Regex AppHostTupleRegex();
+    [GeneratedRegex(@"new\s+LocalDevContainerSpec\s*\(")]
+    private static partial Regex OrchestratorContainerHeaderRegex();
 
-    [GeneratedRegex(@"\.WithHttpEndpoint\s*\(\s*port:\s*(\d+)")]
-    private static partial Regex AppHostHttpEndpointRegex();
+    [GeneratedRegex(@"\bName:\s*""([^""]+)""")]
+    private static partial Regex OrchestratorNamePropRegex();
 
-    [GeneratedRegex(@"AddViteApp\s*\(\s*""([^""]+)""")]
-    private static partial Regex AppHostViteAppRegex();
+    [GeneratedRegex(@"\bPort:\s*(\d+)\b")]
+    private static partial Regex OrchestratorPortPropRegex();
 
-    [GeneratedRegex(@"endpoint\.Port\s*=\s*(\d+)")]
-    private static partial Regex AppHostEndpointPortAssignmentRegex();
+    [GeneratedRegex(@"\bPorts:\s*\[\s*\(\s*(\d+)\s*,\s*\d+\s*\)")]
+    private static partial Regex OrchestratorContainerPortsRegex();
 
     [GeneratedRegex(@"\bDEV_PORT\s*=\s*(\d+)")]
     private static partial Regex ViteDevPortConstRegex();
@@ -140,7 +140,7 @@ public static partial class DevEnvironmentValidatorService
         return result;
     }
 
-    private static Dictionary<string, ServicePortMapping> ParseAppHostMappings(string filePath, string repoRoot)
+    private static Dictionary<string, ServicePortMapping> ParseOrchestratorMappings(string filePath, string repoRoot)
     {
         var result = new Dictionary<string, ServicePortMapping>(StringComparer.OrdinalIgnoreCase);
         string relativePath = Path.GetRelativePath(repoRoot, filePath);
@@ -148,88 +148,75 @@ public static partial class DevEnvironmentValidatorService
 
         for (int i = 0; i < lines.Length; i++)
         {
-            int lineNumber = i + 1;
             string line = lines[i];
-
-            var serviceMatch = AppHostServiceRegex().Match(line);
-            if (serviceMatch.Success)
+            if (OrchestratorSpecHeaderRegex().IsMatch(line))
             {
-                string rawName = serviceMatch.Groups[1].Value;
-                if (int.TryParse(serviceMatch.Groups[2].Value, out int port))
+                string? rawName = null;
+                int? port = null;
+                int portLine = i + 1;
+                for (int j = i; j < Math.Min(lines.Length, i + 12); j++)
+                {
+                    var nameMatch = OrchestratorNamePropRegex().Match(lines[j]);
+                    if (rawName is null && nameMatch.Success)
+                    {
+                        rawName = nameMatch.Groups[1].Value;
+                    }
+
+                    var portMatch = OrchestratorPortPropRegex().Match(lines[j]);
+                    if (port is null && portMatch.Success && int.TryParse(portMatch.Groups[1].Value, out int parsedPort))
+                    {
+                        port = parsedPort;
+                        portLine = j + 1;
+                    }
+
+                    if (lines[j].Contains(");", StringComparison.Ordinal))
+                    {
+                        break;
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(rawName) && port is int resolvedPort)
                 {
                     string canonical = NormalizeServiceName(rawName);
                     if (!string.IsNullOrEmpty(canonical) && !result.ContainsKey(canonical))
                     {
-                        result[canonical] = new ServicePortMapping(rawName, canonical, port, relativePath, lineNumber);
+                        result[canonical] = new ServicePortMapping(rawName, canonical, resolvedPort, relativePath, portLine);
                     }
                 }
             }
-
-            var tupleMatch = AppHostTupleRegex().Match(line);
-            if (tupleMatch.Success)
+            else if (OrchestratorContainerHeaderRegex().IsMatch(line))
             {
-                string rawName = tupleMatch.Groups[1].Value;
-                if (int.TryParse(tupleMatch.Groups[2].Value, out int port))
+                string? rawName = null;
+                int? hostPort = null;
+                int portLine = i + 1;
+                for (int j = i; j < Math.Min(lines.Length, i + 12); j++)
                 {
-                    string canonical = NormalizeServiceName(rawName);
-                    if (!string.IsNullOrEmpty(canonical) && !result.ContainsKey(canonical))
+                    var nameMatch = OrchestratorNamePropRegex().Match(lines[j]);
+                    if (rawName is null && nameMatch.Success)
                     {
-                        result[canonical] = new ServicePortMapping(rawName, canonical, port, relativePath, lineNumber);
+                        rawName = nameMatch.Groups[1].Value;
                     }
-                }
-            }
 
-            var viteMatch = AppHostViteAppRegex().Match(line);
-            if (viteMatch.Success)
-            {
-                string rawName = viteMatch.Groups[1].Value;
-                string canonical = NormalizeServiceName(rawName);
-                if (!string.IsNullOrEmpty(canonical) && !result.ContainsKey(canonical))
-                {
-                    for (int j = i; j < Math.Min(lines.Length, i + 6); j++)
+                    var portsMatch = OrchestratorContainerPortsRegex().Match(lines[j]);
+                    if (hostPort is null && portsMatch.Success && int.TryParse(portsMatch.Groups[1].Value, out int parsedHostPort))
                     {
-                        var assignMatch = AppHostEndpointPortAssignmentRegex().Match(lines[j]);
-                        var httpMatch = assignMatch.Success ? assignMatch : AppHostHttpEndpointRegex().Match(lines[j]);
-                        if (httpMatch.Success && int.TryParse(httpMatch.Groups[1].Value, out int port))
-                        {
-                            result[canonical] = new ServicePortMapping(rawName, canonical, port, relativePath, j + 1);
-                            break;
-                        }
+                        hostPort = parsedHostPort;
+                        portLine = j + 1;
                     }
-                }
-            }
 
-            if (line.Contains("AddProject", StringComparison.Ordinal) && line.Contains("\"gateway\"", StringComparison.Ordinal))
-            {
-                for (int j = i; j < Math.Min(lines.Length, i + 3); j++)
-                {
-                    var endpointMatch = AppHostHttpEndpointRegex().Match(lines[j]);
-                    if (endpointMatch.Success && int.TryParse(endpointMatch.Groups[1].Value, out int port))
+                    if (lines[j].Contains(");", StringComparison.Ordinal))
                     {
-                        const string canonical = "gateway";
-                        if (!result.ContainsKey(canonical))
-                        {
-                            result[canonical] = new ServicePortMapping("gateway", canonical, port, relativePath, j + 1);
-                        }
                         break;
                     }
                 }
-            }
 
-            if (line.Contains("AddContainer", StringComparison.Ordinal) && line.Contains("\"keycloak\"", StringComparison.Ordinal))
-            {
-                for (int j = i; j < Math.Min(lines.Length, i + 3); j++)
+                if (string.Equals(rawName, "keycloak", StringComparison.OrdinalIgnoreCase) && hostPort is int kcPort && !result.ContainsKey("keycloak"))
                 {
-                    var endpointMatch = AppHostHttpEndpointRegex().Match(lines[j]);
-                    if (endpointMatch.Success && int.TryParse(endpointMatch.Groups[1].Value, out int port))
-                    {
-                        const string canonical = "keycloak";
-                        if (!result.ContainsKey(canonical))
-                        {
-                            result[canonical] = new ServicePortMapping("keycloak", canonical, port, relativePath, j + 1);
-                        }
-                        break;
-                    }
+                    result["keycloak"] = new ServicePortMapping(rawName!, "keycloak", kcPort, relativePath, portLine);
+                }
+                else if (string.Equals(rawName, "postgres", StringComparison.OrdinalIgnoreCase) && hostPort is int pgPort && !result.ContainsKey("postgresql"))
+                {
+                    result["postgresql"] = new ServicePortMapping("PostgreSQL", "postgresql", pgPort, relativePath, portLine);
                 }
             }
         }

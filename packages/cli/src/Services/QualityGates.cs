@@ -195,7 +195,7 @@ public static class QualityGates
             "Bidirectional parity of environment variables across source code, `.env.example`, and `docs/ENVIRONMENT_VARIABLES.md`, plus existence of every file path cited in `docs/ENVIRONMENT_VARIABLES.md`",
             ctx => EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: ctx.RepoRoot) == 0),
         new("dev-env", ["validate-dev-environment", "dev-environment"],
-            "Service ports, Vite ports, database schemas, `core` profile hosts, and standalone startup keys in `docs/LOCAL_DEV_ENVIRONMENT.md` match `ServiceTopology`, the gateway, and the Aspire AppHost",
+            "Service ports, Vite ports, database schemas, `core` profile hosts, standalone startup keys, and orchestration SDK guardrails in `docs/LOCAL_DEV_ENVIRONMENT.md` match `ServiceTopology`, the gateway, and `Cadence.Cli`",
             ctx => DevEnvironmentValidatorService.ValidateDevEnvironment(ctx.RepoRoot) == 0),
         new("readmes", ["validate-readmes"], "Each directory under `apps/` and `packages/` has a README with a title",
             ctx => ReadmeValidatorService.ValidateReadmes(ctx.RepoRoot) == 0),
@@ -277,11 +277,11 @@ public static class QualityGates
             PreCommitNote = "validates `docs/SDLC/vulnerability_exclusions_ledger.json` offline and scans only ecosystems with staged manifests, lockfiles or ledger edits",
         },
         new("dependencies", ["validate-dependencies"],
-            "Valid JSON/XML/YAML across workspace `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.config/dotnet-tools.json`, `Directory.Build.props`, and `Directory.Packages.props` manifests, lockstep NuGet/pnpm/CLI cohorts, `Directory.Packages.props` direct or transitive consumer reachability, comment-stripped `.csproj` and npm package usage, `pnpm-lock.yaml` catalog peer parity and ratcheted multi-version families, unique `.github/dependabot.yml` update targets and group/ignore rules, synchronized `PostgresTestImage` `@sha256` digests across Compose, CI, and AppHost, and no forbidden client-side crypto (`node-forge`, `elliptic`, `jose`) or runtime test-harness (`axe-core`, `@axe-core/playwright`, `vitest`, `@vue/test-utils`, `jsdom`, `fake-indexeddb`, `msw`) packages",
+            "Valid JSON/XML/YAML across workspace `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.config/dotnet-tools.json`, `Directory.Build.props`, and `Directory.Packages.props` manifests, lockstep NuGet/pnpm/CLI cohorts, `Directory.Packages.props` direct or transitive consumer reachability, comment-stripped `.csproj` and npm package usage, `pnpm-lock.yaml` catalog peer parity and ratcheted multi-version families, unique `.github/dependabot.yml` update targets and group/ignore rules, synchronized `PostgresTestImage` `@sha256` digests across Compose, CI, and `LocalDevOrchestrator`, and no forbidden orchestration (`Aspire.*`, `Testcontainers*`), `FluentAssertions` 8.0.0+, client-side crypto (`node-forge`, `elliptic`, `jose`), or runtime test-harness (`axe-core`, `@axe-core/playwright`, `vitest`, `@vue/test-utils`, `jsdom`, `fake-indexeddb`, `msw`) packages",
             ctx => DependencyValidatorService.ValidateDependencies(ctx.RepoRoot, ctx.PreCommit, ctx.IndexReader) == 0)
         {
             PreCommit = PreCommitMode.Quick,
-            PreCommitNote = "validates staged dependency manifests, `.csproj`/C#/JS/TS consumers, `pnpm-lock.yaml`, `.github/dependabot.yml`, Compose, CI workflow, and AppHost blobs",
+            PreCommitNote = "validates staged dependency manifests, `.csproj`/C#/JS/TS consumers, `pnpm-lock.yaml`, `.github/dependabot.yml`, Compose, CI workflow, and `LocalDevOrchestrator` blobs",
         },
         new("doc-index", ["validate-doc-index"], "Every non-ADR Markdown document under `docs/` is listed in its owning category shard (`docs/ROOT_INDEX.md`, `docs/<category>/INDEX.md`, `docs/<category>/DOC_INDEX.md`), sorted alphabetically by file path, and `docs/DOCUMENTATION_INDEX.md` links only to shards",
             ctx => DocIndexSyncService.SyncDocIndex(check: true, repoRoot: ctx.RepoRoot) == 0),

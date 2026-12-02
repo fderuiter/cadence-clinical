@@ -147,4 +147,4 @@ export Database__MigrateOnStartup=true
 dotnet run --project apps/kernel-api/src/Cadence.Kernel.Host.csproj --urls http://localhost:8018
 ```
 
-The Aspire AppHost ([apps/apphost](../apphost/README.md)) and docker compose also run it on port 8018.
+The Cadence CLI (`pnpm cadence dev`; [packages/cli](../../packages/cli/README.md)) and docker compose also run it on port 8018.

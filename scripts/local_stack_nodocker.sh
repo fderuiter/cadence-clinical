@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Start, check and stop the local Cadence core stack without Docker:
 # a throwaway PostgreSQL 18 cluster (ADR-2533) (port 5433, trust auth), Keycloak from the release tarball (port 8080,
-# docker/cadence-realm.json imported) and the Aspire AppHost core profile (gateway 8000, execution 8002,
-# kernel 8018, web 3000, dashboard 15000) in tmux session "apphost".
+# docker/cadence-realm.json imported) and `cadence dev --profile core` (gateway 8000, execution 8002,
+# kernel 8018, web 3000) in tmux session "cadence-dev".
 # Usage, from the repository root: scripts/local_stack_nodocker.sh up|status|down
 # Agents: .claude/skills/run-cadence/SKILL.md drives the running stack with a headless browser.
 set -euo pipefail
@@ -80,17 +80,16 @@ up() {
     echo "Parameters__data-protection-key=$(openssl rand -base64 32)" >>"$STATE/secrets.env"
 
   if ! curl -sf http://localhost:8000/healthz/live >/dev/null; then
-    tmux kill-session -t apphost 2>/dev/null || true
-    tmux new-session -d -s apphost -x 250 -y 50
-    tmux send-keys -t apphost "cd $REPO && env \$(cat $STATE/secrets.env) AppHost__Profile=core 'ConnectionStrings__cadence=$CONN' AppHost__OidcAuthority=http://localhost:8080/realms/cadence ASPIRE_ALLOW_UNSECURED_TRANSPORT=true dotnet run --project apps/apphost/src/Cadence.AppHost.csproj --launch-profile http 2>&1 | tee $STATE/apphost.log" Enter
+    tmux kill-session -t cadence-dev 2>/dev/null || true
+    tmux new-session -d -s cadence-dev -x 250 -y 50
+    tmux send-keys -t cadence-dev "cd $REPO && env \$(cat $STATE/secrets.env) AppHost__Profile=core 'ConnectionStrings__cadence=$CONN' AppHost__OidcAuthority=http://localhost:8080/realms/cadence dotnet run --project packages/cli/src/Cadence.Cli.csproj -- dev --profile core --connection-string '$CONN' --oidc-authority http://localhost:8080/realms/cadence 2>&1 | tee $STATE/cadence-dev.log" Enter
   fi
   wait_for http://localhost:8018/healthz/ready 600
   wait_for http://localhost:8002/healthz/ready 300
   wait_for http://localhost:8000/healthz/live 300
   wait_for http://localhost:3000/cadence-clinical/ 300
 
-  echo "apphost   ok  (gateway :8000, execution :8002, kernel :8018, web http://localhost:3000/cadence-clinical/)"
-  grep -o 'http://localhost:15000/login?t=[0-9a-f]*' "$STATE/apphost.log" | tail -1 | sed 's/^/dashboard     /'
+  echo "cadence   ok  (gateway :8000, execution :8002, kernel :8018, web http://localhost:3000/cadence-clinical/)"
 }
 
 status() {
@@ -102,9 +101,9 @@ status() {
 }
 
 down() {
-  tmux send-keys -t apphost C-c 2>/dev/null || true
+  tmux send-keys -t cadence-dev C-c 2>/dev/null || true
   timeout 60 bash -c 'while curl -s -o /dev/null http://localhost:8000/healthz/live; do sleep 1; done' || true
-  tmux kill-session -t apphost 2>/dev/null || true
+  tmux kill-session -t cadence-dev 2>/dev/null || true
   # kc.sh execs java, so the pid is Keycloak's own. (pkill -f keycloak would also match the calling shell.)
   if [ -f "$STATE/keycloak.pid" ]; then
     if kill "$(cat "$STATE/keycloak.pid")" 2>/dev/null; then :; fi

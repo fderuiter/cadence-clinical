@@ -25,7 +25,6 @@ public static partial class ImportValidatorService
     private static readonly HashSet<string> ExemptAppFolders = new(StringComparer.OrdinalIgnoreCase)
     {
         "gateway",
-        "apphost",
         "web",
         "subject-portal",
     };

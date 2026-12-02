@@ -25,10 +25,6 @@ public static partial class DependencyValidatorService
         [
             "Microsoft.AspNetCore.Authentication.JwtBearer",
         ],
-        ["SSH.NET"] =
-        [
-            "Testcontainers.PostgreSql",
-        ],
         ["Microsoft.Extensions.AI.Abstractions"] =
         [
             "Microsoft.Extensions.AI",
@@ -59,10 +55,6 @@ public static partial class DependencyValidatorService
     {
         ["AWSSDK.S3"] = ["S3", "IAmazonS3", "AmazonS3Client", "AmazonS3Config", "PutObjectRequest", "GetObjectRequest"],
         ["Anthropic"] = ["Anthropic", "AnthropicClient"],
-        ["Aspire.Hosting.AppHost"] = ["DistributedApplication", "IDistributedApplicationBuilder"],
-        ["Aspire.Hosting.JavaScript"] = ["AddViteApp", "AddNpmApp", "AddJavaScriptApp", "AddNodeApp"],
-        ["Aspire.Hosting.PostgreSQL"] = ["AddPostgres", "AddDatabase"],
-        ["Aspire.Hosting.Testing"] = ["DistributedApplicationTestingBuilder"],
         ["FluentAssertions"] = ["FluentAssertions", "Should"],
         ["FluentValidation"] = ["FluentValidation", "AbstractValidator", "IValidator", "ValidationException"],
         ["FluentValidation.DependencyInjectionExtensions"] =
@@ -194,7 +186,6 @@ public static partial class DependencyValidatorService
         ["System.CommandLine"] = ["CommandLine", "RootCommand", "Command", "Option", "Argument"],
         ["System.IdentityModel.Tokens.Jwt"] = ["JwtSecurityTokenHandler", "JwtSecurityToken", "JwtRegisteredClaimNames"],
         ["System.Security.Cryptography.Pkcs"] = ["SignedCms", "CmsSigner", "ContentInfo"],
-        ["Testcontainers.PostgreSql"] = ["PostgreSqlContainer", "PostgreSqlBuilder"],
         ["TngTech.ArchUnitNET.xUnitV3"] = ["ArchUnitNET", "ArchRuleDefinition", "Check"],
         ["Yarp.ReverseProxy"] = ["Yarp", "AddReverseProxy", "MapReverseProxy", "ReverseProxy"],
         ["fo-dicom"] = ["FellowOakDicom", "DicomFile", "DicomDataset", "DicomTag"],
@@ -220,6 +211,13 @@ public static partial class DependencyValidatorService
                 string? include = pkgRef.Attribute("Include")?.Value?.Trim();
                 if (!string.IsNullOrEmpty(include))
                 {
+                    if (ForbiddenNugetPackageRegex().IsMatch(include))
+                    {
+                        Console.WriteLine(
+                            $"[DEPENDENCY VIOLATION] Directory.Build.props declares forbidden <PackageReference Include=\"{include}\" /> (CADDEP003).");
+                        errors++;
+                    }
+
                     allDirectReferences.Add(include);
                 }
             }
@@ -234,12 +232,36 @@ public static partial class DependencyValidatorService
                 continue;
             }
 
+            string? rootSdk = doc.Root?.Attribute("Sdk")?.Value?.Trim();
+            if (!string.IsNullOrEmpty(rootSdk) && rootSdk.StartsWith("Aspire.", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine($"[DEPENDENCY VIOLATION] {csprojPath} declares forbidden SDK '{rootSdk}' (CADDEP003).");
+                errors++;
+            }
+
+            foreach (var sdkEl in doc.Descendants("Sdk"))
+            {
+                string? sdkName = sdkEl.Attribute("Name")?.Value?.Trim();
+                if (!string.IsNullOrEmpty(sdkName) && sdkName.StartsWith("Aspire.", StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine($"[DEPENDENCY VIOLATION] {csprojPath} declares forbidden <Sdk Name=\"{sdkName}\" /> (CADDEP003).");
+                    errors++;
+                }
+            }
+
             var refs = new List<string>();
             foreach (var pkgRef in doc.Descendants("PackageReference"))
             {
                 string? include = pkgRef.Attribute("Include")?.Value?.Trim();
                 if (!string.IsNullOrEmpty(include))
                 {
+                    if (ForbiddenNugetPackageRegex().IsMatch(include))
+                    {
+                        Console.WriteLine(
+                            $"[DEPENDENCY VIOLATION] {csprojPath} declares forbidden <PackageReference Include=\"{include}\" /> (CADDEP003).");
+                        errors++;
+                    }
+
                     refs.Add(include);
                     allDirectReferences.Add(include);
                 }

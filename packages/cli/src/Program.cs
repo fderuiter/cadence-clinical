@@ -48,10 +48,10 @@ public static class Program
 
         AddCommand(root, "doctor", "Validates system dependencies and local datastores", DoctorCommand.Configure);
         AddCommand(root, "check", "Runs architecture sentinels and quality gates", CheckCommand.Configure);
-        AddCommand(root, "test", "Runs fast unit tests or testcontainer integration suites", TestCommand.Configure);
+        AddCommand(root, "test", "Runs fast unit tests or Docker PostgreSQL integration suites", TestCommand.Configure);
         AddCommand(root, "ci", "Runs the pull-request jobs of .github/workflows/ci.yml locally for pre-push CI parity", LocalCiCommand.Configure);
         AddCommand(root, "rulesets", "Validates CI Gate coverage and .github/rulesets/*.json (when present) and syncs rulesets via gh api", RulesetsCommand.Configure);
-        AddCommand(root, "dev", "Starts the .NET Aspire AppHost with all local services and datastores", DevCommand.Execute);
+        AddCommand(root, "dev", "Starts the local Cadence stack (core or full profile) with native CLI orchestration", DevCommand.Configure);
         AddCommand(root, "fix", "Executes self-healing formatting, index sync, schema and OpenAPI pipeline", ToolCommands.ConfigureFix);
 
         AddCommand(root, "detect-duplication", "Finds duplicated C#, JavaScript, TypeScript, Vue and CSS code blocks", () => DuplicationDetectorService.DetectDuplication());

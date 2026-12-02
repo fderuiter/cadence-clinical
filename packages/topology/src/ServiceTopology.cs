@@ -8,9 +8,9 @@ namespace Cadence.Topology;
 /// One service the gateway routes to: what it is called, where it listens, how the gateway finds it and which API
 /// prefixes it serves.
 /// </summary>
-/// <param name="Name">The service's name: its AppHost resource, docker compose service and gateway cluster prefix.</param>
+/// <param name="Name">The service's name: its local orchestrator resource, docker compose service and gateway cluster prefix.</param>
 /// <param name="Directory">Its directory under <c>apps/</c>.</param>
-/// <param name="Port">The host port docker compose publishes it on and the AppHost runs it on.</param>
+/// <param name="Port">The host port docker compose publishes it on and <c>cadence dev</c> runs it on.</param>
 /// <param name="UrlVariable">The variable that tells the gateway the service's base URL.</param>
 /// <param name="RoutePrefixes">
 /// The <c>/api/v1/&lt;prefix&gt;</c> paths the gateway forwards to it. A prefix of two segments, such as
@@ -18,7 +18,7 @@ namespace Cadence.Topology;
 /// into the kernel host keeps its routes (ADR-2601 §4.4).
 /// </param>
 /// <param name="Database">Whether it needs the PostgreSQL connection and the audit-log key.</param>
-/// <param name="Core">Whether the AppHost's <c>core</c> profile runs it.</param>
+/// <param name="Core">Whether the <c>cadence dev --profile core</c> profile runs it.</param>
 public sealed record CadenceService(
     string Name,
     string Directory,
@@ -37,9 +37,9 @@ public sealed record CadenceService(
 
 /// <summary>
 /// The service topology manifest (#5315): the one list of services, ports, address variables and gateway routes. The
-/// gateway builds its routes and clusters from it, the AppHost runs and wires the services from it, and the developer
-/// CLI checks its ports from it. docker compose and the docs that describe the topology can't read C#, so
-/// <c>ServiceTopologyTests</c> fails when they disagree with it.
+/// gateway builds its routes and clusters from it, <c>cadence dev</c> (<c>LocalDevOrchestrator</c>) runs and wires the
+/// services from it, and the developer CLI checks its ports from it. docker compose and the docs that describe the
+/// topology can't read C#, so <c>ServiceTopologyTests</c> fails when they disagree with it.
 /// </summary>
 public static class ServiceTopology
 {

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -14,7 +13,6 @@ public static partial class DependencyValidatorService
     private static readonly string[] RequiredMsBuildCohortProperties =
     [
         "DotNetServicingVersion",
-        "AspireHostingVersion",
         "IdentityModelVersion",
         "DotNetAiVersion",
         "OpenTelemetryVersion",
@@ -22,6 +20,9 @@ public static partial class DependencyValidatorService
         "MassTransitVersion",
         "FluentValidationVersion",
     ];
+
+    [GeneratedRegex(@"^(?i)(?:Aspire(?:\.|$)|Testcontainers(?:\.|$)|SSH\.NET$)", RegexOptions.CultureInvariant)]
+    private static partial Regex ForbiddenNugetPackageRegex();
 
     [GeneratedRegex(@"^(?i)(?:xunit(?:$|\.(?!v3(?:$|\.)|analyzers(?:$|\.)|runner\.visualstudio$))|TngTech\.ArchUnitNET\.xUnit$)", RegexOptions.CultureInvariant)]
     private static partial Regex LegacyXunitPackageRegex();
@@ -68,8 +69,14 @@ public static partial class DependencyValidatorService
             }
         }
 
+        if (props.ContainsKey("AspireHostingVersion"))
+        {
+            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} must not define retired <AspireHostingVersion>; Aspire orchestration SDKs were replaced by Cadence.Cli (CADDEP003).");
+            errors++;
+        }
+
         errors += ValidateMsBuildCohortVersionBounds(relativePath, props);
-        errors += ValidateAppHostSdkAlignment(snapshot);
+        errors += ValidateRetiredAppHostProject(snapshot);
         errors += ValidateDockerfileDotnetEfAlignment(snapshot, props);
 
         properties = props;
@@ -116,31 +123,27 @@ public static partial class DependencyValidatorService
         return errors;
     }
 
-    private static int ValidateAppHostSdkAlignment(RepoSnapshot snapshot)
+    private static int ValidateRetiredAppHostProject(RepoSnapshot snapshot)
     {
         const string appHostPath = "apps/apphost/src/Cadence.AppHost.csproj";
-        if (!snapshot.Exists(appHostPath))
-        {
-            return 0;
-        }
+        const string appHostProgramPath = "apps/apphost/src/Program.cs";
+        int errors = 0;
 
-        if (!TryLoadXmlDocument(snapshot, appHostPath, out var doc))
-        {
-            return 1;
-        }
-
-        string? sdkVersion = doc.Descendants("Sdk")
-            .FirstOrDefault(e => string.Equals(e.Attribute("Name")?.Value, "Aspire.AppHost.Sdk", StringComparison.Ordinal))
-            ?.Attribute("Version")?.Value;
-
-        if (!string.Equals(sdkVersion, "$(AspireHostingVersion)", StringComparison.Ordinal))
+        if (snapshot.Exists(appHostPath))
         {
             Console.WriteLine(
-                $"[DEPENDENCY VIOLATION] {appHostPath} must set <Sdk Name=\"Aspire.AppHost.Sdk\" Version=\"$(AspireHostingVersion)\" /> (found '{sdkVersion ?? "<missing>"}').");
-            return 1;
+                $"[DEPENDENCY VIOLATION] Retired orchestration project '{appHostPath}' must not exist; use 'cadence dev' in packages/cli (CADDEP003).");
+            errors++;
         }
 
-        return 0;
+        if (snapshot.Exists(appHostProgramPath))
+        {
+            Console.WriteLine(
+                $"[DEPENDENCY VIOLATION] Retired orchestration host '{appHostProgramPath}' must not exist; use LocalDevOrchestrator in packages/tooling_core (CADDEP003).");
+            errors++;
+        }
+
+        return errors;
     }
 
     private static int ValidateDockerfileDotnetEfAlignment(RepoSnapshot snapshot, Dictionary<string, string> props)
@@ -301,6 +304,13 @@ public static partial class DependencyValidatorService
     {
         int errors = 0;
 
+        if (ForbiddenNugetPackageRegex().IsMatch(id))
+        {
+            Console.WriteLine(
+                $"[DEPENDENCY VIOLATION] {relativePath} pins forbidden orchestration or container harness package '{id}'; use Cadence.Cli and DockerPostgresContainer instead (CADDEP003).");
+            errors++;
+        }
+
         if (LegacyXunitPackageRegex().IsMatch(id))
         {
             Console.WriteLine(
@@ -318,12 +328,18 @@ public static partial class DependencyValidatorService
                 Console.WriteLine($"[ERROR] {relativePath} package '{id}' uses malformed MSBuild property expression '{version}'.");
                 errors++;
             }
-            else if (msBuildProps is not null &&
-                     (!msBuildProps.TryGetValue(propName, out string? resolved) || string.IsNullOrWhiteSpace(resolved)))
+            else if (msBuildProps is not null)
             {
-                Console.WriteLine(
-                    $"[DEPENDENCY VIOLATION] {relativePath} package '{id}' references '$({propName})', which is not defined in Directory.Build.props.");
-                errors++;
+                if (!msBuildProps.TryGetValue(propName, out string? resolved) || string.IsNullOrWhiteSpace(resolved))
+                {
+                    Console.WriteLine(
+                        $"[DEPENDENCY VIOLATION] {relativePath} package '{id}' references '$({propName})', which is not defined in Directory.Build.props.");
+                    errors++;
+                }
+                else
+                {
+                    errors += ValidateNugetLiteralVersionBounds(relativePath, id, resolved);
+                }
             }
         }
         else
@@ -385,11 +401,6 @@ public static partial class DependencyValidatorService
             return "$(DotNetServicingVersion)";
         }
 
-        if (packageId.StartsWith("Aspire.", StringComparison.Ordinal))
-        {
-            return "$(AspireHostingVersion)";
-        }
-
         if (packageId.StartsWith("Microsoft.IdentityModel.", StringComparison.Ordinal) ||
             packageId.StartsWith("System.IdentityModel.", StringComparison.Ordinal))
         {
@@ -437,88 +448,13 @@ public static partial class DependencyValidatorService
             return 1;
         }
 
+        if (string.Equals(id, "FluentAssertions", StringComparison.OrdinalIgnoreCase) && IsVersionAtLeast(version, 8, 0))
+        {
+            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} package '{id}' ('{version}') must stay < 8.0.0 on Apache-2.0 7.x (ADR-2524, CADDEP005).");
+            return 1;
+        }
+
         return 0;
-    }
-
-    private static int ValidateDotnetToolsManifest(
-        RepoSnapshot snapshot,
-        Dictionary<string, string>? msBuildProps)
-    {
-        const string relativePath = ".config/dotnet-tools.json";
-        if (!snapshot.TryReadText(relativePath, out string json, out string? readError))
-        {
-            Console.WriteLine($"[ERROR] Failed to read {relativePath}: {readError}");
-            return 1;
-        }
-
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                Console.WriteLine($"[ERROR] {relativePath} root element must be a JSON object.");
-                return 1;
-            }
-
-            if (!root.TryGetProperty("tools", out var toolsObj) || toolsObj.ValueKind != JsonValueKind.Object)
-            {
-                Console.WriteLine($"[ERROR] {relativePath} must contain a 'tools' JSON object.");
-                return 1;
-            }
-
-            int errors = 0;
-            foreach (var tool in toolsObj.EnumerateObject())
-            {
-                if (tool.Value.ValueKind != JsonValueKind.Object ||
-                    !tool.Value.TryGetProperty("version", out var versionProp) ||
-                    versionProp.ValueKind != JsonValueKind.String ||
-                    string.IsNullOrWhiteSpace(versionProp.GetString()))
-                {
-                    Console.WriteLine($"[ERROR] {relativePath} tool '{tool.Name}' must define a non-empty string 'version'.");
-                    errors++;
-                    continue;
-                }
-
-                if (string.Equals(tool.Name, "dotnet-ef", StringComparison.Ordinal))
-                {
-                    errors += ValidateDotnetEfToolEntry(relativePath, tool.Value, versionProp.GetString()!, msBuildProps);
-                }
-            }
-
-            return errors;
-        }
-        catch (JsonException ex)
-        {
-            Console.WriteLine($"[ERROR] Failed to parse {relativePath}: {ex.Message}");
-            return 1;
-        }
-    }
-
-    private static int ValidateDotnetEfToolEntry(
-        string relativePath,
-        JsonElement toolObj,
-        string version,
-        Dictionary<string, string>? msBuildProps)
-    {
-        int errors = 0;
-        if (!toolObj.TryGetProperty("rollForward", out var rollForward) || rollForward.ValueKind != JsonValueKind.False)
-        {
-            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} tool 'dotnet-ef' must set \"rollForward\": false.");
-            errors++;
-        }
-
-        if (msBuildProps is not null &&
-            msBuildProps.TryGetValue("DotNetServicingVersion", out string? servicingVersion) &&
-            !string.IsNullOrWhiteSpace(servicingVersion) &&
-            !string.Equals(version, servicingVersion, StringComparison.Ordinal))
-        {
-            Console.WriteLine(
-                $"[DEPENDENCY VIOLATION] {relativePath} tool 'dotnet-ef' version ('{version}') must match $(DotNetServicingVersion) ('{servicingVersion}') in Directory.Build.props.");
-            errors++;
-        }
-
-        return errors;
     }
 
     private static bool TryLoadXmlDocument(RepoSnapshot snapshot, string relativePath, out XDocument doc)

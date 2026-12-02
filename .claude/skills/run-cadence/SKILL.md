@@ -28,7 +28,7 @@ Then, once:
 
 ```bash
 pnpm install
-dotnet build apps/apphost/src/Cadence.AppHost.csproj -v q -nologo
+dotnet build packages/cli/src/Cadence.Cli.csproj -v q -nologo
 ```
 
 The build takes about 2 minutes cold; `scripts/local_stack_nodocker.sh up` also builds through `dotnet run` if you skip it.
@@ -43,13 +43,12 @@ scripts/local_stack_nodocker.sh down
 
 `up` is idempotent and keeps its state in `/opt/cadence-dev` (`CADENCE_DEV_STATE`):
 
-| Piece      | Where                                                                                                        |
-| ---------- | ------------------------------------------------------------------------------------------------------------ |
-| PostgreSQL | own cluster on `127.0.0.1:5433`, trust auth, database `cadence` (the machine's 5432 cluster untouched)       |
-| Keycloak   | 26.8.1 release tarball (as compose), `http://localhost:8080`, realm `docker/cadence-realm.json`, admin/admin |
-| AppHost    | `core` profile in tmux session `apphost`, log `/opt/cadence-dev/apphost.log`                                 |
-| Services   | gateway `:8000`, execution `:8002`, kernel `:8018`, web `http://localhost:3000/cadence-clinical/`            |
-| Dashboard  | `http://localhost:15000/login?t=…` (printed by `up`)                                                         |
+| Piece        | Where                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------ |
+| PostgreSQL   | own cluster on `127.0.0.1:5433`, trust auth, database `cadence` (the machine's 5432 cluster untouched)       |
+| Keycloak     | 26.8.1 release tarball (as compose), `http://localhost:8080`, realm `docker/cadence-realm.json`, admin/admin |
+| Orchestrator | `cadence dev --profile core` in tmux session `cadence-dev`, log `/opt/cadence-dev/cadence-dev.log`           |
+| Services     | gateway `:8000`, execution `:8002`, kernel `:8018`, web `http://localhost:3000/cadence-clinical/`            |
 
 Realm users (password `password`): `crc.site101` (site coordinator, can add participants and fill in forms), `pi.site101` (site
 investigator, signs `SITE-101`'s forms), `dm.lead`,
@@ -106,12 +105,12 @@ tmux send-keys -t drv 'quit' Enter
 | `console`                             | Console errors since the last `console`                                                       |
 | `quit`                                | Close the browser                                                                             |
 
-Web changes hot-reload through Vite. C# changes need `scripts/local_stack_nodocker.sh down` then `scripts/local_stack_nodocker.sh up` (the AppHost runs the
+Web changes hot-reload through Vite. C# changes need `scripts/local_stack_nodocker.sh down` then `scripts/local_stack_nodocker.sh up` (`cadence dev` runs the
 built projects).
 
 ## Run (human path)
 
-`apps/apphost/README.md` has the documented `dotnet run` lines and the full profile, which needs Docker for its
+`docs/LOCAL_DEV_ENVIRONMENT.md` and `packages/cli/README.md` have the documented `pnpm cadence dev` lines and the `full` profile, which needs Docker for its
 PostgreSQL, Keycloak and MinIO containers. Headless, it gives you nothing to look at; use the driver.
 
 ## Test
@@ -152,8 +151,8 @@ down` stops Keycloak by its pid file.
 
 ## Troubleshooting
 
-- **`scripts/local_stack_nodocker.sh up` prints `timed out waiting for …`**: read `/opt/cadence-dev/apphost.log` or
-  `tmux capture-pane -t apphost -p`.
+- **`scripts/local_stack_nodocker.sh up` prints `timed out waiting for …`**: read `/opt/cadence-dev/cadence-dev.log` or
+  `tmux capture-pane -t cadence-dev -p`.
 - **`login` fails with `Timeout … exceeded`**: the sign-in page never rendered; `ss` and inspect any Vite error overlay or console errors.
 - **Start over from nothing**: `scripts/local_stack_nodocker.sh down && rm -rf /opt/cadence-dev`, then `scripts/local_stack_nodocker.sh up` (it downloads Keycloak
   again, about 200 MB).

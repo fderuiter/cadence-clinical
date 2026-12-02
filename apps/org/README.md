@@ -46,4 +46,4 @@ export ConnectionStrings__cadence="Host=localhost;Port=5432;Database=cadence;Use
 dotnet run --project apps/org/src/Cadence.Apps.Org.csproj
 ```
 
-The Aspire AppHost ([apps/apphost](../apphost/README.md)) also starts this service on port 8012, as docker compose does, with a reference to its `cadence` PostgreSQL database; it applies its migrations on start.
+The Cadence CLI (`pnpm cadence dev`; [packages/cli](../../packages/cli/README.md)) also starts this service on port 8012, as docker compose does, with a reference to its `cadence` PostgreSQL database; it applies its migrations on start.
