@@ -33,7 +33,7 @@ public static class RuleAmendmentRegressionEndpoints
             .WithName("AmendmentRegression")
             .WithSummary("Compares baseline and target rule pack versions during protocol amendments to highlight rule diffs and broken dependencies.")
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .RequirePermission(DesignerPermissions.CompileProtocol);
+            .RequireDynamicCapability(DesignerPermissions.CompileProtocol);
 
         return api;
     }

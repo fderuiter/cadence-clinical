@@ -5,7 +5,10 @@ using Cadence.Database;
 using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Time;
 using Cadence.Platform.Host;
+using Cadence.Products.Assure;
+using Cadence.Products.Atlas;
 using Cadence.Products.Beacon;
+using Cadence.Products.Blueprint;
 using Cadence.Security.DependencyInjection;
 using Cadence.Telemetry;
 
@@ -18,7 +21,10 @@ builder.AddCadenceWebDefaults();
 builder.Services.AddCadenceSecurity();
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddCadenceCoreGxP();
+builder.Services.AddCadenceProductModule<BlueprintModule>(builder.Configuration);
+builder.Services.AddCadenceProductModule<AtlasModule>(builder.Configuration);
 builder.Services.AddCadenceProductModule<BeaconModule>(builder.Configuration);
+builder.Services.AddCadenceProductModule<AssureModule>(builder.Configuration);
 
 builder.Services.ConfigureHttpJsonOptions(options =>
 {

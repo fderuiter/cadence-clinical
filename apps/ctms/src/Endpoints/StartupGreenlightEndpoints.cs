@@ -31,7 +31,7 @@ public static class StartupGreenlightEndpoints
 
         startup.MapGet("/sites/{siteId}/greenlight", GetSiteGreenlightAsync)
             .WithName("EvaluateSiteGreenlight")
-            .RequirePermission(ReadPermission)
+            .RequireDynamicCapability(ReadPermission)
             .RequireSiteScope("siteId")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -40,7 +40,7 @@ public static class StartupGreenlightEndpoints
 
         startup.MapPost("/sites/{siteId}/greenlight/certify", CertifySiteGreenlightAsync)
             .WithName("CertifySiteGreenlight")
-            .RequirePermission(CertifyPermission)
+            .RequireDynamicCapability(CertifyPermission)
             .RequireSiteScope("siteId")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .WithSummary("Certifies greenlight activation for a single trial site, issuing an HMAC-SHA256 token.")
@@ -51,7 +51,7 @@ public static class StartupGreenlightEndpoints
 
         startup.MapGet("/matrix", GetCountryMatrixAsync)
             .WithName("GetCountryGreenlightMatrix")
-            .RequirePermission(ReadPermission).RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability(ReadPermission).RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .WithSummary("Displays country-level matrix showing 6-facet greenlight readiness for all sites in a selected country.")
             .Produces<List<SiteGreenlightGateResponseDto>>(StatusCodes.Status200OK)
@@ -59,7 +59,7 @@ public static class StartupGreenlightEndpoints
 
         startup.MapPost("/matrix/batch-certify", BatchCertifyCountrySitesAsync)
             .WithName("BatchCertifyCountrySites")
-            .RequirePermission(CertifyPermission).RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability(CertifyPermission).RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .WithSummary("Batch-certifies all selected 100% compliant sites in a target country with a single e-signature.")
             .Produces<BatchCertifyResponseDto>(StatusCodes.Status200OK)

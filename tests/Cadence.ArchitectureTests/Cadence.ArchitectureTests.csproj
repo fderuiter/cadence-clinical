@@ -61,6 +61,12 @@
     <ProjectReference Include="..\..\products\beacon\Cadence.Products.Beacon.Contracts\Cadence.Products.Beacon.Contracts.csproj" />
     <ProjectReference Include="..\..\products\beacon\Cadence.Products.Beacon\Cadence.Products.Beacon.csproj" />
     <ProjectReference Include="..\..\products\beacon\portal\Cadence.Beacon.Portal.csproj" />
+    <ProjectReference Include="..\..\products\blueprint\Cadence.Products.Blueprint.Contracts\Cadence.Products.Blueprint.Contracts.csproj" />
+    <ProjectReference Include="..\..\products\blueprint\Cadence.Products.Blueprint\Cadence.Products.Blueprint.csproj" />
+    <ProjectReference Include="..\..\products\assure\Cadence.Products.Assure.Contracts\Cadence.Products.Assure.Contracts.csproj" />
+    <ProjectReference Include="..\..\products\assure\Cadence.Products.Assure\Cadence.Products.Assure.csproj" />
+    <ProjectReference Include="..\..\products\atlas\Cadence.Products.Atlas.Contracts\Cadence.Products.Atlas.Contracts.csproj" />
+    <ProjectReference Include="..\..\products\atlas\Cadence.Products.Atlas\Cadence.Products.Atlas.csproj" />
   </ItemGroup>
 
   <ItemGroup>
