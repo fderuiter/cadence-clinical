@@ -1,10 +1,11 @@
 # OpenAPI specifications
 
-The top-level `*_openapi.json` files are the OpenAPI documents the .NET services actually serve, one per service, plus `cdisc_openapi.json`, which aggregates them with each service's schemas prefixed by its name. Don't edit them by hand.
+The top-level `*_openapi.json` files are the OpenAPI documents the .NET services actually serve, one per service, plus `cadence_openapi.json`, which aggregates them with each service's schemas prefixed by its name. Don't edit them by hand.
 
 - Regenerate them with `pnpm cadence sync-openapi-spec`. It runs `Cadence.OpenApiExporter`, which boots each service in memory and reads its OpenAPI document.
 - Regenerate the matching `docs/api/*.md` pages with `pnpm cadence generate-api-docs`.
 - The `openapi` quality gate (`pnpm cadence check openapi`) fails when either is out of date.
+- For the external CDISC Library REST API OpenAPI reference specification (not served by Cadence), see [`docs/CDISC/cdisc-library-api.json`](../CDISC/cdisc-library-api.json) and [`docs/CDISC/README.md`](../CDISC/README.md).
 
 ## Remaining Python-era Web Client Types
 

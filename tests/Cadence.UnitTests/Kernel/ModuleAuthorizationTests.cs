@@ -96,7 +96,7 @@ public sealed class ModuleAuthorizationTests
         var duplicateDoc = () => services.AddCadenceModule("another_module", typeof(NullLogger).Assembly, openApiDocument: "execution_forms");
         var reservedKernel = () => new ServiceCollection().AddCadenceModule("probe_module", typeof(AnnotateStudy).Assembly, openApiDocument: "kernel");
         var reservedDefault = () => new ServiceCollection().AddCadenceModule("probe_module", typeof(AnnotateStudy).Assembly, openApiDocument: "v1");
-        var reservedAggregate = () => new ServiceCollection().AddCadenceModule("probe_module", typeof(AnnotateStudy).Assembly, openApiDocument: "cdisc");
+        var reservedAggregate = () => new ServiceCollection().AddCadenceModule("probe_module", typeof(AnnotateStudy).Assembly, openApiDocument: "cadence");
         var malformedDoc = () => new ServiceCollection().AddCadenceModule("probe_module", typeof(AnnotateStudy).Assembly, openApiDocument: "ExecutionForms");
 
         duplicateDoc.Should().Throw<InvalidOperationException>();

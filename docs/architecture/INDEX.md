@@ -9,6 +9,7 @@ Use the [decision register](../adr/README.md) to find the active ADRs for each p
 | --- | --- | --- |
 | [AI harness](ai-harness.md) | Current | Governed tasks, evaluations, citations and human approval |
 | [Beacon participant portal](beacon-portal.md) | Current | Participant perimeter, consent, and offline eCOA |
+| [Frontend constitution](frontend-constitution.md) | Current | Strict Vue 3 subset, state ownership, clinical primitives and CI ratchet |
 | [GxP lifecycle](gxp-lifecycle.md) | Current | Signatures, audit, lock-readiness, and inspection evidence |
 | [Clinical Kernel](kernel.md) | Current | Clinical truth, authority, RLS and blinding |
 | [Workspace information architecture](workspace-ia.md) | Current | Staff navigation, clinical tables, drawers and proposal review |

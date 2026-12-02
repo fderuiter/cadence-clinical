@@ -10,8 +10,8 @@
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
-- **Enforced-By:** Scheduled: Phase 3
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-FRONTEND-20261201-vue-frontend-constitution
+- **Enforced-By:** tools/eslint-plugin-cadence/no-server-state-in-pinia.mjs, .dependency-cruiser.frontend.cjs, packages/ui/tests/clinical-primitives.test.ts
 
 > [!NOTE]
 > **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
