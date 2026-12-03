@@ -56,6 +56,16 @@ public sealed class ImagingAdjudicationService(
             return ClinicalScopeGuard.OutsideStudy();
         }
 
+        if (request.StudyEnvelopeId is { } envelopeId
+            && !await dbContext.ImagingStudyEnvelopes.AsNoTracking()
+                .AnyAsync(envelope => envelope.Id == envelopeId
+                    && envelope.StudyId == request.StudyId
+                    && envelope.SiteId == request.SiteId
+                    && envelope.SubjectId == request.SubjectId, cancellationToken).ConfigureAwait(false))
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, title: "Imaging evidence was not found");
+        }
+
         DateTimeOffset now = clock.UtcNow;
 
         double r1Sld = request.Reader1Assessment.SumLongestDiametersMm;
@@ -92,6 +102,7 @@ public sealed class ImagingAdjudicationService(
         var session = new ImagingAdjudicationSession
         {
             Id = Guid.NewGuid().ToString(),
+            StudyEnvelopeId = request.StudyEnvelopeId,
             StudyId = request.StudyId,
             SiteId = request.SiteId,
             SubjectId = request.SubjectId,

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../../platform/core/Cadence.Core.GxP/Cadence.Core.GxP.csproj" />
+    <ProjectReference Include="../../../packages/engine_core/src/Cadence.Core.Domain.csproj" />
+    <ProjectReference Include="../../folio/Cadence.Products.Folio.Contracts/Cadence.Products.Folio.Contracts.csproj" />
+    <ProjectReference Include="../Cadence.Products.Vigil.Contracts/Cadence.Products.Vigil.Contracts.csproj" />
+    <PackageReference Include="Fluid.Core" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../../apps/safety/Templates/e2b_r3_icsr.xml.liquid" LogicalName="e2b_r3_icsr.xml.liquid" />
+    <EmbeddedResource Include="../../../apps/safety/Schemas/ich-e2b-r3/**/*.xsd" LogicalName="IchE2bR3/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

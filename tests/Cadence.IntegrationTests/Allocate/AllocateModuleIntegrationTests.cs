@@ -12,6 +12,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Products.Allocate;
 using Cadence.Products.Allocate.Contracts;
 using Cadence.Testing;
+using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
 
 using FluentAssertions;
@@ -170,12 +171,13 @@ public sealed class AllocateModuleIntegrationTests
     private static WebApplicationFactory<Cadence.Platform.Host.Program> CreateFactory() =>
         new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder =>
         {
-            builder.UseEnvironment("Development");
+            builder.UseEnvironment("Development").UseTestPlatformHostSettings();
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["PlatformHost:EnableKernelPersistence"] = "false",
+                    ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
                     ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
                     ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
                     ["Security:GatewaySecret"] = TestSecurityContext.GatewaySecret,

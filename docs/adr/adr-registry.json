@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 605,
-    "active": 383,
+    "total": 606,
+    "active": 384,
     "byStatus": {
-      "Accepted": 125,
+      "Accepted": 126,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 263,
+    "activeWithConcreteEnforcement": 264,
     "activeWithScheduledEnforcement": 108,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 68.67
+    "enforcementCoveragePercent": 68.75
   },
   "adrs": [
     {
@@ -14736,6 +14736,35 @@
         "tests/architecture/ModuleBoundaryTests.cs",
         "tests/architecture/GxpComplianceTests.cs",
         "tests/architecture/LegacyRatchetTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261202-gxp-product-audited-write-transaction",
+      "title": "GxP Product Audited Write Transaction",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-02-gxp-product-audited-write-transaction.md",
+      "date": "2026-12-02",
+      "lastRevised": "2026-12-02",
+      "status": "Accepted",
+      "scope": [
+        "Lens",
+        "Vigil"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2600",
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.ArchitectureTests/Architecture/DirectStateWriteSentinelTests.cs",
+        "tests/architecture/LegacyRatchetTests.cs",
+        "tests/architecture/GxpComplianceTests.cs"
       ]
     },
     {
