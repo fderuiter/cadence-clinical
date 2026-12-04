@@ -40,5 +40,10 @@ current route handlers, schemas, frontend packages, and runtime entry points int
   `apps/payments/` finance, and the statistical computing environment in
   `apps/interop/` require a disposition during the Phase 4 shell and Phase 5
   execution migration work. They carry no additional commercial ownership or pilot scope.
+- Phase 5B composes all 8 product modules in `Cadence.Platform.Host`, including
+  the Tier 3 Lens (`lens`) and Vigil (`vigil`) modules with no UI. Beacon owns
+  ePRO offline replay. `apps/execution/` stays in service until the Phase 5C
+  durable Folio and Allocate cutover. Phase 5D covers durable ePRO in
+  `apps/interop/` and the remaining legacy imaging and safety ratchets.
 - Preserve compatibility until named real-path checks pass. Expose human-readable
   product and workflow names in the UI. The 85% / 15% / 0% split governs work.

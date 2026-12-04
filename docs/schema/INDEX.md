@@ -18,12 +18,14 @@ Generated EF Core persistence module schema documentation (`pnpm cadence generat
 | [interop database schema](interop.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [kernel database schema](kernel.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [knowledge database schema](knowledge.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
+| [lens database schema](lens.md) | Generated | Generated from the EF Core model of `Cadence.Products.Lens.Persistence.LensDbContext`, not from a live database. Unqu... |
 | [notifications database schema](notifications.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [org database schema](org.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [payments database schema](payments.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [quality database schema](quality.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [safety database schema](safety.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [tickets database schema](tickets.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
+| [vigil database schema](vigil.md) | Generated | Generated from the EF Core model of `Cadence.Products.Vigil.Persistence.VigilDbContext`, not from a live database. Un... |
 
 ## Standards reference material
 

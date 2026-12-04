@@ -14,10 +14,10 @@ Regenerate this page and the registry with `node scripts/generate-adr-register.m
 | --- | ---: |
 | Total | 606 |
 | Active | 384 |
-| Active with a concrete repository test, linter or CI gate | 264 |
-| Active with a scheduled gate and no concrete gate | 108 |
+| Active with a concrete repository test, linter or CI gate | 267 |
+| Active with a scheduled gate and no concrete gate | 105 |
 | Active with process enforcement only | 12 |
-| Architecture enforcement coverage | 68.75% |
+| Architecture enforcement coverage | 69.53% |
 
 Coverage divides active ADRs with at least one concrete gate by all active ADRs.
 The presence of a gate is separate from execution evidence and qualification.

@@ -9,10 +9,10 @@
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 264,
-    "activeWithScheduledEnforcement": 108,
+    "activeWithConcreteEnforcement": 267,
+    "activeWithScheduledEnforcement": 105,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 68.75
+    "enforcementCoveragePercent": 69.53
   },
   "adrs": [
     {
@@ -8569,7 +8569,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.IntegrationTests/Lens/LensWorkflowPostgresTests.cs",
+        "tests/Cadence.UnitTests/Lens/LensEvidenceTests.cs"
       ]
     },
     {
@@ -8848,7 +8849,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.IntegrationTests/Lens/LensModuleIntegrationTests.cs"
       ]
     },
     {
@@ -9691,7 +9692,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.IntegrationTests/Vigil/VigilHostTests.cs"
       ]
     },
     {
