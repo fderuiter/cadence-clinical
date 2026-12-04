@@ -33,16 +33,18 @@ public sealed class DatabaseResetAndMigratorPostgresTests(ThrowawayPostgresDatab
         "imaging",
         "interop",
         "knowledge",
+        "lens",
         "notifications",
         "org",
         "payments",
         "quality",
         "safety",
         "tickets",
+        "vigil",
     ];
 
     [Fact]
-    public async Task ResetAndMigrate_DropsStaleSchemas_LeavesPublicEmpty_AndProvisionsAll19Schemas()
+    public async Task ResetAndMigrate_DropsStaleSchemas_LeavesPublicEmpty_AndProvisionsAll21Schemas()
     {
         database.SkipIfUnavailable();
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -56,7 +58,7 @@ public sealed class DatabaseResetAndMigratorPostgresTests(ThrowawayPostgresDatab
         (await TablesInSchemaAsync(connectionString, "public", ct)).Should().BeEmpty();
 
         int firstExitCode = DatabaseResetService.RunDatabaseMigrator(connectionString);
-        firstExitCode.Should().Be(0, "initial migration across all 18 DbContext assemblies must succeed");
+        firstExitCode.Should().Be(0, "initial migration across all 20 DbContext assemblies must succeed");
 
         IReadOnlyList<string> schemas = await NonSystemSchemasAsync(connectionString, ct);
         schemas.Should().NotContain("stale_legacy_schema");
