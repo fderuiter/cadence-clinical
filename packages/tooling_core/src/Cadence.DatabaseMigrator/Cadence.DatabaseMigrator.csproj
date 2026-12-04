@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>Cadence.DatabaseMigrator</RootNamespace>
-    <Description>Applies EF Core PostgreSQL migrations across all 18 design-time DbContext assemblies (19 schemas).</Description>
+    <Description>Applies EF Core PostgreSQL migrations for the kernel, product modules, and standalone services.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -32,6 +32,8 @@
     <ProjectReference Include="..\..\..\..\apps\quality\src\Cadence.Apps.Quality.csproj" />
     <ProjectReference Include="..\..\..\..\apps\safety\src\Cadence.Apps.Safety.csproj" />
     <ProjectReference Include="..\..\..\..\apps\tickets\src\Cadence.Apps.Tickets.csproj" />
+    <ProjectReference Include="..\..\..\..\products\lens\Cadence.Products.Lens\Cadence.Products.Lens.csproj" />
+    <ProjectReference Include="..\..\..\..\products\vigil\Cadence.Products.Vigil\Cadence.Products.Vigil.csproj" />
     <ProjectReference Include="..\..\..\database\src\Cadence.Database.csproj" />
     <ProjectReference Include="..\Cadence.ToolingCore.csproj" />
   </ItemGroup>

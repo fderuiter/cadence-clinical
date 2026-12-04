@@ -160,8 +160,42 @@ public sealed class BeaconWorkflowStore
     public void MarkIneligible(ClinicalTenantId tenantKey, ClinicalStudyId studyKey, ClinicalParticipantId participantKey)
     {
         string pKey = ParticipantScopeKey(tenantKey, studyKey, participantKey);
-        _ineligibleParticipants[pKey] = true;
+        lock (_locks.GetOrAdd(pKey, static _ => new object()))
+        {
+            _ineligibleParticipants[pKey] = true;
+        }
     }
+
+    internal TResult WithParticipantWorkflow<TResult>(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        Func<TResult> work)
+    {
+        string key = ParticipantScopeKey(tenantKey, studyKey, participantKey);
+        lock (_locks.GetOrAdd(key, static _ => new object()))
+        {
+            return work();
+        }
+    }
+
+    internal ParticipantEligibilityStatus GetEligibilityStatus(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey) =>
+        WithParticipantWorkflow(tenantKey, studyKey, participantKey, () =>
+        {
+            IReadOnlyList<BeaconConsentRecord> records = GetConsentRecords(tenantKey, studyKey, participantKey);
+            bool isWithdrawn = records.Any(static row => row.Status == "Withdrawn");
+            BeaconConsentRecord? latestActive = records.Where(static row => row.Status == "Active")
+                .OrderByDescending(static row => row.SignedAtUtc)
+                .ThenByDescending(static row => row.Id)
+                .FirstOrDefault();
+            string[] pending = GetPendingReconsents(tenantKey, studyKey, participantKey)
+                .Select(static row => row.RequiredRevision).ToArray();
+            return new ParticipantEligibilityStatus(participantKey, !IsIneligible(tenantKey, studyKey, participantKey),
+                latestActive is not null && !isWithdrawn, isWithdrawn, latestActive?.ConsentRevision, pending, records.Count);
+        });
 
     public bool IsIneligible(ClinicalTenantId tenantKey, ClinicalStudyId studyKey, ClinicalParticipantId participantKey)
     {

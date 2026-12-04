@@ -29,13 +29,15 @@ public static class DirectStateWriteRules
     /// <summary>
     /// Exact kernel persistence types permitted to invoke <c>DbContext.SaveChanges*</c> under
     /// <c>KernelDbContext.PermitPipelineWrites()</c> (K-TX-2: the command transaction, outbox relay, and derived
-    /// activity projection).
+    /// activity projection), plus the single audited GxP product write transaction sanctioned by
+    /// ADR-PLATFORM-20261202-gxp-product-audited-write-transaction. Adding a type here requires an accepted ADR.
     /// </summary>
     private static readonly HashSet<string> PermittedKernelPipelineTypes = new(StringComparer.Ordinal)
     {
         "Cadence.Kernel.Persistence.Commands.KernelCommandTransaction",
         "Cadence.Kernel.Persistence.Outbox.KernelOutboxRelay",
         "Cadence.Kernel.Persistence.Activity.ActivityProjection",
+        "Cadence.Database.GxPProductWriteTransaction",
     };
 
     /// <summary>

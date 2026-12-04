@@ -28,12 +28,14 @@ modules (`PersistenceModuleCatalog.All`) owns its own PostgreSQL schema and EF C
 | [interop](schema/interop.md)                 | `interop`                    | `interop`       | `InteropDbContext`         | `apps/interop/src/Cadence.Apps.Interop.csproj`                                     |
 | [kernel](schema/kernel.md)                   | `kernel` (`apps/kernel-api`) | `kernel`        | `KernelDbContext`          | `packages/kernel/src/Cadence.Kernel.Persistence/Cadence.Kernel.Persistence.csproj` |
 | [knowledge](schema/knowledge.md)             | `knowledge`                  | `knowledge`     | `KnowledgeDbContext`       | `apps/knowledge/src/Cadence.Apps.Knowledge.csproj`                                 |
+| [lens](schema/lens.md)                       | `lens`                       | `lens`          | `LensDbContext`            | `products/lens/Cadence.Products.Lens/Cadence.Products.Lens.csproj`                 |
 | [notifications](schema/notifications.md)     | `notifications`              | `notifications` | `NotificationsDbContext`   | `apps/notifications/src/Cadence.Apps.Notifications.csproj`                         |
 | [org](schema/org.md)                         | `org`                        | `org`           | `OrgDbContext`             | `apps/org/src/Cadence.Apps.Org.csproj`                                             |
 | [payments](schema/payments.md)               | `payments`                   | `payments`      | `PaymentsDbContext`        | `apps/payments/src/Cadence.Apps.Payments.csproj`                                   |
 | [quality](schema/quality.md)                 | `quality`                    | `quality`       | `QualityDbContext`         | `apps/quality/src/Cadence.Apps.Quality.csproj`                                     |
 | [safety](schema/safety.md)                   | `safety`                     | `safety`        | `SafetyDbContext`          | `apps/safety/src/Cadence.Apps.Safety.csproj`                                       |
 | [tickets](schema/tickets.md)                 | `tickets`                    | `tickets`       | `TicketsDbContext`         | `apps/tickets/src/Cadence.Apps.Tickets.csproj`                                     |
+| [vigil](schema/vigil.md)                     | `vigil`                      | `vigil`         | `VigilDbContext`           | `products/vigil/Cadence.Products.Vigil/Cadence.Products.Vigil.csproj`              |
 
 <!-- database-module-schemas:end -->
 
@@ -44,9 +46,9 @@ services apply their schema by setting the connection's search path to `<schema>
 holds only PostgreSQL extensions. When you query a standalone service schema by hand, set the search path yourself:
 `SET search_path TO ctms, public;`.
 
-### Phase 4–5A Modular Monolith Spine & Product Shells
+### Phase 4–5B Modular Monolith Spine & Product Modules
 
-Alongside the 18 existing `PersistenceModuleCatalog.All` modules above, the consolidated composition host
+Alongside the standalone service modules in `PersistenceModuleCatalog.All` above, the consolidated composition host
 `Cadence.Platform.Host` (`platform/host/Cadence.Platform.Host.csproj`) and the physically isolated public participant
 edge `Cadence.Beacon.Portal` (`products/beacon/portal/Cadence.Beacon.Portal.csproj`) host product modules inheriting
 `GxPModuleDbContext` (`platform/core/Cadence.Core.GxP`):
@@ -59,6 +61,14 @@ edge `Cadence.Beacon.Portal` (`products/beacon/portal/Cadence.Beacon.Portal.cspr
 | Assure    | `Cadence.Platform.Host`                           | `assure`    | `AssureDbContext`    | `products/assure/Cadence.Products.Assure.csproj`                               |
 | Folio     | `Cadence.Platform.Host`                           | `folio`     | `FolioDbContext`     | `products/folio/Cadence.Products.Folio/Cadence.Products.Folio.csproj`          |
 | Allocate  | `Cadence.Platform.Host`                           | `allocate`  | `AllocateDbContext`  | `products/allocate/Cadence.Products.Allocate/Cadence.Products.Allocate.csproj` |
+| Lens      | `Cadence.Platform.Host`                           | `lens`      | `LensDbContext`      | `products/lens/Cadence.Products.Lens/Cadence.Products.Lens.csproj`             |
+| Vigil     | `Cadence.Platform.Host`                           | `vigil`     | `VigilDbContext`     | `products/vigil/Cadence.Products.Vigil/Cadence.Products.Vigil.csproj`          |
+
+All 8 product modules are composed in `Cadence.Platform.Host`. Lens and Vigil are Tier 3 Contract Freeze modules with
+no UI; Lens and Vigil also appear in `PersistenceModuleCatalog.All` so migrations and schema docs verify them. Product
+writes go through `Cadence.Database.GxPProductWriteTransaction`
+(ADR-PLATFORM-20261202-gxp-product-audited-write-transaction). The legacy `execution` and `executionmodule` schemas stay
+in service until the Phase 5C durable Folio and Allocate cutover retires `apps/execution/`.
 
 Each product schema enforces forced PostgreSQL Row-Level Security (`GxPTenantRlsSql.EnableForTenantColumn`)
 across its `audit_log_entries` and domain tables, forbids cross-schema SQL joins, and binds writes through

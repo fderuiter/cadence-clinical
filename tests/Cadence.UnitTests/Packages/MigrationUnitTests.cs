@@ -86,7 +86,7 @@ public class MigrationUnitTests
     {
         string repoRoot = SecretsBaselineCleanerService.FindRepoRoot();
 
-        PersistenceModuleCatalog.All.Should().HaveCount(18);
+        PersistenceModuleCatalog.All.Should().HaveCount(20);
         PersistenceModuleCatalog.All.Select(m => m.Module)
             .Should().BeInAscendingOrder(StringComparer.Ordinal)
             .And.OnlyHaveUniqueItems();

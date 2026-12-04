@@ -78,8 +78,25 @@ public static partial class CadenceDatabaseExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        builder.Services.AddCadencePostgresOptions(builder.Configuration, builder.Environment, connectionName);
-        string baseConnectionString = ResolvePostgresConnectionString(builder.Configuration, builder.Environment, connectionName);
+        builder.Services.RegisterCadencePostgresDbContext<TDbContext>(
+            builder.Configuration, builder.Environment, schema, connectionName, configureOptions);
+        return builder;
+    }
+
+    /// <summary>Registers a PostgreSQL context for a module that composes through the host service collection.</summary>
+    public static IServiceCollection RegisterCadencePostgresDbContext<TDbContext>(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment? environment,
+        string? schema = null,
+        string connectionName = DefaultConnectionName,
+        Action<IServiceProvider, DbContextOptionsBuilder>? configureOptions = null)
+        where TDbContext : DbContext
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        string applicationName = environment?.ApplicationName ?? typeof(TDbContext).Name;
+        services.AddCadencePostgresOptions(configuration, applicationName, connectionName);
+        string baseConnectionString = ResolvePostgresConnectionStringForApplication(configuration, applicationName, connectionName);
         string connectionString = WithModuleSchema(
             baseConnectionString,
             schema ?? ModuleSchemaFor<TDbContext>());
@@ -91,30 +108,30 @@ public static partial class CadenceDatabaseExtensions
 
         if (isPlaceholderUnitTestConnection)
         {
-            builder.Services.AddCadenceInMemoryTenancy();
+            services.AddCadenceInMemoryTenancy();
         }
         else
         {
-            builder.Services.TryAddKeyedSingleton<NpgsqlDataSource>(
+            services.TryAddKeyedSingleton<NpgsqlDataSource>(
                 typeof(TDbContext),
                 (_, _) => NpgsqlDataSource.Create(connectionString));
-            builder.Services.AddHttpContextAccessor();
-            builder.Services.TryAddSingleton<ITenantCodeResolver>(sp =>
+            services.AddHttpContextAccessor();
+            services.TryAddSingleton<ITenantCodeResolver>(sp =>
                 new PostgresTenantCodeResolver(
                     sp.GetRequiredKeyedService<NpgsqlDataSource>(typeof(TDbContext)),
                     sp.GetService<IClock>(),
                     ownsDataSource: false));
-            RegisterScopedTenantAccessors(builder.Services);
+            RegisterScopedTenantAccessors(services);
         }
 
-        builder.Services.AddProblemDetails();
-        builder.Services.TryAddSingleton<IClock>(SystemClock.Instance);
-        builder.Services.TryAddScoped<IAuditActorScope, AmbientAuditActorScope>();
-        builder.Services.TryAddScoped<StandaloneDbContextLeaseManager>();
-        builder.Services.TryAddEnumerable(
+        services.AddProblemDetails();
+        services.TryAddSingleton<IClock>(SystemClock.Instance);
+        services.TryAddScoped<IAuditActorScope, AmbientAuditActorScope>();
+        services.TryAddScoped<StandaloneDbContextLeaseManager>();
+        services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IExceptionHandler, StandaloneConcurrencyExceptionHandler>());
 
-        builder.Services.AddCadenceDbContext<TDbContext>((sp, options) =>
+        services.AddCadenceDbContext<TDbContext>((sp, options) =>
         {
             var dataSource = sp.GetKeyedService<NpgsqlDataSource>(typeof(TDbContext));
             if (dataSource is not null)
@@ -138,12 +155,12 @@ public static partial class CadenceDatabaseExtensions
             options.AddCadenceGxPAuditInterceptor(sp);
         });
 
-        builder.Services.AddHealthChecks()
+        services.AddHealthChecks()
             .AddDbContextCheck<TDbContext>(name: typeof(TDbContext).Name, tags: [ReadinessTag]);
 
-        builder.Services.AddCadenceMigrations<TDbContext>(builder.Configuration);
+        services.AddCadenceMigrations<TDbContext>(configuration);
 
-        return builder;
+        return services;
     }
 
     /// <summary>
@@ -289,10 +306,18 @@ public static partial class CadenceDatabaseExtensions
         IHostEnvironment environment,
         string connectionName = DefaultConnectionName)
     {
+        ArgumentNullException.ThrowIfNull(environment);
+        return services.AddCadencePostgresOptions(configuration, environment.ApplicationName, connectionName);
+    }
+
+    private static IServiceCollection AddCadencePostgresOptions(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string applicationName,
+        string connectionName)
+    {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        ArgumentNullException.ThrowIfNull(environment);
-
         string optionsName = string.Equals(connectionName, DefaultConnectionName, StringComparison.Ordinal)
             ? Options.DefaultName
             : connectionName;
@@ -301,7 +326,7 @@ public static partial class CadenceDatabaseExtensions
             .ValidateDataAnnotations()
             .Validate(
                 options => !string.IsNullOrWhiteSpace(options.ConnectionString),
-                $"No PostgreSQL connection string configured for '{environment.ApplicationName}'. Set ConnectionStrings__{connectionName} or {LegacyConnectionStringKey}.")
+                $"No PostgreSQL connection string configured for '{applicationName}'. Set ConnectionStrings__{connectionName} or {LegacyConnectionStringKey}.")
             .ValidateOnStart();
 
         return services;
@@ -318,9 +343,16 @@ public static partial class CadenceDatabaseExtensions
         IHostEnvironment environment,
         string connectionName = DefaultConnectionName)
     {
-        ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(environment);
+        return ResolvePostgresConnectionStringForApplication(configuration, environment.ApplicationName, connectionName);
+    }
 
+    private static string ResolvePostgresConnectionStringForApplication(
+        IConfiguration configuration,
+        string applicationName,
+        string connectionName)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
         var options = new CadencePostgresOptions();
         BindPostgresOptions(configuration, connectionName, options);
 
@@ -332,7 +364,7 @@ public static partial class CadenceDatabaseExtensions
         }
 
         throw new InvalidOperationException(
-            $"No PostgreSQL connection string configured for '{environment.ApplicationName}'. " +
+            $"No PostgreSQL connection string configured for '{applicationName}'. " +
             $"Set ConnectionStrings__{connectionName} or {LegacyConnectionStringKey}.");
     }
 

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <CadenceRequireXmlDocs>true</CadenceRequireXmlDocs>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../platform/core/Cadence.Core.GxP/Cadence.Core.GxP.csproj" />
+  </ItemGroup>
+</Project>

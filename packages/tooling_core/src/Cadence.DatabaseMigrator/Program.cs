@@ -17,10 +17,8 @@ using Npgsql;
 namespace Cadence.DatabaseMigrator;
 
 /// <summary>
-/// Applies pending EF Core PostgreSQL migrations across all 18 design-time <see cref="DbContext"/> assemblies
-/// in <see cref="PersistenceModuleCatalog"/> (19 schemas: <c>kernel</c>, <c>identity_vault</c>, <c>execution</c>,
-/// <c>intelligence</c>, and the 15 <c>SearchPath</c>-isolated service schemas) in one non-AOT process so
-/// <c>Cadence.Cli</c> stays <c>PublishAot=true</c> without trim or dynamic-code warnings.
+/// Applies pending EF Core PostgreSQL migrations for the <see cref="DbContext"/> assemblies in
+/// <see cref="PersistenceModuleCatalog"/>. The separate process keeps the CLI compatible with AOT publishing.
 /// </summary>
 public static partial class Program
 {
@@ -127,7 +125,7 @@ public static partial class Program
                 migrationPlan.Add((contextType, context, searchPathSchema));
             }
 
-            // Pre-create only the 15 SearchPath service schemas before MigrateAsync. KernelDatabase, IdentityVaultSql,
+            // Pre-create the SearchPath schemas before MigrateAsync. KernelDatabase, IdentityVaultSql,
             // and the execution and intelligence module migrations create kernel, identity_vault, execution, and intelligence.
             if (searchPathSchemas.Count > 0)
             {

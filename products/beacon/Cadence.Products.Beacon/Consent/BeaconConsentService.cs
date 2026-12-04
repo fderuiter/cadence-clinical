@@ -400,28 +400,8 @@ public sealed class BeaconConsentService(
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         ClinicalParticipantId participantKey,
-        CancellationToken cancellationToken = default)
-    {
-        IReadOnlyList<BeaconConsentRecord> records = _store.GetConsentRecords(tenantKey, studyKey, participantKey);
-        IReadOnlyList<BeaconReconsentRequirement> pendingReconsents = _store.GetPendingReconsents(tenantKey, studyKey, participantKey);
-        bool isWithdrawn = records.Any(static r => string.Equals(r.Status, "Withdrawn", StringComparison.Ordinal));
-        BeaconConsentRecord? latestActive = records
-            .Where(static r => string.Equals(r.Status, "Active", StringComparison.Ordinal))
-            .OrderByDescending(static r => r.SignedAtUtc)
-            .FirstOrDefault();
-        bool isEligible = !_store.IsIneligible(tenantKey, studyKey, participantKey);
-
-        var status = new ParticipantEligibilityStatus(
-            participantKey,
-            isEligible,
-            latestActive is not null && !isWithdrawn,
-            isWithdrawn,
-            latestActive?.ConsentRevision,
-            pendingReconsents.Select(static r => r.RequiredRevision).ToArray(),
-            records.Count);
-
-        return Task.FromResult(status);
-    }
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(_store.GetEligibilityStatus(tenantKey, studyKey, participantKey));
 
     private static void ValidateAuthenticatedActor(GxPCallerContext caller)
     {
