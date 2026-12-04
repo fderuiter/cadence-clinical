@@ -1264,4 +1264,86 @@ describe("CommandPaletteOverlay.vue - Unified Global Command Palette", () => {
       vi.useRealTimers();
     }
   });
+
+  it("holds inspector focus intent across router.push and still focuses inspector when re-selecting the already-open participant URL", async () => {
+    const authStore = useAuthStore();
+    authStore.isAuthenticated = true;
+    authStore.rawRoles = ["Sponsor Admin"];
+
+    const canvasStore = useStudyCanvasStore();
+    canvasStore.openStudy("CAD-101");
+    const participant = {
+      id: "0192f3c4-5e6a-7b8c-9d0e-000000000077",
+      subject_id: "017-0077",
+      study_id: "CAD-101",
+      site_id: "SITE-17",
+      status: "ACTIVE",
+      active_protocol_version: "1.0",
+      enrollment_index: 77,
+    };
+    canvasStore.paletteParticipants = [participant];
+    canvasStore.paletteTotal = 1;
+    canvasStore.paletteLoaded = true;
+    canvasStore.unfilteredLoadedCount = 1;
+
+    await router.push(
+      "/studies/CAD-101?stage=conduct&site=SITE-17&participant=participant:0192f3c4-5e6a-7b8c-9d0e-000000000077"
+    );
+
+    const listSpy = vi
+      .spyOn(executionApi, "listSubjects")
+      .mockResolvedValue({ items: [participant], total: 1 });
+    const searchSpy = vi.spyOn(kernelApi, "search").mockResolvedValue([]);
+
+    let intentDuringPush = false;
+    const origPush = router.push.bind(router);
+    const pushSpy = vi
+      .spyOn(router, "push")
+      .mockImplementationOnce(async (to) => {
+        intentDuringPush = canvasStore.hasInspectorFocusIntent();
+        return origPush(to);
+      });
+
+    const focusedRequests = [];
+    const unregister = canvasStore.registerInspectorCoordinator((req) => {
+      focusedRequests.push({
+        nodeRef: req.nodeRef,
+        scrollIntoView: req.scrollIntoView,
+        intentDuringHandler: canvasStore.hasInspectorFocusIntent(),
+      });
+    });
+
+    try {
+      const wrapper = mount(CommandPaletteOverlay, {
+        props: { isOpen: true },
+        global: { plugins: [pinia, router] },
+      });
+      await flushPromises();
+
+      await body.find("#canvas-palette-input").setValue("017-0077");
+      const option = body
+        .findAll("#canvas-palette [role='option']")
+        .find((o) => o.find(".palette-label").text().includes("017-0077"));
+      expect(option).toBeTruthy();
+
+      await option.trigger("click");
+      await flushPromises();
+
+      expect(intentDuringPush).toBe(true);
+      expect(focusedRequests).toEqual([
+        {
+          nodeRef: "participant:0192f3c4-5e6a-7b8c-9d0e-000000000077",
+          scrollIntoView: true,
+          intentDuringHandler: true,
+        },
+      ]);
+      expect(canvasStore.hasInspectorFocusIntent()).toBe(false);
+      wrapper.unmount();
+    } finally {
+      unregister();
+      pushSpy.mockRestore();
+      listSpy.mockRestore();
+      searchSpy.mockRestore();
+    }
+  });
 });

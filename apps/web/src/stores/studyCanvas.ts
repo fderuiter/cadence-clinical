@@ -217,6 +217,7 @@ const pendingInspectorFocus = new WeakMap<
   object,
   InspectorFocusRequest | null
 >();
+const inspectorFocusIntentDepth = new WeakMap<object, number>();
 let palettePromise: Promise<boolean> | null = null;
 let palettePromiseKey = "";
 
@@ -1421,6 +1422,33 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
       this.protocolGovernanceRevision++;
     },
 
+    beginInspectorFocusIntent(): () => void {
+      const storeKey = coordinatorKey(this);
+      inspectorFocusIntentDepth.set(
+        storeKey,
+        (inspectorFocusIntentDepth.get(storeKey) ?? 0) + 1
+      );
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        const next = (inspectorFocusIntentDepth.get(storeKey) ?? 1) - 1;
+        if (next > 0) {
+          inspectorFocusIntentDepth.set(storeKey, next);
+        } else {
+          inspectorFocusIntentDepth.delete(storeKey);
+        }
+      };
+    },
+
+    hasInspectorFocusIntent(): boolean {
+      const storeKey = coordinatorKey(this);
+      return (
+        (inspectorFocusIntentDepth.get(storeKey) ?? 0) > 0 ||
+        Boolean(pendingInspectorFocus.get(storeKey))
+      );
+    },
+
     async requestInspectorFocus(
       options?: InspectorFocusOptions
     ): Promise<void> {
@@ -1434,7 +1462,12 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
       const handler = inspectorCoordinators.get(storeKey);
       if (handler) {
         pendingInspectorFocus.delete(storeKey);
-        await handler(request);
+        const releaseIntent = this.beginInspectorFocusIntent();
+        try {
+          await handler(request);
+        } finally {
+          releaseIntent();
+        }
       } else {
         pendingInspectorFocus.set(storeKey, request);
       }

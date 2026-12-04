@@ -3,6 +3,7 @@ import {
   defineComponent,
   getCurrentInstance,
   h,
+  nextTick,
   shallowRef,
 } from "vue";
 
@@ -49,7 +50,33 @@ export function defineLazyOverlay(loader) {
       })
     );
   }
-  return /** @type {any} */ (defineAsyncComponent(loader));
+  return /** @type {any} */ (
+    defineAsyncComponent(() => {
+      const pending = (globalThis.__CADENCE_LAZY_OVERLAY_PROMISES__ ??=
+        new Set());
+      const loadPromise = Promise.resolve(loader());
+      pending.add(loadPromise);
+      loadPromise.finally(() => {
+        pending.delete(loadPromise);
+      });
+      return loadPromise;
+    })
+  );
+}
+
+/**
+ * Awaits in-flight lazy overlay/section chunk imports and flushes Vue's render
+ * queue so post-navigation layout measurements see mounted workspace content.
+ *
+ * @returns {Promise<void>}
+ */
+export async function waitForPendingLazyOverlays() {
+  await nextTick();
+  const pending = globalThis.__CADENCE_LAZY_OVERLAY_PROMISES__;
+  while (pending && pending.size > 0) {
+    await Promise.allSettled(Array.from(pending));
+    await nextTick();
+  }
 }
 
 /**

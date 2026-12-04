@@ -1043,7 +1043,10 @@
 </template>
 
 <script lang="ts">
-import { defineLazyOverlay } from "../utils/lazyOverlay";
+import {
+  defineLazyOverlay,
+  waitForPendingLazyOverlays,
+} from "../utils/lazyOverlay";
 
 const CanvasFormWorkspace = defineLazyOverlay(
   () => import("../components/canvas/CanvasFormWorkspace.vue")
@@ -1322,10 +1325,12 @@ const INSPECTOR_SCROLL_CANCEL_KEYS = new Set([
   " ",
 ]);
 let inspectorScrollPinObserver: ResizeObserver | null = null;
+let inspectorScrollPinMutationObserver: MutationObserver | null = null;
 let inspectorScrollPinTimer: ReturnType<typeof setTimeout> | null = null;
 let inspectorScrollPinRaf: number | null = null;
 let inspectorScrollPinRoutePath = "";
 let inspectorScrollPinned = false;
+let isAligningInspectorScroll = false;
 
 function onInspectorScrollUserInterrupt(event: Event) {
   if (
@@ -1344,6 +1349,10 @@ function stopInspectorScrollPin() {
   if (inspectorScrollPinObserver) {
     inspectorScrollPinObserver.disconnect();
     inspectorScrollPinObserver = null;
+  }
+  if (inspectorScrollPinMutationObserver) {
+    inspectorScrollPinMutationObserver.disconnect();
+    inspectorScrollPinMutationObserver = null;
   }
   if (inspectorScrollPinTimer) {
     clearTimeout(inspectorScrollPinTimer);
@@ -1373,22 +1382,28 @@ function stopInspectorScrollPin() {
   }
 }
 
-function alignStackedInspectorIntoView() {
+function isStackedInspectorViewport(inspectorEl?: Element | null): boolean {
   if (typeof document === "undefined") return false;
-  const inspectorEl = document.getElementById("canvas-inspector");
-  if (!inspectorEl) return false;
+  const el = inspectorEl ?? document.getElementById("canvas-inspector");
+  if (!el) {
+    return typeof window !== "undefined" && window.innerWidth <= 960;
+  }
   const computedPos =
     typeof window !== "undefined" &&
     typeof window.getComputedStyle === "function"
-      ? window.getComputedStyle(inspectorEl).position
+      ? window.getComputedStyle(el).position
       : "";
   const isDesktopSticky =
     typeof window !== "undefined" &&
     window.innerWidth > 960 &&
     computedPos === "sticky";
-  if (isDesktopSticky) {
-    return false;
-  }
+  return !isDesktopSticky;
+}
+
+function alignStackedInspectorIntoView() {
+  if (typeof document === "undefined") return false;
+  const inspectorEl = document.getElementById("canvas-inspector");
+  if (!inspectorEl || !isStackedInspectorViewport(inspectorEl)) return false;
   syncTopbarHeight();
   const active = document.activeElement;
   if (!active || !inspectorEl.contains(active)) {
@@ -1405,6 +1420,17 @@ function startInspectorScrollPin() {
   stopInspectorScrollPin();
   inspectorScrollPinned = true;
   inspectorScrollPinRoutePath = route.fullPath;
+  const realignPinnedInspector = () => {
+    if (!inspectorScrollPinned || isAligningInspectorScroll) return;
+    isAligningInspectorScroll = true;
+    try {
+      if (!alignStackedInspectorIntoView()) {
+        stopInspectorScrollPin();
+      }
+    } finally {
+      isAligningInspectorScroll = false;
+    }
+  };
   if (typeof window !== "undefined") {
     window.addEventListener("wheel", onInspectorScrollUserInterrupt, {
       capture: true,
@@ -1422,26 +1448,35 @@ function startInspectorScrollPin() {
     if (typeof window.requestAnimationFrame === "function") {
       inspectorScrollPinRaf = window.requestAnimationFrame(() => {
         inspectorScrollPinRaf = null;
-        if (inspectorScrollPinned) {
-          alignStackedInspectorIntoView();
-        }
+        realignPinnedInspector();
       });
     }
   }
-  if (
-    typeof ResizeObserver !== "undefined" &&
-    typeof document !== "undefined"
-  ) {
-    inspectorScrollPinObserver = new ResizeObserver(() => {
-      if (!inspectorScrollPinned) return;
-      if (!alignStackedInspectorIntoView()) {
-        stopInspectorScrollPin();
-      }
-    });
+  if (typeof document !== "undefined") {
     const workspaceEl = document.getElementById("canvas-workspace");
     const navigatorEl = document.querySelector(".navigator");
-    if (workspaceEl) inspectorScrollPinObserver.observe(workspaceEl);
-    if (navigatorEl) inspectorScrollPinObserver.observe(navigatorEl);
+    if (typeof ResizeObserver !== "undefined") {
+      inspectorScrollPinObserver = new ResizeObserver(realignPinnedInspector);
+      if (workspaceEl) inspectorScrollPinObserver.observe(workspaceEl);
+      if (navigatorEl) inspectorScrollPinObserver.observe(navigatorEl);
+    }
+    if (typeof MutationObserver !== "undefined") {
+      inspectorScrollPinMutationObserver = new MutationObserver(
+        realignPinnedInspector
+      );
+      if (workspaceEl) {
+        inspectorScrollPinMutationObserver.observe(workspaceEl, {
+          childList: true,
+          subtree: true,
+        });
+      }
+      if (navigatorEl) {
+        inspectorScrollPinMutationObserver.observe(navigatorEl, {
+          childList: true,
+          subtree: true,
+        });
+      }
+    }
   }
   inspectorScrollPinTimer = setTimeout(() => {
     stopInspectorScrollPin();
@@ -1451,6 +1486,9 @@ function startInspectorScrollPin() {
 async function focusAndScrollInspector(options?: {
   scrollIntoView?: boolean;
 }): Promise<void> {
+  if (options?.scrollIntoView !== false && isStackedInspectorViewport()) {
+    await waitForPendingLazyOverlays();
+  }
   inspectorRef.value?.expand();
   await nextTick();
   syncTopbarHeight();
@@ -2530,20 +2568,25 @@ function scopedStudyLocation(query: StudyQuery = {}, code = studyCode.value) {
 async function selectParticipant(participant: SubjectSummary) {
   const nodeText = participantNodeRef(participant);
   if (!nodeText) return;
-  await router.push(
-    studyLocation({
-      stage: "conduct",
-      section: "participants",
-      status: statusFilter.value,
-      site: siteFilter.value,
-      q: participantSearchFilter.value,
-      node: nodeText,
-    })
-  );
-  await canvas.requestInspectorFocus({
-    nodeRef: nodeText,
-    scrollIntoView: true,
-  });
+  const releaseIntent = canvas.beginInspectorFocusIntent();
+  try {
+    await router.push(
+      studyLocation({
+        stage: "conduct",
+        section: "participants",
+        status: statusFilter.value,
+        site: siteFilter.value,
+        q: participantSearchFilter.value,
+        node: nodeText,
+      })
+    );
+    await canvas.requestInspectorFocus({
+      nodeRef: nodeText,
+      scrollIntoView: true,
+    });
+  } finally {
+    releaseIntent();
+  }
 }
 
 /** The participant's data, opened at the participant zoom level with the participant in the inspector. */
@@ -2945,28 +2988,33 @@ async function selectVersion(
 ) {
   if (!version.ref) return;
   const sameNode = selectedVersionText.value === version.ref;
-  await router.push(
-    scopedStudyLocation({
-      stage: "design",
-      section: "protocol-versions",
-      version: version.ref,
-      node: version.ref,
-    })
-  );
-  if (sameNode) {
-    versionRequest += 1;
-    inspectedVersion.value = version;
-    inspectedVersionError.value = "";
-  } else {
+  const releaseIntent = canvas.beginInspectorFocusIntent();
+  try {
+    await router.push(
+      scopedStudyLocation({
+        stage: "design",
+        section: "protocol-versions",
+        version: version.ref,
+        node: version.ref,
+      })
+    );
+    if (sameNode) {
+      versionRequest += 1;
+      inspectedVersion.value = version;
+      inspectedVersionError.value = "";
+    } else {
+      await nextTick();
+      await activeVersionLoadPromise;
+    }
     await nextTick();
-    await activeVersionLoadPromise;
+    await canvas.requestInspectorFocus({
+      nodeRef: version.ref,
+      verb: verb ?? null,
+      scrollIntoView: true,
+    });
+  } finally {
+    releaseIntent();
   }
-  await nextTick();
-  await canvas.requestInspectorFocus({
-    nodeRef: version.ref,
-    verb: verb ?? null,
-    scrollIntoView: true,
-  });
 }
 
 function onSoaContextChange(snapshot: SoaContextSnapshot) {
@@ -2986,25 +3034,30 @@ async function selectSoa(payload: SoaSelectionPayload) {
   const nextNode = payload.nodeRef;
   if (!nextVersion && (!nextNode || !parseNodeRef(nextNode))) return;
   focusedSoaCell.value = null;
-  await router.push(
-    scopedStudyLocation({
-      stage: "design",
-      section: "schedule-of-activities",
-      version: nextVersion || undefined,
-      node: nextNode && parseNodeRef(nextNode) ? nextNode : undefined,
-      visit: payload.visitId || undefined,
-      spec: payload.specId || undefined,
-    })
-  );
-  await nextTick();
-  if (nextNode && parseNodeRef(nextNode)?.kind === "protocol_version") {
-    await activeVersionLoadPromise;
+  const releaseIntent = canvas.beginInspectorFocusIntent();
+  try {
+    await router.push(
+      scopedStudyLocation({
+        stage: "design",
+        section: "schedule-of-activities",
+        version: nextVersion || undefined,
+        node: nextNode && parseNodeRef(nextNode) ? nextNode : undefined,
+        visit: payload.visitId || undefined,
+        spec: payload.specId || undefined,
+      })
+    );
+    await nextTick();
+    if (nextNode && parseNodeRef(nextNode)?.kind === "protocol_version") {
+      await activeVersionLoadPromise;
+    }
+    await nextTick();
+    await canvas.requestInspectorFocus({
+      nodeRef: nextNode || nextVersion || null,
+      scrollIntoView: true,
+    });
+  } finally {
+    releaseIntent();
   }
-  await nextTick();
-  await canvas.requestInspectorFocus({
-    nodeRef: nextNode || nextVersion || null,
-    scrollIntoView: true,
-  });
 }
 
 function applyParticipantFilter(filter: {
@@ -3109,6 +3162,7 @@ async function goToPaletteTarget(target: PaletteTarget) {
       inspectorNodeParam: single(route.query.node).trim(),
       versionParam: versionScopeText.value || undefined,
     },
+    onPrepareInspectorFocus: () => canvas.beginInspectorFocusIntent(),
     onFocusInspector: async (nodeRef) => {
       if (target.participant) {
         canvas.rememberParticipants([target.participant]);
@@ -3938,8 +3992,9 @@ watch(
     if (!prev || next.key === prev.key) return;
     stopReturnFocusObserver();
     if (
-      inspectorScrollPinned &&
-      route.fullPath === inspectorScrollPinRoutePath
+      (inspectorScrollPinned &&
+        route.fullPath === inspectorScrollPinRoutePath) ||
+      (canvas.hasInspectorFocusIntent() && isStackedInspectorViewport())
     ) {
       return;
     }
@@ -3998,6 +4053,12 @@ watch(
     }
 
     void (async () => {
+      if (
+        inspectorScrollPinned ||
+        (canvas.hasInspectorFocusIntent() && isStackedInspectorViewport())
+      ) {
+        return;
+      }
       const isPreselectedNewForm =
         !isZoomOut && next.isNewForm && Boolean(next.specId);
       const focused = await handoffFocus(

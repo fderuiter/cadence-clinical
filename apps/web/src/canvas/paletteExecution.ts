@@ -1,4 +1,5 @@
 import {
+  NavigationFailureType,
   isNavigationFailure,
   type LocationQuery,
   type Router,
@@ -307,6 +308,13 @@ function syncWorkspaceStoresNonBlocking(options: {
   });
 }
 
+function isBlockingNavigationFailure(failure: unknown): boolean {
+  return (
+    isNavigationFailure(failure) &&
+    !isNavigationFailure(failure, NavigationFailureType.duplicated)
+  );
+}
+
 export async function executePaletteTarget(
   target: PaletteTarget,
   context: {
@@ -316,6 +324,7 @@ export async function executePaletteTarget(
     activeStudyCode?: string;
     workspaceScope?: Partial<WorkspaceScopeSnapshot> | null;
     onAction?: (action: PaletteWorkspaceAction) => void;
+    onPrepareInspectorFocus?: () => (() => void) | void;
     onFocusInspector?: (nodeRef?: string | null) => void | Promise<void>;
   }
 ): Promise<void> {
@@ -378,17 +387,25 @@ export async function executePaletteTarget(
       query: Record<string, string>,
       inspectorRef?: string | null
     ) => {
-      const failure = await context.router.push({
-        name: "study",
-        params: { studyCode: study },
-        query,
-      });
-      if (isNavigationFailure(failure)) {
-        return;
-      }
-      syncWorkspaceStoresNonBlocking({ studyId: study, siteId: site });
-      if (inspectorRef !== undefined) {
-        await context.onFocusInspector?.(inspectorRef);
+      const releaseInspectorIntent =
+        inspectorRef !== undefined
+          ? context.onPrepareInspectorFocus?.()
+          : undefined;
+      try {
+        const failure = await context.router.push({
+          name: "study",
+          params: { studyCode: study },
+          query,
+        });
+        if (isBlockingNavigationFailure(failure)) {
+          return;
+        }
+        syncWorkspaceStoresNonBlocking({ studyId: study, siteId: site });
+        if (inspectorRef !== undefined) {
+          await context.onFocusInspector?.(inspectorRef);
+        }
+      } finally {
+        releaseInspectorIntent?.();
       }
     };
 
@@ -671,23 +688,28 @@ export async function executePaletteTarget(
       !isCrossStudy && onStudyRoute && context.currentQuery
         ? { ...context.currentQuery }
         : {};
-    const failure = await context.router.push({
-      name: "study",
-      params: { studyCode },
-      query: { ...baseQuery, ask: target.ask },
-    });
-    if (isNavigationFailure(failure)) {
-      if (onStudyRoute) restorePreviousScope();
-      return;
-    }
-    if (isCrossStudy && !onStudyRoute) {
-      syncInstantiatedClinicalScope({
-        activeStudyId: studyCode,
-        activeSiteId: "",
-        activeSubjectId: "",
+    const releaseInspectorIntent = context.onPrepareInspectorFocus?.();
+    try {
+      const failure = await context.router.push({
+        name: "study",
+        params: { studyCode },
+        query: { ...baseQuery, ask: target.ask },
       });
+      if (isBlockingNavigationFailure(failure)) {
+        if (onStudyRoute) restorePreviousScope();
+        return;
+      }
+      if (isCrossStudy && !onStudyRoute) {
+        syncInstantiatedClinicalScope({
+          activeStudyId: studyCode,
+          activeSiteId: "",
+          activeSubjectId: "",
+        });
+      }
+      await context.onFocusInspector?.(null);
+    } finally {
+      releaseInspectorIntent?.();
     }
-    await context.onFocusInspector?.(null);
     return;
   }
 
@@ -753,22 +775,32 @@ export async function executePaletteTarget(
       });
     }
   };
-  if (onStudyRoute) {
-    applyTargetScope();
-  }
-  const failure = await context.router.push(location);
-  if (isNavigationFailure(failure)) {
+  const willFocusInspector = Boolean(
+    resolvedParticipantTarget || target.participantRef
+  );
+  const releaseInspectorIntent = willFocusInspector
+    ? context.onPrepareInspectorFocus?.()
+    : undefined;
+  try {
     if (onStudyRoute) {
-      restorePreviousScope();
+      applyTargetScope();
     }
-    return;
-  }
-  if (!onStudyRoute) {
-    applyTargetScope();
-  }
-  if (resolvedParticipantTarget || target.participantRef) {
-    await context.onFocusInspector?.(
-      location.query.participant ?? location.query.node ?? null
-    );
+    const failure = await context.router.push(location);
+    if (isBlockingNavigationFailure(failure)) {
+      if (onStudyRoute) {
+        restorePreviousScope();
+      }
+      return;
+    }
+    if (!onStudyRoute) {
+      applyTargetScope();
+    }
+    if (willFocusInspector) {
+      await context.onFocusInspector?.(
+        location.query.participant ?? location.query.node ?? null
+      );
+    }
+  } finally {
+    releaseInspectorIntent?.();
   }
 }

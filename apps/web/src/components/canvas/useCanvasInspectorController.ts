@@ -471,6 +471,9 @@ export function useCanvasInspectorController(
       aiEnabled.value,
     ],
     () => {
+      if (manualCollapsed.value === true && canvas.hasInspectorFocusIntent()) {
+        return;
+      }
       manualCollapsed.value = null;
     }
   );

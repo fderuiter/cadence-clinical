@@ -120,6 +120,7 @@ async function handleGo(target: PaletteTarget) {
     activeStudyCode: priorStudyCode,
     workspaceScope: priorScope,
     onAction: handleAction,
+    onPrepareInspectorFocus: () => canvasStore.beginInspectorFocusIntent(),
     onFocusInspector: (nodeRef) =>
       canvasStore.requestInspectorFocus({
         nodeRef,

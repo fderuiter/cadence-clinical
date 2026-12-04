@@ -832,7 +832,11 @@ watch(
   currentStep,
   (step, prevStep) => {
     if (step !== prevStep && isTourOpen.value) {
-      pendingAnchoredFocus = Boolean(currentStepConfig.value?.targetSelector);
+      const nextSelector = currentStepConfig.value?.targetSelector;
+      hasTargetElement.value = Boolean(
+        nextSelector && findFirstVisibleTarget(nextSelector)
+      );
+      pendingAnchoredFocus = Boolean(nextSelector);
     }
   },
   { flush: "sync" }
