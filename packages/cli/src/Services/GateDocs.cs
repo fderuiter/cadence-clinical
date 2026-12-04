@@ -88,7 +88,7 @@ public static class GateDocs
             "kernel-api",
             "Cadence.Kernel.Host",
             "`KernelDbContext` (schema `kernel`); the Intelligence module's `IntelligenceDbContext` (schema `intelligence`) and the Execution module's `ExecutionModuleDbContext` (schema `execution`); both with Row-Level Security",
-            "Canvas reads ([ADR-2540](docs/adr/2026-09-30-kernel-api-host-and-read-endpoints-for-the-canvas.md)) and the observation commands (ADR-2620); decisions and visibility from grants (ADR-2455, ADR-2457); the Intelligence module ([apps/intelligence](apps/intelligence/README.md)): the governed AI agent runtime, its run ledger and controls, and the command-palette intent router ([ADR-2630](docs/adr/2026-10-20-ai-agents-act-through-proposals-in-one-governed-runtime.md)); the Execution module ([apps/execution/module](apps/execution/module/README.md)): eCRF forms over kernel form instances (ADR-2622)", // deid-ignore
+            "Canvas reads ([ADR-2540](docs/adr/2026-09-30-kernel-api-host-and-read-endpoints-for-the-canvas.md)) and the observation commands (ADR-2620); decisions and visibility from grants (ADR-2455, ADR-2457); the Intelligence module ([apps/intelligence](apps/intelligence/README.md)): the governed AI agent runtime, its run ledger and controls, and the command-palette intent router ([ADR-2630](docs/adr/2026-10-20-ai-agents-act-through-proposals-in-one-governed-runtime.md)); Cadence Folio eCRF ([products/folio/Cadence.Products.Folio.Ecrf](products/folio/Cadence.Products.Folio.Ecrf/README.md)): eCRF forms over kernel form instances (ADR-2622)", // deid-ignore
             "The kernel, hosted in-process by the composition host (#5315)"),
     ];
 

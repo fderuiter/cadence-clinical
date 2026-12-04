@@ -414,7 +414,7 @@ public sealed class KernelCommandPipeline(
         }
 
         if (ns.StartsWith("Cadence.Apps.Execution", StringComparison.Ordinal)
-            || ns.StartsWith("Cadence.Modules.Execution", StringComparison.Ordinal))
+            || ns.StartsWith("Cadence.Products.Folio.Ecrf", StringComparison.Ordinal))
         {
             return CaptureCommandFamilies;
         }

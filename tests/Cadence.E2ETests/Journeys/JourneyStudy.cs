@@ -86,7 +86,7 @@ internal sealed record JourneyStudy(
         await GrantAsync(fixture, tenant, DataManager, AuthorityScope.Study(study), from, ct, "lock.apply", "study.export", "enrollment.export");
 
         // The Execution module's consumer opens its form when the kernel opens one, as svc:execution-forms; a tenant that
-        // uses eCRF forms grants it tenant-wide, as its administrator would (apps/execution/module/README.md).
+        // uses eCRF forms grants it tenant-wide, as its administrator would (products/folio/Cadence.Products.Folio.Ecrf/README.md).
         await fixture.ArrangeAsync(
             new IssueGrant(tenant, GrantId.New(), Actor.ServiceAccount(ExecutionFormsAccount), "execution.form.open", null, AuthorityScope.Tenant(), from, null, false,
                 Key(), "Tenant uses eCRF forms"), ct);

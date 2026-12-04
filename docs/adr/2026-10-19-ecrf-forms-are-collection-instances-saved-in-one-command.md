@@ -2,7 +2,7 @@
 
 - **ID:** ADR-2622
 - **Date:** 2026-10-19
-- **Last-Revised:** 2026-12-01
+- **Last-Revised:** 2026-12-04
 - **Status:** Amended
 - **Category:** legacy
 - **Scope:** Core, Folio
@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-2620, ADR-2621, ADR-PLATFORM-20261201-product-taxonomy-and-branding
-- **Enforced-By:** tests/Cadence.IntegrationTests/Execution/ExecutionFormSignatureHostPostgresTests.cs
+- **Enforced-By:** tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs
 
 > [!NOTE]
 > The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.

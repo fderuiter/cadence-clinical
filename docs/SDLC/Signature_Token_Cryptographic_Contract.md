@@ -128,18 +128,18 @@ This verification is centralized in `SigTokenVerifier.VerifyAndConsumeAsync(toke
 
 <!-- durable-sig-token-stores:begin (generated from AddCadenceDurableSigTokenStore call sites by `pnpm cadence generate-cli-docs`; do not edit) -->
 
-| Host        | DbContext                          | Table                                 | Registration                               |
-| ----------- | ---------------------------------- | ------------------------------------- | ------------------------------------------ |
-| `ctms`      | `CtmsDbContext`                    | `ctms.consumed_signature_tokens`      | `apps/ctms/src/Program.cs`                 |
-| `econsent`  | `EconsentDbContext`                | `econsent.consumed_signature_tokens`  | `apps/econsent/src/Program.cs`             |
-| `execution` | `ExecutionDbContext`               | `edc.consumed_signature_tokens`       | `apps/execution/src/Program.cs`            |
-| `imaging`   | `ImagingDbContext`                 | `imaging.consumed_signature_tokens`   | `apps/imaging/src/Program.cs`              |
-| `interop`   | `InteropDbContext`                 | `interop.consumed_signature_tokens`   | `apps/interop/src/Program.cs`              |
-| `kernel`    | `ExecutionSignatureTokenDbContext` | `execution.consumed_signature_tokens` | `apps/execution/module/ExecutionModule.cs` |
-| `knowledge` | `KnowledgeDbContext`               | `knowledge.consumed_signature_tokens` | `apps/knowledge/src/Program.cs`            |
-| `payments`  | `PaymentsDbContext`                | `payments.consumed_signature_tokens`  | `apps/payments/src/Program.cs`             |
-| `safety`    | `SafetyDbContext`                  | `safety.consumed_signature_tokens`    | `apps/safety/src/Program.cs`               |
-| `tickets`   | `TicketsDbContext`                 | `tickets.consumed_signature_tokens`   | `apps/tickets/src/Program.cs`              |
+| Host        | DbContext                          | Table                                 | Registration                                                    |
+| ----------- | ---------------------------------- | ------------------------------------- | --------------------------------------------------------------- |
+| `ctms`      | `CtmsDbContext`                    | `ctms.consumed_signature_tokens`      | `apps/ctms/src/Program.cs`                                      |
+| `econsent`  | `EconsentDbContext`                | `econsent.consumed_signature_tokens`  | `apps/econsent/src/Program.cs`                                  |
+| `execution` | `ExecutionDbContext`               | `edc.consumed_signature_tokens`       | `apps/execution/src/Program.cs`                                 |
+| `imaging`   | `ImagingDbContext`                 | `imaging.consumed_signature_tokens`   | `apps/imaging/src/Program.cs`                                   |
+| `interop`   | `InteropDbContext`                 | `interop.consumed_signature_tokens`   | `apps/interop/src/Program.cs`                                   |
+| `kernel`    | `ExecutionSignatureTokenDbContext` | `execution.consumed_signature_tokens` | `products/folio/Cadence.Products.Folio.Ecrf/FolioEcrfModule.cs` |
+| `knowledge` | `KnowledgeDbContext`               | `knowledge.consumed_signature_tokens` | `apps/knowledge/src/Program.cs`                                 |
+| `payments`  | `PaymentsDbContext`                | `payments.consumed_signature_tokens`  | `apps/payments/src/Program.cs`                                  |
+| `safety`    | `SafetyDbContext`                  | `safety.consumed_signature_tokens`    | `apps/safety/src/Program.cs`                                    |
+| `tickets`   | `TicketsDbContext`                 | `tickets.consumed_signature_tokens`   | `apps/tickets/src/Program.cs`                                   |
 
 <!-- durable-sig-token-stores:end -->
 

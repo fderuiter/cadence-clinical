@@ -28,10 +28,10 @@ using Cadence.Kernel.Protocol.Import;
 using Cadence.Kernel.Simulation;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
-using Cadence.Modules.Execution;
 using Cadence.Modules.Intelligence;
 using Cadence.Modules.Intelligence.Mcp;
 using Cadence.Modules.Intelligence.Tools;
+using Cadence.Products.Folio.Ecrf;
 using Cadence.Rules;
 using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
@@ -146,8 +146,8 @@ builder.Services.AddKernelGrantVisibility();
 builder.Services.AddCadenceBiometricLiveness();
 builder.Services.AddCadenceIntelligenceModule(builder.Configuration, builder.Environment, connectionString);
 
-// The Execution module: eCRF forms over kernel form instances (ADR-2622).
-builder.Services.AddCadenceExecutionModule(connectionString);
+// Cadence Folio eCRF (retired apps/execution/module): forms over kernel form instances (ADR-2622), same routes and schema.
+builder.Services.AddCadenceFolioEcrfModule(connectionString);
 
 // The agents' read tools over the kernel reads above, and the MCP server that serves them to outside agents (ADR-2633).
 builder.Services.AddIntelligenceTools().AddIntelligenceMcp();
@@ -182,7 +182,7 @@ app.MapKernelApi()
     .MapKernelEntitlements()
     .MapTrialOnboarding();
 app.MapIntelligenceModule();
-app.MapExecutionModule();
+app.MapFolioEcrfModule();
 app.MapIntelligenceMcp();
 
 await app.RunAsync();

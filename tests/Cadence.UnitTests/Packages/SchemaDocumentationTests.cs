@@ -203,7 +203,7 @@ public sealed class SchemaDocumentationTests : IDisposable
             "add",
             "AddExecutionIndex",
             "--project",
-            Path.Combine(repoRoot, "apps", "execution", "module", "Cadence.Modules.Execution.csproj"),
+            Path.Combine(repoRoot, "products", "folio", "Cadence.Products.Folio.Ecrf", "Cadence.Products.Folio.Ecrf.csproj"),
             "--output-dir",
             "Infrastructure/Migrations");
 

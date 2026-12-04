@@ -256,7 +256,7 @@ public static partial class CodeMetadataCatalog
             return "/api/v1/safety";
         }
 
-        if (relativePath.StartsWith("apps/execution/module/", StringComparison.Ordinal))
+        if (relativePath.StartsWith("products/folio/Cadence.Products.Folio.Ecrf/", StringComparison.Ordinal))
         {
             return "/api/v1/execution/forms";
         }

@@ -148,7 +148,7 @@ public sealed class OpenApiDriftTests : IDisposable
 
     [Theory]
     [InlineData("apps/execution/src/Endpoints/SubjectEndpoints.cs", "execution")]
-    [InlineData("apps/execution/module/ExecutionModule.cs", "execution_forms")]
+    [InlineData("products/folio/Cadence.Products.Folio.Ecrf/FolioEcrfModule.cs", "execution_forms")]
     [InlineData("apps/kernel-api/src/Host/Program.cs", "kernel")]
     [InlineData("apps/kernel/src/Sample.cs", "kernel")]
     [InlineData("apps/ctms/src/Endpoints/CtmsEndpoints.cs", "ctms")]
@@ -167,12 +167,12 @@ public sealed class OpenApiDriftTests : IDisposable
 
         var executionClosure = PreCommitOpenApiService.ResolveTargetClosureProjects(
             repoRoot,
-            ["apps/execution/module/ExecutionModule.cs"],
+            ["products/folio/Cadence.Products.Folio.Ecrf/FolioEcrfModule.cs"],
             ["execution_forms"],
             out bool requireRepoWideExecution);
         requireRepoWideExecution.Should().BeFalse();
         executionClosure.Should().BeEquivalentTo(
-            "apps/execution/module/Cadence.Modules.Execution.csproj",
+            "products/folio/Cadence.Products.Folio.Ecrf/Cadence.Products.Folio.Ecrf.csproj",
             "apps/kernel-api/src/Cadence.Kernel.Host.csproj");
 
         var intelligenceClosure = PreCommitOpenApiService.ResolveTargetClosureProjects(

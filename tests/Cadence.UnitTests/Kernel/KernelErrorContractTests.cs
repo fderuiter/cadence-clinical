@@ -9,8 +9,8 @@ using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Modules;
-using Cadence.Modules.Execution;
 using Cadence.Modules.Intelligence.Infrastructure.Persistence;
+using Cadence.Products.Folio.Ecrf;
 using Cadence.Rules.Indicators;
 using Cadence.Rules.Packs;
 using Cadence.Testing.Commands;
@@ -52,7 +52,7 @@ public sealed class KernelErrorContractTests
 
         // Modules composed into the kernel host publish their routes in the kernel contract (ADR-2601).
         typeof(Cadence.Modules.Intelligence.Domain.IntelligenceErrors).Assembly,
-        typeof(Cadence.Modules.Execution.Application.FormErrors).Assembly,
+        typeof(Cadence.Products.Folio.Ecrf.Application.FormErrors).Assembly,
     ]);
 
     /// <summary>
@@ -208,7 +208,7 @@ public sealed class KernelErrorContractTests
                 path => path.StartsWith("/api/v1/ai", StringComparison.Ordinal)
             ),
             (
-                ExecutionModule.OpenApiDocument,
+                FolioEcrfModule.OpenApiDocument,
                 path => path.StartsWith("/api/v1/execution/forms", StringComparison.Ordinal)
             ),
         ];

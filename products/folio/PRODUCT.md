@@ -1,13 +1,14 @@
 # Cadence Folio
 
-| Attribute         | Value                                                 |
-| ----------------- | ----------------------------------------------------- |
-| **Tier**          | Tier 1 (Electronic Data Capture, eCRF, Queries & SDV) |
-| **Visual Accent** | Clinical Cobalt (`#1D4ED8` / `--accent-folio`)        |
-| **Schema**        | `folio` (PostgreSQL, forced tenant RLS on all tables) |
-| **Staff API**     | `/api/v1/folio` (hosted in `Cadence.Platform.Host`)   |
-| **Contracts**     | `products/folio/Cadence.Products.Folio.Contracts`     |
-| **Module**        | `products/folio/Cadence.Products.Folio`               |
+| Attribute         | Value                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **Tier**          | Tier 1 (Electronic Data Capture, eCRF, Queries & SDV)                                                                                |
+| **Visual Accent** | Clinical Cobalt (`#1D4ED8` / `--accent-folio`)                                                                                       |
+| **Schema**        | `folio` (PostgreSQL, forced tenant RLS on all tables)                                                                                |
+| **Staff API**     | `/api/v1/folio` (hosted in `Cadence.Platform.Host`)                                                                                  |
+| **Contracts**     | `products/folio/Cadence.Products.Folio.Contracts`                                                                                    |
+| **Module**        | `products/folio/Cadence.Products.Folio`                                                                                              |
+| **eCRF Module**   | `products/folio/Cadence.Products.Folio.Ecrf` (kernel module, schema `execution`, `/api/v1/execution/forms` in `Cadence.Kernel.Host`) |
 
 ## Mission & Boundaries
 
@@ -27,6 +28,15 @@ Cadence Folio has **zero** dependency on `Cadence.Products.Allocate` and **zero*
 4. **SDV (`Sdv/FolioSdvService.cs`):** Records monitor Source Data Verification attestations against specific form revisions (`FormVersionIndex`).
 5. **eSource (`ESource/FolioESourceService.cs`):** Attests direct electronic source records with SHA-256 payload digests and Part 11 e-signatures.
 6. **Subjects & Core Enrollment Sync (`Subjects/FolioEnrollmentSyncService.cs`, `1f920117`):** Synchronizes participant screening and lifecycle status transitions (`Screening -> Enrolled | ScreenFailed | Withdrawn`, `Enrolled -> Randomized | Active | Withdrawn`, `Active -> Completed | Withdrawn`) through Core's `IGxPEnrollmentService` so `ASSURE.SCREENING_ENROLLMENTS` and Kernel `ScreeningEnrollment` lock-readiness blockers clear deterministically before Final Database Lock.
+
+## Kernel eCRF Module (`Cadence.Products.Folio.Ecrf`)
+
+Phase 5C-1 retired `apps/execution/module/` and moved it, unchanged in behavior, into `products/folio/Cadence.Products.Folio.Ecrf/` ([ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary](../../docs/adr/platform/2026-12-04-folio-ecrf-kernel-module-boundary.md)). It owns eCRF form instances, bitemporal form queries and their messages, aging digests, CRA SDV modification alerts, form signatures and the consumed single-use step-up token store.
+
+- **Kernel command path:** `ExecutionModuleDbContext : ModuleDbContext` is the module's `AddModuleCommandStore` store, so form saves and query steps commit in `KernelCommandTransaction` with their kernel assertions (ADR-2600, ADR-2622).
+- **Schema:** Tables stay in schema `execution` under the module's six existing migrations. The generated migration SQL is identical to the pre-move SQL. Convergence into schema `folio` is deferred until the kernel pipeline rebase.
+- **Routes:** `/api/v1/execution/forms` in the `execution_forms` OpenAPI document, composed by `FolioEcrfModule.AddCadenceFolioEcrfModule` / `MapFolioEcrfModule` in `Cadence.Kernel.Host`.
+- **Boundary:** It is the only product assembly allowed to reference `Cadence.Database` and `Cadence.Security`. No other assembly may reference it.
 
 ## Security & Persistence Controls
 

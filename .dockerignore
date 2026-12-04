@@ -33,12 +33,18 @@ apps/*
 apps/*/*
 !apps/*/src/
 !apps/*/src/**
-!apps/execution/module/
-!apps/execution/module/**
 !apps/*/Templates/
 !apps/*/Templates/**
 !apps/safety/Schemas/
 !apps/safety/Schemas/**
+
+# Cadence Folio eCRF kernel module, composed into apps/kernel-api (ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary).
+!products/
+products/*
+!products/folio/
+products/folio/*
+!products/folio/Cadence.Products.Folio.Ecrf/
+!products/folio/Cadence.Products.Folio.Ecrf/**
 
 # ------------------------------------------------------------------------------
 # 3. Shared .NET Packages & Embedded Resources

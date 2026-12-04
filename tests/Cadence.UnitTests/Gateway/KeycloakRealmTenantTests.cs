@@ -5,8 +5,8 @@ using System.Text.Json;
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Host;
-using Cadence.Modules.Execution;
 using Cadence.Modules.Intelligence;
+using Cadence.Products.Folio.Ecrf;
 using Cadence.ToolingCore.OpenApi;
 
 using FluentAssertions;
@@ -217,7 +217,7 @@ public sealed class KeycloakRealmTenantTests
     {
         var catalog = new KernelCommandCatalog([
             typeof(ICommand).Assembly,
-            typeof(ExecutionModule).Assembly,
+            typeof(FolioEcrfModule).Assembly,
             typeof(IntelligenceModule).Assembly,
         ]);
         var registered = catalog.Capabilities.Select(c => c.Token).ToHashSet(System.StringComparer.Ordinal);

@@ -24,8 +24,8 @@ using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
-using Cadence.Modules.Execution.Application;
-using Cadence.Modules.Execution.Domain;
+using Cadence.Products.Folio.Ecrf.Application;
+using Cadence.Products.Folio.Ecrf.Domain;
 
 using FluentAssertions;
 

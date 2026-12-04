@@ -72,13 +72,17 @@ public sealed class ArchitectureDriftValidatorServiceTests : IDisposable
             File.Copy(schemaFile, Path.Combine(dstSchemaDir, Path.GetFileName(schemaFile)), overwrite: true);
         }
 
-        // Symlink apps/ and packages/ so CodeMetadataCatalog reads live endpoint, DbContext, topology, and Vite metadata without modifying realRoot.
+        // Symlink apps/, packages/ and products/ so CodeMetadataCatalog reads live endpoint, DbContext, topology, and Vite metadata
+        // (including the kernel-hosted Folio eCRF module) without modifying realRoot.
         Directory.CreateSymbolicLink(
             Path.Combine(destRoot, "apps"),
             Path.Combine(realRoot, "apps"));
         Directory.CreateSymbolicLink(
             Path.Combine(destRoot, "packages"),
             Path.Combine(realRoot, "packages"));
+        Directory.CreateSymbolicLink(
+            Path.Combine(destRoot, "products"),
+            Path.Combine(realRoot, "products"));
     }
 
     private static void CopyFile(string srcRoot, string dstRoot, string relPath)

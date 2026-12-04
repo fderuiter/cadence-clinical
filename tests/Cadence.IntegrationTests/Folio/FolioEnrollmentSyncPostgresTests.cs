@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Identity;
 using Cadence.IntegrationTests.Database;
 using Cadence.IntegrationTests.Execution;
+using Cadence.IntegrationTests.Folio.Ecrf;
 using Cadence.IntegrationTests.Kernel;
 using Cadence.Kernel;
 using Cadence.Kernel.Api;

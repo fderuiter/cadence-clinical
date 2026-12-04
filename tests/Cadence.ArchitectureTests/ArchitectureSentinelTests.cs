@@ -66,7 +66,7 @@ public partial class ArchitectureSentinelTests
     public void SolutionProjectCoverageBitesWhenProductionProjectIsMissingReference()
     {
         const string syntheticSln = """
-            Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cadence.Modules.Execution", "apps\execution\module\Cadence.Modules.Execution.csproj", "{11111111-1111-1111-1111-111111111111}"
+            Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cadence.Products.Folio.Ecrf", "products\folio\Cadence.Products.Folio.Ecrf\Cadence.Products.Folio.Ecrf.csproj", "{11111111-1111-1111-1111-111111111111}"
             EndProject
             Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cadence.Apps.NewService", "apps\new-service\src\Cadence.Apps.NewService.csproj", "{22222222-2222-2222-2222-222222222222}"
             EndProject
@@ -77,7 +77,7 @@ public partial class ArchitectureSentinelTests
         const string syntheticArchCsproj = """
             <Project Sdk="Microsoft.NET.Sdk">
               <ItemGroup>
-                <ProjectReference Include="..\..\apps\execution\module\Cadence.Modules.Execution.csproj" />
+                <ProjectReference Include="..\..\products\folio\Cadence.Products.Folio.Ecrf\Cadence.Products.Folio.Ecrf.csproj" />
               </ItemGroup>
             </Project>
             """;
@@ -85,7 +85,7 @@ public partial class ArchitectureSentinelTests
         var missing = EvaluateSolutionProjectCoverage(
             syntheticSln,
             syntheticArchCsproj,
-            new HashSet<string>(["Cadence.Modules.Execution"], StringComparer.OrdinalIgnoreCase));
+            new HashSet<string>(["Cadence.Products.Folio.Ecrf"], StringComparer.OrdinalIgnoreCase));
 
         missing.Should().Equal("Cadence.Apps.NewService (not referenced in Cadence.ArchitectureTests.csproj)");
     }
@@ -152,7 +152,7 @@ public partial class ArchitectureSentinelTests
     public void AggregateRootsMustImplementIGxPAuditableContract()
     {
         AllProductionAssemblies.Value.Select(a => a.GetName().Name).Should().Contain(
-            ["Cadence.Modules.Execution", "Cadence.Kernel.Host", "Cadence.Kernel.Domain", "cadence"],
+            ["Cadence.Products.Folio.Ecrf", "Cadence.Kernel.Host", "Cadence.Kernel.Domain", "cadence"],
             "100% of production assemblies must be loaded before scanning aggregate roots");
 
         var aggregateRootTypes = AllProductionAssemblies.Value
@@ -539,7 +539,7 @@ public partial class ArchitectureSentinelTests
 
     /// <summary>
     /// Validates 21 CFR Part 11 § 11.10(e) / ALCOA+ audit-trail durability (#4764): no audit log, transition, history,
-    /// revision, or period entity in any dynamically discovered non-kernel DbContext (including Cadence.Modules.Execution
+    /// revision, or period entity in any dynamically discovered non-kernel DbContext (including Cadence.Products.Folio.Ecrf
     /// and Cadence.Kernel.Host) may be the dependent side of a cascading delete.
     /// @req:PRD-SYS-001
     /// </summary>

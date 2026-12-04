@@ -2,7 +2,7 @@
   <PropertyGroup>
     <RootNamespace>Cadence.Kernel.Host</RootNamespace>
     <AssemblyName>Cadence.Kernel.Host</AssemblyName>
-    <Description>Composition host (ADR-2601): serves the kernel's HTTP surface (ADR-2540) and its modules, starting with Execution's forms. The only host that registers kernel persistence (K-XS-2).</Description>
+    <Description>Composition host (ADR-2601): serves the kernel's HTTP surface (ADR-2540) and its modules, starting with Cadence Folio eCRF forms. The only host that registers kernel persistence (K-XS-2).</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,7 +18,7 @@
     <ProjectReference Include="..\..\..\packages\kernel\src\Cadence.Standards\Cadence.Standards.csproj" />
     <ProjectReference Include="..\..\..\packages\ddf\src\Cadence.Ddf.csproj" />
     <ProjectReference Include="..\..\intelligence\src\Cadence.Modules.Intelligence.csproj" />
-    <ProjectReference Include="..\..\execution\module\Cadence.Modules.Execution.csproj" />
+    <ProjectReference Include="..\..\..\products\folio\Cadence.Products.Folio.Ecrf\Cadence.Products.Folio.Ecrf.csproj" />
     <ProjectReference Include="..\..\..\packages\contracts\src\Cadence.Contracts.csproj" />
     <ProjectReference Include="..\..\..\packages\security\src\Cadence.Security.csproj" />
     <ProjectReference Include="..\..\..\packages\database\src\Cadence.Database.csproj" />
