@@ -1,0 +1,79 @@
+name: Stitch Loop Steer Sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Validate payloads and preview mutations without sending live data"
+        type: boolean
+        default: true
+      stream:
+        description: "Steer governance stream to sync"
+        type: choice
+        default: all
+        options:
+          - all
+          - adr-governance
+          - steer-foundation-docs
+          - steer-domain-charters
+          - steer-product-charters
+  schedule:
+    # Weekly Monday 13:00 UTC refresh when STITCH_API_KEY secret is configured
+    - cron: "0 13 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stitch-steer-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync-steer-context:
+    name: Sync Steer governance & architecture context
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+
+      - name: Install @google/stitch CLI
+        run: |
+          npm install -g @google/stitch
+          stitch --version
+          stitch enable loop
+
+      - name: Check Stitch API key availability
+        id: auth
+        env:
+          STITCH_API_KEY: ${{ secrets.STITCH_API_KEY }}
+        run: |
+          if [ -n "$STITCH_API_KEY" ]; then
+            echo "has_key=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_key=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::STITCH_API_KEY secret is not configured; falling back to --dry-run schema validation."
+          fi
+
+      - name: Validate and sync Stitch Loop contexts
+        env:
+          STITCH_API_KEY: ${{ secrets.STITCH_API_KEY }}
+          STITCH_WORKSPACE: ${{ vars.STITCH_WORKSPACE || '5d34a130-b5fd-4cdc-be20-246a7a98fa84' }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_STREAM: ${{ inputs.stream }}
+          HAS_KEY: ${{ steps.auth.outputs.has_key }}
+        run: |
+          ARGS=()
+          if [ "$HAS_KEY" != "true" ] || [ "$INPUT_DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          if [ -n "$INPUT_STREAM" ] && [ "$INPUT_STREAM" != "all" ]; then
+            ARGS+=(--stream "$INPUT_STREAM")
+          fi
+          node scripts/stitch-sync.mjs "${ARGS[@]}"

@@ -97,6 +97,10 @@ logs/
 .jules/cache/
 .jules/wiki/
 .jules.local.json
+.stitch/
+.stitch.json
+.agents/skills/stitch/
+.claude/skills/stitch/
 
 # ------------------------------------------
 # Playwright & End-to-End Test Artifacts

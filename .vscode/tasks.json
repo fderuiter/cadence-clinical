@@ -68,6 +68,20 @@
         "reveal": "always",
         "panel": "new"
       }
+    },
+    {
+      "label": "Stitch: Sync Steer Context (Dry Run)",
+      "command": "pnpm",
+      "type": "process",
+      "args": ["stitch:sync:dry-run"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Stitch: Sync Steer Context",
+      "command": "pnpm",
+      "type": "process",
+      "args": ["stitch:sync"],
+      "problemMatcher": []
     }
   ]
 }
