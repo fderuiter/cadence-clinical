@@ -53,10 +53,11 @@ FROM dev AS manifests
 WORKDIR /tmp/context
 COPY apps/ apps/
 COPY packages/ packages/
+COPY products/ products/
 
 RUN set -eu; \
     mkdir -p /manifests; \
-    find apps packages -type f \( -name '*.csproj' -o -name 'Directory.Build.props' -o -name 'Directory.Build.targets' \) -exec cp --parents {} /manifests/ \;; \
+    find apps packages products -type f \( -name '*.csproj' -o -name 'Directory.Build.props' -o -name 'Directory.Build.targets' \) -exec cp --parents {} /manifests/ \;; \
     find /manifests -type d -exec chmod 0755 {} +; \
     find /manifests -type f -exec chmod 0644 {} +; \
     find /manifests -exec touch -h -d '2026-01-01T00:00:00Z' {} +
@@ -70,7 +71,7 @@ FROM dev AS restore
 COPY --from=manifests /manifests/ ./
 
 RUN set -eu; \
-    find apps packages -name '*.csproj' -print > /tmp/projs.raw; \
+    find apps packages products -name '*.csproj' -print > /tmp/projs.raw; \
     sort /tmp/projs.raw > /tmp/projs.sorted; \
     printf '{\n  "solution": {\n    "path": "Cadence.sln",\n    "projects": [\n' > Cadence.docker.slnf; \
     sep=""; \

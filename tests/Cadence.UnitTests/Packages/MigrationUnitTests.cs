@@ -5,8 +5,8 @@ using System.Linq;
 
 using Cadence.Database;
 using Cadence.Kernel.Persistence;
-using Cadence.Modules.Execution.Infrastructure;
 using Cadence.Modules.Intelligence.Infrastructure.Persistence;
+using Cadence.Products.Folio.Ecrf.Infrastructure;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
 using Cadence.TestSupport.Database;

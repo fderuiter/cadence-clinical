@@ -14,9 +14,9 @@ using Cadence.Kernel.Persistence.Search;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Search;
 using Cadence.Kernel.Validation;
-using Cadence.Modules.Execution.Infrastructure;
 using Cadence.Modules.Intelligence.Tools;
 using Cadence.Modules.Intelligence.Tools.Kernel;
+using Cadence.Products.Folio.Ecrf.Infrastructure;
 using Cadence.Testing;
 
 using FluentAssertions;

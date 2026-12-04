@@ -12,6 +12,21 @@ public sealed class ModuleBoundaryTests
 {
     private const string ProductPrefix = "Cadence.Products.";
     private const string Allocate = "Cadence.Products.Allocate";
+    private const string FolioEcrf = "Cadence.Products.Folio.Ecrf";
+
+    // K-XS-2: every product may use the kernel's public abstractions and module SDK, never kernel internals.
+    private static readonly HashSet<string> KernelModuleSdk = new(StringComparer.Ordinal)
+    {
+        "Cadence.Kernel.Abstractions",
+        "Cadence.Kernel.Modules",
+    };
+
+    // ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary: only the relocated kernel eCRF module keeps the durable
+    // single-use signature token store and the shared security services it used under apps/execution/module.
+    private static readonly Dictionary<string, HashSet<string>> SingleAssemblyAllowlist = new(StringComparer.Ordinal)
+    {
+        [FolioEcrf] = new(StringComparer.Ordinal) { "Cadence.Database", "Cadence.Security" },
+    };
 
     [Theory]
     [InlineData("Cadence.Products.Folio", "Cadence.Core.Abstractions", true)]
@@ -25,6 +40,21 @@ public sealed class ModuleBoundaryTests
     [InlineData("Cadence.Products.Beacon", "Cadence.Products.Allocate", false)]
     [InlineData("Cadence.Products.Assure", "Cadence.Products.Allocate", false)]
     [InlineData("Cadence.Products.Blueprint", "Cadence.Products.Allocate", false)]
+    [InlineData("Cadence.Products.Folio", "Cadence.Kernel.Abstractions", true)]
+    [InlineData("Cadence.Products.Atlas", "Cadence.Kernel.Modules", true)]
+    [InlineData("Cadence.Products.Folio", "Cadence.Kernel.Application", false)]
+    [InlineData("Cadence.Products.Folio", "Cadence.Kernel.Persistence", false)]
+    [InlineData("Cadence.Products.Folio.Ecrf", "Cadence.Kernel.Persistence", false)]
+    [InlineData("Cadence.Products.Folio.Ecrf", "Cadence.Database", true)]
+    [InlineData("Cadence.Products.Folio.Ecrf", "Cadence.Security", true)]
+    [InlineData("Cadence.Products.Folio.Ecrf", "Cadence.Products.Folio.Contracts", true)]
+    [InlineData("Cadence.Products.Folio.Ecrf", "Cadence.Products.Allocate", false)]
+    [InlineData("Cadence.Products.Folio", "Cadence.Database", false)]
+    [InlineData("Cadence.Products.Folio", "Cadence.Security", false)]
+    [InlineData("Cadence.Products.Vigil", "Cadence.Database", false)]
+    [InlineData("Cadence.Products.Atlas", "Cadence.Security", false)]
+    [InlineData("Cadence.Products.Folio", "Cadence.Products.Folio.Ecrf", false)]
+    [InlineData("Cadence.Products.Atlas", "Cadence.Products.Folio.Ecrf", false)]
     [InlineData("Cadence.Workspace.Web", "Cadence.Products.Allocate.Contracts", true)]
     [InlineData("Cadence.Workspace.Web", "Cadence.Products.Allocate.Persistence", false)]
     public void ReferencePolicyEnforcesProductAndBlindingBoundaries(string owner, string target, bool allowed)
@@ -46,7 +76,7 @@ public sealed class ModuleBoundaryTests
 
             var result = Types.InAssembly(assembly).Should().MeetCustomRule(rule).GetResult();
             result.IsSuccessful.Should().BeTrue(
-                "{0} may only reference Cadence.Core and product contracts among Cadence assemblies; rejected: {1}",
+                "{0} may only reference Cadence.Core, the kernel module SDK and product contracts among Cadence assemblies (plus its ADR allowlist); rejected: {1}",
                 owner, string.Join(", ", forbidden));
             forbidden.Should().BeEmpty("{0} must leave no forbidden assembly references", owner);
         }
@@ -73,6 +103,8 @@ public sealed class ModuleBoundaryTests
             }
 
             return reference.StartsWith("Cadence.Core.", StringComparison.Ordinal)
+                || KernelModuleSdk.Contains(reference)
+                || (SingleAssemblyAllowlist.TryGetValue(owner, out var granted) && granted.Contains(reference))
                 || (reference.StartsWith(ProductPrefix, StringComparison.Ordinal)
                     && reference.Equals(ProductFamily(reference) + ".Contracts", StringComparison.Ordinal));
         }

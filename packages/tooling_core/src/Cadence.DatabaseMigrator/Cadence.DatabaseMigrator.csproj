@@ -15,7 +15,7 @@
        by name (tests/Cadence.ArchitectureTests/Architecture/KernelBoundaryRules.cs). -->
   <ItemGroup>
     <ProjectReference Include="..\..\..\kernel\src\Cadence.Kernel.Persistence\Cadence.Kernel.Persistence.csproj" />
-    <ProjectReference Include="..\..\..\..\apps\execution\module\Cadence.Modules.Execution.csproj" />
+    <ProjectReference Include="..\..\..\..\products\folio\Cadence.Products.Folio.Ecrf\Cadence.Products.Folio.Ecrf.csproj" />
     <ProjectReference Include="..\..\..\..\apps\intelligence\src\Cadence.Modules.Intelligence.csproj" />
     <ProjectReference Include="..\..\..\..\apps\ctms\src\Cadence.Apps.Ctms.csproj" />
     <ProjectReference Include="..\..\..\..\apps\econsent\src\Cadence.Apps.Econsent.csproj" />

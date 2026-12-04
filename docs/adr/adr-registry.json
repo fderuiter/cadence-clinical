@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 606,
-    "active": 384,
+    "total": 607,
+    "active": 385,
     "byStatus": {
-      "Accepted": 126,
+      "Accepted": 127,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 267,
+    "activeWithConcreteEnforcement": 268,
     "activeWithScheduledEnforcement": 105,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 69.53
+    "enforcementCoveragePercent": 69.61
   },
   "adrs": [
     {
@@ -12245,7 +12245,7 @@
       "category": "legacy",
       "path": "docs/adr/2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md",
       "date": "2026-10-19",
-      "lastRevised": "2026-12-01",
+      "lastRevised": "2026-12-04",
       "status": "Amended",
       "scope": [
         "Core",
@@ -12270,7 +12270,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "tests/Cadence.IntegrationTests/Execution/ExecutionFormSignatureHostPostgresTests.cs"
+        "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs"
       ]
     },
     {
@@ -12304,7 +12304,7 @@
       "category": "legacy",
       "path": "docs/adr/2026-11-21-outbox-collection-edit-checks-and-pre-commit-preview.md",
       "date": "2026-11-21",
-      "lastRevised": "2026-12-01",
+      "lastRevised": "2026-12-04",
       "status": "Amended",
       "scope": [
         "Core",
@@ -12323,7 +12323,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "tests/Cadence.IntegrationTests/Execution/ExecutionOutboxEditChecksPostgresTests.cs"
+        "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionOutboxEditChecksPostgresTests.cs"
       ]
     },
     {
@@ -12332,7 +12332,7 @@
       "category": "legacy",
       "path": "docs/adr/2026-11-22-bitemporal-form-query-aggregate-and-provenance.md",
       "date": "2026-11-22",
-      "lastRevised": "2026-12-01",
+      "lastRevised": "2026-12-04",
       "status": "Amended",
       "scope": [
         "Core",
@@ -12350,7 +12350,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "tests/Cadence.IntegrationTests/Execution/ExecutionFormQueryHostPostgresTests.cs"
+        "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormQueryHostPostgresTests.cs"
       ]
     },
     {
@@ -14745,7 +14745,7 @@
       "category": "platform",
       "path": "docs/adr/platform/2026-12-02-gxp-product-audited-write-transaction.md",
       "date": "2026-12-02",
-      "lastRevised": "2026-12-02",
+      "lastRevised": "2026-12-04",
       "status": "Accepted",
       "scope": [
         "Lens",
@@ -14760,12 +14760,46 @@
       "amends": [],
       "relatedAdrs": [
         "ADR-2600",
-        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
+        "ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary"
       ],
       "enforcedBy": [
         "tests/Cadence.ArchitectureTests/Architecture/DirectStateWriteSentinelTests.cs",
         "tests/architecture/LegacyRatchetTests.cs",
         "tests/architecture/GxpComplianceTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary",
+      "title": "Folio eCRF Kernel Module Boundary",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-04-folio-ecrf-kernel-module-boundary.md",
+      "date": "2026-12-04",
+      "lastRevised": "2026-12-04",
+      "status": "Accepted",
+      "scope": [
+        "Folio"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2600",
+        "ADR-2601",
+        "ADR-2622",
+        "ADR-2515",
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
+        "ADR-PLATFORM-20261202-gxp-product-audited-write-transaction"
+      ],
+      "enforcedBy": [
+        "tests/architecture/ModuleBoundaryTests.cs",
+        "tests/architecture/GxpComplianceTests.cs",
+        "tests/Cadence.ArchitectureTests/Architecture/PackageFileSizeSentinelTests.cs",
+        "tests/architecture/LegacyRatchetTests.cs"
       ]
     },
     {

@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Ddf;
+using Cadence.IntegrationTests.Folio.Ecrf;
 using Cadence.IntegrationTests.Kernel;
 using Cadence.Kernel;
 using Cadence.Kernel.Authorization;
@@ -22,7 +23,7 @@ using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
-using Cadence.Modules.Execution.Endpoints;
+using Cadence.Products.Folio.Ecrf.Endpoints;
 using Cadence.Security.Authentication;
 using Cadence.Testing.Commands;
 using Cadence.Testing.Security;

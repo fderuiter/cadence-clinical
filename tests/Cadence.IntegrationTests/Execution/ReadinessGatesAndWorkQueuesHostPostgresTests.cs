@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.IntegrationTests.Folio.Ecrf;
 using Cadence.IntegrationTests.Kernel;
 using Cadence.Kernel;
 using Cadence.Kernel.Api;
@@ -23,8 +24,8 @@ using Cadence.Kernel.Standards;
 using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
 using Cadence.Kernel.Validation;
-using Cadence.Modules.Execution.Application;
-using Cadence.Modules.Execution.Endpoints;
+using Cadence.Products.Folio.Ecrf.Application;
+using Cadence.Products.Folio.Ecrf.Endpoints;
 using Cadence.Rules.Expressions;
 using Cadence.Rules.Packs;
 using Cadence.Security.Authentication;

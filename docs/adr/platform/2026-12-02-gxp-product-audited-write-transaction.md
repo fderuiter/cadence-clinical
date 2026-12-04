@@ -2,7 +2,7 @@
 
 - **ID:** ADR-PLATFORM-20261202-gxp-product-audited-write-transaction
 - **Date:** 2026-12-02
-- **Last-Revised:** 2026-12-02
+- **Last-Revised:** 2026-12-04
 - **Status:** Accepted
 - **Category:** platform
 - **Scope:** Lens, Vigil
@@ -10,7 +10,7 @@
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-2600, ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Related-ADRs:** ADR-2600, ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary
 - **Enforced-By:** tests/Cadence.ArchitectureTests/Architecture/DirectStateWriteSentinelTests.cs, tests/architecture/LegacyRatchetTests.cs, tests/architecture/GxpComplianceTests.cs
 - **Deciders:** Cadence Clinical
 

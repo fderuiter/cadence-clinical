@@ -34,7 +34,7 @@ public class DirectStateWriteSentinelTests
     {
         AllProductionAssemblies.Value.Should().NotBeEmpty();
         AllProductionAssemblies.Value.Select(a => a.GetName().Name).Should().Contain(
-            ["Cadence.Modules.Execution", "Cadence.Kernel.Host", "Cadence.Kernel.Persistence", "cadence"],
+            ["Cadence.Products.Folio.Ecrf", "Cadence.Kernel.Host", "Cadence.Kernel.Persistence", "cadence"],
             "100% of production assemblies including Execution module, Kernel.Host, and CLI must be scanned");
 
         var actual = DirectStateWriteRules.EvaluateAssemblies(AllProductionAssemblies.Value);

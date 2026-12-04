@@ -20,7 +20,7 @@ Implementation library behind the Cadence CLI: repository validators, generators
 
 - `Cadence.ToolingCore`: project references `Cadence.Compliance` and `Cadence.Deid`; framework reference `Microsoft.AspNetCore.App`; packages `Microsoft.EntityFrameworkCore`, `Spectre.Console`.
 - `Cadence.OpenApiExporter`: `Cadence.ToolingCore`, the execution, designer and gateway service projects, `Microsoft.AspNetCore.Mvc.Testing`.
-- `Cadence.SchemaDocExporter` and `Cadence.DatabaseMigrator`: `Cadence.Database`, `Cadence.ToolingCore`, `Cadence.Kernel.Persistence`, `Cadence.Modules.Intelligence`, `Cadence.Modules.Execution`, and the 15 app projects that own a DbContext.
+- `Cadence.SchemaDocExporter` and `Cadence.DatabaseMigrator`: `Cadence.Database`, `Cadence.ToolingCore`, `Cadence.Kernel.Persistence`, `Cadence.Modules.Intelligence`, `Cadence.Products.Folio.Ecrf`, and the 15 app projects that own a DbContext.
 
 ## Referenced by
 

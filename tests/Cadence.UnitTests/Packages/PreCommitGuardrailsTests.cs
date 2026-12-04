@@ -1672,7 +1672,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         kernelDomain.HasCsharpFiles.Should().BeTrue();
 
         var executionModule = PreCommitOpenApiService.AnalyzeBackendContractChanges(
-            ["apps/execution/module/ExecutionModule.cs"],
+            ["products/folio/Cadence.Products.Folio.Ecrf/FolioEcrfModule.cs"],
             realRepoRoot);
         executionModule.ShouldExport.Should().BeTrue();
         executionModule.TargetServices.Should().Equal("execution_forms");
@@ -2437,10 +2437,10 @@ public sealed class PreCommitGuardrailsTests : IDisposable
             "docs/SDLC/IQ_OQ_PQ_Execution_Report.md",
             "docs/SDLC/runs/IQ_OQ_PQ_Execution_Report_20260822_042845.md",
             "apps/execution/src/Infrastructure/Persistence/Migrations/20260905174215_AddExecutionSubjectsSlice.Designer.cs",
-            "apps/execution/module/Infrastructure/Migrations/20261020043127_FormInstances.Designer.cs",
+            "products/folio/Cadence.Products.Folio.Ecrf/Infrastructure/Migrations/20261020043127_FormInstances.Designer.cs",
             "packages/kernel/src/Cadence.Kernel.Persistence/Migrations/20261120152149_CommercialSubscriptionsAndEntitlements.Designer.cs",
             "apps/execution/src/Infrastructure/Persistence/Migrations/ExecutionDbContextModelSnapshot.cs",
-            "apps/execution/module/Infrastructure/Migrations/ExecutionModuleDbContextModelSnapshot.cs",
+            "products/folio/Cadence.Products.Folio.Ecrf/Infrastructure/Migrations/ExecutionModuleDbContextModelSnapshot.cs",
             "packages/kernel/src/Cadence.Kernel.Persistence/Migrations/KernelDbContextModelSnapshot.cs",
         ];
 

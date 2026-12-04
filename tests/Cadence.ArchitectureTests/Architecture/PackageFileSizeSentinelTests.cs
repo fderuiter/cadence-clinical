@@ -12,8 +12,8 @@ namespace Cadence.ArchitectureTests.Architecture;
 
 /// <summary>
 /// Zero-baseline architecture sentinels enforcing that every non-migration, non-registry C# source file across all
-/// standalone <c>apps/*/src/</c> hosts and non-kernel <c>packages/*/src/</c> libraries stays at or below 500
-/// non-empty lines and that private <c>FindRepoRoot</c> duplicates never recur.
+/// standalone <c>apps/*/src/</c> hosts, non-kernel <c>packages/*/src/</c> libraries, and every <c>platform/*/*</c> and
+/// <c>products/*/*</c> project stays at or below 500 non-empty lines and that private <c>FindRepoRoot</c> duplicates never recur.
 /// </summary>
 public partial class PackageFileSizeSentinelTests
 {
@@ -68,13 +68,17 @@ public partial class PackageFileSizeSentinelTests
                 "packages/deid/src",
                 "packages/security/src",
                 "packages/tooling_core/src",
+                "platform/core/Cadence.Core.GxP",
+                "platform/host/Cadence.Platform.Host",
+                "products/folio/Cadence.Products.Folio",
+                "products/folio/Cadence.Products.Folio.Ecrf",
             ],
-            "all standalone apps/*/src hosts and non-kernel packages/*/src libraries must be dynamically scanned");
+            "all standalone apps/*/src hosts, non-kernel packages/*/src libraries, and platform/products projects must be dynamically scanned");
         targetRoots.Should().NotContain(
             root => root.StartsWith("packages/kernel/", StringComparison.Ordinal)
                     || root.StartsWith("packages/ddf/", StringComparison.Ordinal)
                     || root.StartsWith("apps/execution/module", StringComparison.Ordinal),
-            "kernel, DDF, and execution module remain outside the standalone/shared-package slice ceiling scope");
+            "kernel and DDF remain outside the slice ceiling scope, and the retired apps/execution/module must not return");
 
         var files = EnumerateTargetCSharpFiles(repoRoot)
             .Select(fullPath =>
@@ -201,6 +205,26 @@ public partial class PackageFileSizeSentinelTests
                 if (Directory.Exists(srcPath))
                 {
                     roots.Add(Path.GetRelativePath(repoRoot, srcPath).Replace('\\', '/'));
+                }
+            }
+        }
+
+        foreach (string tier in new[] { "platform", "products" })
+        {
+            string tierDir = Path.Combine(repoRoot, tier);
+            if (!Directory.Exists(tierDir))
+            {
+                continue;
+            }
+
+            foreach (string groupPath in Directory.EnumerateDirectories(tierDir))
+            {
+                foreach (string projectPath in Directory.EnumerateDirectories(groupPath))
+                {
+                    if (Directory.EnumerateFiles(projectPath, "*.csproj").Any())
+                    {
+                        roots.Add(Path.GetRelativePath(repoRoot, projectPath).Replace('\\', '/'));
+                    }
                 }
             }
         }

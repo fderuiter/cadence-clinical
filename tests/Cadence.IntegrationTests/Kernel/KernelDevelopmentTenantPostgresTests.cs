@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.IntegrationTests.Execution;
+using Cadence.IntegrationTests.Folio.Ecrf;
 using Cadence.Kernel.Commands;
 using Cadence.Security.Authentication;
 using Cadence.Testing.Security;

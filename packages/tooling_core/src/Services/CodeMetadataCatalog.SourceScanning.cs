@@ -35,7 +35,7 @@ public static partial class CodeMetadataCatalog
 
     private static string ResolveHostFromRelativePath(string relativePath)
     {
-        if (relativePath.StartsWith("apps/execution/module/", StringComparison.Ordinal) ||
+        if (relativePath.StartsWith("products/folio/Cadence.Products.Folio.Ecrf/", StringComparison.Ordinal) ||
             relativePath.StartsWith("apps/intelligence/", StringComparison.Ordinal) ||
             relativePath.StartsWith("apps/kernel-api/", StringComparison.Ordinal) ||
             relativePath.StartsWith("packages/kernel/", StringComparison.Ordinal))
@@ -213,9 +213,11 @@ public static partial class CodeMetadataCatalog
 
     private static IEnumerable<string> EnumerateProductionCSharpFiles(string repoRoot)
     {
-        foreach (string rootSub in new[] { "apps", "packages" })
+        // The kernel-hosted Cadence Folio eCRF module keeps its apps/execution/module-era metadata scan
+        // (ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary); other products are outside this catalog.
+        foreach (string rootSub in new[] { "apps", "packages", "products/folio/Cadence.Products.Folio.Ecrf" })
         {
-            string baseDir = Path.Combine(repoRoot, rootSub);
+            string baseDir = Path.Combine(repoRoot, rootSub.Replace('/', Path.DirectorySeparatorChar));
             if (!Directory.Exists(baseDir))
             {
                 continue;

@@ -47,8 +47,8 @@ public class KernelBoundaryTests
     {
         NonKernelAssemblies.Value.Should().NotBeEmpty();
         NonKernelAssemblies.Value.Select(a => a.GetName().Name).Should().Contain(
-            ["Cadence.Modules.Execution", KernelBoundaryRules.KernelHostAssemblyName],
-            "both Cadence.Modules.Execution and Cadence.Kernel.Host must be inspected by non-kernel boundary sentinels");
+            ["Cadence.Products.Folio.Ecrf", KernelBoundaryRules.KernelHostAssemblyName],
+            "both Cadence.Products.Folio.Ecrf and Cadence.Kernel.Host must be inspected by non-kernel boundary sentinels");
 
         var comparison = KernelBoundaryBaseline.Verify(
             KernelBoundaryRules.KXs1, KernelBoundaryRules.EvaluateKXs1(NonKernelAssemblies.Value));
@@ -337,13 +337,13 @@ public class KernelBoundaryTests
     public void ExecutionModuleSdvAlertsHasZeroKernelBoundaryViolations()
     {
         var executionAssembly = NonKernelAssemblies.Value.Single(
-            a => a.GetType("Cadence.Modules.Execution.ExecutionModule") is not null);
+            a => a.GetType("Cadence.Products.Folio.Ecrf.FolioEcrfModule") is not null);
         var dbContextType = executionAssembly.GetType(
-            "Cadence.Modules.Execution.Infrastructure.ExecutionModuleDbContext", throwOnError: true)!;
+            "Cadence.Products.Folio.Ecrf.Infrastructure.ExecutionModuleDbContext", throwOnError: true)!;
 
-        executionAssembly.GetType("Cadence.Modules.Execution.Domain.FormSdvAlert", throwOnError: true).Should().NotBeNull();
-        executionAssembly.GetType("Cadence.Modules.Execution.Application.AlertMonitorOnVerifiedObservationCorrected", throwOnError: true).Should().NotBeNull();
-        executionAssembly.GetType("Cadence.Modules.Execution.Endpoints.FormSdvAlertResponse", throwOnError: true).Should().NotBeNull();
+        executionAssembly.GetType("Cadence.Products.Folio.Ecrf.Domain.FormSdvAlert", throwOnError: true).Should().NotBeNull();
+        executionAssembly.GetType("Cadence.Products.Folio.Ecrf.Application.AlertMonitorOnVerifiedObservationCorrected", throwOnError: true).Should().NotBeNull();
+        executionAssembly.GetType("Cadence.Products.Folio.Ecrf.Endpoints.FormSdvAlertResponse", throwOnError: true).Should().NotBeNull();
 
         KernelBoundaryRules.EvaluateKXs1([executionAssembly])
             .Where(v => v.Contains("SdvAlert", StringComparison.Ordinal) || v.Contains("VerifiedObservation", StringComparison.Ordinal))

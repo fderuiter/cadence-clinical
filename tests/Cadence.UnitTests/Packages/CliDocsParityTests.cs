@@ -72,6 +72,7 @@ public class CliDocsParityTests
             CopyTree(Path.Combine(realRoot, "docs", "schema"), Path.Combine(tempRoot, "docs", "schema"));
             Directory.CreateSymbolicLink(Path.Combine(tempRoot, "apps"), Path.Combine(realRoot, "apps"));
             Directory.CreateSymbolicLink(Path.Combine(tempRoot, "packages"), Path.Combine(realRoot, "packages"));
+            Directory.CreateSymbolicLink(Path.Combine(tempRoot, "products"), Path.Combine(realRoot, "products"));
 
             GateDocs.Check(tempRoot).Should().BeTrue();
 

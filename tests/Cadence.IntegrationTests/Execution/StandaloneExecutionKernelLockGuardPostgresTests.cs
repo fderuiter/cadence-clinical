@@ -24,6 +24,7 @@ using Cadence.Apps.Execution.Domain.Subjects;
 using Cadence.Apps.Execution.Infrastructure.Kernel;
 using Cadence.Apps.Execution.Infrastructure.Persistence;
 using Cadence.Database.Tenancy;
+using Cadence.IntegrationTests.Folio.Ecrf;
 using Cadence.IntegrationTests.Kernel;
 using Cadence.Kernel;
 using Cadence.Kernel.Api;

@@ -812,7 +812,7 @@ which the words `cadence` and `101` never reach (#5487). Built-in kernel sources
 `site`, `study`, `study_site`, `enrollment`, `protocol_version`, `collection_instance`, `observation`,
 `validation_finding`, `qualification`, `artifact`, `proposal`, `concept`, `code_system`, `code_system_version`,
 `standard_version`, `library_item`) while keeping `IdentityVault` and `people` rows out of scope (`K-IDN-1`).
-Application modules contribute schema-isolated kinds (such as `form_query` from `Cadence.Modules.Execution` over
+Application modules contribute schema-isolated kinds (such as `form_query` from `Cadence.Products.Folio.Ecrf` over
 `execution.form_queries` and `execution.form_query_messages`) by registering an `IKernelSearchContributor`
 (`Cadence.Kernel.Search`, `K-XS-1`/`K-XS-2`). Both `GET /api/v1/kernel/search` and `SearchKernelTool` filter hits
 through `INodeVisibility` and `KernelValidationEndpoints.IsFindingVisibleAsync` (`K-AUTH-4`). To make a new kernel

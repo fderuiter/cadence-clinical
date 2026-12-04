@@ -74,7 +74,7 @@ public static partial class PreCommitOpenApiService
         string srcDir;
         if (string.Equals(service, "execution_forms", StringComparison.OrdinalIgnoreCase))
         {
-            srcDir = Path.Combine(repoRoot, "apps", "execution", "module");
+            srcDir = Path.Combine(repoRoot, FolioEcrfModuleDirectory.Replace('/', Path.DirectorySeparatorChar));
         }
         else
         {
@@ -304,9 +304,17 @@ public static partial class PreCommitOpenApiService
         return FindNearestCsproj(fullRepoRoot, relativeFile)?.Replace('\\', '/');
     }
 
+    // Cadence Folio eCRF, the kernel-hosted module retired from apps/execution/module (ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary).
+    private const string FolioEcrfModuleDirectory = "products/folio/Cadence.Products.Folio.Ecrf";
+
     public static string? ResolveServiceFromPath(string file)
     {
         string normalized = file.Replace('\\', '/');
+        if (normalized.StartsWith(FolioEcrfModuleDirectory + "/", StringComparison.OrdinalIgnoreCase))
+        {
+            return "execution_forms";
+        }
+
         if (!normalized.StartsWith("apps/", StringComparison.OrdinalIgnoreCase))
         {
             return null;
@@ -326,9 +334,7 @@ public static partial class PreCommitOpenApiService
             "econsent" => "econsent",
             "eisf" => "eisf",
             "etmf" => "etmf",
-            "execution" => parts.Length >= 3 && parts[2].Equals("module", StringComparison.OrdinalIgnoreCase)
-                ? "execution_forms"
-                : "execution",
+            "execution" => "execution",
             "fileshare" => "fileshare",
             "imaging" => "imaging",
             "intelligence" => "intelligence",
