@@ -22,8 +22,11 @@ LABEL version="2026.1"
 
 RUN apt-get update \
     && apt-get install -y --only-upgrade --no-install-recommends \
+        libssl3t64=3.5.10-1~deb13u1 \
         libzstd1=1.5.7+dfsg-1+deb13u1 \
         login.defs=1:4.17.4-2+deb13u1 \
+        openssl=3.5.10-1~deb13u1 \
+        openssl-provider-legacy=3.5.10-1~deb13u1 \
         passwd=1:4.17.4-2+deb13u1 \
         zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
     && apt-get install -y --no-install-recommends \

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Cadence.Products.Lens.Contracts</AssemblyName>
+    <RootNamespace>Cadence.Products.Lens.Contracts</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\platform\core\Cadence.Core.GxP\Cadence.Core.GxP.csproj" />
+  </ItemGroup>
+
+</Project>

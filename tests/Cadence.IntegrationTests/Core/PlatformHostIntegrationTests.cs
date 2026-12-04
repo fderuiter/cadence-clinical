@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -8,6 +9,7 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Audit;
 using Cadence.Platform.Host;
 using Cadence.Testing;
+using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
 
 using FluentAssertions;
@@ -59,6 +61,9 @@ public sealed class PlatformHostIntegrationTests
 
         HttpResponseMessage modulesResponse = await adminClient.GetAsync("/api/v1/core/modules", ct);
         modulesResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        JsonElement discovery = await modulesResponse.Content.ReadFromJsonAsync<JsonElement>(ct);
+        discovery.GetProperty("modules").EnumerateArray().Select(module => module.GetProperty("module_name").GetString()).Should().BeEquivalentTo(
+            "allocate", "assure", "atlas", "beacon", "blueprint", "folio", "lens", "vigil");
 
         HttpResponseMessage auditResponse = await adminClient.GetAsync("/api/v1/core/audit/verify", ct);
         auditResponse.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -72,12 +77,13 @@ public sealed class PlatformHostIntegrationTests
     private static WebApplicationFactory<Cadence.Platform.Host.Program> CreateFactory() =>
         new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder =>
         {
-            builder.UseEnvironment("Development");
+            builder.UseEnvironment("Development").UseTestPlatformHostSettings();
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["PlatformHost:EnableKernelPersistence"] = "false",
+                    ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
                     ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
                     ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
                     ["Security:GatewaySecret"] = TestSecurityContext.GatewaySecret,

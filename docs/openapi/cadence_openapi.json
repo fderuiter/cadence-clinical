@@ -35772,6 +35772,12 @@
           "assessmentCriteria": {
             "type": "string",
             "default": "RECIST_1_1"
+          },
+          "studyEnvelopeId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

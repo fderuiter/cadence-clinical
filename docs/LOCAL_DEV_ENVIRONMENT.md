@@ -115,8 +115,8 @@ first; [apps/apphost](../apps/apphost/README.md) lists them.
 
 For kernel and Canvas work, the `core` profile runs PostgreSQL, Keycloak, the 8 core backend hosts (`gateway`,
 `execution`, `etmf`, `ctms`, `knowledge`, `kernel`, `platform-host` on 8020, `beacon-portal` on 8021) and the `web` app.
-`platform-host` mounts the modular product schemas (`blueprint`, `atlas`, `beacon`, `assure`, `folio`, and `allocate`),
-with `allocate` protected by the dedicated `cadence_allocate_role` PostgreSQL blinding isolation barrier:
+`platform-host` mounts all 8 modular product schemas (`blueprint`, `atlas`, `beacon`, `assure`, `folio`, `allocate`,
+`lens`, and `vigil`), with `allocate` protected by the dedicated `cadence_allocate_role` PostgreSQL blinding isolation barrier:
 
 ```bash
 dotnet run --project apps/apphost/src/Cadence.AppHost.csproj -- --AppHost:Profile=core

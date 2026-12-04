@@ -15,7 +15,7 @@ using Microsoft.EntityFrameworkCore.Design;
 namespace Cadence.SchemaDocExporter;
 
 /// <summary>
-/// Validates migration snapshots, <c>.Designer.cs</c> files, attributes, and DDL uniqueness across all 18 persistence
+/// Validates migration snapshots, <c>.Designer.cs</c> files, attributes, and DDL uniqueness across the persistence
 /// modules in <see cref="PersistenceModuleCatalog"/>, and writes one Markdown file per module into <c>docs/schema</c>
 /// plus a static <c>README.md</c> index. No database connection is opened.
 /// </summary>

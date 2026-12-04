@@ -50,7 +50,8 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
             "Cadence.Products.Atlas",
             "Cadence.Products.Blueprint",
             "Cadence.Products.Assure",
-            "Cadence.Apps.Execution",
+            "Cadence.Products.Vigil",
+            "Cadence.Products.Lens",
             "Cadence.Workspace",
         ];
 
@@ -191,6 +192,11 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         secondBody!.WasDuplicateReplay.Should().BeTrue();
         secondBody.ReceiptId.Should().Be(firstBody!.ReceiptId);
 
+        using HttpResponseMessage changedReplay = await client.PostAsJsonAsync(
+            $"/api/v1/participant/studies/{studyKey}/offline-submissions",
+            envelope with { CapturedAtUtc = envelope.CapturedAtUtc.AddSeconds(1) }, ct);
+        changedReplay.StatusCode.Should().Be(HttpStatusCode.Conflict);
+
         // Withdraw consent and verify subsequent replayed offline submission is denied with 403 while historical evidence stays intact.
         HttpResponseMessage withdrawResponse = await client.PostAsJsonAsync(
             $"/api/v1/participant/studies/{studyKey}/consent/withdraw",
@@ -203,7 +209,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
 
         HttpResponseMessage postWithdrawReplay = await client.PostAsJsonAsync(
             $"/api/v1/participant/studies/{studyKey}/offline-submissions",
-            envelope with { IdempotencyKey = "idem-portal-002" },
+            envelope,
             ct);
         postWithdrawReplay.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }

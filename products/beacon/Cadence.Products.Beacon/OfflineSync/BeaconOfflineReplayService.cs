@@ -21,16 +21,14 @@ namespace Cadence.Products.Beacon.OfflineSync;
 /// </summary>
 public sealed class BeaconOfflineReplayService(
     BeaconWorkflowStore store,
-    IBeaconConsentService consentService,
     IGxPClock clock,
     IGxPMerkleAuditService auditService) : IBeaconOfflineReplayService
 {
     private readonly BeaconWorkflowStore _store = store ?? throw new ArgumentNullException(nameof(store));
-    private readonly IBeaconConsentService _consentService = consentService ?? throw new ArgumentNullException(nameof(consentService));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
 
-    public async Task<OfflineSubmissionResult> ProcessOfflineSubmissionAsync(
+    public Task<OfflineSubmissionResult> ProcessOfflineSubmissionAsync(
         GxPCallerContext caller,
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
@@ -39,15 +37,19 @@ public sealed class BeaconOfflineReplayService(
     {
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(envelope);
+        cancellationToken.ThrowIfCancellationRequested();
 
         DateTimeOffset now = _clock.UtcNow;
 
         if (string.IsNullOrWhiteSpace(caller.ActorId)
             || !caller.IsParticipant
+            || tenantKey.IsEmpty
+            || studyKey.Value == Guid.Empty
+            || envelope.ParticipantKey.Value == Guid.Empty
             || !string.Equals(caller.ParticipantSubject, envelope.ParticipantKey.ToString(), StringComparison.OrdinalIgnoreCase)
             || caller.TenantId != tenantKey)
         {
-            return new OfflineSubmissionResult(
+            return Task.FromResult(new OfflineSubmissionResult(
                 false,
                 false,
                 null,
@@ -56,12 +58,12 @@ public sealed class BeaconOfflineReplayService(
                 now,
                 403,
                 "BEACON.PARTICIPANT_SCOPE_DENIED",
-                "Offline submission caller does not match the authorized participant scope.");
+                "Offline submission caller does not match the authorized participant scope."));
         }
 
         if (string.IsNullOrWhiteSpace(envelope.IdempotencyKey))
         {
-            return new OfflineSubmissionResult(
+            return Task.FromResult(new OfflineSubmissionResult(
                 false,
                 false,
                 null,
@@ -70,12 +72,21 @@ public sealed class BeaconOfflineReplayService(
                 now,
                 409,
                 "BEACON.IDEMPOTENCY_KEY_REQUIRED",
-                "A stable idempotency key is required for offline submission replay.");
+                "A stable idempotency key is required for offline submission replay."));
         }
 
-        ParticipantEligibilityStatus status = await _consentService
-            .GetEligibilityStatusAsync(tenantKey, studyKey, envelope.ParticipantKey, cancellationToken)
-            .ConfigureAwait(false);
+        return Task.FromResult(_store.WithParticipantWorkflow(tenantKey, studyKey, envelope.ParticipantKey,
+            () => ProcessSubmission(caller, tenantKey, studyKey, envelope, now)));
+    }
+
+    private OfflineSubmissionResult ProcessSubmission(
+        GxPCallerContext caller,
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        OfflineSubmissionEnvelope envelope,
+        DateTimeOffset now)
+    {
+        ParticipantEligibilityStatus status = _store.GetEligibilityStatus(tenantKey, studyKey, envelope.ParticipantKey);
 
         if (status.IsWithdrawn)
         {
@@ -137,6 +148,18 @@ public sealed class BeaconOfflineReplayService(
                 $"Pending protocol amendment re-consent required ({string.Join(", ", status.PendingReconsentRevisions)}).");
         }
 
+        string revision = envelope.ConsentRevision?.Trim() ?? string.Empty;
+        string payloadHash = envelope.PayloadHash?.Trim() ?? string.Empty;
+        string locale = string.IsNullOrWhiteSpace(envelope.Locale) ? "en-US" : envelope.Locale.Trim();
+        if (revision.Length == 0 || payloadHash.Length == 0
+            || !string.Equals(status.ActiveConsentRevision, revision, StringComparison.OrdinalIgnoreCase))
+        {
+            RecordDenialAudit(tenantKey, caller.ActorId, envelope, "CONSENT_REVISION_OR_PAYLOAD_INVALID", now);
+            return new OfflineSubmissionResult(false, false, null, envelope.IdempotencyKey, revision, now, 409,
+                "BEACON.CONSENT_REVISION_OR_PAYLOAD_INVALID",
+                "The submission requires a payload hash and the participant's active signed consent revision.");
+        }
+
         var (receipt, wasDuplicate) = _store.GetOrAddOfflineReceipt(
             tenantKey,
             studyKey,
@@ -149,9 +172,9 @@ public sealed class BeaconOfflineReplayService(
                 StudyKey = studyKey,
                 ParticipantKey = envelope.ParticipantKey,
                 IdempotencyKey = envelope.IdempotencyKey.Trim(),
-                ConsentRevision = envelope.ConsentRevision.Trim(),
-                PayloadHash = envelope.PayloadHash.Trim(),
-                Locale = string.IsNullOrWhiteSpace(envelope.Locale) ? "en-US" : envelope.Locale.Trim(),
+                ConsentRevision = revision,
+                PayloadHash = payloadHash,
+                Locale = locale,
                 CapturedAtUtc = envelope.CapturedAtUtc,
                 ConfirmedAtUtc = now,
                 CreatedAt = now.UtcDateTime,
@@ -159,6 +182,16 @@ public sealed class BeaconOfflineReplayService(
                 ReasonForChange = "Offline eCOA/ePRO participant submission replay",
                 VersionIndex = 1,
             });
+
+        if (wasDuplicate && (!string.Equals(receipt.PayloadHash, payloadHash, StringComparison.Ordinal)
+            || !string.Equals(receipt.ConsentRevision, revision, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(receipt.Locale, locale, StringComparison.OrdinalIgnoreCase)
+            || receipt.CapturedAtUtc != envelope.CapturedAtUtc))
+        {
+            RecordDenialAudit(tenantKey, caller.ActorId, envelope, "IDEMPOTENCY_CONFLICT", now);
+            return new OfflineSubmissionResult(false, false, null, envelope.IdempotencyKey, revision, now, 409,
+                "BEACON.IDEMPOTENCY_CONFLICT", "This idempotency key already identifies different submission evidence.");
+        }
 
         if (!wasDuplicate)
         {

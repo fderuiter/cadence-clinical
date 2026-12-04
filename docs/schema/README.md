@@ -18,9 +18,11 @@ One document per module, rendered from each module's EF Core design-time model. 
 | [interop](interop.md) | `InteropDbContext` |
 | [kernel](kernel.md) | `KernelDbContext` |
 | [knowledge](knowledge.md) | `KnowledgeDbContext` |
+| [lens](lens.md) | `LensDbContext` |
 | [notifications](notifications.md) | `NotificationsDbContext` |
 | [org](org.md) | `OrgDbContext` |
 | [payments](payments.md) | `PaymentsDbContext` |
 | [quality](quality.md) | `QualityDbContext` |
 | [safety](safety.md) | `SafetyDbContext` |
 | [tickets](tickets.md) | `TicketsDbContext` |
+| [vigil](vigil.md) | `VigilDbContext` |

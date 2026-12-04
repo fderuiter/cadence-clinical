@@ -21,7 +21,7 @@ Per **K-TRUTH-1** and **K-SCOPE-1**, Cadence Core owns canonical participant ide
 
 `Cadence.Beacon.Portal` is a physically isolated ASP.NET Core host dedicated to external participant ingress:
 
-- **Zero staff/blinding assembly references:** References ONLY `Cadence.Core.GxP`, `Cadence.Products.Beacon.Contracts`, and `Cadence.Products.Beacon`. It has zero references to `Cadence.Platform.Host`, `Cadence.Products.Allocate*`, `Cadence.Products.Atlas*`, `Cadence.Products.Blueprint*`, `Cadence.Products.Assure*`, `Cadence.Apps.Execution`, or `Cadence.Workspace.*`.
+- **Zero staff/blinding assembly references:** References ONLY `Cadence.Core.GxP`, `Cadence.Products.Beacon.Contracts`, and `Cadence.Products.Beacon`. It has zero references to `Cadence.Platform.Host`, `Cadence.Products.Allocate*`, `Cadence.Products.Atlas*`, `Cadence.Products.Blueprint*`, `Cadence.Products.Assure*`, `Cadence.Products.Lens*`, `Cadence.Products.Vigil*`, or `Cadence.Workspace.*`.
 - **Dedicated participant identity middleware:** Validates participant-scoped credentials independently of staff gateway cookies/tokens. Staff or non-participant tokens are rejected on `/api/v1/participant/*`.
 - **Narrow route surface:** Maps ONLY `/healthz/live`, `/healthz/ready`, `/status`, and `/api/v1/participant/*`. Any staff route (`/api/v1/beacon`, `/api/v1/core`, `/api/v1/allocate`, `/api/v1/atlas`) fails closed (`403`/`404`).
 - **Blinding protection:** Neither Beacon nor `Cadence.Beacon.Portal` can access `allocate` treatment arm assignments or unblinded randomization tables.
@@ -37,6 +37,12 @@ Per **K-TRUTH-1** and **K-SCOPE-1**, Cadence Core owns canonical participant ide
 7. **Offline eCOA Idempotent Replay & Scope Revalidation:** Deduplicates offline submissions server-side by `IdempotencyKey` (duplicate replays yield one attributable record and return the original confirmation). Every request—including retried offline replays—revalidates participant scope and active eligibility; withdrawn consent or lost eligibility rejects replays with `403`/`409` while preserving historical evidence.
 
 ## Legacy Compatibility Bridge
+
+The participant host owns offline eCOA/ePRO submission receipts. A replay must
+match the participant's active signed consent revision and the receipt's payload
+hash, capture time, and locale. Conflicting retries return `409`. Current
+offline replay and consent eligibility use the participant host's process-local
+workflow store. Schema-backed receipt persistence is not wired to the host.
 
 - **`apps/econsent/`**: Transitional legacy standalone eConsent service. New eConsent and participant-portal capabilities land in `products/beacon/`; legacy routes remain bridge-compatible during Phase 4 migration.
 - **`apps/subject-portal/`**: Participant PWA implementing `OfflineConsentQueuePort` via `src/infrastructure/offline-queue-sync.ts`, encrypting queued payloads at rest, replaying with stable `idempotencyKey` against `/api/v1/participant/offline-submissions`, wiping confirmed entries immediately, and recording metadata-only audit events on denial.
