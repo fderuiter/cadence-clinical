@@ -47,7 +47,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
         IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
         IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
         var consent = new BeaconConsentService(store, clock, audit, signatures);
-        var offline = new BeaconOfflineReplayService(store, consent, clock, audit);
+        var offline = new BeaconOfflineReplayService(store, clock, audit);
         return (consent, offline, clock, audit);
     }
 
@@ -178,6 +178,16 @@ public sealed class BeaconConsentAndOfflineReplayTests
         replay.StatusCode.Should().Be(200);
         replay.ReceiptId.Should().Be(first.ReceiptId);
         replay.ConfirmedAtUtc.Should().Be(first.ConfirmedAtUtc);
+
+        OfflineSubmissionResult changed = await offline.ProcessOfflineSubmissionAsync(
+            participant, tenantKey, studyKey, envelope with { PayloadHash = "sha256:different-content" }, ct);
+        changed.Accepted.Should().BeFalse();
+        changed.DenialCode.Should().Be("BEACON.IDEMPOTENCY_CONFLICT");
+
+        OfflineSubmissionResult staleRevision = await offline.ProcessOfflineSubmissionAsync(
+            participant, tenantKey, studyKey, envelope with { ConsentRevision = "v0.9" }, ct);
+        staleRevision.Accepted.Should().BeFalse();
+        staleRevision.DenialCode.Should().Be("BEACON.CONSENT_REVISION_OR_PAYLOAD_INVALID");
 
         IReadOnlyList<OfflineSubmissionResult> allReceipts = await offline.ListReceiptsAsync(tenantKey, studyKey, participantKey, ct);
         allReceipts.Should().ContainSingle();

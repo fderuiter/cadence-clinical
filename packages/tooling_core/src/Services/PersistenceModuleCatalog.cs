@@ -50,12 +50,12 @@ public sealed record PersistenceModule(
 }
 
 /// <summary>
-/// Canonical catalog of all 18 EF Core persistence modules across the Clinical Kernel, host-mounted kernel modules,
-/// and standalone clinical services. Shared by <c>cadence migrations</c> and <c>Cadence.SchemaDocExporter</c>.
+/// Canonical catalog of EF Core persistence modules across the Clinical Kernel, products, and standalone services.
+/// Shared by <c>cadence migrations</c> and <c>Cadence.SchemaDocExporter</c>.
 /// </summary>
 public static class PersistenceModuleCatalog
 {
-    /// <summary>All 18 persistence modules in canonical alphabetical order by <see cref="PersistenceModule.Module"/>.</summary>
+    /// <summary>All persistence modules in canonical alphabetical order by <see cref="PersistenceModule.Module"/>.</summary>
     public static IReadOnlyList<PersistenceModule> All { get; } =
     [
         new("ctms", "ctms", "CtmsDbContext", "Cadence.Apps.Ctms", "apps/ctms/src/Cadence.Apps.Ctms.csproj", "Infrastructure/Persistence/Migrations"),
@@ -70,12 +70,14 @@ public static class PersistenceModuleCatalog
         new("interop", "interop", "InteropDbContext", "Cadence.Apps.Interop", "apps/interop/src/Cadence.Apps.Interop.csproj", "Infrastructure/Persistence/Migrations"),
         new("kernel", "kernel", "KernelDbContext", "Cadence.Kernel.Persistence", "packages/kernel/src/Cadence.Kernel.Persistence/Cadence.Kernel.Persistence.csproj", "Migrations"),
         new("knowledge", "knowledge", "KnowledgeDbContext", "Cadence.Apps.Knowledge", "apps/knowledge/src/Cadence.Apps.Knowledge.csproj", "Infrastructure/Persistence/Migrations"),
+        new("lens", "lens", "LensDbContext", "Cadence.Products.Lens", "products/lens/Cadence.Products.Lens/Cadence.Products.Lens.csproj", "Persistence/Migrations", SupportsCompiledModel: false),
         new("notifications", "notifications", "NotificationsDbContext", "Cadence.Apps.Notifications", "apps/notifications/src/Cadence.Apps.Notifications.csproj", "Infrastructure/Persistence/Migrations"),
         new("org", "org", "OrgDbContext", "Cadence.Apps.Org", "apps/org/src/Cadence.Apps.Org.csproj", "Infrastructure/Persistence/Migrations"),
         new("payments", "payments", "PaymentsDbContext", "Cadence.Apps.Payments", "apps/payments/src/Cadence.Apps.Payments.csproj", "Infrastructure/Persistence/Migrations"),
         new("quality", "quality", "QualityDbContext", "Cadence.Apps.Quality", "apps/quality/src/Cadence.Apps.Quality.csproj", "Infrastructure/Persistence/Migrations"),
         new("safety", "safety", "SafetyDbContext", "Cadence.Apps.Safety", "apps/safety/src/Cadence.Apps.Safety.csproj", "Infrastructure/Persistence/Migrations"),
         new("tickets", "tickets", "TicketsDbContext", "Cadence.Apps.Tickets", "apps/tickets/src/Cadence.Apps.Tickets.csproj", "Infrastructure/Persistence/Migrations"),
+        new("vigil", "vigil", "VigilDbContext", "Cadence.Products.Vigil", "products/vigil/Cadence.Products.Vigil/Cadence.Products.Vigil.csproj", "Persistence/Migrations", SupportsCompiledModel: false),
     ];
 
     /// <summary>Comma-separated list of canonical module names for CLI help and error messages.</summary>

@@ -9,6 +9,7 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Testing;
+using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
 
 using FluentAssertions;
@@ -35,12 +36,13 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Development");
+            builder.UseEnvironment("Development").UseTestPlatformHostSettings();
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["PlatformHost:EnableKernelPersistence"] = "false",
+                    ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
                     ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
                     ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
                 });

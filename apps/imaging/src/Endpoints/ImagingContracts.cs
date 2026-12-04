@@ -24,7 +24,8 @@ public record SubmitAdjudicationSessionRequest(
     string TimepointName,
     ReaderAssessmentDto Reader1Assessment,
     ReaderAssessmentDto Reader2Assessment,
-    string AssessmentCriteria = "RECIST_1_1");
+    string AssessmentCriteria = "RECIST_1_1",
+    string? StudyEnvelopeId = null);
 
 public record ChairAdjudicateImagingRequest(
     string FinalConsensusResponse,

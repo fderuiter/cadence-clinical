@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
+using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
@@ -23,11 +24,13 @@ namespace Cadence.Products.Assure.Quality;
 public sealed class AssureQualityService(
     IGxPClock clock,
     IGxPMerkleAuditService auditService,
-    IGxPESignatureService signatureService) : IAssureQualityService
+    IGxPESignatureService signatureService,
+    IGxPEnrollmentService? enrollmentService = null) : IAssureQualityService
 {
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
+    private readonly IGxPEnrollmentService? _enrollmentService = enrollmentService;
     private readonly AssureQualityStore _store = new();
 
     /// <inheritdoc />
@@ -246,7 +249,7 @@ public sealed class AssureQualityService(
     }
 
     /// <inheritdoc />
-    public Task<LockReadinessSnapshot> EvaluateLockReadinessAsync(
+    public async Task<LockReadinessSnapshot> EvaluateLockReadinessAsync(
         GxPCallerContext caller,
         LockReadinessRequest request,
         CancellationToken cancellationToken = default)
@@ -259,11 +262,17 @@ public sealed class AssureQualityService(
         ArgumentOutOfRangeException.ThrowIfNegative(request.PendingSdvItemsCount);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ReasonForChange);
 
+        int screeningCount = _enrollmentService is null
+            ? 0
+            : await _enrollmentService
+                .CountScreeningEnrollmentsAsync(request.TenantKey, request.StudyKey, cancellationToken)
+                .ConfigureAwait(false);
+
         string key = AssureQualityStore.StudyKey(request.TenantKey, request.StudyKey);
         lock (_store.GetGate(key))
         {
-            List<LockBlockerItem> blockers = BuildBlockers(request, _store.CountOpenCapas(key));
-            int readinessScore = (4 - blockers.Count) * 25;
+            List<LockBlockerItem> blockers = BuildBlockers(request, _store.CountOpenCapas(key), screeningCount);
+            int readinessScore = Math.Max(0, 100 - (blockers.Count * 25));
             bool isLockReady = blockers.Count == 0;
             DateTimeOffset nowUtc = _clock.UtcNow;
             Guid snapshotId = Guid.CreateVersion7();
@@ -275,6 +284,7 @@ public sealed class AssureQualityService(
                 readiness_score_percent = readinessScore,
                 is_lock_ready = isLockReady,
                 blocker_count = blockers.Count,
+                screening_enrollments_count = screeningCount,
             });
 
             GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
@@ -290,7 +300,7 @@ public sealed class AssureQualityService(
             var snapshot = new LockReadinessSnapshot(
                 snapshotId, request.TenantKey, request.StudyKey, readinessScore, isLockReady, blockers, auditEntry.BlockHash, nowUtc);
             _store.SetLatestReadiness(key, snapshot);
-            return Task.FromResult(snapshot);
+            return snapshot;
         }
     }
 
@@ -412,7 +422,7 @@ public sealed class AssureQualityService(
         }
     }
 
-    private static List<LockBlockerItem> BuildBlockers(LockReadinessRequest request, int openCapaCount)
+    private static List<LockBlockerItem> BuildBlockers(LockReadinessRequest request, int openCapaCount, int screeningCount)
     {
         var blockers = new List<LockBlockerItem>();
         if (request.OpenQueriesCount > 0)
@@ -441,6 +451,13 @@ public sealed class AssureQualityService(
             blockers.Add(new LockBlockerItem(
                 "ASSURE.OPEN_CAPAS", "CAPA", openCapaCount,
                 $"{openCapaCount} open CtQ-linked CAPA records block database lock."));
+        }
+
+        if (screeningCount > 0)
+        {
+            blockers.Add(new LockBlockerItem(
+                "ASSURE.SCREENING_ENROLLMENTS", "Enrollments", screeningCount,
+                $"{screeningCount} participant enrollment(s) remain in Screening disposition in Core and must be resolved before final database lock."));
         }
 
         return blockers;

@@ -435,6 +435,7 @@ export interface components {
       reader2Assessment: components["schemas"]["Imaging_ReaderAssessmentDto"];
       /** @default RECIST_1_1 */
       assessmentCriteria: string;
+      studyEnvelopeId?: null | string;
     };
   };
   responses: never;

@@ -26,4 +26,16 @@ public static class TestHostSettings
         builder
             .UseSetting("Storage:Provider", "filesystem")
             .UseSetting("Storage:RootPath", Path.Combine(Path.GetTempPath(), $"cadence-test-storage-{Guid.NewGuid():N}"));
+
+    /// <summary>
+    /// Supplies the Platform Host's module connection string and disables in-process kernel persistence as host
+    /// settings, so top-level <c>Program</c> registration sees them before <c>Build()</c> (app configuration added
+    /// through <c>ConfigureAppConfiguration</c> is applied too late for minimal-hosting module composition).
+    /// </summary>
+    public static IWebHostBuilder UseTestPlatformHostSettings(
+        this IWebHostBuilder builder,
+        string connectionString = PostgresConnectionString) =>
+        builder
+            .UseSetting("PlatformHost:EnableKernelPersistence", "false")
+            .UseSetting("ConnectionStrings:cadence", connectionString);
 }

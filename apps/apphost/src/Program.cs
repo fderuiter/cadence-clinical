@@ -201,6 +201,7 @@ if (builder.Environment.IsDevelopment())
     kernel.WithEnvironment("Kernel__DevelopmentTenant__DemoData", "true");
 }
 
+IResourceBuilder<ProjectResource>? imaging = null;
 if (full)
 {
     // Secrets at rest, per ADR-2494. Econsent and payments encrypt fields with the field encryption key, and
@@ -237,7 +238,7 @@ if (full)
         .WithEnvironment("CADENCE_BIOMETRIC_LIVENESS_KEY", biometricLivenessKey);
     Service(builder.AddProject<Projects.Cadence_Apps_Org>("org"));
     Service(builder.AddProject<Projects.Cadence_Apps_Fileshare>("fileshare"));
-    Service(builder.AddProject<Projects.Cadence_Apps_Imaging>("imaging"))
+    imaging = Service(builder.AddProject<Projects.Cadence_Apps_Imaging>("imaging"))
         .WithEnvironment("CADENCE_IMAGING_DEID_SIGNING_KEY", imagingDeidSigningKey)
         .WithEnvironment("CADENCE_IMAGING_DEID_PSEUDONYMIZATION_KEY", imagingDeidPseudonymizationKey);
     Service(builder.AddProject<Projects.Cadence_Apps_Payments>("payments"))
@@ -300,6 +301,8 @@ if (full)
 var platformHost = builder.AddProject<Projects.Cadence_Platform_Host>("platform-host")
     .WithHttpEndpoint(port: 8020, name: "http")
     .WithHttpHealthCheck("/healthz/ready")
+    .WaitFor(kernel)
+    .WithEnvironment("KERNEL_SERVICE_URL", kernel.GetEndpoint("http"))
     .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
     .WithEnvironment("AUDIT_LOG_SECRET_KEY", auditLogSecretKey)
     .WithEnvironment("CADENCE_DATA_PROTECTION_KEY", dataProtectionKey)
@@ -307,6 +310,10 @@ var platformHost = builder.AddProject<Projects.Cadence_Platform_Host>("platform-
     .WithEnvironment("CADENCE_TRUSTED_PROXIES", trustedProxies)
     .WithEnvironment("CADENCE_ALLOWED_HOSTS", allowedHosts);
 useDatabase(platformHost.WithEnvironment("Database__MigrateOnStartup", "true"));
+if (imaging is not null)
+{
+    platformHost.WithEnvironment("IMAGING_SERVICE_URL", imaging.GetEndpoint("http"));
+}
 
 builder.AddProject<Projects.Cadence_Beacon_Portal>("beacon-portal")
     .WithHttpEndpoint(port: 8021, name: "http")

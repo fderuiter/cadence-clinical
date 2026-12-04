@@ -7,10 +7,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\core\Cadence.Core.GxP\Cadence.Core.GxP.csproj" />
+    <ProjectReference Include="..\..\..\products\allocate\Cadence.Products.Allocate\Cadence.Products.Allocate.csproj" />
     <ProjectReference Include="..\..\..\products\assure\Cadence.Products.Assure\Cadence.Products.Assure.csproj" />
     <ProjectReference Include="..\..\..\products\atlas\Cadence.Products.Atlas\Cadence.Products.Atlas.csproj" />
     <ProjectReference Include="..\..\..\products\beacon\Cadence.Products.Beacon\Cadence.Products.Beacon.csproj" />
     <ProjectReference Include="..\..\..\products\blueprint\Cadence.Products.Blueprint\Cadence.Products.Blueprint.csproj" />
+    <ProjectReference Include="..\..\..\products\folio\Cadence.Products.Folio\Cadence.Products.Folio.csproj" />
+    <ProjectReference Include="..\..\..\products\lens\Cadence.Products.Lens\Cadence.Products.Lens.csproj" />
+    <ProjectReference Include="..\..\..\products\vigil\Cadence.Products.Vigil\Cadence.Products.Vigil.csproj" />
     <ProjectReference Include="..\..\..\packages\database\src\Cadence.Database.csproj" />
     <ProjectReference Include="..\..\..\packages\security\src\Cadence.Security.csproj" />
     <ProjectReference Include="..\..\..\packages\telemetry\src\Cadence.Telemetry.csproj" />

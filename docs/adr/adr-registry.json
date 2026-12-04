@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 605,
-    "active": 383,
+    "total": 606,
+    "active": 384,
     "byStatus": {
-      "Accepted": 125,
+      "Accepted": 126,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 256,
-    "activeWithScheduledEnforcement": 115,
+    "activeWithConcreteEnforcement": 267,
+    "activeWithScheduledEnforcement": 105,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 66.84
+    "enforcementCoveragePercent": 69.53
   },
   "adrs": [
     {
@@ -532,7 +532,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.UnitTests/Allocate/AllocateBlindingAndCustodyUnitTests.cs",
+        "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs"
       ]
     },
     {
@@ -1816,7 +1817,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.UnitTests/Folio/FolioModuleUnitTests.cs",
+        "tests/Cadence.IntegrationTests/Folio/FolioModuleIntegrationTests.cs"
       ]
     },
     {
@@ -5729,7 +5731,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.UnitTests/Folio/FolioModuleUnitTests.cs",
+        "tests/Cadence.IntegrationTests/Folio/FolioEnrollmentSyncPostgresTests.cs"
       ]
     },
     {
@@ -8566,7 +8569,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.IntegrationTests/Lens/LensWorkflowPostgresTests.cs",
+        "tests/Cadence.UnitTests/Lens/LensEvidenceTests.cs"
       ]
     },
     {
@@ -8845,7 +8849,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.IntegrationTests/Lens/LensModuleIntegrationTests.cs"
       ]
     },
     {
@@ -9688,7 +9692,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.IntegrationTests/Vigil/VigilHostTests.cs"
       ]
     },
     {
@@ -10897,7 +10901,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.UnitTests/Allocate/AllocateBlindingAndCustodyUnitTests.cs",
+        "tests/Cadence.IntegrationTests/Allocate/AllocateModuleIntegrationTests.cs"
       ]
     },
     {
@@ -12204,7 +12209,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.UnitTests/Folio/FolioModuleUnitTests.cs",
+        "tests/Cadence.IntegrationTests/Folio/FolioModuleIntegrationTests.cs"
       ]
     },
     {
@@ -13262,7 +13268,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.IntegrationTests/Allocate/AllocateModuleIntegrationTests.cs",
+        "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs"
       ]
     },
     {
@@ -14269,7 +14276,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 5"
+        "tests/Cadence.IntegrationTests/Allocate/AllocateModuleIntegrationTests.cs",
+        "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs"
       ]
     },
     {
@@ -14729,6 +14737,35 @@
         "tests/architecture/ModuleBoundaryTests.cs",
         "tests/architecture/GxpComplianceTests.cs",
         "tests/architecture/LegacyRatchetTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261202-gxp-product-audited-write-transaction",
+      "title": "GxP Product Audited Write Transaction",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-02-gxp-product-audited-write-transaction.md",
+      "date": "2026-12-02",
+      "lastRevised": "2026-12-02",
+      "status": "Accepted",
+      "scope": [
+        "Lens",
+        "Vigil"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2600",
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.ArchitectureTests/Architecture/DirectStateWriteSentinelTests.cs",
+        "tests/architecture/LegacyRatchetTests.cs",
+        "tests/architecture/GxpComplianceTests.cs"
       ]
     },
     {

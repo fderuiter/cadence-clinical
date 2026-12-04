@@ -4,6 +4,7 @@ using System.Linq;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Commands;
+using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
@@ -85,11 +86,15 @@ public static class CadenceCoreGxPServiceCollectionExtensions
         });
         services.TryAddSingleton<IGxPAuthorityStore, InMemoryGxPAuthorityStore>();
         services.TryAddSingleton<IGxPScopeGuard, DefaultGxPScopeGuard>();
+        services.TryAddSingleton<IGxPClinicalWriteLock, UnavailableClinicalWriteLock>();
         services.TryAddSingleton<IGxPAuthorityEvaluator, DefaultGxPAuthorityEvaluator>();
         services.TryAddSingleton<IGxPMerkleAuditService, InMemoryGxPMerkleAuditService>();
         services.TryAddSingleton<IGxPESignatureService, GxPESignatureService>();
         services.TryAddSingleton<GxPCommandIdempotencyStore>();
         services.TryAddScoped<IGxPCommandDispatcher, GxPCommandDispatcher>();
+        services.TryAddSingleton<IGxPEnrollmentService, InMemoryGxPEnrollmentService>();
+        services.TryAddScoped<IGxPCommandHandler<ScreenEnrollmentCommand, GxPEnrollmentRecord>, ScreenEnrollmentCommandHandler>();
+        services.TryAddScoped<IGxPCommandHandler<ChangeEnrollmentStatusCommand, GxPEnrollmentRecord>, ChangeEnrollmentStatusCommandHandler>();
         GetOrAddRegistry(services);
 
         return services;

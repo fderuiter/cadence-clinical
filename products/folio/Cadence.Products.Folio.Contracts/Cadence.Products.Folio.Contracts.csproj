@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Cadence.Products.Folio.Contracts</AssemblyName>
+    <RootNamespace>Cadence.Products.Folio.Contracts</RootNamespace>
+    <CadenceRequireXmlDocs>true</CadenceRequireXmlDocs>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\platform\core\Cadence.Core.GxP\Cadence.Core.GxP.csproj" />
+    <ProjectReference Include="..\..\..\packages\engine_core\src\Cadence.Core.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

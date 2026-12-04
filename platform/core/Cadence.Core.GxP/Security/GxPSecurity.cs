@@ -180,7 +180,10 @@ internal sealed class DefaultGxPScopeGuard : IGxPScopeGuard
                 null);
         }
 
-        Guid tenantGuid = StandaloneTenantModelExtensions.ParseOrEmpty(principal.TenantId);
+        var tenantAccessor = httpContext.RequestServices?.GetService<ICurrentTenantAccessor>();
+        Guid tenantGuid = tenantAccessor is null
+            ? StandaloneTenantModelExtensions.ParseOrEmpty(principal.TenantId)
+            : tenantAccessor.GetCurrentTenantId().GetValueOrDefault();
         var roles = new HashSet<string>(principal.Roles, StringComparer.OrdinalIgnoreCase);
         var sites = new HashSet<string>(principal.AssignedSites, StringComparer.OrdinalIgnoreCase);
         var studies = new HashSet<string>(principal.AssignedStudies, StringComparer.OrdinalIgnoreCase);
@@ -304,6 +307,16 @@ public static class GxPEndpointExtensions
     {
         public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
         {
+            if (ClinicalScopeGuard.ResolvePrincipal(context.HttpContext) is not null
+                && context.HttpContext.RequestServices.GetService<ICurrentTenantAccessor>() is { } tenantAccessor
+                && await tenantAccessor.GetCurrentTenantIdAsync(context.HttpContext.RequestAborted).ConfigureAwait(false) is null)
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Forbidden",
+                    detail: "Caller does not carry an active tenant scope.");
+            }
+
             var scopeGuard = context.HttpContext.RequestServices.GetRequiredService<IGxPScopeGuard>();
             var evaluator = context.HttpContext.RequestServices.GetRequiredService<IGxPAuthorityEvaluator>();
             GxPCallerContext caller = scopeGuard.ResolveCaller(context.HttpContext);

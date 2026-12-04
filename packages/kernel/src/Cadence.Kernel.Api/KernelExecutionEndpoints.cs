@@ -43,6 +43,18 @@ public static class KernelExecutionEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesKernelCommand<ScreenParticipant>();
 
+        group.MapPost("/{enrollmentId:guid}/status", ChangeStatusAsync)
+            .WithName("KernelChangeEnrollmentStatus")
+            .WithSummary("Transitions an enrollment along EnrollmentTransitions and assigns a gap-free enrollment number on Enrolled (enrollment.change_status).")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesKernelCommand<ChangeEnrollmentStatus>();
+
+        group.MapPost("/{enrollmentId:guid}/withdraw", WithdrawAsync)
+            .WithName("KernelWithdrawParticipant")
+            .WithSummary("Withdraws a participant from an active enrollment with a signed attestation (participant.withdraw).")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesKernelCommand<WithdrawParticipant>();
+
         return kernel;
     }
 
@@ -161,8 +173,102 @@ public static class KernelExecutionEndpoints
         return KernelErrorEndpoints.Problem(screenResult.Error!);
     }
 
+    internal static async Task<Results<Ok<KernelEnrollmentStateResponse>, ProblemHttpResult>> ChangeStatusAsync(
+        Guid enrollmentId,
+        KernelChangeEnrollmentStatusRequest request,
+        HttpContext context,
+        IKernelCommandSender sender,
+        IKernelChangeReason changeReason,
+        CancellationToken cancellationToken)
+    {
+        if (enrollmentId == Guid.Empty
+            || request is null
+            || string.IsNullOrWhiteSpace(request.Status)
+            || !Enum.TryParse<EnrollmentStatus>(request.Status.Trim(), ignoreCase: true, out var targetStatus)
+            || !Enum.IsDefined(targetStatus))
+        {
+            return KernelProblems.BadRequest(
+                "Invalid enrollment status request",
+                "Provide a valid enrollment identifier and target enrollment status.");
+        }
+
+        var tenant = KernelRequestTenant.Get(context);
+        string key = IdempotencyKey(context);
+        string reason = changeReason.Read(context) ?? string.Empty;
+
+        var result = await sender.SendAsync(
+            new ChangeEnrollmentStatus(
+                tenant,
+                EnrollmentId.FromGuid(enrollmentId),
+                targetStatus,
+                request.EffectiveAt,
+                key,
+                reason),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        return result.Value is { } state
+            ? TypedResults.Ok(KernelEnrollmentStateResponse.From(state))
+            : KernelErrorEndpoints.Problem(result.Error!);
+    }
+
+    internal static async Task<Results<Ok<KernelEnrollmentStateResponse>, ProblemHttpResult>> WithdrawAsync(
+        Guid enrollmentId,
+        KernelWithdrawParticipantRequest request,
+        HttpContext context,
+        IKernelCommandSender sender,
+        IKernelChangeReason changeReason,
+        CancellationToken cancellationToken)
+    {
+        if (enrollmentId == Guid.Empty
+            || request is null
+            || request.AttestationId == Guid.Empty
+            || string.IsNullOrWhiteSpace(request.Kind)
+            || !Enum.TryParse<WithdrawalKind>(request.Kind.Trim(), ignoreCase: true, out var withdrawalKind)
+            || !Enum.IsDefined(withdrawalKind))
+        {
+            return KernelProblems.BadRequest(
+                "Invalid participant withdrawal request",
+                "Provide a valid enrollment identifier, attestation identifier, and withdrawal kind.");
+        }
+
+        var tenant = KernelRequestTenant.Get(context);
+        string key = IdempotencyKey(context);
+        string reason = changeReason.Read(context) ?? string.Empty;
+
+        var result = await sender.SendAsync(
+            new WithdrawParticipant(
+                tenant,
+                EnrollmentId.FromGuid(enrollmentId),
+                withdrawalKind,
+                AttestationId.FromGuid(request.AttestationId),
+                request.EffectiveAt,
+                key,
+                reason),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        return result.Value is { } state
+            ? TypedResults.Ok(KernelEnrollmentStateResponse.From(state))
+            : KernelErrorEndpoints.Problem(result.Error!);
+    }
+
     private static string IdempotencyKey(HttpContext context) => context.Request.Headers[IdempotencyKeyHeader].ToString().Trim();
 }
+
+/// <summary>Body of <c>POST /api/v1/kernel/enrollments/{enrollmentId}/status</c>.</summary>
+/// <param name="Status">Target <see cref="EnrollmentStatus"/> name (case-insensitive).</param>
+/// <param name="EffectiveAt">When the status change took effect in valid time (K-TIME-9).</param>
+public sealed record KernelChangeEnrollmentStatusRequest(
+    string Status,
+    DateTimeOffset EffectiveAt);
+
+/// <summary>Body of <c>POST /api/v1/kernel/enrollments/{enrollmentId}/withdraw</c>.</summary>
+/// <param name="Kind">CDISC <see cref="WithdrawalKind"/> name (case-insensitive).</param>
+/// <param name="AttestationId">Signed attestation identifier authorizing the withdrawal.</param>
+/// <param name="EffectiveAt">When the withdrawal took effect in valid time (K-TIME-9).</param>
+public sealed record KernelWithdrawParticipantRequest(
+    string Kind,
+    Guid AttestationId,
+    DateTimeOffset EffectiveAt);
 
 /// <summary>Body of <c>POST /api/v1/kernel/enrollments/screen</c>.</summary>
 /// <param name="ParticipantId">The pseudonymous participant id; assigned when absent.</param>

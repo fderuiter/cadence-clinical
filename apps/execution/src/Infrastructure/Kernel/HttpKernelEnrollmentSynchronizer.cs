@@ -147,6 +147,120 @@ public sealed class HttpKernelEnrollmentSynchronizer(
         }
     }
 
+    /// <inheritdoc />
+    public async Task<Result<bool>> SynchronizeStatusChangeAsync(
+        Guid kernelEnrollmentId,
+        string targetStatus,
+        DateTimeOffset effectiveAt,
+        string changeReason,
+        CancellationToken cancellationToken)
+    {
+        if (kernelEnrollmentId == Guid.Empty)
+        {
+            return Result<bool>.Success(true);
+        }
+
+        var context = httpContextAccessor.HttpContext;
+        string? tenantId = context?.User.FindFirst(CadenceClaimTypes.TenantId)?.Value;
+        if (context is null || string.IsNullOrWhiteSpace(tenantId))
+        {
+            return Result<bool>.Success(true);
+        }
+
+        string? gatewaySecret = gatewayOptions.CurrentValue.GatewaySecret
+            ?? gatewayOptions.Get(GatewayAuthenticationHandler.SchemeName).GatewaySecret;
+        if (string.IsNullOrEmpty(gatewaySecret))
+        {
+            return DomainError.Conflict("KERNEL_SYNC_MISCONFIGURED", "Gateway secret is required to synchronize kernel enrollments.");
+        }
+
+        var principal = context.Items[GatewayAuthenticationHandler.PrincipalItemKey] as Principal;
+        if (principal is { TenantReadOnly: true })
+        {
+            return DomainError.Forbidden(KernelErrors.SubscriptionExpired.Code, KernelErrors.SubscriptionExpired.Message);
+        }
+
+        if (principal?.TenantId is not null && !principal.HasProductFamily(ProductFamily.Capture))
+        {
+            return DomainError.Forbidden(
+                CommercialErrors.ProductFamilyNotEntitled.Code,
+                CommercialErrors.ProductFamilyNotEntitled.Message);
+        }
+
+        string userId = principal?.UserId
+            ?? context.User.FindFirst(CadenceClaimTypes.Subject)?.Value
+            ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return DomainError.Forbidden("KERNEL_ACTOR_MISSING", "Authenticated caller identity is required to synchronize kernel enrollments.");
+        }
+
+        IReadOnlyList<string> forwardedFamilies;
+        if (principal?.TenantId is not null)
+        {
+            forwardedFamilies = principal.ProductFamilies;
+        }
+        else if (principal?.ProductFamilies is { Count: > 0 } explicitFamilies)
+        {
+            forwardedFamilies = explicitFamilies;
+        }
+        else
+        {
+            forwardedFamilies = [nameof(ProductFamily.Capture)];
+        }
+
+        var identity = new GatewayIdentity(
+            UserId: userId,
+            Roles: principal?.RawRoles ?? [],
+            SiteIds: principal?.AssignedSites ?? [],
+            SponsorId: principal?.SponsorId,
+            UnblindedAccess: principal?.UnblindedAccess ?? false,
+            TenantId: tenantId,
+            ChangeReason: changeReason,
+            StudyIds: principal?.AssignedStudies,
+            TenantReadOnly: principal?.TenantReadOnly ?? false,
+            ProductFamilies: forwardedFamilies,
+            TenantScoping: principal?.TenantScoping);
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"/api/v1/kernel/enrollments/{kernelEnrollmentId:D}/status")
+        {
+            Content = JsonContent.Create(
+                new KernelChangeStatusRequestPayload(targetStatus, effectiveAt),
+                options: WireJson),
+        };
+        foreach (var (header, value) in identity.ToSignedHeaders(clock.UtcNow, GatewayIdentity.EncodeSecret(gatewaySecret)))
+        {
+            request.Headers.TryAddWithoutValidation(header, value);
+        }
+
+        request.Headers.TryAddWithoutValidation("X-Change-Reason", changeReason);
+        request.Headers.TryAddWithoutValidation(
+            "Idempotency-Key",
+            $"execution-subject-status:{kernelEnrollmentId:D}:{targetStatus.Trim().ToLowerInvariant()}");
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            return DomainError.Conflict("KERNEL_SYNC_UNAVAILABLE", $"Could not reach the Clinical Kernel to synchronize enrollment status: {ex.Message}");
+        }
+
+        using (response)
+        {
+            if (response.IsSuccessStatusCode)
+            {
+                return Result<bool>.Success(true);
+            }
+
+            return await ReadProblemErrorAsync(response, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     private static async Task<DomainError> ReadProblemErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         string code = "KERNEL_ENROLLMENT_SYNC_FAILED";
@@ -201,4 +315,6 @@ public sealed class HttpKernelEnrollmentSynchronizer(
         DateTimeOffset ScreenedAt);
 
     private sealed record KernelScreenResponsePayload(Guid EnrollmentId);
+
+    private sealed record KernelChangeStatusRequestPayload(string Status, DateTimeOffset EffectiveAt);
 }

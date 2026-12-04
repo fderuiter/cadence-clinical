@@ -246,6 +246,15 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor : SaveChanges
                 prop.CurrentValue = TenantId.FromGuid(targetTenantId);
             }
         }
+        else if (prop.Metadata.ClrType != typeof(Guid)
+            && prop.Metadata.GetTypeMapping().Converter is { ProviderClrType: var providerType } converter
+            && providerType == typeof(Guid))
+        {
+            if (targetTenantId != Guid.Empty || converter.ConvertToProvider(prop.CurrentValue) is not Guid existingGuid || existingGuid == Guid.Empty)
+            {
+                prop.CurrentValue = converter.ConvertFromProvider(targetTenantId);
+            }
+        }
         else
         {
             if (targetTenantId != Guid.Empty || prop.CurrentValue is not Guid existingGuid || existingGuid == Guid.Empty)
@@ -266,8 +275,8 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor : SaveChanges
                 or "FileshareDbContext"
                 or "PaymentsDbContext" => OrbitFamilies,
             "EconsentDbContext" => EngageFamilies,
-            "SafetyDbContext" => VigilFamilies,
-            "ImagingDbContext" => LensFamilies,
+            "SafetyDbContext" or "VigilDbContext" => VigilFamilies,
+            "ImagingDbContext" or "LensDbContext" => LensFamilies,
             "QualityDbContext" or "KnowledgeDbContext" or "TrainingDbContext" => AssureFamilies,
             "InteropDbContext" => InteropFamilies,
             "ExecutionDbContext" or "ExecutionModuleDbContext" => ExecutionFamilies,
