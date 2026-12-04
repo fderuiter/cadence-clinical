@@ -47,6 +47,8 @@
     "docs:test:a11y": "pnpm --filter subject-portal test:e2e:docs-portal",
     "portal:build": "pnpm --filter ui build && pnpm docs:build && node scripts/stage-portal-demos.js",
     "build:docs": "node scripts/build-docs.js",
+    "stitch:sync": "node scripts/stitch-sync.mjs",
+    "stitch:sync:dry-run": "node scripts/stitch-sync.mjs --dry-run",
     "prepare": "node scripts/setup-git-hooks.js"
   },
   "repository": {
