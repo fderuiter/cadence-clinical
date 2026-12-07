@@ -7,10 +7,10 @@ search: false
 *Regulatory Protocol:* FDA 21 CFR Part 11, EU Annex 11, GAMP 5 Category 4/5, IEC 62304 Class B
 
 <!-- evidence-context:start -->
-- **Tested revision:** `eab94d9c62df7ea08d22c302f7200320c8540ef3` (clean working tree)
-- **Generated (UTC):** 2026-12-02 05:11:27
+- **Tested revision:** `fd4861f516bd36812ace50e844a7e232b67293e8` (clean working tree)
+- **Generated (UTC):** 2026-12-07 14:49:39
 - **Database:** kernel fixture: PostgreSQL 18.6 from CADENCE_TEST_POSTGRES, extensions btree_gist 1.8, plpgsql 1.0, migrations through `20261130234953_IndexOutboxMessagesForActivityProjection`, tests connected as the application role (NOSUPERUSER NOBYPASSRLS); kernel fixture: PostgreSQL 18.6 from CADENCE_TEST_POSTGRES, extensions btree_gist 1.8, plpgsql 1.0, migrations through `20261130234953_IndexOutboxMessagesForActivityProjection`, tests connected as the application role (NOSUPERUSER NOBYPASSRLS)
-- **Runner:** `pnpm cadence gxp snapshot` on macOS 27.2.1, .NET 10.0.12
+- **Runner:** `pnpm cadence gxp snapshot` on macOS 27.2.1, .NET 10.0.15
 <!-- evidence-context:end -->
 
 ## 1. Executive Summary & Verification Declaration
@@ -70,17 +70,6 @@ out so the report only changes when results change; they are in the TRX files un
 | `SubjectStateChange_StoresTheTypedReasonInTheAuditEntry` | `Cadence.IntegrationTests.Execution.ChangeReasonEncodingTests` | PRD-SYS-001 | 🟢 PASSED |
 | `SiteComplianceWrites_AreEachAuditedAgainstTheCaller` | `Cadence.IntegrationTests.Execution.ExecutionAuditAttributionTests` | PRD-SYS-001 | 🟢 PASSED |
 | `SubjectWrites_AreEachAuditedAgainstTheCaller` | `Cadence.IntegrationTests.Execution.ExecutionAuditAttributionTests` | PRD-SYS-001 | 🟢 PASSED |
-| `HostQueryEndToEndEscalationAutoAnswerSeparationOfDutiesAsOfLineageAndActivity` | `Cadence.IntegrationTests.Execution.ExecutionFormQueryHostPostgresTests` | PRD-QRY-001, PRD-QRY-002 | 🟢 PASSED |
-| `HostQueryReassignRoleFlipAndAssigneeFilterEnforceAuditTemporalHistoryAndBlindedSafety` | `Cadence.IntegrationTests.Execution.ExecutionFormQueryHostPostgresTests` | PRD-QRY-001, PRD-QRY-002 | 🟢 PASSED |
-| `HostQueryScheduledSweepDigestBlindingScopeVisibilityAlertsAndSubscriptionGate` | `Cadence.IntegrationTests.Execution.ExecutionFormQueryHostPostgresTests` | PRD-QRY-002 | 🟢 PASSED |
-| `FormQueryTargetsARevisionForwardsRealActorAndChangeReasonAndMirrorsOnce` | `Cadence.IntegrationTests.Execution.ExecutionFormQueryPostgresTests` | PRD-QRY-001, PRD-QRY-002 | 🟢 PASSED |
-| `HostSignatureAllowsSigningUnderFrozenLockAndRefusesUnderCoveringLockedLock` | `Cadence.IntegrationTests.Execution.ExecutionFormSignatureHostPostgresTests` | PRD-EDC-003 | 🟢 PASSED |
-| `HostSignatureBindsTheRevisionsIsSupersededByACorrectionAndIsSignedAgain` | `Cadence.IntegrationTests.Execution.ExecutionFormSignatureHostPostgresTests` | PRD-EDC-003 | 🟢 PASSED |
-| `HostSignatureImmediateResponseMasksBlindedValuesHashesAndReasonsWhilePreservingNonBlindedValues` | `Cadence.IntegrationTests.Execution.ExecutionFormSignatureHostPostgresTests` | PRD-EDC-003 | 🟢 PASSED |
-| `HostSignatureRefusesEveryUnusableStepUpTokenAndCallersWithoutTheGrant` | `Cadence.IntegrationTests.Execution.ExecutionFormSignatureHostPostgresTests` | SRS-SYS-005 | 🟢 PASSED |
-| `ObservationCorrectedAlertsMonitorOnlyWhenVerifiedIsIdempotentFiltersByStudyAndEnrollmentAndClearsOnReVerification` | `Cadence.IntegrationTests.Execution.ExecutionSdvAlertPostgresTests` | PRD-QRY-006 | 🟢 PASSED |
-| `StudyCodeFilterStudyAttentionSdvAlertsEpisodeCollapsingLatestAttributionAndBlindingMasks` | `Cadence.IntegrationTests.Execution.ExecutionSdvAlertPostgresTests` | PRD-QRY-006 | 🟢 PASSED |
-| `ThreeHundredReVerifiedHistoricalEditsPreFiltersInSqlZeroFindForReaderZeroProtocolReadsZeroAuditQueries` | `Cadence.IntegrationTests.Execution.ExecutionSdvAlertPostgresTests` | PRD-QRY-006 | 🟢 PASSED |
 | `ExecutionDbSeederSeedsApprovedSchemeAndEncryptedSiteKitsStrictlyInDemoTenantEnablingImmediateCoordinatorRandomization` | `Cadence.IntegrationTests.Execution.ExecutionTenantIsolationPostgresTests` | PRD-SUB-003, PRD-SYS-192 | 🟢 PASSED |
 | `FreshTrialTenantSeesZeroDemoCadence101SubjectsEnforcesCoordinatorAndSponsorDmAuthorityAndIsolatesSubjectsConsentsAndCompliance` | `Cadence.IntegrationTests.Execution.ExecutionTenantIsolationPostgresTests` | PRD-SUB-001, PRD-SYS-192 | 🟢 PASSED |
 | `ConcurrentRandomisations_EachTakeTheirOwnSlot_AndTheBlockStaysBalanced` | `Cadence.IntegrationTests.Execution.RandomizationPostgresTests` | PRD-SUB-003 | 🟢 PASSED |
@@ -100,6 +89,17 @@ out so the report only changes when results change; they are in the TRX files un
 | `NominalScenario_MatchesGoldenMaster` | `Cadence.IntegrationTests.Execution.SubjectGoldenMasterTests` | PRD-SUB-001 | 🟢 PASSED |
 | `StateChange_AlongAForbiddenPath_Returns422_AndLeavesTheStateUnchanged` | `Cadence.IntegrationTests.Execution.SubjectRouteAuthorityTests` | PRD-SUB-001 | 🟢 PASSED |
 | `UnblindedStatistician_ListsCountsAndInspectsAllocatedSubjects_WhileDeniedCgtCustodyReads_AndTrialCoordinatorReadsCgt` | `Cadence.IntegrationTests.Execution.SubjectRouteAuthorityTests` | PRD-SUB-003 | 🟢 PASSED |
+| `HostQueryEndToEndEscalationAutoAnswerSeparationOfDutiesAsOfLineageAndActivity` | `Cadence.IntegrationTests.Folio.Ecrf.ExecutionFormQueryHostPostgresTests` | PRD-QRY-001, PRD-QRY-002 | 🟢 PASSED |
+| `HostQueryReassignRoleFlipAndAssigneeFilterEnforceAuditTemporalHistoryAndBlindedSafety` | `Cadence.IntegrationTests.Folio.Ecrf.ExecutionFormQueryHostPostgresTests` | PRD-QRY-001, PRD-QRY-002 | 🟢 PASSED |
+| `HostQueryScheduledSweepDigestBlindingScopeVisibilityAlertsAndSubscriptionGate` | `Cadence.IntegrationTests.Folio.Ecrf.ExecutionFormQueryHostPostgresTests` | PRD-QRY-002 | 🟢 PASSED |
+| `FormQueryTargetsARevisionForwardsRealActorAndChangeReasonAndMirrorsOnce` | `Cadence.IntegrationTests.Folio.Ecrf.ExecutionFormQueryPostgresTests` | PRD-QRY-001, PRD-QRY-002 | 🟢 PASSED |
+| `HostSignatureAllowsSigningUnderFrozenLockAndRefusesUnderCoveringLockedLock` | `Cadence.IntegrationTests.Folio.Ecrf.ExecutionFormSignatureHostPostgresTests` | PRD-EDC-003 | 🟢 PASSED |
+| `HostSignatureBindsTheRevisionsIsSupersededByACorrectionAndIsSignedAgain` | `Cadence.IntegrationTests.Folio.Ecrf.ExecutionFormSignatureHostPostgresTests` | PRD-EDC-003 | 🟢 PASSED |
+| `HostSignatureImmediateResponseMasksBlindedValuesHashesAndReasonsWhilePreservingNonBlindedValues` | `Cadence.IntegrationTests.Folio.Ecrf.ExecutionFormSignatureHostPostgresTests` | PRD-EDC-003 | 🟢 PASSED |
+| `HostSignatureRefusesEveryUnusableStepUpTokenAndCallersWithoutTheGrant` | `Cadence.IntegrationTests.Folio.Ecrf.ExecutionFormSignatureHostPostgresTests` | SRS-SYS-005 | 🟢 PASSED |
+| `ObservationCorrectedAlertsMonitorOnlyWhenVerifiedIsIdempotentFiltersByStudyAndEnrollmentAndClearsOnReVerification` | `Cadence.IntegrationTests.Folio.Ecrf.ExecutionSdvAlertPostgresTests` | PRD-QRY-006 | 🟢 PASSED |
+| `StudyCodeFilterStudyAttentionSdvAlertsEpisodeCollapsingLatestAttributionAndBlindingMasks` | `Cadence.IntegrationTests.Folio.Ecrf.ExecutionSdvAlertPostgresTests` | PRD-QRY-006 | 🟢 PASSED |
+| `ThreeHundredReVerifiedHistoricalEditsPreFiltersInSqlZeroFindForReaderZeroProtocolReadsZeroAuditQueries` | `Cadence.IntegrationTests.Folio.Ecrf.ExecutionSdvAlertPostgresTests` | PRD-QRY-006 | 🟢 PASSED |
 | `AgentRunIsRecordedThroughTheKernelPipelineWithVerifiableHashAndAudit` | `Cadence.IntegrationTests.Intelligence.IntelligenceModulePostgresTests` | PRD-SYS-051 | 🟢 PASSED |
 | `BudgetWhenSpentRefusesTheNextRun` | `Cadence.IntegrationTests.Intelligence.IntelligenceModulePostgresTests` | PRD-SYS-051 | 🟢 PASSED |
 | `ChangedConfigurationIsRefusedAtQualificationAndRunStart` | `Cadence.IntegrationTests.Intelligence.IntelligenceModulePostgresTests` | PRD-SYS-051 | 🟢 PASSED |
@@ -284,7 +284,6 @@ out so the report only changes when results change; they are in the TRX files un
 | `Parse_NullOrEmptyBarcode_ReturnsInvalidResult` | `Cadence.UnitTests.Execution.Devices.UdiParserTests` | PRD-DEV-001 | 🟢 PASSED |
 | `ValidateGtinMod10_ValidAndInvalidGtins_EvaluatesCorrectly` | `Cadence.UnitTests.Execution.Devices.UdiParserTests` | PRD-DEV-001 | 🟢 PASSED |
 | `All34MutatingRoutes_Return423ObservationLockedWhenStudyIsLocked_WhileAll7StatelessRoutesReturn200` | `Cadence.UnitTests.Execution.Endpoints.ExecutionLockGuardRoutingTests` | PRD-SYS-001 | 🟢 PASSED |
-| `FormEndpointsGetAsyncSurfacesCanRecordFalseAndCaptureExplanationWhenQualificationMissing` | `Cadence.UnitTests.Execution.Module.ExecutionFormModuleTests` | PRD-TRN-002 | 🟢 PASSED |
 | `CommitImportAsync_ValidImport_PersistsRangesAndCreatesJob` | `Cadence.UnitTests.Execution.Observations.LabRangeImportServiceTests` | PRD-SYS-170 | 🟢 PASSED |
 | `CrudOperations_CreateUpdateDeleteGet_SucceedsWithAuditTrail` | `Cadence.UnitTests.Execution.Observations.LabRangeImportServiceTests` | PRD-SYS-170 | 🟢 PASSED |
 | `DryRunAsync_ValidCsv_ReturnsSuccessAndMappedFields` | `Cadence.UnitTests.Execution.Observations.LabRangeImportServiceTests` | PRD-SYS-170 | 🟢 PASSED |
@@ -350,6 +349,7 @@ out so the report only changes when results change; they are in the TRX files un
 | `Guard_SameStateNoOp_AlwaysSucceeds` | `Cadence.UnitTests.Execution.Subjects.SubjectTransitionGraphTests` | PRD-SUB-001 | 🟢 PASSED |
 | `ProcessBatchReconciliationAsync_UpdatesKitStatuses_AndGeneratesCertificate` | `Cadence.UnitTests.Execution.Supply.IpKitApplicationServiceTests` | PRD-SCM-006 | 🟢 PASSED |
 | `SeedSiteInventoryAsync_NormalizesStatusToActiveAtSite_AndEncryptsTreatmentArmForAssignment` | `Cadence.UnitTests.Execution.Supply.IpKitApplicationServiceTests` | PRD-SUB-003 | 🟢 PASSED |
+| `FormEndpointsGetAsyncSurfacesCanRecordFalseAndCaptureExplanationWhenQualificationMissing` | `Cadence.UnitTests.Folio.Ecrf.ExecutionFormModuleTests` | PRD-TRN-002 | 🟢 PASSED |
 | `HostStartup_OutsideDevelopment_WithoutOidcAudience_FailsFast` | `Cadence.UnitTests.Gateway.GatewayAudienceTests` | PRD-SYS-190 | 🟢 PASSED |
 | `CallerOverTheLimit_Gets429WithRetryAfter_WhileOtherCallersAreServed` | `Cadence.UnitTests.Gateway.GatewayRateLimitingTests` | PRD-SYS-189 | 🟢 PASSED |
 | `HealthProbes_AreNeverRateLimited` | `Cadence.UnitTests.Gateway.GatewayRateLimitingTests` | PRD-SYS-189 | 🟢 PASSED |
@@ -595,4 +595,4 @@ Director of Clinical Quality Assurance: ___________________________   Date: ____
 ## Integrity Stamp
 
 - **Status:** Unsigned working copy, generated by `pnpm cadence gxp snapshot`. Not an electronic signature.
-- **Content Hash (SHA-256):** 51cf4a0c40ab1cd0d0a56c5d7f8128ea9a29bfd126b06e848d48765e4dbebc8b
+- **Content Hash (SHA-256):** 8700a7bc874037cd424ed2baef89415188e911a488861aa0fd2ef521ee508844
