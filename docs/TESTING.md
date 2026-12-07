@@ -113,7 +113,7 @@ export CADENCE_TEST_POSTGRES="Host=127.0.0.1;Port=5432;Username=postgres;Databas
 dotnet test Cadence.sln
 ```
 
-Cloud agent sessions get this from the project's cloud environment: its setup script installs the .NET 10 SDK and
+Cloud agent sessions get this from the project's cloud environment: its setup script installs the .NET 11 SDK and
 PostgreSQL 18 and creates that cluster (dropping Ubuntu's PostgreSQL 16 one), and the environment sets
 `CADENCE_TEST_POSTGRES`. A failed step there only warns, so it never stops a session from starting. The
 `scripts/claude_session_start.sh` hook restores pnpm and NuGet dependencies, restarts the cluster when a session resumes

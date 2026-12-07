@@ -3,8 +3,8 @@
 > An operating system for clinical research: one platform for the whole lifecycle of developing
 > evidence about an intervention, from protocol design to submission.
 
-[![.NET 10](docs/badges/dotnet-10.svg)](https://dotnet.microsoft.com/)
-[![C# 14](docs/badges/csharp-14.svg)](https://learn.microsoft.com/en-us/dotnet/csharp/)
+[![.NET 11](docs/badges/dotnet-11.svg)](https://dotnet.microsoft.com/)
+[![C# 15](docs/badges/csharp-15.svg)](https://learn.microsoft.com/en-us/dotnet/csharp/)
 [![CDISC USDM](docs/badges/cdisc-usdm.svg)](https://www.cdisc.org/standards/data-exchange/usdm)
 [![License: Proprietary](docs/badges/license-proprietary.svg)](LICENSE)
 
@@ -38,8 +38,8 @@ with its decisions recorded in ADR-2244 to ADR-2255 (see the [ADR index](docs/ad
 
 ## Where the code is today
 
-The platform was ported from Python to **.NET 10 / C# 14** (September 2026) and is now being
-re-founded on the kernel. Both of these are true at once:
+The platform was ported from Python to .NET 10 / C# 14 (September 2026), runs on **.NET 11 / C# 15**
+(December 2026) and is now being re-founded on the kernel. Both of these are true at once:
 
 | Today (running code)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Target (kernel spec §2, §12)                                                                                                                                                                                                                                                                                         |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -60,7 +60,7 @@ the two densities and product accents.
 
 ## Implementation
 
-- Use C# 14 / .NET 10 with the pinned SDK, xUnit v3, FluentAssertions,
+- Use C# 15 / .NET 11 with the pinned SDK, xUnit v3, FluentAssertions,
   `.editorconfig`, Central Package Management and warnings as errors.
 - Use file-scoped namespaces, file-external usings, `System.*` first,
   blank line between groups and alphabetical order within groups. Keep
