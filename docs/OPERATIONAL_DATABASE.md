@@ -5,6 +5,9 @@ they fail. The decisions behind it are [ADR-2247](adr/2026-09-29-clinical-kernel
 (one database, schema per module), [ADR-2447](adr/2026-09-29-module-schemas-via-search-path-and-migration-deployment.md)
 (how the schemas and migrations are applied), and [ADR-2536](adr/2026-11-22-unify-18-module-migrations-and-strip-schema-doc-counts.md)
 (unified 18-module migration tooling, fail-closed migration verification, and count-free schema documentation).
+The persistence stack is EF Core 11 with Npgsql 11 on .NET 11 ([ADR-PLATFORM-20261207-dotnet-11-platform-upgrade](adr/platform/2026-12-07-dotnet-11-platform-upgrade.md)):
+raw SQL goes through `ExecuteSql`/`ExecuteSqlAsync` and `FromSql` (interpolated values become parameters), and the
+upgrade changed no model, so every module reports no pending model changes and no migration was added.
 
 ## Layout
 

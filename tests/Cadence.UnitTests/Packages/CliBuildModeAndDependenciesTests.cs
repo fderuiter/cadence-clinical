@@ -222,15 +222,15 @@ public sealed class CliBuildModeAndDependenciesTests : IDisposable
         File.WriteAllText(prunedDatabaseFile, "// pruned db\n");
 
         string mockDotnetDir = Path.Combine(_tempDir, "mock-dotnet");
-        Directory.CreateDirectory(Path.Combine(mockDotnetDir, "host", "fxr", "10.0.0"));
-        Directory.CreateDirectory(Path.Combine(mockDotnetDir, "sdk", "10.0.100"));
+        Directory.CreateDirectory(Path.Combine(mockDotnetDir, "host", "fxr", "11.0.0"));
+        Directory.CreateDirectory(Path.Combine(mockDotnetDir, "sdk", "11.0.100"));
         string publishLogPath = Path.Combine(_tempDir, "publish-log.txt");
         string mockDotnetExe = Path.Combine(mockDotnetDir, "dotnet");
         File.WriteAllText(
             mockDotnetExe,
             "#!/bin/sh\n" +
             "if [ \"${1:-}\" = \"--version\" ]; then\n" +
-            "  echo '10.0.100'\n" +
+            "  echo '11.0.100'\n" +
             "  exit 0\n" +
             "fi\n" +
             "if [ \"${1:-}\" = \"publish\" ]; then\n" +

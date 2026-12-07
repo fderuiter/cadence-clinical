@@ -60,7 +60,7 @@ internal sealed class ActivityEntryConfiguration : IEntityTypeConfiguration<Acti
         builder.Property(x => x.Family).HasMaxLength(32).IsRequired();
         builder.Property(x => x.SubjectKind).HasMaxLength(48);
         builder.Property(x => x.Subject).HasMaxLength(128);
-        builder.Property(x => x.Scope).HasColumnType("text[]").IsRequired();
+        builder.PrimitiveCollection(x => x.Scope).HasColumnType("text[]").IsRequired();
         builder.HasIndex(x => new { x.TenantId, x.Recorded, x.EventId }).IsDescending(false, true, true);
         builder.HasIndex(x => x.Scope).HasMethod("gin");
         builder.HasOne<Domain.Entities.Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);

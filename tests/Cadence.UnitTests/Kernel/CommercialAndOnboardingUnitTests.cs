@@ -361,7 +361,7 @@ public sealed class CommercialAndOnboardingUnitTests
     [InlineData("   ")]
     [InlineData("short-secret-15")]
     [InlineData("   short   ")]
-    public void KernelHostRejectsBlankOrShortCommercialQuoteSigningSecretAtStartup(string invalidQuoteSecret)
+    public async Task KernelHostRejectsBlankOrShortCommercialQuoteSigningSecretAtStartup(string invalidQuoteSecret)
     {
         using var misconfiguredHost = new StartupValidationFactory<Cadence.Kernel.Host.Program>(builder => builder
             .UseTestGatewaySecret()
@@ -369,14 +369,14 @@ public sealed class CommercialAndOnboardingUnitTests
             .UseTestPostgresConnectionString()
             .UseSetting("CommercialQuote:SigningSecret", invalidQuoteSecret));
 
-        Action validateAll = () =>
+        Func<Task> validateAll = async () =>
         {
-            foreach (var startupValidator in misconfiguredHost.Services.GetServices<IStartupValidator>())
+            foreach (var startupValidator in misconfiguredHost.Services.GetServices<IAsyncStartupValidator>())
             {
-                startupValidator.Validate();
+                await startupValidator.ValidateAsync(TestContext.Current.CancellationToken);
             }
         };
-        validateAll.Should().Throw<OptionsValidationException>()
+        (await validateAll.Should().ThrowAsync<OptionsValidationException>())
             .Which.Message.Should().Contain("CommercialQuote:SigningSecret");
 
         var ex = misconfiguredHost.ValidateStartup().Should().BeOfType<OptionsValidationException>().Which;

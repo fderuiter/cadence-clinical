@@ -1,5 +1,5 @@
 {
-  "openapi": "3.1.1",
+  "openapi": "3.1.2",
   "info": {
     "title": "Cadence.Kernel.Host | intelligence",
     "version": "1.0.0"
@@ -895,8 +895,8 @@
               }
             }
           },
-          "403": {
-            "description": "Forbidden",
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -905,8 +905,8 @@
               }
             }
           },
-          "401": {
-            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -1743,13 +1743,13 @@
   },
   "tags": [
     {
-      "name": "IntentEndpoints"
-    },
-    {
       "name": "AI agents"
     },
     {
       "name": "Biometrics AI Gateway"
+    },
+    {
+      "name": "IntentEndpoints"
     }
   ]
 }

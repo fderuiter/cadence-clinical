@@ -7,31 +7,13 @@
     <NoWarn>$([System.String]::Copy(';$(NoWarn);').Replace(';CS1591;', ';').Trim(';'))</NoWarn>
   </PropertyGroup>
 
-  <!-- Older .NET 10 SDK builds (e.g. 10.0.113) bundle Native AOT pack metadata at 10.0.13, which triggers NU1903
-       (GHSA-p3jp-9v83-76w9) against the NuGet v3 vulnerability feed. Floor the Native AOT compiler and runtime packs
-       at $(DotNetServicingVersion) before ProcessFrameworkReferences without downgrading newer SDKs. -->
-  <Target Name="FloorNativeAotPacks" BeforeTargets="ProcessFrameworkReferences">
-    <PropertyGroup>
-      <_NativeAotFloorVersion Condition="'$(DotNetServicingVersion)' != ''">$(DotNetServicingVersion)</_NativeAotFloorVersion>
-      <_NativeAotFloorVersion Condition="'$(_NativeAotFloorVersion)' == ''">10.0.15</_NativeAotFloorVersion>
-    </PropertyGroup>
-    <ItemGroup>
-      <KnownILCompilerPack Update="@(KnownILCompilerPack)"
-                           Condition="'%(KnownILCompilerPack.TargetFramework)' == 'net10.0' and ('%(KnownILCompilerPack.ILCompilerPackVersion)' == '10.0.13' or '%(KnownILCompilerPack.ILCompilerPackVersion)' == '10.0.14')"
-                           ILCompilerPackVersion="$(_NativeAotFloorVersion)" />
-      <KnownRuntimePack Update="@(KnownRuntimePack)"
-                        Condition="'%(KnownRuntimePack.TargetFramework)' == 'net10.0' and '%(KnownRuntimePack.RuntimePackLabels)' == 'NativeAOT' and ('%(KnownRuntimePack.LatestRuntimeFrameworkVersion)' == '10.0.13' or '%(KnownRuntimePack.LatestRuntimeFrameworkVersion)' == '10.0.14')"
-                        LatestRuntimeFrameworkVersion="$(_NativeAotFloorVersion)" />
-    </ItemGroup>
-  </Target>
-
-  <!-- Fail compilation whenever a net10.0 project resolves a .NET 11+ framework package/assembly, splits IdentityModel
+  <!-- Fail compilation whenever a net11.0 project resolves a .NET 12+ framework package/assembly, splits IdentityModel
        versions, drifts from $(IdentityModelVersion) or $(AspireHostingVersion), or pulls legacy xUnit v2 / split test
        cohorts into the xUnit v3 graph (ADR-2527, ADR-2528). -->
   <Target Name="ValidateDependencyAlignment"
           AfterTargets="ResolvePackageAssets;ResolveAssemblyReferences"
           BeforeTargets="CoreCompile"
-          Condition="'$(TargetFramework)' == 'net10.0'">
+          Condition="'$(TargetFramework)' == 'net11.0'">
     <ItemGroup>
       <_CandidateFrameworkReferences Include="@(ReferencePath)"
                                      Condition="'%(ReferencePath.NuGetPackageId)' != '' and Exists('%(ReferencePath.FullPath)') and $([System.Text.RegularExpressions.Regex]::IsMatch('%(ReferencePath.Filename)', '^(?:System|Microsoft\.(?:Extensions|AspNetCore|EntityFrameworkCore|Data|Bcl|Win32|NETCore))(?:$|\.)'))" />
@@ -65,11 +47,11 @@
                               PackageVersion="%(PackageDefinitions.Version)" />
 
       <_SkewedDotNetPackages Include="@(_ResolvedNuGetPackages->Distinct())"
-                             Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_ResolvedNuGetPackages.PackageName)', '^(?:System|Microsoft\.(?:Extensions|AspNetCore|EntityFrameworkCore|Data|Bcl|Win32|NETCore))(?:$|\.)')) and $([System.Text.RegularExpressions.Regex]::IsMatch('%(_ResolvedNuGetPackages.PackageVersion)', '^(?:1[1-9]|[2-9][0-9]|[1-9][0-9]{2,})\.'))" />
+                             Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_ResolvedNuGetPackages.PackageName)', '^(?:System|Microsoft\.(?:Extensions|AspNetCore|EntityFrameworkCore|Data|Bcl|Win32|NETCore))(?:$|\.)')) and $([System.Text.RegularExpressions.Regex]::IsMatch('%(_ResolvedNuGetPackages.PackageVersion)', '^(?:1[2-9]|[2-9][0-9]|[1-9][0-9]{2,})\.'))" />
       <_SkewedDotNetAssemblies Include="@(_ResolvedFrameworkAssemblyIdentities)"
-                               Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_ResolvedFrameworkAssemblyIdentities.Version)', '^(?:1[1-9]|[2-9][0-9]|[1-9][0-9]{2,})\.'))" />
+                               Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_ResolvedFrameworkAssemblyIdentities.Version)', '^(?:1[2-9]|[2-9][0-9]|[1-9][0-9]{2,})\.'))" />
       <_SkewedDotNetAssemblies Include="@(ReferencePath)"
-                               Condition="'%(ReferencePath.Version)' != '' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(ReferencePath.Filename)', '^(?:System|Microsoft\.(?:Extensions|AspNetCore|EntityFrameworkCore|Data|Bcl|Win32|NETCore))(?:$|\.)')) and $([System.Text.RegularExpressions.Regex]::IsMatch('%(ReferencePath.Version)', '^(?:1[1-9]|[2-9][0-9]|[1-9][0-9]{2,})\.'))" />
+                               Condition="'%(ReferencePath.Version)' != '' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(ReferencePath.Filename)', '^(?:System|Microsoft\.(?:Extensions|AspNetCore|EntityFrameworkCore|Data|Bcl|Win32|NETCore))(?:$|\.)')) and $([System.Text.RegularExpressions.Regex]::IsMatch('%(ReferencePath.Version)', '^(?:1[2-9]|[2-9][0-9]|[1-9][0-9]{2,})\.'))" />
 
       <_ResolvedIdentityModelPackages Include="@(_ResolvedNuGetPackages->Distinct())"
                                       Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_ResolvedNuGetPackages.PackageName)', '^(?:Microsoft|System)\.IdentityModel\.'))" />
@@ -100,7 +82,7 @@
 
     <Error Code="CADDEP001"
            Condition="'@(_SkewedDotNetPackages)' != '' or '@(_SkewedDotNetAssemblies)' != ''"
-           Text="Project '$(MSBuildProjectName)' targets '$(TargetFramework)' (ADR-2233) but resolved .NET 11+ framework packages or assemblies: packages=[@(_SkewedDotNetPackages, ', ')], assemblies=[@(_SkewedDotNetAssemblies->'%(Identity) %(Version)', ', ')]. Align pins to %24(DotNetServicingVersion) ($(DotNetServicingVersion)) in Directory.Packages.props." />
+           Text="Project '$(MSBuildProjectName)' targets '$(TargetFramework)' (ADR-2233) but resolved .NET 12+ framework packages or assemblies: packages=[@(_SkewedDotNetPackages, ', ')], assemblies=[@(_SkewedDotNetAssemblies->'%(Identity) %(Version)', ', ')]. Align pins to %24(DotNetServicingVersion) ($(DotNetServicingVersion)) in Directory.Packages.props." />
 
     <Error Code="CADDEP002"
            Condition="@(_DistinctIdentityModelVersions->Count()) &gt; 1 or '@(_MismatchedIdentityModelPackages)' != ''"

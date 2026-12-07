@@ -9,7 +9,7 @@ public static partial class DependencyValidatorService
     private static readonly (string GroupName, string[] Patterns, string[] ExcludePatterns)[] RequiredNugetGroups =
     [
         (
-            "dotnet-10-servicing",
+            "dotnet-11-servicing",
             [
                 "Microsoft.AspNetCore.*",
                 "Microsoft.EntityFrameworkCore*",
@@ -52,8 +52,6 @@ public static partial class DependencyValidatorService
 
     private static readonly (string DependencyName, string VersionRange)[] RequiredNugetVersionIgnores =
     [
-        ("AWSSDK.*", ">= 4.1.0"),
-        ("OpenTelemetry*", ">= 1.21.0"),
         ("SonarAnalyzer.CSharp", ">= 10.7.0"),
     ];
 

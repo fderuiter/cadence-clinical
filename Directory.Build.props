@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <LangVersion>14</LangVersion>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>15</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -10,20 +10,19 @@
     <Deterministic>true</Deterministic>
     <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
     <!-- xunit.v3 4.x packages xunit.v3.mtp-v2, which defaults IsTestingPlatformApplication=true and blocks the VSTest
-         target on .NET 10 SDK while CI, GxP TRX reporting, and cadence test run via xunit.runner.visualstudio (#6038). -->
+         target on the .NET SDK while CI, GxP TRX reporting, and cadence test run via xunit.runner.visualstudio (#6038). -->
     <IsTestingPlatformApplication Condition="'$(IsTestingPlatformApplication)' == ''">false</IsTestingPlatformApplication>
 
     <!-- Lockstep Dependency Cohort Versions (ADR-2527) -->
-    <DotNetServicingVersion>10.0.15</DotNetServicingVersion>
-    <AspireHostingVersion>13.6.5</AspireHostingVersion>
+    <DotNetServicingVersion>11.0.0</DotNetServicingVersion>
+    <AspireHostingVersion>17.0.1</AspireHostingVersion>
     <IdentityModelVersion>8.23.0</IdentityModelVersion>
     <DotNetAiVersion>10.11.1</DotNetAiVersion>
-    <!-- Stay on OpenTelemetry 1.20.x while targeting net10.0; OpenTelemetry.Api >= 1.21.0 depends on System.Diagnostics.DiagnosticSource 11.0.0 (#5944, ADR-2233, ADR-2527). -->
     <OpenTelemetryVersion>1.20.1</OpenTelemetryVersion>
     <OpenTelemetryInstrumentationVersion>1.20.2</OpenTelemetryInstrumentationVersion>
     <MassTransitVersion>8.5.12</MassTransitVersion>
     <FluentValidationVersion>12.2.0</FluentValidationVersion>
-    <NpgsqlVersion>10.0.4</NpgsqlVersion>
+    <NpgsqlVersion>11.0.0</NpgsqlVersion>
 
     <!-- Product Metadata -->
     <Company>Cadence Clinical</Company>

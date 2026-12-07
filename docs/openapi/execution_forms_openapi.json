@@ -1,5 +1,5 @@
 {
-  "openapi": "3.1.1",
+  "openapi": "3.1.2",
   "info": {
     "title": "Cadence.Kernel.Host | execution_forms",
     "version": "1.0.0"
@@ -334,16 +334,6 @@
               }
             }
           },
-          "404": {
-            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
             "content": {
@@ -356,6 +346,16 @@
           },
           "403": {
             "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -864,16 +864,6 @@
               }
             }
           },
-          "404": {
-            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
             "content": {
@@ -886,6 +876,16 @@
           },
           "403": {
             "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -1117,16 +1117,6 @@
               }
             }
           },
-          "404": {
-            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060. Kernel errors: \u0060M.Execution.Form.CollectionInstanceUnknown\u0060, \u0060M.Execution.Query.ObservationUnknown\u0060.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
             "content": {
@@ -1139,6 +1129,16 @@
           },
           "403": {
             "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060. Kernel errors: \u0060M.Execution.Form.CollectionInstanceUnknown\u0060, \u0060M.Execution.Query.ObservationUnknown\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -2203,16 +2203,6 @@
               }
             }
           },
-          "404": {
-            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060, \u0060K.Trust.AuthenticationStale\u0060.",
             "content": {
@@ -2225,6 +2215,16 @@
           },
           "403": {
             "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060, \u0060K.Trust.PersonRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -4002,6 +4002,7 @@
         "required": [
           "value"
         ],
+        "type": "object",
         "properties": {
           "type": {
             "enum": [
@@ -4021,6 +4022,7 @@
           "code_system_version_id",
           "code"
         ],
+        "type": "object",
         "properties": {
           "type": {
             "enum": [
@@ -4043,6 +4045,7 @@
         "required": [
           "value"
         ],
+        "type": "object",
         "properties": {
           "type": {
             "enum": [
@@ -4055,8 +4058,15 @@
             "description": "The ISO 8601 text."
           },
           "precision": {
-            "description": "How precisely the date or time is known, or null when string DateTimeValue.Value is not valid ISO 8601.",
-            "$ref": "#/components/schemas/ExecutionForms_DateTimePrecision"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "How precisely the date or time is known, or null when string DateTimeValue.Value is not valid ISO 8601.",
+                "$ref": "#/components/schemas/ExecutionForms_DateTimePrecision"
+              }
+            ]
           }
         },
         "description": "An ISO 8601 date or date and time at the precision it was known (ISO 8601-1 reduced precision): \u00602026\u0060,\n\u00602026-03\u0060, \u00602026-03-14\u0060, \u00602026-03-14T09:30\u0060 or \u00602026-03-14T09:30:15\u0060. A time may carry \u003C!-- deid-ignore: ISO 8601 format examples, not PHI --\u003E\u0060Z\u0060 or an offset; without one it is the local time where it was observed. A partial date is never padded to a\nfull one."
@@ -4065,6 +4075,7 @@
         "required": [
           "reason"
         ],
+        "type": "object",
         "properties": {
           "type": {
             "enum": [
@@ -4091,6 +4102,7 @@
           "value",
           "unit"
         ],
+        "type": "object",
         "properties": {
           "type": {
             "enum": [
@@ -4129,6 +4141,7 @@
         "required": [
           "value"
         ],
+        "type": "object",
         "properties": {
           "type": {
             "enum": [

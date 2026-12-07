@@ -41,9 +41,11 @@ public sealed class StartupValidationFactory<TEntryPoint>(Action<IWebHostBuilder
         IServiceProvider services = Services;
         try
         {
-            foreach (var startupValidator in services.GetServices<IStartupValidator>())
+            // .NET 11 obsoletes IStartupValidator (SYSLIB0066); ValidateOnStart() registers the same validator as
+            // IAsyncStartupValidator, which throws the same OptionsValidationException.
+            foreach (var startupValidator in services.GetServices<IAsyncStartupValidator>())
             {
-                startupValidator.Validate();
+                startupValidator.ValidateAsync(CancellationToken.None).GetAwaiter().GetResult();
             }
 
             return null;

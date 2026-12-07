@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Cadence Clinical Platform - Automated .NET 10 Developer Environment Setup (Linux/macOS)
+# Cadence Clinical Platform - Automated .NET 11 Developer Environment Setup (Linux/macOS)
 # Requirements: PRD-SYS-053, ADR-2233, ADR-2527
 # ==============================================================================
 
 set -euo pipefail
 
-TARGET_CHANNEL="10.0"
+TARGET_CHANNEL="11.0"
 SKIP_CERT_TRUST=false
 
 for arg in "$@"; do
@@ -27,20 +27,20 @@ done
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 echo -e "\n================================================================="
-echo -e "  Cadence Clinical Research Software — .NET 10 Environment Setup "
+echo -e "  Cadence Clinical Research Software — .NET 11 Environment Setup "
 echo -e "=================================================================\n"
 
-# 1. Check or install .NET 10 SDK
+# 1. Check or install .NET 11 SDK
 echo "[1/5] Checking .NET SDK Installation..."
 SDK_INSTALLED=false
 
 if command -v dotnet &>/dev/null; then
     CURRENT_VERSION=$(dotnet --version 2>/dev/null || true)
-    if [[ "$CURRENT_VERSION" =~ ^10\. ]]; then
-        echo -e "  \033[32m[OK] Found active .NET 10 SDK: $CURRENT_VERSION\033[0m"
+    if [[ "$CURRENT_VERSION" =~ ^11\. ]]; then
+        echo -e "  \033[32m[OK] Found active .NET 11 SDK: $CURRENT_VERSION\033[0m"
         SDK_INSTALLED=true
     else
-        echo "  [INFO] Detected existing .NET SDK ($CURRENT_VERSION), but .NET 10 is required."
+        echo "  [INFO] Detected existing .NET SDK ($CURRENT_VERSION), but .NET 11 is required."
     fi
 fi
 
@@ -101,7 +101,7 @@ if [ "$SDK_INSTALLED" = false ]; then
     fi
 
     NEW_VERSION=$(dotnet --version 2>/dev/null || true)
-    echo -e "  \033[32m[OK] .NET 10 SDK successfully installed: $NEW_VERSION\033[0m"
+    echo -e "  \033[32m[OK] .NET 11 SDK successfully installed: $NEW_VERSION\033[0m"
 fi
 
 # 2. Restore pinned local .NET tools (.config/dotnet-tools.json)
@@ -149,6 +149,6 @@ else
 fi
 
 echo -e "\n================================================================="
-echo -e "  \033[32m.NET 10 Developer Environment Setup Complete!\033[0m"
+echo -e "  \033[32m.NET 11 Developer Environment Setup Complete!\033[0m"
 echo -e "  Run 'dotnet build Cadence.sln' to build the solution."
 echo -e "=================================================================\n"

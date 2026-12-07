@@ -1807,9 +1807,9 @@ public sealed class CadenceSecurityEnvironmentFallbackTests
             services.AddCadenceSecurity();
             using (var provider = services.BuildServiceProvider())
             {
-                foreach (var validator in provider.GetServices<IStartupValidator>())
+                foreach (var validator in provider.GetServices<IAsyncStartupValidator>())
                 {
-                    validator.Validate();
+                    await validator.ValidateAsync(TestContext.Current.CancellationToken);
                 }
 
                 provider.GetRequiredService<IOptions<CadenceSecurityOptions>>().Value

@@ -187,6 +187,7 @@ public static partial class CadenceTelemetryExtensions
         services.AddHttpContextAccessor();
         services.AddOpenApi(documentName, options =>
         {
+            options.OpenApiVersion = PublishedOpenApiVersion;
             options.AddSchemaTransformer<KernelWireTypesOpenApiTransformer>();
             options.ShouldInclude = includeUngrouped
                 ? description => description.GroupName is null
@@ -278,6 +279,7 @@ public static partial class CadenceTelemetryExtensions
         }
         builder.Services.AddOpenApi(options =>
         {
+            options.OpenApiVersion = PublishedOpenApiVersion;
             options.AddSchemaTransformer<KernelWireTypesOpenApiTransformer>();
             AddCadenceOpenApiServerTransformer(options);
         });
@@ -289,6 +291,10 @@ public static partial class CadenceTelemetryExtensions
 
         return builder;
     }
+
+    // ASP.NET Core 11 defaults to OpenAPI 3.2. The published contracts in docs/openapi and the generated web client
+    // stay on OpenAPI 3.1 (ADR-PLATFORM-20261207-dotnet-11-platform-upgrade).
+    private const OpenApiSpecVersion PublishedOpenApiVersion = OpenApiSpecVersion.OpenApi3_1;
 
     private static void AddCadenceOpenApiServerTransformer(OpenApiOptions options)
     {

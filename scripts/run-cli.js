@@ -394,7 +394,7 @@ function buildBinary() {
 
   if (dotnetCheck.error && dotnetCheck.error.code === "ENOENT") {
     console.error(
-      "::error:: .NET SDK not found. Please install .NET 10 SDK to run Cadence CLI or quality gates."
+      "::error:: .NET SDK not found. Please install .NET 11 SDK to run Cadence CLI or quality gates."
     );
     process.exit(1);
   }

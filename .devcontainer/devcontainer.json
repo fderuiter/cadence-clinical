@@ -1,5 +1,5 @@
 {
-  "name": "Cadence Clinical .NET 10 DevContainer",
+  "name": "Cadence Clinical .NET 11 DevContainer",
   "build": {
     "dockerfile": "../docker/Dockerfile.dotnet",
     "target": "devcontainer",

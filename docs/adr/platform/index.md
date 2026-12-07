@@ -12,3 +12,4 @@ Architectural Decision Record inventory for **1. Core Platform & Execution Engin
 - [ADR-PLATFORM-20261201-product-taxonomy-and-branding: Product Taxonomy and Branding](2026-12-01-product-taxonomy-and-branding.md) (2026-12-01)
 - [ADR-PLATFORM-20261202-gxp-product-audited-write-transaction: GxP Product Audited Write Transaction](2026-12-02-gxp-product-audited-write-transaction.md) (2026-12-02)
 - [ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary: Folio eCRF Kernel Module Boundary](2026-12-04-folio-ecrf-kernel-module-boundary.md) (2026-12-04)
+- [ADR-PLATFORM-20261207-dotnet-11-platform-upgrade: .NET 11 Platform Upgrade](2026-12-07-dotnet-11-platform-upgrade.md) (2026-12-07)

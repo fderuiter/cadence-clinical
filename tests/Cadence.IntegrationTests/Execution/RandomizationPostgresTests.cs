@@ -715,12 +715,11 @@ public sealed class RandomizationPostgresTests(ExecutionPostgresApiFactory facto
     private async Task<NpgsqlConnection> OpenAsync()
     {
         using var scope = factory.Services.CreateScope();
-        string connectionString = scope.ServiceProvider.GetRequiredService<ExecutionDbContext>().Database.GetConnectionString()!;
+        var dataSource = scope.ServiceProvider.GetRequiredKeyedService<NpgsqlDataSource>(typeof(ExecutionDbContext));
         Guid? tenantId = await scope.ServiceProvider
             .GetRequiredService<Cadence.Database.Tenancy.ICurrentTenantAccessor>()
             .GetCurrentTenantIdAsync(Ct);
-        var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(Ct);
+        var connection = await dataSource.OpenConnectionAsync(Ct);
         await using var setTenant = new NpgsqlCommand("SELECT pg_catalog.set_config('cadence.tenant_id', @tenant, false)", connection);
         setTenant.Parameters.AddWithValue("tenant", tenantId?.ToString("D") ?? string.Empty);
         await setTenant.ExecuteNonQueryAsync(Ct);

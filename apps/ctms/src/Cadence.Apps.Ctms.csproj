@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <RootNamespace>Cadence.Apps.Ctms</RootNamespace>
-    <Description>Cadence Clinical Ctms Service (.NET 10 / C# 14 Minimal APIs).</Description>
+    <Description>Cadence Clinical Ctms Service (.NET 11 / C# 15 Minimal APIs).</Description>
   </PropertyGroup>
 
   <ItemGroup>

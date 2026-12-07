@@ -2,7 +2,7 @@
 
 - **ID:** ADR-2233
 - **Date:** 2026-09-02
-- **Last-Revised:** 2026-12-01
+- **Last-Revised:** 2026-12-07
 - **Status:** Amended
 - **Category:** legacy
 - **Scope:** Cross-Cutting
@@ -10,7 +10,7 @@
 - **Supersedes:** ADR-2173, ADR-2178, ADR-2338, ADR-2368, ADR-2373, ADR-2385
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-PLATFORM-20261207-dotnet-11-platform-upgrade
 - **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs
 
 > [!NOTE]
@@ -136,3 +136,9 @@ To address these requirements, Cadence is executing a clean-break architectural 
 Native .NET 10, Minimal APIs, typed results and layered boundaries remain active. Migration sequencing and Aspire composition follow the controlling roadmap.
 
 See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for target ownership and migration sequencing.
+
+## Amendment (2026-12-07)
+
+The solution moves to .NET 11 / C# 15, EF Core 11 and Npgsql 11. Minimal APIs, typed results and the layered boundaries above are unchanged.
+
+See the [.NET 11 platform upgrade ADR](platform/2026-12-07-dotnet-11-platform-upgrade.md) for versions, breaking changes and the x86-64-v2 hardware baseline.

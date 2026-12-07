@@ -2,7 +2,7 @@
 
 - **ID:** ADR-2527
 - **Date:** 2026-11-21
-- **Last-Revised:** 2026-12-01
+- **Last-Revised:** 2026-12-07
 - **Status:** Amended
 - **Category:** legacy
 - **Scope:** Cross-Cutting
@@ -10,7 +10,7 @@
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** None
-- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
+- **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-PLATFORM-20261207-dotnet-11-platform-upgrade
 - **Enforced-By:** .github/workflows/ci.yml
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
@@ -81,7 +81,7 @@ Ungrouped dependency update rules in `.github/dependabot.yml` and repeated versi
 
 - **Affected Repositories / Services:** `Directory.Build.props`, `Directory.Packages.props`, `Directory.Build.targets`, `apps/apphost`, `packages/cli`, `packages/tooling_core`, `pnpm-workspace.yaml`, workspace `package.json` manifests, `pnpm-lock.yaml`, `.config/dotnet-tools.json`, `docker/Dockerfile.dotnet`, `docker/sce/python/Dockerfile`, `docker/sce/r/Dockerfile`, `.github/dependabot.yml`, `tests/Cadence.UnitTests`, `AGENTS.md`, `docs/CI.md`, `docs/cli.md`.
 - **Verification Plan:**
-  - `dotnet restore Cadence.sln && dotnet build Cadence.sln` verifies zero warnings/errors on `HEAD`, and `ContainerImagePinTests.DirectoryBuildTargets_FailsCompilationOnDotNet11OrSplitIdentityModelOrAspireSkew` verifies compile-time failure (`CADDEP001`, `CADDEP002`, `CADDEP003`) on skewed resolutions.
+  - `dotnet restore Cadence.sln && dotnet build Cadence.sln` verifies zero warnings/errors on `HEAD`, and `ContainerImagePinTests.DirectoryBuildTargets_FailsCompilationOnDotNet12OrSplitIdentityModelOrAspireSkew` verifies compile-time failure (`CADDEP001`, `CADDEP002`, `CADDEP003`) on skewed resolutions.
   - `pnpm install --frozen-lockfile`, `pnpm build`, and `pnpm -r test` verify unified catalog resolution across all workspace packages.
   - `pnpm cadence check dependencies`, `cli-docs`, `adrs`, `doc-index`, `yaml`, and `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj --filter FullyQualifiedName~ContainerImagePinTests` verify fail-closed manifest parsing, CLI documentation sync, and sentinel coverage.
 
@@ -90,3 +90,9 @@ Ungrouped dependency update rules in `.github/dependabot.yml` and repeated versi
 Keep version cohort pinning and the pinned .NET, pnpm and Node workflow. Exact release versions follow the maintained repository manifest and lockfiles.
 
 See the [product taxonomy and roadmap](platform/2026-12-01-product-taxonomy-and-branding.md).
+
+## Amendment (2026-12-07)
+
+The servicing cohort is .NET 11 (`DotNetServicingVersion` 11.0.0, Aspire 17.0.1). `CADDEP001` now rejects .NET 12+ framework packages, and the OpenTelemetry `>= 1.21.0` and AWSSDK `>= 4.1.0` Dependabot ignores that .NET 10 required are removed.
+
+See the [.NET 11 platform upgrade ADR](platform/2026-12-07-dotnet-11-platform-upgrade.md).

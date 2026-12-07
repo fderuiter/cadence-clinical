@@ -20,11 +20,6 @@
     <InternalsVisibleTo Include="Cadence.IntegrationTests" />
   </ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Options" />
-  </ItemGroup>
 
   <!-- The module SDK's Microsoft.AspNetCore.OpenApi package brings its XML-comment source generator along, and the
        generated code references Microsoft.AspNetCore.OpenApi. The application layer maps no endpoints and must stay

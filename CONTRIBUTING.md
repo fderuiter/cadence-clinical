@@ -41,7 +41,7 @@ make setup             # non-interactive: bash scripts/setup_wizard.sh --dev --m
 
 `scripts/setup_wizard.sh` (and `scripts/setup_wizard.ps1` on Windows) is a fail-closed bootstrap wrapper:
 it detects the environment (workstation, Codespaces, devcontainer, Claude Code remote session, or CI),
-installs or validates the .NET 10 SDK and HTTPS dev certificate via `scripts/setup_dotnet_env.{sh,ps1}`,
+installs or validates the .NET 11 SDK and HTTPS dev certificate via `scripts/setup_dotnet_env.{sh,ps1}`,
 verifies `dotnet`, `node`, and `pnpm` are active, and delegates workspace provisioning to
 `node scripts/run-cli.js doctor --auto-fix`. `cadence doctor --auto-fix` runs `dotnet tool restore`
 (`.config/dotnet-tools.json`) and `dotnet restore Cadence.sln`, provisions SHA-256-verified `actionlint`

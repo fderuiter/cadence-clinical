@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-    Cadence Clinical Platform - Interactive .NET 10 Developer Onboarding Wizard (Windows / PowerShell)
+    Cadence Clinical Platform - Interactive .NET 11 Developer Onboarding Wizard (Windows / PowerShell)
 
 .DESCRIPTION
-    Interactive step-by-step terminal wizard guiding developers through .NET 10 SDK verification,
+    Interactive step-by-step terminal wizard guiding developers through .NET 11 SDK verification,
     pinned local CLI tools restoration, HTTPS development certificates, Docker datastores, and solution build.
     Requirements: PRD-SYS-053, ADR-2233
 #>
@@ -16,9 +16,9 @@ $ErrorActionPreference = "Continue"
 function Write-WizardBanner {
     Clear-Host
     Write-Host "`n================================================================================" -ForegroundColor Cyan
-    Write-Host "   CADENCE CLINICAL PLATFORM — .NET 10 DEVELOPER ONBOARDING WIZARD              " -ForegroundColor Cyan
+    Write-Host "   CADENCE CLINICAL PLATFORM — .NET 11 DEVELOPER ONBOARDING WIZARD              " -ForegroundColor Cyan
     Write-Host "================================================================================" -ForegroundColor Cyan
-    Write-Host "  Target Architecture: .NET 10 (C# 14 / ASP.NET Core 10 Minimal APIs)" -ForegroundColor Gray
+    Write-Host "  Target Architecture: .NET 11 (C# 15 / ASP.NET Core 11 Minimal APIs)" -ForegroundColor Gray
     Write-Host "  Regulatory Standard: 21 CFR Part 11 / ICH GCP E6 (PRD-SYS-053)" -ForegroundColor Gray
     Write-Host "--------------------------------------------------------------------------------`n" -ForegroundColor DarkCyan
 }
@@ -37,7 +37,7 @@ function Invoke-Stage {
 
 Write-WizardBanner
 Write-Host "Welcome to the Cadence Clinical Developer Environment Setup." -ForegroundColor White
-Write-Host "This wizard will guide you through setting up .NET 10, dev certs, and datastores." -ForegroundColor White
+Write-Host "This wizard will guide you through setting up .NET 11, dev certs, and datastores." -ForegroundColor White
 Write-Host ""
 $start = Read-Host "Ready to begin? (Y/n)"
 if ($start -eq 'n' -or $start -eq 'N') {
@@ -46,34 +46,34 @@ if ($start -eq 'n' -or $start -eq 'N') {
 }
 
 # ------------------------------------------------------------------------------
-# Stage 1: .NET 10 SDK Verification
+# Stage 1: .NET 11 SDK Verification
 # ------------------------------------------------------------------------------
-Invoke-Stage -Number 1 -Total 6 -Title ".NET 10 SDK Environment" -Description "Validating .NET 10 SDK installation via global.json..."
+Invoke-Stage -Number 1 -Total 6 -Title ".NET 11 SDK Environment" -Description "Validating .NET 11 SDK installation via global.json..."
 
 $sdkFound = $false
 try {
     $dotnetVersion = & dotnet --version 2>$null
-    if ($dotnetVersion -and $dotnetVersion.StartsWith("10.")) {
-        Write-Host "  [SUCCESS] Found active .NET 10 SDK: $dotnetVersion" -ForegroundColor Green
+    if ($dotnetVersion -and $dotnetVersion.StartsWith("11.")) {
+        Write-Host "  [SUCCESS] Found active .NET 11 SDK: $dotnetVersion" -ForegroundColor Green
         $sdkFound = $true
     } elseif ($dotnetVersion) {
-        Write-Host "  [NOTICE] Detected .NET SDK $dotnetVersion, but .NET 10 is required." -ForegroundColor DarkYellow
+        Write-Host "  [NOTICE] Detected .NET SDK $dotnetVersion, but .NET 11 is required." -ForegroundColor DarkYellow
     }
 } catch {
     Write-Host "  [NOTICE] No .NET SDK found in PATH." -ForegroundColor DarkYellow
 }
 
 if (-not $sdkFound) {
-    $installChoice = Read-Host "  Would you like this wizard to download and install the official .NET 10 SDK? (Y/n)"
+    $installChoice = Read-Host "  Would you like this wizard to download and install the official .NET 11 SDK? (Y/n)"
     if ($installChoice -ne 'n' -and $installChoice -ne 'N') {
-        Write-Host "  Installing .NET 10 SDK via scripts/setup_dotnet_env.ps1..." -ForegroundColor Cyan
+        Write-Host "  Installing .NET 11 SDK via scripts/setup_dotnet_env.ps1..." -ForegroundColor Cyan
         & powershell.exe -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "setup_dotnet_env.ps1") -SkipCertTrust
         if ($LASTEXITCODE -ne 0) {
             Write-Host "  [ERROR] .NET environment setup failed with exit code $LASTEXITCODE. Aborting onboarding." -ForegroundColor Red
             exit $LASTEXITCODE
         }
     } else {
-        Write-Host "  [SKIPPED] Please manually install .NET 10 SDK before compiling Cadence.sln." -ForegroundColor Yellow
+        Write-Host "  [SKIPPED] Please manually install .NET 11 SDK before compiling Cadence.sln." -ForegroundColor Yellow
     }
 }
 
@@ -153,7 +153,7 @@ Write-Host "  Executing ADR validation..." -ForegroundColor Gray
 & dotnet run --project (Join-Path $repoRoot "packages\cli\src\Cadence.Cli.csproj") -- check adrs
 
 Write-Host "`n================================================================================" -ForegroundColor Cyan
-Write-Host "   ONBOARDING COMPLETE! Your Cadence .NET 10 environment is ready.              " -ForegroundColor Green
+Write-Host "   ONBOARDING COMPLETE! Your Cadence .NET 11 environment is ready.              " -ForegroundColor Green
 Write-Host "================================================================================" -ForegroundColor Cyan
 Write-Host "  Next Commands:" -ForegroundColor White
 Write-Host "    dotnet build Cadence.sln                      (Build solution)" -ForegroundColor Cyan

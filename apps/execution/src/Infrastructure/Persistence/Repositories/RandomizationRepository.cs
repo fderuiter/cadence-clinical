@@ -65,7 +65,7 @@ public sealed class RandomizationRepository(ExecutionDbContext context)
             return;
         }
 
-        await Context.Database.ExecuteSqlInterpolatedAsync(AdvisoryLockSql.ForRandomization(studyCode), cancellationToken)
+        await Context.Database.ExecuteSqlAsync(AdvisoryLockSql.ForRandomization(studyCode), cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -77,7 +77,7 @@ public sealed class RandomizationRepository(ExecutionDbContext context)
             return;
         }
 
-        await Context.Database.ExecuteSqlInterpolatedAsync(AdvisoryLockSql.ForRandomizationScheme(schemeId), cancellationToken)
+        await Context.Database.ExecuteSqlAsync(AdvisoryLockSql.ForRandomizationScheme(schemeId), cancellationToken)
             .ConfigureAwait(false);
     }
 

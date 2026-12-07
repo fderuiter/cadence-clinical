@@ -751,8 +751,8 @@ public sealed class QualityGateRegistryTests : IDisposable
         Write("apps/tickets/src/Clean.cs", "namespace Tickets;\n\npublic static class Clean\n{\n    public static int Value => 1;\n}\n");
 
         const string malformed = "namespace Ignored;\n\npublic static class Bad\n{\n        public static int Value => 1;\n}\n";
-        Write("apps/tickets/src/obj/Debug/net10.0/Generated.g.cs", malformed);
-        Write("apps/tickets/src/bin/Debug/net10.0/Generated.cs", malformed);
+        Write("apps/tickets/src/obj/Debug/net11.0/Generated.g.cs", malformed);
+        Write("apps/tickets/src/bin/Debug/net11.0/Generated.cs", malformed);
         Write(".cadence/cli-artifacts/Generated.cs", malformed);
         Write("apps/web/node_modules/pkg/Generated.cs", malformed);
 
@@ -972,7 +972,7 @@ public sealed class QualityGateRegistryTests : IDisposable
     private void WriteDotnetProject(string editorconfig, string source)
     {
         Write(".editorconfig", editorconfig);
-        Write("Fixture.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+        Write("Fixture.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
         Write("Bad.cs", source);
         Write("Cadence.sln",
             "\nMicrosoft Visual Studio Solution File, Format Version 12.00\n" +
@@ -983,7 +983,7 @@ public sealed class QualityGateRegistryTests : IDisposable
     private void WriteBrokenTestProject(string relativeCsprojPath)
     {
         string projectDir = Path.GetDirectoryName(relativeCsprojPath)!.Replace('\\', '/');
-        Write(relativeCsprojPath, "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n    <IsTestProject>true</IsTestProject>\n  </PropertyGroup>\n</Project>\n");
+        Write(relativeCsprojPath, "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <IsTestProject>true</IsTestProject>\n  </PropertyGroup>\n</Project>\n");
         Write($"{projectDir}/Broken.cs", "namespace BrokenFixture;\n\npublic static class Broken\n{\n    public static int Fail( => 1;\n}\n");
     }
 

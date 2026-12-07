@@ -38,7 +38,7 @@ public sealed class WalletRowLockRepository(PaymentsDbContext dbContext) : IWall
     public Task<ParticipantWallet?> LockWalletByIdAsync(string walletId, CancellationToken ct = default) =>
         SupportsRowLevelForUpdate()
             ? dbContext.ParticipantWallets
-                .FromSqlInterpolated($"SELECT * FROM payments_participant_wallets WHERE \"Id\" = {walletId} FOR UPDATE")
+                .FromSql($"SELECT * FROM payments_participant_wallets WHERE \"Id\" = {walletId} FOR UPDATE")
                 .FirstOrDefaultAsync(ct)
             : dbContext.ParticipantWallets
                 .FirstOrDefaultAsync(w => w.Id == walletId, ct);
@@ -49,7 +49,7 @@ public sealed class WalletRowLockRepository(PaymentsDbContext dbContext) : IWall
         CancellationToken ct = default) =>
         SupportsRowLevelForUpdate()
             ? dbContext.ParticipantWallets
-                .FromSqlInterpolated($"SELECT * FROM payments_participant_wallets WHERE \"SubjectId\" = {subjectId} AND \"StudyId\" = {studyId} FOR UPDATE")
+                .FromSql($"SELECT * FROM payments_participant_wallets WHERE \"SubjectId\" = {subjectId} AND \"StudyId\" = {studyId} FOR UPDATE")
                 .FirstOrDefaultAsync(ct)
             : dbContext.ParticipantWallets
                 .FirstOrDefaultAsync(w => w.SubjectId == subjectId && w.StudyId == studyId, ct);
@@ -59,7 +59,7 @@ public sealed class WalletRowLockRepository(PaymentsDbContext dbContext) : IWall
         CancellationToken ct = default) =>
         SupportsRowLevelForUpdate()
             ? dbContext.ParticipantWallets
-                .FromSqlInterpolated($"SELECT * FROM payments_participant_wallets WHERE \"SubjectId\" = {subjectId} FOR UPDATE")
+                .FromSql($"SELECT * FROM payments_participant_wallets WHERE \"SubjectId\" = {subjectId} FOR UPDATE")
                 .ToListAsync(ct)
             : dbContext.ParticipantWallets
                 .Where(w => w.SubjectId == subjectId)

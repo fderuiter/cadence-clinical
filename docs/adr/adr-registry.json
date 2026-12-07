@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 607,
-    "active": 385,
+    "total": 608,
+    "active": 386,
     "byStatus": {
-      "Accepted": 127,
+      "Accepted": 128,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 268,
+    "activeWithConcreteEnforcement": 269,
     "activeWithScheduledEnforcement": 105,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 69.61
+    "enforcementCoveragePercent": 69.69
   },
   "adrs": [
     {
@@ -3962,7 +3962,7 @@
       "category": "legacy",
       "path": "docs/adr/2026-09-02-migration-to-dotnet-10-architecture-and-standards.md",
       "date": "2026-09-02",
-      "lastRevised": "2026-12-01",
+      "lastRevised": "2026-12-07",
       "status": "Amended",
       "scope": [
         "Cross-Cutting"
@@ -3981,7 +3981,8 @@
       "supersededBy": [],
       "amends": [],
       "relatedAdrs": [
-        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
+        "ADR-PLATFORM-20261207-dotnet-11-platform-upgrade"
       ],
       "enforcedBy": [
         "tests/architecture/ModuleBoundaryTests.cs"
@@ -11052,7 +11053,7 @@
       "category": "legacy",
       "path": "docs/adr/2026-11-21-enforce-dependency-alignment-with-msbuild-and-pnpm-catalogs.md",
       "date": "2026-11-21",
-      "lastRevised": "2026-12-01",
+      "lastRevised": "2026-12-07",
       "status": "Amended",
       "scope": [
         "Cross-Cutting"
@@ -11064,7 +11065,8 @@
       "supersededBy": [],
       "amends": [],
       "relatedAdrs": [
-        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
+        "ADR-PLATFORM-20261207-dotnet-11-platform-upgrade"
       ],
       "enforcedBy": [
         ".github/workflows/ci.yml"
@@ -14800,6 +14802,37 @@
         "tests/architecture/GxpComplianceTests.cs",
         "tests/Cadence.ArchitectureTests/Architecture/PackageFileSizeSentinelTests.cs",
         "tests/architecture/LegacyRatchetTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261207-dotnet-11-platform-upgrade",
+      "title": ".NET 11 Platform Upgrade",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-07-dotnet-11-platform-upgrade.md",
+      "date": "2026-12-07",
+      "lastRevised": "2026-12-07",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [
+        "ADR-2233",
+        "ADR-2527"
+      ],
+      "relatedAdrs": [
+        "ADR-2533",
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+      ],
+      "enforcedBy": [
+        "global.json",
+        "Directory.Build.props",
+        ".github/workflows/ci.yml",
+        "tests/Cadence.UnitTests/Testing/ContainerImagePinTests.cs"
       ]
     },
     {

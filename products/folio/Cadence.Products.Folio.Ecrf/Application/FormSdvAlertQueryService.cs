@@ -342,7 +342,7 @@ internal sealed class FormSdvAlertQueryService(
                 if (targetStudy is { } study && targetEnrollment is { } enrollment)
                 {
                     return await db.FormSdvAlerts
-                        .FromSqlInterpolated($"""
+                        .FromSql($"""
                             SELECT DISTINCT ON (observation_id) *
                             FROM execution.form_sdv_alerts
                             WHERE tenant_id = {tenant.Value}
@@ -366,7 +366,7 @@ internal sealed class FormSdvAlertQueryService(
                     }
 
                     return await db.FormSdvAlerts
-                        .FromSqlInterpolated($"""
+                        .FromSql($"""
                             SELECT DISTINCT ON (observation_id) *
                             FROM execution.form_sdv_alerts
                             WHERE tenant_id = {tenant.Value}
@@ -382,7 +382,7 @@ internal sealed class FormSdvAlertQueryService(
                 if (targetEnrollment is { } enrollmentOnly)
                 {
                     return await db.FormSdvAlerts
-                        .FromSqlInterpolated($"""
+                        .FromSql($"""
                             SELECT DISTINCT ON (observation_id) *
                             FROM execution.form_sdv_alerts
                             WHERE tenant_id = {tenant.Value}

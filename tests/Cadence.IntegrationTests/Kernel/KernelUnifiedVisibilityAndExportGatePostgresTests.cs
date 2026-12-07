@@ -768,10 +768,10 @@ public sealed class KernelUnifiedVisibilityAndExportGatePostgresTests(ExecutionF
 
             // InsertOnlySql triggers forbid UPDATE and DELETE on kernel.biostat_export_audit_logs even for admin connections!
             var targetId = committedBiostatLogs[0].Id;
-            await FluentActions.Invoking(() => db.Database.ExecuteSqlInterpolatedAsync(
+            await FluentActions.Invoking(() => db.Database.ExecuteSqlAsync(
                     $"UPDATE kernel.biostat_export_audit_logs SET outcome = 'Tampered' WHERE id = {targetId}", ct))
                 .Should().ThrowAsync<Npgsql.PostgresException>();
-            await FluentActions.Invoking(() => db.Database.ExecuteSqlInterpolatedAsync(
+            await FluentActions.Invoking(() => db.Database.ExecuteSqlAsync(
                     $"DELETE FROM kernel.biostat_export_audit_logs WHERE id = {targetId}", ct))
                 .Should().ThrowAsync<Npgsql.PostgresException>();
         }

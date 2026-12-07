@@ -366,7 +366,7 @@ public class ClinicalSubjectConfigurationTests
         {
             // Bypasses the Status value converter entirely, simulating storage-level corruption (e.g. a
             // manual data fix or a bug elsewhere) rather than anything reachable through the domain API.
-            await corruptingContext.Database.ExecuteSqlInterpolatedAsync(
+            await corruptingContext.Database.ExecuteSqlAsync(
                 $"UPDATE clinical_subjects SET status = 'NOT_A_REAL_STATUS'",
                 TestContext.Current.CancellationToken);
         }

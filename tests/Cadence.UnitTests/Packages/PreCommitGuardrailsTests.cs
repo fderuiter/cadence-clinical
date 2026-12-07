@@ -585,7 +585,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         InitGitRepo();
 
         const string rootBuildProps =
-            "<Project>\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n    <ImplicitUsings>enable</ImplicitUsings>\n    <Nullable>enable</Nullable>\n  </PropertyGroup>\n</Project>\n";
+            "<Project>\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <ImplicitUsings>enable</ImplicitUsings>\n    <Nullable>enable</Nullable>\n  </PropertyGroup>\n</Project>\n";
         const string coreEntityV1 = "namespace Core;\n\npublic abstract class BaseEntity\n{\n    public int Id { get; set; }\n}\n";
         const string openApiSpecJson =
             "{\n  \"openapi\": \"3.0.1\",\n  \"info\": { \"title\": \"Execution API\", \"version\": \"v1\" },\n  \"paths\": {\n    \"/api/v1/forms\": {\n      \"get\": {\n        \"summary\": \"Lists forms\",\n        \"responses\": { \"200\": { \"description\": \"OK\" } }\n      }\n    }\n  }\n}\n";
@@ -822,7 +822,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         string sentinelHome = Path.Combine(_tempDir, "sentinel-home");
         Directory.CreateDirectory(mockUsrBin);
         Directory.CreateDirectory(Path.Combine(sentinelHome, ".dotnet", "tools"));
-        File.WriteAllText(Path.Combine(sentinelHome, ".dotnet", "10.0.100.dotnetFirstUseSentinel"), "");
+        File.WriteAllText(Path.Combine(sentinelHome, ".dotnet", "11.0.100.dotnetFirstUseSentinel"), "");
         File.WriteAllText(Path.Combine(sentinelHome, ".dotnet", "tools", "dotnet-cadence"), "#!/bin/sh\nexit 0\n");
 
         string envCaptureFile = Path.Combine(_tempDir, "captured-env.txt");
@@ -844,20 +844,20 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         captured.Should().Contain($"{Path.Combine(sentinelHome, ".dotnet", "tools")}",
             "~/.dotnet/tools must remain on PATH");
 
-        // Now remove system dotnet and verify runtime-only ~/.dotnet (dotnet + host/fxr without sdk/10.*) is NOT promoted.
+        // Now remove system dotnet and verify runtime-only ~/.dotnet (dotnet + host/fxr without sdk/11.*) is NOT promoted.
         File.Delete(fakeDotnet);
         string localDotnetDir = Path.Combine(sentinelHome, ".dotnet");
-        Directory.CreateDirectory(Path.Combine(localDotnetDir, "host", "fxr", "10.0.0"));
+        Directory.CreateDirectory(Path.Combine(localDotnetDir, "host", "fxr", "11.0.0"));
         string localDotnetExe = Path.Combine(localDotnetDir, "dotnet");
-        File.WriteAllText(localDotnetExe, "#!/bin/sh\nif [ \"${1:-}\" = \"--version\" ]; then echo '10.0.100'; fi\nexit 0\n");
+        File.WriteAllText(localDotnetExe, "#!/bin/sh\nif [ \"${1:-}\" = \"--version\" ]; then echo '11.0.100'; fi\nexit 0\n");
         File.SetUnixFileMode(localDotnetExe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         (int runtimeOnlyExit, _) = RunHook(hookPath, mockUsrBin, sentinelHome);
         runtimeOnlyExit.Should().Be(1,
-            "runtime-only ~/.dotnet lacking sdk/10.* must not be promoted onto PATH");
+            "runtime-only ~/.dotnet lacking sdk/11.* must not be promoted onto PATH");
 
-        // Populate sdk/10.0.100 so ~/.dotnet satisfies dotnet + host/fxr + sdk/10.*.
-        Directory.CreateDirectory(Path.Combine(localDotnetDir, "sdk", "10.0.100"));
+        // Populate sdk/11.0.100 so ~/.dotnet satisfies dotnet + host/fxr + sdk/11.*.
+        Directory.CreateDirectory(Path.Combine(localDotnetDir, "sdk", "11.0.100"));
 
         (int localExit, string localErr) = RunHook(hookPath, mockUsrBin, sentinelHome);
         localExit.Should().Be(0, localErr);
@@ -867,7 +867,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
     }
 
     [Fact]
-    public void PreCommitHookAndRunCli_WithDotnet8FirstOnPath_PromoteVerifiedDotnet10AndExitZero()
+    public void PreCommitHookAndRunCli_WithDotnet8FirstOnPath_PromoteVerifiedDotnet11AndExitZero()
     {
         if (OperatingSystem.IsWindows() || !File.Exists("/bin/sh"))
         {
@@ -886,7 +886,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         File.Copy(Path.Combine(repoRoot, "global.json"), Path.Combine(cliRepo, "global.json"));
         File.WriteAllText(Path.Combine(cliRepo, "packages", "cli", "src", "Cadence.Cli.csproj"), "<Project />\n");
 
-        // System dotnet 8 first on PATH: exits 155 when global.json requires .NET 10.
+        // System dotnet 8 first on PATH: exits 155 when global.json requires .NET 11.
         string dotnet8Dir = Path.Combine(_tempDir, "usr-dotnet8");
         Directory.CreateDirectory(Path.Combine(dotnet8Dir, "host", "fxr", "8.0.10"));
         Directory.CreateDirectory(Path.Combine(dotnet8Dir, "sdk", "8.0.404"));
@@ -895,19 +895,19 @@ public sealed class PreCommitGuardrailsTests : IDisposable
             dotnet8Exe,
             "#!/bin/sh\n" +
             "if [ -f \"global.json\" ]; then\n" +
-            "  echo 'The command could not be loaded (global.json requires 10.0.100).' >&2\n" +
+            "  echo 'The command could not be loaded (global.json requires 11.0.100).' >&2\n" +
             "  exit 155\n" +
             "fi\n" +
             "echo '8.0.404'\n" +
             "exit 0\n");
         File.SetUnixFileMode(dotnet8Exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
-        // Verified .NET 10 SDK in $HOME/.dotnet.
+        // Verified .NET 11 SDK in $HOME/.dotnet.
         string homeDir = Path.Combine(_tempDir, "dev-home");
         string homeDotnet = Path.Combine(homeDir, ".dotnet");
         string homeTools = Path.Combine(homeDotnet, "tools");
-        Directory.CreateDirectory(Path.Combine(homeDotnet, "host", "fxr", "10.0.0"));
-        Directory.CreateDirectory(Path.Combine(homeDotnet, "sdk", "10.0.100"));
+        Directory.CreateDirectory(Path.Combine(homeDotnet, "host", "fxr", "11.0.0"));
+        Directory.CreateDirectory(Path.Combine(homeDotnet, "sdk", "11.0.100"));
         Directory.CreateDirectory(homeTools);
         string homeDotnetExe = Path.Combine(homeDotnet, "dotnet");
         string cliEnvCapture = Path.Combine(_tempDir, "cli-env.txt");
@@ -915,7 +915,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
             homeDotnetExe,
             "#!/bin/sh\n" +
             "if [ \"${1:-}\" = \"--version\" ]; then\n" +
-            "  echo '10.0.100'\n" +
+            "  echo '11.0.100'\n" +
             "  exit 0\n" +
             "fi\n" +
             "if [ \"${1:-}\" = \"publish\" ]; then\n" +
@@ -949,7 +949,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         hookExit.Should().Be(0, hookStderr);
         string hookCaptured = File.ReadAllText(hookEnvCapture);
         hookCaptured.Should().Contain($"DOTNET_ROOT={homeDotnet}");
-        hookCaptured.Should().Contain("ACTIVE_VER=10.0.100");
+        hookCaptured.Should().Contain("ACTIVE_VER=11.0.100");
         hookCaptured.Should().Contain($"PATH={homeDotnet}:");
 
         // 2. Verify `node scripts/run-cli.js --version` with .NET 8 first on PATH exits 0 instead of 155.
@@ -966,11 +966,11 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         cliCaptured.Should().Contain($"PATH={homeDotnet}:");
         cliCaptured.Should().Contain(homeTools);
 
-        // 3. Verify `node scripts/run-cli.js --version` with .NET 10 on PATH and sentinel-only $HOME/.dotnet leaves DOTNET_ROOT unset.
+        // 3. Verify `node scripts/run-cli.js --version` with .NET 11 on PATH and sentinel-only $HOME/.dotnet leaves DOTNET_ROOT unset.
         string sentinelHome = Path.Combine(_tempDir, "cli-sentinel-home");
         string sentinelTools = Path.Combine(sentinelHome, ".dotnet", "tools");
         Directory.CreateDirectory(sentinelTools);
-        File.WriteAllText(Path.Combine(sentinelHome, ".dotnet", "10.0.100.dotnetFirstUseSentinel"), "");
+        File.WriteAllText(Path.Combine(sentinelHome, ".dotnet", "11.0.100.dotnetFirstUseSentinel"), "");
 
         (int sentinelCliExit, string sentinelCliOut, string sentinelCliErr) = RunNodeCli(
             Path.Combine(cliRepo, "scripts", "run-cli.js"),
@@ -985,8 +985,8 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         // 4. Verify %LOCALAPPDATA%/Microsoft/dotnet fallback when $HOME/.dotnet has only sentinels.
         string localAppData = Path.Combine(_tempDir, "localappdata");
         string winStyleDotnet = Path.Combine(localAppData, "Microsoft", "dotnet");
-        Directory.CreateDirectory(Path.Combine(winStyleDotnet, "host", "fxr", "10.0.0"));
-        Directory.CreateDirectory(Path.Combine(winStyleDotnet, "sdk", "10.0.100"));
+        Directory.CreateDirectory(Path.Combine(winStyleDotnet, "host", "fxr", "11.0.0"));
+        Directory.CreateDirectory(Path.Combine(winStyleDotnet, "sdk", "11.0.100"));
         File.Copy(homeDotnetExe, Path.Combine(winStyleDotnet, "dotnet"));
         File.SetUnixFileMode(Path.Combine(winStyleDotnet, "dotnet"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
@@ -1066,8 +1066,8 @@ public sealed class PreCommitGuardrailsTests : IDisposable
             "    *) shift ;;\n" +
             "  esac\n" +
             "done\n" +
-            "mkdir -p \"$install_dir/host/fxr/10.0.0\" \"$install_dir/sdk/10.0.100\"\n" +
-            $"cat << 'EOS' > \"$install_dir/dotnet\"\n#!/bin/sh\nif [ \"${{1:-}}\" = \"--version\" ]; then echo '10.0.100'; exit 0; fi\nprintf 'dotnet:%s|DOTNET_ROOT=%s\\n' \"$*\" \"${{DOTNET_ROOT:-<unset>}}\" >> '{invocationLog}'\nexit 0\nEOS\n" +
+            "mkdir -p \"$install_dir/host/fxr/11.0.0\" \"$install_dir/sdk/11.0.100\"\n" +
+            $"cat << 'EOS' > \"$install_dir/dotnet\"\n#!/bin/sh\nif [ \"${{1:-}}\" = \"--version\" ]; then echo '11.0.100'; exit 0; fi\nprintf 'dotnet:%s|DOTNET_ROOT=%s\\n' \"$*\" \"${{DOTNET_ROOT:-<unset>}}\" >> '{invocationLog}'\nexit 0\nEOS\n" +
             "chmod +x \"$install_dir/dotnet\"\n");
         File.SetUnixFileMode(fakeInstaller, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         string installerSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(fakeInstaller)));

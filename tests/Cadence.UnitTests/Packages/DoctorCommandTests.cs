@@ -57,7 +57,7 @@ public sealed class DoctorCommandTests : IDisposable
             {
                 if (fileName == "dotnet" && args.SequenceEqual(["--version"]))
                 {
-                    return new ProcessExecutionResult(0, "10.0.202", string.Empty);
+                    return new ProcessExecutionResult(0, "11.0.100", string.Empty);
                 }
 
                 if (fileName == "dotnet" && args.SequenceEqual(["tool", "run", "dotnet-ef", "--version"]))
@@ -130,7 +130,7 @@ public sealed class DoctorCommandTests : IDisposable
             {
                 if (fileName == "dotnet" && args.SequenceEqual(["--version"]))
                 {
-                    return new ProcessExecutionResult(0, "10.0.202", string.Empty);
+                    return new ProcessExecutionResult(0, "11.0.100", string.Empty);
                 }
 
                 if (fileName == "dotnet" && args.SequenceEqual(["tool", "restore"]))
@@ -150,7 +150,7 @@ public sealed class DoctorCommandTests : IDisposable
                 if (fileName == "dotnet" && args.SequenceEqual(["tool", "run", "dotnet-ef", "--version"]))
                 {
                     return dotnetToolsRestored
-                        ? new ProcessExecutionResult(0, "10.0.15", string.Empty)
+                        ? new ProcessExecutionResult(0, "11.0.0", string.Empty)
                         : new ProcessExecutionResult(1, string.Empty, "Not restored");
                 }
 
@@ -364,7 +364,7 @@ public sealed class DoctorCommandTests : IDisposable
             {
                 if (fileName == "dotnet" && args.SequenceEqual(["--version"]))
                 {
-                    return new ProcessExecutionResult(0, "10.0.202", string.Empty);
+                    return new ProcessExecutionResult(0, "11.0.100", string.Empty);
                 }
 
                 if (fileName == "dotnet" && args.SequenceEqual(["tool", "restore"]))
@@ -453,7 +453,7 @@ public sealed class DoctorCommandTests : IDisposable
             """
             #!/bin/sh
             if [ "$1" = "--version" ]; then
-              echo "10.0.202"
+              echo "11.0.100"
               exit 0
             fi
             if [ "$1" = "tool" ] && [ "$2" = "restore" ]; then
@@ -487,7 +487,7 @@ public sealed class DoctorCommandTests : IDisposable
             wizardRepo,
             noDotnetBin);
         noDotnetExit.Should().Be(1, noDotnetOut);
-        noDotnetOut.Should().Contain(".NET 10 SDK (dotnet) not found");
+        noDotnetOut.Should().Contain(".NET 11 SDK (dotnet) not found");
         ReadLocalHooksPath(wizardRepo).Should().BeNull("setup_wizard.sh must not set core.hooksPath when dotnet is missing");
 
         // Case 3: full setup_wizard.sh (--minimal) when setup_dotnet_env.sh cannot install .NET -> exits 1 without setting core.hooksPath.
@@ -533,7 +533,7 @@ public sealed class DoctorCommandTests : IDisposable
             {
                 if (fileName == "dotnet" && args.SequenceEqual(["--version"]))
                 {
-                    return new ProcessExecutionResult(0, "10.0.202", string.Empty);
+                    return new ProcessExecutionResult(0, "11.0.100", string.Empty);
                 }
 
                 if (fileName == "dotnet" && args.SequenceEqual(["tool", "restore"]))
@@ -662,7 +662,7 @@ public sealed class DoctorCommandTests : IDisposable
         Directory.CreateDirectory(secondProjectDir);
         File.WriteAllText(
             Path.Combine(secondProjectDir, "Cadence.Apps.Gateway.csproj"),
-            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>\n");
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>\n");
         File.AppendAllText(
             Path.Combine(repoRoot, "Cadence.sln"),
             "\nProject(\"{9A19103F-16F7-4668-BE54-9A1E7A4F7556}\") = \"Cadence.Apps.Gateway\", \"apps\\gateway\\src\\Cadence.Apps.Gateway.csproj\", \"{22222222-2222-2222-2222-222222222222}\"\nEndProject\n");
@@ -801,12 +801,12 @@ public sealed class DoctorCommandTests : IDisposable
             {
                 if (fileName == "dotnet" && args.SequenceEqual(["--version"]))
                 {
-                    return new ProcessExecutionResult(0, "10.0.202", string.Empty);
+                    return new ProcessExecutionResult(0, "11.0.100", string.Empty);
                 }
 
                 if (fileName == "dotnet" && args.SequenceEqual(["tool", "run", "dotnet-ef", "--version"]))
                 {
-                    return new ProcessExecutionResult(0, "10.0.15", string.Empty);
+                    return new ProcessExecutionResult(0, "11.0.0", string.Empty);
                 }
 
                 if (fileName == "pnpm" && args.SequenceEqual(["--version"]))
@@ -925,7 +925,7 @@ public sealed class DoctorCommandTests : IDisposable
             """ + "\n");
         File.WriteAllText(
             Path.Combine(repoRoot, "packages", "sample", "Cadence.Sample.csproj"),
-            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>\n");
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>\n");
         File.WriteAllText(Path.Combine(repoRoot, "Directory.Packages.props"), "<Project />\n");
         File.WriteAllText(
             Path.Combine(repoRoot, "package.json"),
@@ -945,7 +945,7 @@ public sealed class DoctorCommandTests : IDisposable
               "isRoot": true,
               "tools": {
                 "dotnet-ef": {
-                  "version": "10.0.15",
+                  "version": "11.0.0",
                   "commands": ["dotnet-ef"],
                   "rollForward": false
                 }

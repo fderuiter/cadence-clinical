@@ -18,7 +18,7 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Code).HasMaxLength(Role.MaxCodeLength).IsRequired();
         builder.Property(x => x.Name).HasMaxLength(Role.MaxNameLength).IsRequired();
-        builder.Property(x => x.Capabilities).IsRequired();
+        builder.PrimitiveCollection(x => x.Capabilities).IsRequired();
         builder.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
         builder.HasAlternateKey(x => new { x.TenantId, x.Id });
         builder.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);

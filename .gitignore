@@ -164,7 +164,7 @@ scripts/live_hygiene_enforcement.py
 .scratch/
 
 # ------------------------------------------
-# .NET 10 & C# Build Artifacts
+# .NET & C# Build Artifacts
 # ------------------------------------------
 bin/
 obj/

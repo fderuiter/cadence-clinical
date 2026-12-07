@@ -121,7 +121,7 @@ public static partial class DependencyValidatorService
             "ToTable",
             "MigrateAsync",
             "ExecuteSqlRawAsync",
-            "ExecuteSqlInterpolatedAsync",
+            "ExecuteSqlAsync",
             "RelationalEventId",
             "GetDbConnection",
         ],

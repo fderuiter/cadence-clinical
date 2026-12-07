@@ -92,7 +92,7 @@ if [[ "$LINTERS_ONLY" != "1" ]]; then
     DOTNET_ENV_ARGS+=("--skip-cert-trust")
   fi
   if ! bash "$REPO_ROOT/scripts/setup_dotnet_env.sh" "${DOTNET_ENV_ARGS[@]}"; then
-    fail_closed ".NET 10 SDK setup failed — aborting before configuring Git hooks."
+    fail_closed ".NET 11 SDK setup failed — aborting before configuring Git hooks."
   fi
 fi
 
@@ -104,7 +104,7 @@ if [[ -f "$REPO_ROOT/scripts/resolve_dotnet_env.sh" ]]; then
 fi
 
 if ! command -v dotnet >/dev/null 2>&1 || ! dotnet --version >/dev/null 2>&1; then
-  fail_closed ".NET 10 SDK (dotnet) not found or unusable on PATH."
+  fail_closed ".NET 11 SDK (dotnet) not found or unusable on PATH."
 fi
 
 if ! command -v node >/dev/null 2>&1 || ! node --version >/dev/null 2>&1; then

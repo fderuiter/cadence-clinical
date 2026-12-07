@@ -10,14 +10,14 @@ requests see [CONTRIBUTING.md](../CONTRIBUTING.md); for every setting see
 
 | Tool                  | Version                                                                                                                                      | Notes                                                                                               |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| .NET SDK              | 10.0 (pinned in [`global.json`](../global.json))                                                                                             | `dotnet --version`                                                                                  |
+| .NET SDK              | 11.0 (pinned in [`global.json`](../global.json))                                                                                             | `dotnet --version`                                                                                  |
 | Node.js + pnpm        | Node 22.13+ on the 22.x line or Node 24+ as specified in [`package.json`](../package.json). Enable Corepack to use the `packageManager` pin. | Frontend workspace and the `pnpm cadence` shortcut                                                  |
 | Docker                | Recent Docker Engine or Desktop                                                                                                              | Compose stack and Testcontainers                                                                    |
 | PowerShell (optional) | 7+                                                                                                                                           | Windows setup/wizard scripts (`scripts/setup_wizard.ps1`; migrations use `pnpm cadence migrations`) |
 
 If Corepack is missing from your Node.js installation, install it with `npm install --global corepack`,
-then run `corepack enable`. Prepare the workspace with `make wizard` (full bootstrap including `.NET 10` SDK
-installation) or `make setup` / `pnpm cadence doctor --auto-fix` when `.NET 10`, Node.js, and `pnpm` are
+then run `corepack enable`. Prepare the workspace with `make wizard` (full bootstrap including `.NET 11` SDK
+installation) or `make setup` / `pnpm cadence doctor --auto-fix` when `.NET 11`, Node.js, and `pnpm` are
 already installed:
 
 ```bash
@@ -26,7 +26,7 @@ make setup                                   # non-interactive: bash scripts/set
 pnpm cadence doctor --auto-fix --minimal     # self-heal .cadence/bin, local .NET tools, pnpm workspace & .githooks
 ```
 
-`setup_wizard.{sh,ps1}` validates or installs the `.NET 10` SDK and HTTPS dev certificate (`setup_dotnet_env.{sh,ps1}`),
+`setup_wizard.{sh,ps1}` validates or installs the `.NET 11` SDK and HTTPS dev certificate (`setup_dotnet_env.{sh,ps1}`),
 requires `dotnet`, `node`, and `pnpm`, and delegates workspace provisioning to `cadence doctor --auto-fix` (which runs
 `dotnet tool restore`, `dotnet restore Cadence.sln`, `pnpm install --frozen-lockfile`,
 SHA-256-verified `.cadence/bin` linter setup, `.env` initialization, and `git config core.hooksPath .githooks`).

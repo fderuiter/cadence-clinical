@@ -20,16 +20,16 @@ public static partial class DoctorProvisioningService
                 "dotnet",
                 Succeeded: false,
                 Blocking: true,
-                ".NET 10 SDK was not found on PATH."));
+                ".NET 11 SDK was not found on PATH."));
             ok = false;
         }
-        else if (!dotnetProbe.StdOut.StartsWith("10.", StringComparison.Ordinal))
+        else if (!dotnetProbe.StdOut.StartsWith("11.", StringComparison.Ordinal))
         {
             steps.Add(new DoctorProvisioningStepResult(
                 "dotnet",
                 Succeeded: false,
                 Blocking: true,
-                $"Active .NET SDK ({dotnetProbe.StdOut}) does not satisfy the .NET 10 requirement in global.json."));
+                $"Active .NET SDK ({dotnetProbe.StdOut}) does not satisfy the .NET 11 requirement in global.json."));
             ok = false;
         }
         else
@@ -38,7 +38,7 @@ public static partial class DoctorProvisioningService
                 "dotnet",
                 Succeeded: true,
                 Blocking: true,
-                $".NET 10 SDK {dotnetProbe.StdOut} active."));
+                $".NET 11 SDK {dotnetProbe.StdOut} active."));
         }
 
         var nodeProbe = runtime.RunProcess("node", ["--version"], repoRoot, 15_000);

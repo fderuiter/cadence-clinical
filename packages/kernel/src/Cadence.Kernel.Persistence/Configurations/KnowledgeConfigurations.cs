@@ -65,7 +65,7 @@ internal sealed class CodeSystemEntryConfiguration : IEntityTypeConfiguration<Co
         builder.Property(x => x.GroupCode).HasMaxLength(64);
         builder.Property(x => x.SubmissionValue).HasMaxLength(255);
         builder.Property(x => x.Definition);
-        builder.Property(x => x.Synonyms).IsRequired();
+        builder.PrimitiveCollection(x => x.Synonyms).IsRequired();
         builder.HasIndex(x => new { x.TenantId, x.CodeSystemVersionId, x.GroupCode, x.Code }).IsUnique().AreNullsDistinct(false);
         builder.HasIndex(x => new { x.TenantId, x.CodeSystemVersionId, x.Code });
     }

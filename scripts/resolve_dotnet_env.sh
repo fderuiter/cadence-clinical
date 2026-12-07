@@ -1,9 +1,9 @@
 #!/bin/sh
 # ==============================================================================
 # Cadence Clinical Platform - Shared POSIX .NET SDK Environment Resolver
-# Ensures ~/.dotnet/tools stays on PATH and promotes a verified local .NET 10
+# Ensures ~/.dotnet/tools stays on PATH and promotes a verified local .NET 11
 # SDK ($HOME/.dotnet or %LOCALAPPDATA%\Microsoft\dotnet) only when active dotnet
-# on PATH fails to satisfy global.json and dotnet + host/fxr + sdk/10.* exist.
+# on PATH fails to satisfy global.json and dotnet + host/fxr + sdk/11.* exist.
 # ==============================================================================
 
 _cadence_prepend_path() {
@@ -158,7 +158,7 @@ _cadence_resolve_dotnet_env() {
         _cadence_resolve_root="$(pwd)"
     fi
 
-    _cadence_req_major="10"
+    _cadence_req_major="11"
     _cadence_req_minor="0"
     _cadence_req_patch="100"
     _cadence_roll_forward="latestFeature"

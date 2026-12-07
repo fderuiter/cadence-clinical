@@ -256,12 +256,12 @@ public sealed class PaymentsStudySiteScopeTests(PaymentsPostgresApiFactory facto
         approvalLog.Details.Should().Contain("payments.invoice.approve").And.Contain(actorId);
         string targetId = approvalLog.Id;
 
-        var updateEx = await FluentActions.Invoking(() => db.Database.ExecuteSqlInterpolatedAsync(
+        var updateEx = await FluentActions.Invoking(() => db.Database.ExecuteSqlAsync(
                 $"UPDATE payments.payments_audit_logs SET \"Action\" = 'TAMPERED' WHERE \"Id\" = {targetId}", Ct))
             .Should().ThrowAsync<Npgsql.PostgresException>();
         updateEx.Which.SqlState.Should().Be("KA001");
 
-        var deleteEx = await FluentActions.Invoking(() => db.Database.ExecuteSqlInterpolatedAsync(
+        var deleteEx = await FluentActions.Invoking(() => db.Database.ExecuteSqlAsync(
                 $"DELETE FROM payments.payments_audit_logs WHERE \"Id\" = {targetId}", Ct))
             .Should().ThrowAsync<Npgsql.PostgresException>();
         deleteEx.Which.SqlState.Should().Be("KA001");

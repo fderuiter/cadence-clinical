@@ -63,7 +63,7 @@ internal sealed class EffectivityStatusPeriodConfiguration : IEntityTypeConfigur
         // existing one to update.
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
-        builder.Property(x => x.Evidence).IsRequired();
+        builder.PrimitiveCollection(x => x.Evidence).IsRequired();
         builder.HasBitemporalPeriod();
         builder.HasIndex(x => new { x.TenantId, x.EffectivityId });
     }

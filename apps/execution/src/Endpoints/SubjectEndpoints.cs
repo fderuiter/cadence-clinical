@@ -74,7 +74,7 @@ public static partial class SubjectEndpoints
     public static IEndpointRouteBuilder MapSubjectEndpoints(this IEndpointRouteBuilder app)
     {
         // `.WithOpenApi()` from the design doc's own §3.3 sample is deliberately not reproduced here: it is
-        // obsolete (ASPDEPR002) under this repo's pinned .NET 10 SDK/ASP.NET Core version and this solution
+        // obsolete (ASPDEPR002) under this repo's pinned .NET SDK/ASP.NET Core version and this solution
         // treats warnings (including deprecation diagnostics) as build errors -- the newer
         // `Microsoft.AspNetCore.OpenApi` document-generation pipeline (`AddOpenApi()`/`MapOpenApi()`, already
         // registered/mapped by whichever ticket wires `Program.cs`) needs no per-group opt-in call to include

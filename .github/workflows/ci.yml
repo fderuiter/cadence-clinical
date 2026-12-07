@@ -694,7 +694,7 @@ jobs:
           retention-days: 400
 
   dotnet-tests:
-    name: .NET 10 C# xUnit Verification
+    name: .NET 11 C# xUnit Verification
     if: >-
       github.event_name != 'workflow_dispatch' ||
       github.ref == 'refs/heads/main' ||
@@ -753,10 +753,10 @@ jobs:
       - name: Restore NuGet Packages
         run: dotnet restore Cadence.sln
 
-      - name: Build .NET 10 Solution
+      - name: Build .NET 11 Solution
         run: dotnet build Cadence.sln --configuration Release --no-restore
 
-      - name: Execute .NET 10 xUnit Test Suites
+      - name: Execute .NET 11 xUnit Test Suites
         id: run_dotnet_tests
         if: always()
         run: dotnet test Cadence.sln --configuration Release --no-build --results-directory TestResults/gxp --logger "trx;LogFilePrefix=gxp"

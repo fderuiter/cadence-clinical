@@ -930,8 +930,8 @@ public class LocalCiRunnerTests
 
             var dotnetJobs = CiPlan.Select(["dotnet-tests"]);
             var strictUnitOnlyResults = LocalCiRunner.Run(dotnetJobs, Defaults with { AllowMissingTools = true }, envUnitOnly);
-            strictUnitOnlyResults.Single(r => r.Step.Name == "Execute .NET 10 xUnit Test Suites").Outcome.Should().Be(CiOutcome.Failed);
-            strictUnitOnlyResults.Single(r => r.Step.Name == "Execute .NET 10 xUnit Test Suites").Note
+            strictUnitOnlyResults.Single(r => r.Step.Name == "Execute .NET 11 xUnit Test Suites").Outcome.Should().Be(CiOutcome.Failed);
+            strictUnitOnlyResults.Single(r => r.Step.Name == "Execute .NET 11 xUnit Test Suites").Note
                 .Should().Contain("1 database test(s) did not execute").And.Contain("RlsTests.Isolates");
             strictUnitOnlyResults.Single(r => r.Step.Name == "Fail the run when a PostgreSQL test did not execute").Outcome.Should().Be(CiOutcome.NotRun);
 
@@ -948,8 +948,8 @@ public class LocalCiRunnerTests
             var envMissingMetadata = CreateInProcessTestEnvironment(tempRepo);
 
             var strictMissingMetadataResults = LocalCiRunner.Run(dotnetJobs, Defaults with { AllowMissingTools = true }, envMissingMetadata);
-            strictMissingMetadataResults.Single(r => r.Step.Name == "Execute .NET 10 xUnit Test Suites").Outcome.Should().Be(CiOutcome.Failed);
-            strictMissingMetadataResults.Single(r => r.Step.Name == "Execute .NET 10 xUnit Test Suites").Note
+            strictMissingMetadataResults.Single(r => r.Step.Name == "Execute .NET 11 xUnit Test Suites").Outcome.Should().Be(CiOutcome.Failed);
+            strictMissingMetadataResults.Single(r => r.Step.Name == "Execute .NET 11 xUnit Test Suites").Note
                 .Should().Contain("*.database.txt").And.Contain("--allow-db-skip");
             LocalCiRunner.Run([gateStepOnly], Defaults with { AllowMissingTools = true }, envMissingMetadata).Single().Outcome.Should().Be(CiOutcome.Failed);
             LocalCiRunner.Run([complianceOnly], Defaults with { AllowMissingTools = true }, envMissingMetadata).Single().Outcome.Should().Be(CiOutcome.Failed);

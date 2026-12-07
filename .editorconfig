@@ -1,4 +1,4 @@
-# Top-most EditorConfig file for Cadence Clinical Research Software (.NET 10 / C# 14)
+# Top-most EditorConfig file for Cadence Clinical Research Software (.NET 11 / C# 15)
 root = true
 
 [*]

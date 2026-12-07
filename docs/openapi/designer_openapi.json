@@ -1,5 +1,5 @@
 {
-  "openapi": "3.1.1",
+  "openapi": "3.1.2",
   "info": {
     "title": "Cadence.Apps.Designer | v1",
     "version": "1.0.0"
@@ -678,7 +678,14 @@
             ]
           },
           "node": {
-            "$ref": "#/components/schemas/Designer_NodeRef"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Designer_NodeRef"
+              }
+            ]
           }
         }
       },

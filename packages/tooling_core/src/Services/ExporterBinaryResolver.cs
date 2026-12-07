@@ -8,13 +8,13 @@ using System.Xml.Linq;
 namespace Cadence.ToolingCore.Services;
 
 /// <summary>
-/// Resolves fresh prebuilt exporter assemblies under <c>bin/Debug/net10.0</c> or <c>bin/Release/net10.0</c>
+/// Resolves fresh prebuilt exporter assemblies under <c>bin/Debug/net11.0</c> or <c>bin/Release/net11.0</c>
 /// by comparing compiled binary timestamps against C# and MSBuild inputs across <c>apps/</c>, <c>packages/</c>,
 /// and repository-root MSBuild configuration files, falling back to <c>dotnet run --project</c> when missing or stale.
 /// </summary>
 public static class ExporterBinaryResolver
 {
-    private const string TargetFramework = "net10.0";
+    private const string TargetFramework = "net11.0";
 
     private static readonly string[] Configurations = ["Debug", "Release"];
 
