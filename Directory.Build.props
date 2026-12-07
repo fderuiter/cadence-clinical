@@ -18,8 +18,8 @@
     <AspireHostingVersion>17.0.1</AspireHostingVersion>
     <IdentityModelVersion>8.23.0</IdentityModelVersion>
     <DotNetAiVersion>10.11.1</DotNetAiVersion>
-    <OpenTelemetryVersion>1.20.1</OpenTelemetryVersion>
-    <OpenTelemetryInstrumentationVersion>1.20.2</OpenTelemetryInstrumentationVersion>
+    <OpenTelemetryVersion>1.21.0</OpenTelemetryVersion>
+    <OpenTelemetryInstrumentationVersion>1.21.0</OpenTelemetryInstrumentationVersion>
     <MassTransitVersion>8.5.12</MassTransitVersion>
     <FluentValidationVersion>12.2.0</FluentValidationVersion>
     <NpgsqlVersion>11.0.0</NpgsqlVersion>
