@@ -12,10 +12,10 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0.100@sha256:df45bb838cf806ad4436aac1bf2246
 
 # Install curl, git, procps, and netcat-traditional for developer introspection
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl=8.5.0-2ubuntu10.16 \
-    git=1:2.43.0-1ubuntu7.4 \
-    procps=2:4.0.4-4ubuntu3.3 \
-    netcat-traditional=1.10-48 \
+    curl=8.18.0-1ubuntu2.8 \
+    git=1:2.53.0-1ubuntu1.2 \
+    procps=2:4.0.4-9ubuntu1 \
+    netcat-traditional=1.10-50.1build1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install global tools in container
@@ -112,9 +112,9 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        clang=1:18.0-59~exp2 \
-        xz-utils=5.6.1+really5.4.5-1ubuntu0.4 \
-        zlib1g-dev=1:1.3.dfsg-3.1ubuntu2.3; \
+        clang=1:21.1.6-71 \
+        xz-utils=5.8.3-1ubuntu0.1 \
+        zlib1g-dev=1:1.3.dfsg+really1.3.1-1ubuntu3.2; \
     rm -rf /var/lib/apt/lists/*; \
     arch="$(dpkg --print-architecture)"; \
     case "${arch}" in \
@@ -145,7 +145,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:11.0.0@sha256:529e320c926237e4e65460db697c5
 
 # Install curl for container health check parity and provision non-root Data Protection key directory
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl=8.5.0-2ubuntu10.16 \
+    curl=8.18.0-1ubuntu2.8 \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -m 0700 -o app -g app /var/lib/cadence/dpkeys
 
