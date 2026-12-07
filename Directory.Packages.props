@@ -68,12 +68,12 @@
     <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.5" />
 
     <!-- AI model port and providers (ADR-2630). Microsoft.Extensions.AI.* stays on 10.x until a reviewed bump; net11.0 no longer requires it (ADR-PLATFORM-20261207-dotnet-11-platform-upgrade). -->
-    <PackageVersion Include="Anthropic" Version="13.14.0" />
+    <PackageVersion Include="Anthropic" Version="13.17.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="$(DotNetAiVersion)" />
     <PackageVersion Include="Anthropic.Aws" Version="1.0.2" />
-    <PackageVersion Include="Anthropic.Bedrock" Version="1.0.6" />
+    <PackageVersion Include="Anthropic.Bedrock" Version="1.1.0" />
     <PackageVersion Include="Anthropic.Foundry" Version="1.0.0" />
-    <PackageVersion Include="Anthropic.Vertex" Version="1.0.3" />
+    <PackageVersion Include="Anthropic.Vertex" Version="1.0.4" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="$(DotNetAiVersion)" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="$(DotNetAiVersion)" />
 
