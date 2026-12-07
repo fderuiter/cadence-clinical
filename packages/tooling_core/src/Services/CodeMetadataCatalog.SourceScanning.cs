@@ -53,6 +53,16 @@ public static partial class CodeMetadataCatalog
             }
         }
 
+        if (relativePath.StartsWith("products/", StringComparison.Ordinal))
+        {
+            string rest = relativePath["products/".Length..];
+            int slash = rest.IndexOf('/', StringComparison.Ordinal);
+            if (slash > 0)
+            {
+                return rest[..slash];
+            }
+        }
+
         return relativePath;
     }
 
@@ -95,7 +105,7 @@ public static partial class CodeMetadataCatalog
             }
         }
 
-        return string.Equals(host, "execution", StringComparison.Ordinal) ? "edc" : host;
+        return host;
     }
 
     private static string ResolveSchemaFromModuleDoc(string fallbackSchema, string doc)

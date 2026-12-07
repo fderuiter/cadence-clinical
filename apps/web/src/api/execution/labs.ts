@@ -4,30 +4,49 @@ import {
   requestGatewayJson,
   unwrapResponse,
 } from "../client";
-import type { components, paths } from "../generated/execution";
+import type { components, paths } from "../generated/platform";
 
 type Schemas = components["schemas"];
 
 export type BulkLabRangeDryRunResponse =
-  Schemas["Execution_BulkLabRangeDryRunResponse"];
+  Schemas["Platform_BulkLabRangeDryRunResponse"];
 export type BulkLabRangeImportJobResponse =
-  Schemas["Execution_BulkLabRangeImportJobResponse"];
-export type LabReferenceRangeResponse =
-  Schemas["Execution_LabReferenceRangeResponse"];
+  Schemas["Platform_BulkLabRangeImportJobResponse"];
+export interface LabReferenceRangeResponse {
+  id: string;
+  study_id: string;
+  test_code: string;
+  test_name: string;
+  source: string;
+  site_id: null | string;
+  unit: string;
+  normalized_unit: string;
+  sex_applicability: string;
+  age_low: null | number | string;
+  age_high: null | number | string;
+  low_bound: null | number | string;
+  high_bound: null | number | string;
+  critical_low: null | number | string;
+  critical_high: null | number | string;
+  loinc_code: null | string;
+  is_active: boolean;
+  version: number | string;
+  created_at: string;
+  created_by: string;
+}
 export type LabToxicityEvaluateRequest =
-  Schemas["Execution_LabToxicityEvaluateRequest"];
+  Schemas["Platform_LabToxicityEvaluateRequest"];
 export type LabToxicityEvaluateResponse =
-  Schemas["Execution_LabToxicityEvaluateResponse"];
-export type LoincCatalogResponse = Schemas["Execution_LoincCatalogResponse"];
+  Schemas["Platform_LabToxicityEvaluateResponse"];
+export type LoincCatalogResponse = Schemas["Platform_LoincCatalogResponse"];
 export type StagedAdverseEventActionRequest =
-  Schemas["Execution_StagedAdverseEventActionRequest"];
+  Schemas["Platform_StagedAdverseEventActionRequest"];
 export type StagedAdverseEventActionResponse =
-  Schemas["Execution_StagedAdverseEventActionResponse"];
+  Schemas["Platform_StagedAdverseEventActionResponse"];
 export type StagedAdverseEventReviewResponse =
-  Schemas["Execution_StagedAdverseEventReviewResponse"];
-export type UnitConversionRequest = Schemas["Execution_UnitConversionRequest"];
-export type UnitConversionResponse =
-  Schemas["Execution_UnitConversionResponse"];
+  Schemas["Platform_StagedAdverseEventReviewResponse"];
+export type UnitConversionRequest = Schemas["Platform_UnitConversionRequest"];
+export type UnitConversionResponse = Schemas["Platform_UnitConversionResponse"];
 
 const client = createOpenApiClient<paths>();
 
@@ -37,15 +56,17 @@ export const executionLabsApi = {
     site_id?: string;
   }): Promise<LabReferenceRangeResponse[]> {
     return unwrapResponse(
-      client.GET("/api/v1/execution/lab-ranges", {
-        params: query ? { query } : undefined,
+      client.GET("/api/v1/lens/reference-ranges", {
+        params: {
+          query: (query ?? {}) as { study_id: string; site_id?: string },
+        },
       })
-    );
+    ) as unknown as Promise<LabReferenceRangeResponse[]>;
   },
 
   deleteReferenceRange(id: string, changeReason: string): Promise<unknown> {
     return unwrapResponse(
-      client.DELETE("/api/v1/execution/lab-ranges/{id}", {
+      client.DELETE("/api/v1/lens/reference-ranges/{id}", {
         params: { path: { id } },
         headers: buildAuditHeaders({ changeReason }),
       })
@@ -58,7 +79,7 @@ export const executionLabsApi = {
     review_status?: string;
   }): Promise<StagedAdverseEventReviewResponse[]> {
     return unwrapResponse(
-      client.GET("/api/v1/execution/labs/toxicity/review-queue", {
+      client.GET("/api/v1/lens/labs/toxicity/review-queue", {
         params: query ? { query } : undefined,
       })
     );
@@ -69,7 +90,7 @@ export const executionLabsApi = {
     body: StagedAdverseEventActionRequest
   ): Promise<StagedAdverseEventActionResponse> {
     return unwrapResponse(
-      client.POST("/api/v1/execution/labs/toxicity/review/{review_id}/action", {
+      client.POST("/api/v1/lens/labs/toxicity/review/{review_id}/action", {
         params: { path: { review_id: reviewId } },
         body,
       })
@@ -80,7 +101,7 @@ export const executionLabsApi = {
     body: LabToxicityEvaluateRequest
   ): Promise<LabToxicityEvaluateResponse> {
     return unwrapResponse(
-      client.POST("/api/v1/execution/labs/toxicity/evaluate", {
+      client.POST("/api/v1/lens/labs/toxicity/evaluate", {
         body,
       })
     );
@@ -90,19 +111,21 @@ export const executionLabsApi = {
     study_id?: string;
   }): Promise<BulkLabRangeImportJobResponse[]> {
     return unwrapResponse(
-      client.GET("/api/v1/execution/labs/batch-status", {
-        params: query ? { query } : undefined,
+      client.GET("/api/v1/lens/labs/batch-status", {
+        params: {
+          query: (query ?? {}) as { study_id: string },
+        },
       })
     );
   },
 
   getLoincCatalog(): Promise<LoincCatalogResponse> {
-    return unwrapResponse(client.GET("/api/v1/execution/labs/loinc-catalog"));
+    return unwrapResponse(client.GET("/api/v1/lens/labs/loinc-catalog"));
   },
 
   convertLabUnit(body: UnitConversionRequest): Promise<UnitConversionResponse> {
     return unwrapResponse(
-      client.POST("/api/v1/execution/labs/convert-unit", {
+      client.POST("/api/v1/lens/labs/convert-unit", {
         body,
       })
     );
@@ -113,7 +136,7 @@ export const executionLabsApi = {
   ): Promise<BulkLabRangeDryRunResponse & Record<string, unknown>> {
     return requestGatewayJson<
       BulkLabRangeDryRunResponse & Record<string, unknown>
-    >("/api/v1/execution/labs/import/dry-run", {
+    >("/api/v1/lens/labs/import/dry-run", {
       method: "POST",
       body: payload,
     });
@@ -125,7 +148,7 @@ export const executionLabsApi = {
   ): Promise<BulkLabRangeImportJobResponse & Record<string, unknown>> {
     return requestGatewayJson<
       BulkLabRangeImportJobResponse & Record<string, unknown>
-    >("/api/v1/execution/labs/import/commit", {
+    >("/api/v1/lens/labs/import/commit", {
       method: "POST",
       body: payload,
       changeReason,
@@ -133,13 +156,13 @@ export const executionLabsApi = {
   },
 
   listLabCertifications<T = Record<string, unknown>>(): Promise<T[]> {
-    return requestGatewayJson<T[]>("/api/v1/execution/labs/certifications");
+    return requestGatewayJson<T[]>("/api/v1/lens/labs/certifications");
   },
 
   ingestLabBatch<T = Record<string, unknown>>(
     payload: Record<string, unknown>
   ): Promise<T> {
-    return requestGatewayJson<T>("/api/v1/execution/labs/ingest", {
+    return requestGatewayJson<T>("/api/v1/lens/labs/ingest", {
       method: "POST",
       body: payload,
     });

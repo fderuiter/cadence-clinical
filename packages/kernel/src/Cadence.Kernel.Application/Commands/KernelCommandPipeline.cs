@@ -413,8 +413,7 @@ public sealed class KernelCommandPipeline(
             return BlueprintCommandFamilies;
         }
 
-        if (ns.StartsWith("Cadence.Apps.Execution", StringComparison.Ordinal)
-            || ns.StartsWith("Cadence.Products.Folio.Ecrf", StringComparison.Ordinal))
+        if (ns.StartsWith("Cadence.Products.Folio.Ecrf", StringComparison.Ordinal))
         {
             return CaptureCommandFamilies;
         }

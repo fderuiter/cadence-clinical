@@ -37,11 +37,11 @@ public sealed class GatewayServiceUrlValidationTests
     [GxPRequirement("PRD-SYS-190")]
     public void HostStartup_WithARelativeServiceUrl_FailsFast()
     {
-        using var gateway = CreateGateway(host => host.UseSetting("EXECUTION_SERVICE_URL", "execution:8080"));
+        using var gateway = CreateGateway(host => host.UseSetting("PLATFORM_HOST_SERVICE_URL", "platform-host:8080"));
 
         Action start = () => gateway.CreateClient();
 
-        start.Should().Throw<InvalidOperationException>().WithMessage("EXECUTION_SERVICE_URL must be an absolute http or https URL*");
+        start.Should().Throw<InvalidOperationException>().WithMessage("PLATFORM_HOST_SERVICE_URL must be an absolute http or https URL*");
     }
 
     private static WebApplicationFactory<Cadence.Apps.Gateway.Program> CreateGateway(Action<IWebHostBuilder> configure) =>

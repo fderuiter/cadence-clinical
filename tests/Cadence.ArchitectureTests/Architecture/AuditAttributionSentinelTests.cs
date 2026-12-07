@@ -117,7 +117,6 @@ public partial class AuditAttributionSentinelTests
             (typeof(Cadence.Apps.Econsent.Infrastructure.Persistence.EconsentDbContext), "econsent"),
             (typeof(Cadence.Apps.Eisf.Infrastructure.Persistence.EisfDbContext), "eisf"),
             (typeof(Cadence.Apps.Etmf.Infrastructure.Persistence.EtmfDbContext), "etmf"),
-            (typeof(Cadence.Apps.Execution.Infrastructure.Persistence.ExecutionDbContext), "execution"),
             (typeof(Cadence.Apps.Fileshare.Infrastructure.Persistence.FileshareDbContext), "fileshare"),
             (typeof(Cadence.Apps.Imaging.Infrastructure.Persistence.ImagingDbContext), "imaging"),
             (typeof(Cadence.Apps.Interop.Infrastructure.Persistence.InteropDbContext), "interop"),

@@ -107,14 +107,14 @@ dotnet run --project apps/apphost/src/Cadence.AppHost.csproj
 ```
 
 The AppHost starts PostgreSQL (database `cadence`, with pgAdmin), MinIO, Keycloak (with the `cadence` realm
-imported), all 18 .NET hosts (the gateway on 8000 and the 17 services on 8001–8016 and 8018), the web app
+imported), all .NET hosts (the gateway on 8000, standalone services on 8001, 8003–8016 and 8018, `platform-host` on 8020, and `beacon-portal` on 8021), the web app
 (`http://localhost:3000/cadence-clinical/`), and the subject portal (`http://localhost:5174/subject-portal/`) on the
 same host ports as docker compose. It sets `OTEL_EXPORTER_OTLP_ENDPOINT` so telemetry shows in the Aspire dashboard. Run
 `pnpm install --frozen-lockfile` and set its secret parameters with `dotnet user-secrets`
 first; [apps/apphost](../apps/apphost/README.md) lists them.
 
-For kernel and Canvas work, the `core` profile runs PostgreSQL, Keycloak, the 8 core backend hosts (`gateway`,
-`execution`, `etmf`, `ctms`, `knowledge`, `kernel`, `platform-host` on 8020, `beacon-portal` on 8021) and the `web` app.
+For kernel and Canvas work, the `core` profile runs PostgreSQL, Keycloak, the 7 core backend hosts (`gateway`,
+`etmf`, `ctms`, `knowledge`, `kernel`, `platform-host` on 8020, `beacon-portal` on 8021) and the `web` app.
 `platform-host` mounts all 8 modular product schemas (`blueprint`, `atlas`, `beacon`, `assure`, `folio`, `allocate`,
 `lens`, and `vigil`), with `allocate` protected by the dedicated `cadence_allocate_role` PostgreSQL blinding isolation barrier:
 
@@ -138,7 +138,7 @@ it has none, so reset Keycloak's data once if it imported the realm before the u
 
 Every database-backed service requires an explicit PostgreSQL connection string (`ConnectionStrings__cadence` or
 `POSTGRES_CONNECTION_STRING`), `GATEWAY_SECRET`, `AUDIT_LOG_SECRET_KEY`, and `CADENCE_DATA_PROTECTION_KEY` — no
-environment has a built-in database or encryption-key fallback (ADR-2260). For `Cadence.Apps.Execution`, also supply
+environment has a built-in database or encryption-key fallback (ADR-2260). For `Cadence.Platform.Host`, also supply
 three distinct 32-byte Base64 cryptographic keys (`DemographicsEncryption__KeyBase64`, `RANDOMIZATION_ALLOCATION_KEY`
 and `CGT_BARCODE_HMAC_KEY`):
 
@@ -152,8 +152,8 @@ export CADENCE_DATA_PROTECTION_KEY="$(openssl rand -base64 32)"
 export DemographicsEncryption__KeyBase64="$(openssl rand -base64 32)"
 export RANDOMIZATION_ALLOCATION_KEY="$(openssl rand -base64 32)"
 export CGT_BARCODE_HMAC_KEY="$(openssl rand -base64 32)"
-dotnet run --project apps/execution/src/Cadence.Apps.Execution.csproj --urls http://localhost:8002
-curl -fsS http://localhost:8002/healthz/ready
+dotnet run --project platform/host/Cadence.Platform.Host/Cadence.Platform.Host.csproj --urls http://localhost:8020
+curl -fsS http://localhost:8020/healthz/ready
 ```
 
 ### Web clients
@@ -178,16 +178,16 @@ services started with `dotnet run` and the compose stack alike. Inside compose, 
 
 | Service                       | Host port | Database schema      | Service                                | Host port | Database schema                       |
 | ----------------------------- | --------- | -------------------- | -------------------------------------- | --------- | ------------------------------------- |
-| front proxy (nginx) → gateway | 8000      | none                 | eisf                                   | 8010      | `eisf`                                |
-| designer                      | 8001      | none                 | econsent                               | 8011      | `econsent`                            |
-| execution                     | 8002      | `edc`                | org                                    | 8012      | `org`                                 |
+| front proxy (nginx) → gateway | 8000      | none                 | econsent                               | 8011      | `econsent`                            |
+| designer                      | 8001      | none                 | org                                    | 8012      | `org`                                 |
 | etmf                          | 8003      | `etmf`               | fileshare                              | 8013      | `fileshare`                           |
 | interop                       | 8004      | `interop`            | imaging                                | 8014      | `imaging`                             |
 | quality                       | 8005      | `quality`            | knowledge                              | 8015      | `knowledge`                           |
 | notifications                 | 8006      | `notifications`      | payments                               | 8016      | `payments`                            |
 | ctms                          | 8007      | `ctms`               | kernel (`apps/kernel-api`)             | 8018      | `kernel`, `intelligence`, `execution` |
-| safety                        | 8008      | `safety`             | Keycloak                               | 8080      | (own store)                           |
-| tickets                       | 8009      | `tickets`            | web (`apps/web`)                       | 3000      | none                                  |
+| safety                        | 8008      | `safety`             | platform-host                          | 8020      | `platform-host`                       |
+| tickets                       | 8009      | `tickets`            | Keycloak                               | 8080      | (own store)                           |
+| eisf                          | 8010      | `eisf`               | web (`apps/web`)                       | 3000      | none                                  |
 | PostgreSQL                    | 5432      | `cadence` (database) | subject-portal (`apps/subject-portal`) | 5174      | none                                  |
 
 <!-- dev-service-ports:end -->

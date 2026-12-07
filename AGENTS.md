@@ -56,7 +56,7 @@ the two densities and product accents.
 - Use the kernel command path and audited transactions for clinical writes.
   Mutations preserve actor, reason and version, check optimistic concurrency,
   and restrict deletion of audited relations. Audit evidence is Merkle chained.
-- Raise a structural conflict with the kernel specification on epic #4719.
+- Escalate any structural conflict with the kernel specification via a pull request and ADR (see [ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary](docs/adr/platform/2026-12-04-folio-ecrf-kernel-module-boundary.md)); repository issues are disabled.
 
 ## Implementation
 

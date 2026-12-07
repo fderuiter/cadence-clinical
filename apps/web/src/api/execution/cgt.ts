@@ -1,23 +1,54 @@
 import { buildAuditHeaders } from "ui";
 import { createOpenApiClient, unwrapResponse } from "../client";
-import type { components, paths } from "../generated/execution";
+import type { components, paths } from "../generated/platform";
 
 type Schemas = components["schemas"];
 
-export type CgtApheresisCreateRequest =
-  Schemas["Execution_CgtApheresisCreateRequest"];
-export type CgtBarcodeVerifyRequest =
-  Schemas["Execution_CgtBarcodeVerifyRequest"];
-export type CgtBedsideVerificationRequest =
-  Schemas["Execution_CgtBedsideVerificationRequest"];
-export type CgtDestructionCertificateCreateRequest =
-  Schemas["Execution_CgtDestructionCertificateCreateRequest"];
-export type CgtInfusionExecuteRequest =
-  Schemas["Execution_CgtInfusionExecuteRequest"];
-export type CgtManufacturingBindRequest =
-  Schemas["Execution_CgtManufacturingBindRequest"];
-export type CgtMilestoneCreateRequest =
-  Schemas["Execution_CgtMilestoneCreateRequest"];
+type LegacyCodeInput<T extends Record<string, unknown>> = Omit<
+  T,
+  | "study_code"
+  | "site_code"
+  | "subject_code"
+  | "collection_site_code"
+  | "expected_subject_code"
+> & {
+  study_code?: string;
+  study_id?: string | null;
+  site_code?: string;
+  site_id?: string | null;
+  subject_code?: string;
+  subject_id?: string | null;
+  collection_site_code?: string;
+  collection_site_id?: string | null;
+  expected_subject_code?: string | null;
+  expected_subject_id?: string | null;
+};
+
+function mapCgtCodes<T>(input: Record<string, unknown>): T {
+  return input as T;
+}
+
+export type CgtApheresisCreateRequest = LegacyCodeInput<
+  Schemas["Platform_CgtApheresisCreateRequest"]
+>;
+export type CgtBarcodeVerifyRequest = LegacyCodeInput<
+  Schemas["Platform_CgtBarcodeVerifyRequest"]
+>;
+export type CgtBedsideVerificationRequest = LegacyCodeInput<
+  Schemas["Platform_CgtBedsideVerificationRequest"]
+>;
+export type CgtDestructionCertificateCreateRequest = LegacyCodeInput<
+  Schemas["Platform_CgtDestructionCertificateCreateRequest"]
+>;
+export type CgtInfusionExecuteRequest = LegacyCodeInput<
+  Schemas["Platform_CgtInfusionExecuteRequest"]
+>;
+export type CgtManufacturingBindRequest = LegacyCodeInput<
+  Schemas["Platform_CgtManufacturingBindRequest"]
+>;
+export type CgtMilestoneCreateRequest = LegacyCodeInput<
+  Schemas["Platform_CgtMilestoneCreateRequest"]
+>;
 
 const client = createOpenApiClient<paths>();
 
@@ -28,7 +59,7 @@ export const executionCgtApi = {
   ): Promise<Record<string, any>> {
     return unwrapResponse(
       client.GET(
-        "/api/v1/execution/rtsm/cgt/chain-of-custody/{studyId}/{subjectId}",
+        "/api/v1/allocate/rtsm/cgt/chain-of-custody/{studyId}/{subjectId}",
         {
           params: { path: { studyId, subjectId } },
         }
@@ -38,8 +69,10 @@ export const executionCgtApi = {
 
   verifyBarcode(body: CgtBarcodeVerifyRequest): Promise<Record<string, any>> {
     return unwrapResponse(
-      client.POST("/api/v1/execution/rtsm/cgt/verify-barcode", {
-        body,
+      client.POST("/api/v1/allocate/rtsm/cgt/verify-barcode", {
+        body: mapCgtCodes<Schemas["Platform_CgtBarcodeVerifyRequest"]>(
+          body as Record<string, unknown>
+        ),
       })
     ) as unknown as Promise<Record<string, any>>;
   },
@@ -50,8 +83,10 @@ export const executionCgtApi = {
     justification = "Initial apheresis harvest"
   ): Promise<Record<string, any>> {
     return unwrapResponse(
-      client.POST("/api/v1/execution/rtsm/cgt/apheresis", {
-        body,
+      client.POST("/api/v1/allocate/rtsm/cgt/apheresis", {
+        body: mapCgtCodes<Schemas["Platform_CgtApheresisCreateRequest"]>(
+          body as Record<string, unknown>
+        ),
         headers: {
           ...buildAuditHeaders({ changeReason }),
           "x-change-justification": justification,
@@ -67,8 +102,10 @@ export const executionCgtApi = {
     justification = "Bedside dual verification"
   ): Promise<Record<string, any>> {
     return unwrapResponse(
-      client.POST("/api/v1/execution/rtsm/cgt/bedside-verify", {
-        body,
+      client.POST("/api/v1/allocate/rtsm/cgt/bedside-verify", {
+        body: mapCgtCodes<Schemas["Platform_CgtBedsideVerificationRequest"]>(
+          body as Record<string, unknown>
+        ),
         headers: {
           ...buildAuditHeaders({ changeReason, sigToken }),
           "x-change-justification": justification,
@@ -86,13 +123,15 @@ export const executionCgtApi = {
     justification = "Product destruction"
   ): Promise<Record<string, any>> {
     return unwrapResponse(
-      client.POST("/api/v1/execution/rtsm/cgt/destruction-certificate", {
-        body: {
+      client.POST("/api/v1/allocate/rtsm/cgt/destruction-certificate", {
+        body: mapCgtCodes<
+          Schemas["Platform_CgtDestructionCertificateCreateRequest"]
+        >({
           quantity_destroyed:
             body.quantity_destroyed ??
             (body.vial_identifiers.length || body.kit_numbers.length || 1),
           ...body,
-        },
+        }),
         headers: {
           ...buildAuditHeaders({ changeReason, sigToken }),
           "x-change-justification": justification,
@@ -107,8 +146,10 @@ export const executionCgtApi = {
     justification: string
   ): Promise<Record<string, any>> {
     return unwrapResponse(
-      client.POST("/api/v1/execution/rtsm/cgt/milestone", {
-        body,
+      client.POST("/api/v1/allocate/rtsm/cgt/milestone", {
+        body: mapCgtCodes<Schemas["Platform_CgtMilestoneCreateRequest"]>(
+          body as Record<string, unknown>
+        ),
         headers: {
           ...buildAuditHeaders({ changeReason }),
           "x-change-justification": justification,
@@ -123,8 +164,10 @@ export const executionCgtApi = {
     justification = "Bind manufacturing batch"
   ): Promise<Record<string, any>> {
     return unwrapResponse(
-      client.POST("/api/v1/execution/rtsm/cgt/manufacturing-bind", {
-        body,
+      client.POST("/api/v1/allocate/rtsm/cgt/manufacturing-bind", {
+        body: mapCgtCodes<Schemas["Platform_CgtManufacturingBindRequest"]>(
+          body as Record<string, unknown>
+        ),
         headers: {
           ...buildAuditHeaders({ changeReason }),
           "x-change-justification": justification,
@@ -141,11 +184,11 @@ export const executionCgtApi = {
     justification = "Administer infusion"
   ): Promise<Record<string, any>> {
     return unwrapResponse(
-      client.POST("/api/v1/execution/rtsm/cgt/infuse", {
-        body: {
+      client.POST("/api/v1/allocate/rtsm/cgt/infuse", {
+        body: mapCgtCodes<Schemas["Platform_CgtInfusionExecuteRequest"]>({
           adverse_event_observed: false,
           ...body,
-        },
+        }),
         headers: {
           ...buildAuditHeaders({ changeReason }),
           "x-change-justification": justification,

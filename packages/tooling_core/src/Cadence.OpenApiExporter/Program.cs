@@ -3,7 +3,6 @@ extern alias designer;
 extern alias econsent;
 extern alias eisf;
 extern alias etmf;
-extern alias execution;
 extern alias fileshare;
 extern alias imaging;
 extern alias interop;
@@ -12,6 +11,7 @@ extern alias knowledge;
 extern alias notifications;
 extern alias org;
 extern alias payments;
+extern alias platform;
 extern alias quality;
 extern alias safety;
 extern alias tickets;
@@ -104,7 +104,7 @@ public static class Program
             new("quality", ToSchemaPrefix("quality"), typeof(quality::Cadence.Apps.Quality.Program), Path.Combine(repoRoot, "apps", "quality", "src")),
             new("safety", ToSchemaPrefix("safety"), typeof(safety::Cadence.Apps.Safety.Program), Path.Combine(repoRoot, "apps", "safety", "src")),
             new("tickets", ToSchemaPrefix("tickets"), typeof(tickets::Cadence.Apps.Tickets.Program), Path.Combine(repoRoot, "apps", "tickets", "src")),
-            new("execution", ToSchemaPrefix("execution"), typeof(execution::Cadence.Apps.Execution.Program), Path.Combine(repoRoot, "apps", "execution", "src")),
+            new("platform", ToSchemaPrefix("platform"), typeof(platform::Cadence.Platform.Host.Program), Path.Combine(repoRoot, "platform", "host", "Cadence.Platform.Host")),
             new("designer", ToSchemaPrefix("designer"), typeof(designer::Cadence.Apps.Designer.Program), Path.Combine(repoRoot, "apps", "designer", "src")),
             // The gateway is a YARP reverse proxy with no endpoints of its own and does not map an OpenAPI document.
         };
@@ -367,8 +367,8 @@ public static class Program
         var withHostBuilderMethod = factoryType.GetMethod("WithWebHostBuilder");
         // WebApplicationFactory guesses the content root from the assembly name, which does not match
         // the apps/<service>/src layout, so set it explicitly.
-        // The services refuse to start without auth and database settings and, for execution, a demographics
-        // key, and for payments, eConsent and interop the field-protection keys (ADR-2494), and for interop the SCE signing key (ADR-2515). Export only reads route metadata and never opens a connection, so throwaway secrets, an
+        // The services refuse to start without auth and database settings and, for Platform.Host,
+        // demographics/allocation/CGT keys, and for payments, eConsent and interop the field-protection keys (ADR-2494), and for interop the SCE signing key (ADR-2515). Export only reads route metadata and never opens a connection, so throwaway secrets, an
         // unreachable authority and a credential-free connection string are enough.
         Action<IWebHostBuilder> configureHostBuilder = CreateExportHostConfiguration(svc.ContentRoot);
         var configuredFactory = withHostBuilderMethod?.Invoke(factory, new object[] { configureHostBuilder }) ?? factory;

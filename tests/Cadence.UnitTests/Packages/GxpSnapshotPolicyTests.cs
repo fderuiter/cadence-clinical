@@ -587,6 +587,99 @@ public sealed class GxpSnapshotPolicyTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("pull_request", "refs/pull/103/merge")]
+    [InlineData("merge_group", "refs/heads/gh-readonly-queue/main/pr-103")]
+    public void Check_InSnapshotModeOnPrOrMergeGroup_FailsWhenModifiedRtmHasBranchOnlyOrOrphanTestedRevision(string eventName, string gitRef)
+    {
+        SetupFullEvidenceRepository(includeBrowserEvidence: true);
+        Git("init", "-q", "-b", "main");
+        SyncGxPService.SyncCompliance(snapshot: true, commit: false, repoRoot: _dir, resultsDir: "TestResults/gxp").Should().Be(0);
+        Git("add", "-A");
+        Git("commit", "-q", "-m", "baseline snapshot");
+        Git("update-ref", "refs/remotes/origin/main", "HEAD");
+
+        Git("checkout", "-q", "-b", "pr-branch-sha");
+        WriteTaggedTest("Second", "PRD-AAA-002");
+        WriteEvidenceArtifacts(includeBrowserEvidence: true, includeSecondTest: true);
+        Git("add", "-A");
+        Git("commit", "-q", "-m", "branch work commit");
+        string branchOnlySha = Git("rev-parse", "HEAD").Trim();
+
+        // Taking the snapshot on the branch commit stamps the unmerged branch SHA into the RTM.
+        SyncGxPService.SyncCompliance(snapshot: true, commit: true, repoRoot: _dir, resultsDir: "TestResults/gxp").Should().Be(0);
+        string rtmPath = Path.Combine(_dir, "docs", "SDLC", "Requirements_Traceability_Matrix.md");
+        File.ReadAllText(rtmPath).Should().Contain($"`{branchOnlySha}`");
+
+        using var stdout = new StringWriter();
+        TextWriter originalOut = Console.Out;
+        Console.SetOut(stdout);
+        int branchShaExit;
+        int orphanShaExit;
+        try
+        {
+            branchShaExit = GxpSnapshotGuardService.Check(
+                _dir,
+                preCommit: false,
+                snapshotMode: true,
+                baseRef: "origin/main",
+                eventName: eventName,
+                gitRef: gitRef);
+
+            // Replace with an orphan/non-existent SHA and commit on the branch.
+            string orphanSha = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
+            File.WriteAllText(rtmPath, File.ReadAllText(rtmPath).Replace(branchOnlySha, orphanSha, StringComparison.Ordinal));
+            Git("add", "docs/SDLC/Requirements_Traceability_Matrix.md");
+            Git("commit", "-q", "-m", $"orphan sha snapshot\n\n{GxpSnapshotPolicy.SnapshotTrailer}");
+
+            orphanShaExit = GxpSnapshotGuardService.Check(
+                _dir,
+                preCommit: false,
+                snapshotMode: true,
+                baseRef: "origin/main",
+                eventName: eventName,
+                gitRef: gitRef);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+
+        branchShaExit.Should().Be(1);
+        orphanShaExit.Should().Be(1);
+        stdout.ToString().Should().Contain("[GXP SNAPSHOT] [ERROR]");
+    }
+
+    [Theory]
+    [InlineData("pull_request", "refs/pull/104/merge")]
+    [InlineData("merge_group", "refs/heads/gh-readonly-queue/main/pr-104")]
+    public void Check_InSnapshotModeOnPrOrMergeGroup_PassesWhenModifiedRtmHasOriginMainAncestorTestedRevision(string eventName, string gitRef)
+    {
+        SetupFullEvidenceRepository(includeBrowserEvidence: true);
+        Git("init", "-q", "-b", "main");
+        SyncGxPService.SyncCompliance(snapshot: true, commit: false, repoRoot: _dir, resultsDir: "TestResults/gxp").Should().Be(0);
+        Git("add", "-A");
+        Git("commit", "-q", "-m", "baseline snapshot");
+        string mainAncestorSha = Git("rev-parse", "HEAD").Trim();
+        Git("update-ref", "refs/remotes/origin/main", mainAncestorSha);
+
+        // Snapshot taken while HEAD is an origin/main ancestor, committed onto the PR branch.
+        Git("checkout", "-q", "-b", "pr-ancestor-sha");
+        WriteTaggedTest("Second", "PRD-AAA-002");
+        WriteEvidenceArtifacts(includeBrowserEvidence: true, includeSecondTest: true);
+        SyncGxPService.SyncCompliance(snapshot: true, commit: true, repoRoot: _dir, resultsDir: "TestResults/gxp").Should().Be(0);
+        string rtmPath = Path.Combine(_dir, "docs", "SDLC", "Requirements_Traceability_Matrix.md");
+        File.ReadAllText(rtmPath).Should().Contain($"`{mainAncestorSha}`");
+
+        GxpSnapshotGuardService.Check(
+            _dir,
+            preCommit: false,
+            snapshotMode: true,
+            baseRef: "origin/main",
+            eventName: eventName,
+            gitRef: gitRef).Should().Be(0);
+    }
+
     private void SetupFullEvidenceRepository(bool includeBrowserEvidence)
     {
         WriteRequirements();

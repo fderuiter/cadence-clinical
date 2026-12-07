@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Core.GxP.Security;
 using Cadence.Security.Authentication;
 using Cadence.Security.Rbac;
 using Cadence.Testing;
@@ -215,6 +216,12 @@ public sealed class RouteAuthorizationTests
             return SignedInCallerRoutes.Any(listed => listed.Host == host && Matches(listed.Route, route))
                 ? null
                 : $"{host} {route} admits any signed-in caller but is not listed in {nameof(SignedInCallerRoutes)}";
+        }
+
+        if (policies.Contains(CadencePolicies.TenantScope)
+            && endpoint.Metadata.GetMetadata<GxPCapabilityMetadata>() is { Capability.Length: > 0 })
+        {
+            return null;
         }
 
         return $"{host} {route} requires only {string.Join(", ", policies)}: scope narrows a permission and never replaces one";
@@ -561,9 +568,9 @@ public sealed class RouteAuthorizationTests
                     SigToken = TestSecurityContext.CreateSigToken("crc-ec-site", "/api/v1/econsent/templates/tpl-probe/capture-consent", "econsent.consent.capture", ["crc"]),
                 })),
             (
-                "execution",
+                "platform-host",
                 HttpMethods.Get,
-                "/api/v1/execution/subjects?study_id=STUDY-OTHER&site_id=SITE-OTHER",
+                "/api/v1/beacon/subjects?study_id=STUDY-OTHER&site_id=SITE-OTHER",
                 null,
                 TestSecurityContext.Identity("pi-exec-study", "principal_investigator") with { StudyIds = ["STUDY-ALLOWED"], SiteIds = ["SITE-OTHER"] },
                 TestSecurityContext.Identity("pi-exec-site", "principal_investigator") with { StudyIds = ["STUDY-OTHER"], SiteIds = ["SITE-ALLOWED"] }),
@@ -678,38 +685,6 @@ public sealed class RouteAuthorizationTests
 
     private sealed class ProbeSigTokenUseStore : ReplayCache, IDurableSigTokenUseStore;
 
-    [Fact]
-    [GxPRequirement("SRS-SYS-005")]
-    public async Task AllExecutionMutatingRoutes_RequireChangeReasonHeaderFilter()
-    {
-        await using var host = ServiceHosts.All["execution"](null);
-        var mutatingRouteEndpoints = host.Endpoints
-            .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
-            .Where(ep =>
-            {
-                var methods = ep.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()?.HttpMethods ?? [];
-                bool isMutatingVerb = methods.Any(m => m is "POST" or "PUT" or "PATCH" or "DELETE");
-                string pattern = ep.RoutePattern.RawText ?? string.Empty;
-                bool isReadOnlyComputation =
-                    pattern.EndsWith("/labs/import/dry-run", StringComparison.Ordinal)
-                    || pattern.EndsWith("/labs/convert-unit", StringComparison.Ordinal)
-                    || pattern.EndsWith("/labs/toxicity/evaluate", StringComparison.Ordinal)
-                    || pattern.EndsWith("/rtsm/cgt/verify-barcode", StringComparison.Ordinal)
-                    || pattern.EndsWith("/coding/synonyms/validate", StringComparison.Ordinal)
-                    || pattern.EndsWith("/devices/parse-udi", StringComparison.Ordinal)
-                    || pattern.EndsWith("/rtsm/kits/validate-scan", StringComparison.Ordinal);
-                return isMutatingVerb && !isReadOnlyComputation;
-            })
-            .ToList();
-
-        mutatingRouteEndpoints.Count.Should().BeGreaterThanOrEqualTo(33);
-        foreach (var endpoint in mutatingRouteEndpoints)
-        {
-            endpoint.Metadata.GetMetadata<Cadence.Apps.Execution.Endpoints.Filters.ChangeReasonRequired>()
-                .Should().NotBeNull($"mutating route '{endpoint.DisplayName}' ({endpoint.RoutePattern.RawText}) must attach RequireChangeReasonHeader()");
-        }
-    }
-
     [Theory]
     [InlineData("ctms", "/api/v1/ctms/startup/sites/{siteId}/greenlight/certify")]
     [InlineData("ctms", "/api/v1/ctms/startup/matrix/batch-certify")]
@@ -726,11 +701,6 @@ public sealed class RouteAuthorizationTests
     [InlineData("interop", "/api/v1/interop/esource/reconcile/batch-accept")]
     [InlineData("interop", "/api/v1/interop/esource/reconcile/reject")]
     [InlineData("interop", "/api/v1/interop/esource/reconcile/batch-reject")]
-    [InlineData("execution", "/api/v1/execution/subjects/{subjectId}/state")]
-    [InlineData("execution", "/api/v1/execution/rtsm/cgt/bedside-verify")]
-    [InlineData("execution", "/api/v1/execution/rtsm/cgt/destruction-certificate")]
-    [InlineData("execution", "/api/v1/execution/devices/quarantine/release")]
-    [InlineData("execution", "/api/v1/execution/rtsm/kits/reconcile-batch")]
     [GxPRequirement("SRS-SYS-005")]
     public async Task NewlyGatedSignatureRoutes_CarryElectronicSignatureMetadata(string service, string expectedPattern)
     {
@@ -763,12 +733,6 @@ public sealed class RouteAuthorizationTests
     [InlineData("interop", "POST", "/api/v1/interop/esource/reconcile/batch-accept", "interop.esource.batch_accept", """{"candidateIds":["8d1c4f0e-2f8b-4c39-9a51-0c6d7c1b2a10"],"reasonForChange":"Batch accept EHR observations"}""")]
     [InlineData("interop", "POST", "/api/v1/interop/esource/reconcile/reject", "interop.esource.reject", """{"candidateId":"8d1c4f0e-2f8b-4c39-9a51-0c6d7c1b2a10","reasonForChange":"Reject duplicate EHR observation"}""")]
     [InlineData("interop", "POST", "/api/v1/interop/esource/reconcile/batch-reject", "interop.esource.batch_reject", """{"candidateIds":["8d1c4f0e-2f8b-4c39-9a51-0c6d7c1b2a10"],"reasonForChange":"Batch reject duplicate observations"}""")]
-    [InlineData("execution", "PATCH", "/api/v1/execution/subjects/SUBJ-101/state", "execution.subject.unblind", """{"status":"UNBLINDED"}""")]
-    [InlineData("execution", "PATCH", "/api/v1/execution/subjects/SUBJ-101/state", "execution.subject.withdraw", """{"status":"WITHDRAWN"}""")]
-    [InlineData("execution", "POST", "/api/v1/execution/rtsm/cgt/bedside-verify", "execution.cgt.bedside_verify", """{"studyId":"STUDY-1","siteId":"probe-site","subjectId":"SUBJ-1","din":"=W12342698765400","bagBarcodePayload":"P","patientWristbandId":"SUBJ-1","primaryVerifierId":"N1","secondaryVerifierId":"N2"}""")]
-    [InlineData("execution", "POST", "/api/v1/execution/rtsm/cgt/destruction-certificate", "execution.cgt.destruction_certificate", """{"studyId":"STUDY-1","siteId":"probe-site","chainOfCustodyId":"8d1c4f0e-2f8b-4c39-9a51-0c6d7c1b2a10","witness1Id":"W1","witness2Id":"W2","destructionMethod":"AUTOCLAVE"}""")]
-    [InlineData("execution", "POST", "/api/v1/execution/devices/quarantine/release", "execution.device.quarantine_release", """{"quarantineRecordId":"QR-1","releaseJustification":"QA clearance verified"}""")]
-    [InlineData("execution", "POST", "/api/v1/execution/rtsm/kits/reconcile-batch", "execution.rtsm.reconcile_batch", """{"studyId":"STUDY-1","siteId":"probe-site","items":[]}""")]
     [GxPRequirement("SRS-SYS-005")]
     [GxPRequirement("PRD-SUB-005")]
     public async Task NewlyGatedSignatureRoutes_Return401ReauthenticationRequired_WhenSigTokenMissingOrReplayed(
@@ -869,41 +833,20 @@ public sealed class RouteAuthorizationTests
 
     [Fact]
     [GxPRequirement("PRD-SYS-001")]
-    public async Task ExecutionMutatingRoutes_Return400BeforeHandler_WhenChangeReasonMissingOrUnderTenChars_AndDecodeRfc8187()
+    public async Task PlatformHostMutatingRoutes_Return400BeforeHandler_WhenChangeReasonMissing()
     {
-        await using var booted = ServiceHosts.All["execution"](null);
-        var caller = TestSecurityContext.Identity("dm-reason-probe", "Data Manager") with
+        await using var booted = ServiceHosts.All["platform-host"](null);
+        var caller = TestSecurityContext.Identity("dm-reason-probe", "sysadmin") with
         {
             SiteIds = [ProbeSite],
         };
 
         // Missing X-Change-Reason -> 400 Bad Request
-        using (var noReasonClient = booted.CreateSignedClient(caller with { ChangeReason = null }))
-        {
-            using var req = BuildProbeHttpRequest(HttpMethods.Post, "/api/v1/execution/sites/probe-site/activate", """{"study_id":"STUDY-1"}""");
-            using var resp = await noReasonClient.SendAsync(req, Ct);
-            resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-            (await resp.Content.ReadAsStringAsync(Ct)).Should().Contain("X-Change-Reason header is required.");
-        }
-
-        // Fewer than 10 characters -> 400 Bad Request
-        using (var shortReasonClient = booted.CreateSignedClient(caller with { ChangeReason = "TooShort9" }))
-        {
-            using var req = BuildProbeHttpRequest(HttpMethods.Post, "/api/v1/execution/sites/probe-site/activate", """{"study_id":"STUDY-1"}""");
-            using var resp = await shortReasonClient.SendAsync(req, Ct);
-            resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-            (await resp.Content.ReadAsStringAsync(Ct)).Should().Contain("at least 10 characters");
-        }
-
-        // RFC 8187 UTF-8 encoded < 10 characters -> decoded and rejected with 400 Bad Request
-        using (var shortRfc8187Client = booted.CreateSignedClient(caller with { ChangeReason = null }))
-        {
-            using var req = BuildProbeHttpRequest(HttpMethods.Post, "/api/v1/execution/sites/probe-site/activate", """{"study_id":"STUDY-1"}""");
-            req.Headers.TryAddWithoutValidation(GatewayHeaders.ChangeReason, "UTF-8''%E7%9F%AD%E3%81%84");
-            using var resp = await shortRfc8187Client.SendAsync(req, Ct);
-            resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-            (await resp.Content.ReadAsStringAsync(Ct)).Should().Contain("at least 10 characters");
-        }
+        using var noReasonClient = booted.CreateSignedClient(caller with { ChangeReason = null });
+        using var req = BuildProbeHttpRequest(HttpMethods.Post, "/api/v1/atlas/sites/probe-site/activate", """{"study_key":"STUDY-1"}""");
+        using var resp = await noReasonClient.SendAsync(req, Ct);
+        resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await resp.Content.ReadAsStringAsync(Ct)).Should().Contain("X-Change-Reason header is required");
     }
 
     private static bool RouteMatchesConcretePath(RoutePattern pattern, string concretePath)

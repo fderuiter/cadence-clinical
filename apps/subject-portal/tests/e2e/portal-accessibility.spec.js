@@ -1349,16 +1349,13 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
         body: JSON.stringify({ sig_token: "e2e_reconsent_sig_token" }),
       });
     });
-    await page.route(
-      "**/api/v1/execution/amendments/reconsent",
-      async (route) => {
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({ persisted: true }),
-        });
-      }
-    );
+    await page.route("**/api/v1/beacon/amendments/reconsent", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ persisted: true }),
+      });
+    });
     await page.route(
       "**/api/v1/econsent/reconsent/complete/**",
       async (route) => {

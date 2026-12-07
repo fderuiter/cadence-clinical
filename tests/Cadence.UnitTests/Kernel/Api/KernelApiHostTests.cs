@@ -9,8 +9,6 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Cadence.Apps.Execution.Application.Abstractions;
-using Cadence.Apps.Execution.Infrastructure.Kernel;
 using Cadence.Kernel;
 using Cadence.Kernel.Activity;
 using Cadence.Kernel.Api;
@@ -1970,48 +1968,40 @@ public sealed class KernelApiHostTests : IDisposable
             new Uri("/api/v1/kernel/locks/in-force?study_code=STD-CONFIDENTIAL-MARKER", UriKind.Relative), ct))
             .StatusCode.Should().Be(HttpStatusCode.NotFound);
 
-        // 4. Verified svc:econsent-consumer and svc:execution-db-seeder in role SYSTEM_SERVICE evaluate tenant-wide locks via HttpKernelLockGuard.
-        using var rawKestrelClient = host.CreateUnsignedKestrelClient();
-        var guard = new HttpKernelLockGuard(
-            rawKestrelClient,
-            new HttpContextAccessor(),
-            new StaticGatewayOptionsMonitor(TestSecurityContext.GatewaySecret),
-            host.Services.GetRequiredService<Cadence.Kernel.Time.IClock>());
-
-        foreach (var serviceAccount in new[] { ServiceAccounts.EConsentConsumer, ServiceAccounts.DbSeeder })
+        // 4. Verified SYSTEM_SERVICE accounts evaluate tenant-wide locks via /api/v1/kernel/locks/in-force.
+        var serviceAccounts = new[]
         {
-            var confidentialGuard = await guard.EnsureUnlockedForServiceAsync(
-                serviceAccount,
-                TestSecurityContext.TenantCode,
-                "STD-CONFIDENTIAL-MARKER",
-                cancellationToken: ct);
-            confidentialGuard.IsFailure.Should().BeTrue(serviceAccount.UserId);
-            confidentialGuard.Error!.Code.Should().Be(HttpKernelLockGuard.ObservationLockedCode);
+            TestSecurityContext.Identity("svc:econsent-consumer", "SYSTEM_SERVICE"),
+            TestSecurityContext.Identity("svc:platform-host", "SYSTEM_SERVICE"),
+        };
 
-            var site03Guard = await guard.EnsureUnlockedForServiceAsync(
-                serviceAccount,
-                TestSecurityContext.TenantCode,
-                "STD-VISIBLE-MARKER",
-                siteCode: "SITE-03",
-                cancellationToken: ct);
-            site03Guard.IsFailure.Should().BeTrue(serviceAccount.UserId);
-            site03Guard.Error!.Code.Should().Be(HttpKernelLockGuard.ObservationLockedCode);
+        foreach (var serviceAccount in serviceAccounts)
+        {
+            using var svcClient = host.CreateKestrelSignedClient(serviceAccount);
 
-            var subj02Guard = await guard.EnsureUnlockedForServiceAsync(
-                serviceAccount,
-                TestSecurityContext.TenantCode,
-                "STD-VISIBLE-MARKER",
-                subjectCode: "SUBJ-SITE02-MARKER",
-                cancellationToken: ct);
-            subj02Guard.IsFailure.Should().BeTrue(serviceAccount.UserId);
-            subj02Guard.Error!.Code.Should().Be(HttpKernelLockGuard.ObservationLockedCode);
+            using var confidentialResp = await svcClient.GetAsync(
+                new Uri("/api/v1/kernel/locks/in-force?study_code=STD-CONFIDENTIAL-MARKER", UriKind.Relative), ct);
+            confidentialResp.StatusCode.Should().Be(HttpStatusCode.OK, serviceAccount.UserId);
+            using var confidentialDoc = JsonDocument.Parse(await confidentialResp.Content.ReadAsStringAsync(ct));
+            confidentialDoc.RootElement.GetProperty("locked").GetBoolean().Should().BeTrue(serviceAccount.UserId);
 
-            var missingStudyGuard = await guard.EnsureUnlockedForServiceAsync(
-                serviceAccount,
-                TestSecurityContext.TenantCode,
-                "STD-NONEXISTENT-MARKER",
-                cancellationToken: ct);
-            missingStudyGuard.IsSuccess.Should().BeTrue(serviceAccount.UserId);
+            using var site03Resp = await svcClient.GetAsync(
+                new Uri("/api/v1/kernel/locks/in-force?study_code=STD-VISIBLE-MARKER&site_code=SITE-03", UriKind.Relative), ct);
+            site03Resp.StatusCode.Should().Be(HttpStatusCode.OK, serviceAccount.UserId);
+            using var site03Doc = JsonDocument.Parse(await site03Resp.Content.ReadAsStringAsync(ct));
+            site03Doc.RootElement.GetProperty("locked").GetBoolean().Should().BeTrue(serviceAccount.UserId);
+
+            using var subj02Resp = await svcClient.GetAsync(
+                new Uri("/api/v1/kernel/locks/in-force?study_code=STD-VISIBLE-MARKER&subject_code=SUBJ-SITE02-MARKER", UriKind.Relative), ct);
+            subj02Resp.StatusCode.Should().Be(HttpStatusCode.OK, serviceAccount.UserId);
+            using var subj02Doc = JsonDocument.Parse(await subj02Resp.Content.ReadAsStringAsync(ct));
+            subj02Doc.RootElement.GetProperty("locked").GetBoolean().Should().BeTrue(serviceAccount.UserId);
+
+            using var missingStudyResp = await svcClient.GetAsync(
+                new Uri("/api/v1/kernel/locks/in-force?study_code=STD-NONEXISTENT-MARKER", UriKind.Relative), ct);
+            missingStudyResp.StatusCode.Should().Be(HttpStatusCode.OK, serviceAccount.UserId);
+            using var missingStudyDoc = JsonDocument.Parse(await missingStudyResp.Content.ReadAsStringAsync(ct));
+            missingStudyDoc.RootElement.GetProperty("locked").GetBoolean().Should().BeFalse(serviceAccount.UserId);
         }
     }
 
@@ -2160,15 +2150,6 @@ public sealed class KernelApiHostTests : IDisposable
         public Actor? Actor => overrideHolder.Actor ?? inner.Actor;
     }
 
-    private sealed class StaticGatewayOptionsMonitor(string gatewaySecret) : IOptionsMonitor<GatewayAuthenticationOptions>
-    {
-        public GatewayAuthenticationOptions CurrentValue { get; } = new() { GatewaySecret = gatewaySecret };
-
-        public GatewayAuthenticationOptions Get(string? name) => CurrentValue;
-
-        public IDisposable? OnChange(Action<GatewayAuthenticationOptions, string?> listener) => null;
-    }
-
     private sealed class KestrelLockHostFactory(
         KernelApiHostTests owner,
         bool hostVisibility,
@@ -2184,15 +2165,6 @@ public sealed class KernelApiHostTests : IDisposable
                 InnerHandler = new SocketsHttpHandler(),
             };
             return new HttpClient(handler, disposeHandler: true)
-            {
-                BaseAddress = ClientOptions.BaseAddress,
-            };
-        }
-
-        public HttpClient CreateUnsignedKestrelClient()
-        {
-            EnsureStarted();
-            return new HttpClient(new SocketsHttpHandler(), disposeHandler: true)
             {
                 BaseAddress = ClientOptions.BaseAddress,
             };

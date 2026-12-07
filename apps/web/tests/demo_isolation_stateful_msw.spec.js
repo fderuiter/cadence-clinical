@@ -214,14 +214,14 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
 
     it("persists subject enrollment and state transitions across subsequent reads", async () => {
       const initialRes = await fetch(
-        `${origin}/api/v1/execution/subjects?study_id=DEMO-01`,
+        `${origin}/api/v1/beacon/subjects?study_id=DEMO-01`,
         { headers: DEMO_HEADERS }
       );
       expect(initialRes.status).toBe(200);
       const initialPage = await initialRes.json();
       expect(initialPage.items.length).toBe(2);
 
-      const createRes = await fetch(`${origin}/api/v1/execution/subjects`, {
+      const createRes = await fetch(`${origin}/api/v1/beacon/subjects`, {
         method: "POST",
         headers: {
           ...DEMO_HEADERS,
@@ -239,7 +239,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       expect(created.subject_id).toBe("SUBJ-1004");
 
       const patchRes = await fetch(
-        `${origin}/api/v1/execution/subjects/${created.id}/state`,
+        `${origin}/api/v1/beacon/subjects/${created.id}/state`,
         {
           method: "PATCH",
           headers: {
@@ -276,7 +276,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       );
 
       const updatedRes = await fetch(
-        `${origin}/api/v1/execution/subjects?study_id=DEMO-01`,
+        `${origin}/api/v1/beacon/subjects?study_id=DEMO-01`,
         { headers: DEMO_HEADERS }
       );
       const updatedPage = await updatedRes.json();
@@ -526,7 +526,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       expect(site102?.greenlight_token).toContain("SITE-102");
 
       const preComplianceRes = await fetch(
-        `${origin}/api/v1/execution/sites/SITE-102/compliance-status?study_id=DEMO-01`,
+        `${origin}/api/v1/atlas/sites/SITE-102/compliance-status?study_id=DEMO-01`,
         { headers: DEMO_HEADERS }
       );
       expect(preComplianceRes.status).toBe(200);
@@ -534,7 +534,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       expect(preCompliance.is_activated).toBe(false);
 
       const activateRes = await fetch(
-        `${origin}/api/v1/execution/sites/SITE-102/activate`,
+        `${origin}/api/v1/atlas/sites/SITE-102/activate`,
         {
           method: "POST",
           headers: {
@@ -547,7 +547,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       expect(activateRes.status).toBe(200);
 
       const postComplianceRes = await fetch(
-        `${origin}/api/v1/execution/sites/SITE-102/compliance-status?study_id=DEMO-01`,
+        `${origin}/api/v1/atlas/sites/SITE-102/compliance-status?study_id=DEMO-01`,
         { headers: DEMO_HEADERS }
       );
       expect(postComplianceRes.status).toBe(200);
@@ -557,7 +557,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       expect(postCompliance.activated_at).toBeTruthy();
 
       const schemesRes = await fetch(
-        `${origin}/api/v1/execution/randomization/schemes?study_id=DEMO-01`,
+        `${origin}/api/v1/allocate/randomization/schemes?study_id=DEMO-01`,
         { headers: DEMO_HEADERS }
       );
       expect(schemesRes.status).toBe(200);
@@ -565,7 +565,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       expect(schemes.length).toBeGreaterThanOrEqual(1);
 
       const kitsRes = await fetch(
-        `${origin}/api/v1/execution/rtsm/kits/inventory/DEMO-01/SITE-101`,
+        `${origin}/api/v1/allocate/rtsm/kits/inventory/DEMO-01/SITE-101`,
         { headers: DEMO_HEADERS }
       );
       expect(kitsRes.status).toBe(200);

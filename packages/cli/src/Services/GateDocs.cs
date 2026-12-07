@@ -68,7 +68,7 @@ public static class GateDocs
 
     private static readonly IReadOnlyList<ArchitectureServiceDescriptor> ArchitectureServiceOrder =
     [
-        new("execution", "Cadence.Apps.Execution", "`ExecutionDbContext`", "Implemented (EDC core); eCRF forms and their queries moved to the Execution module in the kernel host (ADR-2622, #5461)", "Module (#5378)"),
+        new("platform-host", "Cadence.Platform.Host", "Core GxP + product schemas (`allocate`, `atlas`, `beacon`, `folio`, `lens`, `vigil`)", "Canonical modular monolith host composing Core GxP and the 8 product modules (retired `apps/execution`)", "Platform spine"),
         new("ctms", "Cadence.Apps.Ctms", "`CtmsDbContext`", "Features on its own schema", "Module (#5378)"),
         new("etmf", "Cadence.Apps.Etmf", "`EtmfDbContext`", "Features on its own schema", "Module (#5378); absorbs eisf and fileshare sharing"),
         new("payments", "Cadence.Apps.Payments", "`PaymentsDbContext`", "Features on its own schema", "Module (#5378)"),
@@ -227,7 +227,7 @@ public static class GateDocs
 
             rows.Add(
             [
-                $"[{svc.Directory}](apps/{svc.Directory}/README.md)",
+                $"[{svc.Directory}]({svc.EffectiveReadmePath})",
                 $"`{descriptor.Project}`",
                 svc.Port.ToString(CultureInfo.InvariantCulture),
                 FormatArchitectureRoutes(svc),
@@ -241,7 +241,7 @@ public static class GateDocs
         {
             rows.Add(
             [
-                $"[{extra.Directory}](apps/{extra.Directory}/README.md)",
+                $"[{extra.Directory}]({extra.EffectiveReadmePath})",
                 $"`Cadence.Apps.{char.ToUpperInvariant(extra.Name[0])}{extra.Name[1..]}`",
                 extra.Port.ToString(CultureInfo.InvariantCulture),
                 FormatArchitectureRoutes(extra),

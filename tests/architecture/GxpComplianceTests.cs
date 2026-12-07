@@ -27,7 +27,6 @@ public sealed class GxpComplianceTests
         "Cadence.Apps.Econsent/EconsentDbContext",
         "Cadence.Apps.Eisf/EisfDbContext",
         "Cadence.Apps.Etmf/EtmfDbContext",
-        "Cadence.Apps.Execution/ExecutionDbContext",
         "Cadence.Apps.Fileshare/FileshareDbContext",
         "Cadence.Apps.Imaging/ImagingDbContext",
         "Cadence.Apps.Interop/InteropDbContext",

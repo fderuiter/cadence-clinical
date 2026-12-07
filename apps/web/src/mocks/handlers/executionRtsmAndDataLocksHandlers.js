@@ -43,7 +43,7 @@ function buildRandomizationScheme({
 
 export function createExecutionRtsmAndDataLocksHandlers(store) {
   return [
-    http.get("*/api/v1/execution/rtsm/sites/:siteId/inventory", ({ params }) =>
+    http.get("*/api/v1/allocate/rtsm/sites/:siteId/inventory", ({ params }) =>
       HttpResponse.json(
         store.state.ipKits.filter(
           (k) => k.site_id === params.siteId || params.siteId === "SITE-101"
@@ -51,7 +51,7 @@ export function createExecutionRtsmAndDataLocksHandlers(store) {
       )
     ),
     http.get(
-      "*/api/v1/execution/rtsm/kits/inventory/:studyId/:siteId",
+      "*/api/v1/allocate/rtsm/kits/inventory/:studyId/:siteId",
       ({ params }) =>
         HttpResponse.json(
           store.state.ipKits.filter(
@@ -60,7 +60,7 @@ export function createExecutionRtsmAndDataLocksHandlers(store) {
         )
     ),
     http.post(
-      "*/api/v1/execution/rtsm/kits/seed-inventory",
+      "*/api/v1/allocate/rtsm/kits/seed-inventory",
       async ({ request }) => {
         const body = await readJsonBody(request);
         const items = Array.isArray(body?.kits) ? body.kits : [];
@@ -83,7 +83,7 @@ export function createExecutionRtsmAndDataLocksHandlers(store) {
       }
     ),
     http.post(
-      "*/api/v1/execution/rtsm/kits/validate-scan",
+      "*/api/v1/allocate/rtsm/kits/validate-scan",
       async ({ request }) => {
         const body = await readJsonBody(request);
         const kit = store.state.ipKits.find(
@@ -110,7 +110,7 @@ export function createExecutionRtsmAndDataLocksHandlers(store) {
       }
     ),
     http.post(
-      "*/api/v1/execution/rtsm/kits/reconcile-batch",
+      "*/api/v1/allocate/rtsm/kits/reconcile-batch",
       async ({ request }) => {
         const body = await readJsonBody(request);
         const items = Array.isArray(body?.items) ? body.items : [];
@@ -128,7 +128,7 @@ export function createExecutionRtsmAndDataLocksHandlers(store) {
       }
     ),
     http.get(
-      "*/api/v1/execution/rtsm/kits/certificates/:certificateId",
+      "*/api/v1/allocate/rtsm/kits/certificates/:certificateId",
       ({ params }) =>
         HttpResponse.json({
           certificate_id: String(params.certificateId),
@@ -137,7 +137,7 @@ export function createExecutionRtsmAndDataLocksHandlers(store) {
           total_kits_reconciled: 1,
         })
     ),
-    http.get("*/api/v1/execution/randomization/schemes", ({ request }) => {
+    http.get("*/api/v1/allocate/randomization/schemes", ({ request }) => {
       const url = new URL(request.url);
       const studyId = url.searchParams.get("study_id") || "DEMO-01";
       return HttpResponse.json([
@@ -148,7 +148,7 @@ export function createExecutionRtsmAndDataLocksHandlers(store) {
       ]);
     }),
     http.post(
-      "*/api/v1/execution/randomization/schemes",
+      "*/api/v1/allocate/randomization/schemes",
       async ({ request }) => {
         const body = await readJsonBody(request);
         return HttpResponse.json(
@@ -173,7 +173,7 @@ export function createExecutionRtsmAndDataLocksHandlers(store) {
       }
     ),
     http.post(
-      "*/api/v1/execution/randomization/schemes/:schemeId/approve",
+      "*/api/v1/allocate/randomization/schemes/:schemeId/approve",
       ({ params }) =>
         HttpResponse.json(
           buildRandomizationScheme({
@@ -184,7 +184,7 @@ export function createExecutionRtsmAndDataLocksHandlers(store) {
         )
     ),
     http.post(
-      "*/api/v1/execution/subjects/:subjectId/consent",
+      "*/api/v1/beacon/subjects/:subjectId/consent",
       async ({ params, request }) => {
         const body = await readJsonBody(request);
         return HttpResponse.json({
@@ -202,7 +202,7 @@ export function createExecutionRtsmAndDataLocksHandlers(store) {
       }
     ),
     http.post(
-      "*/api/v1/execution/subjects/:subjectId/randomize",
+      "*/api/v1/allocate/subjects/:subjectId/randomize",
       ({ params }) => {
         const subjectKey = decodeURIComponent(String(params.subjectId));
         const updated = store.updateSubjectState(subjectKey, {
@@ -231,7 +231,7 @@ export function createExecutionRtsmAndDataLocksHandlers(store) {
       }
     ),
     http.get(
-      "*/api/v1/execution/rtsm/cgt/chain-of-custody/:studyId/:subjectId",
+      "*/api/v1/allocate/rtsm/cgt/chain-of-custody/:studyId/:subjectId",
       ({ params }) =>
         HttpResponse.json({
           study_id: String(params.studyId),
@@ -249,7 +249,7 @@ export function createExecutionRtsmAndDataLocksHandlers(store) {
           ],
         })
     ),
-    http.post("*/api/v1/execution/rtsm/cgt/apheresis", async ({ request }) => {
+    http.post("*/api/v1/allocate/rtsm/cgt/apheresis", async ({ request }) => {
       const body = await readJsonBody(request);
       return HttpResponse.json(
         {
@@ -262,17 +262,17 @@ export function createExecutionRtsmAndDataLocksHandlers(store) {
         { status: 201 }
       );
     }),
-    http.post("*/api/v1/execution/rtsm/cgt/milestone", async ({ request }) => {
+    http.post("*/api/v1/allocate/rtsm/cgt/milestone", async ({ request }) => {
       const body = await readJsonBody(request);
       return HttpResponse.json(
         { status: "RECORDED", ...body },
         { status: 201 }
       );
     }),
-    http.get("*/api/v1/execution/rtsm/cgt/certificates/:studyId", () =>
+    http.get("*/api/v1/allocate/rtsm/cgt/certificates/:studyId", () =>
       HttpResponse.json([])
     ),
-    http.get("*/api/v1/execution/rtsm/cgt/reconciliations/:studyId", () =>
+    http.get("*/api/v1/allocate/rtsm/cgt/reconciliations/:studyId", () =>
       HttpResponse.json([])
     ),
     http.get("*/api/v1/execution/locks", () =>

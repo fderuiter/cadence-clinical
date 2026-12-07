@@ -383,7 +383,7 @@ export async function submitReconsentSignature() {
 
   try {
     if (isAuthenticatedSession()) {
-      const reconsentActionPath = "/api/v1/execution/amendments/reconsent";
+      const reconsentActionPath = "/api/v1/beacon/amendments/reconsent";
       const tokenResponse = await requestStepUpSignature({
         username: cleanUsername,
         password: cleanPassword,
@@ -393,7 +393,7 @@ export async function submitReconsentSignature() {
       const sigToken = tokenResponse.sig_token;
 
       const persistRes = await dispatchApi(
-        "api/v1/execution/amendments/reconsent",
+        "api/v1/beacon/amendments/reconsent",
         {
           method: "POST",
           body: JSON.stringify({

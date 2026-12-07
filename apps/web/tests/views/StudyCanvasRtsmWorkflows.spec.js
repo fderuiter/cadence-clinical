@@ -322,7 +322,7 @@ describe("Clinical Canvas RTSM workflows", () => {
     expect(requestStepUpSignature).toHaveBeenCalledWith(
       expect.objectContaining({
         username: "stat.approver",
-        action: `/api/v1/execution/randomization/schemes/${SCHEME_UUID}/approve`,
+        action: `/api/v1/allocate/randomization/schemes/${SCHEME_UUID}/approve`,
         semanticAction: "execution.form.approve",
       })
     );
@@ -512,7 +512,7 @@ describe("Clinical Canvas RTSM workflows", () => {
 
     expect(requestStepUpSignature).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: `/api/v1/execution/subjects/${SUBJECT_UUID}/randomize`,
+        action: `/api/v1/allocate/subjects/${SUBJECT_UUID}/randomize`,
         semanticAction: "execution.subject.randomize",
       })
     );
@@ -602,7 +602,7 @@ describe("Clinical Canvas RTSM workflows", () => {
 
     expect(requestStepUpSignature).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: `/api/v1/execution/subjects/${SUBJECT_UUID}/state`,
+        action: `/api/v1/beacon/subjects/${SUBJECT_UUID}/state`,
         semanticAction: "execution.subject.unblind",
       })
     );
@@ -676,7 +676,7 @@ describe("Clinical Canvas RTSM workflows", () => {
 
     expect(requestStepUpSignature).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: `/api/v1/execution/subjects/${SUBJECT_UUID}/state`,
+        action: `/api/v1/beacon/subjects/${SUBJECT_UUID}/state`,
         semanticAction: "execution.subject.unblind",
       })
     );
@@ -755,7 +755,7 @@ describe("Clinical Canvas RTSM workflows", () => {
 
     expect(requestStepUpSignature).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: `/api/v1/execution/subjects/${SUBJECT_UUID}/state`,
+        action: `/api/v1/beacon/subjects/${SUBJECT_UUID}/state`,
         semanticAction: "execution.subject.withdraw",
       })
     );

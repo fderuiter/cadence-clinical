@@ -4,7 +4,7 @@ import { decodeReasonHeader, readJsonBody } from "./shared.js";
 
 export function createExecutionSubjectsAndFormsHandlers(store) {
   return [
-    http.get("*/api/v1/execution/subjects", ({ request }) => {
+    http.get("*/api/v1/beacon/subjects", ({ request }) => {
       const url = new URL(request.url);
       return HttpResponse.json(
         store.listSubjects({
@@ -17,11 +17,11 @@ export function createExecutionSubjectsAndFormsHandlers(store) {
         })
       );
     }),
-    http.post("*/api/v1/execution/subjects", async ({ request }) => {
+    http.post("*/api/v1/beacon/subjects", async ({ request }) => {
       const body = await readJsonBody(request);
       return HttpResponse.json(store.createSubject(body), { status: 201 });
     }),
-    http.get("*/api/v1/execution/subjects/counts", ({ request }) => {
+    http.get("*/api/v1/beacon/subjects/counts", ({ request }) => {
       const url = new URL(request.url);
       return HttpResponse.json(
         store.getSubjectCounts({
@@ -30,7 +30,7 @@ export function createExecutionSubjectsAndFormsHandlers(store) {
         })
       );
     }),
-    http.get("*/api/v1/execution/subjects/:subjectId", ({ params, request }) =>
+    http.get("*/api/v1/beacon/subjects/:subjectId", ({ params, request }) =>
       HttpResponse.json(
         store.getSubjectDetail(
           decodeURIComponent(String(params.subjectId)),
@@ -39,7 +39,7 @@ export function createExecutionSubjectsAndFormsHandlers(store) {
       )
     ),
     http.patch(
-      "*/api/v1/execution/subjects/:subjectId/state",
+      "*/api/v1/beacon/subjects/:subjectId/state",
       async ({ params, request }) => {
         const body = await readJsonBody(request);
         return HttpResponse.json(
@@ -51,7 +51,7 @@ export function createExecutionSubjectsAndFormsHandlers(store) {
       }
     ),
     http.get(
-      "*/api/v1/execution/sites/:siteId/compliance-status",
+      "*/api/v1/atlas/sites/:siteId/compliance-status",
       ({ params, request }) => {
         const url = new URL(request.url);
         return HttpResponse.json(
@@ -64,7 +64,7 @@ export function createExecutionSubjectsAndFormsHandlers(store) {
       }
     ),
     http.post(
-      "*/api/v1/execution/sites/:siteId/activate",
+      "*/api/v1/atlas/sites/:siteId/activate",
       async ({ params, request }) => {
         const body = await readJsonBody(request);
         const result = store.activateSite(

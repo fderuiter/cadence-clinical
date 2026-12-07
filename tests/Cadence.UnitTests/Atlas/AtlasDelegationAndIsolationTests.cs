@@ -42,7 +42,12 @@ public sealed class AtlasDelegationAndIsolationTests
         var services = new ServiceCollection();
         services.AddSingleton<IGxPClock>(clock ?? new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero)));
         services.AddCadenceCoreGxP();
-        IConfiguration configuration = new ConfigurationBuilder().Build();
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:cadence"] = "Host=localhost;Database=cadence_test",
+            })
+            .Build();
         services.AddCadenceProductModule<AtlasModule>(configuration);
         return services.BuildServiceProvider();
     }

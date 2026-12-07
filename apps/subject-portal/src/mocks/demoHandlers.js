@@ -318,7 +318,7 @@ export function createPortalDemoHandlers(store = portalDemoStore) {
     http.get("*/api/v1/econsent/reconsent/pending/:studyId", () =>
       HttpResponse.json(store.state.pendingReconsents)
     ),
-    http.post("*/api/v1/execution/amendments/reconsent", () =>
+    http.post("*/api/v1/beacon/amendments/reconsent", () =>
       HttpResponse.json(
         buildAmendmentReconsentPayload({
           status: "RECORDED",

@@ -381,7 +381,7 @@ export const useClinicalScopeStore = defineStore("clinicalScope", {
   },
   actions: {
     /**
-     * Loads the first page of a study's subjects from Execution (GET /api/v1/execution/subjects).
+     * Loads the first page of a study's subjects from Beacon (GET /api/v1/beacon/subjects).
      * A demo build keeps its sample subjects. On failure the list is left as it was and the error
      * is shown; sample subjects are never substituted.
      */

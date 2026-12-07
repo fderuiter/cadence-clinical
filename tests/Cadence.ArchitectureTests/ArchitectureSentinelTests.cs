@@ -6,9 +6,9 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Text.RegularExpressions;
 
-using Cadence.Apps.Execution.Domain.Subjects;
 using Cadence.ArchitectureTests.Architecture;
 using Cadence.Core.Domain;
+using Cadence.Products.Beacon.Subjects;
 using Cadence.Testing;
 
 using FluentAssertions;
@@ -185,7 +185,6 @@ public partial class ArchitectureSentinelTests
                 "Cadence.Apps.Ctms",
                 "Cadence.Apps.Econsent",
                 "Cadence.Apps.Etmf",
-                "Cadence.Apps.Execution",
                 "Cadence.Apps.Imaging",
                 "Cadence.Apps.Interop",
                 "Cadence.Apps.Knowledge",
@@ -326,10 +325,10 @@ public partial class ArchitectureSentinelTests
                     continue;
                 }
 
-                // MIG-SUBJ-010 explicit exception: DomainErrorHttpMapping and DomainErrorExtensions serve as the
+                // MIG-SUBJ-010 explicit exception: DomainErrorHttpMapping serves as the
                 // isolated ProblemDetails HTTP mapping bridge at the boundary.
                 var rootType = ResolveRootDeclaringType(type);
-                if (rootType == typeof(DomainErrorHttpMapping) || rootType == typeof(DomainErrorExtensions))
+                if (rootType == typeof(DomainErrorHttpMapping))
                 {
                     continue;
                 }
@@ -613,7 +612,6 @@ public partial class ArchitectureSentinelTests
             "EconsentDbContext",
             "EisfDbContext",
             "EtmfDbContext",
-            "ExecutionDbContext",
             "FileshareDbContext",
             "ImagingDbContext",
             "InteropDbContext",
@@ -690,7 +688,6 @@ public partial class ArchitectureSentinelTests
 
         string[] expectedBitemporalTables =
         [
-            "site_activation_periods",
             "delegation_of_authority_periods",
             "ctms_doa_task_endorsement_periods",
             "archived_duty_endorsement_periods",
@@ -700,6 +697,21 @@ public partial class ArchitectureSentinelTests
         {
             discoveredPeriodTables[periodTable].ValidType.Should().Be("tstzrange");
             discoveredPeriodTables[periodTable].RecordedType.Should().Be("tstzrange");
+        }
+
+        // Phase 5C-2: site_activation_periods migrated from apps/execution into AtlasDbContext (GxPModuleDbContext).
+        Type? atlasContextType = NonKernelProductionAssemblies.Value
+            .SelectMany(KernelBoundaryRules.GetLoadableTypes)
+            .FirstOrDefault(t => t is { IsClass: true, IsAbstract: false } && t.Name == "AtlasDbContext");
+        atlasContextType.Should().NotBeNull("AtlasDbContext must be present in product assemblies");
+        using (var atlasContext = CreateModelOnlyDbContext(atlasContextType!))
+        {
+            atlasContext.Should().NotBeNull("AtlasDbContext must expose a single DbContextOptions<AtlasDbContext> constructor");
+            var sitePeriodEntity = atlasContext!.Model.GetEntityTypes()
+                .FirstOrDefault(e => string.Equals(e.GetTableName(), "site_activation_periods", StringComparison.Ordinal));
+            sitePeriodEntity.Should().NotBeNull("AtlasDbContext must map bitemporal site_activation_periods");
+            sitePeriodEntity!.FindProperty("ValidPeriod")?.GetColumnType().Should().Be("tstzrange");
+            sitePeriodEntity.FindProperty("RecordedPeriod")?.GetColumnType().Should().Be("tstzrange");
         }
 
         discoveredRevisionTables.Should().Contain(

@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
@@ -160,11 +166,12 @@ describe("Canvas lifecycle", () => {
     expect(findStage("edc")).toBeUndefined();
   });
 
-  it("lists every participant state Execution reports, and no other", () => {
-    const codec = readFileSync(
-      join(repoRoot, "apps/execution/src/Domain/Subjects/SubjectStateCodec.cs"),
-      "utf8"
+  it("lists every participant state Beacon reports, and no other", () => {
+    const codecPath = join(
+      repoRoot,
+      "products/beacon/Cadence.Products.Beacon/Subjects/SubjectStateCodec.cs"
     );
+    const codec = readFileSync(codecPath, "utf8");
     const codes = [...codec.matchAll(/\["([A-Z_]+)"\] = SubjectState\./g)].map(
       ([, code]) => code
     );
@@ -173,18 +180,17 @@ describe("Canvas lifecycle", () => {
     expect(PARTICIPANT_STATES.map((s) => s.code).sort()).toEqual(codes.sort());
   });
 
-  it("allows exactly the state changes Execution's transition graph allows", () => {
-    const source = readFileSync(
-      join(
-        repoRoot,
-        "apps/execution/src/Domain/Subjects/SubjectTransitionGraph.cs"
-      ),
-      "utf8"
+  it("allows exactly the state changes Beacon's transition graph allows", () => {
+    const graphPath = join(
+      repoRoot,
+      "products/beacon/Cadence.Products.Beacon/Subjects/SubjectTransitionGraph.cs"
     );
-    const codec = readFileSync(
-      join(repoRoot, "apps/execution/src/Domain/Subjects/SubjectStateCodec.cs"),
-      "utf8"
+    const codecPath = join(
+      repoRoot,
+      "products/beacon/Cadence.Products.Beacon/Subjects/SubjectStateCodec.cs"
     );
+    const source = readFileSync(graphPath, "utf8");
+    const codec = readFileSync(codecPath, "utf8");
     const codeOf = Object.fromEntries(
       [...codec.matchAll(/\["([A-Z_]+)"\] = SubjectState\.(\w+)/g)].map(
         ([, code, member]) => [member, code]
@@ -355,14 +361,12 @@ describe("Canvas authority mirror & all 34 can* helpers", () => {
     expect(normalizeBackendRole("TMF Auditor")).toBe("auditor");
   });
 
-  it("offers participant changes to exactly the roles Execution's SubjectAuthority accepts", () => {
-    const source = readFileSync(
-      join(
-        repoRoot,
-        "apps/execution/src/Application/Subjects/SubjectAuthority.cs"
-      ),
-      "utf8"
+  it("offers participant changes to exactly the roles Beacon's SubjectAuthority accepts", () => {
+    const authorityPath = join(
+      repoRoot,
+      "products/beacon/Cadence.Products.Beacon/Subjects/SubjectAuthority.cs"
     );
+    const source = readFileSync(authorityPath, "utf8");
     const method = source.slice(
       source.indexOf("public static bool CanManageParticipants")
     );
@@ -735,13 +739,11 @@ describe("Canvas authority mirror & all 34 can* helpers", () => {
     }
 
     // SubjectAuthority.CanUnblind -> principal_investigator & authorized_er_physician only
-    const authoritySource = readFileSync(
-      join(
-        repoRoot,
-        "apps/execution/src/Application/Subjects/SubjectAuthority.cs"
-      ),
-      "utf8"
+    const authorityPath = join(
+      repoRoot,
+      "products/beacon/Cadence.Products.Beacon/Subjects/SubjectAuthority.cs"
     );
+    const authoritySource = readFileSync(authorityPath, "utf8");
     const unblindMethod = authoritySource.slice(
       authoritySource.indexOf("public static bool CanUnblind")
     );

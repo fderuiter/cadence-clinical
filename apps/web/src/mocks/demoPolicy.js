@@ -7,7 +7,7 @@ import {
 const PUBLIC_API_PATHS = new Set([
   "/health",
   "/api/v1/kernel/health",
-  "/api/v1/execution/health",
+  "/api/v1/core/health",
   "/api/v1/auth/session",
   "/api/v1/telemetry/web-vitals",
 ]);
@@ -867,7 +867,7 @@ export async function evaluateDemoRequestPolicy(request, store) {
   }
 
   if (!WRITE_HTTP_METHODS.has(method)) {
-    if (/\/api\/v1\/execution\/rtsm\/cgt\//.test(pathname)) {
+    if (/\/api\/v1\/allocate\/rtsm\/cgt\//.test(pathname)) {
       if (!holdsMatrixPermission(caller, "cgt_chain_of_custody:read")) {
         return {
           status: 403,
@@ -880,7 +880,7 @@ export async function evaluateDemoRequestPolicy(request, store) {
         };
       }
     }
-    if (/\/api\/v1\/execution\/rtsm\/kits\//.test(pathname)) {
+    if (/\/api\/v1\/allocate\/rtsm\/kits\//.test(pathname)) {
       if (!holdsMatrixPermission(caller, "rtsm_supply:read")) {
         return {
           status: 403,
@@ -893,7 +893,7 @@ export async function evaluateDemoRequestPolicy(request, store) {
         };
       }
     }
-    if (/\/api\/v1\/execution\/randomization\/schemes/.test(pathname)) {
+    if (/\/api\/v1\/allocate\/randomization\/schemes/.test(pathname)) {
       if (
         !holdsMatrixPermission(caller, "randomization_scheme:read") &&
         !holdsMatrixPermission(caller, "randomization_scheme:draft")
@@ -928,10 +928,7 @@ export async function evaluateDemoRequestPolicy(request, store) {
   };
 
   // 1. Participant registration, state transitions, consent, and emergency unblinding
-  if (
-    method === "POST" &&
-    /\/api\/v1\/execution\/subjects\/?$/.test(pathname)
-  ) {
+  if (method === "POST" && /\/api\/v1\/beacon\/subjects\/?$/.test(pathname)) {
     const payload = await readClonedBody();
     const denied = evaluateSubjectAuthority(
       caller,
@@ -942,7 +939,7 @@ export async function evaluateDemoRequestPolicy(request, store) {
   }
 
   const subjectStateMatch = pathname.match(
-    /\/api\/v1\/execution\/subjects\/([^/]+)\/state$/
+    /\/api\/v1\/beacon\/subjects\/([^/]+)\/state$/
   );
   if (subjectStateMatch) {
     const subjectId = decodeURIComponent(subjectStateMatch[1]);
@@ -960,7 +957,7 @@ export async function evaluateDemoRequestPolicy(request, store) {
   }
 
   const rtsmUnblindMatch = pathname.match(
-    /\/api\/v1\/execution\/rtsm\/unblind\/([^/]+)$/
+    /\/api\/v1\/allocate\/rtsm\/unblind\/([^/]+)$/
   );
   if (rtsmUnblindMatch) {
     const subjectId = decodeURIComponent(rtsmUnblindMatch[1]);
@@ -1236,7 +1233,7 @@ export async function evaluateDemoRequestPolicy(request, store) {
   }
 
   // 6. Site activation & CTMS mutations
-  if (/\/api\/v1\/execution\/sites\/[^/]+\/activate$/.test(pathname)) {
+  if (/\/api\/v1\/atlas\/sites\/[^/]+\/activate$/.test(pathname)) {
     if (!hasAnyRole(caller, SITE_ACTIVATION_ROLES)) {
       return {
         status: 403,
@@ -1310,11 +1307,11 @@ export async function evaluateDemoRequestPolicy(request, store) {
   }
 
   // 8. RTSM kit seeding / allocation / dispensing / randomization schemes
-  if (/\/api\/v1\/execution\/(rtsm|randomization)\//.test(pathname)) {
+  if (/\/api\/v1\/allocate\/(rtsm|randomization)\//.test(pathname)) {
     let allowed;
-    if (/\/api\/v1\/execution\/randomization\/schemes/.test(pathname)) {
+    if (/\/api\/v1\/allocate\/randomization\/schemes/.test(pathname)) {
       const isApprove =
-        /\/api\/v1\/execution\/randomization\/schemes\/[^/]+\/approve$/.test(
+        /\/api\/v1\/allocate\/randomization\/schemes\/[^/]+\/approve$/.test(
           pathname
         );
       allowed = holdsMatrixPermission(
@@ -1323,16 +1320,16 @@ export async function evaluateDemoRequestPolicy(request, store) {
           ? "randomization_scheme:approve"
           : "randomization_scheme:draft"
       );
-    } else if (/\/api\/v1\/execution\/rtsm\/cgt\//.test(pathname)) {
+    } else if (/\/api\/v1\/allocate\/rtsm\/cgt\//.test(pathname)) {
       allowed = holdsMatrixPermission(caller, "cgt_chain_of_custody:write");
     } else if (
-      /\/api\/v1\/execution\/rtsm\/kits\/seed-inventory/.test(pathname) ||
+      /\/api\/v1\/allocate\/rtsm\/kits\/seed-inventory/.test(pathname) ||
       (method === "POST" &&
-        /\/api\/v1\/execution\/rtsm\/kits\/?$/.test(pathname))
+        /\/api\/v1\/allocate\/rtsm\/kits\/?$/.test(pathname))
     ) {
       allowed = holdsMatrixPermission(caller, "ip_kit_inventory:seed");
     } else if (
-      /\/api\/v1\/execution\/rtsm\/(dispense|allocate)\//.test(pathname)
+      /\/api\/v1\/allocate\/rtsm\/(dispense|allocate)\//.test(pathname)
     ) {
       allowed =
         hasAnyRole(caller, PARTICIPANT_MANAGEMENT_ROLES) ||

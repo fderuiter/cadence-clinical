@@ -207,12 +207,12 @@ public sealed partial class ContainerImagePinTests
 
         int gatewayStart = compose.IndexOf("\n  gateway:\n", StringComparison.Ordinal);
         int designerStart = compose.IndexOf("\n  designer:\n", StringComparison.Ordinal);
-        int executionStart = compose.IndexOf("\n  execution:\n", StringComparison.Ordinal);
+        int platformHostStart = compose.IndexOf("\n  platform-host:\n", StringComparison.Ordinal);
         compose[gatewayStart..designerStart].Should().Contain("<<: *dotnet-service")
             .And.Contain("<<: *dotnet-env")
             .And.NotContain("*db-env")
             .And.NotContain("*db-depends");
-        compose[designerStart..executionStart].Should().Contain("<<: *dotnet-service")
+        compose[designerStart..platformHostStart].Should().Contain("<<: *dotnet-service")
             .And.Contain("<<: *dotnet-env")
             .And.NotContain("*db-env")
             .And.NotContain("*db-depends");
@@ -246,10 +246,12 @@ public sealed partial class ContainerImagePinTests
 
         foreach (string appName in composeApps.Concat(ciDotnetApps).Distinct(StringComparer.Ordinal))
         {
-            string projectDir = Path.Combine(Root, "apps", appName, "src");
-            Directory.Exists(projectDir).Should().BeTrue($"APP_NAME '{appName}' must resolve to apps/{appName}/src");
+            string projectDir = string.Equals(appName, "platform-host", StringComparison.Ordinal)
+                ? Path.Combine(Root, "platform", "host", "Cadence.Platform.Host")
+                : Path.Combine(Root, "apps", appName, "src");
+            Directory.Exists(projectDir).Should().BeTrue($"APP_NAME '{appName}' must resolve to its .csproj project directory");
             Directory.GetFiles(projectDir, "*.csproj").Should().ContainSingle(
-                $"apps/{appName}/src must contain a single .csproj for docker/Dockerfile.dotnet");
+                $"project directory '{projectDir}' must contain a single .csproj for docker/Dockerfile.dotnet");
         }
     }
 

@@ -28,7 +28,6 @@
     <ProjectReference Include="..\Cadence.TestSupport\Cadence.TestSupport.csproj" />
     <ProjectReference Include="..\..\apps\payments\src\Cadence.Apps.Payments.csproj" />
     <ProjectReference Include="..\..\apps\econsent\src\Cadence.Apps.Econsent.csproj" />
-    <ProjectReference Include="..\..\apps\execution\src\Cadence.Apps.Execution.csproj" />
     <ProjectReference Include="..\..\products\folio\Cadence.Products.Folio.Ecrf\Cadence.Products.Folio.Ecrf.csproj" />
     <ProjectReference Include="..\..\apps\apphost\src\Cadence.AppHost.csproj" />
     <ProjectReference Include="..\..\packages\topology\src\Cadence.Topology.csproj" />

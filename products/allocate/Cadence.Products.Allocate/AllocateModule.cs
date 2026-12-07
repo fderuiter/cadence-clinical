@@ -1,13 +1,20 @@
 using System;
 
 using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Security;
+using Cadence.Products.Allocate.Cgt;
 using Cadence.Products.Allocate.Contracts;
+using Cadence.Products.Allocate.Devices;
 using Cadence.Products.Allocate.Endpoints;
+using Cadence.Products.Allocate.Persistence;
 using Cadence.Products.Allocate.Randomization;
+using Cadence.Products.Allocate.Security;
 using Cadence.Products.Allocate.SupplyCustody;
 using Cadence.Products.Allocate.Unblinding;
 
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -15,9 +22,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Cadence.Products.Allocate;
 
 /// <summary>
-/// Cadence Allocate modular monolith registration (Tier 3 Contract Freeze, zero UI) exposing blinded
-/// randomization, supply kit custody, and strictly governed emergency unblinding under
-/// <c>/api/v1/allocate</c> and isolated schema <c>allocate</c>.
+/// Product module definition for Cadence Allocate owning schema <c>allocate</c> and blinding boundaries.
 /// </summary>
 public sealed class AllocateModule : ICadenceProductModule
 {
@@ -32,10 +37,37 @@ public sealed class AllocateModule : ICadenceProductModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.AddGxPProductPostgres<AllocateDbContext>(
+            configuration,
+            SchemaName,
+            static options => options.ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
+        services.AddGxPProductSignatureTokens<AllocateDbContext>();
+
+        services.Configure<AllocationProtectionOptions>(options =>
+        {
+            options.KeyBase64 = configuration[AllocationProtectionOptions.ConfigurationKey]
+                ?? Environment.GetEnvironmentVariable(AllocationProtectionOptions.ConfigurationKey);
+        });
+        services.Configure<CgtBarcodeProtectionOptions>(options =>
+        {
+            options.KeyBase64 = configuration[CgtBarcodeProtectionOptions.ConfigurationKey]
+                ?? Environment.GetEnvironmentVariable(CgtBarcodeProtectionOptions.ConfigurationKey);
+        });
+
+        services.TryAddSingleton<IAllocationProtector, AesGcmAllocationProtector>();
+        services.TryAddSingleton<AllocateDualSignatureReplayStore>();
+        services.TryAddScoped<AllocateDualSignatureVerifier>();
+        services.TryAddSingleton<IAllocateDeviceEventPublisher, NullAllocateDeviceEventPublisher>();
+
         services.TryAddSingleton<AllocateStateStore>();
         services.TryAddSingleton<IAllocateRandomizationService, AllocateRandomizationService>();
         services.TryAddSingleton<IAllocateUnblindingService, AllocateUnblindingService>();
         services.TryAddSingleton<IAllocateSupplyCustodyService, AllocateSupplyCustodyService>();
+
+        services.TryAddScoped<IAllocateSchemeGovernanceService, AllocateSchemeGovernanceService>();
+        services.TryAddScoped<IAllocateIpKitService, AllocateIpKitService>();
+        services.TryAddScoped<IAllocateCgtService, AllocateCgtService>();
+        services.TryAddScoped<IAllocateDeviceService, AllocateDeviceService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

@@ -11,11 +11,11 @@
 
 ## Profiles and existing infrastructure
 
-| Setting                     | Values                                                     | Effect                                                                                                                                                                 |
-| --------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AppHost:Profile`           | `full` (default), `core`                                   | `core` runs the gateway, the kernel API host, execution, etmf, ctms, knowledge and the web app. `full` adds the other 12 services, MinIO and the subject portal.       |
-| `ConnectionStrings:cadence` | an Npgsql connection string                                | Use this existing database instead of starting the PostgreSQL container. The services apply their migrations to it.                                                    |
-| `AppHost:OidcAuthority`     | a Keycloak realm URL, `http(s)://host:port/realms/<realm>` | Use this issuer for the gateway and the web app instead of starting the Keycloak container. The realm needs the `cadence-web` client from `docker/cadence-realm.json`. |
+| Setting                     | Values                                                     | Effect                                                                                                                                                                                          |
+| --------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AppHost:Profile`           | `full` (default), `core`                                   | `core` runs the gateway, the kernel API host, `platform-host`, `beacon-portal`, etmf, ctms, knowledge and the web app. `full` adds the remaining legacy services, MinIO and the subject portal. |
+| `ConnectionStrings:cadence` | an Npgsql connection string                                | Use this existing database instead of starting the PostgreSQL container. The services apply their migrations to it.                                                                             |
+| `AppHost:OidcAuthority`     | a Keycloak realm URL, `http(s)://host:port/realms/<realm>` | Use this issuer for the gateway and the web app instead of starting the Keycloak container. The realm needs the `cadence-web` client from `docker/cadence-realm.json`.                          |
 
 Pass them on the command line after `--` (`-- --AppHost:Profile=core`) or as environment variables
 (`AppHost__Profile=core`). An unknown profile or a malformed authority stops the AppHost with a message. In the
@@ -36,18 +36,19 @@ routes answer as the service being down.
   origin), `CADENCE_GATEWAY_URL` (where its `/api` proxy forwards, #5451) and the `VITE_KEYCLOAK_*` settings. The dev realm's `cadence-web` client allows its redirect URI,
   `http://localhost:5174/subject-portal/*`.
 - Projects, each on the host port docker compose publishes it on, so the gateway's Development defaults and the
-  web dev server's `/api` proxy to `http://localhost:8000` work for both (`core` runs 8000, 8002, 8003, 8007, 8015 and 8018). Each
+  web dev server's `/api` proxy to `http://localhost:8000` work for both (`core` runs 8000, 8003, 8007, 8015, 8018, 8020 and 8021). Each
   service's port, address variable, database need and profile come from the service topology manifest
   ([`packages/topology`](../../packages/topology/README.md)); a new service still needs its `AddProject` line:
 
-  | Port | Service   | Port | Service       | Port | Service   |
-  | ---- | --------- | ---- | ------------- | ---- | --------- |
-  | 8000 | gateway   | 8006 | notifications | 8012 | org       |
-  | 8001 | designer  | 8007 | ctms          | 8013 | fileshare |
-  | 8002 | execution | 8008 | safety        | 8014 | imaging   |
-  | 8003 | etmf      | 8009 | tickets       | 8015 | knowledge |
-  | 8004 | interop   | 8010 | eisf          | 8016 | payments  |
-  | 8005 | quality   | 8011 | econsent      | 8018 | kernel    |
+  | Port | Service       | Port | Service   | Port | Service       |
+  | ---- | ------------- | ---- | --------- | ---- | ------------- |
+  | 8000 | gateway       | 8007 | ctms      | 8014 | imaging       |
+  | 8001 | designer      | 8008 | safety    | 8015 | knowledge     |
+  | 8003 | etmf          | 8009 | tickets   | 8016 | payments      |
+  | 8004 | interop       | 8010 | eisf      | 8018 | kernel        |
+  | 8005 | quality       | 8011 | econsent  | 8020 | platform-host |
+  | 8006 | notifications | 8012 | org       | 8021 | beacon-portal |
+  |      |               | 8013 | fileshare |      |               |
 
 - Every service except the gateway and designer references the `cadence` database
   (`ConnectionStrings:cadence`), waits for PostgreSQL, and applies its own migrations on start
@@ -70,13 +71,12 @@ issuer never asks for the Keycloak admin):
 - `gateway-secret`, passed to every service as `GATEWAY_SECRET` (at least 32 characters);
 - `audit-log-secret-key`, passed to every backend service as `AUDIT_LOG_SECRET_KEY` (at least 16 characters; every host calling `AddCadenceSecurity` refuses to start without it);
 - `data-protection-key`, passed to every host (including `gateway` and `designer`) as `CADENCE_DATA_PROTECTION_KEY` alongside `CADENCE_DATA_PROTECTION_KEYS_PATH` (`<LocalApplicationData>/cadence/dpkeys` or `DataProtection:KeysDirectory`), encrypting each service's ASP.NET Core Data Protection XML key ring at rest with AES-256-GCM (base64 of 32 bytes; every host refuses to start without it, ADR-2260, ADR-2494);
-- `demographics-encryption-key`, passed to execution as `DemographicsEncryption__KeyBase64` (base64 AES key of
-  16, 24 or 32 bytes; execution refuses to start without one, ADR-2490);
-- `randomization-allocation-key`, passed to execution as `RANDOMIZATION_ALLOCATION_KEY` (base64 of 32 bytes, a
-  different key; it encrypts randomisation lists, allocations and kit arm labels, and execution refuses to start
-  without one, ADR-2640);
-- `cgt-barcode-hmac-key`, passed to execution as `CGT_BARCODE_HMAC_KEY` (base64 of 32 bytes, a different key; it
-  verifies CGT chain-of-custody bag barcodes, and execution refuses to start without one,
+- `demographics-encryption-key`, passed to platform-host as `DemographicsEncryption__KeyBase64` (base64 AES key of
+  16, 24 or 32 bytes; ADR-2490);
+- `randomization-allocation-key`, passed to platform-host as `RANDOMIZATION_ALLOCATION_KEY` (base64 of 32 bytes, a
+  different key; it encrypts randomisation lists, allocations and kit arm labels, ADR-2640);
+- `cgt-barcode-hmac-key`, passed to platform-host as `CGT_BARCODE_HMAC_KEY` (base64 of 32 bytes, a different key; it
+  verifies CGT chain-of-custody bag barcodes,
   [ADR-2666](../../docs/adr/2026-11-24-atomic-dual-signer-step-up-verification-and-startup-validated-cgt-barcode-key.md));
 - `field-encryption-key`, passed to econsent and payments as `FIELD_ENCRYPTION_KEY`, and `field-lookup-hash-key`,
   passed to interop as `FIELD_LOOKUP_HASH_KEY` (base64 of 32 bytes each, ADR-2494);

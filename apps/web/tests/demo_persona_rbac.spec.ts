@@ -237,7 +237,7 @@ describe("Demo persona RBAC scoping, blinding, sign-out & sandbox reset", () => 
       const authStore = useAuthStore();
       authStore.clearAuth();
 
-      const res = await fetch(`${origin}/api/v1/execution/subjects`);
+      const res = await fetch(`${origin}/api/v1/beacon/subjects`);
       expect(res.status).toBe(401);
     });
 
@@ -245,7 +245,7 @@ describe("Demo persona RBAC scoping, blinding, sign-out & sandbox reset", () => 
       const authStore = useAuthStore();
       authStore.startDemoSession("auditor");
 
-      const listRes = await fetch(`${origin}/api/v1/execution/subjects`);
+      const listRes = await fetch(`${origin}/api/v1/beacon/subjects`);
       expect(listRes.status).toBe(200);
       const page = await listRes.json();
       const firstSubject = page.items[0];
@@ -264,7 +264,7 @@ describe("Demo persona RBAC scoping, blinding, sign-out & sandbox reset", () => 
       );
       expect(sigRes.status).toBe(403);
 
-      const postRes = await fetch(`${origin}/api/v1/execution/subjects`, {
+      const postRes = await fetch(`${origin}/api/v1/beacon/subjects`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -280,7 +280,7 @@ describe("Demo persona RBAC scoping, blinding, sign-out & sandbox reset", () => 
       expect(postRes.status).toBe(403);
 
       const patchRes = await fetch(
-        `${origin}/api/v1/execution/subjects/${firstSubject.id}/state`,
+        `${origin}/api/v1/beacon/subjects/${firstSubject.id}/state`,
         {
           method: "PATCH",
           headers: {
@@ -362,22 +362,19 @@ describe("Demo persona RBAC scoping, blinding, sign-out & sandbox reset", () => 
       );
       expect(crcSdvRes.status).toBe(403);
 
-      const crcWrongSiteRes = await fetch(
-        `${origin}/api/v1/execution/subjects`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Change-Reason": "Out-of-scope site enrollment",
-          },
-          body: JSON.stringify({
-            study_id: "DEMO-01",
-            site_id: "SITE-102",
-            subject_id: "SUBJ-WRONG-SITE",
-            status: "SCREENED",
-          }),
-        }
-      );
+      const crcWrongSiteRes = await fetch(`${origin}/api/v1/beacon/subjects`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Change-Reason": "Out-of-scope site enrollment",
+        },
+        body: JSON.stringify({
+          study_id: "DEMO-01",
+          site_id: "SITE-102",
+          subject_id: "SUBJ-WRONG-SITE",
+          status: "SCREENED",
+        }),
+      });
       expect(crcWrongSiteRes.status).toBe(403);
 
       for (const [idx, reviewerPersona] of (
@@ -387,7 +384,7 @@ describe("Demo persona RBAC scoping, blinding, sign-out & sandbox reset", () => 
         authStore.switchPersona(reviewerPersona);
 
         const subjectWriteRes = await fetch(
-          `${origin}/api/v1/execution/subjects`,
+          `${origin}/api/v1/beacon/subjects`,
           {
             method: "POST",
             headers: {
@@ -469,7 +466,7 @@ describe("Demo persona RBAC scoping, blinding, sign-out & sandbox reset", () => 
       authStore.startDemoSession("site_crc");
 
       const blindedSubjectRes = await fetch(
-        `${origin}/api/v1/execution/subjects/${site101Participant.enrollmentUuid}`
+        `${origin}/api/v1/beacon/subjects/${site101Participant.enrollmentUuid}`
       );
       expect(blindedSubjectRes.status).toBe(200);
       const blindedSubject = await blindedSubjectRes.json();
@@ -508,7 +505,7 @@ describe("Demo persona RBAC scoping, blinding, sign-out & sandbox reset", () => 
       authStore.switchPersona("super_admin");
 
       const unblindedSubjectRes = await fetch(
-        `${origin}/api/v1/execution/subjects/${site101Participant.enrollmentUuid}`
+        `${origin}/api/v1/beacon/subjects/${site101Participant.enrollmentUuid}`
       );
       const unblindedSubject = await unblindedSubjectRes.json();
       expect(unblindedSubject.treatment_group).toBe("ARM-A");

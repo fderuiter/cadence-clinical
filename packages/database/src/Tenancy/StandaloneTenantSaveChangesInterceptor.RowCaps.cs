@@ -26,7 +26,7 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor
         CancellationToken cancellationToken)
     {
         string contextName = context.GetType().Name;
-        if (string.Equals(contextName, "ExecutionDbContext", StringComparison.Ordinal))
+        if (contextName is "BeaconDbContext" or "ExecutionDbContext")
         {
             await EnforceExecutionParticipantCapAsync(context, targetTenantId, tenantEntries, scoping, cancellationToken)
                 .ConfigureAwait(false);
@@ -45,7 +45,7 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor
         TenantScopingCaps scoping)
     {
         string contextName = context.GetType().Name;
-        if (string.Equals(contextName, "ExecutionDbContext", StringComparison.Ordinal))
+        if (contextName is "BeaconDbContext" or "ExecutionDbContext")
         {
             EnforceExecutionParticipantCapSync(context, targetTenantId, tenantEntries, scoping);
         }
@@ -97,9 +97,12 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor
         }
         else
         {
-            var task = (Task<int>)CountByGuidTenantAsyncMethod
-                .MakeGenericMethod(subjectEntityType.ClrType)
-                .Invoke(null, [context, targetTenantId, cancellationToken])!;
+            IProperty tenantProp = subjectEntityType.FindProperty(StandaloneTenantModelExtensions.TenantPropertyName)
+                ?? throw new InvalidOperationException($"Entity '{subjectEntityType.Name}' is missing TenantId metadata.");
+            object tenantFilterValue = ResolveTenantClrFilterValue(tenantProp.ClrType, targetTenantId);
+            var task = (Task<int>)CountByTenantAsyncMethod
+                .MakeGenericMethod(subjectEntityType.ClrType, tenantProp.ClrType)
+                .Invoke(null, [context, tenantFilterValue, cancellationToken])!;
             persistedCount = await task.ConfigureAwait(false);
         }
 
@@ -148,9 +151,12 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor
         }
         else
         {
-            persistedCount = (int)CountByGuidTenantSyncMethod
-                .MakeGenericMethod(subjectEntityType.ClrType)
-                .Invoke(null, [context, targetTenantId])!;
+            IProperty tenantProp = subjectEntityType.FindProperty(StandaloneTenantModelExtensions.TenantPropertyName)
+                ?? throw new InvalidOperationException($"Entity '{subjectEntityType.Name}' is missing TenantId metadata.");
+            object tenantFilterValue = ResolveTenantClrFilterValue(tenantProp.ClrType, targetTenantId);
+            persistedCount = (int)CountByTenantSyncMethod
+                .MakeGenericMethod(subjectEntityType.ClrType, tenantProp.ClrType)
+                .Invoke(null, [context, tenantFilterValue])!;
         }
 
         int projectedTotal = persistedCount + addedSubjects;

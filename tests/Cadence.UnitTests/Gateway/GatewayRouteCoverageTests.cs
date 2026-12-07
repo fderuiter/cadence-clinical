@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
-using Cadence.UnitTests.Execution;
 using Cadence.UnitTests.TestSupport;
 
 using FluentAssertions;
@@ -34,7 +33,7 @@ public sealed class GatewayRouteCoverageTests
     private static readonly Dictionary<string, Func<Task<IReadOnlyList<string>>>> ServicesByCluster = new(StringComparer.Ordinal)
     {
         ["designer-cluster"] = MappedPaths<Cadence.Apps.Designer.Program>,
-        ["execution-cluster"] = ExecutionPaths,
+        ["platform-host-cluster"] = MappedPaths<Cadence.Platform.Host.Program>,
         ["etmf-cluster"] = MappedPaths<Cadence.Apps.Etmf.Program>,
         ["interop-cluster"] = MappedPaths<Cadence.Apps.Interop.Program>,
         ["quality-cluster"] = MappedPaths<Cadence.Apps.Quality.Program>,
@@ -113,13 +112,6 @@ public sealed class GatewayRouteCoverageTests
             .UseTestImagingDeidentificationKeys()
             .UseTestBiometricLivenessKey()
             .ConfigureTestServices(services => services.RemoveBackgroundHostedServices()));
-        return PathsOf(factory.Services);
-    }
-
-    // Execution needs its in-memory database stand-in to start without PostgreSQL.
-    private static async Task<IReadOnlyList<string>> ExecutionPaths()
-    {
-        await using var factory = new ExecutionApiFactory();
         return PathsOf(factory.Services);
     }
 

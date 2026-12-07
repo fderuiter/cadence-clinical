@@ -42,7 +42,7 @@ namespace Cadence.UnitTests.Gateway;
 public sealed class GatewayAuthenticationTests(GatewayAuthenticationTests.GatewayFixture fixture)
     : IClassFixture<GatewayAuthenticationTests.GatewayFixture>
 {
-    private const string ProxiedPath = "/api/v1/execution/subjects/s-1";
+    private const string ProxiedPath = "/api/v1/beacon/subjects/s-1";
 
     [Fact]
     [Trait("Category", "GxP_OQ")]
@@ -459,7 +459,7 @@ public sealed class GatewayAuthenticationTests(GatewayAuthenticationTests.Gatewa
 
             Gateway = new WebApplicationFactory<Cadence.Apps.Gateway.Program>().WithWebHostBuilder(host => host
                 .UseSetting("OIDC_AUTHORITY", Issuer)
-                .UseSetting("EXECUTION_SERVICE_URL", downstreamUrl)
+                .UseSetting("PLATFORM_HOST_SERVICE_URL", downstreamUrl)
                 .UseSetting("KERNEL_SERVICE_URL", downstreamUrl)
                 .UseTestGatewaySecret()
                 .ConfigureTestServices(services =>

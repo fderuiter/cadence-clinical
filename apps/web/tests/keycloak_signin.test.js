@@ -219,7 +219,7 @@ describe("Bearer token attachment", () => {
         tokenParsed: { realm_access: { roles: [] } },
       });
 
-      await target.fetch("http://localhost:8000/api/v1/execution/labs");
+      await target.fetch("http://localhost:8000/api/v1/lens/labs");
 
       expect(calls[0].init.headers.get("Authorization")).toBe(
         "Bearer access-token-1"

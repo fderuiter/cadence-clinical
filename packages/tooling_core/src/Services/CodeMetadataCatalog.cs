@@ -60,7 +60,7 @@ public static partial class CodeMetadataCatalog
     [GeneratedRegex(@"public\s+const\s+int\s+GatewayPort\s*=\s*(\d+)\s*;")]
     private static partial Regex GatewayPortConstRegex();
 
-    [GeneratedRegex(@"new\s*\(\s*""([^""]+)""\s*,\s*""([^""]+)""\s*,\s*(\d+)\s*,\s*""([^""]+)""\s*,\s*\[([^\]]*)\]\s*,\s*Database:\s*(true|false)\s*,\s*Core:\s*(true|false)\s*\)")]
+    [GeneratedRegex(@"new\s*\(\s*""([^""]+)""\s*,\s*""([^""]+)""\s*,\s*(\d+)\s*,\s*""([^""]+)""\s*,\s*\[([^\]]*)\]\s*,\s*Database:\s*(true|false)\s*,\s*Core:\s*(true|false)(?:,\s*ReadmeRelativePath:\s*""([^""]+)"")?\s*\)")]
     private static partial Regex TopologyEntryRegex();
 
     [GeneratedRegex(@"""([^""]+)""")]
@@ -103,7 +103,8 @@ public static partial class CodeMetadataCatalog
                 string[] routes = QuotedStringRegex().Matches(groups[5].Value).Select(q => q.Groups[1].Value).ToArray();
                 bool database = string.Equals(groups[6].Value, "true", StringComparison.Ordinal);
                 bool core = string.Equals(groups[7].Value, "true", StringComparison.Ordinal);
-                parsedServices.Add(new CadenceService(name, dir, port, urlVar, routes, database, core));
+                string? readmePath = groups[8].Success ? groups[8].Value : null;
+                parsedServices.Add(new CadenceService(name, dir, port, urlVar, routes, database, core, readmePath));
             }
 
             if (parsedServices.Count > 0)

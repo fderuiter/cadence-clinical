@@ -1,5 +1,5 @@
 /**
- * Generated from apps/execution/src/Domain/Subjects/{SubjectStateCodec,SubjectTransitionGraph}.cs and Application/Subjects/SubjectAuthority.cs by scripts/generate-canvas-contracts.js.
+ * Generated from products/beacon/Cadence.Products.Beacon/Subjects/{SubjectStateCodec,SubjectTransitionGraph,SubjectAuthority}.cs by scripts/generate-canvas-contracts.js.
  * Do not edit manually; run `pnpm --filter web generate:api` to regenerate.
  */
 

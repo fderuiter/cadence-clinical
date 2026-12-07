@@ -36,7 +36,8 @@ public sealed class ServiceTopologyTests
         {
             service.UrlVariable.Should().Be($"{service.Name.Replace('-', '_').ToUpperInvariant()}_SERVICE_URL");
             service.RoutePrefixes.Should().NotBeEmpty(service.Name);
-            File.Exists(Path.Combine(Root, "apps", service.Directory, "README.md")).Should().BeTrue($"apps/{service.Directory} is {service.Name}'s directory");
+            File.Exists(Path.Combine(Root, service.EffectiveReadmePath.Replace('/', Path.DirectorySeparatorChar)))
+                .Should().BeTrue($"{service.EffectiveReadmePath} is {service.Name}'s README");
         }
 
         ServiceTopology.Get("kernel").LocalUrl.Should().Be(new Uri("http://localhost:8018/"));
@@ -83,7 +84,7 @@ public sealed class ServiceTopologyTests
             localDev.Should().MatchRegex($@"\|\s*(?:{Regex.Escape(service.Name)}|{Regex.Escape(service.Directory)})\b[^|]*\|\s*{port}\s*\|", service.Name);
             appHost.Should().MatchRegex($@"\|\s*{port}\s*\|\s*{Regex.Escape(service.Name)}\s*\|", service.Name);
             architecture.Should().MatchRegex(
-                $@"\[{Regex.Escape(service.Directory)}\]\(apps/{Regex.Escape(service.Directory)}/README\.md\)\s*\|[^|]*\|\s*{port}\s*\|", service.Name);
+                $@"\[{Regex.Escape(service.Directory)}\]\({Regex.Escape(service.EffectiveReadmePath)}\)\s*\|[^|]*\|\s*{port}\s*\|", service.Name);
             foreach (var prefix in service.RoutePrefixes)
             {
                 gatewayRoutes.Should().MatchRegex(

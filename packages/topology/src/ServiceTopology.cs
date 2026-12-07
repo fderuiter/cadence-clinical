@@ -19,6 +19,7 @@ namespace Cadence.Topology;
 /// </param>
 /// <param name="Database">Whether it needs the PostgreSQL connection and the audit-log key.</param>
 /// <param name="Core">Whether the AppHost's <c>core</c> profile runs it.</param>
+/// <param name="ReadmeRelativePath">Optional repository-relative path to the service README when not under <c>apps/</c>.</param>
 public sealed record CadenceService(
     string Name,
     string Directory,
@@ -26,13 +27,17 @@ public sealed record CadenceService(
     string UrlVariable,
     IReadOnlyList<string> RoutePrefixes,
     bool Database,
-    bool Core)
+    bool Core,
+    string? ReadmeRelativePath = null)
 {
     /// <summary>The gateway's cluster for this service.</summary>
     public string ClusterId => $"{Name}-cluster";
 
     /// <summary>The address the gateway uses in Development when <see cref="UrlVariable"/> is not set.</summary>
     public Uri LocalUrl => new UriBuilder(Uri.UriSchemeHttp, "localhost", Port).Uri;
+
+    /// <summary>Repository-relative path to the service README.</summary>
+    public string EffectiveReadmePath => ReadmeRelativePath ?? $"apps/{Directory}/README.md";
 }
 
 /// <summary>
@@ -50,7 +55,6 @@ public static class ServiceTopology
     public static IReadOnlyList<CadenceService> Services { get; } =
     [
         new("designer", "designer", 8001, "DESIGNER_SERVICE_URL", ["studies", "protocols"], Database: false, Core: false),
-        new("execution", "execution", 8002, "EXECUTION_SERVICE_URL", ["execution"], Database: true, Core: true),
         new("etmf", "etmf", 8003, "ETMF_SERVICE_URL", ["etmf"], Database: true, Core: true),
         new("interop", "interop", 8004, "INTEROP_SERVICE_URL", ["interop"], Database: true, Core: false),
         new("quality", "quality", 8005, "QUALITY_SERVICE_URL", ["quality"], Database: true, Core: false),
@@ -66,6 +70,7 @@ public static class ServiceTopology
         new("knowledge", "knowledge", 8015, "KNOWLEDGE_SERVICE_URL", ["knowledge", "training"], Database: true, Core: true),
         new("payments", "payments", 8016, "PAYMENTS_SERVICE_URL", ["payments"], Database: true, Core: false),
         new("kernel", "kernel-api", 8018, "KERNEL_SERVICE_URL", ["kernel", "ai", "execution/forms"], Database: true, Core: true),
+        new("platform-host", "platform-host", 8020, "PLATFORM_HOST_SERVICE_URL", ["platform", "core", "blueprint", "folio", "atlas", "beacon", "assure", "allocate", "vigil", "lens"], Database: true, Core: true, ReadmeRelativePath: "platform/host/Cadence.Platform.Host/README.md"),
     ];
 
     /// <summary>The service called <paramref name="name"/>.</summary>

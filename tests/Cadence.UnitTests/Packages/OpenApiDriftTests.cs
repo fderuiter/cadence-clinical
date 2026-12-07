@@ -147,7 +147,7 @@ public sealed class OpenApiDriftTests : IDisposable
     }
 
     [Theory]
-    [InlineData("apps/execution/src/Endpoints/SubjectEndpoints.cs", "execution")]
+    [InlineData("platform/host/Cadence.Platform.Host/CoreEndpoints.cs", "platform")]
     [InlineData("products/folio/Cadence.Products.Folio.Ecrf/FolioEcrfModule.cs", "execution_forms")]
     [InlineData("apps/kernel-api/src/Host/Program.cs", "kernel")]
     [InlineData("apps/kernel/src/Sample.cs", "kernel")]

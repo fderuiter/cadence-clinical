@@ -2,6 +2,7 @@ using System;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Persistence;
+using Cadence.Products.Folio.Coding;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -29,6 +30,10 @@ public sealed class FolioDbContext(DbContextOptions<FolioDbContext> options)
     public DbSet<FolioSdvVerification> SdvVerifications => Set<FolioSdvVerification>();
 
     public DbSet<FolioESourceAttestation> ESourceAttestations => Set<FolioESourceAttestation>();
+
+    public DbSet<BulkSynonymImportJob> BulkSynonymImportJobs => Set<BulkSynonymImportJob>();
+
+    public DbSet<SynonymRule> SynonymRules => Set<SynonymRule>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -128,6 +133,45 @@ public sealed class FolioDbContext(DbContextOptions<FolioDbContext> options)
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
             entity.HasOne(e => e.Form).WithMany().HasForeignKey(e => e.FormId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.SourceSystem, e.ExternalRecordId }).IsUnique();
+        });
+
+        modelBuilder.Entity<BulkSynonymImportJob>(entity =>
+        {
+            entity.ToTable("bulk_synonym_import_jobs", FolioSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.Scope).HasMaxLength(32).IsRequired();
+            entity.Property(e => e.StudyKey).HasMaxLength(255);
+            entity.Property(e => e.FileName).HasMaxLength(255).IsRequired();
+            entity.Property(e => e.FileHash).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.Status).HasMaxLength(32).IsRequired();
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.CreatedAt });
+        });
+
+        modelBuilder.Entity<SynonymRule>(entity =>
+        {
+            entity.ToTable("synonym_rules", FolioSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.Scope).HasMaxLength(32).IsRequired();
+            entity.Property(e => e.StudyKey).HasMaxLength(255);
+            entity.Property(e => e.VerbatimText).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.DictionaryType).HasMaxLength(32).IsRequired();
+            entity.Property(e => e.DictionaryVersion).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.TargetCode).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.TargetTerm).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.TargetLevel).HasMaxLength(32);
+            entity.Property(e => e.Status).HasMaxLength(32).IsRequired();
+            entity.Property(e => e.ImportJobId).IsRequired();
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasOne<BulkSynonymImportJob>().WithMany().HasForeignKey(e => e.ImportJobId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(e => e.ImportJobId);
+            entity.HasIndex(e => new { e.TenantId, e.Scope, e.StudyKey, e.Status });
         });
 
         base.OnModelCreating(modelBuilder);

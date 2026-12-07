@@ -58,7 +58,7 @@ describe("Subject Portal MSW Mock Gateway Interceptor Integration Tests", () => 
 
   it("returns 403 Forbidden for unwhitelisted administrative requests from Subject role", async () => {
     const response = await runHandler(
-      "http://localhost:8000/api/v1/execution/subjects",
+      "http://localhost:8000/api/v1/beacon/subjects",
       "POST",
       {
         "X-User-Roles": "Subject",
@@ -82,7 +82,7 @@ describe("Subject Portal MSW Mock Gateway Interceptor Integration Tests", () => 
 
   it("intercepts e-signature gated route mutations missing X-Sig-Token and returns 401", async () => {
     const response = await runHandler(
-      "http://localhost:8000/api/v1/execution/form-submissions/sign-off",
+      "http://localhost:8000/api/v1/beacon/form-submissions/sign-off",
       "POST",
       {
         "X-User-Roles": "Site Investigator",

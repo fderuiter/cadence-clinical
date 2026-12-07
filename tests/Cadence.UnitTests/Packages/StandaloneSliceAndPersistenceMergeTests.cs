@@ -85,13 +85,13 @@ public class StandaloneSliceAndPersistenceMergeTests
     [Fact]
     public void ExecutionApplicationServices_ConcurrentCommandAndQuerySliceAdditions_MergeCleanlyWithGitMergeFile() =>
         AssertCoordinatorOrDistinctSliceCleanMerge(
-            "apps/execution/src/Application/Cgt/CgtApplicationService.cs",
+            "products/allocate/Cadence.Products.Allocate/Cgt/AllocateCgtService.cs",
             "public async Task<CgtChainOfCustodyResponse> InitializeApheresisAsync(",
             "public async Task<CgtChainOfCustodyResponse> ExecuteInfusionAsync(",
             "        // Branch A: validate apheresis collection bag temperature excursion\n",
             "        // Branch B: record dual-witness bedside DIN check telemetry\n",
-            "apps/execution/src/Application/Cgt/CgtApplicationService.cs",
-            "apps/execution/src/Application/Cgt/CgtApplicationService.DestructionAndQueries.cs");
+            "products/allocate/Cadence.Products.Allocate/Cgt/AllocateCgtService.cs",
+            "products/allocate/Cadence.Products.Allocate/Cgt/AllocateCgtService.DestructionAndQueries.cs");
 
     [Fact]
     public void DicomIngestionService_ConcurrentSingleInstanceAndArchiveStreamingAdditions_MergeCleanlyWithGitMergeFile() =>

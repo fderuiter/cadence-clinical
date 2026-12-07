@@ -12,7 +12,6 @@ using Cadence.Security.DependencyInjection;
 using Cadence.Telemetry;
 using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
-using Cadence.UnitTests.Execution;
 
 using FluentAssertions;
 
@@ -105,21 +104,21 @@ public sealed class DataProtectionPersistenceTests
             protector.Unprotect(designerCiphertext).Should().Be("designer-state-across-restart");
         }
 
-        string executionCiphertext;
-        using (var executionFirst = CreatePersistentExecutionFactory(volume.Path, TestSecurityContext.DataProtectionKeyBase64))
+        string platformHostCiphertext;
+        using (var platformHostFirst = CreatePersistentPlatformHostFactory(volume.Path, TestSecurityContext.DataProtectionKeyBase64))
         {
-            var protector = executionFirst.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(SharedPurpose);
-            executionCiphertext = protector.Protect("execution-state-across-restart");
+            var protector = platformHostFirst.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(SharedPurpose);
+            platformHostCiphertext = protector.Protect("platform-host-state-across-restart");
         }
 
-        using (var executionRestarted = CreatePersistentExecutionFactory(volume.Path, TestSecurityContext.DataProtectionKeyBase64))
+        using (var platformHostRestarted = CreatePersistentPlatformHostFactory(volume.Path, TestSecurityContext.DataProtectionKeyBase64))
         {
-            var protector = executionRestarted.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(SharedPurpose);
-            protector.Unprotect(executionCiphertext).Should().Be("execution-state-across-restart");
+            var protector = platformHostRestarted.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(SharedPurpose);
+            protector.Unprotect(platformHostCiphertext).Should().Be("platform-host-state-across-restart");
         }
 
         var xmlFiles = Directory.GetFiles(volume.Path, "key-*.xml", SearchOption.AllDirectories);
-        xmlFiles.Should().HaveCount(3, "gateway, designer, and execution each persist an encrypted XML key ring in their per-service subdirectory");
+        xmlFiles.Should().HaveCount(3, "gateway, designer, and platform-host each persist an encrypted XML key ring in their per-service subdirectory");
 
         foreach (string xmlFile in xmlFiles)
         {
@@ -140,32 +139,32 @@ public sealed class DataProtectionPersistenceTests
             sharedRingDir.Path,
             TestSecurityContext.DataProtectionKeyBase64,
             isolateByApplicationName: false);
-        using var execution = CreatePersistentExecutionFactory(
+        using var platformHost = CreatePersistentPlatformHostFactory(
             sharedRingDir.Path,
             TestSecurityContext.DataProtectionKeyBase64,
             isolateByApplicationName: false);
 
         var gatewayProtector = gateway.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(SharedPurpose);
         var designerProtector = designer.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(SharedPurpose);
-        var executionProtector = execution.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(SharedPurpose);
+        var platformHostProtector = platformHost.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(SharedPurpose);
 
         string gatewayPayload = gatewayProtector.Protect("gateway-only-secret");
         string designerPayload = designerProtector.Protect("designer-only-secret");
-        string executionPayload = executionProtector.Protect("execution-only-secret");
+        string platformHostPayload = platformHostProtector.Protect("platform-host-only-secret");
 
         Action designerReadsGateway = () => designerProtector.Unprotect(gatewayPayload);
-        Action executionReadsGateway = () => executionProtector.Unprotect(gatewayPayload);
+        Action platformHostReadsGateway = () => platformHostProtector.Unprotect(gatewayPayload);
         Action gatewayReadsDesigner = () => gatewayProtector.Unprotect(designerPayload);
-        Action executionReadsDesigner = () => executionProtector.Unprotect(designerPayload);
-        Action gatewayReadsExecution = () => gatewayProtector.Unprotect(executionPayload);
-        Action designerReadsExecution = () => designerProtector.Unprotect(executionPayload);
+        Action platformHostReadsDesigner = () => platformHostProtector.Unprotect(designerPayload);
+        Action gatewayReadsPlatformHost = () => gatewayProtector.Unprotect(platformHostPayload);
+        Action designerReadsPlatformHost = () => designerProtector.Unprotect(platformHostPayload);
 
         designerReadsGateway.Should().Throw<CryptographicException>();
-        executionReadsGateway.Should().Throw<CryptographicException>();
+        platformHostReadsGateway.Should().Throw<CryptographicException>();
         gatewayReadsDesigner.Should().Throw<CryptographicException>();
-        executionReadsDesigner.Should().Throw<CryptographicException>();
-        gatewayReadsExecution.Should().Throw<CryptographicException>();
-        designerReadsExecution.Should().Throw<CryptographicException>();
+        platformHostReadsDesigner.Should().Throw<CryptographicException>();
+        gatewayReadsPlatformHost.Should().Throw<CryptographicException>();
+        designerReadsPlatformHost.Should().Throw<CryptographicException>();
     }
 
     [Fact]
@@ -410,11 +409,14 @@ public sealed class DataProtectionPersistenceTests
             .UseTestGatewaySecret()
             .UsePersistentDataProtection(keysDirectory, masterKeyBase64, isolateByApplicationName));
 
-    private static WebApplicationFactory<Cadence.Apps.Execution.Program> CreatePersistentExecutionFactory(
+    private static WebApplicationFactory<Cadence.Platform.Host.Program> CreatePersistentPlatformHostFactory(
         string keysDirectory,
         string masterKeyBase64,
         bool isolateByApplicationName = true) =>
-        new ExecutionApiFactory().WithWebHostBuilder(builder => builder
+        new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder => builder
+            .UseTestGatewaySecret()
+            .UseTestPostgresConnectionString()
+            .UseTestDemographicsKey().UseTestRandomizationKey().UseTestCgtBarcodeKey()
             .UsePersistentDataProtection(keysDirectory, masterKeyBase64, isolateByApplicationName));
 
     private sealed class TempDirectory : IDisposable

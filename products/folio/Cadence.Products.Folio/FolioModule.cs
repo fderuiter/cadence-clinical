@@ -1,11 +1,13 @@
 using System;
 
 using Cadence.Core.GxP.Modules;
+using Cadence.Products.Folio.Coding;
 using Cadence.Products.Folio.Contracts;
 using Cadence.Products.Folio.EditChecks;
 using Cadence.Products.Folio.Endpoints;
 using Cadence.Products.Folio.ESource;
 using Cadence.Products.Folio.Forms;
+using Cadence.Products.Folio.Persistence;
 using Cadence.Products.Folio.Queries;
 using Cadence.Products.Folio.Sdv;
 using Cadence.Products.Folio.Subjects;
@@ -34,12 +36,15 @@ public sealed class FolioModule : ICadenceProductModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.AddGxPProductPostgres<FolioDbContext>(configuration, SchemaName);
+
         services.TryAddSingleton<IFolioFormService, FolioFormService>();
         services.TryAddSingleton<IFolioEditCheckService, FolioEditCheckService>();
         services.TryAddSingleton<IFolioQueryService, FolioQueryService>();
         services.TryAddSingleton<IFolioSdvService, FolioSdvService>();
         services.TryAddSingleton<IFolioESourceService, FolioESourceService>();
         services.TryAddSingleton<IFolioEnrollmentSyncService, FolioEnrollmentSyncService>();
+        services.TryAddScoped<IFolioSynonymImportService, SynonymImportService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

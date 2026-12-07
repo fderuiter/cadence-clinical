@@ -10,7 +10,54 @@ namespace Cadence.Products.Lens.Persistence.Migrations;
 [DbContext(typeof(LensDbContext))]
 internal sealed class LensDbContextModelSnapshot : ModelSnapshot
 {
-    protected override void BuildModel(ModelBuilder modelBuilder) => BuildInitialModel(modelBuilder);
+    protected override void BuildModel(ModelBuilder modelBuilder) => BuildCurrentModel(modelBuilder);
+
+    internal static void BuildCurrentModel(ModelBuilder modelBuilder)
+    {
+        BuildInitialModel(modelBuilder);
+
+        modelBuilder.Entity("Cadence.Database.Signatures.ConsumedSignatureToken", entity =>
+        {
+            entity.Property<string>("TokenId").HasMaxLength(128).HasColumnType("character varying(128)");
+            entity.Property<DateTimeOffset>("ConsumedAt").HasColumnType("timestamp with time zone");
+            entity.Property<DateTimeOffset>("RetainUntil").HasColumnType("timestamp with time zone");
+            entity.HasKey("TokenId");
+            entity.HasIndex("RetainUntil");
+            entity.ToTable("consumed_signature_tokens", "lens");
+        });
+
+        modelBuilder.Entity("Cadence.Products.Lens.Toxicity.StagedAdverseEventReview", entity =>
+        {
+            ConfigureKeyAndTenant(entity);
+            entity.ToTable("staged_adverse_event_reviews", "lens");
+            entity.Property<Guid>("StudyKey").HasColumnType("uuid").HasColumnName("study_key");
+            entity.Property<Guid?>("SiteKey").HasColumnType("uuid").HasColumnName("site_key");
+            entity.Property<Guid>("ParticipantKey").HasColumnType("uuid").HasColumnName("participant_key");
+            entity.Property<string>("VisitKey").HasMaxLength(128).HasColumnType("character varying(128)").HasColumnName("visit_key");
+            entity.Property<Guid?>("ObservationRevisionId").HasColumnType("uuid").HasColumnName("observation_revision_id");
+            entity.Property<string>("TestCode").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+            entity.Property<string>("TestName").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            entity.Property<double>("LabValue").HasColumnType("double precision");
+            entity.Property<string>("Unit").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+            entity.Property<int>("CtcaeGrade").HasColumnType("integer");
+            entity.Property<string>("GradingScale").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+            entity.Property<string>("ToxicityTerm").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            entity.Property<string>("ClinicalDescription").IsRequired().HasMaxLength(1024).HasColumnType("character varying(1024)");
+            entity.Property<bool>("IsHysLawWarning").HasColumnType("boolean");
+            entity.Property<bool>("IsDeltaCheckAlert").HasColumnType("boolean");
+            entity.Property<double?>("DeltaPercentage").HasColumnType("double precision");
+            entity.Property<string>("ReviewStatus").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+            entity.Property<string>("ReviewedBy").HasMaxLength(256).HasColumnType("character varying(256)");
+            entity.Property<DateTimeOffset?>("ReviewedAt").HasColumnType("timestamp with time zone");
+            entity.Property<string>("InvestigatorNotes").HasMaxLength(2048).HasColumnType("character varying(2048)");
+            entity.Property<bool>("IsDeleted").HasColumnType("boolean");
+            entity.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone");
+            entity.Property<string>("CreatedBy").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            entity.Property<string>("ReasonForChange").IsRequired().HasMaxLength(512).HasColumnType("character varying(512)");
+            entity.Property<long>("VersionIndex").IsConcurrencyToken().HasColumnType("bigint");
+            entity.HasIndex("TenantId", "StudyKey", "SiteKey", "ReviewStatus");
+        });
+    }
 
     internal static void BuildInitialModel(ModelBuilder modelBuilder)
     {

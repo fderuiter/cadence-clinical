@@ -24,9 +24,9 @@ public static class ApiClientValidatorService
         "packages/security/src/Rbac/PermissionMatrix.ServiceRoles.cs",
         "packages/security/src/Rbac/PermissionMatrix.RolePermissions.cs",
         "packages/security/src/Rbac/PermissionMatrixDescriptions.cs",
-        "apps/execution/src/Domain/Subjects/SubjectStateCodec.cs",
-        "apps/execution/src/Domain/Subjects/SubjectTransitionGraph.cs",
-        "apps/execution/src/Application/Subjects/SubjectAuthority.cs",
+        "products/beacon/Cadence.Products.Beacon/Subjects/SubjectStateCodec.cs",
+        "products/beacon/Cadence.Products.Beacon/Subjects/SubjectTransitionGraph.cs",
+        "products/beacon/Cadence.Products.Beacon/Subjects/SubjectAuthority.cs",
     ];
 
     public static int ValidateApiClients(

@@ -4,9 +4,9 @@ import {
   requestGatewayJson,
   unwrapResponse,
 } from "./client";
-import type { paths as ExecutionPaths } from "./generated/execution";
+import type { paths } from "./generated/platform";
 
-const executionClient = createOpenApiClient<ExecutionPaths>();
+const executionClient = createOpenApiClient<paths>();
 
 export const codingApi = {
   listAssignments<T = Record<string, unknown>>(
@@ -15,7 +15,7 @@ export const codingApi = {
   ): Promise<T[]> {
     const suffix = queryString ? `?${queryString.replace(/^\?/, "")}` : "";
     return requestGatewayJson<T[]>(
-      `/api/v1/execution/coding/assignments${suffix}`,
+      `/api/v1/folio/coding/assignments${suffix}`,
       {
         changeReason,
       }
@@ -61,7 +61,7 @@ export const codingApi = {
     changeReason: string
   ): Promise<T> {
     return requestGatewayJson<T>(
-      `/api/v1/execution/coding/assignments/${encodeURIComponent(assignmentId)}/action`,
+      `/api/v1/folio/coding/assignments/${encodeURIComponent(assignmentId)}/action`,
       {
         method: "POST",
         body: payload,
@@ -75,7 +75,7 @@ export const codingApi = {
     changeReason: string
   ): Promise<T> {
     return requestGatewayJson<T>(
-      "/api/v1/execution/coding/assignments/batch-assign",
+      "/api/v1/folio/coding/assignments/batch-assign",
       {
         method: "POST",
         body: payload,
@@ -90,7 +90,7 @@ export const codingApi = {
     changeReason: string
   ): Promise<T> {
     return requestGatewayJson<T>(
-      `/api/v1/execution/coding/assignments/${encodeURIComponent(assignmentId)}/raise-query`,
+      `/api/v1/folio/coding/assignments/${encodeURIComponent(assignmentId)}/raise-query`,
       {
         method: "POST",
         body: payload,
@@ -103,7 +103,7 @@ export const codingApi = {
     payload: { dictionary_type: string; new_version: string },
     changeReason: string
   ): Promise<T> {
-    return requestGatewayJson<T>("/api/v1/execution/coding/impact-analysis", {
+    return requestGatewayJson<T>("/api/v1/folio/coding/impact-analysis", {
       method: "POST",
       body: payload,
       changeReason,
@@ -114,7 +114,7 @@ export const codingApi = {
     formData: FormData,
     changeReason: string
   ): Promise<T> {
-    return requestGatewayJson<T>("/api/v1/execution/coding/synonyms/validate", {
+    return requestGatewayJson<T>("/api/v1/folio/coding/synonyms/validate", {
       method: "POST",
       body: formData,
       changeReason,
@@ -125,7 +125,7 @@ export const codingApi = {
     formData: FormData,
     changeReason: string
   ): Promise<T> {
-    return requestGatewayJson<T>("/api/v1/execution/coding/synonyms/import", {
+    return requestGatewayJson<T>("/api/v1/folio/coding/synonyms/import", {
       method: "POST",
       body: formData,
       changeReason,
@@ -137,8 +137,8 @@ export const codingApi = {
     changeReason = "Fetch active synonym rules"
   ): Promise<T[]> {
     return unwrapResponse(
-      executionClient.GET("/api/v1/execution/coding/synonyms", {
-        params: studyId ? { query: { studyId } } : undefined,
+      executionClient.GET("/api/v1/folio/coding/synonyms", {
+        params: studyId ? { query: { study_id: studyId } } : undefined,
         headers: buildAuditHeaders({ changeReason }),
       })
     ) as unknown as Promise<T[]>;
@@ -149,8 +149,8 @@ export const codingApi = {
     changeReason = "Fetch bulk synonym import job audit history"
   ): Promise<T[]> {
     return unwrapResponse(
-      executionClient.GET("/api/v1/execution/coding/synonyms/jobs", {
-        params: studyId ? { query: { studyId } } : undefined,
+      executionClient.GET("/api/v1/folio/coding/synonyms/jobs", {
+        params: studyId ? { query: { study_id: studyId } } : undefined,
         headers: buildAuditHeaders({ changeReason }),
       })
     ) as unknown as Promise<T[]>;
@@ -166,7 +166,7 @@ export const codingApi = {
         reason_for_change: reasonForChange,
       });
       return requestGatewayJson<T>(
-        `/api/v1/execution/coding/synonyms/${encodeURIComponent(ruleId)}?${search.toString()}`,
+        `/api/v1/folio/coding/synonyms/${encodeURIComponent(ruleId)}?${search.toString()}`,
         {
           method: "DELETE",
           changeReason,
@@ -174,7 +174,7 @@ export const codingApi = {
       );
     }
     return unwrapResponse(
-      executionClient.DELETE("/api/v1/execution/coding/synonyms/{id}", {
+      executionClient.DELETE("/api/v1/folio/coding/synonyms/{id}", {
         params: { path: { id: ruleId } },
         headers: buildAuditHeaders({ changeReason }),
       })

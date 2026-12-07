@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
-- **Enforced-By:** tests/Cadence.IntegrationTests/Execution/RandomizationPostgresTests.cs
+- **Enforced-By:** tests/Cadence.IntegrationTests/Allocate/AllocateRandomizationPostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter (approved the regroup plan that assigned the audit defects, 2026-10-20)
 - **Issue:** #5607 (regulatory audit epic #5611)

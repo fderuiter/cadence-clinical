@@ -127,7 +127,7 @@ description.
 
 - Tests live in `tests/`, one folder per project: `Cadence.UnitTests` (no database), `Cadence.IntegrationTests`
   (real PostgreSQL), `Cadence.ArchitectureTests` and `Cadence.E2ETests`, each organised by area
-  (`tests/Cadence.UnitTests/Execution`, `tests/Cadence.UnitTests/Kernel`, …). Shared fakes go in
+  (`tests/Cadence.UnitTests/Beacon`, `tests/Cadence.UnitTests/Kernel`, …). Shared fakes go in
   `tests/Cadence.TestSupport` ([docs/TESTING.md](docs/TESTING.md#test-projects)).
   Use xUnit v3 and FluentAssertions, and the helpers in `packages/testing`
   ([implementation rules](AGENTS.md#implementation)).

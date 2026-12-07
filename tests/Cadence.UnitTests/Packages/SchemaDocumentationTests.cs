@@ -280,7 +280,7 @@ public sealed class SchemaDocumentationTests : IDisposable
         MigrationToolingService.Bundle("kernel", bundleDir, repoRoot, FakeRunner, unconfiguredEnv).Should().Be(0);
         MigrationToolingService.Bundle("ctms", bundleDir, repoRoot, FakeRunner, primaryConfiguredEnv).Should().Be(0);
         MigrationToolingService.Optimize("kernel", "CustomCompiled", repoRoot, FakeRunner, unconfiguredEnv).Should().Be(0);
-        MigrationToolingService.Optimize("execution", null, repoRoot, FakeRunner, unconfiguredEnv).Should().Be(1);
+        MigrationToolingService.Optimize("lens", null, repoRoot, FakeRunner, unconfiguredEnv).Should().Be(1);
         MigrationToolingService.Optimize("all", null, repoRoot, FakeRunner, primaryConfiguredEnv).Should().Be(0);
 
         // Offline bundle supplies -- --connection placeholder
@@ -315,13 +315,13 @@ public sealed class SchemaDocumentationTests : IDisposable
             "--connection",
             MigrationToolingService.DesignTimePlaceholderConnection);
 
-        // Optimize("all") runs the 17 modules with SupportsCompiledModel == true and skips execution
+        // Optimize("all") skips product modules with SupportsCompiledModel == false (lens, vigil, allocate, atlas, beacon, folio)
         invocations.Skip(3).Should().HaveCount(17);
-        invocations.Skip(3).SelectMany(a => a).Should().NotContain("ExecutionDbContext");
+        invocations.Skip(3).SelectMany(a => a).Should().NotContain("LensDbContext");
     }
 
     [Fact]
-    public void MigrationToolingService_Seed_InvokesExecutionSeeder_SkipsNonSeedingOnAll_AndCitesDevelopmentTenantBootstrapOnKernel()
+    public void MigrationToolingService_Seed_SkipsNonSeedingOnAll_AndCitesDevelopmentTenantBootstrapOnKernel()
     {
         string repoRoot = SecretsBaselineCleanerService.FindRepoRoot();
         var invocations = new List<IReadOnlyList<string>>();
@@ -331,21 +331,10 @@ public sealed class SchemaDocumentationTests : IDisposable
             return 0;
         }
 
-        using var execOut = new StringWriter();
-        using var execErr = new StringWriter();
-        MigrationToolingService.Seed("execution", repoRoot, FakeRunner, execOut, execErr).Should().Be(0);
-        invocations.Should().ContainSingle().Which.Should().Equal(
-            "run",
-            "--project",
-            Path.Combine(repoRoot, "apps", "execution", "src", "Cadence.Apps.Execution.csproj"),
-            "--",
-            "--seed");
-
-        invocations.Clear();
         using var allOut = new StringWriter();
         using var allErr = new StringWriter();
         MigrationToolingService.Seed("all", repoRoot, FakeRunner, allOut, allErr).Should().Be(0);
-        invocations.Should().ContainSingle("only execution declares a CLI --seed entrypoint");
+        invocations.Should().BeEmpty("no persistence module declares a standalone CLI --seed entrypoint");
         allOut.ToString().Should().Contain("Skipping 'ctms'");
         allErr.ToString().Should().BeEmpty();
 
@@ -357,7 +346,7 @@ public sealed class SchemaDocumentationTests : IDisposable
         using var ctmsOut = new StringWriter();
         using var ctmsErr = new StringWriter();
         MigrationToolingService.Seed("ctms", repoRoot, FakeRunner, ctmsOut, ctmsErr).Should().Be(1);
-        ctmsErr.ToString().Should().Contain("apps/execution/src/Program.cs");
+        ctmsErr.ToString().Should().Contain("does not declare a '--seed' CLI entrypoint");
     }
 
     [Fact]

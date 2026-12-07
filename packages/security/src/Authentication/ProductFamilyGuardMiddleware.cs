@@ -243,7 +243,8 @@ public sealed class ProductFamilyGuardMiddleware : IMiddleware
         }
 
         if (StartsWithSegment(path, "/api/v1/interop/esource")
-            || StartsWithSegment(path, "/api/v1/interop"))
+            || StartsWithSegment(path, "/api/v1/interop")
+            || StartsWithSegment(path, "/api/v1/folio"))
         {
             return CaptureOnly;
         }
@@ -270,14 +271,22 @@ public sealed class ProductFamilyGuardMiddleware : IMiddleware
             return EngageOnly;
         }
 
+        // Allocate randomization & supply custody surfaces
+        if (StartsWithSegment(path, "/api/v1/allocate"))
+        {
+            return AllocateOnly;
+        }
+
         // Vigil safety surfaces
-        if (StartsWithSegment(path, "/api/v1/safety"))
+        if (StartsWithSegment(path, "/api/v1/safety")
+            || StartsWithSegment(path, "/api/v1/vigil"))
         {
             return VigilOnly;
         }
 
-        // Lens imaging surfaces
-        if (StartsWithSegment(path, "/api/v1/imaging"))
+        // Lens imaging & central lab surfaces
+        if (StartsWithSegment(path, "/api/v1/imaging")
+            || StartsWithSegment(path, "/api/v1/lens"))
         {
             return LensOnly;
         }

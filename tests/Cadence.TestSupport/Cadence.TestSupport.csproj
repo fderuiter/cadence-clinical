@@ -22,7 +22,6 @@
     <ProjectReference Include="..\..\apps\econsent\src\Cadence.Apps.Econsent.csproj" />
     <ProjectReference Include="..\..\apps\eisf\src\Cadence.Apps.Eisf.csproj" />
     <ProjectReference Include="..\..\apps\etmf\src\Cadence.Apps.Etmf.csproj" />
-    <ProjectReference Include="..\..\apps\execution\src\Cadence.Apps.Execution.csproj" />
     <ProjectReference Include="..\..\apps\fileshare\src\Cadence.Apps.Fileshare.csproj" />
     <ProjectReference Include="..\..\apps\imaging\src\Cadence.Apps.Imaging.csproj" />
     <ProjectReference Include="..\..\apps\interop\src\Cadence.Apps.Interop.csproj" />

@@ -3,7 +3,7 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Threading.Tasks;
 
-using Cadence.Apps.Execution.Application.Subjects;
+using Cadence.Products.Beacon.Contracts;
 using Cadence.Testing.Security;
 
 using FluentAssertions;
@@ -13,15 +13,15 @@ using Xunit;
 namespace Cadence.E2ETests.E2E;
 
 /// <summary>
-/// E2E integration test suite for Subject REST endpoints.
+/// E2E integration test suite for Beacon Subject REST endpoints on <see cref="Cadence.Platform.Host.Program"/>.
 /// Verifies subject creation, retrieval, and state transitions over black-box HTTP.
 /// </summary>
-public class SubjectE2ETests : IClassFixture<ExecutionE2EFactory>
+public class SubjectE2ETests : IClassFixture<PlatformHostE2EFactory>
 {
-    private readonly ExecutionE2EFactory _factory;
+    private readonly PlatformHostE2EFactory _factory;
     private readonly HttpClient _client;
 
-    public SubjectE2ETests(ExecutionE2EFactory factory)
+    public SubjectE2ETests(PlatformHostE2EFactory factory)
     {
         _factory = factory;
         _client = factory.CreateSignedClient(TestSecurityContext.DefaultIdentity with
@@ -34,28 +34,23 @@ public class SubjectE2ETests : IClassFixture<ExecutionE2EFactory>
     [Fact]
     public async Task GetSubjectDetail_WhenSubjectNotFound_Returns404NotFound()
     {
-        // Act
-        var response = await _client.GetAsync("/api/v1/execution/subjects/non-existent-subject-id", TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await _client.GetAsync("/api/v1/beacon/subjects/non-existent-subject-id", TestContext.Current.CancellationToken);
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
     public async Task CreateSubject_WithValidPayload_Returns201AndIsRetrievable()
     {
-        // Arrange
         _factory.SkipUnlessPostgres();
-        var request = new SubjectCreateRequest("SUBJ-E2E-999", "STUDY-E2E-001", "SITE-101", null);
-        var ct = TestContext.Current.CancellationToken;
+        var request = new SubjectCreateRequest("SUBJ-E2E-999", "STUDY-E2E-001", "SITE-101");
+        System.Threading.CancellationToken ct = TestContext.Current.CancellationToken;
 
-        // Act
-        var created = await _client.PostAsJsonAsync("/api/v1/execution/subjects", request, ExecutionE2EFactory.JsonOptions, ct);
-        var fetched = await _client.GetAsync("/api/v1/execution/subjects/SUBJ-E2E-999", ct);
+        HttpResponseMessage created = await _client.PostAsJsonAsync("/api/v1/beacon/subjects", request, PlatformHostE2EFactory.JsonOptions, ct);
+        HttpResponseMessage fetched = await _client.GetAsync("/api/v1/beacon/subjects/SUBJ-E2E-999", ct);
 
-        // Assert
         created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(ct));
-        created.Headers.Location!.ToString().Should().Be("/api/v1/execution/subjects/SUBJ-E2E-999");
+        created.Headers.Location!.ToString().Should().Be("/api/v1/beacon/subjects/SUBJ-E2E-999");
         fetched.StatusCode.Should().Be(HttpStatusCode.OK);
         (await fetched.Content.ReadAsStringAsync(ct)).Should().Contain("SUBJ-E2E-999").And.Contain("STUDY-E2E-001");
     }

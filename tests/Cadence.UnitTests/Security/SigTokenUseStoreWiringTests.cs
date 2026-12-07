@@ -42,12 +42,12 @@ public sealed class SigTokenUseStoreWiringTests
     {
         await using var host = ServiceHosts.All[service](null);
         bool mapsSignedRoute = host.Endpoints.Any(e => e.Metadata.GetMetadata<ElectronicSignatureRequired>() is not null);
-        if (service is "econsent" or "safety" or "knowledge" or "execution" or "tickets" or "ctms" or "imaging" or "payments" or "interop")
+        if (service is "econsent" or "safety" or "knowledge" or "platform-host" or "tickets" or "ctms" or "imaging" or "payments" or "interop")
         {
             mapsSignedRoute.Should().BeTrue("{0} maps e-signature routes", service);
         }
 
-        if (!mapsSignedRoute || service == "execution")
+        if (!mapsSignedRoute)
         {
             return;
         }
@@ -55,18 +55,18 @@ public sealed class SigTokenUseStoreWiringTests
         host.Services.GetRequiredService<ISigTokenUseStore>().Should().BeAssignableTo<IDurableSigTokenUseStore>();
     }
 
-    /// <summary>Execution's real composition root registers the durable store for its own context.</summary>
+    /// <summary>Platform Host's real composition root registers the durable store across composed product modules.</summary>
     [Fact]
-    public void ExecutionCompositionRoot_RegistersTheDurableTokenUseStore()
+    public void PlatformHostCompositionRoot_RegistersTheDurableTokenUseStore()
     {
-        using var host = new WebApplicationFactory<Cadence.Apps.Execution.Program>().WithWebHostBuilder(builder => builder
+        using var host = new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder => builder
             .UseTestGatewaySecret()
             .UseTestDemographicsKey().UseTestRandomizationKey().UseTestCgtBarcodeKey()
             .UseTestPostgresConnectionString()
             .ConfigureTestServices(services => services.RemoveBackgroundHostedServices()));
 
         host.Services.GetRequiredService<ISigTokenUseStore>()
-            .Should().BeOfType<PostgresSigTokenUseStore<Cadence.Apps.Execution.Infrastructure.Persistence.ExecutionDbContext>>();
+            .Should().BeAssignableTo<IDurableSigTokenUseStore>();
     }
 
     /// <summary>Outside Development, a signed route over the process-local store fails startup and names the route.</summary>

@@ -17,8 +17,7 @@ internal static class CoreEndpoints
     public static IEndpointRouteBuilder MapCorePlatformEndpoints(this IEndpointRouteBuilder endpoints)
     {
         RouteGroupBuilder group = endpoints.MapGroup("/api/v1/core")
-            .WithTags("Core Platform")
-            .RequireAuthorization();
+            .WithTags("Core Platform");
 
         group.MapGet("/modules", (GxPModuleRegistry registry) =>
                 TypedResults.Ok(new CoreModulesResponse(registry.Descriptors)))
@@ -38,6 +37,26 @@ internal static class CoreEndpoints
             })
             .WithName("VerifyCoreAuditChain")
             .WithSummary("Verifies cryptographic integrity of the caller's tenant Merkle audit chain.")
+            .RequireGxPCapability("core.audit.verify");
+
+        group.MapGet("/audit/integrity", (
+                HttpContext httpContext,
+                IGxPScopeGuard scopeGuard,
+                IGxPMerkleAuditService auditService,
+                string? entityName) =>
+            {
+                GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+                GxPAuditVerificationResult result = auditService.VerifyChain(caller.TenantId, entityName);
+                string message = result.IsValid
+                    ? $"Verified {result.VerifiedCount} Merkle audit entries with intact sequential chaining."
+                    : result.FailureReason ?? "Audit integrity check failed.";
+                return TypedResults.Ok(new CoreAuditIntegrityResponse(
+                    result.IsValid,
+                    message,
+                    result.VerifiedCount));
+            })
+            .WithName("GetCoreAuditIntegrity")
+            .WithSummary("Verifies cryptographic integrity of the caller's tenant Merkle audit ledger.")
             .RequireGxPCapability("core.audit.verify");
 
         group.MapGet("/authority/check", async (
@@ -69,6 +88,11 @@ internal static class CoreEndpoints
     }
 
     private sealed record CoreModulesResponse(System.Collections.Generic.IReadOnlyList<GxPModuleDescriptor> Modules);
+
+    private sealed record CoreAuditIntegrityResponse(
+        bool Verified,
+        string Message,
+        int VerifiedCount);
 
     private sealed record CoreAuthorityCheckResponse(
         string ActorId,

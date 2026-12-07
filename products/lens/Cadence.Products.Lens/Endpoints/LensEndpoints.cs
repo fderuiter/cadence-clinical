@@ -18,8 +18,7 @@ internal static partial class LensEndpoints
     public static void MapLensEndpoints(this IEndpointRouteBuilder endpoints)
     {
         RouteGroupBuilder group = endpoints.MapGroup("/api/v1/lens")
-            .WithTags("Lens")
-            .RequireAuthorization();
+            .WithTags("Lens");
 
         Describe<LensRecordReceipt>(
             group.MapPost("/reference-ranges", CreateReferenceRangeAsync),
@@ -40,6 +39,7 @@ internal static partial class LensEndpoints
             "lens.telemetry.write");
         MapImportEndpoints(group);
         MapRangeEndpoints(group);
+        MapToxicityEndpoints(group);
     }
 
     private static RouteHandlerBuilder Describe<TResponse>(RouteHandlerBuilder endpoint, string name, string capability) =>

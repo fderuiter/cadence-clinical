@@ -35,7 +35,7 @@ public sealed class ArchitectureDriftValidatorServiceTests : IDisposable
     [Theory]
     [InlineData("docker/docker-compose.yml", "APP_NAME: fileshare", "APP_NAME: missing-service")]
     [InlineData("docker/docker-compose.yml", "APP_NAME: payments", "APP_NAME: gateway")]
-    [InlineData("ARCHITECTURE.md", "| [execution](apps/execution/README.md)         | `Cadence.Apps.Execution`     | 8002", "| [execution](apps/execution/README.md)         | `Cadence.Apps.Execution`     | 9002")]
+    [InlineData("ARCHITECTURE.md", "| [ctms](apps/ctms/README.md)                                    | `Cadence.Apps.Ctms`          | 8007", "| [ctms](apps/ctms/README.md)                                    | `Cadence.Apps.Ctms`          | 9007")]
     [InlineData("ARCHITECTURE.md", "| `tickets`       | `TicketsDbContext`       | `tickets`       | `apps/tickets/src/Program.cs`       |", "| `tickets`       | `TicketsDbContext`       | `wrong_aud`     | `apps/tickets/src/Program.cs`       |")]
     [InlineData("docs/OPERATIONAL_DATABASE.md", "| [kernel](schema/kernel.md)                   | `kernel` (`apps/kernel-api`) | `kernel`        | `KernelDbContext`          |", "| [kernel](schema/kernel.md)                   | `kernel` (`apps/kernel-api`) | `wrong_schema`  | `KernelDbContext`          |")]
     [InlineData("docs/SDLC/Signature_Token_Cryptographic_Contract.md", "`POST /api/v1/execution/forms/{formId}/signatures`", "`POST /api/v1/execution/forms/{formId}/mutated-signatures`")]
@@ -72,14 +72,17 @@ public sealed class ArchitectureDriftValidatorServiceTests : IDisposable
             File.Copy(schemaFile, Path.Combine(dstSchemaDir, Path.GetFileName(schemaFile)), overwrite: true);
         }
 
-        // Symlink apps/, packages/ and products/ so CodeMetadataCatalog reads live endpoint, DbContext, topology, and Vite metadata
-        // (including the kernel-hosted Folio eCRF module) without modifying realRoot.
+        // Symlink apps/, packages/, platform/ and products/ so CodeMetadataCatalog reads live endpoint, DbContext, topology, and Vite metadata
+        // (including the kernel-hosted Folio eCRF module and Platform.Host) without modifying realRoot.
         Directory.CreateSymbolicLink(
             Path.Combine(destRoot, "apps"),
             Path.Combine(realRoot, "apps"));
         Directory.CreateSymbolicLink(
             Path.Combine(destRoot, "packages"),
             Path.Combine(realRoot, "packages"));
+        Directory.CreateSymbolicLink(
+            Path.Combine(destRoot, "platform"),
+            Path.Combine(realRoot, "platform"));
         Directory.CreateSymbolicLink(
             Path.Combine(destRoot, "products"),
             Path.Combine(realRoot, "products"));

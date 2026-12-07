@@ -235,7 +235,7 @@ services:
     environment:
       <<: *dotnet-env
       DESIGNER_SERVICE_URL: http://designer:8080
-      EXECUTION_SERVICE_URL: http://execution:8080
+      PLATFORM_HOST_SERVICE_URL: http://platform-host:8080
       ETMF_SERVICE_URL: http://etmf:8080
       INTEROP_SERVICE_URL: http://interop:8080
       QUALITY_SERVICE_URL: http://quality:8080
@@ -275,16 +275,17 @@ services:
     environment:
       <<: *dotnet-env
 
-  execution:
+  platform-host:
     <<: *dotnet-service
     build:
       context: ..
       dockerfile: docker/Dockerfile.dotnet
       args:
-        APP_NAME: execution
-    container_name: cadence-execution
+        APP_NAME: platform-host
+        PROJECT_PATH: platform/host/Cadence.Platform.Host
+    container_name: cadence-platform-host
     ports:
-      - "8002:8080"
+      - "8020:8080"
     environment:
       <<: *db-env
       # Local-only AES-256 key; generate a real one with `openssl rand -base64 32`.
@@ -311,7 +312,7 @@ services:
       - etmf_storage:/tmp/cadence-etmf-storage
     environment:
       <<: *db-env
-      EXECUTION_SERVICE_URL: http://execution:8080
+      PLATFORM_HOST_SERVICE_URL: http://platform-host:8080
       Storage__Provider: filesystem
       Storage__RootPath: /tmp/cadence-etmf-storage
     depends_on: *db-depends

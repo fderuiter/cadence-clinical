@@ -2,12 +2,12 @@ using System;
 using System.Threading.Tasks;
 
 using Cadence.Apps.Econsent.Infrastructure.Persistence;
-using Cadence.Apps.Execution.Infrastructure.Persistence;
 using Cadence.Apps.Knowledge.Infrastructure.Persistence;
 using Cadence.Apps.Tickets.Infrastructure.Persistence;
 using Cadence.Database;
 using Cadence.Database.Signatures;
 using Cadence.Kernel.Time;
+using Cadence.Products.Vigil.Persistence;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Time;
@@ -49,14 +49,14 @@ public sealed class SignatureTokenSingleUsePostgresTests(ThrowawayPostgresDataba
             KnowledgeDbContextFactory.Schema,
             connection => new KnowledgeDbContextFactory().CreateDbContext(Args(connection)));
 
-    /// <summary>Execution: a used CEC chair adjudication token is refused by a second instance.</summary>
+    /// <summary>Vigil: a used CEC chair adjudication token is refused by a second instance.</summary>
     [Fact]
     [Trait("Category", "GxP_OQ")]
     [GxPRequirement("SRS-SYS-005")]
-    public Task Execution_TokenUsedOnOneInstance_IsRefusedByAFreshInstance() =>
+    public Task Vigil_TokenUsedOnOneInstance_IsRefusedByAFreshInstance() =>
         UsedOnceAcrossInstancesAsync(
-            ExecutionDbContextFactory.Schema,
-            connection => new ExecutionDbContextFactory().CreateDbContext(Args(connection)));
+            VigilDbContext.VigilSchemaName,
+            connection => new VigilDbContextFactory().CreateDbContext(Args(connection)));
 
     /// <summary>Tickets: a used Part 11 ticket closure token is refused by a second instance.</summary>
     [Fact]

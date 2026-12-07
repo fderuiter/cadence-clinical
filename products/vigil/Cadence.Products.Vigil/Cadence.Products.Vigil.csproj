@@ -9,6 +9,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <InternalsVisibleTo Include="Cadence.UnitTests" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../../apps/safety/Templates/e2b_r3_icsr.xml.liquid" LogicalName="e2b_r3_icsr.xml.liquid" />

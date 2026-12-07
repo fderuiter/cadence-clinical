@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 
+using Cadence.Core.GxP.Security;
 using Cadence.Database;
 using Cadence.Database.Tenancy;
 using Cadence.Security.Authentication;
@@ -21,6 +22,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Xunit;
 
@@ -40,7 +42,7 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
     private const string ProbeHeader = "X-Expiry-Guard-Probe";
 
     public static TheoryData<string> StandaloneClinicalHosts => new(
-        "execution",
+        "platform-host",
         "ctms",
         "etmf",
         "econsent",
@@ -85,7 +87,8 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
         foreach (var endpoint in endpoints)
         {
             string? permission = ExtractFirstPermission(endpoint);
-            if (permission is null)
+            string? capability = endpoint.Metadata.GetMetadata<GxPCapabilityMetadata>()?.Capability;
+            if (permission is null && capability is null)
             {
                 continue;
             }
@@ -98,7 +101,9 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
                 declaredSafeReads++;
             }
 
-            var caller = CallerHolding(permission) with
+            var caller = (permission is not null
+                ? CallerHolding(permission)
+                : TestSecurityContext.Identity($"holder-{capability}", "Sponsor Admin")) with
             {
                 TenantId = "expired-standalone-tenant",
                 StudyIds = ["*"],
@@ -380,8 +385,8 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
         }
 
         standaloneSignatureRoutesVerified.Should().Be(
-            29,
-            "all 29 mutating standalone ElectronicSignatureRequired clinical routes across ctms, econsent, execution, imaging, interop, knowledge, payments, safety, and tickets must be verified");
+            28,
+            "all 28 mutating standalone ElectronicSignatureRequired clinical routes across ctms, econsent, platform-host, imaging, interop, knowledge, payments, safety, and tickets must be verified");
         readExportSignatureRoutesFound.Should().Be(
             1,
             "ctms GET /api/v1/ctms/doa/sites/{site_id}/export-pdf is a safe-read inspection export preserved for expired tenants under PRD-SYS-053");
@@ -569,11 +574,11 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
         }
 
         productFamilySurfacesVerified.Count.Should().Be(
-            20,
-            $"all 20 /api/v1/<surface> backend surfaces must enforce ProductFamilies (verified: {string.Join(", ", productFamilySurfacesVerified.OrderBy(s => s))})");
+            28,
+            $"all 28 product-gated /api/v1/<surface> backend surfaces must enforce ProductFamilies (verified: {string.Join(", ", productFamilySurfacesVerified.OrderBy(s => s))})");
         scopingSurfacesVerified.Count.Should().Be(
-            20,
-            $"all 20 /api/v1/<surface> backend surfaces must enforce SubscriptionScoping caps (verified: {string.Join(", ", scopingSurfacesVerified.OrderBy(s => s))})");
+            29,
+            $"all 29 /api/v1/<surface> backend surfaces must enforce SubscriptionScoping caps (verified: {string.Join(", ", scopingSurfacesVerified.OrderBy(s => s))})");
     }
 
     [Fact(DisplayName = "AllTwentyBackendSurfaces_RejectOversizedJsonPayloadsAbove64KiB_WithUncontractedCountryOrPhase")]
@@ -724,7 +729,7 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
             verifiedSurfaces.Add(surface);
         }
 
-        verifiedSurfaces.Count.Should().Be(20);
+        verifiedSurfaces.Count.Should().Be(29);
     }
 
     [Fact(DisplayName = "EndToEndScopingHarness_EnforcesPaddedBatchCertify_UnmodifiedGreenlightCountry_SiteCap_SitelessParticipantCap_AndPreservesDicomBinary")]
@@ -935,20 +940,24 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
             }
         }
 
-        // 3. Siteless participant cap (ParticipantCount: 1) on ExecutionDbContext
-        var execTenantResolver = new DeterministicTenantCodeResolver();
-        string execDbName = $"exec-scoping-e2e-{Guid.NewGuid():N}";
-        await using (var execHost = ServiceHosts.All["execution"](services =>
+        // 3. Siteless participant cap (ParticipantCount: 1) on BeaconDbContext (Platform.Host)
+        var beaconTenantResolver = new DeterministicTenantCodeResolver();
+        string beaconDbName = $"beacon-scoping-e2e-{Guid.NewGuid():N}";
+        await using (var platformHost = ServiceHosts.All["platform-host"](services =>
         {
-            CadenceDatabaseExtensions.AddCadenceInMemoryTenancy(services, execTenantResolver);
-            TestSupport.TestEfServiceProviders.ReplaceWithInMemoryDbContext<Cadence.Apps.Execution.Infrastructure.Persistence.ExecutionDbContext>(services, execDbName);
-            foreach (var existing in services.Where(d => d.ServiceType == typeof(Cadence.Apps.Execution.Application.Abstractions.IKernelLockGuard)).ToList())
-            {
-                services.Remove(existing);
-            }
+            CadenceDatabaseExtensions.AddCadenceInMemoryTenancy(services, beaconTenantResolver);
+            TestSupport.TestEfServiceProviders.ReplaceWithInMemoryDbContext<Cadence.Products.Beacon.Persistence.BeaconDbContext>(services, beaconDbName);
+            services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, UnlockedClinicalWriteLock>());
         }))
         {
-            using var execClient = execHost.CreateUnsignedClient();
+            var authorityStore = platformHost.Services.GetRequiredService<IGxPAuthorityStore>();
+            Guid participantCapTenantGuid = DeterministicTenantCodeResolver.ComputeDeterministicGuid("tenant-exec-participant-cap");
+            authorityStore.Grant(
+                new Cadence.Core.GxP.Identity.ClinicalTenantId(participantCapTenantGuid),
+                "inv-cap-01",
+                "beacon.subjects.write");
+
+            using var beaconClient = platformHost.CreateUnsignedClient();
             var subjectCaller = TestSecurityContext.Identity("inv-cap-01", "investigator") with
             {
                 TenantId = "tenant-exec-participant-cap",
@@ -961,10 +970,10 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
 
             async Task<HttpResponseMessage> PostSitelessSubjectAsync(string subjectCode)
             {
-                var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/execution/subjects")
+                var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/beacon/subjects")
                 {
                     Content = new StringContent(
-                        $$"""{"subject_id":"{{subjectCode}}","study_id":"STUDY-01","site_id":null,"demographics":null}""",
+                        $$"""{"subject_code":"{{subjectCode}}","study_key":"STUDY-01","site_key":null,"demographics":null}""",
                         Encoding.UTF8,
                         "application/json"),
                 };
@@ -973,7 +982,7 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
                     req.Headers.TryAddWithoutValidation(key, value);
                 }
 
-                return await execClient.SendAsync(req, ct);
+                return await beaconClient.SendAsync(req, ct);
             }
 
             using (var subj1 = await PostSitelessSubjectAsync("SUBJ-CAP-001"))
@@ -1139,5 +1148,15 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
 
             await _inner.HandleAsync(next, context, policy, authorizeResult);
         }
+    }
+
+    private sealed class UnlockedClinicalWriteLock : IGxPClinicalWriteLock
+    {
+        public System.Threading.Tasks.Task<bool> IsWritableAsync(
+            string studyCode,
+            string? siteCode,
+            string? subjectCode,
+            System.Threading.CancellationToken cancellationToken) =>
+            System.Threading.Tasks.Task.FromResult(true);
     }
 }

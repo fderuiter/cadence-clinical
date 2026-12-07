@@ -11,7 +11,6 @@ Generated per-service REST API Markdown pages (`pnpm cadence generate-api-docs`)
 | [econsent API](econsent.md) | Generated | Generated from `docs/openapi/econsent_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
 | [eisf API](eisf.md) | Generated | Generated from `docs/openapi/eisf_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
 | [etmf API](etmf.md) | Generated | Generated from `docs/openapi/etmf_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
-| [execution API](execution.md) | Generated | Generated from `docs/openapi/execution_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
 | [execution_forms API](execution_forms.md) | Generated | Generated from `docs/openapi/execution_forms_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
 | [fileshare API](fileshare.md) | Generated | Generated from `docs/openapi/fileshare_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
 | [imaging API](imaging.md) | Generated | Generated from `docs/openapi/imaging_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
@@ -23,6 +22,7 @@ Generated per-service REST API Markdown pages (`pnpm cadence generate-api-docs`)
 | [notifications API](notifications.md) | Generated | Generated from `docs/openapi/notifications_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by... |
 | [org API](org.md) | Generated | Generated from `docs/openapi/org_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
 | [payments API](payments.md) | Generated | Generated from `docs/openapi/payments_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
+| [platform API](platform.md) | Generated | Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
 | [quality API](quality.md) | Generated | Generated from `docs/openapi/quality_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
 | [safety API](safety.md) | Generated | Generated from `docs/openapi/safety_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
 | [tickets API](tickets.md) | Generated | Generated from `docs/openapi/tickets_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |

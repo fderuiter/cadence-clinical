@@ -3,11 +3,13 @@ using System;
 using Cadence.Core.Domain;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Persistence;
+using Cadence.Core.GxP.Security;
 using Cadence.Products.Lens.CentralLabs;
 using Cadence.Products.Lens.Imaging;
 using Cadence.Products.Lens.ReferenceRanges;
 using Cadence.Products.Lens.ReferenceRanges.Import;
 using Cadence.Products.Lens.Telemetry;
+using Cadence.Products.Lens.Toxicity;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -29,6 +31,8 @@ public sealed class LensDbContext(DbContextOptions<LensDbContext> options)
 
     internal DbSet<LensTelemetryEvidence> Telemetry => Set<LensTelemetryEvidence>();
 
+    internal DbSet<StagedAdverseEventReview> StagedAdverseEventReviews => Set<StagedAdverseEventReview>();
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +43,33 @@ public sealed class LensDbContext(DbContextOptions<LensDbContext> options)
         MapRecord(modelBuilder.Entity<LensLabFlagEvidence>(), "lab_flags");
         MapRecord(modelBuilder.Entity<LensImagingReviewEvidence>(), "imaging_reviews");
         MapRecord(modelBuilder.Entity<LensTelemetryEvidence>(), "telemetry_evidence");
+
+        modelBuilder.Entity<StagedAdverseEventReview>(entity =>
+        {
+            entity.ToTable("staged_adverse_event_reviews", LensSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id");
+            entity.Property(e => e.StudyKey).HasColumnName("study_key").HasConversion<ClinicalStudyIdConverter>().IsRequired();
+            entity.Property(e => e.SiteKey).HasColumnName("site_key").HasConversion<ClinicalSiteIdConverter>();
+            entity.Property(e => e.ParticipantKey).HasColumnName("participant_key").HasConversion<ClinicalParticipantIdConverter>().IsRequired();
+            entity.Property(e => e.VisitKey).HasColumnName("visit_key").HasMaxLength(128);
+            entity.Property(e => e.ObservationRevisionId).HasColumnName("observation_revision_id");
+            entity.Property(e => e.TestCode).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.TestName).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.Unit).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.GradingScale).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.ToxicityTerm).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ClinicalDescription).HasMaxLength(1024).IsRequired();
+            entity.Property(e => e.ReviewStatus).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.ReviewedBy).HasMaxLength(256);
+            entity.Property(e => e.InvestigatorNotes).HasMaxLength(2048);
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.SiteKey, e.ReviewStatus });
+        });
+
+        modelBuilder.ConfigureGxPProductSignatureTokens();
         base.OnModelCreating(modelBuilder);
     }
 

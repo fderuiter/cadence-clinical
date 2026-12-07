@@ -30,7 +30,6 @@ public sealed class AppHostModelTests
     private static readonly Dictionary<string, int> ServicePorts = ServiceTopology.Services
         .ToDictionary(s => s.Name, s => s.Port, StringComparer.Ordinal)
         .Append(new KeyValuePair<string, int>("gateway", ServiceTopology.GatewayPort))
-        .Append(new KeyValuePair<string, int>("platform-host", 8020))
         .Append(new KeyValuePair<string, int>("beacon-portal", 8021))
         .ToDictionary(StringComparer.Ordinal);
 
@@ -85,7 +84,7 @@ public sealed class AppHostModelTests
             }
         }
 
-        (await EnvironmentNamesAsync(projects["execution"])).Should().Contain(["DemographicsEncryption__KeyBase64", "RANDOMIZATION_ALLOCATION_KEY", "CGT_BARCODE_HMAC_KEY"]);
+        (await EnvironmentNamesAsync(projects["platform-host"])).Should().Contain(["DemographicsEncryption__KeyBase64", "RANDOMIZATION_ALLOCATION_KEY", "CGT_BARCODE_HMAC_KEY"]);
         (await EnvironmentNamesAsync(projects["econsent"])).Should().Contain(["FIELD_ENCRYPTION_KEY", "CADENCE_BIOMETRIC_LIVENESS_KEY"]);
         (await EnvironmentNamesAsync(projects["kernel"])).Should().Contain("CADENCE_BIOMETRIC_LIVENESS_KEY");
         (await EnvironmentNamesAsync(projects["payments"])).Should().Contain("FIELD_ENCRYPTION_KEY");
@@ -138,7 +137,7 @@ public sealed class AppHostModelTests
         var projects = resources.Values.OfType<ProjectResource>().ToDictionary(p => p.Name, StringComparer.Ordinal);
 
         projects.Keys.Should().BeEquivalentTo(
-            ["gateway", "platform-host", "beacon-portal", .. ServiceTopology.Services.Where(s => s.Core).Select(s => s.Name)]);
+            ["gateway", "beacon-portal", .. ServiceTopology.Services.Where(s => s.Core).Select(s => s.Name)]);
         resources.Should().ContainKey("web");
         resources.Should().NotContainKey("subject-portal");
         resources.Should().NotContainKey("minio");
@@ -150,7 +149,7 @@ public sealed class AppHostModelTests
         // The gateway refuses to start outside Development without every service URL; a service left out points
         // at its usual host port, where nothing listens.
         var gateway = await EnvironmentAsync(projects["gateway"]);
-        gateway["EXECUTION_SERVICE_URL"].Should().BeOfType<EndpointReference>();
+        gateway["PLATFORM_HOST_SERVICE_URL"].Should().BeOfType<EndpointReference>();
         gateway["ETMF_SERVICE_URL"].Should().BeOfType<EndpointReference>();
         gateway["CTMS_SERVICE_URL"].Should().BeOfType<EndpointReference>();
         gateway["KNOWLEDGE_SERVICE_URL"].Should().BeOfType<EndpointReference>();
@@ -160,12 +159,12 @@ public sealed class AppHostModelTests
         {
             gateway[service.UrlVariable].Should().Be($"http://localhost:{service.Port}", service.Name);
         }
-        (await EnvironmentAsync(projects["execution"])).Keys
+        (await EnvironmentAsync(projects["platform-host"])).Keys
             .Should().Contain(["GATEWAY_SECRET", "AUDIT_LOG_SECRET_KEY", "CADENCE_DATA_PROTECTION_KEY", "CADENCE_DATA_PROTECTION_KEYS_PATH", "ConnectionStrings__cadence", "DemographicsEncryption__KeyBase64", "RANDOMIZATION_ALLOCATION_KEY", "CGT_BARCODE_HMAC_KEY"]);
         (await EnvironmentAsync(projects["kernel"])).Keys
             .Should().Contain("CADENCE_BIOMETRIC_LIVENESS_KEY");
-        (await EnvironmentAsync(projects["etmf"]))["EXECUTION_SERVICE_URL"]
-            .Should().BeOfType<EndpointReference>().Which.Resource.Name.Should().Be("execution");
+        (await EnvironmentAsync(projects["etmf"]))["PLATFORM_HOST_SERVICE_URL"]
+            .Should().BeOfType<EndpointReference>().Which.Resource.Name.Should().Be("platform-host");
     }
 
     [Fact]

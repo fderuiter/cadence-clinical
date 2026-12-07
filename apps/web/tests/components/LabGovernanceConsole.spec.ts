@@ -13,7 +13,7 @@ describe("LabGovernanceConsole.vue", () => {
     // Mock global fetch
     global.fetch = vi.fn((input: RequestInfo | URL) => {
       const url = input instanceof Request ? input.url : String(input);
-      if (url.includes("/api/v1/execution/lab-ranges")) {
+      if (url.includes("/api/v1/lens/reference-ranges")) {
         return Promise.resolve({
           ok: true,
           json: () =>
@@ -35,7 +35,7 @@ describe("LabGovernanceConsole.vue", () => {
         } as Response);
       }
 
-      if (url.includes("/api/v1/execution/labs/import/dry-run")) {
+      if (url.includes("/api/v1/lens/labs/import/dry-run")) {
         return Promise.resolve({
           ok: true,
           json: () =>
@@ -75,7 +75,7 @@ describe("LabGovernanceConsole.vue", () => {
         } as Response);
       }
 
-      if (url.includes("/api/v1/execution/labs/import/commit")) {
+      if (url.includes("/api/v1/lens/labs/import/commit")) {
         return Promise.resolve({
           ok: true,
           json: () =>
@@ -94,7 +94,7 @@ describe("LabGovernanceConsole.vue", () => {
         } as Response);
       }
 
-      if (url.includes("/api/v1/execution/labs/convert-unit")) {
+      if (url.includes("/api/v1/lens/labs/convert-unit")) {
         return Promise.resolve({
           ok: true,
           json: () =>
@@ -110,7 +110,7 @@ describe("LabGovernanceConsole.vue", () => {
         } as Response);
       }
 
-      if (url.includes("/api/v1/execution/labs/loinc-catalog")) {
+      if (url.includes("/api/v1/lens/labs/loinc-catalog")) {
         return Promise.resolve({
           ok: true,
           json: () =>
@@ -129,28 +129,28 @@ describe("LabGovernanceConsole.vue", () => {
         } as Response);
       }
 
-      if (url.includes("/api/v1/execution/labs/toxicity/review-queue")) {
+      if (url.includes("/api/v1/lens/labs/toxicity/review-queue")) {
         return Promise.resolve({
           ok: true,
           json: () => Promise.resolve([]),
         } as Response);
       }
 
-      if (url.includes("/api/v1/execution/labs/certifications")) {
+      if (url.includes("/api/v1/lens/labs/certifications")) {
         return Promise.resolve({
           ok: true,
           json: () => Promise.resolve([]),
         } as Response);
       }
 
-      if (url.includes("/api/v1/execution/labs/batch-status")) {
+      if (url.includes("/api/v1/lens/labs/batch-status")) {
         return Promise.resolve({
           ok: true,
           json: () => Promise.resolve([]),
         } as Response);
       }
 
-      if (url.includes("/api/v1/execution/labs/toxicity/evaluate")) {
+      if (url.includes("/api/v1/lens/labs/toxicity/evaluate")) {
         return Promise.resolve({
           ok: true,
           json: () =>
@@ -215,7 +215,7 @@ describe("LabGovernanceConsole.vue", () => {
         .mock.calls.map((_, i) => recordedRequest(vi.mocked(global.fetch), i))
     );
     const dryRunReq = dryRunCalls.find((r) =>
-      r.url.includes("/api/v1/execution/labs/import/dry-run")
+      r.url.includes("/api/v1/lens/labs/import/dry-run")
     );
     expect(dryRunReq).toBeDefined();
     expect(dryRunReq?.method).toBe("POST");
@@ -266,7 +266,7 @@ describe("LabGovernanceConsole.vue", () => {
         .mock.calls.map((_, i) => recordedRequest(vi.mocked(global.fetch), i))
     );
     const commitReq = commitCalls.find((r) =>
-      r.url.includes("/api/v1/execution/labs/import/commit")
+      r.url.includes("/api/v1/lens/labs/import/commit")
     );
     expect(commitReq).toBeDefined();
     expect(commitReq?.method).toBe("POST");

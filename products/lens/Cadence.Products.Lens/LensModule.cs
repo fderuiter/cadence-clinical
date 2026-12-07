@@ -1,17 +1,21 @@
 using System;
+using System.Linq;
 
 using Cadence.Core.GxP.Commands;
 using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Security;
 using Cadence.Products.Lens.Contracts;
 using Cadence.Products.Lens.Endpoints;
 using Cadence.Products.Lens.Persistence;
 using Cadence.Products.Lens.ReferenceRanges;
 using Cadence.Products.Lens.ReferenceRanges.Import;
+using Cadence.Products.Lens.Toxicity;
 
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cadence.Products.Lens;
 
@@ -36,6 +40,15 @@ public sealed class LensModule : ICadenceProductModule
             configuration,
             SchemaName,
             static options => options.ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
+        if (!services.Any(d => d.ServiceType.FullName == "Cadence.Security.Authentication.ISigTokenUseStore"
+            && d.ImplementationType is { Name: { } name }
+            && name.StartsWith("PostgresSigTokenUseStore", StringComparison.Ordinal)))
+        {
+            services.AddGxPProductSignatureTokens<LensDbContext>();
+        }
+
+        services.TryAddSingleton<ILensToxicityEventPublisher, NullLensToxicityEventPublisher>();
+        services.AddScoped<ILabToxicityGovernanceService, LabToxicityGovernanceService>();
         services.AddScoped<LensCommands>();
         services.AddScoped<LensReferenceRangeService>();
         services.AddScoped<IGxPCommandHandler<LensReviseReferenceRange, LensWriteResult>>(

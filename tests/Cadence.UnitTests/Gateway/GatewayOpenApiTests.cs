@@ -252,7 +252,7 @@ public sealed class GatewayOpenApiTests
                 using var contractResponse = await offlineClient.GetAsync("/openapi/tickets.json", ct);
                 contractResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-                using var missingContractResponse = await offlineClient.GetAsync("/openapi/execution.json", ct);
+                using var missingContractResponse = await offlineClient.GetAsync("/openapi/platform.json", ct);
                 missingContractResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
                 using var unifiedResponse = await offlineClient.GetAsync("/openapi/cadence.json", ct);
@@ -270,17 +270,17 @@ public sealed class GatewayOpenApiTests
                     .Should().BeTrue("the local contract schemas must be included in the unified fallback spec");
             }
 
-            await using var liveExecution = await GatewayResilienceTests.StartDownstreamAsync(app =>
+            await using var livePlatform = await GatewayResilienceTests.StartDownstreamAsync(app =>
             {
                 app.MapGet("/openapi/v1.json", () => Results.Content(
                     """
                     {
                       "openapi": "3.1.1",
-                      "info": { "title": "Cadence.Apps.Execution | v1", "version": "1.0.0" },
+                      "info": { "title": "Cadence.Platform.Host | v1", "version": "1.0.0" },
                       "paths": {
-                        "/api/v1/execution/live-upstream-probe": {
+                        "/api/v1/beacon/live-upstream-probe": {
                           "get": {
-                            "operationId": "GetLiveExecutionProbe",
+                            "operationId": "GetLivePlatformProbe",
                             "responses": { "200": { "description": "OK" } }
                           }
                         }
@@ -290,14 +290,14 @@ public sealed class GatewayOpenApiTests
                     "application/json"));
             });
 
-            string liveExecutionUrl = GatewayResilienceTests.DownstreamUrl(liveExecution);
+            string livePlatformUrl = GatewayResilienceTests.DownstreamUrl(livePlatform);
             var mixedSettings = ServiceTopology.Services
                 .Select(service => (
                     service.UrlVariable,
-                    string.Equals(service.Name, "execution", StringComparison.Ordinal) ? liveExecutionUrl : "http://127.0.0.1:1"))
+                    string.Equals(service.Name, "platform-host", StringComparison.Ordinal) ? livePlatformUrl : "http://127.0.0.1:1"))
                 .ToArray();
 
-            await using var mixedGateway = GatewayResilienceTests.CreateGateway(liveExecutionUrl, mixedSettings)
+            await using var mixedGateway = GatewayResilienceTests.CreateGateway(livePlatformUrl, mixedSettings)
                 .WithWebHostBuilder(host => host.UseContentRoot(tempRoot));
             using var mixedClient = mixedGateway.CreateClient(new WebApplicationFactoryClientOptions
             {
@@ -311,7 +311,7 @@ public sealed class GatewayOpenApiTests
             var paths = mixedDoc.RootElement.GetProperty("paths");
             paths.TryGetProperty("/api/v1/tickets/local-fallback-probe", out _)
                 .Should().BeTrue("local tickets_openapi.json must still appear when tickets upstream is offline");
-            paths.TryGetProperty("/api/v1/execution/live-upstream-probe", out _)
+            paths.TryGetProperty("/api/v1/beacon/live-upstream-probe", out _)
                 .Should().BeTrue("contracts without local files must still be fetched from reachable upstreams");
         }
         finally

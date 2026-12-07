@@ -19,13 +19,16 @@ modules (`PersistenceModuleCatalog.All`) owns its own PostgreSQL schema and EF C
 
 | Module                                       | Host                         | Schema          | DbContext                  | Project                                                                            |
 | -------------------------------------------- | ---------------------------- | --------------- | -------------------------- | ---------------------------------------------------------------------------------- |
+| [allocate](schema/allocate.md)               | `allocate`                   | `allocate`      | `AllocateDbContext`        | `products/allocate/Cadence.Products.Allocate/Cadence.Products.Allocate.csproj`     |
+| [atlas](schema/atlas.md)                     | `atlas`                      | `atlas`         | `AtlasDbContext`           | `products/atlas/Cadence.Products.Atlas/Cadence.Products.Atlas.csproj`              |
+| [beacon](schema/beacon.md)                   | `beacon`                     | `beacon`        | `BeaconDbContext`          | `products/beacon/Cadence.Products.Beacon/Cadence.Products.Beacon.csproj`           |
 | [ctms](schema/ctms.md)                       | `ctms`                       | `ctms`          | `CtmsDbContext`            | `apps/ctms/src/Cadence.Apps.Ctms.csproj`                                           |
 | [econsent](schema/econsent.md)               | `econsent`                   | `econsent`      | `EconsentDbContext`        | `apps/econsent/src/Cadence.Apps.Econsent.csproj`                                   |
 | [eisf](schema/eisf.md)                       | `eisf`                       | `eisf`          | `EisfDbContext`            | `apps/eisf/src/Cadence.Apps.Eisf.csproj`                                           |
 | [etmf](schema/etmf.md)                       | `etmf`                       | `etmf`          | `EtmfDbContext`            | `apps/etmf/src/Cadence.Apps.Etmf.csproj`                                           |
-| [execution](schema/execution.md)             | `execution`                  | `edc`           | `ExecutionDbContext`       | `apps/execution/src/Cadence.Apps.Execution.csproj`                                 |
 | [executionmodule](schema/executionmodule.md) | `kernel` (`apps/kernel-api`) | `execution`     | `ExecutionModuleDbContext` | `products/folio/Cadence.Products.Folio.Ecrf/Cadence.Products.Folio.Ecrf.csproj`    |
 | [fileshare](schema/fileshare.md)             | `fileshare`                  | `fileshare`     | `FileshareDbContext`       | `apps/fileshare/src/Cadence.Apps.Fileshare.csproj`                                 |
+| [folio](schema/folio.md)                     | `folio`                      | `folio`         | `FolioDbContext`           | `products/folio/Cadence.Products.Folio/Cadence.Products.Folio.csproj`              |
 | [imaging](schema/imaging.md)                 | `imaging`                    | `imaging`       | `ImagingDbContext`         | `apps/imaging/src/Cadence.Apps.Imaging.csproj`                                     |
 | [intelligence](schema/intelligence.md)       | `kernel` (`apps/kernel-api`) | `intelligence`  | `IntelligenceDbContext`    | `apps/intelligence/src/Cadence.Modules.Intelligence.csproj`                        |
 | [interop](schema/interop.md)                 | `interop`                    | `interop`       | `InteropDbContext`         | `apps/interop/src/Cadence.Apps.Interop.csproj`                                     |
@@ -56,22 +59,23 @@ Alongside the standalone service modules in `PersistenceModuleCatalog.All` above
 edge `Cadence.Beacon.Portal` (`products/beacon/portal/Cadence.Beacon.Portal.csproj`) host product modules inheriting
 `GxPModuleDbContext` (`platform/core/Cadence.Core.GxP`):
 
-| Product   | Host(s)                                           | Schema      | DbContext            | Project                                                                        |
-| --------- | ------------------------------------------------- | ----------- | -------------------- | ------------------------------------------------------------------------------ |
-| Blueprint | `Cadence.Platform.Host`                           | `blueprint` | `BlueprintDbContext` | `products/blueprint/Cadence.Products.Blueprint.csproj`                         |
-| Atlas     | `Cadence.Platform.Host`                           | `atlas`     | `AtlasDbContext`     | `products/atlas/Cadence.Products.Atlas.csproj`                                 |
-| Beacon    | `Cadence.Platform.Host` / `Cadence.Beacon.Portal` | `beacon`    | `BeaconDbContext`    | `products/beacon/Cadence.Products.Beacon.csproj`                               |
-| Assure    | `Cadence.Platform.Host`                           | `assure`    | `AssureDbContext`    | `products/assure/Cadence.Products.Assure.csproj`                               |
-| Folio     | `Cadence.Platform.Host`                           | `folio`     | `FolioDbContext`     | `products/folio/Cadence.Products.Folio/Cadence.Products.Folio.csproj`          |
-| Allocate  | `Cadence.Platform.Host`                           | `allocate`  | `AllocateDbContext`  | `products/allocate/Cadence.Products.Allocate/Cadence.Products.Allocate.csproj` |
-| Lens      | `Cadence.Platform.Host`                           | `lens`      | `LensDbContext`      | `products/lens/Cadence.Products.Lens/Cadence.Products.Lens.csproj`             |
-| Vigil     | `Cadence.Platform.Host`                           | `vigil`     | `VigilDbContext`     | `products/vigil/Cadence.Products.Vigil/Cadence.Products.Vigil.csproj`          |
+| Product   | Host(s)                                           | Schema      | DbContext            | Project                                                                           |
+| --------- | ------------------------------------------------- | ----------- | -------------------- | --------------------------------------------------------------------------------- |
+| Blueprint | `Cadence.Platform.Host`                           | `blueprint` | `BlueprintDbContext` | `products/blueprint/Cadence.Products.Blueprint/Cadence.Products.Blueprint.csproj` |
+| Atlas     | `Cadence.Platform.Host`                           | `atlas`     | `AtlasDbContext`     | `products/atlas/Cadence.Products.Atlas/Cadence.Products.Atlas.csproj`             |
+| Beacon    | `Cadence.Platform.Host` / `Cadence.Beacon.Portal` | `beacon`    | `BeaconDbContext`    | `products/beacon/Cadence.Products.Beacon/Cadence.Products.Beacon.csproj`          |
+| Assure    | `Cadence.Platform.Host`                           | `assure`    | `AssureDbContext`    | `products/assure/Cadence.Products.Assure/Cadence.Products.Assure.csproj`          |
+| Folio     | `Cadence.Platform.Host`                           | `folio`     | `FolioDbContext`     | `products/folio/Cadence.Products.Folio/Cadence.Products.Folio.csproj`             |
+| Allocate  | `Cadence.Platform.Host`                           | `allocate`  | `AllocateDbContext`  | `products/allocate/Cadence.Products.Allocate/Cadence.Products.Allocate.csproj`    |
+| Lens      | `Cadence.Platform.Host`                           | `lens`      | `LensDbContext`      | `products/lens/Cadence.Products.Lens/Cadence.Products.Lens.csproj`                |
+| Vigil     | `Cadence.Platform.Host`                           | `vigil`     | `VigilDbContext`     | `products/vigil/Cadence.Products.Vigil/Cadence.Products.Vigil.csproj`             |
 
 All 8 product modules are composed in `Cadence.Platform.Host`. Lens and Vigil are Tier 3 Contract Freeze modules with
 no UI; Lens and Vigil also appear in `PersistenceModuleCatalog.All` so migrations and schema docs verify them. Product
 writes go through `Cadence.Database.GxPProductWriteTransaction`
-(ADR-PLATFORM-20261202-gxp-product-audited-write-transaction). The legacy `execution` and `executionmodule` schemas stay
-in service until the Phase 5C durable Folio and Allocate cutover retires `apps/execution/`.
+(ADR-PLATFORM-20261202-gxp-product-audited-write-transaction). Phase 5C-1 moved the eCRF kernel module (`execution`
+schema) into `products/folio/Cadence.Products.Folio.Ecrf/`, and Phase 5C-2 retired `apps/execution/` into the canonical
+product modules above.
 
 Each product schema enforces forced PostgreSQL Row-Level Security (`GxPTenantRlsSql.EnableForTenantColumn`)
 across its `audit_log_entries` and domain tables, forbids cross-schema SQL joins, and binds writes through

@@ -1487,7 +1487,7 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
           }
           if (
             method === "GET" &&
-            url.includes("/api/v1/execution/sites/SITE-101/compliance-status")
+            url.includes("/api/v1/atlas/sites/SITE-101/compliance-status")
           ) {
             return json({
               study_id: "CADENCE-101",
@@ -1498,7 +1498,7 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
               missing_documents: ["Executed Clinical Site Agreement"],
             });
           }
-          if (method === "GET" && url.includes("/api/v1/execution/subjects")) {
+          if (method === "GET" && url.includes("/api/v1/beacon/subjects")) {
             return json({
               items: [
                 {
@@ -1808,7 +1808,7 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
         const method = (
           init?.method ?? (input instanceof Request ? input.method : "GET")
         ).toUpperCase();
-        if (url.includes("/api/v1/execution/lab-ranges") && method === "GET") {
+        if (url.includes("/api/v1/lens/reference-ranges") && method === "GET") {
           return new Response(
             JSON.stringify([
               {
@@ -1834,7 +1834,7 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
           );
         }
         if (
-          url.includes("/api/v1/execution/lab-ranges/rng-alt-01") &&
+          url.includes("/api/v1/lens/reference-ranges/rng-alt-01") &&
           method === "DELETE"
         ) {
           const headers = new Headers(

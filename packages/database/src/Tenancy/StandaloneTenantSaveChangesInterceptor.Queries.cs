@@ -19,14 +19,14 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor
 {
     private static readonly ConcurrentDictionary<IModel, string?> CtmsDistinctSitesSqlCache = new();
 
-    private static readonly MethodInfo CountByGuidTenantAsyncMethod =
+    private static readonly MethodInfo CountByTenantAsyncMethod =
         typeof(NonNpgsqlCapQueries).GetMethod(
-            nameof(NonNpgsqlCapQueries.CountByGuidTenantAsync),
+            nameof(NonNpgsqlCapQueries.CountByTenantAsync),
             BindingFlags.Public | BindingFlags.Static)!;
 
-    private static readonly MethodInfo CountByGuidTenantSyncMethod =
+    private static readonly MethodInfo CountByTenantSyncMethod =
         typeof(NonNpgsqlCapQueries).GetMethod(
-            nameof(NonNpgsqlCapQueries.CountByGuidTenantSync),
+            nameof(NonNpgsqlCapQueries.CountByTenantSync),
             BindingFlags.Public | BindingFlags.Static)!;
 
     private static readonly MethodInfo ReadSitesByTenantAsyncMethod =
@@ -154,6 +154,11 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor
             return targetTenantId.ToString("D");
         }
 
+        if (tenantClrType.GetConstructor([typeof(Guid)]) is { } guidCtor)
+        {
+            return guidCtor.Invoke([targetTenantId]);
+        }
+
         throw new InvalidOperationException($"Unsupported TenantId CLR type '{tenantClrType.FullName}'.");
     }
 
@@ -205,24 +210,22 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor
 
     private static class NonNpgsqlCapQueries
     {
-        public static Task<int> CountByGuidTenantAsync<TEntity>(
+        public static Task<int> CountByTenantAsync<TEntity, TTenant>(
             DbContext context,
-            Guid targetTenantId,
+            TTenant targetTenantValue,
             CancellationToken cancellationToken)
             where TEntity : class =>
             context.Set<TEntity>()
                 .IgnoreQueryFilters()
                 .AsNoTracking()
-                .CountAsync(
-                    e => EF.Property<Guid>(e, StandaloneTenantModelExtensions.TenantPropertyName) == targetTenantId,
-                    cancellationToken);
+                .CountAsync(BuildTenantPredicate<TEntity, TTenant>(targetTenantValue), cancellationToken);
 
-        public static int CountByGuidTenantSync<TEntity>(DbContext context, Guid targetTenantId)
+        public static int CountByTenantSync<TEntity, TTenant>(DbContext context, TTenant targetTenantValue)
             where TEntity : class =>
             context.Set<TEntity>()
                 .IgnoreQueryFilters()
                 .AsNoTracking()
-                .Count(e => EF.Property<Guid>(e, StandaloneTenantModelExtensions.TenantPropertyName) == targetTenantId);
+                .Count(BuildTenantPredicate<TEntity, TTenant>(targetTenantValue));
 
         public static async Task<List<string?>> ReadSitesByTenantAsync<TEntity, TTenant, TSite>(
             DbContext context,

@@ -315,7 +315,7 @@ export function createEconsentLabsDctAndTrainingHandlers(store) {
     http.get("*/api/v1/fileshare/files/:fileId/activity", () =>
       HttpResponse.json({ items: [], total: 0 })
     ),
-    http.get("*/api/v1/execution/lab-ranges", () =>
+    http.get("*/api/v1/lens/reference-ranges", () =>
       HttpResponse.json([
         {
           id: "lr-demo-01",
@@ -334,10 +334,10 @@ export function createEconsentLabsDctAndTrainingHandlers(store) {
         },
       ])
     ),
-    http.get("*/api/v1/execution/labs/toxicity/review-queue", () =>
+    http.get("*/api/v1/lens/labs/toxicity/review-queue", () =>
       HttpResponse.json([])
     ),
-    http.get("*/api/v1/execution/labs/certifications", () =>
+    http.get("*/api/v1/lens/labs/certifications", () =>
       HttpResponse.json([
         {
           id: "cert-demo-01", // deid-ignore
@@ -351,7 +351,7 @@ export function createEconsentLabsDctAndTrainingHandlers(store) {
         },
       ])
     ),
-    http.get("*/api/v1/execution/labs/batch-status", () =>
+    http.get("*/api/v1/lens/labs/batch-status", () =>
       HttpResponse.json([
         {
           batch_id: "BATCH-DEMO-01",
@@ -364,7 +364,7 @@ export function createEconsentLabsDctAndTrainingHandlers(store) {
         },
       ])
     ),
-    http.get("*/api/v1/execution/labs/loinc-catalog", () =>
+    http.get("*/api/v1/lens/labs/loinc-catalog", () =>
       HttpResponse.json({
         items: [
           {
@@ -384,7 +384,7 @@ export function createEconsentLabsDctAndTrainingHandlers(store) {
         ],
       })
     ),
-    http.post("*/api/v1/execution/labs/convert-unit", async ({ request }) => {
+    http.post("*/api/v1/lens/labs/convert-unit", async ({ request }) => {
       const body = await readJsonBody(request);
       const val = Number(body?.value ?? 1) || 1;
       const factor = 88.4;
@@ -395,24 +395,21 @@ export function createEconsentLabsDctAndTrainingHandlers(store) {
         loinc_code: "2160-0",
       });
     }),
-    http.post(
-      "*/api/v1/execution/labs/toxicity/evaluate",
-      async ({ request }) => {
-        const body = await readJsonBody(request);
-        const val = Number(body?.value ?? 25);
-        const uln = Number(body?.ref_high ?? 40) || 40;
-        const grade = val > uln * 5 ? 3 : val > uln * 3 ? 2 : val > uln ? 1 : 0;
-        return HttpResponse.json({
-          ctcae_grade: grade,
-          toxicity_description:
-            grade === 0
-              ? "Within normal reference limits"
-              : `CTCAE v5.0 Grade ${grade} elevation`,
-          is_critical_ae_trigger: grade >= 3,
-          is_hys_law_warning: false,
-        });
-      }
-    ),
+    http.post("*/api/v1/lens/labs/toxicity/evaluate", async ({ request }) => {
+      const body = await readJsonBody(request);
+      const val = Number(body?.value ?? 25);
+      const uln = Number(body?.ref_high ?? 40) || 40;
+      const grade = val > uln * 5 ? 3 : val > uln * 3 ? 2 : val > uln ? 1 : 0;
+      return HttpResponse.json({
+        ctcae_grade: grade,
+        toxicity_description:
+          grade === 0
+            ? "Within normal reference limits"
+            : `CTCAE v5.0 Grade ${grade} elevation`,
+        is_critical_ae_trigger: grade >= 3,
+        is_hys_law_warning: false,
+      });
+    }),
     http.get("*/api/v1/interop/esource/candidates", ({ request }) => {
       const url = new URL(request.url);
       const studyId = url.searchParams.get("study_id") || "CADENCE-101";

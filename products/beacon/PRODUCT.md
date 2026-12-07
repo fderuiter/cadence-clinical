@@ -35,6 +35,7 @@ Per **K-TRUTH-1** and **K-SCOPE-1**, Cadence Core owns canonical participant ide
 5. **Amendment Re-Consent Gating:** Tracks protocol amendment re-consent requirements per participant and gates subsequent clinical workflows until required re-consent is executed.
 6. **Consent Withdrawal:** Records immutable withdrawal state that preserves all prior signed consent evidence while immediately blocking future participant writes and replayed offline submissions.
 7. **Offline eCOA Idempotent Replay & Scope Revalidation:** Deduplicates offline submissions server-side by `IdempotencyKey` (duplicate replays yield one attributable record and return the original confirmation). Every request—including retried offline replays—revalidates participant scope and active eligibility; withdrawn consent or lost eligibility rejects replays with `403`/`409` while preserving historical evidence.
+8. **Subject Lifecycle, Encrypted Demographics & `EConsentCompletedConsumer` (Phase 5C-2):** Persists `ClinicalSubject` and `SubjectConsent` in schema `beacon` (`BeaconDbContext`), encrypts demographics via `AesGcmDemographicsEncryptionService` (`DemographicsEncryption__KeyBase64`), routes enrollment disposition through Core `IGxPEnrollmentService` (`1f920117`), exposes `/api/v1/beacon/subjects/*` and `/api/v1/beacon/amendments/reconsent`, and consumes `EConsentCompletedEvent` via MassTransit transactional outbox. Canonical Canvas contract sources (`SubjectStateCodec`, `SubjectTransitionGraph`, `SubjectAuthority`) live under `Subjects/`.
 
 ## Legacy Compatibility Bridge
 

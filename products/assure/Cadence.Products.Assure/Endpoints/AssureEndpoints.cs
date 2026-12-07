@@ -41,8 +41,7 @@ public static class AssureEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
 
         RouteGroupBuilder group = endpoints.MapGroup("/api/v1/assure")
-            .WithTags("Assure")
-            .RequireAuthorization();
+            .WithTags("Assure");
 
         group.MapPost("/ctq", RegisterCtqFactorAsync)
             .WithName("AssureRegisterCtq")
