@@ -14,7 +14,7 @@
     <PackageVersion Include="Microsoft.Extensions.Options" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="$(DotNetServicingVersion)" />
-    <PackageVersion Include="Scalar.AspNetCore" Version="3.2.0" />
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.4.3" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="$(OpenTelemetryVersion)" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="$(OpenTelemetryInstrumentationVersion)" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="$(OpenTelemetryInstrumentationVersion)" />
@@ -58,8 +58,8 @@
 
     <!-- Testing Infrastructure -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
-    <PackageVersion Include="xunit.v3" Version="4.0.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="FluentAssertions" Version="8.11.0" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
@@ -68,23 +68,23 @@
     <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.5" />
 
     <!-- AI model port and providers (ADR-2630). Microsoft.Extensions.AI.* stays on 10.x until a reviewed bump; net11.0 no longer requires it (ADR-PLATFORM-20261207-dotnet-11-platform-upgrade). -->
-    <PackageVersion Include="Anthropic" Version="13.14.0" />
+    <PackageVersion Include="Anthropic" Version="13.18.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="$(DotNetAiVersion)" />
-    <PackageVersion Include="Anthropic.Aws" Version="1.0.2" />
-    <PackageVersion Include="Anthropic.Bedrock" Version="1.0.6" />
-    <PackageVersion Include="Anthropic.Foundry" Version="1.0.0" />
-    <PackageVersion Include="Anthropic.Vertex" Version="1.0.3" />
+    <PackageVersion Include="Anthropic.Aws" Version="1.0.3" />
+    <PackageVersion Include="Anthropic.Bedrock" Version="1.1.1" />
+    <PackageVersion Include="Anthropic.Foundry" Version="1.0.1" />
+    <PackageVersion Include="Anthropic.Vertex" Version="1.0.5" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="$(DotNetAiVersion)" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="$(DotNetAiVersion)" />
 
     <!-- AI agent tools (ADR-2633): the provider-neutral function abstraction and the official MCP C# SDK. -->
-    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
     <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
 
     <!-- Media & Storage Integrations -->
     <PackageVersion Include="fo-dicom" Version="5.2.6" />
     <!-- AWSSDK.S3 stays on 4.0.x until a reviewed bump; the net10.0 cap (AWSSDK.Core >= 4.1.0 needs System.IO.Hashing 11.0.0) no longer applies on net11.0. -->
-    <PackageVersion Include="AWSSDK.S3" Version="4.0.104.12" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.4" />
 
     <!-- Analyzers & Code Quality -->
     <!-- Microsoft.CodeAnalysis.NetAnalyzers stays on 9.0.0 until its newer rules are triaged; the validator allows analyzers up to the .NET 11 major (#5949, ADR-2527). -->
