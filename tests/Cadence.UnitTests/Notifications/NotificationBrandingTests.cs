@@ -74,33 +74,33 @@ public sealed class NotificationBrandingTests
     [InlineData("http://portal.cadence.test")]
     [InlineData("/relative/path")]
     [InlineData("ftp://portal.cadence.test")]
-    public void StartupValidation_RefusesAPortalUrlThatIsNotHttps(string portalUrl)
+    public async Task StartupValidation_RefusesAPortalUrlThatIsNotHttps(string portalUrl)
     {
         using var provider = BrandingServices(portalUrl);
 
-        var act = () => provider.GetRequiredService<IStartupValidator>().Validate();
+        var act = () => provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(Ct);
 
-        act.Should().Throw<OptionsValidationException>()
+        await act.Should().ThrowAsync<OptionsValidationException>()
             .WithMessage($"*{NotificationBrandingOptions.InvalidPortalUrlMessage}*");
     }
 
     [Fact]
-    public void StartupValidation_RefusesAnEmptyBrandName()
+    public async Task StartupValidation_RefusesAnEmptyBrandName()
     {
         using var provider = BrandingServices(portalUrl: null, brandName: " ");
 
-        var act = () => provider.GetRequiredService<IStartupValidator>().Validate();
+        var act = () => provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(Ct);
 
-        act.Should().Throw<OptionsValidationException>()
+        await act.Should().ThrowAsync<OptionsValidationException>()
             .WithMessage($"*{NotificationBrandingOptions.MissingBrandNameMessage}*");
     }
 
     [Fact]
-    public void StartupValidation_AcceptsAnHttpsPortal()
+    public async Task StartupValidation_AcceptsAnHttpsPortal()
     {
         using var provider = BrandingServices(ConfiguredPortal);
 
-        provider.GetRequiredService<IStartupValidator>().Validate();
+        await provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(Ct);
 
         provider.GetRequiredService<IOptions<NotificationBrandingOptions>>().Value.PortalUrl.Should().Be(ConfiguredPortal);
     }

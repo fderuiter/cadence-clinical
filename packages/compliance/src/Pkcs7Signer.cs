@@ -9,7 +9,7 @@ using Cadence.Kernel.Time;
 namespace Cadence.Compliance;
 
 /// <summary>
-/// Native .NET 10 PKCS7 / CMS signer for 21 CFR Part 11 electronic signatures.
+/// Native .NET 11 PKCS7 / CMS signer for 21 CFR Part 11 electronic signatures.
 /// </summary>
 public class Pkcs7Signer
 {

@@ -804,8 +804,8 @@ export interface components {
       type?: "dateTime";
       /** @description The ISO 8601 text. */
       value: string;
-      /** @description How precisely the date or time is known, or null when string DateTimeValue.Value is not valid ISO 8601. */
-      precision?: components["schemas"]["ExecutionForms_DateTimePrecision"];
+      precision?:
+        null | components["schemas"]["ExecutionForms_DateTimePrecision"];
     };
     /**
      * @description A value that was not obtained, with why (K-FACT-3): the test was not done, the answer is unknown, the question does

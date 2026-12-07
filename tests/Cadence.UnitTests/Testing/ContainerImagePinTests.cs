@@ -59,7 +59,7 @@ public sealed partial class ContainerImagePinTests
     {
         var propsDoc = XDocument.Load(Path.Combine(Root, "Directory.Build.props"));
         string servicingVersion = ReadMsBuildProperty(propsDoc, "DotNetServicingVersion");
-        servicingVersion.Should().StartWith("10.0.");
+        servicingVersion.Should().StartWith("11.0.");
 
         using var toolsJson = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, ".config", "dotnet-tools.json")));
         var dotnetEf = toolsJson.RootElement.GetProperty("tools").GetProperty("dotnet-ef");
@@ -257,8 +257,8 @@ public sealed partial class ContainerImagePinTests
     public void MsBuildPropsAndPackages_EliminateDuplicateCohortLiteralsAndAlignAppHost()
     {
         var propsDoc = XDocument.Load(Path.Combine(Root, "Directory.Build.props"));
-        ReadMsBuildProperty(propsDoc, "DotNetServicingVersion").Should().Be("10.0.15");
-        ReadMsBuildProperty(propsDoc, "AspireHostingVersion").Should().Be("13.6.5");
+        ReadMsBuildProperty(propsDoc, "DotNetServicingVersion").Should().Be("11.0.0");
+        ReadMsBuildProperty(propsDoc, "AspireHostingVersion").Should().Be("17.0.1");
         ReadMsBuildProperty(propsDoc, "IdentityModelVersion").Should().Be("8.23.0");
         ReadMsBuildProperty(propsDoc, "DotNetAiVersion").Should().Be("10.11.1");
         ReadMsBuildProperty(propsDoc, "OpenTelemetryVersion").Should().Be("1.20.1");
@@ -340,12 +340,12 @@ public sealed partial class ContainerImagePinTests
     }
 
     [Fact]
-    public void DirectoryBuildTargets_FailsCompilationOnDotNet11OrSplitIdentityModelOrAspireSkew()
+    public void DirectoryBuildTargets_FailsCompilationOnDotNet12OrSplitIdentityModelOrAspireSkew()
     {
-        var (dotNet11Exit, dotNet11Out) = RunSkewProbeBuild(
-            """<ResolvedCompileFileDefinitions Include="Microsoft.Extensions.Logging.Abstractions.dll" NuGetPackageId="Microsoft.Extensions.Logging.Abstractions" NuGetPackageVersion="11.0.0" />""");
-        dotNet11Exit.Should().NotBe(0, "resolving a .NET 11.0.0 framework package on net10.0 must fail compilation");
-        dotNet11Out.Should().Contain("CADDEP001");
+        var (dotNet12Exit, dotNet12Out) = RunSkewProbeBuild(
+            """<ResolvedCompileFileDefinitions Include="Microsoft.Extensions.Logging.Abstractions.dll" NuGetPackageId="Microsoft.Extensions.Logging.Abstractions" NuGetPackageVersion="12.0.0" />""");
+        dotNet12Exit.Should().NotBe(0, "resolving a .NET 12.0.0 framework package on net11.0 must fail compilation");
+        dotNet12Out.Should().Contain("CADDEP001");
 
         var (identityExit, identityOut) = RunSkewProbeBuild(
             """
@@ -362,7 +362,7 @@ public sealed partial class ContainerImagePinTests
 
         var (legacyXunitAssertExit, legacyXunitAssertOut) = RunSkewProbeBuild(
             """<ResolvedCompileFileDefinitions Include="xunit.assert.dll" NuGetPackageId="xunit.assert" NuGetPackageVersion="2.4.1" />""");
-        legacyXunitAssertExit.Should().NotBe(0, "resolving xunit.assert 2.x on net10.0 must fail compilation");
+        legacyXunitAssertExit.Should().NotBe(0, "resolving xunit.assert 2.x on net11.0 must fail compilation");
         legacyXunitAssertOut.Should().Contain("CADDEP004");
 
         var (legacyArchUnitExit, legacyArchUnitOut) = RunSkewProbeBuild(
@@ -493,7 +493,7 @@ public sealed partial class ContainerImagePinTests
         string dependabot = File.ReadAllText(Path.Combine(Root, ".github", "dependabot.yml"));
 
         dependabot.Should().Contain("package-ecosystem: \"nuget\"")
-            .And.Contain("dotnet-10-servicing:")
+            .And.Contain("dotnet-11-servicing:")
             .And.Contain("- \"dotnet-ef\"")
             .And.Contain("dotnet-ai:")
             .And.Contain("aspire:")
@@ -522,7 +522,7 @@ public sealed partial class ContainerImagePinTests
             .And.Contain("github-actions:");
 
         DotnetServicingDotnetEfGroupRule().IsMatch(dependabot).Should().BeTrue(
-            "dotnet-10-servicing must group dotnet-ef with $(DotNetServicingVersion)");
+            "dotnet-11-servicing must group dotnet-ef with $(DotNetServicingVersion)");
         OpenPullRequestsLimitLine().Matches(dependabot)
             .Select(m => int.Parse(m.Groups["limit"].Value, System.Globalization.CultureInfo.InvariantCulture))
             .Should().Equal([5, 5, 1, 1, 1, 1, 2],
@@ -548,8 +548,6 @@ public sealed partial class ContainerImagePinTests
             "dependabot.yml must ignore version-update:semver-major for SonarAnalyzer.CSharp");
         NugetAnthropicMajorIgnoreRule().IsMatch(dependabot).Should().BeTrue(
             "dependabot.yml must ignore version-update:semver-major for Anthropic*");
-        NugetOpenTelemetryNet11IgnoreRule().IsMatch(dependabot).Should().BeTrue(
-            "dependabot.yml must ignore OpenTelemetry >= 1.21.0 while targeting net10.0 (#5944, ADR-2527)");
         ScePythonIgnoreRule().IsMatch(dependabot).Should().BeTrue(
             "dependabot.yml must ignore semver-major and semver-minor bumps on python in /docker/sce/python (ADR-2327)");
         SceRIgnoreRule().IsMatch(dependabot).Should().BeTrue(
@@ -803,7 +801,7 @@ public sealed partial class ContainerImagePinTests
             buildPropsContent,
             packagesPropsContent.Replace(
                 """<PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="$(DotNetServicingVersion)" />""",
-                """<PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />""",
+                """<PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />""",
                 StringComparison.Ordinal));
 
         AssertMsBuildCohortMutationFails(
@@ -895,8 +893,8 @@ public sealed partial class ContainerImagePinTests
             dependabotContent
                 .Replace("      nuget-other:\n        patterns:\n          - \"*\"\n", string.Empty, StringComparison.Ordinal)
                 .Replace(
-                    "      dotnet-10-servicing:",
-                    "      nuget-other:\n        patterns:\n          - \"*\"\n      dotnet-10-servicing:",
+                    "      dotnet-11-servicing:",
+                    "      nuget-other:\n        patterns:\n          - \"*\"\n      dotnet-11-servicing:",
                     StringComparison.Ordinal));
 
         AssertMalformedManifestFails(
@@ -1724,8 +1722,6 @@ public sealed partial class ContainerImagePinTests
     private static IReadOnlyList<string> ValidateDependabotIgnoreUniqueness(string yamlContent) =>
         DependencyValidatorService.ValidateDependabotContent(yamlContent);
 
-    [GeneratedRegex(@"dependency-name:\s*""OpenTelemetry\*""\s*\r?\n\s*versions:\s*\[""\>= 1\.21\.0""\]")]
-    private static partial Regex NugetOpenTelemetryNet11IgnoreRule();
 
     [GeneratedRegex(@"dependency-name:\s*""SonarAnalyzer\.CSharp""\s*\r?\n\s*versions:\s*\[""\>= 10\.7\.0""\]")]
     private static partial Regex NugetSonarAnalyzerIgnoreRule();
@@ -1733,7 +1729,7 @@ public sealed partial class ContainerImagePinTests
     [GeneratedRegex(@"dependency-name:\s*""python""\s*\r?\n\s*update-types:\s*\[""version-update:semver-major"",\s*""version-update:semver-minor""\]")]
     private static partial Regex ScePythonIgnoreRule();
 
-    [GeneratedRegex(@"dotnet-10-servicing:\s*\r?\n\s*patterns:(?:\s*\r?\n\s*-\s*""[^""]+"")*\s*\r?\n\s*-\s*""dotnet-ef""")]
+    [GeneratedRegex(@"dotnet-11-servicing:\s*\r?\n\s*patterns:(?:\s*\r?\n\s*-\s*""[^""]+"")*\s*\r?\n\s*-\s*""dotnet-ef""")]
     private static partial Regex DotnetServicingDotnetEfGroupRule();
 
     [GeneratedRegex(@"^\s*open-pull-requests-limit:\s*(?<limit>\d+)\s*$", RegexOptions.Multiline)]

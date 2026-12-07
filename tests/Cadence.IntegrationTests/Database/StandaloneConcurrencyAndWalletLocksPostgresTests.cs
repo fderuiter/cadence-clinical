@@ -175,7 +175,7 @@ public sealed class StandaloneConcurrencyAndWalletLocksPostgresTests(ThrowawayPo
             return await ctx.ExecuteInTransactionAsync(async ct =>
             {
                 var wallet = await ctx.ParticipantWallets
-                    .FromSqlInterpolated($"SELECT * FROM payments_participant_wallets WHERE \"Id\" = {walletId} FOR UPDATE")
+                    .FromSql($"SELECT * FROM payments_participant_wallets WHERE \"Id\" = {walletId} FOR UPDATE")
                     .SingleAsync(ct);
 
                 if (wallet.CurrentBalance < 75.00m)

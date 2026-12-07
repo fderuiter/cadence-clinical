@@ -308,19 +308,19 @@ public static partial class DoctorCommand
     {
         var probe = runtime.RunProcess("dotnet", ["--version"], repoRoot, 15_000);
         string output = probe.ExitCode == 0 ? probe.StdOut.Trim() : string.Empty;
-        if (output.StartsWith("10.", StringComparison.Ordinal))
+        if (output.StartsWith("11.", StringComparison.Ordinal))
         {
-            AnsiConsole.MarkupLine($"  .NET 10 SDK: [green]Active ({Markup.Escape(output)})[/]");
+            AnsiConsole.MarkupLine($"  .NET 11 SDK: [green]Active ({Markup.Escape(output)})[/]");
             return true;
         }
 
         if (!string.IsNullOrEmpty(output))
         {
-            AnsiConsole.MarkupLine($"  .NET SDK: [red]Incompatible ({Markup.Escape(output)}) - .NET 10 SDK required by global.json[/]");
+            AnsiConsole.MarkupLine($"  .NET SDK: [red]Incompatible ({Markup.Escape(output)}) - .NET 11 SDK required by global.json[/]");
             return false;
         }
 
-        AnsiConsole.MarkupLine("  .NET 10 SDK: [red]Not Found[/]");
+        AnsiConsole.MarkupLine("  .NET 11 SDK: [red]Not Found[/]");
         return false;
     }
 

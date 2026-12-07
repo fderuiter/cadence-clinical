@@ -3,7 +3,7 @@
     Cadence Clinical Platform - Interactive Microservice Migration & Scaffolding Wizard (PowerShell)
 
 .DESCRIPTION
-    Interactively guides engineers and agents through scaffolding a new .NET 10 microservice
+    Interactively guides engineers and agents through scaffolding a new .NET 11 microservice
     using Single-Assembly Clean Architecture, GxP audit interceptors, and Result monads.
     Requirements: PRD-SYS-053, ADR-2233, ADR-2428
 #>
@@ -23,7 +23,7 @@ Clear-Host
 Write-Host "`n================================================================================" -ForegroundColor Cyan
 Write-Host "   CADENCE CLINICAL PLATFORM — MICROSERVICE TRANSCRIPTION WIZARD                " -ForegroundColor Cyan
 Write-Host "================================================================================" -ForegroundColor Cyan
-Write-Host "  Architecture: Single-Assembly Clean Architecture (.NET 10 / C# 14)" -ForegroundColor Gray
+Write-Host "  Architecture: Single-Assembly Clean Architecture (.NET 11 / C# 15)" -ForegroundColor Gray
 Write-Host "  GxP Standard: 21 CFR Part 11 / Merkle Interceptor (PRD-SYS-053)" -ForegroundColor Gray
 Write-Host "--------------------------------------------------------------------------------`n" -ForegroundColor DarkCyan
 
@@ -91,7 +91,7 @@ if (-not (Test-Path $csprojPath)) {
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <RootNamespace>Cadence.Apps.$capName</RootNamespace>
-    <Description>Cadence Clinical $capName Service (.NET 10 / C# 14 Minimal APIs).</Description>
+    <Description>Cadence Clinical $capName Service (.NET 11 / C# 15 Minimal APIs).</Description>
   </PropertyGroup>
 
   <ItemGroup>

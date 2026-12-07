@@ -1,6 +1,6 @@
 # Cadence Unified Developer CLI Reference
 
-`cadence` is the developer CLI for this repository. It is an AOT-compatible .NET 10 console app (published as Native AOT in CI and releases): System.CommandLine parses the command line and Spectre.Console renders the output. The source is in `packages/cli/src`. Commands are registered in `packages/cli/src/Program.cs` with `AddCommand` and `AddBranch`; the `cli-docs` gate reads those calls to check that this page documents every command.
+`cadence` is the developer CLI for this repository. It is an AOT-compatible .NET 11 console app (published as Native AOT in CI and releases): System.CommandLine parses the command line and Spectre.Console renders the output. The source is in `packages/cli/src`. Commands are registered in `packages/cli/src/Program.cs` with `AddCommand` and `AddBranch`; the `cli-docs` gate reads those calls to check that this page documents every command.
 
 ## Running the CLI
 
@@ -39,7 +39,7 @@ Some commands also have a `make` target. Those targets use `pnpm cadence` and sh
 | `make post TITLE="..."`                  | `cadence scaffold post "<title>"`                    |
 | `make db-reset`, `make db-reset-offline` | `cadence db reset`                                   |
 
-`make wizard` and `make setup` run `scripts/setup_wizard.sh` directly (`make setup` passes `--dev --minimal`), which bootstraps the `.NET 10` SDK and delegates workspace provisioning to `cadence doctor --auto-fix`. `cadence wizard onboarding` runs the same script.
+`make wizard` and `make setup` run `scripts/setup_wizard.sh` directly (`make setup` passes `--dev --minimal`), which bootstraps the `.NET 11` SDK and delegates workspace provisioning to `cadence doctor --auto-fix`. `cadence wizard onboarding` runs the same script.
 
 System.CommandLine adds `-h|--help|-?` to every command, for example `pnpm cadence check --help`, and `--version` to the root command. There are no other global options. Every run prints a "Cadence" banner first.
 
@@ -53,9 +53,9 @@ Exit code `0` means success. Any other exit code means failure. Some commands al
 
 Checks the local environment (read-only unless `--auto-fix` is passed). In full mode it reports:
 
-- the .NET 10 SDK version (from `dotnet --version`, satisfying `global.json`)
+- the .NET 11 SDK version (from `dotnet --version`, satisfying `global.json`)
 - whether `Directory.Packages.props` exists in the repository root
-- whether local `.NET` tools declared in `.config/dotnet-tools.json` (`dotnet-ef` `10.0.15` with `rollForward: false`, ADR-2527) are restored
+- whether local `.NET` tools declared in `.config/dotnet-tools.json` (`dotnet-ef` `11.0.0` with `rollForward: false`, ADR-2527) are restored
 - whether `project.assets.json` exists for every `.csproj` in `Cadence.sln` (checking both per-project `obj` directories and MSBuild `ArtifactsPath` output layouts)
 - whether the `pnpm` on `PATH` runs and matches the `packageManager` pin in `package.json` (ADR-2508)
 - whether `node_modules` exists at the repository root when `package.json` is present

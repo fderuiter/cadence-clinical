@@ -1,5 +1,5 @@
 # ==============================================================================
-# Cadence Clinical Research Software — .NET 10 Central Parameterized Dockerfile
+# Cadence Clinical Research Software — .NET 11 Central Parameterized Dockerfile
 # Requirements: PRD-SYS-053, ADR-2233
 # ==============================================================================
 
@@ -8,7 +8,7 @@
 # ------------------------------------------------------------------------------
 # Base images are pinned to an exact version and digest so every build uses the same bits.
 # Dependabot (.github/dependabot.yml) proposes updates; bump the SDK and runtime together.
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d AS dev
+FROM mcr.microsoft.com/dotnet/sdk:11.0.100@sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112 AS dev
 
 # Install curl, git, procps, and netcat-traditional for developer introspection
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -20,7 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install global tools in container
 ENV PATH="$PATH:/root/.dotnet/tools"
-RUN dotnet tool install --global dotnet-ef --version 10.0.15
+RUN dotnet tool install --global dotnet-ef --version 11.0.0
 
 WORKDIR /workspace
 
@@ -141,7 +141,7 @@ RUN set -eu; \
 # ------------------------------------------------------------------------------
 # 6. Production Runtime Stage
 # ------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.0@sha256:529e320c926237e4e65460db697c580d8f83c0c573bb340e6846a7e8d46cb8bf AS runtime
 
 # Install curl for container health check parity and provision non-root Data Protection key directory
 RUN apt-get update && apt-get install -y --no-install-recommends \

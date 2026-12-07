@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-    Cadence Clinical Platform - Automated .NET 10 Developer Environment Setup (Windows / PowerShell)
+    Cadence Clinical Platform - Automated .NET 11 Developer Environment Setup (Windows / PowerShell)
 
 .DESCRIPTION
-    Verifies and provisions the .NET 10 SDK, pinned local CLI tools, development HTTPS certificates,
+    Verifies and provisions the .NET 11 SDK, pinned local CLI tools, development HTTPS certificates,
     environment configuration (.env), and validates local database connectivity (Postgres).
     Requirements: PRD-SYS-053, ADR-2233
 #>
@@ -12,27 +12,27 @@
 param(
     [switch]$SkipSdkInstall,
     [switch]$SkipCertTrust,
-    [string]$TargetChannel = "10.0"
+    [string]$TargetChannel = "11.0"
 )
 
 $ErrorActionPreference = "Stop"
 
 Write-Host "`n=================================================================" -ForegroundColor Cyan
-Write-Host "  Cadence Clinical Research Software — .NET 10 Environment Setup " -ForegroundColor Cyan
+Write-Host "  Cadence Clinical Research Software — .NET 11 Environment Setup " -ForegroundColor Cyan
 Write-Host "=================================================================`n" -ForegroundColor Cyan
 
-# 1. Check or install .NET 10 SDK
+# 1. Check or install .NET 11 SDK
 Write-Host "[1/5] Checking .NET SDK Installation..." -ForegroundColor Yellow
 $sdkInstalled = $false
 
 try {
     $currentVersion = & dotnet --version 2>$null
-    if ($currentVersion -and $currentVersion.StartsWith("10.")) {
-        Write-Host "  [OK] Found active .NET 10 SDK: $currentVersion" -ForegroundColor Green
+    if ($currentVersion -and $currentVersion.StartsWith("11.")) {
+        Write-Host "  [OK] Found active .NET 11 SDK: $currentVersion" -ForegroundColor Green
         $sdkInstalled = $true
     }
     elseif ($currentVersion) {
-        Write-Host "  [INFO] Detected existing .NET SDK ($currentVersion), but .NET 10 is required." -ForegroundColor DarkYellow
+        Write-Host "  [INFO] Detected existing .NET SDK ($currentVersion), but .NET 11 is required." -ForegroundColor DarkYellow
     }
 }
 catch {
@@ -42,7 +42,7 @@ catch {
 if (-not $sdkInstalled -and -not $SkipSdkInstall) {
     $installedViaWinget = $false
     if (Get-Command winget -ErrorAction SilentlyContinue) {
-        Write-Host "  [ACTION] Installing .NET 10 SDK via winget..." -ForegroundColor Cyan
+        Write-Host "  [ACTION] Installing .NET 11 SDK via winget..." -ForegroundColor Cyan
         try {
             & winget install --id Microsoft.DotNet.SDK.10 --accept-source-agreements --accept-package-agreements -e
             if ($LASTEXITCODE -eq 0) { $installedViaWinget = $true }
@@ -94,7 +94,7 @@ if (-not $sdkInstalled -and -not $SkipSdkInstall) {
     }
 
     $newVersion = & dotnet --version 2>$null
-    Write-Host "  [OK] .NET 10 SDK successfully installed: $newVersion" -ForegroundColor Green
+    Write-Host "  [OK] .NET 11 SDK successfully installed: $newVersion" -ForegroundColor Green
 }
 
 # 2. Restore pinned local .NET tools (.config/dotnet-tools.json)
@@ -171,6 +171,6 @@ else {
 }
 
 Write-Host "`n=================================================================" -ForegroundColor Cyan
-Write-Host "  .NET 10 Developer Environment Setup Complete!                  " -ForegroundColor Green
+Write-Host "  .NET 11 Developer Environment Setup Complete!                  " -ForegroundColor Green
 Write-Host "  Run 'dotnet build Cadence.sln' to build the solution.          " -ForegroundColor Cyan
 Write-Host "=================================================================`n" -ForegroundColor Cyan

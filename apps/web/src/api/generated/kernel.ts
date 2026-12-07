@@ -1608,8 +1608,7 @@ export interface components {
       steps: components["schemas"]["Kernel_ExplanationStep"][];
       conditions: components["schemas"]["Kernel_EvaluatedCondition"][];
       next_actions: components["schemas"]["Kernel_NextAction"][];
-      unmet_conditions?:
-        null | components["schemas"]["Kernel_EvaluatedCondition"][];
+      unmet_conditions?: components["schemas"]["Kernel_EvaluatedCondition"][];
     };
     Kernel_ExplanationStep: {
       claim: string;
@@ -1791,6 +1790,128 @@ export interface components {
       base_version: null | string;
       content_hash: null | string;
       base_content_hash: null | string;
+    };
+    Kernel_KernelCasebookAttestationView: {
+      ref: string;
+      target_ref: string;
+      meaning: string;
+      signer_id: string;
+      /** Format: date-time */
+      authenticated_at: string;
+      method: string;
+      /** Format: date-time */
+      signed_at: string;
+      target_content_hash: string;
+      reason: string;
+    };
+    Kernel_KernelCasebookFormView: {
+      ref: string;
+      collection_spec_id: string;
+      title: string;
+      planned_activity_id: null | string;
+      planned_activity_name: null | string;
+      /** Format: date-time */
+      collected_at: null | string;
+      /** Format: date-time */
+      opened_at: null | string;
+      opened_by: null | string;
+      content_hash: null | string;
+      masked: boolean;
+      mask: null | string;
+    };
+    Kernel_KernelCasebookObservationView: {
+      ref: string;
+      collection_instance_ref: null | string;
+      collection_spec_id: null | string;
+      item_id: null | string;
+      concept_ref: string;
+      concept_code: string;
+      concept_label: string;
+      /** Format: date-time */
+      observed_at: null | string;
+      /** Format: int32 */
+      current_revision: null | number | string;
+      value_kind: string;
+      display_value: string;
+      /** Format: double */
+      numeric_value: null | number | string;
+      unit: null | string;
+      effective_lock: null | string;
+      masked: boolean;
+      mask: null | string;
+      revisions: components["schemas"]["Kernel_KernelCasebookRevisionView"][];
+    };
+    Kernel_KernelCasebookQueryView: {
+      ref: string;
+      kind: string;
+      target_ref: string;
+      text: null | string;
+      asserted_by: null | string;
+      /** Format: date-time */
+      asserted_at: string;
+      reason_for_change: null | string;
+      closed: boolean;
+      /** Format: date-time */
+      closed_at: null | string;
+      /** Format: int32 */
+      revision?: null | number | string;
+    };
+    Kernel_KernelCasebookResponse: {
+      producer: string;
+      /** Format: date-time */
+      generated_at: string;
+      requested_by: string;
+      /** Format: date-time */
+      valid_at: string;
+      /** Format: date-time */
+      known_at: string;
+      casebook_digest_sha256: string;
+      study_ref: string;
+      study_code: string;
+      study_title: string;
+      site_ref: string;
+      site_code: string;
+      enrollment_ref: string;
+      subject_code: string;
+      enrollment_status: null | string;
+      masked: boolean;
+      mask: null | string;
+      forms: components["schemas"]["Kernel_KernelCasebookFormView"][];
+      observations: components["schemas"]["Kernel_KernelCasebookObservationView"][];
+      queries: components["schemas"]["Kernel_KernelCasebookQueryView"][];
+      verifications: components["schemas"]["Kernel_KernelCasebookVerificationView"][];
+      locks: components["schemas"]["Kernel_KernelLockResponse"][];
+      attestations: components["schemas"]["Kernel_KernelCasebookAttestationView"][];
+      audit_trail: components["schemas"]["Kernel_ObservationAuditView"][];
+    };
+    Kernel_KernelCasebookRevisionView: {
+      /** Format: int32 */
+      revision: number | string;
+      value_kind: string;
+      display_value: string;
+      /** Format: double */
+      numeric_value: null | number | string;
+      unit: null | string;
+      reason_for_change: null | string;
+      recorded_by: null | string;
+      /** Format: date-time */
+      recorded_at: string;
+      /** Format: date-time */
+      superseded_at: null | string;
+      superseded: boolean;
+    };
+    Kernel_KernelCasebookVerificationView: {
+      ref: string;
+      observation_ref: string;
+      /** Format: int32 */
+      revision: null | number | string;
+      verified_by: null | string;
+      /** Format: date-time */
+      verified_at: string;
+      reason_for_change: null | string;
+      retracted: boolean;
+      /** Format: date-time */
+      retracted_at: null | string;
     };
     Kernel_KernelChangeEffectivityStatusRequest: {
       status: null | string;
@@ -3399,7 +3520,7 @@ export interface components {
       /** @enum {string} */
       type?: "dateTime";
       value: string;
-      precision?: components["schemas"]["Kernel_DateTimePrecision"];
+      precision?: null | components["schemas"]["Kernel_DateTimePrecision"];
     };
     Kernel_ObservationValueMissingValue: {
       /** @enum {string} */
@@ -4485,7 +4606,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelCasebookResponse"];
+        };
       };
       /** @description Bad Request */
       400: {

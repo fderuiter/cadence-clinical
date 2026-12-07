@@ -87,7 +87,7 @@ public sealed class ExecutionModuleDbContext(DbContextOptions<ExecutionModuleDbC
             form.Property(f => f.PlannedActivityId).HasColumnName("planned_activity_id").HasMaxLength(FormInstance.ElementIdMaxLength);
             form.Property(f => f.CollectedAt).HasColumnName("collected_at");
             form.Ignore(f => f.ItemOrder);
-            form.Property<string[]>(ItemOrderField).HasColumnName("item_order").IsRequired();
+            form.PrimitiveCollection<string[]>(ItemOrderField).HasColumnName("item_order").IsRequired();
             form.HasCommandAuditColumns();
             form.Property(f => f.CreatedAt).HasColumnName("created_at");
             form.Property(f => f.CreatedBy).HasColumnName("created_by");

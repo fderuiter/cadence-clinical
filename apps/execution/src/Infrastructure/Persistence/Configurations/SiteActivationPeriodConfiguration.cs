@@ -35,7 +35,7 @@ public sealed class SiteActivationPeriodConfiguration(DbContext dbContext) : IEn
             .HasMaxLength(255)
             .IsRequired();
 
-        builder.Property(x => x.MissingDocuments)
+        builder.PrimitiveCollection(x => x.MissingDocuments)
             .HasColumnName("missing_documents")
             .HasColumnType("text[]");
 

@@ -32,7 +32,7 @@ using Xunit;
 namespace Cadence.E2ETests.E2E;
 
 /// <summary>
-/// WebApplicationFactory fixture for Cadence.E2ETests targeting .NET 10 REST API endpoints.
+/// WebApplicationFactory fixture for Cadence.E2ETests targeting .NET 11 REST API endpoints.
 /// The database follows the same opt-ins as <c>ExecutionPostgresFixture</c> in the unit test project:
 /// <list type="number">
 /// <item><c>CADENCE_TEST_POSTGRES</c>: an Npgsql connection string to an existing server; the factory

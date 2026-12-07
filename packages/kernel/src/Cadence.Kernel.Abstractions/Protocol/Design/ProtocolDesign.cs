@@ -18,8 +18,9 @@ namespace Cadence.Kernel.Protocol.Design;
 /// </para>
 /// </summary>
 /// <remarks>
-/// A list the document leaves out, or gives as <c>null</c>, reads as empty: the JSON source generator sets every
-/// init-only property it does not find to its default, so the initializers alone would leave those lists null.
+/// A list the document leaves out, or gives as <c>null</c>, reads as empty: each list's init accessor maps
+/// <c>null</c> to empty, and from .NET 11 the JSON source generator keeps the initializer of an init-only property the
+/// document leaves out.
 /// </remarks>
 [SuppressMessage("SonarAnalyzer.CSharp", "S2325:Methods and properties that don't access instance data should be static", Justification = "False positive: each init accessor writes the property's own backing field (the field keyword).")]
 public sealed record ProtocolDesign
@@ -29,8 +30,10 @@ public sealed record ProtocolDesign
 
     /// <summary>
     /// The design schema version. A document must state it, and only <see cref="CurrentSchemaVersion"/> is accepted;
-    /// a design built in code starts at the current version.
+    /// a design built in code starts at the current version. <see cref="JsonRequiredAttribute"/> keeps a document that
+    /// leaves it out invalid: from .NET 11 the JSON source generator would otherwise keep the initializer's value.
     /// </summary>
+    [JsonRequired]
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
 
     /// <summary>The protocol's title.</summary>

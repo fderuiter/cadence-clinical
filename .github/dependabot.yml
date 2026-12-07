@@ -10,7 +10,7 @@ updates:
     labels:
       - "dependencies"
     groups:
-      dotnet-10-servicing:
+      dotnet-11-servicing:
         patterns:
           - "Microsoft.AspNetCore.*"
           - "Microsoft.EntityFrameworkCore*"
@@ -58,7 +58,7 @@ updates:
       # MassTransit 9 is commercial and needs a license key; 8.x stays under Apache 2.0 (#5520, ADR-2524).
       - dependency-name: "MassTransit*"
         update-types: ["version-update:semver-major"]
-      # .NET major versions are locked to .NET 10 across global.json and Directory.Build.props (ADR-2233, ADR-2527).
+      # .NET major versions are locked to .NET 11 across global.json and Directory.Build.props (ADR-2233, ADR-2527, ADR-PLATFORM-20261207-dotnet-11-platform-upgrade).
       - dependency-name: "Microsoft.AspNetCore.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.EntityFrameworkCore*"
@@ -92,12 +92,6 @@ updates:
       # Fluid.Core 3.x makes TemplateOptions/MemberAccessStrategy read-only after Build(); stay on 2.41.x until migrated.
       - dependency-name: "Fluid.Core"
         update-types: ["version-update:semver-major"]
-      # AWSSDK.Core >= 4.1.0 pulls System.IO.Hashing 11.0.0; stay on 4.0.x while targeting net10.0.
-      - dependency-name: "AWSSDK.*"
-        versions: [">= 4.1.0"]
-      # OpenTelemetry.Api >= 1.21.0 pulls System.Diagnostics.DiagnosticSource 11.0.0; stay on 1.20.x while targeting net10.0 (ADR-2233, ADR-2527).
-      - dependency-name: "OpenTelemetry*"
-        versions: [">= 1.21.0"]
 
   # Node.js workspace dependency updates (pnpm / package.json / pnpm-workspace.yaml catalog)
   - package-ecosystem: "npm"

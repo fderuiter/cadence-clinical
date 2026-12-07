@@ -82,6 +82,9 @@ public static partial class CadenceModuleServiceCollectionExtensions
             services.AddRoutingCore();
             services.AddOpenApi(documentName, options =>
             {
+                // ASP.NET Core 11 defaults to OpenAPI 3.2; module documents stay on the published 3.1 contract
+                // (ADR-PLATFORM-20261207-dotnet-11-platform-upgrade).
+                options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_1;
                 options.ShouldInclude = description => string.Equals(description.GroupName, documentName, StringComparison.Ordinal);
                 options.AddDocumentTransformer((document, context, _) =>
                 {

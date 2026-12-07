@@ -11,9 +11,6 @@
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="$(DotNetServicingVersion)" />
     <!-- WebApplicationFactory and Aspire require the same Microsoft.Extensions servicing versions. -->
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="$(DotNetServicingVersion)" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(DotNetServicingVersion)" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="$(DotNetServicingVersion)" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Options" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="$(DotNetServicingVersion)" />
@@ -70,7 +67,7 @@
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.5" />
 
-    <!-- AI model port and providers (ADR-2630; keep Microsoft.Extensions.AI.* aligned on 10.x for net10.0) -->
+    <!-- AI model port and providers (ADR-2630). Microsoft.Extensions.AI.* stays on 10.x until a reviewed bump; net11.0 no longer requires it (ADR-PLATFORM-20261207-dotnet-11-platform-upgrade). -->
     <PackageVersion Include="Anthropic" Version="13.14.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="$(DotNetAiVersion)" />
     <PackageVersion Include="Anthropic.Aws" Version="1.0.2" />
@@ -86,11 +83,11 @@
 
     <!-- Media & Storage Integrations -->
     <PackageVersion Include="fo-dicom" Version="5.2.6" />
-    <!-- Stay on AWSSDK.S3 4.0.x while targeting net10.0; AWSSDK.Core >= 4.1.0 depends on System.IO.Hashing 11.0.0. -->
+    <!-- AWSSDK.S3 stays on 4.0.x until a reviewed bump; the net10.0 cap (AWSSDK.Core >= 4.1.0 needs System.IO.Hashing 11.0.0) no longer applies on net11.0. -->
     <PackageVersion Include="AWSSDK.S3" Version="4.0.104.12" />
 
     <!-- Analyzers & Code Quality -->
-    <!-- Stay on Microsoft.CodeAnalysis.NetAnalyzers 9.0.0 while targeting net10.0; 11.0.100 targets .NET 11 (#5949, ADR-2233, ADR-2527). -->
+    <!-- Microsoft.CodeAnalysis.NetAnalyzers stays on 9.0.0 until its newer rules are triaged; the validator allows analyzers up to the .NET 11 major (#5949, ADR-2527). -->
     <PackageVersion Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="9.0.0" />
     <!-- Stay on SonarAnalyzer.CSharp 10.6.0.109712 until new 10.37+ security-hotspot and nullability rules (S5332, S6444, S8969) are baselined (#6030). -->
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.6.0.109712" />

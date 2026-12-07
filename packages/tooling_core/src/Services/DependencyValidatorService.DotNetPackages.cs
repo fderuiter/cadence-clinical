@@ -11,6 +11,11 @@ namespace Cadence.ToolingCore.Services;
 
 public static partial class DependencyValidatorService
 {
+    // The solution-wide .NET major (ADR-PLATFORM-20261207-dotnet-11-platform-upgrade). Framework packages from a later major
+    // are rejected at compile time by CADDEP001 in Directory.Build.targets.
+    private const int TargetDotNetMajor = 11;
+    private const string TargetFrameworkMoniker = "net11.0";
+
     private static readonly string[] RequiredMsBuildCohortProperties =
     [
         "DotNetServicingVersion",
@@ -51,9 +56,9 @@ public static partial class DependencyValidatorService
         }
 
         int errors = 0;
-        if (!props.TryGetValue("TargetFramework", out string? tfm) || !string.Equals(tfm, "net10.0", StringComparison.Ordinal))
+        if (!props.TryGetValue("TargetFramework", out string? tfm) || !string.Equals(tfm, TargetFrameworkMoniker, StringComparison.Ordinal))
         {
-            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} must keep <TargetFramework>net10.0</TargetFramework> (ADR-2233).");
+            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} must keep <TargetFramework>{TargetFrameworkMoniker}</TargetFramework> (ADR-2233, ADR-PLATFORM-20261207-dotnet-11-platform-upgrade).");
             errors++;
         }
 
@@ -82,17 +87,17 @@ public static partial class DependencyValidatorService
 
         if (props.TryGetValue("DotNetServicingVersion", out string? servicing) &&
             !string.IsNullOrWhiteSpace(servicing) &&
-            !servicing.StartsWith("10.0.", StringComparison.Ordinal))
+            !servicing.StartsWith($"{TargetDotNetMajor}.0.", StringComparison.Ordinal))
         {
-            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} <DotNetServicingVersion> ('{servicing}') must stay on the 10.0.x servicing line for net10.0.");
+            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} <DotNetServicingVersion> ('{servicing}') must stay on the {TargetDotNetMajor}.0.x servicing line for {TargetFrameworkMoniker}.");
             errors++;
         }
 
         if (props.TryGetValue("DotNetAiVersion", out string? aiVersion) &&
             !string.IsNullOrWhiteSpace(aiVersion) &&
-            !aiVersion.StartsWith("10.", StringComparison.Ordinal))
+            IsVersionAtLeast(aiVersion, TargetDotNetMajor + 1, 0))
         {
-            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} <DotNetAiVersion> ('{aiVersion}') must stay on 10.x while targeting net10.0.");
+            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} <DotNetAiVersion> ('{aiVersion}') must stay below {TargetDotNetMajor + 1}.0 while targeting {TargetFrameworkMoniker}.");
             errors++;
         }
 
@@ -102,15 +107,6 @@ public static partial class DependencyValidatorService
         {
             Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} <MassTransitVersion> ('{mtVersion}') must stay on Apache-2.0 8.x (ADR-2524).");
             errors++;
-        }
-
-        foreach (string otelProp in new[] { "OpenTelemetryVersion", "OpenTelemetryInstrumentationVersion" })
-        {
-            if (props.TryGetValue(otelProp, out string? otelVal) && IsVersionAtLeast(otelVal, 1, 21))
-            {
-                Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} <{otelProp}> ('{otelVal}') must stay < 1.21.0 while targeting net10.0 (#5944, ADR-2527).");
-                errors++;
-            }
         }
 
         return errors;
@@ -413,21 +409,15 @@ public static partial class DependencyValidatorService
 
     private static int ValidateNugetLiteralVersionBounds(string relativePath, string id, string version)
     {
-        if (id.StartsWith("AWSSDK.", StringComparison.Ordinal) && IsVersionAtLeast(version, 4, 1))
-        {
-            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} package '{id}' ('{version}') must stay < 4.1.0 while targeting net10.0.");
-            return 1;
-        }
-
         if (string.Equals(id, "SonarAnalyzer.CSharp", StringComparison.Ordinal) && IsVersionAtLeast(version, 10, 7))
         {
             Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} package '{id}' ('{version}') must stay < 10.7.0 until baselined.");
             return 1;
         }
 
-        if (string.Equals(id, "Microsoft.CodeAnalysis.NetAnalyzers", StringComparison.Ordinal) && IsVersionAtLeast(version, 11, 0))
+        if (string.Equals(id, "Microsoft.CodeAnalysis.NetAnalyzers", StringComparison.Ordinal) && IsVersionAtLeast(version, TargetDotNetMajor + 1, 0))
         {
-            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} package '{id}' ('{version}') must stay < 11.0.0 while targeting net10.0.");
+            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} package '{id}' ('{version}') must stay < {TargetDotNetMajor + 1}.0.0 while targeting {TargetFrameworkMoniker}.");
             return 1;
         }
 

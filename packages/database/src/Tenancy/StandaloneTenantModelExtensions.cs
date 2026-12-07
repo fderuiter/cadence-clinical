@@ -327,9 +327,8 @@ public static class StandaloneTenantModelExtensions
         ParameterExpression parameter,
         Expression tenantPredicate)
     {
-#pragma warning disable CS0618 // EF Core 10 marks unnamed GetQueryFilter() obsolete in favor of named filters; modules register a single unnamed filter.
-        LambdaExpression? existing = entityType.GetQueryFilter();
-#pragma warning restore CS0618
+        // EF Core 11 removed GetQueryFilter(); modules register a single anonymous (unnamed) filter, keyed by null.
+        LambdaExpression? existing = entityType.FindDeclaredQueryFilter(null)?.Expression;
         if (existing is not null)
         {
             Expression rewritten = ReplacingExpressionVisitor.Replace(existing.Parameters[0], parameter, existing.Body);

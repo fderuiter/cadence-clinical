@@ -84,7 +84,7 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor
             string tenantKey = targetTenantId.ToString("D");
             string lockNamespace = ParticipantCapAdvisoryLockNamespace;
             await context.Database
-                .ExecuteSqlInterpolatedAsync(
+                .ExecuteSqlAsync(
                     $"SELECT pg_advisory_xact_lock(hashtext({tenantKey}), hashtext({lockNamespace}))",
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -138,7 +138,7 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor
             EnsureActiveNpgsqlTransaction(context);
             string tenantKey = targetTenantId.ToString("D");
             string lockNamespace = ParticipantCapAdvisoryLockNamespace;
-            context.Database.ExecuteSqlInterpolated(
+            context.Database.ExecuteSql(
                 $"SELECT pg_advisory_xact_lock(hashtext({tenantKey}), hashtext({lockNamespace}))");
 
             string countSql = BuildTenantRowCountSql(subjectEntityType);
@@ -181,7 +181,7 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor
             string tenantKey = targetTenantId.ToString("D");
             string lockNamespace = SiteCapAdvisoryLockNamespace;
             await context.Database
-                .ExecuteSqlInterpolatedAsync(
+                .ExecuteSqlAsync(
                     $"SELECT pg_advisory_xact_lock(hashtext({tenantKey}), hashtext({lockNamespace}))",
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -223,7 +223,7 @@ public sealed partial class StandaloneTenantSaveChangesInterceptor
             EnsureActiveNpgsqlTransaction(context);
             string tenantKey = targetTenantId.ToString("D");
             string lockNamespace = SiteCapAdvisoryLockNamespace;
-            context.Database.ExecuteSqlInterpolated(
+            context.Database.ExecuteSql(
                 $"SELECT pg_advisory_xact_lock(hashtext({tenantKey}), hashtext({lockNamespace}))");
 
             string? unionSql = CtmsDistinctSitesSqlCache.GetOrAdd(context.Model, BuildCtmsDistinctSitesUnionSql);

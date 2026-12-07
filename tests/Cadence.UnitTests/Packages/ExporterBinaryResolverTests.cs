@@ -31,7 +31,7 @@ public sealed class ExporterBinaryResolverTests : IDisposable
         WriteWithTimestamp("BannedSymbols.txt", "# symbols\n", BaseTimestampUtc);
         WriteWithTimestamp(
             ServiceProject,
-            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>\n",
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>\n",
             BaseTimestampUtc);
         WriteWithTimestamp("apps/tickets/src/Program.cs", "namespace Tickets;\npublic static class Program { }\n", BaseTimestampUtc);
         WriteWithTimestamp(
@@ -40,7 +40,7 @@ public sealed class ExporterBinaryResolverTests : IDisposable
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <OutputType>Exe</OutputType>
-                <TargetFramework>net10.0</TargetFramework>
+                <TargetFramework>net11.0</TargetFramework>
               </PropertyGroup>
               <ItemGroup>
                 <ProjectReference Include="..\..\..\..\apps\tickets\src\Cadence.Apps.Tickets.csproj" />
@@ -138,7 +138,7 @@ public sealed class ExporterBinaryResolverTests : IDisposable
     public void ResolveInvocation_WhenIncrementalBuildUpdatesReferencedDllInsideExporterBin_ReusesPrebuilt()
     {
         // Simulates MSBuild reference-assembly optimization: Program.cs in tickets was edited after Exporter.dll was compiled,
-        // then 'dotnet build Cadence.sln' recompiled Cadence.Apps.Tickets.dll and copied it into Exporter's bin/Debug/net10.0.
+        // then 'dotnet build Cadence.sln' recompiled Cadence.Apps.Tickets.dll and copied it into Exporter's bin/Debug/net11.0.
         WriteWithTimestamp("apps/tickets/src/Program.cs", "namespace Tickets;\npublic static class Program { public static int V => 2; }\n", NewerBuildTimestampUtc);
         string debugDll = WritePrebuiltOutput(
             "Debug",
@@ -153,7 +153,7 @@ public sealed class ExporterBinaryResolverTests : IDisposable
 
     private string WritePrebuiltOutput(string configuration, DateTime exporterTimestampUtc, DateTime serviceDllTimestampUtc)
     {
-        string binRel = $"packages/tooling_core/src/Cadence.OpenApiExporter/bin/{configuration}/net10.0";
+        string binRel = $"packages/tooling_core/src/Cadence.OpenApiExporter/bin/{configuration}/net11.0";
         string dllRel = $"{binRel}/{ExporterAssembly}.dll";
         WriteWithTimestamp(dllRel, "MZ", exporterTimestampUtc);
         WriteWithTimestamp($"{binRel}/{ExporterAssembly}.deps.json", "{}\n", exporterTimestampUtc);

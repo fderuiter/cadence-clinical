@@ -45,7 +45,7 @@ public sealed class SubjectRepository(ExecutionDbContext context)
                 ? AdvisoryLockSql.ForStudy(activeTenantId, studyCode)
                 : AdvisoryLockSql.ForStudy(studyCode);
             await Context.Database
-                .ExecuteSqlInterpolatedAsync(lockSql, cancellationToken)
+                .ExecuteSqlAsync(lockSql, cancellationToken)
                 .ConfigureAwait(false);
         }
 

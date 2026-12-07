@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Cadence Clinical Platform - Interactive .NET 10 Developer Onboarding Wizard (POSIX)
+# Cadence Clinical Platform - Interactive .NET 11 Developer Onboarding Wizard (POSIX)
 # Requirements: PRD-SYS-053, ADR-2233
 # ==============================================================================
 
@@ -31,9 +31,9 @@ stage() {
 
 _clear
 printf '\n%s%s================================================================================%s\n' "$BOLD" "$CYAN" "$RESET"
-printf '%s%s   CADENCE CLINICAL PLATFORM — .NET 10 DEVELOPER ONBOARDING WIZARD              %s\n' "$BOLD" "$CYAN" "$RESET"
+printf '%s%s   CADENCE CLINICAL PLATFORM — .NET 11 DEVELOPER ONBOARDING WIZARD              %s\n' "$BOLD" "$CYAN" "$RESET"
 printf '%s%s================================================================================%s\n' "$BOLD" "$CYAN" "$RESET"
-printf '%s  Target Architecture: .NET 10 (C# 14 / ASP.NET Core 10 Minimal APIs)%s\n' "$DIM" "$RESET"
+printf '%s  Target Architecture: .NET 11 (C# 15 / ASP.NET Core 11 Minimal APIs)%s\n' "$DIM" "$RESET"
 printf '%s  Regulatory Standard: 21 CFR Part 11 / ICH GCP E6 (PRD-SYS-053)%s\n\n' "$DIM" "$RESET"
 
 read -r -p "Ready to begin setup? [Y/n]: " START_PROMPT || true
@@ -45,19 +45,19 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# Stage 1: .NET 10 SDK
-stage ".NET 10 SDK Environment" "Validating .NET 10 SDK installation via global.json..."
+# Stage 1: .NET 11 SDK
+stage ".NET 11 SDK Environment" "Validating .NET 11 SDK installation via global.json..."
 SDK_FOUND=false
 if command -v dotnet >/dev/null 2>&1; then
   CURRENT_VERSION=$( (cd "$REPO_ROOT" && dotnet --version) 2>/dev/null || true )
-  if [[ "$CURRENT_VERSION" =~ ^10\. ]]; then
-    printf '  %s[SUCCESS] Found active .NET 10 SDK: %s%s\n' "$GREEN" "$CURRENT_VERSION" "$RESET"
+  if [[ "$CURRENT_VERSION" =~ ^11\. ]]; then
+    printf '  %s[SUCCESS] Found active .NET 11 SDK: %s%s\n' "$GREEN" "$CURRENT_VERSION" "$RESET"
     SDK_FOUND=true
   fi
 fi
 
 if [ "$SDK_FOUND" = false ]; then
-  read -r -p "  Download and install .NET 10 SDK automatically? [Y/n]: " INSTALL_SDK || true
+  read -r -p "  Download and install .NET 11 SDK automatically? [Y/n]: " INSTALL_SDK || true
   if [[ ! "$INSTALL_SDK" =~ ^[nN] ]]; then
     if ! bash "$SCRIPT_DIR/setup_dotnet_env.sh"; then
       printf '  %s[ERROR] Environment setup failed. Aborting onboarding wizard.%s\n' "$YELLOW" "$RESET" >&2
@@ -105,6 +105,6 @@ stage "Solution Validation" "Executing ADR validation..."
 dotnet run --project "$REPO_ROOT/packages/cli/src/Cadence.Cli.csproj" -- check adrs
 
 printf '\n%s%s================================================================================%s\n' "$BOLD" "$GREEN" "$RESET"
-printf '%s%s   ONBOARDING COMPLETE! Your Cadence .NET 10 environment is ready.              %s\n' "$BOLD" "$GREEN" "$RESET"
+printf '%s%s   ONBOARDING COMPLETE! Your Cadence .NET 11 environment is ready.              %s\n' "$BOLD" "$GREEN" "$RESET"
 printf '%s%s================================================================================%s\n\n' "$BOLD" "$GREEN" "$RESET"
 

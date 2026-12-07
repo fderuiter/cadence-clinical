@@ -6,7 +6,7 @@ namespace Cadence.Apps.Execution.Infrastructure.Persistence.Repositories;
 
 /// <summary>
 /// Builds the PostgreSQL advisory-lock statement <see cref="SubjectRepository.EnrollNextIndexAsync"/> executes
-/// via <c>ExecuteSqlInterpolatedAsync</c> — which safely parameterizes the interpolation hole rather than
+/// via <c>ExecuteSqlAsync</c> — which safely parameterizes the interpolation hole rather than
 /// concatenating it into the SQL text, so <c>studyCode</c>'s value is always sent as a bound
 /// parameter, never inlined as a literal. Factored out into its own pure, connection-free method specifically
 /// so the "the lock key is derived from the study code, not a global constant" boundary-check acceptance

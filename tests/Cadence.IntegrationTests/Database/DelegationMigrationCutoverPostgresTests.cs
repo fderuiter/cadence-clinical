@@ -342,8 +342,8 @@ public sealed class DelegationMigrationCutoverPostgresTests(ThrowawayPostgresDat
         if (!string.IsNullOrWhiteSpace(connectionString)
             && new NpgsqlConnectionStringBuilder(connectionString).SearchPath?.Split(',')[0].Trim() is { Length: > 0 } schema)
         {
-            await using var conn = new NpgsqlConnection(connectionString);
-            await conn.OpenAsync(ct);
+            var dataSource = scope.ServiceProvider.GetRequiredKeyedService<NpgsqlDataSource>(typeof(TContext));
+            await using var conn = await dataSource.OpenConnectionAsync(ct);
             await using var createSchema = new NpgsqlCommand($"CREATE SCHEMA IF NOT EXISTS \"{schema}\";", conn);
             await createSchema.ExecuteNonQueryAsync(ct);
         }

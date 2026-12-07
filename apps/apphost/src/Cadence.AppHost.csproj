@@ -6,8 +6,10 @@
     <RootNamespace>Cadence.AppHost</RootNamespace>
     <AssemblyName>Cadence.AppHost</AssemblyName>
     <UserSecretsId>6c1f4d2e-8b7a-4e39-9a51-3f0d2c7b4e18</UserSecretsId>
-    <!-- Suppress ASPIRE010 when Aspire CLI bundle is not installed in the dev environment -->
-    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
+    <!-- Suppress ASPIRE010 when Aspire CLI bundle is not installed in the dev environment.
+         ASPIRE012: Aspire 17 deprecates Aspire.AppHost.Sdk but keeps it for staged migration; moving the 20 project
+         resources to Microsoft.NET.Sdk + AddDotnetProject is deferred (ADR-PLATFORM-20261207-dotnet-11-platform-upgrade). -->
+    <NoWarn>$(NoWarn);ASPIRE010;ASPIRE012</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -47,9 +47,9 @@ internal sealed class ProposalConfiguration : IEntityTypeConfiguration<Proposal>
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Intent).HasMaxLength(Propose.MaxIntentLength).IsRequired();
-        builder.Property(x => x.Affected).IsRequired();
+        builder.PrimitiveCollection(x => x.Affected).IsRequired();
         builder.Property(x => x.SimulatedImpact).HasMaxLength(ContentHash.Length);
-        builder.Property(x => x.RequestedCapabilities).IsRequired();
+        builder.PrimitiveCollection(x => x.RequestedCapabilities).IsRequired();
         builder.Property(x => x.ProposedById).HasMaxLength(256).IsRequired();
         builder.Property(x => x.ProposedByKind).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(x => x.RequestedById).HasMaxLength(256);

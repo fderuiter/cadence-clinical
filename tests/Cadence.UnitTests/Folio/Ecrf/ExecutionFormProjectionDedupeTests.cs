@@ -42,6 +42,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using NSubstitute;
 
@@ -1268,6 +1269,14 @@ public sealed class ExecutionFormProjectionDedupeTests
 
     private sealed class SqliteExecutionContextFactory : IModuleTenantContextFactory<ExecutionModuleDbContext>, IAsyncDisposable
     {
+        // One internal EF Core service provider for every test database here, as TestEfServiceProviders does for the
+        // other suites: options built with ReplaceService each add a ServiceProviderCache entry to the test process,
+        // and EF Core throws ManyServiceProvidersCreatedWarning once that cache holds more than twenty.
+        private static readonly IServiceProvider InternalServices = new ServiceCollection()
+            .AddEntityFrameworkSqlite()
+            .Replace(ServiceDescriptor.Singleton<IModelCustomizer, SqliteExecutionModelCustomizer>())
+            .BuildServiceProvider();
+
         private readonly SqliteConnection _connection;
         private readonly DbContextOptions<ExecutionModuleDbContext> _options;
 
@@ -1283,7 +1292,7 @@ public sealed class ExecutionFormProjectionDedupeTests
             await connection.OpenAsync(ct);
             var options = new DbContextOptionsBuilder<ExecutionModuleDbContext>()
                 .UseSqlite(connection)
-                .ReplaceService<IModelCustomizer, SqliteExecutionModelCustomizer>()
+                .UseInternalServiceProvider(InternalServices)
                 .Options;
             await using var setup = new ExecutionModuleDbContext(options);
             await setup.Database.EnsureCreatedAsync(ct);

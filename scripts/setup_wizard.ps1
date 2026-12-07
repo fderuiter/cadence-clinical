@@ -62,11 +62,11 @@ if (-not $LintersOnly) {
     try {
         & (Join-Path $RepoRoot "scripts\setup_dotnet_env.ps1") -SkipCertTrust:$Minimal
         if ($LASTEXITCODE -ne 0) {
-            Stop-FailClosed ".NET 10 SDK setup exited with code $LASTEXITCODE — aborting before configuring Git hooks."
+            Stop-FailClosed ".NET 11 SDK setup exited with code $LASTEXITCODE — aborting before configuring Git hooks."
         }
     }
     catch {
-        Stop-FailClosed ".NET 10 SDK setup failed ($_) — aborting before configuring Git hooks."
+        Stop-FailClosed ".NET 11 SDK setup failed ($_) — aborting before configuring Git hooks."
     }
 }
 
@@ -91,11 +91,11 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
 }
 
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-    Stop-FailClosed ".NET 10 SDK (dotnet) not found on PATH."
+    Stop-FailClosed ".NET 11 SDK (dotnet) not found on PATH."
 }
 $null = & dotnet --version 2>$null
 if ($LASTEXITCODE -ne 0) {
-    Stop-FailClosed ".NET 10 SDK (dotnet) failed to run '--version'."
+    Stop-FailClosed ".NET 11 SDK (dotnet) failed to run '--version'."
 }
 
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {

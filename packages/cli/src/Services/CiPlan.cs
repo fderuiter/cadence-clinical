@@ -554,11 +554,11 @@ public static class CiPlan
             },
         ]);
 
-        var dotnetTests = new CiJob("dotnet-tests", ".NET 10 C# xUnit Verification",
+        var dotnetTests = new CiJob("dotnet-tests", ".NET 11 C# xUnit Verification",
         [
             new("dotnet-tests", "Restore NuGet Packages") { Commands = [Dotnet("restore", "Cadence.sln")] },
-            new("dotnet-tests", "Build .NET 10 Solution") { Commands = [Dotnet("build", "Cadence.sln", "--configuration", "Release", "--no-restore")] },
-            new("dotnet-tests", "Execute .NET 10 xUnit Test Suites")
+            new("dotnet-tests", "Build .NET 11 Solution") { Commands = [Dotnet("build", "Cadence.sln", "--configuration", "Release", "--no-restore")] },
+            new("dotnet-tests", "Execute .NET 11 xUnit Test Suites")
             {
                 // The TRX files go where 'gxp sync' writes them, so the compliance job builds the RTM from this run
                 // instead of running every test a second time.

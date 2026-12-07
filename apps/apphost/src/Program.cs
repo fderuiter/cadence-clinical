@@ -147,6 +147,18 @@ string allowedHosts = builder.Configuration["CADENCE_ALLOWED_HOSTS"] is { Length
     ? configuredAllowedHosts
     : "localhost,127.0.0.1,[::1]";
 
+// Aspire 17 obsoletes AddProject<TProject> in favour of AddDotnetProject (Aspire.Hosting.Dotnet), whose
+// DotnetProjectResource is an ExecutableResource rather than a ProjectResource. The AppHost keeps its ProjectResource
+// model during Aspire's staged migration (ASPIRE012, ADR-PLATFORM-20261207-dotnet-11-platform-upgrade); this is the
+// only call site of the obsolete API.
+IResourceBuilder<ProjectResource> Project<TProject>(string name)
+    where TProject : IProjectMetadata, new()
+{
+#pragma warning disable CS0618 // AddProject<TProject> is obsolete in Aspire 17; see the comment above.
+    return builder.AddProject<TProject>(name);
+#pragma warning restore CS0618
+}
+
 IResourceBuilder<ProjectResource> Service(IResourceBuilder<ProjectResource> project)
 {
     var service = ServiceTopology.Get(project.Resource.Name);
@@ -170,23 +182,23 @@ IResourceBuilder<ProjectResource> Service(IResourceBuilder<ProjectResource> proj
     return project;
 }
 
-var execution = Service(builder.AddProject<Projects.Cadence_Apps_Execution>("execution"))
+var execution = Service(Project<Projects.Cadence_Apps_Execution>("execution"))
     .WithEnvironment("DemographicsEncryption__KeyBase64", demographicsEncryptionKey)
     .WithEnvironment("RANDOMIZATION_ALLOCATION_KEY", randomizationAllocationKey)
     .WithEnvironment("CGT_BARCODE_HMAC_KEY", cgtBarcodeHmacKey);
 string etmfStorageRoot = builder.Configuration["Storage:RootPath"]
     ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cadence-etmf-storage");
-var etmf = Service(builder.AddProject<Projects.Cadence_Apps_Etmf>("etmf"))
+var etmf = Service(Project<Projects.Cadence_Apps_Etmf>("etmf"))
     .WithEnvironment("EXECUTION_SERVICE_URL", execution.GetEndpoint("http"))
     .WithEnvironment("Storage__Provider", "filesystem")
     .WithEnvironment("Storage__RootPath", etmfStorageRoot);
-var ctms = Service(builder.AddProject<Projects.Cadence_Apps_Ctms>("ctms"));
-var knowledge = Service(builder.AddProject<Projects.Cadence_Apps_Knowledge>("knowledge"));
+var ctms = Service(Project<Projects.Cadence_Apps_Ctms>("ctms"));
+var knowledge = Service(Project<Projects.Cadence_Apps_Knowledge>("knowledge"));
 // The local realm's users sign in with tenant code cadence-local (ADR-2514); the kernel host provisions that tenant on
 // start, in Development only (ADR-2542), with the demo study and the realm users' grants (ADR-2543). A project resource
 // does not inherit the AppHost's environment, so the kernel is given it, and the tenant settings only when that
 // environment is Development.
-var kernel = Service(builder.AddProject<Projects.Cadence_Kernel_Host>("kernel"))
+var kernel = Service(Project<Projects.Cadence_Kernel_Host>("kernel"))
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.Environment.EnvironmentName)
     .WithEnvironment("CADENCE_BIOMETRIC_LIVENESS_KEY", biometricLivenessKey);
 useKeycloakAdminOnKernel(kernel);
@@ -224,24 +236,24 @@ if (full)
         .WithEnvironment("MINIO_ROOT_PASSWORD", minioRootPassword)
         .WithArgs("server", "/data", "--console-address", ":9001");
 
-    Service(builder.AddProject<Projects.Cadence_Apps_Designer>("designer"));
-    Service(builder.AddProject<Projects.Cadence_Apps_Interop>("interop"))
+    Service(Project<Projects.Cadence_Apps_Designer>("designer"));
+    Service(Project<Projects.Cadence_Apps_Interop>("interop"))
         .WithEnvironment("FIELD_LOOKUP_HASH_KEY", fieldLookupHashKey)
         .WithEnvironment("CADENCE_SCE_SIGNING_KEY", sceSigningKey);
-    Service(builder.AddProject<Projects.Cadence_Apps_Quality>("quality"));
-    Service(builder.AddProject<Projects.Cadence_Apps_Notifications>("notifications"));
-    Service(builder.AddProject<Projects.Cadence_Apps_Safety>("safety"));
-    Service(builder.AddProject<Projects.Cadence_Apps_Tickets>("tickets"));
-    Service(builder.AddProject<Projects.Cadence_Apps_Eisf>("eisf"));
-    Service(builder.AddProject<Projects.Cadence_Apps_Econsent>("econsent"))
+    Service(Project<Projects.Cadence_Apps_Quality>("quality"));
+    Service(Project<Projects.Cadence_Apps_Notifications>("notifications"));
+    Service(Project<Projects.Cadence_Apps_Safety>("safety"));
+    Service(Project<Projects.Cadence_Apps_Tickets>("tickets"));
+    Service(Project<Projects.Cadence_Apps_Eisf>("eisf"));
+    Service(Project<Projects.Cadence_Apps_Econsent>("econsent"))
         .WithEnvironment("FIELD_ENCRYPTION_KEY", fieldEncryptionKey)
         .WithEnvironment("CADENCE_BIOMETRIC_LIVENESS_KEY", biometricLivenessKey);
-    Service(builder.AddProject<Projects.Cadence_Apps_Org>("org"));
-    Service(builder.AddProject<Projects.Cadence_Apps_Fileshare>("fileshare"));
-    imaging = Service(builder.AddProject<Projects.Cadence_Apps_Imaging>("imaging"))
+    Service(Project<Projects.Cadence_Apps_Org>("org"));
+    Service(Project<Projects.Cadence_Apps_Fileshare>("fileshare"));
+    imaging = Service(Project<Projects.Cadence_Apps_Imaging>("imaging"))
         .WithEnvironment("CADENCE_IMAGING_DEID_SIGNING_KEY", imagingDeidSigningKey)
         .WithEnvironment("CADENCE_IMAGING_DEID_PSEUDONYMIZATION_KEY", imagingDeidPseudonymizationKey);
-    Service(builder.AddProject<Projects.Cadence_Apps_Payments>("payments"))
+    Service(Project<Projects.Cadence_Apps_Payments>("payments"))
         .WithEnvironment("FIELD_ENCRYPTION_KEY", fieldEncryptionKey);
 }
 
@@ -249,7 +261,7 @@ if (full)
 // Development it refuses to start without every *_SERVICE_URL, so it is told where each running service is, and a
 // service the profile leaves out gets its usual host port, where nothing listens: its routes answer as that
 // service being down.
-var gateway = builder.AddProject<Projects.Cadence_Apps_Gateway>("gateway")
+var gateway = Project<Projects.Cadence_Apps_Gateway>("gateway")
     .WithHttpEndpoint(port: ServiceTopology.GatewayPort, name: "http")
     .WithHttpHealthCheck("/healthz/live")
     .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
@@ -298,7 +310,7 @@ if (full)
 }
 
 // Phase 4 modular monolith spine and physically isolated public Beacon participant edge (ADR-PLATFORM-20261201).
-var platformHost = builder.AddProject<Projects.Cadence_Platform_Host>("platform-host")
+var platformHost = Project<Projects.Cadence_Platform_Host>("platform-host")
     .WithHttpEndpoint(port: 8020, name: "http")
     .WithHttpHealthCheck("/healthz/ready")
     .WaitFor(kernel)
@@ -315,7 +327,7 @@ if (imaging is not null)
     platformHost.WithEnvironment("IMAGING_SERVICE_URL", imaging.GetEndpoint("http"));
 }
 
-builder.AddProject<Projects.Cadence_Beacon_Portal>("beacon-portal")
+Project<Projects.Cadence_Beacon_Portal>("beacon-portal")
     .WithHttpEndpoint(port: 8021, name: "http")
     .WithHttpHealthCheck("/healthz/ready")
     .WithEnvironment("GATEWAY_SECRET", gatewaySecret)

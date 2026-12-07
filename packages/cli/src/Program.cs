@@ -38,7 +38,7 @@ public static class Program
             new FigletText("Cadence")
                 .Color(Color.Cyan1));
 
-        AnsiConsole.MarkupLine("[bold cyan]Cadence Clinical Research Software Platform[/] [grey](.NET 10 / C# 14)[/]\n");
+        AnsiConsole.MarkupLine("[bold cyan]Cadence Clinical Research Software Platform[/] [grey](.NET 11 / C# 15)[/]\n");
     }
 
     /// <summary>Builds the full command tree; exposed so tests can parse arguments without running a command.</summary>
@@ -124,7 +124,7 @@ public static class Program
 
         var wizard = AddBranch(root, "wizard", "Interactive onboarding and scaffolding wizards");
         AddCommand(wizard, "onboarding", "Interactive full-stack developer setup wizard", () => WizardCommands.Run("setup_wizard"));
-        AddCommand(wizard, "dotnet", "Interactive .NET 10 onboarding wizard", () => WizardCommands.Run("setup_dotnet_wizard"));
+        AddCommand(wizard, "dotnet", "Interactive .NET 11 onboarding wizard", () => WizardCommands.Run("setup_dotnet_wizard"));
         AddCommand(wizard, "migrate", "Interactive microservice transcription wizard", () => WizardCommands.Run("migrate_service_wizard"));
 
         return root;

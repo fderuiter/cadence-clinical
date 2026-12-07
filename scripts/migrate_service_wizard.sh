@@ -25,7 +25,7 @@ _clear
 printf '\n%s%s================================================================================%s\n' "$BOLD" "$CYAN" "$RESET"
 printf '%s%s   CADENCE CLINICAL PLATFORM — MICROSERVICE TRANSCRIPTION WIZARD                %s\n' "$BOLD" "$CYAN" "$RESET"
 printf '%s%s================================================================================%s\n' "$BOLD" "$CYAN" "$RESET"
-printf '%s  Architecture: Single-Assembly Clean Architecture (.NET 10 / C# 14)%s\n' "$DIM" "$RESET"
+printf '%s  Architecture: Single-Assembly Clean Architecture (.NET 11 / C# 15)%s\n' "$DIM" "$RESET"
 printf '%s  GxP Standard: 21 CFR Part 11 / Merkle Interceptor (PRD-SYS-053)%s\n\n' "$DIM" "$RESET"
 
 if [ -z "$SERVICE_NAME" ]; then
@@ -82,7 +82,7 @@ if [ ! -f "$CSPROJ_FILE" ]; then
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <RootNamespace>Cadence.Apps.$CAP_NAME</RootNamespace>
-    <Description>Cadence Clinical $CAP_NAME Service (.NET 10 / C# 14 Minimal APIs).</Description>
+    <Description>Cadence Clinical $CAP_NAME Service (.NET 11 / C# 15 Minimal APIs).</Description>
   </PropertyGroup>
 
   <ItemGroup>

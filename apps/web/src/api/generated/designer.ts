@@ -196,7 +196,7 @@ export interface components {
       dataset: string;
       key: string;
       variable?: null | string;
-      node?: components["schemas"]["Designer_NodeRef"];
+      node?: null | components["schemas"]["Designer_NodeRef"];
     };
     Designer_FindingTargetKind: number;
     Designer_NodeRef: unknown;
