@@ -50,7 +50,9 @@ public class SubjectE2ETests : IClassFixture<PlatformHostE2EFactory>
         HttpResponseMessage fetched = await _client.GetAsync("/api/v1/beacon/subjects/SUBJ-E2E-999", ct);
 
         created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(ct));
-        created.Headers.Location!.ToString().Should().Be("/api/v1/beacon/subjects/SUBJ-E2E-999");
+        SubjectResponse? createdBody = await created.Content.ReadFromJsonAsync<SubjectResponse>(PlatformHostE2EFactory.JsonOptions, ct);
+        createdBody.Should().NotBeNull();
+        created.Headers.Location!.ToString().Should().Be($"/api/v1/beacon/subjects/{createdBody!.Id:D}");
         fetched.StatusCode.Should().Be(HttpStatusCode.OK);
         (await fetched.Content.ReadAsStringAsync(ct)).Should().Contain("SUBJ-E2E-999").And.Contain("STUDY-E2E-001");
     }

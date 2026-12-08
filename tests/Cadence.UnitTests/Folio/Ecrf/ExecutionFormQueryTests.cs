@@ -31,6 +31,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
@@ -880,11 +881,21 @@ public sealed class ExecutionFormQueryTests
 
     private sealed class InMemoryQueryContextFactory(string dbName) : IModuleTenantContextFactory<ExecutionModuleDbContext>
     {
+        private static readonly IServiceProvider InMemoryQueryServiceProvider = BuildInMemoryQueryServiceProvider();
+
+        private static IServiceProvider BuildInMemoryQueryServiceProvider()
+        {
+            var services = new ServiceCollection();
+            services.AddEntityFrameworkInMemoryDatabase();
+            services.Replace(ServiceDescriptor.Singleton<IModelCustomizer, InMemoryQueryModelCustomizer>());
+            return services.BuildServiceProvider();
+        }
+
         public ExecutionModuleDbContext Create(TenantId tenant)
         {
             var options = new DbContextOptionsBuilder<ExecutionModuleDbContext>()
                 .UseInMemoryDatabase($"{dbName}-{tenant.Value:N}")
-                .ReplaceService<IModelCustomizer, InMemoryQueryModelCustomizer>()
+                .UseInternalServiceProvider(InMemoryQueryServiceProvider)
                 .Options;
             return new ExecutionModuleDbContext(options);
         }
