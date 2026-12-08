@@ -8,5 +8,5 @@ namespace Cadence.Apps.Payments.Application;
 /// </summary>
 public interface IPaymentsUnitOfWork
 {
-    Task<int> CommitAsync(CancellationToken ct = default);
+    Task<int> PersistAuditedChangesAsync(CancellationToken ct = default);
 }

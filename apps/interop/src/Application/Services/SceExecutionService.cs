@@ -306,7 +306,7 @@ public sealed class SceExecutionService(
             CreatedAt = now
         });
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         return Results.Ok(new ExecuteProgramResponseDto(manifestDto));
     }

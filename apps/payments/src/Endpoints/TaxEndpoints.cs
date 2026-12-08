@@ -22,17 +22,17 @@ public static class TaxEndpoints
 
         group.MapGet("/participant/wallets/{walletId}/tax-1099-status", GetTax1099Status)
             .WithName("GetTax1099Status")
-            .RequirePermission("payments_wallet:read").RequireCallerStudyScope()
+            .RequireDynamicCapability("payments_wallet:read").RequireCallerStudyScope()
             .WithSummary("Retrieve IRS 1099 tax status and threshold monitoring tracer.");
 
         group.MapPost("/participant/wallets/{walletId}/submit-w9", SubmitW9Form)
             .WithName("SubmitW9Form")
-            .RequirePermission("payments_w9:submit").RequireCallerStudyScope()
+            .RequireDynamicCapability("payments_w9:submit").RequireCallerStudyScope()
             .WithSummary("Submit Form W-9 taxpayer identification certification.");
 
         group.MapPost("/participant/wallets/{walletId}/verify-w9", VerifyW9Form)
             .WithName("VerifyW9Form")
-            .RequirePermission("payments_w9:verify").RequireCallerStudyScope()
+            .RequireDynamicCapability("payments_w9:verify").RequireCallerStudyScope()
             .WithSummary("Verify participant Form W-9 submission.");
 
         return routes;

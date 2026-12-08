@@ -5,5 +5,5 @@ namespace Cadence.Apps.Interop.Application;
 
 public interface IInteropUnitOfWork
 {
-    Task<int> CommitAsync(CancellationToken cancellationToken = default);
+    Task<int> PersistAuditedChangesAsync(CancellationToken cancellationToken = default);
 }

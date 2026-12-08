@@ -92,7 +92,7 @@ public sealed class KernelScopeLockInteropConsumer(
             existing.ReasonForChange = $"Kernel study lock {msg.LockId} refreshed";
         }
 
-        await unitOfWork.CommitAsync(context.CancellationToken).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(context.CancellationToken).ConfigureAwait(false);
         logger?.LogInformation("Replicated kernel study lock {LockId} for study {StudyCode} into SCE.", normalizedLockId, msg.StudyCode);
     }
 
@@ -171,7 +171,7 @@ public sealed class KernelScopeLockInteropConsumer(
             token.ReasonForChange = $"Revoked by kernel lock release: {msg.ReleaseReason}";
         }
 
-        await unitOfWork.CommitAsync(context.CancellationToken).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(context.CancellationToken).ConfigureAwait(false);
         logger?.LogInformation(
             "Revoked replicated study lock {LockId} and {TokenCount} SCE lock tokens for study {StudyCode}.",
             normalizedLockId,

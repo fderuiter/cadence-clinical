@@ -88,7 +88,7 @@ internal static class SelfServiceWalletDisburser
                         ReasonForChange = "Self-service payout halted pending Form W-9 verification",
                         VersionIndex = wallet.VersionIndex
                     });
-                    await unitOfWork.CommitAsync(ct);
+                    await unitOfWork.PersistAuditedChangesAsync(ct);
 
                     return Results.Conflict(new
                     {
@@ -181,7 +181,7 @@ internal static class SelfServiceWalletDisburser
                     VersionIndex = wallet.VersionIndex
                 });
 
-                await unitOfWork.CommitAsync(ct);
+                await unitOfWork.PersistAuditedChangesAsync(ct);
 
                 return BuildResponse(disbursement, wallet, caller.UserId, destinationMask);
             },

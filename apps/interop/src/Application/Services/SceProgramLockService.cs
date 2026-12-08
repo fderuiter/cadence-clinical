@@ -87,7 +87,7 @@ public sealed class SceProgramLockService(
         };
 
         db.StatisticalPrograms.Add(entity);
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         var dto = ToProgramDto(entity);
         return Results.Created($"/api/v1/interop/sce/programs/{entity.Id}", new ProgramResponseDto(dto));
@@ -266,7 +266,7 @@ public sealed class SceProgramLockService(
             CreatedAt = now
         });
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         return Results.Created("/api/v1/interop/sce/lock-tokens", new LockTokenResponseDto(ToLockTokenDto(tokenEntity)));
     }
@@ -311,7 +311,7 @@ public sealed class SceProgramLockService(
             CreatedAt = now
         });
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         return Results.Ok(new Dictionary<string, object>
         {

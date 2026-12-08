@@ -21,20 +21,20 @@ public static class EsourceReconciliationEndpoints
 
         group.MapGet("/candidates", ListCandidatesAsync)
             .WithName("ListCandidates")
-            .RequirePermission("esource_candidate:read").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_candidate:read").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<EhrCandidateListResponse>(StatusCodes.Status200OK);
 
         group.MapGet("/candidates/{candidate_id}", GetCandidateByIdAsync)
             .WithName("GetCandidate")
-            .RequirePermission("esource_candidate:read").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_candidate:read").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<EhrCandidateItemDto>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         group.MapPost("/reconcile/accept", AcceptCandidateAsync)
             .WithName("AcceptCandidate")
-            .RequirePermission("esource_candidate:reconcile").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_candidate:reconcile").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<EhrReconcileActionResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -43,7 +43,7 @@ public static class EsourceReconciliationEndpoints
 
         group.MapPost("/reconcile/batch-accept", BatchAcceptCandidatesAsync)
             .WithName("BatchAcceptCandidates")
-            .RequirePermission("esource_candidate:reconcile").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_candidate:reconcile").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<EhrReconcileBatchActionResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -52,7 +52,7 @@ public static class EsourceReconciliationEndpoints
 
         group.MapPost("/reconcile/reject", RejectCandidateAsync)
             .WithName("RejectCandidate")
-            .RequirePermission("esource_candidate:reconcile").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_candidate:reconcile").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<EhrReconcileActionResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -61,7 +61,7 @@ public static class EsourceReconciliationEndpoints
 
         group.MapPost("/reconcile/batch-reject", BatchRejectCandidatesAsync)
             .WithName("BatchRejectCandidates")
-            .RequirePermission("esource_candidate:reconcile").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_candidate:reconcile").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<EhrReconcileBatchActionResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -70,7 +70,7 @@ public static class EsourceReconciliationEndpoints
 
         group.MapPost("/reconcile/query", RaiseClinicalQueryAsync)
             .WithName("RaiseClinicalQuery")
-            .RequirePermission("esource_candidate:query").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_candidate:query").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<EhrReconcileActionResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -78,7 +78,7 @@ public static class EsourceReconciliationEndpoints
 
         group.MapGet("/provenance/{candidate_id}", GetProvenanceAuditAsync)
             .WithName("GetProvenanceAudit")
-            .RequirePermission("esource_candidate:read").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_candidate:read").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<EhrProvenanceResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);

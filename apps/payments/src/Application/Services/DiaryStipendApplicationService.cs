@@ -126,7 +126,7 @@ public sealed class DiaryStipendApplicationService(
 
                 async Task<IResult> SaveFlaggedAsync(string reason, string? w9Status = null)
                 {
-                    await unitOfWork.CommitAsync(ct);
+                    await unitOfWork.PersistAuditedChangesAsync(ct);
                     return DiaryStipendCreditExecutor.BuildFlaggedResponse(wallet, caller.UserId, idempotencyKey, reason, w9Status);
                 }
 
@@ -272,7 +272,7 @@ public sealed class DiaryStipendApplicationService(
                 {
                     DiaryStipendCreditExecutor.RecordConsumedDiarySyncTokenAuditLog(
                         dbContext, wallet, caller.UserId, rolesText, verifiedSyncToken.TokenId, idempotencyKey, diaryCode, now);
-                    await unitOfWork.CommitAsync(ct);
+                    await unitOfWork.PersistAuditedChangesAsync(ct);
 
                     return Results.Ok(new SelfServiceDiaryStipendResponseDto(
                         Success: true,

@@ -179,7 +179,7 @@ public sealed class EsourceReconciliationService(
             ChangeReason = request.ChangeReason ?? "CRC eSource Reconciliation Accept & Commit"
         });
 
-        await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(ct).ConfigureAwait(false);
 
         return Results.Ok(new EhrReconcileActionResponse(
             Success: true,
@@ -249,7 +249,7 @@ public sealed class EsourceReconciliationService(
             ChangeReason = request.ChangeReason ?? "CRC eSource Reconciliation Reject"
         });
 
-        await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(ct).ConfigureAwait(false);
 
         return Results.Ok(new EhrReconcileActionResponse(
             Success: true,
@@ -333,7 +333,7 @@ public sealed class EsourceReconciliationService(
             });
         }
 
-        await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(ct).ConfigureAwait(false);
 
         var dtos = items.Select(ToDto).ToList();
         return Results.Ok(new EhrReconcileBatchActionResponse(
@@ -419,7 +419,7 @@ public sealed class EsourceReconciliationService(
             });
         }
 
-        await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(ct).ConfigureAwait(false);
 
         var dtos = items.Select(ToDto).ToList();
         return Results.Ok(new EhrReconcileBatchActionResponse(

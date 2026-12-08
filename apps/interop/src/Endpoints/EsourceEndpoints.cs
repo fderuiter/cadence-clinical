@@ -5,6 +5,7 @@ using Cadence.Apps.Interop.Application.Services;
 using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -31,20 +32,20 @@ public static class EsourceEndpoints
 
         group.MapGet("/endpoints", ListEhrEndpointsAsync)
             .WithName("ListEhrEndpoints")
-            .RequirePermission("esource_endpoint:read").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_endpoint:read").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<EhrEndpointListResponse>(StatusCodes.Status200OK);
 
         group.MapPost("/endpoints", RegisterEhrEndpointAsync)
             .WithName("RegisterEhrEndpoint")
-            .RequirePermission("esource_endpoint:configure").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_endpoint:configure").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<Cadence.Apps.Interop.Domain.EhrEndpointRecord>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest);
 
         group.MapPost("/smart/assertion", GenerateClientAssertionAsync)
             .WithName("GenerateClientAssertion")
-            .RequirePermission("esource_endpoint:configure").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_endpoint:configure").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<SmartAssertionResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -53,7 +54,7 @@ public static class EsourceEndpoints
 
         group.MapPost("/smart/verify", VerifyClientAssertionAsync)
             .WithName("VerifyClientAssertion")
-            .RequirePermission("esource_endpoint:configure").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_endpoint:configure").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<SmartVerifyResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -62,14 +63,14 @@ public static class EsourceEndpoints
 
         group.MapPost("/poll", PollHospitalEhrAsync)
             .WithName("PollHospitalEhr")
-            .RequirePermission("esource_candidate:ingest").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_candidate:ingest").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status501NotImplemented)
             .ProducesProblem(StatusCodes.Status400BadRequest);
 
         group.MapPost("/ingest", IngestFhirBundleAsync)
             .WithName("IngestFhirBundle")
-            .RequirePermission("esource_candidate:ingest").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("esource_candidate:ingest").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<FhirBundleIngestResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -133,4 +134,11 @@ public static class EsourceEndpoints
         HttpContext httpContext,
         CancellationToken ct) =>
         service.IngestFhirBundleAsync(request, httpContext, ct);
+
+    internal static TBuilder RequireDynamicCapability<TBuilder>(this TBuilder builder, string capability)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(new AuthorizeAttribute
+        {
+            Policy = PermissionPolicyProvider.PolicyName(capability),
+        });
 }

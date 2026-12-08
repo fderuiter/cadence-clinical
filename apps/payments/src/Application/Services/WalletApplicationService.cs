@@ -145,7 +145,7 @@ public sealed class WalletApplicationService(
                 ReasonForChange = "Reloadable debit card issued to participant",
                 VersionIndex = wallet.VersionIndex
             });
-            await unitOfWork.CommitAsync(ct);
+            await unitOfWork.PersistAuditedChangesAsync(ct);
 
             return Results.Ok(PaymentScopeAndMappingHelpers.MapWalletToResponse(wallet));
         });
@@ -251,7 +251,7 @@ public sealed class WalletApplicationService(
                 VersionIndex = wallet.VersionIndex
             });
 
-            await unitOfWork.CommitAsync(ct);
+            await unitOfWork.PersistAuditedChangesAsync(ct);
 
             return Results.Ok(disbursement);
         });

@@ -174,7 +174,7 @@ internal static class DirectStipendDisburser
                     ReasonForChange = "Automatic ePRO survey completion stipend payout",
                     VersionIndex = wallet.VersionIndex
                 });
-                await unitOfWork.CommitAsync(ct);
+                await unitOfWork.PersistAuditedChangesAsync(ct);
 
                 return Results.Ok(new DisburseStipendResponse(
                     Success: true,

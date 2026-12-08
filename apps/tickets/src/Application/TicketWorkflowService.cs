@@ -163,7 +163,7 @@ public sealed class TicketWorkflowService(
                 sla_target_at = ticket.SlaTargetAt,
                 version_index = ticket.VersionIndex,
             })));
-        await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(ct).ConfigureAwait(false);
 
         return TypedResults.Ok(TicketScopeAndMappingHelpers.ToResponseDto(ticket));
     }
@@ -263,7 +263,7 @@ public sealed class TicketWorkflowService(
                 signature_user = ticket.SignatureUser,
                 version_index = ticket.VersionIndex,
             })));
-        await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(ct).ConfigureAwait(false);
 
         return TypedResults.Ok(TicketScopeAndMappingHelpers.ToResponseDto(ticket));
     }

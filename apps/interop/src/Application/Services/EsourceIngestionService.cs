@@ -120,7 +120,7 @@ public sealed class EsourceIngestionService(
         };
 
         db.EhrEndpointRecords.Add(record);
-        await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(ct).ConfigureAwait(false);
 
         return Results.Created($"/api/v1/interop/esource/endpoints/{record.Id}", record);
     }
@@ -387,7 +387,7 @@ public sealed class EsourceIngestionService(
             }
         }
 
-        await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(ct).ConfigureAwait(false);
 
         return Results.Ok(new FhirBundleIngestResponse(
             Success: true,

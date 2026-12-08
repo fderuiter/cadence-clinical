@@ -167,7 +167,7 @@ public sealed class SelfServiceExpenseApplicationService(
                 }
 
                 dbContext.ParticipantExpenseClaims.Add(claim);
-                await unitOfWork.CommitAsync(ct);
+                await unitOfWork.PersistAuditedChangesAsync(ct);
 
                 return Results.Ok(new SelfServiceExpenseClaimResponseDto(
                     Id: claim.Id,
