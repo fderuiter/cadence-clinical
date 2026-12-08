@@ -59,7 +59,7 @@ public sealed class VigilCecGovernanceTests
         var clock = new FakeClock();
         DbContextOptions<VigilDbContext> options = new DbContextOptionsBuilder<VigilDbContext>()
             .UseInMemoryDatabase($"VigilCecAudit_{Guid.NewGuid():N}")
-            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions)
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .AddInterceptors(new GxPAuditInterceptor(() => "chair_user_1", clock))
             .Options;

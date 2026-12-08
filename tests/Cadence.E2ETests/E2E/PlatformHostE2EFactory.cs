@@ -126,6 +126,7 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
 
         builder.ConfigureServices(services =>
         {
+            services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, WritableClinicalWriteLock>());
             if (_connectionString is not null)
             {
                 services.RemoveAll<ITenantCodeResolver>();
@@ -279,5 +280,15 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
         ins.Parameters.AddWithValue("id", testTenantId);
         ins.Parameters.AddWithValue("code", TestSecurityContext.TenantCode);
         ins.ExecuteNonQuery();
+    }
+
+    private sealed class WritableClinicalWriteLock : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(
+            string studyCode,
+            string? siteCode,
+            string? subjectCode,
+            System.Threading.CancellationToken cancellationToken) =>
+            Task.FromResult(true);
     }
 }

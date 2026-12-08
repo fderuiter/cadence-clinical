@@ -92,7 +92,7 @@ public sealed class AllocateRandomizationPostgresTests(ThrowawayPostgresDatabase
             TestContext.Current.CancellationToken);
         receipt.IsSuccess.Should().BeTrue();
 
-        await using var conn = new NpgsqlConnection(database.ConnectionString);
+        await using var conn = new NpgsqlConnection(database.AdminDatabaseConnectionString!);
         await conn.OpenAsync(TestContext.Current.CancellationToken);
         await using var cmd = new NpgsqlCommand(
             """
@@ -140,7 +140,7 @@ public sealed class AllocateRandomizationPostgresTests(ThrowawayPostgresDatabase
             TestContext.Current.CancellationToken);
         allocated.IsSuccess.Should().BeTrue();
 
-        await using var conn = new NpgsqlConnection(database.ConnectionString);
+        await using var conn = new NpgsqlConnection(database.AdminDatabaseConnectionString!);
         await conn.OpenAsync(TestContext.Current.CancellationToken);
 
         await using var updateCmd = new NpgsqlCommand(
@@ -153,24 +153,9 @@ public sealed class AllocateRandomizationPostgresTests(ThrowawayPostgresDatabase
 
     private async Task<AllocateDbContext> CreateMigratedContextAsync(CurrentTenantAccessor tenantAccessor)
     {
-        await using (var bootstrapConn = new NpgsqlConnection(database.ConnectionString))
-        {
-            await bootstrapConn.OpenAsync(TestContext.Current.CancellationToken);
-            await using var bootstrapCmd = new NpgsqlCommand(
-                """
-                CREATE SCHEMA IF NOT EXISTS "kernel";
-                CREATE OR REPLACE FUNCTION "kernel".current_tenant_id() RETURNS uuid
-                LANGUAGE sql STABLE PARALLEL SAFE AS $fn$
-                    SELECT NULLIF(pg_catalog.current_setting('cadence.tenant_id', true), '')::uuid
-                $fn$;
-                """,
-                bootstrapConn);
-            await bootstrapCmd.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-        }
-
         var clock = new TestClock();
         var optionsBuilder = new DbContextOptionsBuilder<AllocateDbContext>();
-        optionsBuilder.UseNpgsql(database.ConnectionString, p => p.MigrationsHistoryTable("__EFMigrationsHistory", AllocateDbContext.AllocateSchemaName));
+        optionsBuilder.UseNpgsql(database.AdminDatabaseConnectionString!, p => p.MigrationsHistoryTable("__EFMigrationsHistory", AllocateDbContext.AllocateSchemaName));
         optionsBuilder.UseCadenceStandaloneTenancy(tenantAccessor, isRelational: true);
         optionsBuilder.AddInterceptors(
             StandaloneTenantConnectionInterceptor.Instance,

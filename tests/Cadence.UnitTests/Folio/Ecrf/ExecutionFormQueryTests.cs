@@ -1050,6 +1050,7 @@ public sealed class ExecutionFormQueryTests
         {
             var options = new DbContextOptionsBuilder<ExecutionModuleDbContext>()
                 .UseInMemoryDatabase(databaseName)
+                .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
                 .Options;
             return new ExecutionModuleDbContext(options);
         }

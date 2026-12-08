@@ -23,6 +23,10 @@ internal static class TestEfServiceProviders
         .AddEntityFrameworkInMemoryDatabase()
         .BuildServiceProvider();
 
+    public static IServiceProvider InMemoryIgnoringTransactions { get; } = new ServiceCollection()
+        .AddEntityFrameworkInMemoryDatabase()
+        .BuildServiceProvider();
+
     public static IServiceProvider Sqlite { get; } = new ServiceCollection()
         .AddEntityFrameworkSqlite()
         .BuildServiceProvider();

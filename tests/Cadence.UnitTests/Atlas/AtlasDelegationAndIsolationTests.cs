@@ -361,6 +361,7 @@ public sealed class AtlasDelegationAndIsolationTests
     {
         DbContextOptions<AtlasDbContext> options = new DbContextOptionsBuilder<AtlasDbContext>()
             .UseInMemoryDatabase($"atlas-schema-test-{Guid.NewGuid():N}")
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
             .Options;
 
         using var db = new AtlasDbContext(options);
