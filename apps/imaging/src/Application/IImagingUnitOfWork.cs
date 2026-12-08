@@ -5,5 +5,5 @@ namespace Cadence.Apps.Imaging.Application;
 
 public interface IImagingUnitOfWork
 {
-    Task<int> CommitAsync(CancellationToken cancellationToken = default);
+    Task<int> PersistAuditedChangesAsync(CancellationToken cancellationToken = default);
 }

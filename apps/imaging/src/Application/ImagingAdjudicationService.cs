@@ -130,7 +130,7 @@ public sealed class ImagingAdjudicationService(
         };
 
         dbContext.ImagingAdjudicationSessions.Add(session);
-        await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(cancellationToken).ConfigureAwait(false);
 
         return TypedResults.Ok(new AdjudicationSessionResponse(
             SessionId: session.Id,
@@ -221,7 +221,7 @@ public sealed class ImagingAdjudicationService(
         session.LockedBy = signerId;
         session.UpdatedAt = now;
 
-        await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(cancellationToken).ConfigureAwait(false);
 
         var discordanceReasons = JsonSerializer.Deserialize<List<string>>(session.DiscordanceReasonsJson) ?? [];
 

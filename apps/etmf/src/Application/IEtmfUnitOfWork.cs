@@ -5,5 +5,5 @@ namespace Cadence.Apps.Etmf.Application;
 
 public interface IEtmfUnitOfWork
 {
-    Task<int> CommitAsync(CancellationToken cancellationToken = default);
+    Task<int> PersistAuditedChangesAsync(CancellationToken cancellationToken = default);
 }

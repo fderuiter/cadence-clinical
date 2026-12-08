@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Apps.Ctms.Application;
+using Cadence.Database;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -9,7 +10,7 @@ namespace Cadence.Apps.Ctms.Infrastructure.Persistence;
 
 public sealed class CtmsUnitOfWork(CtmsDbContext dbContext) : ICtmsUnitOfWork
 {
-    public Task<int> CommitAsync(CancellationToken cancellationToken = default) =>
+    public Task<int> PersistAuditedChangesAsync(CancellationToken cancellationToken = default) =>
         PersistContextAsync(dbContext, cancellationToken);
 
     public async Task CommitExternalContextAsync(object? externalContext, CancellationToken cancellationToken = default)
@@ -21,5 +22,5 @@ public sealed class CtmsUnitOfWork(CtmsDbContext dbContext) : ICtmsUnitOfWork
     }
 
     private static Task<int> PersistContextAsync(DbContext context, CancellationToken cancellationToken) =>
-        context.SaveChangesAsync(cancellationToken);
+        context.PersistAuditedChangesAsync(_ => Task.FromResult(0), cancellationToken);
 }

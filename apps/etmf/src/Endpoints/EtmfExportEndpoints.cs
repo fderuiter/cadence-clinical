@@ -18,10 +18,10 @@ public static class EtmfExportEndpoints
         var group = routes.MapGroup("/api/v1/etmf")
             .WithTags("EtmfIntelligenceEndpoints");
 
-        group.MapPost("/documents/export", ExportDocuments).RequirePermission("etmf_document:export").RequireCallerStudyAndSiteScope();
-        group.MapGet("/export-jobs/{job_id}", GetExportJob).RequirePermission("etmf_document:export").RequireCallerStudyAndSiteScope();
-        group.MapGet("/export-jobs/{job_id}/download", DownloadExportJob).RequirePermission("etmf_document:export").RequireCallerStudyAndSiteScope();
-        group.MapGet("/export-jobs", ListExportJobs).RequirePermission("etmf_document:export").RequireCallerStudyAndSiteScope();
+        group.MapPost("/documents/export", ExportDocuments).RequireDynamicCapability("etmf_document:export").RequireCallerStudyAndSiteScope();
+        group.MapGet("/export-jobs/{job_id}", GetExportJob).RequireDynamicCapability("etmf_document:export").RequireCallerStudyAndSiteScope();
+        group.MapGet("/export-jobs/{job_id}/download", DownloadExportJob).RequireDynamicCapability("etmf_document:export").RequireCallerStudyAndSiteScope();
+        group.MapGet("/export-jobs", ListExportJobs).RequireDynamicCapability("etmf_document:export").RequireCallerStudyAndSiteScope();
     }
 
     public static Task<IResult> ExportDocuments(

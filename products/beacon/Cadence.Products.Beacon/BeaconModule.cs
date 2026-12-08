@@ -6,6 +6,7 @@ using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Consumers;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Endpoints;
+using Cadence.Products.Beacon.Epro;
 using Cadence.Products.Beacon.OfflineSync;
 using Cadence.Products.Beacon.Persistence;
 using Cadence.Products.Beacon.Security;
@@ -56,6 +57,7 @@ public sealed class BeaconModule : ICadenceProductModule
         services.TryAddSingleton<BeaconWorkflowStore>();
         services.TryAddSingleton<IBeaconConsentService, BeaconConsentService>();
         services.TryAddSingleton<IBeaconOfflineReplayService, BeaconOfflineReplayService>();
+        services.TryAddScoped<IBeaconEproIngestionService, BeaconEproIngestionService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

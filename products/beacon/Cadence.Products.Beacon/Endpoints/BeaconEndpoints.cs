@@ -65,6 +65,7 @@ public static class BeaconEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         staff.MapBeaconSubjectRoutes();
+        staff.MapBeaconStaffEproRoutes();
 
         return endpoints;
     }
@@ -104,6 +105,8 @@ public static class BeaconEndpoints
         participant.MapGet("/studies/{studyKey:guid}/offline-submissions", ListOfflineSubmissionsAsync)
             .Produces<IReadOnlyList<OfflineSubmissionResult>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        participant.MapBeaconParticipantEproRoutes();
 
         return endpoints;
     }

@@ -99,7 +99,7 @@ public sealed class KernelScopeLockEconsentConsumer(
             existing.ReasonForChange = $"Refreshed kernel {msg.ScopeKind} {msg.LockKind} lock {normalizedLockId}";
         }
 
-        await unitOfWork.CommitAsync(context.CancellationToken).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(context.CancellationToken).ConfigureAwait(false);
         logger?.LogInformation("Replicated kernel scope lock {LockId} ({ScopeKind}) into eConsent.", normalizedLockId, msg.ScopeKind);
     }
 
@@ -160,7 +160,7 @@ public sealed class KernelScopeLockEconsentConsumer(
             }
         }
 
-        await unitOfWork.CommitAsync(context.CancellationToken).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(context.CancellationToken).ConfigureAwait(false);
         logger?.LogInformation("Released replicated kernel scope lock {LockId} in eConsent.", normalizedLockId);
     }
 

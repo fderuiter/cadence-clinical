@@ -172,7 +172,7 @@ public sealed class EtmfQcService(
         };
         dbContext.TmfAuditLogs.Add(audit);
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         if (completenessPublisher is not null && !string.IsNullOrWhiteSpace(request.SiteId))
         {
@@ -408,7 +408,7 @@ public sealed class EtmfQcService(
         };
         dbContext.TmfAuditLogs.Add(audit);
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         if (completenessPublisher is not null)
         {

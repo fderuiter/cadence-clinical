@@ -1,6 +1,6 @@
 # Interoperability service
 
-Interoperability scaffold. It holds the ePRO submission, instrument, subject assignment, EHR endpoint and reconciliation, and device/sensor telemetry model. It maps the eSource (EHR) routes under `/api/v1/interop/esource` and the statistical computing environment under `/api/v1/interop/sce`; ePRO, instrument and device telemetry have no endpoints yet.
+Interoperability scaffold. It holds the instrument, subject assignment, EHR endpoint and reconciliation, and device/sensor telemetry model (durable ePRO persistence and ingestion moved to `products/beacon/` in schema `beacon`). It maps the eSource (EHR) routes under `/api/v1/interop/esource` and the statistical computing environment under `/api/v1/interop/sce`; instrument and device telemetry have no endpoints yet.
 
 **Status:** a standalone ASP.NET Core 10 scaffold service. Under [ADR-2244](../../docs/adr/2026-09-29-clinical-kernel-modular-monolith-architecture.md) and the [clinical kernel specification](../../docs/kernel/CLINICAL_KERNEL_SPECIFICATION.md) (§12 capability map, §15 roadmap) it becomes an application module over the clinical kernel. The disposition of the scaffold services is tracked in issue #4787.
 
@@ -8,7 +8,7 @@ Interoperability scaffold. It holds the ePRO submission, instrument, subject ass
 
 - Project: `apps/interop/src/Cadence.Apps.Interop.csproj` (assembly `Cadence.Apps.Interop`).
 - `Program.cs`: composition root and route mapping.
-- `Domain/`: EF Core entity classes (ePRO submissions and quarantine, instruments, subject assignments, EHR endpoints, device registrations, sensor telemetry, audit log).
+- `Domain/`: EF Core entity classes (instruments, subject assignments, EHR endpoints, device registrations, sensor telemetry, audit log; durable ePRO entities moved to `products/beacon/`).
   Every timestamp is a `DateTimeOffset`; the ones a writer must supply are `required` with no default, and the project bans `DateTime.Now/UtcNow` (K-TIME-3, #4784), so time comes from `Cadence.Kernel.Time.IClock`.
 - `Infrastructure/Persistence/`: `InteropDbContext`, a design-time `InteropDbContextFactory`, and `Configurations/` (Fluent API mappings).
 - `Infrastructure/Persistence/Migrations/`: `20260924145123_InitialCreate`, `20260929203013_HashDeviceTokensAtRest`,

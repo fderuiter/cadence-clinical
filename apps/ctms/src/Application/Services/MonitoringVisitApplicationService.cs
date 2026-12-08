@@ -183,7 +183,7 @@ public sealed class MonitoringVisitApplicationService(
         };
         db.CtmsAuditLogs.Add(auditEntry);
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         return TypedResults.Created($"/api/v1/ctms/monitoring-visits/{visit.Id}", MonitoringVisitEndpoints.ToResponseDto(visit));
     }
@@ -275,7 +275,7 @@ public sealed class MonitoringVisitApplicationService(
         };
         db.CtmsAuditLogs.Add(auditEntry);
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         return TypedResults.Ok(MonitoringVisitEndpoints.ToResponseDto(visit));
     }
@@ -349,7 +349,7 @@ public sealed class MonitoringVisitApplicationService(
         };
         db.CtmsAuditLogs.Add(auditEntry);
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         var publisher = publishEndpointOverride ?? publishEndpoint;
         if (publisher is not null)

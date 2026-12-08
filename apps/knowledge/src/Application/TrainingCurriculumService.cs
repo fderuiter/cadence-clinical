@@ -186,7 +186,7 @@ public sealed partial class TrainingCurriculumService(
             ReasonForChange = reason,
         });
 
-        await unitOfWork.CommitAsync(cancellationToken);
+        await unitOfWork.PersistAuditedChangesAsync(cancellationToken);
 
         var dto = ToCurriculumDto(curriculum);
         return TypedResults.Created($"/api/v1/training/curricula/{curriculum.Id}", dto);
@@ -400,7 +400,7 @@ public sealed partial class TrainingCurriculumService(
             ReasonForChange = request.ReasonForChange ?? "Batch curriculum assignment from Kernel site grants",
         });
 
-        await unitOfWork.CommitAsync(cancellationToken);
+        await unitOfWork.PersistAuditedChangesAsync(cancellationToken);
 
         var assignmentDtos = createdAssignments.Select(ToAssignmentDto).ToList();
         var response = new BatchAssignmentResponse(

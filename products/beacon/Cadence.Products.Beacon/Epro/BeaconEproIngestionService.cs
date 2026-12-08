@@ -1,0 +1,391 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Core.GxP.Audit;
+using Cadence.Core.GxP.Execution;
+using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Security;
+using Cadence.Core.GxP.Time;
+using Cadence.Products.Beacon.Contracts;
+using Cadence.Products.Beacon.Persistence;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Cadence.Products.Beacon.Epro;
+
+/// <summary>
+/// Durable ePRO ingestion service backed by <see cref="BeaconDbContext"/> in schema <c>beacon</c>.
+/// Enforces participant scope, active consent, re-consent gates, quarantine, and conflict-resolution durability.
+/// </summary>
+public sealed class BeaconEproIngestionService(
+    BeaconDbContext db,
+    IGxPClock clock,
+    IBeaconConsentService consentService,
+    IGxPMerkleAuditService auditService) : IBeaconEproIngestionService
+{
+    public async Task<BeaconEproIngestionResult> IngestSubmissionAsync(
+        GxPCallerContext caller,
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        BeaconEproSubmissionRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        DateTimeOffset now = clock.UtcNow;
+        string diaryId = request.DiaryId?.Trim() ?? string.Empty;
+        string idempotencyKey = request.IdempotencyKey?.Trim() ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(caller.ActorId)
+            || !caller.IsParticipant
+            || tenantKey.IsEmpty
+            || studyKey.Value == Guid.Empty
+            || request.ParticipantKey.Value == Guid.Empty
+            || !string.Equals(caller.ParticipantSubject, request.ParticipantKey.ToString(), StringComparison.OrdinalIgnoreCase)
+            || caller.TenantId != tenantKey)
+        {
+            return Denied(diaryId, idempotencyKey, now, 403, "BEACON.PARTICIPANT_SCOPE_DENIED",
+                "ePRO submission caller does not match the authorized participant scope.");
+        }
+
+        if (diaryId.Length == 0 || idempotencyKey.Length == 0)
+        {
+            return Denied(diaryId, idempotencyKey, now, 400, "BEACON.EPRO_INVALID_REQUEST",
+                "DiaryId and IdempotencyKey are required for durable ePRO submission.");
+        }
+
+        ParticipantEligibilityStatus status = await consentService
+            .GetEligibilityStatusAsync(tenantKey, studyKey, request.ParticipantKey, cancellationToken)
+            .ConfigureAwait(false);
+
+        BeaconEproIngestionResult? gateFailure = ValidateConsentGate(status, request.ConsentRevision, diaryId, idempotencyKey, now);
+        if (gateFailure is not null)
+        {
+            RecordAudit(tenantKey, caller.ActorId, "EPRO_SUBMISSION_DENIED", nameof(BeaconEproSubmission), idempotencyKey,
+                $"ePRO submission denied: {gateFailure.DenialCode}", new { diary_id = diaryId, code = gateFailure.DenialCode }, now);
+            return gateFailure;
+        }
+
+        string answersJson = string.IsNullOrWhiteSpace(request.AnswersJson) ? "{}" : request.AnswersJson.Trim();
+        string markersJson = string.IsNullOrWhiteSpace(request.OfflineSyncMarkersJson) ? "{}" : request.OfflineSyncMarkersJson.Trim();
+        string revision = request.ConsentRevision.Trim();
+
+        List<string> validationErrors = CollectValidationErrors(answersJson, request.ValidationErrors);
+
+        return await db.ExecuteGxPProductWriteAsync(async ct =>
+        {
+            if (validationErrors.Count > 0)
+            {
+                var quarantined = new BeaconEproQuarantinedSubmission
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantKey,
+                    StudyKey = studyKey,
+                    ParticipantKey = request.ParticipantKey,
+                    DiaryId = diaryId,
+                    IdempotencyKey = idempotencyKey,
+                    DeviceTimestampUtc = request.DeviceTimestampUtc,
+                    AnswersJson = answersJson,
+                    OriginalAnswersJson = answersJson,
+                    OfflineSyncMarkersJson = markersJson,
+                    ValidationErrorsJson = JsonSerializer.Serialize(validationErrors),
+                    Status = "QUARANTINED",
+                    TriageHistoryJson = "[]",
+                    UpdatedAtUtc = now,
+                    CreatedAt = now.UtcDateTime,
+                    CreatedBy = caller.ActorId,
+                    ReasonForChange = "ePRO submission quarantined for validation triage",
+                    VersionIndex = 1,
+                };
+                db.EproQuarantinedSubmissions.Add(quarantined);
+                RecordAudit(tenantKey, caller.ActorId, "EPRO_SUBMISSION_QUARANTINED", nameof(BeaconEproQuarantinedSubmission),
+                    quarantined.Id.ToString("D"), quarantined.ReasonForChange,
+                    new { diary_id = diaryId, idempotency_key = idempotencyKey, errors = validationErrors }, now);
+
+                return new BeaconEproIngestionResult(false, false, "QUARANTINED", quarantined.Id, diaryId, idempotencyKey,
+                    now, 202, "BEACON.EPRO_QUARANTINED", "Submission quarantined pending clinical validation triage.");
+            }
+
+            BeaconEproSubmission? existingByKey = await db.EproSubmissions
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    e => e.TenantId == tenantKey
+                        && e.ParticipantKey == request.ParticipantKey
+                        && e.IdempotencyKey == idempotencyKey,
+                    ct)
+                .ConfigureAwait(false);
+
+            if (existingByKey is not null)
+            {
+                if (string.Equals(existingByKey.AnswersJson, answersJson, StringComparison.Ordinal)
+                    && string.Equals(existingByKey.DiaryId, diaryId, StringComparison.Ordinal)
+                    && existingByKey.DeviceTimestampUtc == request.DeviceTimestampUtc)
+                {
+                    return new BeaconEproIngestionResult(true, true, "DUPLICATE_REPLAY", existingByKey.Id,
+                        diaryId, idempotencyKey, existingByKey.ServerTimestampUtc, 200, null, null);
+                }
+
+                return RecordDefeated(tenantKey, studyKey, request.ParticipantKey, diaryId, idempotencyKey,
+                    existingByKey.Id, request.DeviceTimestampUtc, answersJson, markersJson, caller.ActorId, now,
+                    "Defeated by idempotency payload conflict");
+            }
+
+            BeaconEproSubmission? latestForDiary = await db.EproSubmissions
+                .AsNoTracking()
+                .Where(e => e.TenantId == tenantKey
+                    && e.StudyKey == studyKey
+                    && e.ParticipantKey == request.ParticipantKey
+                    && e.DiaryId == diaryId)
+                .OrderByDescending(e => e.DeviceTimestampUtc)
+                .FirstOrDefaultAsync(ct)
+                .ConfigureAwait(false);
+
+            if (latestForDiary is not null && request.DeviceTimestampUtc < latestForDiary.DeviceTimestampUtc)
+            {
+                return RecordDefeated(tenantKey, studyKey, request.ParticipantKey, diaryId, idempotencyKey,
+                    latestForDiary.Id, request.DeviceTimestampUtc, answersJson, markersJson, caller.ActorId, now,
+                    "Defeated by newer device timestamp in online-merge conflict resolution");
+            }
+
+            var submission = new BeaconEproSubmission
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantKey,
+                StudyKey = studyKey,
+                ParticipantKey = request.ParticipantKey,
+                DiaryId = diaryId,
+                IdempotencyKey = idempotencyKey,
+                ConsentRevision = revision,
+                DeviceTimestampUtc = request.DeviceTimestampUtc,
+                ServerTimestampUtc = now,
+                AnswersJson = answersJson,
+                OfflineSyncMarkersJson = markersJson,
+                SyncStatus = "RESOLVED",
+                CreatedAt = now.UtcDateTime,
+                CreatedBy = caller.ActorId,
+                ReasonForChange = "Durable ePRO participant submission",
+                VersionIndex = 1,
+            };
+            db.EproSubmissions.Add(submission);
+
+            RecordAudit(tenantKey, caller.ActorId, "EPRO_SUBMISSION_ACCEPTED", nameof(BeaconEproSubmission),
+                submission.Id.ToString("D"), submission.ReasonForChange,
+                new { diary_id = diaryId, idempotency_key = idempotencyKey, consent_revision = revision }, now);
+
+            return new BeaconEproIngestionResult(true, false, "ACCEPTED", submission.Id,
+                diaryId, idempotencyKey, now, 201, null, null);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<BeaconEproSubmissionSummary>> ListSubmissionsAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        CancellationToken cancellationToken = default)
+    {
+        return await db.EproSubmissions
+            .AsNoTracking()
+            .Where(e => e.TenantId == tenantKey && e.StudyKey == studyKey && e.ParticipantKey == participantKey)
+            .OrderByDescending(e => e.ServerTimestampUtc)
+            .Select(e => new BeaconEproSubmissionSummary(
+                e.Id, e.ParticipantKey, e.DiaryId, e.IdempotencyKey, e.ConsentRevision,
+                e.DeviceTimestampUtc, e.ServerTimestampUtc, e.AnswersJson, e.SyncStatus))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<BeaconEproQuarantineSummary>> ListQuarantinedAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId? participantKey = null,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<BeaconEproQuarantinedSubmission> query = db.EproQuarantinedSubmissions
+            .AsNoTracking()
+            .Where(e => e.TenantId == tenantKey && e.StudyKey == studyKey);
+
+        if (participantKey.HasValue)
+        {
+            ClinicalParticipantId pid = participantKey.Value;
+            query = query.Where(e => e.ParticipantKey == pid);
+        }
+
+        return await query
+            .OrderByDescending(e => e.UpdatedAtUtc)
+            .Select(e => new BeaconEproQuarantineSummary(
+                e.Id, e.ParticipantKey, e.DiaryId, e.IdempotencyKey, e.DeviceTimestampUtc,
+                e.ValidationErrorsJson, e.Status, e.UpdatedAtUtc))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<BeaconEproDefeatedSummary>> ListDefeatedAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId? participantKey = null,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<BeaconEproDefeatedSubmission> query = db.EproDefeatedSubmissions
+            .AsNoTracking()
+            .Where(e => e.TenantId == tenantKey && e.StudyKey == studyKey);
+
+        if (participantKey.HasValue)
+        {
+            ClinicalParticipantId pid = participantKey.Value;
+            query = query.Where(e => e.ParticipantKey == pid);
+        }
+
+        return await query
+            .OrderByDescending(e => e.CreatedAt)
+            .Select(e => new BeaconEproDefeatedSummary(
+                e.Id, e.ParticipantKey, e.DiaryId, e.IdempotencyKey, e.WinningSubmissionId,
+                e.DeviceTimestampUtc, e.Status, e.CreatedAt))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private BeaconEproIngestionResult RecordDefeated(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        string diaryId,
+        string idempotencyKey,
+        Guid winningSubmissionId,
+        DateTimeOffset deviceTimestampUtc,
+        string answersJson,
+        string markersJson,
+        string actorId,
+        DateTimeOffset now,
+        string reason)
+    {
+        var defeated = new BeaconEproDefeatedSubmission
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantKey,
+            StudyKey = studyKey,
+            ParticipantKey = participantKey,
+            DiaryId = diaryId,
+            IdempotencyKey = idempotencyKey,
+            WinningSubmissionId = winningSubmissionId,
+            DeviceTimestampUtc = deviceTimestampUtc,
+            AnswersJson = answersJson,
+            OfflineSyncMarkersJson = markersJson,
+            Status = "DEFEATED_BY_CONFLICT_RESOLUTION",
+            CreatedAt = now.UtcDateTime,
+            CreatedBy = actorId,
+            ReasonForChange = reason,
+            VersionIndex = 1,
+        };
+        db.EproDefeatedSubmissions.Add(defeated);
+
+        RecordAudit(tenantKey, actorId, "EPRO_SUBMISSION_DEFEATED", nameof(BeaconEproDefeatedSubmission),
+            defeated.Id.ToString("D"), reason,
+            new { diary_id = diaryId, idempotency_key = idempotencyKey, winning_submission_id = winningSubmissionId }, now);
+
+        return new BeaconEproIngestionResult(false, false, "DEFEATED", defeated.Id, diaryId, idempotencyKey,
+            now, 409, "BEACON.EPRO_CONFLICT_DEFEATED", reason);
+    }
+
+    private static BeaconEproIngestionResult? ValidateConsentGate(
+        ParticipantEligibilityStatus status,
+        string? consentRevision,
+        string diaryId,
+        string idempotencyKey,
+        DateTimeOffset now)
+    {
+        if (status.IsWithdrawn)
+        {
+            return Denied(diaryId, idempotencyKey, now, 403, "BEACON.CONSENT_WITHDRAWN",
+                "Participant consent has been withdrawn; new ePRO submissions are rejected.");
+        }
+
+        if (!status.IsEligible)
+        {
+            return Denied(diaryId, idempotencyKey, now, 403, "BEACON.PARTICIPANT_INELIGIBLE",
+                "Participant eligibility has been revoked; new ePRO submissions are rejected.");
+        }
+
+        if (!status.HasActiveConsent)
+        {
+            return Denied(diaryId, idempotencyKey, now, 403, "BEACON.CONSENT_REQUIRED",
+                "Active informed consent is required prior to submitting ePRO diaries.");
+        }
+
+        if (status.PendingReconsentRevisions.Count > 0)
+        {
+            return Denied(diaryId, idempotencyKey, now, 409, "BEACON.RECONSENT_REQUIRED",
+                $"Pending protocol amendment re-consent required ({string.Join(", ", status.PendingReconsentRevisions)}).");
+        }
+
+        string revision = consentRevision?.Trim() ?? string.Empty;
+        if (revision.Length == 0
+            || !string.Equals(status.ActiveConsentRevision, revision, StringComparison.OrdinalIgnoreCase))
+        {
+            return Denied(diaryId, idempotencyKey, now, 409, "BEACON.CONSENT_REVISION_MISMATCH",
+                "The ePRO submission must reference the participant's active signed consent revision.");
+        }
+
+        return null;
+    }
+
+    private static List<string> CollectValidationErrors(string answersJson, IReadOnlyList<string>? reportedErrors)
+    {
+        var errors = new List<string>();
+        if (reportedErrors is not null)
+        {
+            errors.AddRange(reportedErrors.Where(static e => !string.IsNullOrWhiteSpace(e)).Select(static e => e.Trim()));
+        }
+
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(answersJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add("AnswersJson must be a JSON object.");
+            }
+        }
+        catch (JsonException)
+        {
+            errors.Add("AnswersJson is not valid JSON.");
+        }
+
+        return errors;
+    }
+
+    private static BeaconEproIngestionResult Denied(
+        string diaryId,
+        string idempotencyKey,
+        DateTimeOffset now,
+        int statusCode,
+        string code,
+        string detail) =>
+        new(false, false, "DENIED", null, diaryId, idempotencyKey, now, statusCode, code, detail);
+
+    private void RecordAudit(
+        ClinicalTenantId tenantKey,
+        string actorId,
+        string action,
+        string entityType,
+        string entityId,
+        string reason,
+        object payload,
+        DateTimeOffset now)
+    {
+        auditService.Append(new GxPAuditEntryInput(
+            tenantKey,
+            actorId,
+            action,
+            entityType,
+            entityId,
+            reason,
+            JsonSerializer.Serialize(payload),
+            now));
+    }
+}

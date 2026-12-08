@@ -9,6 +9,7 @@ using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -45,7 +46,7 @@ public static class DsurEndpoints
             .Produces<PeriodicSafetyReportRecord>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .RequirePermission(SafetyPermission).RequireCallerStudyScope();
+            .RequireDynamicCapability(SafetyPermission).RequireCallerStudyScope();
 
         MapApprove(group.MapPost("/dsur/{id}/approve", ApproveDsurAsync)
             .WithName("ApproveDsurReport")
@@ -59,40 +60,40 @@ public static class DsurEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .RequirePermission(SafetyPermission).RequireCallerStudyScope();
+            .RequireDynamicCapability(SafetyPermission).RequireCallerStudyScope();
 
         group.MapGet("/dsur/{id}", GetDsurByIdAsync)
             .WithName("GetDsurReportById")
             .WithSummary("Retrieves a DSUR periodic safety report record by identifier.")
             .Produces<PeriodicSafetyReportRecord>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission(ReadPermission).RequireCallerStudyScope();
+            .RequireDynamicCapability(ReadPermission).RequireCallerStudyScope();
 
         group.MapGet("/dsur", ListDsurReportsAsync)
             .WithName("ListDsurReports")
             .WithSummary("Lists all DSUR periodic safety report records.")
             .Produces<PeriodicSafetyReportRecord[]>(StatusCodes.Status200OK)
-            .RequirePermission(ReadPermission).RequireCallerStudyScope();
+            .RequireDynamicCapability(ReadPermission).RequireCallerStudyScope();
 
         // Alias routes for periodic-reports endpoint path conventions
         group.MapPost("/periodic-reports/compile", CompileDsurAsync)
             .WithName("CompilePeriodicReport")
-            .RequirePermission(SafetyPermission).RequireCallerStudyScope();
+            .RequireDynamicCapability(SafetyPermission).RequireCallerStudyScope();
 
         MapApprove(group.MapPost("/periodic-reports/{id}/approve", ApproveDsurAsync)
             .WithName("ApprovePeriodicReport"));
 
         group.MapPut("/periodic-reports/{id}", UpdateDsurAsync)
             .WithName("UpdatePeriodicReport")
-            .RequirePermission(SafetyPermission).RequireCallerStudyScope();
+            .RequireDynamicCapability(SafetyPermission).RequireCallerStudyScope();
 
         group.MapGet("/periodic-reports/{id}", GetDsurByIdAsync)
             .WithName("GetPeriodicReportById")
-            .RequirePermission(ReadPermission).RequireCallerStudyScope();
+            .RequireDynamicCapability(ReadPermission).RequireCallerStudyScope();
 
         group.MapGet("/periodic-reports", ListDsurReportsAsync)
             .WithName("ListPeriodicReports")
-            .RequirePermission(ReadPermission).RequireCallerStudyScope();
+            .RequireDynamicCapability(ReadPermission).RequireCallerStudyScope();
 
         return group;
     }
@@ -104,7 +105,7 @@ public static class DsurEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .RequirePermission(ApprovePermission).RequireCallerStudyScope()
+            .RequireDynamicCapability(ApprovePermission).RequireCallerStudyScope()
             .RequireElectronicSignature(ApproveSemanticAction, ApproveActionFor);
 
     private static string ApproveActionFor(HttpContext httpContext) =>
@@ -267,4 +268,11 @@ public static class DsurEndpoints
     /// <summary>A request without a verified caller is refused, never attributed to a default user (#5462).</summary>
     private static IResult VerifiedCallerRequired() =>
         TypedResults.Problem("A verified caller identity is required.", statusCode: StatusCodes.Status401Unauthorized);
+
+    internal static TBuilder RequireDynamicCapability<TBuilder>(this TBuilder builder, string capability)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(new AuthorizeAttribute
+        {
+            Policy = PermissionPolicyProvider.PolicyName(capability),
+        });
 }

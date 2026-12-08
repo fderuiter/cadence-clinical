@@ -4,7 +4,9 @@ using System.Threading.Tasks;
 
 using Cadence.Apps.Knowledge.Application;
 using Cadence.Security.DependencyInjection;
+using Cadence.Security.Rbac;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -30,38 +32,45 @@ public static class KnowledgeEndpoints
         group.MapGet("/contextual-help", ResolveContextualHelpAsync)
             .WithName("ResolveContextualHelp")
             .Produces<ContextualHelpResponseDto>(StatusCodes.Status200OK)
-            .RequirePermission("knowledge:read");
+            .RequireDynamicCapability("knowledge:read");
 
         group.MapGet("/categories", ListCategoriesAsync)
             .WithName("ListKnowledgeCategories")
             .Produces<IReadOnlyList<KnowledgeCategoryDto>>(StatusCodes.Status200OK)
-            .RequirePermission("knowledge:read");
+            .RequireDynamicCapability("knowledge:read");
 
         group.MapGet("/articles", ListArticlesAsync)
             .WithName("ListKnowledgeArticles")
             .Produces<IReadOnlyList<KnowledgeArticleDto>>(StatusCodes.Status200OK)
-            .RequirePermission("knowledge:read");
+            .RequireDynamicCapability("knowledge:read");
 
         group.MapGet("/articles/{article_id}", GetArticleAsync)
             .WithName("GetKnowledgeArticle")
             .Produces<KnowledgeArticleDto>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission("knowledge:read");
+            .RequireDynamicCapability("knowledge:read");
 
         group.MapGet("/articles/{article_id}/versions", ListArticleVersionsAsync)
             .WithName("ListKnowledgeArticleVersions")
             .Produces<IReadOnlyList<KnowledgeArticleVersionDto>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission("knowledge:read");
+            .RequireDynamicCapability("knowledge:read");
 
         group.MapGet("/articles/{article_id}/audit-log", GetArticleAuditLogAsync)
             .WithName("GetKnowledgeArticleAuditLog")
             .Produces<IReadOnlyList<KnowledgeArticleAuditEntryDto>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission("knowledge:read");
+            .RequireDynamicCapability("knowledge:read");
 
         return app;
     }
+
+    internal static TBuilder RequireDynamicCapability<TBuilder>(this TBuilder builder, string capability)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(new AuthorizeAttribute
+        {
+            Policy = PermissionPolicyProvider.PolicyName(capability),
+        });
 
     private static Task<IResult> ResolveContextualHelpAsync(
         [FromQuery(Name = "route")] string? route,

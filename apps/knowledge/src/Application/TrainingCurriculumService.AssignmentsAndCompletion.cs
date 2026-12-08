@@ -284,7 +284,7 @@ public sealed partial class TrainingCurriculumService
             ReasonForChange = reason,
         });
 
-        await unitOfWork.CommitAsync(cancellationToken);
+        await unitOfWork.PersistAuditedChangesAsync(cancellationToken);
 
         return TypedResults.Ok(new CompleteTrainingAssignmentResponse(
             ToAssignmentDto(assignment),

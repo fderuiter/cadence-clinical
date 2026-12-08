@@ -1,0 +1,120 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Security;
+
+namespace Cadence.Products.Beacon.Contracts;
+
+/// <summary>
+/// Durable ePRO diary submission payload sent by an authenticated participant.
+/// </summary>
+public sealed record BeaconEproSubmissionRequest(
+    ClinicalParticipantId ParticipantKey,
+    string DiaryId,
+    string IdempotencyKey,
+    string ConsentRevision,
+    DateTimeOffset DeviceTimestampUtc,
+    string AnswersJson,
+    string? OfflineSyncMarkersJson = null,
+    IReadOnlyList<string>? ValidationErrors = null);
+
+/// <summary>
+/// Outcome of durable ePRO submission ingestion (accepted, duplicate replay, quarantined, defeated, or denied).
+/// </summary>
+public sealed record BeaconEproIngestionResult(
+    bool Accepted,
+    bool WasDuplicateReplay,
+    string Outcome,
+    Guid? RecordId,
+    string DiaryId,
+    string IdempotencyKey,
+    DateTimeOffset RecordedAtUtc,
+    int StatusCode,
+    string? DenialCode,
+    string? DenialDetail);
+
+/// <summary>
+/// Summary projection of a persisted durable ePRO submission.
+/// </summary>
+public sealed record BeaconEproSubmissionSummary(
+    Guid Id,
+    ClinicalParticipantId ParticipantKey,
+    string DiaryId,
+    string IdempotencyKey,
+    string ConsentRevision,
+    DateTimeOffset DeviceTimestampUtc,
+    DateTimeOffset ServerTimestampUtc,
+    string AnswersJson,
+    string SyncStatus);
+
+/// <summary>
+/// Summary projection of a quarantined ePRO submission awaiting triage.
+/// </summary>
+public sealed record BeaconEproQuarantineSummary(
+    Guid Id,
+    ClinicalParticipantId ParticipantKey,
+    string DiaryId,
+    string IdempotencyKey,
+    DateTimeOffset DeviceTimestampUtc,
+    string ValidationErrorsJson,
+    string Status,
+    DateTimeOffset UpdatedAtUtc);
+
+/// <summary>
+/// Summary projection of a defeated ePRO submission preserved for conflict-resolution auditability.
+/// </summary>
+public sealed record BeaconEproDefeatedSummary(
+    Guid Id,
+    ClinicalParticipantId ParticipantKey,
+    string DiaryId,
+    string IdempotencyKey,
+    Guid WinningSubmissionId,
+    DateTimeOffset DeviceTimestampUtc,
+    string Status,
+    DateTime CreatedAtUtc);
+
+/// <summary>
+/// Public contract for durable ePRO submission ingestion, quarantine, and conflict-resolution persistence in Cadence Beacon.
+/// </summary>
+public interface IBeaconEproIngestionService
+{
+    /// <summary>
+    /// Ingests a participant ePRO submission with scope, active consent, re-consent, quarantine, and conflict-resolution checks.
+    /// </summary>
+    Task<BeaconEproIngestionResult> IngestSubmissionAsync(
+        GxPCallerContext caller,
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        BeaconEproSubmissionRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lists durable ePRO submissions for a participant within a study.
+    /// </summary>
+    Task<IReadOnlyList<BeaconEproSubmissionSummary>> ListSubmissionsAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lists quarantined ePRO submissions for a study, optionally filtered by participant.
+    /// </summary>
+    Task<IReadOnlyList<BeaconEproQuarantineSummary>> ListQuarantinedAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId? participantKey = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lists defeated ePRO submissions for a study, optionally filtered by participant.
+    /// </summary>
+    Task<IReadOnlyList<BeaconEproDefeatedSummary>> ListDefeatedAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId? participantKey = null,
+        CancellationToken cancellationToken = default);
+}

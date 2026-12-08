@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 
 using Cadence.Apps.Fileshare.Domain;
 using Cadence.Apps.Fileshare.Infrastructure.Persistence;
+using Cadence.Database;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -64,9 +65,14 @@ public sealed class DocumentConversionWorker : FileshareWorkerBase
         FileRecord record,
         CancellationToken ct)
     {
-        record.ConversionStatus = "PROCESSING";
-        record.ConversionError = null;
-        await dbContext.SaveChangesAsync(ct).ConfigureAwait(false);
+        await dbContext.PersistAuditedChangesAsync(
+            _ =>
+            {
+                record.ConversionStatus = "PROCESSING";
+                record.ConversionError = null;
+                return Task.FromResult(0);
+            },
+            ct).ConfigureAwait(false);
 
         int attempt = 0;
         bool success = false;
@@ -93,18 +99,23 @@ public sealed class DocumentConversionWorker : FileshareWorkerBase
             }
         }
 
-        if (success && pdfKey is not null)
-        {
-            record.ConversionStatus = "COMPLETED";
-            record.PdfRenditionKey = pdfKey;
-            record.ConversionError = null;
-        }
-        else
-        {
-            record.ConversionStatus = "FAILED";
-            record.ConversionError = lastError ?? "Document conversion failed after maximum retries.";
-        }
+        await dbContext.PersistAuditedChangesAsync(
+            _ =>
+            {
+                if (success && pdfKey is not null)
+                {
+                    record.ConversionStatus = "COMPLETED";
+                    record.PdfRenditionKey = pdfKey;
+                    record.ConversionError = null;
+                }
+                else
+                {
+                    record.ConversionStatus = "FAILED";
+                    record.ConversionError = lastError ?? "Document conversion failed after maximum retries.";
+                }
 
-        await dbContext.SaveChangesAsync(ct).ConfigureAwait(false);
+                return Task.FromResult(0);
+            },
+            ct).ConfigureAwait(false);
     }
 }

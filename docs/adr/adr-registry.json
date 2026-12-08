@@ -14653,7 +14653,7 @@
       "category": "platform",
       "path": "docs/adr/platform/2026-12-01-non-commercial-capability-dispositions.md",
       "date": "2026-12-01",
-      "lastRevised": "2026-12-01",
+      "lastRevised": "2026-12-08",
       "status": "Accepted",
       "scope": [
         "Cross-Cutting"

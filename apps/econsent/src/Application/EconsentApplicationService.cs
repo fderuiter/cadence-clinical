@@ -343,7 +343,7 @@ public sealed partial class EconsentApplicationService(
         dbContext.ConsentSignatures.Add(signatureRecord);
         dbContext.BiometricLivenessVerifications.Add(livenessRecord);
         dbContext.ConsentAuditLogs.Add(auditRecord);
-        await unitOfWork.CommitAsync(cancellationToken);
+        await unitOfWork.PersistAuditedChangesAsync(cancellationToken);
 
         var response = new CaptureConsentResponse(
             Id: consentRecord.Id,

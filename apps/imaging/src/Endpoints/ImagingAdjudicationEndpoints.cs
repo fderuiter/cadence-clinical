@@ -22,21 +22,21 @@ public static class ImagingAdjudicationEndpoints
 
         group.MapPost("/", SubmitOrEvaluateSessionAsync)
             .WithName("SubmitOrEvaluateAdjudicationSession")
-            .RequirePermission("imaging_adjudication:submit").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("imaging_adjudication:submit").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<AdjudicationSessionResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest);
 
         group.MapGet("/{sessionId}", GetSessionByIdAsync)
             .WithName("GetImagingAdjudicationSession")
-            .RequirePermission("imaging_adjudication:read").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("imaging_adjudication:read").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<ImagingAdjudicationSession>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         group.MapPost("/{sessionId}/chair-adjudicate", ChairAdjudicateSessionAsync)
             .WithName("ChairAdjudicateImagingSession")
-            .RequirePermission("imaging_adjudication:adjudicate").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("imaging_adjudication:adjudicate").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<AdjudicationSessionResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)

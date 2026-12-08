@@ -37,27 +37,27 @@ public static class TrainingEndpoints
 
         group.MapGet("/curricula", ListCurriculaAsync)
             .WithName("ListCurricula")
-            .RequirePermission("training_log:read").RequireCallerStudyScope()
+            .RequireDynamicCapability("training_log:read").RequireCallerStudyScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<List<TrainingCurriculumDto>>(StatusCodes.Status200OK);
 
         group.MapPost("/curricula", CreateCurriculumAsync)
             .WithName("CreateCurriculum")
-            .RequirePermission("training_curriculum:assign").RequireCallerStudyScope()
+            .RequireDynamicCapability("training_curriculum:assign").RequireCallerStudyScope()
             .Produces<TrainingCurriculumDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         group.MapGet("/curricula/{curriculum_id}", GetCurriculumAsync)
             .WithName("GetCurriculum")
-            .RequirePermission("training_log:read").RequireCallerStudyScope()
+            .RequireDynamicCapability("training_log:read").RequireCallerStudyScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<TrainingCurriculumDto>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         group.MapPost("/curricula/batch-assign", BatchAssignCurriculumAsync)
             .WithName("BatchAssignCurriculum")
-            .RequirePermission("training_curriculum:assign").RequireCallerStudyScope()
+            .RequireDynamicCapability("training_curriculum:assign").RequireCallerStudyScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<BatchAssignmentResponse>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -67,27 +67,27 @@ public static class TrainingEndpoints
 
         group.MapGet("/study-staff", ListStudyStaffAsync)
             .WithName("ListStudyStaff")
-            .RequirePermission("training_log:read").RequireCallerStudyScope()
+            .RequireDynamicCapability("training_log:read").RequireCallerStudyScope()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<List<StudyStaffGrantDto>>(StatusCodes.Status200OK);
 
         group.MapGet("/assignments", ListAssignmentsAsync)
             .WithName("ListAssignments")
-            .RequirePermission("training_log:read").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("training_log:read").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<List<TrainingAssignmentDto>>(StatusCodes.Status200OK);
 
         group.MapGet("/assignments/{assignment_id}", GetAssignmentDetailAsync)
             .WithName("GetAssignmentDetail")
-            .RequirePermission("training_log:read").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("training_log:read").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<TrainingAssignmentDto>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         group.MapPost("/assignments/{assignment_id}/complete", CompleteAssignmentAsync)
             .WithName("CompleteTrainingAssignment")
-            .RequirePermission("training_log:sign").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("training_log:sign").RequireCallerStudyAndSiteScope()
             .RequireElectronicSignature(
                 TrainingCompletionSemanticAction,
                 http => http.Request.Path.Value ?? string.Empty)
@@ -101,7 +101,7 @@ public static class TrainingEndpoints
 
         group.MapGet("/archived-duty-endorsements", ListArchivedDutyEndorsementsAsync)
             .WithName("ListArchivedDutyEndorsements")
-            .RequirePermission("training_log:read").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("training_log:read").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<List<ArchivedDutyEndorsementDto>>(StatusCodes.Status200OK);
 

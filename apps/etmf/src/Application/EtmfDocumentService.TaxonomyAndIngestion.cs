@@ -147,7 +147,7 @@ public sealed partial class EtmfDocumentService
             ReasonForChange = reason
         });
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         if (completenessPublisher is not null && !string.IsNullOrWhiteSpace(doc.SiteId))
         {
@@ -255,7 +255,7 @@ public sealed partial class EtmfDocumentService
             Details = $"Ingested draft document {request.Filename} in study {request.StudyId} (SHA-256: {contentChecksum}).",
             ReasonForChange = effectiveReason
         });
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         if (completenessPublisher is not null && !string.IsNullOrWhiteSpace(request.SiteId))
         {

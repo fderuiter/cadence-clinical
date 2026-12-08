@@ -38,6 +38,12 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
 
     public DbSet<SubjectConsent> SubjectConsents => Set<SubjectConsent>();
 
+    public DbSet<BeaconEproSubmission> EproSubmissions => Set<BeaconEproSubmission>();
+
+    public DbSet<BeaconEproQuarantinedSubmission> EproQuarantinedSubmissions => Set<BeaconEproQuarantinedSubmission>();
+
+    public DbSet<BeaconEproDefeatedSubmission> EproDefeatedSubmissions => Set<BeaconEproDefeatedSubmission>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -98,6 +104,7 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
 
         ConfigureClinicalSubjects(modelBuilder);
         ConfigureSubjectConsents(modelBuilder);
+        ConfigureEproTables(modelBuilder);
         modelBuilder.ConfigureGxPProductSignatureTokens();
         modelBuilder.AddInboxStateEntity();
         modelBuilder.AddOutboxMessageEntity();
@@ -173,6 +180,69 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
             entity.Property(e => e.ReasonForChange).HasMaxLength(1000).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
             entity.HasIndex(e => new { e.TenantId, e.SubjectCode });
+        });
+    }
+
+    private static void ConfigureEproTables(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<BeaconEproSubmission>(entity =>
+        {
+            entity.ToTable("beacon_epro_submissions", BeaconSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
+            entity.Property(e => e.ParticipantKey).HasColumnName("participant_key").HasColumnType("uuid").HasConversion(ParticipantConverter).IsRequired();
+            entity.Property(e => e.DiaryId).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.IdempotencyKey).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.ConsentRevision).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.AnswersJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.OfflineSyncMarkersJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.SyncStatus).HasMaxLength(32).IsRequired();
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasIndex(e => new { e.TenantId, e.ParticipantKey, e.IdempotencyKey }).IsUnique();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ParticipantKey, e.DiaryId });
+        });
+
+        modelBuilder.Entity<BeaconEproQuarantinedSubmission>(entity =>
+        {
+            entity.ToTable("beacon_epro_quarantined_submissions", BeaconSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
+            entity.Property(e => e.ParticipantKey).HasColumnName("participant_key").HasColumnType("uuid").HasConversion(ParticipantConverter).IsRequired();
+            entity.Property(e => e.DiaryId).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.IdempotencyKey).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.AnswersJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.OriginalAnswersJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.OfflineSyncMarkersJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.ValidationErrorsJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.Status).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.TriageHistoryJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ParticipantKey, e.Status });
+        });
+
+        modelBuilder.Entity<BeaconEproDefeatedSubmission>(entity =>
+        {
+            entity.ToTable("beacon_epro_defeated_submissions", BeaconSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
+            entity.Property(e => e.ParticipantKey).HasColumnName("participant_key").HasColumnType("uuid").HasConversion(ParticipantConverter).IsRequired();
+            entity.Property(e => e.DiaryId).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.IdempotencyKey).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.WinningSubmissionId).HasColumnName("winning_submission_id").HasColumnType("uuid").IsRequired();
+            entity.Property(e => e.AnswersJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.OfflineSyncMarkersJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.Status).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ParticipantKey, e.DiaryId });
         });
     }
 

@@ -138,6 +138,89 @@ Indexes:
 
 - `IX_beacon_consent_records_tenant_id_study_key_participant_key`: (`tenant_id`, `study_key`, `participant_key`)
 
+## beacon.beacon_epro_defeated_submissions
+
+Entity: `BeaconEproDefeatedSubmission`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `Id` | `uuid` | no |  | PK |
+| `AnswersJson` | `jsonb` | no |  |  |
+| `CreatedAt` | `timestamp with time zone` | no |  |  |
+| `CreatedBy` | `character varying(256)` | no |  |  |
+| `DeviceTimestampUtc` | `timestamp with time zone` | no |  |  |
+| `DiaryId` | `character varying(128)` | no |  |  |
+| `IdempotencyKey` | `character varying(128)` | no |  |  |
+| `OfflineSyncMarkersJson` | `jsonb` | no |  |  |
+| `ReasonForChange` | `character varying(512)` | no |  |  |
+| `Status` | `character varying(64)` | no |  |  |
+| `VersionIndex` | `bigint` | no |  |  |
+| `participant_key` | `uuid` | no |  |  |
+| `study_key` | `uuid` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `winning_submission_id` | `uuid` | no |  |  |
+
+Indexes:
+
+- `IX_beacon_epro_defeated_submissions_tenant_id_study_key_partic~`: (`tenant_id`, `study_key`, `participant_key`, `DiaryId`)
+
+## beacon.beacon_epro_quarantined_submissions
+
+Entity: `BeaconEproQuarantinedSubmission`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `Id` | `uuid` | no |  | PK |
+| `AnswersJson` | `jsonb` | no |  |  |
+| `CreatedAt` | `timestamp with time zone` | no |  |  |
+| `CreatedBy` | `character varying(256)` | no |  |  |
+| `DeviceTimestampUtc` | `timestamp with time zone` | no |  |  |
+| `DiaryId` | `character varying(128)` | no |  |  |
+| `IdempotencyKey` | `character varying(128)` | no |  |  |
+| `OfflineSyncMarkersJson` | `jsonb` | no |  |  |
+| `OriginalAnswersJson` | `jsonb` | no |  |  |
+| `ReasonForChange` | `character varying(512)` | no |  |  |
+| `Status` | `character varying(64)` | no |  |  |
+| `TriageHistoryJson` | `jsonb` | no |  |  |
+| `UpdatedAtUtc` | `timestamp with time zone` | no |  |  |
+| `ValidationErrorsJson` | `jsonb` | no |  |  |
+| `VersionIndex` | `bigint` | no |  |  |
+| `participant_key` | `uuid` | no |  |  |
+| `study_key` | `uuid` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Indexes:
+
+- `IX_beacon_epro_quarantined_submissions_tenant_id_study_key_par~`: (`tenant_id`, `study_key`, `participant_key`, `Status`)
+
+## beacon.beacon_epro_submissions
+
+Entity: `BeaconEproSubmission`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `Id` | `uuid` | no |  | PK |
+| `AnswersJson` | `jsonb` | no |  |  |
+| `ConsentRevision` | `character varying(64)` | no |  |  |
+| `CreatedAt` | `timestamp with time zone` | no |  |  |
+| `CreatedBy` | `character varying(256)` | no |  |  |
+| `DeviceTimestampUtc` | `timestamp with time zone` | no |  |  |
+| `DiaryId` | `character varying(128)` | no |  |  |
+| `IdempotencyKey` | `character varying(128)` | no |  |  |
+| `OfflineSyncMarkersJson` | `jsonb` | no |  |  |
+| `ReasonForChange` | `character varying(512)` | no |  |  |
+| `ServerTimestampUtc` | `timestamp with time zone` | no |  |  |
+| `SyncStatus` | `character varying(32)` | no |  |  |
+| `VersionIndex` | `bigint` | no |  |  |
+| `participant_key` | `uuid` | no |  |  |
+| `study_key` | `uuid` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Indexes:
+
+- `IX_beacon_epro_submissions_tenant_id_participant_key_Idempoten~`: unique (`tenant_id`, `participant_key`, `IdempotencyKey`)
+- `IX_beacon_epro_submissions_tenant_id_study_key_participant_key~`: (`tenant_id`, `study_key`, `participant_key`, `DiaryId`)
+
 ## beacon.beacon_offline_submission_receipts
 
 Entity: `BeaconOfflineSubmissionReceipt`

@@ -10,6 +10,7 @@ using Cadence.Deid;
 using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -30,7 +31,7 @@ public static class DicomWebEndpoints
 
         group.MapPost("/studies", StoreInstancesAsync)
             .WithName("StowRsStoreInstances")
-            .RequirePermission("imaging_study:upload").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("imaging_study:upload").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<IngestionResult>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -39,7 +40,7 @@ public static class DicomWebEndpoints
 
         group.MapPost("/studies/batch", StoreBatchInstancesAsync)
             .WithName("BatchIngestStudyFolder")
-            .RequirePermission("imaging_study:upload").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("imaging_study:upload").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<BatchIngestionResult>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -48,14 +49,14 @@ public static class DicomWebEndpoints
 
         group.MapGet("/studies/{studyUid}", GetStudyByUidAsync)
             .WithName("WadoRsGetStudy")
-            .RequirePermission("imaging_study:read").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("imaging_study:read").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<ImagingStudyEnvelope>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         group.MapGet("/studies/{studyUid}/series/{seriesUid}/instances/{instanceUid}/frames/{frameList}", GetInstanceFramesAsync)
             .WithName("WadoRsGetInstanceFrames")
-            .RequirePermission("imaging_study:read").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("imaging_study:read").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream")
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -63,7 +64,7 @@ public static class DicomWebEndpoints
 
         group.MapGet("/certificates/{certificateId}", GetCertificateByIdAsync)
             .WithName("GetDeidCertificate")
-            .RequirePermission("imaging_study:read").RequireCallerStudyAndSiteScope()
+            .RequireDynamicCapability("imaging_study:read").RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<CertificateResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
@@ -210,4 +211,11 @@ public static class DicomWebEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken) =>
         queryService.GetCertificateByIdAsync(certificateId, httpContext, cancellationToken);
+
+    internal static TBuilder RequireDynamicCapability<TBuilder>(this TBuilder builder, string capability)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(new AuthorizeAttribute
+        {
+            Policy = PermissionPolicyProvider.PolicyName(capability),
+        });
 }

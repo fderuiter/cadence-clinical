@@ -144,7 +144,7 @@ public sealed class SiteMilestoneApplicationService(
         };
         db.CtmsAuditLogs.Add(auditEntry);
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         return TypedResults.Created($"/api/v1/ctms/site-milestones/{milestone.Id}", SiteMilestoneEndpoints.ToResponseDto(milestone));
     }
@@ -225,7 +225,7 @@ public sealed class SiteMilestoneApplicationService(
         };
         db.CtmsAuditLogs.Add(auditEntry);
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         return TypedResults.Ok(SiteMilestoneEndpoints.ToResponseDto(milestone));
     }
