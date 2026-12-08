@@ -6,13 +6,16 @@ One document per module, rendered from each module's EF Core design-time model. 
 
 | Module | DbContext |
 | --- | --- |
+| [allocate](allocate.md) | `AllocateDbContext` |
+| [atlas](atlas.md) | `AtlasDbContext` |
+| [beacon](beacon.md) | `BeaconDbContext` |
 | [ctms](ctms.md) | `CtmsDbContext` |
 | [econsent](econsent.md) | `EconsentDbContext` |
 | [eisf](eisf.md) | `EisfDbContext` |
 | [etmf](etmf.md) | `EtmfDbContext` |
-| [execution](execution.md) | `ExecutionDbContext` |
 | [executionmodule](executionmodule.md) | `ExecutionModuleDbContext` |
 | [fileshare](fileshare.md) | `FileshareDbContext` |
+| [folio](folio.md) | `FolioDbContext` |
 | [imaging](imaging.md) | `ImagingDbContext` |
 | [intelligence](intelligence.md) | `IntelligenceDbContext` |
 | [interop](interop.md) | `InteropDbContext` |

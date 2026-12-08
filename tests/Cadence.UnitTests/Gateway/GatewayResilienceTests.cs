@@ -38,7 +38,7 @@ namespace Cadence.UnitTests.Gateway;
 /// </summary>
 public sealed class GatewayResilienceTests
 {
-    private const string ProxiedPath = "/api/v1/execution/subjects/s-1";
+    private const string ProxiedPath = "/api/v1/beacon/subjects/s-1";
 
     [Fact]
     [Trait("Category", "GxP_OQ")]
@@ -118,7 +118,7 @@ public sealed class GatewayResilienceTests
         new WebApplicationFactory<Cadence.Apps.Gateway.Program>().WithWebHostBuilder(host =>
         {
             host.UseSetting("OIDC_AUTHORITY", GatewayAuthenticationTests.GatewayFixture.Issuer)
-                .UseSetting("EXECUTION_SERVICE_URL", executionUrl)
+                .UseSetting("PLATFORM_HOST_SERVICE_URL", executionUrl)
                 .UseTestGatewaySecret()
                 .ConfigureTestServices(services =>
                     services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>

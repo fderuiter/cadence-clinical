@@ -3,7 +3,7 @@
  * `apps/web` and `apps/subject-portal`:
  *   1. `GET /health`
  *   2. `POST /api/v1/auth/signature-verification`
- *   3. `POST /api/v1/execution/amendments/reconsent`
+ *   3. `POST /api/v1/beacon/amendments/reconsent`
  *   4. `POST /api/v1/payments/participant/(me/)?expenses/ocr-extract`
  *   5. `POST /api/v1/payments/participant/(me/)?expenses`
  *

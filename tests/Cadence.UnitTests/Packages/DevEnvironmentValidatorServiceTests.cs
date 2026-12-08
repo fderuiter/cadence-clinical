@@ -90,8 +90,8 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("| execution                     | 8002      |", "| execution                     | 8099      |")]
-    [InlineData("| execution                     | 8002      | `edc`", "| execution                     | 8002      | `wrong_schema`")]
+    [InlineData("| ctms                          | 8007      |", "| ctms                          | 8099      |")]
+    [InlineData("| ctms                          | 8007      | `ctms`", "| ctms                          | 8007      | `wrong_schema`")]
     [InlineData("5174", "5173")]
     public void ValidateDevEnvironment_WhenTargetGuideMutatesPortOrSchema_FailsClosed(string original, string mutated)
     {

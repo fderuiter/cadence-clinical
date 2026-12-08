@@ -19,7 +19,6 @@
     <ProjectReference Include="..\..\..\..\apps\econsent\src\Cadence.Apps.Econsent.csproj" />
     <ProjectReference Include="..\..\..\..\apps\eisf\src\Cadence.Apps.Eisf.csproj" />
     <ProjectReference Include="..\..\..\..\apps\etmf\src\Cadence.Apps.Etmf.csproj" />
-    <ProjectReference Include="..\..\..\..\apps\execution\src\Cadence.Apps.Execution.csproj" />
     <ProjectReference Include="..\..\..\..\apps\fileshare\src\Cadence.Apps.Fileshare.csproj" />
     <ProjectReference Include="..\..\..\..\apps\imaging\src\Cadence.Apps.Imaging.csproj" />
     <ProjectReference Include="..\..\..\..\apps\interop\src\Cadence.Apps.Interop.csproj" />
@@ -30,6 +29,10 @@
     <ProjectReference Include="..\..\..\..\apps\quality\src\Cadence.Apps.Quality.csproj" />
     <ProjectReference Include="..\..\..\..\apps\safety\src\Cadence.Apps.Safety.csproj" />
     <ProjectReference Include="..\..\..\..\apps\tickets\src\Cadence.Apps.Tickets.csproj" />
+    <ProjectReference Include="..\..\..\..\products\allocate\Cadence.Products.Allocate\Cadence.Products.Allocate.csproj" />
+    <ProjectReference Include="..\..\..\..\products\atlas\Cadence.Products.Atlas\Cadence.Products.Atlas.csproj" />
+    <ProjectReference Include="..\..\..\..\products\beacon\Cadence.Products.Beacon\Cadence.Products.Beacon.csproj" />
+    <ProjectReference Include="..\..\..\..\products\folio\Cadence.Products.Folio\Cadence.Products.Folio.csproj" />
     <ProjectReference Include="..\..\..\..\products\lens\Cadence.Products.Lens\Cadence.Products.Lens.csproj" />
     <ProjectReference Include="..\..\..\..\products\vigil\Cadence.Products.Vigil\Cadence.Products.Vigil.csproj" />
     <ProjectReference Include="..\..\..\..\apps\intelligence\src\Cadence.Modules.Intelligence.csproj" />

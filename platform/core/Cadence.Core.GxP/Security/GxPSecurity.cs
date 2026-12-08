@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Database.Tenancy;
+using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Builder;
@@ -275,10 +276,15 @@ internal sealed class DefaultGxPAuthorityEvaluator(IGxPAuthorityStore store) : I
         }
 
         bool hasAdminRole = caller.Roles.Contains(RoleNormalization.ROLE_SYSADMIN)
-            || caller.Roles.Contains("sponsor_admin");
+            || caller.Roles.Contains("sponsor_admin")
+            || caller.Roles.Contains(RoleNormalization.ROLE_SPONSOR_ADMIN);
         return Task.FromResult(hasAdminRole);
     }
 }
+
+/// <summary>Endpoint metadata recording the GxP capability enforced by <c>RequireGxPCapability</c> (K-AUTH-1).</summary>
+/// <param name="Capability">Required GxP capability token.</param>
+public sealed record GxPCapabilityMetadata(string Capability);
 
 /// <summary>Endpoint filter extensions enforcing fail-closed GxP capability checks on Minimal API routes.</summary>
 public static class GxPEndpointExtensions
@@ -290,7 +296,10 @@ public static class GxPEndpointExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(capability);
-        return builder.AddEndpointFilter(new GxPCapabilityEndpointFilter(capability));
+        return builder
+            .RequireTenantScope()
+            .WithMetadata(new GxPCapabilityMetadata(capability))
+            .AddEndpointFilter(new GxPCapabilityEndpointFilter(capability));
     }
 
     /// <summary>Requires all routes in <paramref name="group"/> to be authenticated, tenant-scoped, and authorized for <paramref name="capability"/>.</summary>
@@ -300,7 +309,10 @@ public static class GxPEndpointExtensions
     {
         ArgumentNullException.ThrowIfNull(group);
         ArgumentException.ThrowIfNullOrWhiteSpace(capability);
-        return group.AddEndpointFilter(new GxPCapabilityEndpointFilter(capability));
+        return group
+            .RequireTenantScope()
+            .WithMetadata(new GxPCapabilityMetadata(capability))
+            .AddEndpointFilter(new GxPCapabilityEndpointFilter(capability));
     }
 
     private sealed class GxPCapabilityEndpointFilter(string capability) : IEndpointFilter

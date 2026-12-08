@@ -2,6 +2,7 @@ using System;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Persistence;
+using Cadence.Core.GxP.Security;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -10,7 +11,7 @@ namespace Cadence.Products.Allocate.Persistence;
 /// <summary>
 /// Isolated EF Core <see cref="DbContext"/> for Cadence Allocate owning PostgreSQL schema <c>allocate</c>.
 /// </summary>
-public sealed class AllocateDbContext(DbContextOptions<AllocateDbContext> options)
+public sealed partial class AllocateDbContext(DbContextOptions<AllocateDbContext> options)
     : GxPModuleDbContext(options, AllocateSchemaName)
 {
     public const string AllocateSchemaName = "allocate";
@@ -134,6 +135,9 @@ public sealed class AllocateDbContext(DbContextOptions<AllocateDbContext> option
             entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.KitReference }).IsUnique();
         });
 
+        modelBuilder.ConfigureGxPProductSignatureTokens();
+        ConfigureGovernanceAndRtsmEntities(modelBuilder);
+        ConfigureDevicesAndCgtEntities(modelBuilder);
         base.OnModelCreating(modelBuilder);
     }
 }

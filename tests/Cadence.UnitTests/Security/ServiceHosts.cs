@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using Cadence.Security.Authentication;
 using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
-using Cadence.UnitTests.Execution;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -31,7 +30,7 @@ internal static class ServiceHosts
         new Dictionary<string, Func<Action<IServiceCollection>?, BootedHost>>(StringComparer.Ordinal)
         {
             ["designer"] = Boot<Cadence.Apps.Designer.Program>,
-            ["execution"] = BootExecution,
+            ["platform-host"] = Boot<Cadence.Platform.Host.Program>,
             ["etmf"] = Boot<Cadence.Apps.Etmf.Program>,
             ["interop"] = Boot<Cadence.Apps.Interop.Program>,
             ["quality"] = Boot<Cadence.Apps.Quality.Program>,
@@ -79,14 +78,6 @@ internal static class ServiceHosts
             });
         });
         return new BootedHost(factory, factory.Services, identity => factory.CreateSignedClient(identity), factory.CreateClient);
-    }
-
-    // Execution needs its in-memory database stand-in to start without PostgreSQL.
-    private static BootedHost BootExecution(Action<IServiceCollection>? configure)
-    {
-        var execution = new ExecutionApiFactory();
-        var factory = configure is null ? execution : execution.WithWebHostBuilder(host => host.ConfigureTestServices(configure));
-        return new BootedHost(execution, factory.Services, identity => factory.CreateSignedClient(identity), factory.CreateClient);
     }
 }
 

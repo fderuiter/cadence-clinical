@@ -15,28 +15,22 @@ using Cadence.Apps.Etmf.Domain;
 using Cadence.Apps.Etmf.Endpoints;
 using Cadence.Apps.Etmf.Infrastructure.Persistence;
 using Cadence.Apps.Etmf.Services;
-using Cadence.Apps.Execution.Application.Abstractions;
-using Cadence.Apps.Execution.Application.Compliance;
-using Cadence.Apps.Execution.Application.Randomization;
-using Cadence.Apps.Execution.Application.Subjects;
-using Cadence.Apps.Execution.Domain.Compliance;
-using Cadence.Apps.Execution.Domain.Ports;
-using Cadence.Apps.Execution.Domain.Randomization;
-using Cadence.Apps.Execution.Domain.Subjects;
-using Cadence.Apps.Execution.Domain.Supply;
-using Cadence.Apps.Execution.Infrastructure.Kernel;
-using Cadence.Apps.Execution.Infrastructure.Persistence;
-using Cadence.Core.Domain.Audit;
+using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Security;
+using Cadence.Database.Tenancy;
 using Cadence.Kernel.Time;
+using Cadence.Products.Allocate.Contracts;
+using Cadence.Products.Allocate.Persistence;
+using Cadence.Products.Atlas.Contracts;
+using Cadence.Products.Atlas.Persistence;
+using Cadence.Products.Beacon.Contracts;
+using Cadence.Products.Beacon.Persistence;
 using Cadence.Security.Authentication;
 using Cadence.Security.Rbac;
+using Cadence.Testing;
 using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
 using Cadence.Testing.Time;
-using Cadence.TestSupport.Execution;
-using Cadence.TestSupport.Execution.Fakes;
-using Cadence.UnitTests.Execution;
-using Cadence.UnitTests.Fixtures.Execution;
 
 using FluentAssertions;
 
@@ -57,13 +51,21 @@ using Microsoft.Extensions.Options;
 
 using Xunit;
 
+using AtlasComplianceStatusResponse = Cadence.Products.Atlas.Contracts.ComplianceStatusResponse;
+using AtlasEtmfCompletenessBatchWebhookPayload = Cadence.Products.Atlas.Contracts.EtmfCompletenessBatchWebhookPayload;
+using AtlasEtmfSiteCompletenessItem = Cadence.Products.Atlas.Contracts.EtmfSiteCompletenessItem;
+using AtlasSiteActivationRequest = Cadence.Products.Atlas.Contracts.SiteActivationRequest;
+using AtlasSiteCode = Cadence.Products.Atlas.Contracts.AtlasSiteCode;
+using AtlasSiteComplianceCache = Cadence.Products.Atlas.Compliance.SiteComplianceCache;
+using AtlasStudyCode = Cadence.Products.Atlas.Contracts.AtlasStudyCode;
+
 namespace Cadence.UnitTests.Etmf;
 
 /// <summary>
 /// Verifies that staging and approving required site artifacts in eTMF posts a signed completeness webhook
-/// as <see cref="PermissionMatrix.EtmfServiceRole"/> to Execution's <c>POST /api/v1/execution/webhooks/etmf</c>,
-/// updating <c>SITE_ACTIVATION</c> completeness for unseeded sites such as <c>SITE-102</c>, propagating
-/// signed caller tenant scope (ADR-2548), and unblocking sponsor site activation, subject enrollment, and randomization.
+/// as <see cref="PermissionMatrix.EtmfServiceRole"/> to Atlas's <c>POST /api/v1/atlas/webhooks/etmf</c> on
+/// <c>Cadence.Platform.Host</c>, updating <c>SITE_ACTIVATION</c> completeness for unseeded sites such as <c>SITE-102</c>,
+/// propagating signed caller tenant scope (ADR-2548), and unblocking sponsor site activation, subject enrollment, and randomization.
 /// </summary>
 public sealed class EtmfCompletenessWebhookTests : IDisposable
 {
@@ -71,13 +73,19 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
     private const string SiteId = "SITE-102";
     private const string Reason = "Sponsor clinical QC approval for site startup essential documents";
 
+    private static readonly JsonSerializerOptions PlatformJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+    };
+
     private readonly ConcurrentQueue<string?> _observedWebhookTenants = new();
     private readonly ConcurrentQueue<(HttpMethod Method, string Path)> _observedWebhookRequests = new();
-    private readonly ExecutionApiFactory _executionFactory = new();
+    private readonly WebApplicationFactory<Cadence.Platform.Host.Program> _platformFactory;
     private readonly WebApplicationFactory<Cadence.Apps.Etmf.Program> _etmfFactory;
 
     public EtmfCompletenessWebhookTests()
     {
+        _platformFactory = CreatePlatformAtlasFactory();
         var etmfDbName = $"etmf-webhook-{Guid.NewGuid():N}";
         _etmfFactory = new WebApplicationFactory<Cadence.Apps.Etmf.Program>().WithWebHostBuilder(host =>
         {
@@ -101,7 +109,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
                 {
                     client.BaseAddress = new Uri("http://localhost");
                 }).ConfigurePrimaryHttpMessageHandler(() => new RecordingForwardingHandler(
-                    _executionFactory.Server.CreateHandler(),
+                    _platformFactory.Server.CreateHandler(),
                     _observedWebhookTenants,
                     _observedWebhookRequests));
 
@@ -117,21 +125,13 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
     public void Dispose()
     {
         _etmfFactory.Dispose();
-        _executionFactory.Dispose();
+        _platformFactory.Dispose();
     }
 
     [Fact]
     public async Task SponsorApprovingSiteArtifactsInEtmf_UpdatesSite102CompletenessOverSignedWebhook_AndUnlocksActivationEnrollmentAndRandomization()
     {
         var ct = TestContext.Current.CancellationToken;
-
-        // Seed ExecutionDbSeeder baseline (SITE-101 has SITE_ACTIVATION; SITE-102 only has CONDUCT).
-        using (var warmClient = _executionFactory.CreateSignedClient())
-        using (var scope = _executionFactory.Services.CreateSeedingScope())
-        {
-            var execDb = scope.ServiceProvider.GetRequiredService<ExecutionDbContext>();
-            await ExecutionDbSeeder.SeedAsync(execDb, ct);
-        }
 
         var craStagerIdentity = new GatewayIdentity(
             UserId: "cra-stager-1",
@@ -149,23 +149,23 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             ChangeReason: Reason,
             StudyIds: [StudyId]);
 
-        using var executionSponsorClient = _executionFactory.CreateSignedClient(sponsorIdentity);
+        using var atlasSponsorClient = _platformFactory.CreateSignedClient(sponsorIdentity);
         using var etmfCraClient = _etmfFactory.CreateSignedClient(craStagerIdentity);
         using var etmfSponsorClient = _etmfFactory.CreateSignedClient(sponsorIdentity);
 
         // 1. Initially SITE-102 is NOT complete for SITE_ACTIVATION and activation returns 400 Bad Request.
-        var initialStatusResp = await executionSponsorClient.GetAsync(
-            $"/api/v1/execution/sites/{SiteId}/compliance-status?study_id={StudyId}", ct);
+        var initialStatusResp = await atlasSponsorClient.GetAsync(
+            $"/api/v1/atlas/sites/{SiteId}/compliance-status?study_id={StudyId}", ct);
         initialStatusResp.StatusCode.Should().Be(HttpStatusCode.OK);
-        var initialStatus = await initialStatusResp.Content.ReadFromJsonAsync<ComplianceStatusResponse>(
-            ExecutionApiFactory.JsonOptions, ct);
+        var initialStatus = await initialStatusResp.Content.ReadFromJsonAsync<AtlasComplianceStatusResponse>(
+            PlatformJsonOptions, ct);
         initialStatus.Should().NotBeNull();
         initialStatus!.IsComplete.Should().BeFalse();
 
-        var blockedActivateResp = await executionSponsorClient.PostAsJsonAsync(
-            $"/api/v1/execution/sites/{SiteId}/activate",
-            new SiteActivationRequest(StudyId),
-            ExecutionApiFactory.JsonOptions,
+        var blockedActivateResp = await atlasSponsorClient.PostAsJsonAsync(
+            $"/api/v1/atlas/sites/{SiteId}/activate",
+            new AtlasSiteActivationRequest(StudyId),
+            PlatformJsonOptions,
             ct);
         blockedActivateResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
@@ -196,9 +196,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         var stagedIrb = await stageIrbResp.Content.ReadFromJsonAsync<CraqcStagingItem>(ct);
         stagedIrb.Should().NotBeNull();
 
-        var pendingStatus = await (await executionSponsorClient.GetAsync(
-                $"/api/v1/execution/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
-            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        var pendingStatus = await (await atlasSponsorClient.GetAsync(
+                $"/api/v1/atlas/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
+            .Content.ReadFromJsonAsync<AtlasComplianceStatusResponse>(PlatformJsonOptions, ct);
         pendingStatus!.IsComplete.Should().BeFalse();
         pendingStatus.MissingDocuments.Should().Contain(["FDA Form 1572", "IRB/IEC Approval Notification"]);
 
@@ -209,9 +209,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             ct);
         review1572Resp.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var partialStatus = await (await executionSponsorClient.GetAsync(
-                $"/api/v1/execution/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
-            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        var partialStatus = await (await atlasSponsorClient.GetAsync(
+                $"/api/v1/atlas/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
+            .Content.ReadFromJsonAsync<AtlasComplianceStatusResponse>(PlatformJsonOptions, ct);
         partialStatus!.IsComplete.Should().BeFalse();
         partialStatus.MissingDocuments.Should().Equal("IRB/IEC Approval Notification");
 
@@ -222,17 +222,17 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             ct);
         reviewIrbResp.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var completeStatus = await (await executionSponsorClient.GetAsync(
-                $"/api/v1/execution/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
-            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        var completeStatus = await (await atlasSponsorClient.GetAsync(
+                $"/api/v1/atlas/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
+            .Content.ReadFromJsonAsync<AtlasComplianceStatusResponse>(PlatformJsonOptions, ct);
         completeStatus!.IsComplete.Should().BeTrue();
         completeStatus.MissingDocuments.Should().BeEmpty();
 
         // 5. Sponsor activates SITE-102 -> 200 OK.
-        var activateResp = await executionSponsorClient.PostAsJsonAsync(
-            $"/api/v1/execution/sites/{SiteId}/activate",
-            new SiteActivationRequest(StudyId),
-            ExecutionApiFactory.JsonOptions,
+        var activateResp = await atlasSponsorClient.PostAsJsonAsync(
+            $"/api/v1/atlas/sites/{SiteId}/activate",
+            new AtlasSiteActivationRequest(StudyId),
+            PlatformJsonOptions,
             ct);
         activateResp.StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -245,13 +245,6 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
     public async Task PostApprovalTaxonomyRetagging_Returns409Conflict_AndKeepsSiteActivationAndEnrollmentBlocked()
     {
         var ct = TestContext.Current.CancellationToken;
-
-        using (var warmClient = _executionFactory.CreateSignedClient())
-        using (var scope = _executionFactory.Services.CreateSeedingScope())
-        {
-            var execDb = scope.ServiceProvider.GetRequiredService<ExecutionDbContext>();
-            await ExecutionDbSeeder.SeedAsync(execDb, ct);
-        }
 
         using (var warmEtmf = _etmfFactory.CreateSignedClient())
         using (var etmfScope = _etmfFactory.Services.CreateScope())
@@ -301,7 +294,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             ChangeReason: "Reclassify approved CV marker to gated startup artifact",
             StudyIds: [StudyId]);
 
-        using var executionSponsorClient = _executionFactory.CreateSignedClient(sponsorIdentity);
+        using var atlasSponsorClient = _platformFactory.CreateSignedClient(sponsorIdentity);
         using var etmfCraClient = _etmfFactory.CreateSignedClient(craIdentity);
         using var etmfSponsorClient = _etmfFactory.CreateSignedClient(sponsorIdentity);
         using var etmfCrcClient = _etmfFactory.CreateSignedClient(crcIdentity);
@@ -379,16 +372,16 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             ct);
         craPostApprovalPatchResp.StatusCode.Should().Be(HttpStatusCode.Conflict);
 
-        var statusAfterAttempt = await (await executionSponsorClient.GetAsync(
-                $"/api/v1/execution/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
-            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        var statusAfterAttempt = await (await atlasSponsorClient.GetAsync(
+                $"/api/v1/atlas/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
+            .Content.ReadFromJsonAsync<AtlasComplianceStatusResponse>(PlatformJsonOptions, ct);
         statusAfterAttempt!.IsComplete.Should().BeFalse();
         statusAfterAttempt.MissingDocuments.Should().Equal("FDA Form 1572");
 
-        var blockedActivate = await executionSponsorClient.PostAsJsonAsync(
-            $"/api/v1/execution/sites/{SiteId}/activate",
-            new SiteActivationRequest(StudyId),
-            ExecutionApiFactory.JsonOptions,
+        var blockedActivate = await atlasSponsorClient.PostAsJsonAsync(
+            $"/api/v1/atlas/sites/{SiteId}/activate",
+            new AtlasSiteActivationRequest(StudyId),
+            PlatformJsonOptions,
             ct);
         blockedActivate.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
@@ -399,13 +392,6 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
     public async Task SingleActorQcSelfApproval_Returns403Forbidden_AndKeepsSiteActivationBlockedUntilSecondReviewerApproves()
     {
         var ct = TestContext.Current.CancellationToken;
-
-        using (var warmClient = _executionFactory.CreateSignedClient())
-        using (var scope = _executionFactory.Services.CreateSeedingScope())
-        {
-            var execDb = scope.ServiceProvider.GetRequiredService<ExecutionDbContext>();
-            await ExecutionDbSeeder.SeedAsync(execDb, ct);
-        }
 
         var selfCraIdentity = new GatewayIdentity(
             UserId: "cra.self",
@@ -422,7 +408,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             ChangeReason: Reason,
             StudyIds: [StudyId]);
 
-        using var executionSponsorClient = _executionFactory.CreateSignedClient(peerReviewerIdentity);
+        using var atlasSponsorClient = _platformFactory.CreateSignedClient(peerReviewerIdentity);
         using var etmfCraSelfClient = _etmfFactory.CreateSignedClient(selfCraIdentity);
         using var etmfPeerClient = _etmfFactory.CreateSignedClient(peerReviewerIdentity);
 
@@ -477,16 +463,16 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             ct);
         selfOverrideResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
-        var statusAfterSelfAttempt = await (await executionSponsorClient.GetAsync(
-                $"/api/v1/execution/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
-            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        var statusAfterSelfAttempt = await (await atlasSponsorClient.GetAsync(
+                $"/api/v1/atlas/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
+            .Content.ReadFromJsonAsync<AtlasComplianceStatusResponse>(PlatformJsonOptions, ct);
         statusAfterSelfAttempt!.IsComplete.Should().BeFalse();
         statusAfterSelfAttempt.MissingDocuments.Should().Equal("FDA Form 1572");
 
-        var blockedActivate = await executionSponsorClient.PostAsJsonAsync(
-            $"/api/v1/execution/sites/{SiteId}/activate",
-            new SiteActivationRequest(StudyId),
-            ExecutionApiFactory.JsonOptions,
+        var blockedActivate = await atlasSponsorClient.PostAsJsonAsync(
+            $"/api/v1/atlas/sites/{SiteId}/activate",
+            new AtlasSiteActivationRequest(StudyId),
+            PlatformJsonOptions,
             ct);
         blockedActivate.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
@@ -497,9 +483,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             ct);
         peerApproveResp.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var completeStatus = await (await executionSponsorClient.GetAsync(
-                $"/api/v1/execution/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
-            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        var completeStatus = await (await atlasSponsorClient.GetAsync(
+                $"/api/v1/atlas/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
+            .Content.ReadFromJsonAsync<AtlasComplianceStatusResponse>(PlatformJsonOptions, ct);
         completeStatus!.IsComplete.Should().BeTrue();
         completeStatus.MissingDocuments.Should().BeEmpty();
     }
@@ -537,8 +523,8 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
 
         using var etmfAlphaCraClient = _etmfFactory.CreateSignedClient(alphaCra);
         using var etmfAlphaClient = _etmfFactory.CreateSignedClient(alphaSponsor);
-        using var execAlphaClient = _executionFactory.CreateSignedClient(alphaSponsor);
-        using var execBetaClient = _executionFactory.CreateSignedClient(betaSponsor);
+        using var atlasAlphaClient = _platformFactory.CreateSignedClient(alphaSponsor);
+        using var atlasBetaClient = _platformFactory.CreateSignedClient(betaSponsor);
 
         var stageResp = await etmfAlphaCraClient.PostAsJsonAsync(
             "/api/v1/etmf/intelligence/stage-qc",
@@ -562,14 +548,14 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         _observedWebhookTenants.Should().NotBeEmpty();
         _observedWebhookTenants.Should().OnlyContain(t => t == tenantAlpha);
 
-        var alphaStatus = await (await execAlphaClient.GetAsync(
-                $"/api/v1/execution/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
-            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        var alphaStatus = await (await atlasAlphaClient.GetAsync(
+                $"/api/v1/atlas/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
+            .Content.ReadFromJsonAsync<AtlasComplianceStatusResponse>(PlatformJsonOptions, ct);
         alphaStatus!.IsComplete.Should().BeTrue();
 
-        var betaStatus = await (await execBetaClient.GetAsync(
-                $"/api/v1/execution/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
-            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        var betaStatus = await (await atlasBetaClient.GetAsync(
+                $"/api/v1/atlas/sites/{SiteId}/compliance-status?study_id={StudyId}", ct))
+            .Content.ReadFromJsonAsync<AtlasComplianceStatusResponse>(PlatformJsonOptions, ct);
         betaStatus!.IsComplete.Should().BeFalse("signed webhook carries caller tenant scope and must not mutate another tenant's site compliance cache");
     }
 
@@ -641,11 +627,11 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
 
         _observedWebhookRequests.Should().BeEmpty("reviewing a central document outside SITE_ACTIVATION expectations must send zero webhooks");
 
-        using var execScope = _executionFactory.Services.CreateSeedingScope();
-        var execDb = execScope.ServiceProvider.GetRequiredService<ExecutionDbContext>();
-        var touched = await execDb.SiteComplianceCaches
+        using var atlasScope = _platformFactory.Services.CreateScope();
+        var atlasDb = atlasScope.ServiceProvider.GetRequiredService<AtlasDbContext>();
+        var touched = await atlasDb.SiteComplianceCaches
             .AsNoTracking()
-            .Where(c => c.StudyCode == new StudyCode(studyCode))
+            .Where(c => c.StudyCode == new AtlasStudyCode(studyCode))
             .ToListAsync(ct);
         touched.Should().BeEmpty();
     }
@@ -675,20 +661,20 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             ChangeReason: Reason,
             StudyIds: [studyCode]);
 
-        using var execEtmfClient = _executionFactory.CreateSignedClient(etmfSvcIdentity);
-        using var execSponsorClient = _executionFactory.CreateSignedClient(sponsorIdentity);
+        using var atlasEtmfClient = _platformFactory.CreateSignedClient(etmfSvcIdentity);
+        using var atlasSponsorClient = _platformFactory.CreateSignedClient(sponsorIdentity);
         using var etmfSponsorClient = _etmfFactory.CreateSignedClient(sponsorIdentity);
 
-        (await execEtmfClient.PostAsJsonAsync(
-            "/api/v1/execution/webhooks/etmf/batch",
-            new EtmfCompletenessBatchWebhookPayload(
-                new StudyCode(studyCode),
+        (await atlasEtmfClient.PostAsJsonAsync(
+            "/api/v1/atlas/webhooks/etmf/batch",
+            new AtlasEtmfCompletenessBatchWebhookPayload(
+                new AtlasStudyCode(studyCode),
                 "SITE_ACTIVATION",
                 [
-                    new EtmfSiteCompletenessItem(new SiteCode("SITE-301"), IsComplete: false, MissingArtifacts: ["Clinical Trial Protocol"]),
-                    new EtmfSiteCompletenessItem(new SiteCode("SITE-302"), IsComplete: false, MissingArtifacts: ["Clinical Trial Protocol", "FDA Form 1572"]),
+                    new AtlasEtmfSiteCompletenessItem(new AtlasSiteCode("SITE-301"), IsComplete: false, MissingArtifacts: ["Clinical Trial Protocol"]),
+                    new AtlasEtmfSiteCompletenessItem(new AtlasSiteCode("SITE-302"), IsComplete: false, MissingArtifacts: ["Clinical Trial Protocol", "FDA Form 1572"]),
                 ]),
-            ExecutionApiFactory.JsonOptions,
+            PlatformJsonOptions,
             ct)).StatusCode.Should().Be(HttpStatusCode.OK);
 
         // Seed eTMF: study-level expected "Clinical Trial Protocol", site-level expected "FDA Form 1572" for SITE-301/302/303,
@@ -774,30 +760,30 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         overrideAwayResp.StatusCode.Should().Be(HttpStatusCode.OK);
 
         _observedWebhookRequests.Should().ContainSingle()
-            .Which.Should().Be((HttpMethod.Post, "/api/v1/execution/webhooks/etmf/batch"));
+            .Which.Should().Be((HttpMethod.Post, "/api/v1/atlas/webhooks/etmf/batch"));
 
-        using (var execScope = _executionFactory.Services.CreateSeedingScope())
+        using (var atlasScope = _platformFactory.Services.CreateScope())
         {
-            var execDb = execScope.ServiceProvider.GetRequiredService<ExecutionDbContext>();
-            var caches = await execDb.SiteComplianceCaches.AsNoTracking()
-                .Where(c => c.StudyCode == new StudyCode(studyCode))
+            var atlasDb = atlasScope.ServiceProvider.GetRequiredService<AtlasDbContext>();
+            var caches = await atlasDb.SiteComplianceCaches.AsNoTracking()
+                .Where(c => c.StudyCode == new AtlasStudyCode(studyCode))
                 .ToListAsync(ct);
             caches.Should().HaveCount(3);
 
-            var c301 = caches.Single(c => c.SiteCode == new SiteCode("SITE-301"));
-            var c302 = caches.Single(c => c.SiteCode == new SiteCode("SITE-302"));
-            var c303 = caches.Single(c => c.SiteCode == new SiteCode("SITE-303"));
+            var c301 = caches.Single(c => c.SiteCode == new AtlasSiteCode("SITE-301"));
+            var c302 = caches.Single(c => c.SiteCode == new AtlasSiteCode("SITE-302"));
+            var c303 = caches.Single(c => c.SiteCode == new AtlasSiteCode("SITE-303"));
 
             c301.Version.Should().Be(1, "SITE-301 state did not change so Version must remain 1");
             c302.Version.Should().Be(2, "SITE-302 missing documents changed so Version incremented to 2");
             c303.Version.Should().Be(1, "SITE-303 was created at Version 1");
 
-            var periods301 = await execDb.SiteActivationPeriods.AsNoTracking()
+            var periods301 = await atlasDb.SiteActivationPeriods.AsNoTracking()
                 .CountAsync(p => p.SiteComplianceCacheId == c301.Id, ct);
             periods301.Should().Be(1, "unchanged SITE-301 must not append duplicate SiteActivationPeriod rows");
 
-            var audits301 = await execDb.AuditLogEntries.AsNoTracking()
-                .CountAsync(a => a.Action == "ETMF_COMPLIANCE_UPDATE" && a.EntityId == c301.Id.ToString(), ct);
+            var audits301 = await atlasDb.AuditLogEntries.AsNoTracking()
+                .CountAsync(a => a.Action == "ETMF_COMPLIANCE_UPDATE" && a.EntityId == c301.Id.ToString("D"), ct);
             audits301.Should().Be(1, "unchanged SITE-301 must not append duplicate ETMF_COMPLIANCE_UPDATE audit entries");
         }
 
@@ -811,21 +797,21 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         approveProtocolResp.StatusCode.Should().Be(HttpStatusCode.OK);
 
         _observedWebhookRequests.Should().ContainSingle()
-            .Which.Should().Be((HttpMethod.Post, "/api/v1/execution/webhooks/etmf/batch"));
+            .Which.Should().Be((HttpMethod.Post, "/api/v1/atlas/webhooks/etmf/batch"));
 
-        var s301 = await (await execSponsorClient.GetAsync(
-                $"/api/v1/execution/sites/SITE-301/compliance-status?study_id={studyCode}", ct))
-            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        var s301 = await (await atlasSponsorClient.GetAsync(
+                $"/api/v1/atlas/sites/SITE-301/compliance-status?study_id={studyCode}", ct))
+            .Content.ReadFromJsonAsync<AtlasComplianceStatusResponse>(PlatformJsonOptions, ct);
         s301!.IsComplete.Should().BeTrue();
 
-        var s302 = await (await execSponsorClient.GetAsync(
-                $"/api/v1/execution/sites/SITE-302/compliance-status?study_id={studyCode}", ct))
-            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        var s302 = await (await atlasSponsorClient.GetAsync(
+                $"/api/v1/atlas/sites/SITE-302/compliance-status?study_id={studyCode}", ct))
+            .Content.ReadFromJsonAsync<AtlasComplianceStatusResponse>(PlatformJsonOptions, ct);
         s302!.IsComplete.Should().BeTrue();
 
-        var s303 = await (await execSponsorClient.GetAsync(
-                $"/api/v1/execution/sites/SITE-303/compliance-status?study_id={studyCode}", ct))
-            .Content.ReadFromJsonAsync<ComplianceStatusResponse>(ExecutionApiFactory.JsonOptions, ct);
+        var s303 = await (await atlasSponsorClient.GetAsync(
+                $"/api/v1/atlas/sites/SITE-303/compliance-status?study_id={studyCode}", ct))
+            .Content.ReadFromJsonAsync<AtlasComplianceStatusResponse>(PlatformJsonOptions, ct);
         s303!.IsComplete.Should().BeFalse();
         s303.MissingDocuments.Should().Equal("FDA Form 1572");
     }
@@ -939,43 +925,18 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             await seedDb.SaveChangesAsync(ct);
         }
 
-        int kernelLockBatchRequests = 0;
-        using var kernelHandler = new CountingStubHandler(req =>
-        {
-            if (req.Method == HttpMethod.Post && req.RequestUri?.AbsolutePath == "/api/v1/kernel/locks/in-force/batch")
-            {
-                Interlocked.Increment(ref kernelLockBatchRequests);
-            }
+        int kernelLockRequests = 0;
+        var countingWriteLock = new CountingWritableClinicalLock(() => Interlocked.Increment(ref kernelLockRequests));
 
-            return new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(
-                    $$"""{"study_code":"{{studyCode}}","locked":false}""",
-                    Encoding.UTF8,
-                    "application/json"),
-            };
-        });
-
-        using var execFactory = new ExecutionApiFactory().WithWebHostBuilder(builder =>
-        {
-            builder.ConfigureTestServices(services =>
-            {
-                services.RemoveAll<IKernelLockGuard>();
-                services.AddScoped<IKernelLockGuard>(sp => new HttpKernelLockGuard(
-                    new HttpClient(kernelHandler, disposeHandler: false) { BaseAddress = new Uri("https://kernel.internal") },
-                    sp.GetRequiredService<IHttpContextAccessor>(),
-                    sp.GetRequiredService<IOptionsMonitor<GatewayAuthenticationOptions>>(),
-                    sp.GetRequiredService<IClock>()));
-            });
-        });
+        using var platformFactory = CreatePlatformAtlasFactory(countingWriteLock);
 
         var observedTenants = new ConcurrentQueue<string?>();
         var observedWebhookRequests = new ConcurrentQueue<(HttpMethod Method, string Path)>();
-        using var execForwarder = new RecordingForwardingHandler(
-            execFactory.Server.CreateHandler(),
+        using var atlasForwarder = new RecordingForwardingHandler(
+            platformFactory.Server.CreateHandler(),
             observedTenants,
             observedWebhookRequests);
-        using var webhookHttpClient = new HttpClient(execForwarder) { BaseAddress = new Uri("http://localhost") };
+        using var webhookHttpClient = new HttpClient(atlasForwarder) { BaseAddress = new Uri("http://localhost") };
 
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -983,12 +944,12 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
                 ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
             })
             .Build();
-        var execClock = execFactory.Services.GetRequiredService<IClock>();
+        var atlasClock = platformFactory.Services.GetRequiredService<IClock>();
         var publisher = new HttpEtmfCompletenessWebhookPublisher(
             webhookHttpClient,
             new StaticGatewayOptions(TestSecurityContext.GatewaySecret),
             config,
-            execClock,
+            atlasClock,
             NullLogger<HttpEtmfCompletenessWebhookPublisher>.Instance);
 
         sqlRecorder.Reset();
@@ -1006,11 +967,11 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
                 ct: ct);
         }
 
-        using (var verifyScope = execFactory.Services.CreateSeedingScope())
+        using (var verifyScope = platformFactory.Services.CreateScope())
         {
-            var execDb = verifyScope.ServiceProvider.GetRequiredService<ExecutionDbContext>();
-            int persistedCount = await execDb.SiteComplianceCaches.AsNoTracking()
-                .CountAsync(c => c.StudyCode == new StudyCode(studyCode), ct);
+            var atlasDb = verifyScope.ServiceProvider.GetRequiredService<AtlasDbContext>();
+            int persistedCount = await atlasDb.SiteComplianceCaches.AsNoTracking()
+                .CountAsync(c => c.StudyCode == new AtlasStudyCode(studyCode), ct);
             persistedCount.Should().Be(siteCount);
         }
 
@@ -1018,7 +979,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             sqlRecorder.SelectCommands.Count,
             sqlRecorder.ConnectionOpenCount,
             observedWebhookRequests.Count,
-            kernelLockBatchRequests,
+            kernelLockRequests,
             sqlRecorder.SelectCommands.ToList());
     }
 
@@ -1066,43 +1027,41 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         return doc;
     }
 
-    private static async Task AssertEnrollmentRemainsBlockedAsync(
-        ComplianceStatusResponse incompleteStatus,
+    private async Task AssertEnrollmentRemainsBlockedAsync(
+        AtlasComplianceStatusResponse incompleteStatus,
         CancellationToken ct)
     {
-        var clock = new FakeClock(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero));
-        var study = new StudyCode(StudyId);
-        var site = new SiteCode(SiteId);
-        var subjectCode = new SubjectCode("SUBJ-102-BLOCKED");
+        incompleteStatus.IsComplete.Should().BeFalse();
+        using var scope = _platformFactory.Services.CreateScope();
+        var subjectService = scope.ServiceProvider.GetRequiredService<IBeaconSubjectService>();
+        var tenantId = new ClinicalTenantId(StandaloneTenantModelExtensions.ParseOrEmpty(TestSecurityContext.TenantCode));
+        var caller = new GxPCallerContext(
+            "crc-site-102",
+            tenantId,
+            new HashSet<string>(["CRC"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([SiteId], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([StudyId], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
 
-        var subjects = new InMemorySubjectRepository();
-        var consents = new InMemoryConsentRepository();
-        var compliance = new InMemorySiteComplianceRepository();
-        var encryption = new FakeDemographicsEncryptionService();
-        var auditLog = new RecordingAuditLogWriter();
-        var auditContext = new FakeCurrentAuditContextAccessor { UserId = "crc-site-102", ChangeReason = Reason };
-
-        await compliance.AddAsync(
-            SiteComplianceCache.Create(
-                incompleteStatus.StudyId,
-                incompleteStatus.SiteId!.Value,
-                incompleteStatus.Milestone,
-                incompleteStatus.IsComplete,
-                incompleteStatus.MissingDocuments),
+        string subjectCode = $"SUBJ-102-BLOCKED-{Guid.NewGuid():N}"[..24];
+        var created = await subjectService.CreateAsync(
+            caller,
+            new SubjectCreateRequest(
+                subjectCode,
+                StudyId,
+                SiteId,
+                IcfSigned: true,
+                IcfSignedDate: new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero),
+                ProtocolVersion: new ProtocolVersionPayload(StudyId, "v1.0", 1),
+                ChangeReason: Reason),
+            Reason,
             ct);
-
-        await subjects.AddAsync(
-            ClinicalSubject.Create(subjectCode, study, site, enrollmentIndex: 0, encryptedDemographics: null, stratFactors: null),
-            ct);
-        await consents.AddAsync(
-            SubjectConsent.Create(subjectCode, new ProtocolVersionRef(study, "v1.0", 1), icfSigned: true, icfSignedDate: clock.UtcNow, requiresReconsent: false, isPaperOverride: false),
-            ct);
-
-        var subjectService = new SubjectApplicationService(
-            subjects, consents, compliance, encryption, auditLog, auditContext, screeningEligibility: null, clock);
+        created.IsSuccess.Should().BeTrue();
 
         var blockedEnroll = await subjectService.AdvanceStateAsync(
-            subjectCode.Value,
+            caller,
+            subjectCode,
             new SubjectStateUpdateRequest(Status: "ENROLLED", State: null),
             Reason,
             ct);
@@ -1111,91 +1070,89 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
     }
 
     private async Task AssertEnrollmentAndRandomizationUnblockedForSite102Async(
-        ComplianceStatusResponse syncedStatus,
+        AtlasComplianceStatusResponse syncedStatus,
         CancellationToken ct)
     {
-        var clock = new FakeClock(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero));
-        var study = new StudyCode(StudyId);
-        var site = new SiteCode(SiteId);
-        var subjectCode = new SubjectCode("SUBJ-102-001");
+        syncedStatus.IsComplete.Should().BeTrue();
+        using var scope = _platformFactory.Services.CreateScope();
+        var subjectService = scope.ServiceProvider.GetRequiredService<IBeaconSubjectService>();
+        var schemeService = scope.ServiceProvider.GetRequiredService<IAllocateSchemeGovernanceService>();
+        var tenantId = new ClinicalTenantId(StandaloneTenantModelExtensions.ParseOrEmpty(TestSecurityContext.TenantCode));
 
-        var subjects = new InMemorySubjectRepository();
-        var consents = new InMemoryConsentRepository();
-        var compliance = new InMemorySiteComplianceRepository();
-        var encryption = new FakeDemographicsEncryptionService();
-        var auditLog = new RecordingAuditLogWriter();
-        var auditContext = new FakeCurrentAuditContextAccessor { UserId = "crc-site-102", ChangeReason = Reason };
-        var randomizationRepo = new InMemoryRandomizationRepository();
+        var crcCaller = new GxPCallerContext(
+            "crc-site-102",
+            tenantId,
+            new HashSet<string>(["CRC"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([SiteId], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([StudyId], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
+        var statDrafter = new GxPCallerContext(
+            "stat-a",
+            tenantId,
+            new HashSet<string>(["biostatistician"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([StudyId], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
+        var statApprover = new GxPCallerContext(
+            "stat-b",
+            tenantId,
+            new HashSet<string>(["biostatistician"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([StudyId], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
 
-        using var scope = _executionFactory.Services.CreateScope();
-        var protector = scope.ServiceProvider.GetRequiredService<IAllocationProtector>();
-
-        var subjectService = new SubjectApplicationService(
-            subjects, consents, compliance, encryption, auditLog, auditContext, screeningEligibility: null, clock);
-        var randomizationService = new RandomizationApplicationService(
-            randomizationRepo, subjects, consents, compliance, protector, auditLog, auditContext, clock);
-
-        var subject = ClinicalSubject.Create(
-            subjectCode, study, site, enrollmentIndex: 0, encryptedDemographics: null, stratFactors: null);
-        await subjects.AddAsync(subject, ct);
-
-        var consent = SubjectConsent.Create(
-            subjectCode,
-            new ProtocolVersionRef(study, "v1.0", 1),
-            icfSigned: true,
-            icfSignedDate: clock.UtcNow,
-            requiresReconsent: false,
-            isPaperOverride: false);
-        await consents.AddAsync(consent, ct);
-
-        var scheme = RandomizationScheme.Draft(
-            study,
-            version: 1,
-            RandomizationMethod.Minimization,
-            new Dictionary<string, int> { ["PLACEBO"] = 1, ["ACTIVE"] = 1 },
-            new Dictionary<string, IReadOnlyList<string>> { ["sex"] = ["F", "M"] },
-            blockSizes: null,
-            slotsPerStratum: 0,
-            preferredArmProbability: 0.8,
-            requiresKit: false,
-            draftedBy: "stat-a",
-            reasonForChange: Reason,
-            clock: clock).Value!;
-        scheme.Approve("stat-b", Reason, clock).IsSuccess.Should().BeTrue();
-        await randomizationRepo.AddSchemeAsync(scheme, ct);
-
-        // Before applying the synced eTMF completeness row, enrollment is blocked for SITE-102.
-        var blockedEnroll = await subjectService.AdvanceStateAsync(
-            subjectCode.Value,
-            new SubjectStateUpdateRequest(Status: "ENROLLED", State: null),
+        string subjectCode = $"SUBJ-102-001-{Guid.NewGuid():N}"[..24];
+        var created = await subjectService.CreateAsync(
+            crcCaller,
+            new SubjectCreateRequest(
+                subjectCode,
+                StudyId,
+                SiteId,
+                IcfSigned: true,
+                IcfSignedDate: new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero),
+                ProtocolVersion: new ProtocolVersionPayload(StudyId, "v1.0", 1),
+                ChangeReason: Reason),
             Reason,
             ct);
-        blockedEnroll.IsFailure.Should().BeTrue();
-        blockedEnroll.Error!.Code.Should().Be("BLOCKED_ENROLLMENT");
+        created.IsSuccess.Should().BeTrue();
 
-        // Apply the synced SITE_ACTIVATION state delivered by the eTMF webhook.
-        await compliance.AddAsync(
-            SiteComplianceCache.Create(
-                syncedStatus.StudyId,
-                syncedStatus.SiteId!.Value,
-                syncedStatus.Milestone,
-                syncedStatus.IsComplete,
-                syncedStatus.MissingDocuments),
+        var drafted = await schemeService.DraftSchemeAsync(
+            statDrafter,
+            new RandomizationSchemeDraftRequest(
+                StudyCode: StudyId,
+                Method: "minimization",
+                Arms: new Dictionary<string, int> { ["PLACEBO"] = 1, ["ACTIVE"] = 1 },
+                StratificationFactors: new Dictionary<string, List<string>> { ["sex"] = ["F", "M"] },
+                PreferredArmProbability: 0.8,
+                RequiresKit: false,
+                ReasonForChange: Reason),
+            Reason,
             ct);
+        drafted.IsSuccess.Should().BeTrue();
 
-        // Enrollment in SubjectApplicationService now succeeds for SITE-102.
+        var approved = await schemeService.ApproveSchemeAsync(statApprover, drafted.Value!.Id, Reason, ct);
+        approved.IsSuccess.Should().BeTrue();
+
         var enrolled = await subjectService.AdvanceStateAsync(
-            subjectCode.Value,
+            crcCaller,
+            subjectCode,
             new SubjectStateUpdateRequest(Status: "ENROLLED", State: null),
             Reason,
             ct);
         enrolled.IsSuccess.Should().BeTrue();
         enrolled.Value!.Status.Should().Be("ENROLLED");
 
-        // Randomization in RandomizationApplicationService now succeeds for SITE-102.
-        var randomized = await randomizationService.RandomizeAsync(
-            subjectCode.Value,
-            new RandomizeSubjectRequest(new Dictionary<string, string> { ["sex"] = "F" }),
+        var randomized = await schemeService.RandomizeAsync(
+            crcCaller,
+            subjectCode,
+            new RandomizeSubjectRequest(
+                StratificationFactors: new Dictionary<string, string> { ["sex"] = "F" },
+                SiteCode: SiteId,
+                ReasonForChange: Reason,
+                StudyCode: StudyId),
             Reason,
             ct);
         randomized.IsSuccess.Should().BeTrue();
@@ -1216,12 +1173,6 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             observedRequests?.Enqueue((request.Method, request.RequestUri?.AbsolutePath ?? string.Empty));
             return base.SendAsync(request, cancellationToken);
         }
-    }
-
-    private sealed class CountingStubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(responder(request));
     }
 
     private sealed class StaticGatewayOptions(string secret) : IOptionsMonitor<GatewayAuthenticationOptions>
@@ -1285,67 +1236,101 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         }
     }
 
-    private sealed class InMemoryRandomizationRepository : IRandomizationRepository
+    private static WebApplicationFactory<Cadence.Platform.Host.Program> CreatePlatformAtlasFactory(
+        IGxPClinicalWriteLock? writeLock = null)
     {
-        private readonly List<RandomizationScheme> _schemes = [];
-        private readonly List<RandomizationListSlot> _slots = [];
-        private readonly List<RandomizationAllocation> _allocations = [];
-
-        public Task LockStudyAsync(StudyCode studyCode, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task LockSchemeAsync(Guid schemeId, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task<IReadOnlyList<RandomizationScheme>> ListSchemesAsync(StudyCode studyCode, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<RandomizationScheme>>(
-                _schemes.Where(s => s.StudyCode == studyCode).OrderByDescending(s => s.Version).ToList());
-
-        public Task<RandomizationScheme?> GetSchemeAsync(Guid schemeId, CancellationToken cancellationToken) =>
-            Task.FromResult(_schemes.FirstOrDefault(s => s.Id == schemeId));
-
-        public Task<RandomizationScheme?> GetApprovedSchemeAsync(StudyCode studyCode, CancellationToken cancellationToken) =>
-            Task.FromResult(_schemes.FirstOrDefault(s => s.StudyCode == studyCode && s.Status == RandomizationSchemeStatus.Approved));
-
-        public Task<int> GetLatestVersionAsync(StudyCode studyCode, CancellationToken cancellationToken) =>
-            Task.FromResult(_schemes.Where(s => s.StudyCode == studyCode).Select(s => s.Version).DefaultIfEmpty(0).Max());
-
-        public Task AddSchemeAsync(RandomizationScheme scheme, CancellationToken cancellationToken)
+        string atlasDbName = $"atlas-webhook-{Guid.NewGuid():N}";
+        string beaconDbName = $"beacon-webhook-{Guid.NewGuid():N}";
+        string allocateDbName = $"allocate-webhook-{Guid.NewGuid():N}";
+        var factory = new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder =>
         {
-            _schemes.Add(scheme);
-            return Task.CompletedTask;
+            builder.UseEnvironment("Development")
+                .UseTestPlatformHostSettings()
+                .UseTestDemographicsKey()
+                .UseTestRandomizationKey()
+                .UseTestCgtBarcodeKey();
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["PlatformHost:EnableKernelPersistence"] = "false",
+                    ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
+                    ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
+                    ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
+                });
+            });
+            builder.ConfigureTestServices(services =>
+            {
+                TestSupport.TestEfServiceProviders.RemoveBackgroundHostedServices(services);
+                services.RemoveAll<DbContextOptions<AtlasDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<AtlasDbContext>>();
+                services.AddDbContext<AtlasDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase(atlasDbName);
+                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory);
+                });
+                services.RemoveAll<DbContextOptions<BeaconDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<BeaconDbContext>>();
+                services.AddDbContext<BeaconDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase(beaconDbName);
+                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory);
+                });
+                services.RemoveAll<DbContextOptions<AllocateDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<AllocateDbContext>>();
+                services.AddDbContext<AllocateDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase(allocateDbName);
+                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory);
+                });
+                services.AddSingleton<IGxPClinicalWriteLock>(writeLock ?? new CountingWritableClinicalLock(static () => { }));
+                services.AddLogging(logging =>
+                {
+                    logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
+                    logging.AddFilter("MassTransit", LogLevel.None);
+                });
+            });
+        });
+
+        IGxPAuthorityStore store = factory.Services.GetRequiredService<IGxPAuthorityStore>();
+        string[] tenants = [TestSecurityContext.TenantCode, "tenant-alpha", "tenant-beta"];
+        string[] actors =
+        [
+            "svc:etmf",
+            "sponsor-dm-1",
+            "sponsor-dm-reviewer",
+            "sponsor-dm-peer",
+            "sponsor-dm-alpha",
+            "sponsor-dm-beta",
+            "sponsor-dm-batch",
+        ];
+        string[] capabilities = ["atlas.webhooks.etmf", "atlas.startup.read", "atlas.startup.write"];
+
+        foreach (string tenantCode in tenants)
+        {
+            var tenantId = new ClinicalTenantId(StandaloneTenantModelExtensions.ParseOrEmpty(tenantCode));
+            foreach (string actor in actors)
+            {
+                foreach (string capability in capabilities)
+                {
+                    store.Grant(tenantId, actor, capability);
+                }
+            }
         }
 
-        public Task AddListSlotsAsync(IReadOnlyCollection<RandomizationListSlot> slots, CancellationToken cancellationToken)
+        return factory;
+    }
+
+    private sealed class CountingWritableClinicalLock(Action onCheck) : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(
+            string studyCode,
+            string? siteCode,
+            string? subjectCode,
+            CancellationToken cancellationToken)
         {
-            _slots.AddRange(slots);
-            return Task.CompletedTask;
+            onCheck();
+            return Task.FromResult(true);
         }
-
-        public Task<RandomizationListSlot?> GetNextFreeSlotAsync(Guid schemeId, string stratumKey, CancellationToken cancellationToken) =>
-            Task.FromResult(_slots
-                .Where(s => s.SchemeId == schemeId && s.StratumKey == stratumKey && s.AllocationId is null)
-                .OrderBy(s => s.Sequence)
-                .FirstOrDefault());
-
-        public Task<RandomizationAllocation?> GetAllocationForSubjectAsync(SubjectId subjectId, CancellationToken cancellationToken) =>
-            Task.FromResult(_allocations.FirstOrDefault(a => a.SubjectId == subjectId));
-
-        public Task<IReadOnlyList<RandomizationAllocation>> ListAllocationsAsync(StudyCode studyCode, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<RandomizationAllocation>>(_allocations.Where(a => a.StudyCode == studyCode).ToList());
-
-        public Task AddAllocationAsync(RandomizationAllocation allocation, CancellationToken cancellationToken)
-        {
-            _allocations.Add(allocation);
-            return Task.CompletedTask;
-        }
-
-        public Task<IReadOnlyList<IpKitInventoryItem>> ListAssignableKitsAsync(
-            StudyCode studyCode, SiteCode siteCode, DateTimeOffset at, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<IpKitInventoryItem>>([]);
-
-        public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task<TResult> ExecuteInTransactionAsync<TResult>(
-            Func<CancellationToken, Task<TResult>> unitOfWork, CancellationToken cancellationToken) =>
-            unitOfWork(cancellationToken);
     }
 }

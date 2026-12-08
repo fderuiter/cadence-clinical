@@ -15,13 +15,13 @@
       }
     },
     {
-      "name": "Launch Execution Engine (Port 8002)",
+      "name": "Launch Platform Host (Port 8020)",
       "type": "dotnet",
       "request": "launch",
-      "projectPath": "${workspaceFolder}/apps/execution/src/Cadence.Apps.Execution.csproj",
+      "projectPath": "${workspaceFolder}/platform/host/Cadence.Platform.Host/Cadence.Platform.Host.csproj",
       "env": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "ASPNETCORE_URLS": "http://localhost:8002",
+        "ASPNETCORE_URLS": "http://localhost:8020",
         "ConnectionStrings__cadence": "Host=localhost;Port=5432;Database=cadence;Username=cadence;Password=cadence_password",
         "GATEWAY_SECRET": "abcdefghijklmnopqrstuvwxyz012345",
         "AUDIT_LOG_SECRET_KEY": "abcdef0",

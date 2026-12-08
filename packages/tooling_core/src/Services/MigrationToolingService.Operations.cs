@@ -227,7 +227,7 @@ public static partial class MigrationToolingService
     }
 
     /// <summary>
-    /// Runs CLI sample-data seeders (<c>-- --seed</c>) for persistence modules that declare one (<c>execution</c>),
+    /// Runs CLI sample-data seeders (<c>-- --seed</c>) for persistence modules that declare one,
     /// skipping non-seeding modules cleanly during <c>seed all</c> and guiding callers who target an unsupported module.
     /// </summary>
     public static int Seed(
@@ -305,10 +305,9 @@ public static partial class MigrationToolingService
                 "when starting apps/kernel-api.",
             "knowledge" =>
                 "Module 'knowledge' does not expose a standalone '--seed' CLI command; SOP catalog articles are seeded " +
-                "lazily via apps/knowledge/src/Application/KnowledgeCatalogSeeder.cs. Only 'execution' declares '--seed'.",
+                "lazily via apps/knowledge/src/Application/KnowledgeCatalogSeeder.cs.",
             _ =>
-                $"Module '{target.Module}' does not declare a '--seed' CLI entrypoint. " +
-                "Only 'execution' (apps/execution/src/Program.cs) supports 'migrations seed'.",
+                $"Module '{target.Module}' does not declare a '--seed' CLI entrypoint.",
         };
 
     private static Dictionary<string, (long Length, DateTime LastWriteUtc)> SnapshotMigrationCSharpFiles(string migrationsDir)

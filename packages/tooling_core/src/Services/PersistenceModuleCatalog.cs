@@ -58,13 +58,16 @@ public static class PersistenceModuleCatalog
     /// <summary>All persistence modules in canonical alphabetical order by <see cref="PersistenceModule.Module"/>.</summary>
     public static IReadOnlyList<PersistenceModule> All { get; } =
     [
+        new("allocate", "allocate", "AllocateDbContext", "Cadence.Products.Allocate", "products/allocate/Cadence.Products.Allocate/Cadence.Products.Allocate.csproj", "Persistence/Migrations", SupportsCompiledModel: false),
+        new("atlas", "atlas", "AtlasDbContext", "Cadence.Products.Atlas", "products/atlas/Cadence.Products.Atlas/Cadence.Products.Atlas.csproj", "Persistence/Migrations", SupportsCompiledModel: false),
+        new("beacon", "beacon", "BeaconDbContext", "Cadence.Products.Beacon", "products/beacon/Cadence.Products.Beacon/Cadence.Products.Beacon.csproj", "Persistence/Migrations", SupportsCompiledModel: false),
         new("ctms", "ctms", "CtmsDbContext", "Cadence.Apps.Ctms", "apps/ctms/src/Cadence.Apps.Ctms.csproj", "Infrastructure/Persistence/Migrations"),
         new("econsent", "econsent", "EconsentDbContext", "Cadence.Apps.Econsent", "apps/econsent/src/Cadence.Apps.Econsent.csproj", "Infrastructure/Persistence/Migrations"),
         new("eisf", "eisf", "EisfDbContext", "Cadence.Apps.Eisf", "apps/eisf/src/Cadence.Apps.Eisf.csproj", "Infrastructure/Persistence/Migrations"),
         new("etmf", "etmf", "EtmfDbContext", "Cadence.Apps.Etmf", "apps/etmf/src/Cadence.Apps.Etmf.csproj", "Infrastructure/Persistence/Migrations"),
-        new("execution", "edc", "ExecutionDbContext", "Cadence.Apps.Execution", "apps/execution/src/Cadence.Apps.Execution.csproj", "Infrastructure/Persistence/Migrations", SupportsCliSeed: true, SupportsCompiledModel: false),
         new("executionmodule", "execution", "ExecutionModuleDbContext", "Cadence.Products.Folio.Ecrf", "products/folio/Cadence.Products.Folio.Ecrf/Cadence.Products.Folio.Ecrf.csproj", "Infrastructure/Migrations", ["execution-module", "execution_module", "modules/execution", "folio-ecrf"]),
         new("fileshare", "fileshare", "FileshareDbContext", "Cadence.Apps.Fileshare", "apps/fileshare/src/Cadence.Apps.Fileshare.csproj", "Infrastructure/Persistence/Migrations"),
+        new("folio", "folio", "FolioDbContext", "Cadence.Products.Folio", "products/folio/Cadence.Products.Folio/Cadence.Products.Folio.csproj", "Persistence/Migrations", SupportsCompiledModel: false),
         new("imaging", "imaging", "ImagingDbContext", "Cadence.Apps.Imaging", "apps/imaging/src/Cadence.Apps.Imaging.csproj", "Infrastructure/Persistence/Migrations"),
         new("intelligence", "intelligence", "IntelligenceDbContext", "Cadence.Modules.Intelligence", "apps/intelligence/src/Cadence.Modules.Intelligence.csproj", "Infrastructure/Persistence/Migrations", ["intelligence-module", "intelligence_module", "modules/intelligence"]),
         new("interop", "interop", "InteropDbContext", "Cadence.Apps.Interop", "apps/interop/src/Cadence.Apps.Interop.csproj", "Infrastructure/Persistence/Migrations"),

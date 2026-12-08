@@ -58,7 +58,7 @@ export const auditorService = {
    */
   getExecutionIntegrity(options: Record<string, unknown> = {}) {
     return unwrapResponse(
-      openApiClient.GET("/api/v1/execution/audit/integrity", {
+      openApiClient.GET("/api/v1/core/audit/integrity", {
         ...options,
       })
     );

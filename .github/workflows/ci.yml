@@ -499,10 +499,10 @@ jobs:
             dockerfile: docker/Dockerfile.dotnet
             app_name: designer
             build_target: runtime
-          - target: execution
+          - target: platform-host
             context: .
             dockerfile: docker/Dockerfile.dotnet
-            app_name: execution
+            app_name: platform-host
             build_target: runtime
           - target: etmf
             context: .

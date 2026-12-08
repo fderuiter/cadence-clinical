@@ -213,10 +213,5 @@ public sealed class FolioModuleIntegrationTests
                     ["Security:AuditLogSecretKey"] = TestSecurityContext.AuditLogSecretKey,
                 });
             });
-            builder.ConfigureServices((context, services) =>
-            {
-                services.AddCadenceProductModule<FolioModule>(context.Configuration);
-                services.AddCadenceProductModule<AssureModule>(context.Configuration);
-            });
         });
 }

@@ -35,14 +35,14 @@ builder.Services.AddSingleton<EtmfExportQueue>();
 builder.Services.AddHostedService<EtmfExportWorker>();
 builder.Services.AddHttpClient<IEtmfCompletenessWebhookPublisher, HttpEtmfCompletenessWebhookPublisher>(client =>
 {
-    string? executionUrl = builder.Configuration["EXECUTION_SERVICE_URL"];
-    if (!string.IsNullOrWhiteSpace(executionUrl) && Uri.TryCreate(executionUrl, UriKind.Absolute, out var configuredUri))
+    string? platformUrl = builder.Configuration["PLATFORM_HOST_SERVICE_URL"];
+    if (!string.IsNullOrWhiteSpace(platformUrl) && Uri.TryCreate(platformUrl, UriKind.Absolute, out var configuredUri))
     {
         client.BaseAddress = configuredUri;
     }
     else if (builder.Environment.IsDevelopment())
     {
-        client.BaseAddress = new UriBuilder(Uri.UriSchemeHttp, "localhost", 8002).Uri;
+        client.BaseAddress = new UriBuilder(Uri.UriSchemeHttp, "localhost", 5000).Uri;
     }
 });
 

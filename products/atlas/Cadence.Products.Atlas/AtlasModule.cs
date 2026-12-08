@@ -1,14 +1,17 @@
 using System;
 
 using Cadence.Core.GxP.Modules;
+using Cadence.Products.Atlas.Compliance;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Delegation;
 using Cadence.Products.Atlas.Documents;
 using Cadence.Products.Atlas.Endpoints;
 using Cadence.Products.Atlas.Monitoring;
+using Cadence.Products.Atlas.Persistence;
 using Cadence.Products.Atlas.Startup;
 
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -23,7 +26,7 @@ public sealed class AtlasModule : ICadenceProductModule
 {
     public string ModuleName => "atlas";
 
-    public string SchemaName => "atlas";
+    public string SchemaName => AtlasDbContext.AtlasSchemaName;
 
     public string RoutePrefix => "/api/v1/atlas";
 
@@ -32,11 +35,17 @@ public sealed class AtlasModule : ICadenceProductModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.AddGxPProductPostgres<AtlasDbContext>(
+            configuration,
+            SchemaName,
+            static options => options.ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
+
         services.TryAddSingleton<IAtlasEssentialDocumentStoragePort, InMemoryAtlasEssentialDocumentStoragePort>();
         services.TryAddSingleton<IAtlasSiteStartupService, AtlasSiteStartupService>();
         services.TryAddSingleton<IAtlasDelegationService, AtlasDelegationService>();
         services.TryAddSingleton<IAtlasMonitoringService, AtlasMonitoringService>();
         services.TryAddSingleton<IAtlasDocumentService, AtlasDocumentService>();
+        services.TryAddScoped<IAtlasSiteComplianceService, SiteComplianceApplicationService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

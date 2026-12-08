@@ -32,7 +32,7 @@ namespace Cadence.UnitTests.Gateway;
 public sealed class GatewayAudienceTests
 {
     private const string Audience = "cadence-api";
-    private const string ProxiedPath = "/api/v1/execution/subjects/s-1";
+    private const string ProxiedPath = "/api/v1/beacon/subjects/s-1";
 
     /// <summary>Outside Development the gateway refuses to start without an audience, naming the setting.</summary>
     [Fact]
@@ -87,7 +87,7 @@ public sealed class GatewayAudienceTests
         new WebApplicationFactory<Cadence.Apps.Gateway.Program>().WithWebHostBuilder(host => host
             .UseSetting("OIDC_AUTHORITY", GatewayAuthenticationTests.GatewayFixture.Issuer)
             .UseSetting("OIDC_AUDIENCE", Audience)
-            .UseSetting("EXECUTION_SERVICE_URL", "http://127.0.0.1:9")
+            .UseSetting("PLATFORM_HOST_SERVICE_URL", "http://127.0.0.1:9")
             .UseTestGatewaySecret()
             .ConfigureTestServices(services =>
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>

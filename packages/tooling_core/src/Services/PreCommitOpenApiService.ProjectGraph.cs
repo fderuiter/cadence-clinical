@@ -76,6 +76,11 @@ public static partial class PreCommitOpenApiService
         {
             srcDir = Path.Combine(repoRoot, FolioEcrfModuleDirectory.Replace('/', Path.DirectorySeparatorChar));
         }
+        else if (string.Equals(service, "platform", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(service, "platform-host", StringComparison.OrdinalIgnoreCase))
+        {
+            srcDir = Path.Combine(repoRoot, PlatformHostDirectory.Replace('/', Path.DirectorySeparatorChar));
+        }
         else
         {
             string appDir = string.Equals(service, "kernel", StringComparison.OrdinalIgnoreCase)
@@ -306,6 +311,7 @@ public static partial class PreCommitOpenApiService
 
     // Cadence Folio eCRF, the kernel-hosted module retired from apps/execution/module (ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary).
     private const string FolioEcrfModuleDirectory = "products/folio/Cadence.Products.Folio.Ecrf";
+    private const string PlatformHostDirectory = "platform/host/Cadence.Platform.Host";
 
     public static string? ResolveServiceFromPath(string file)
     {
@@ -313,6 +319,13 @@ public static partial class PreCommitOpenApiService
         if (normalized.StartsWith(FolioEcrfModuleDirectory + "/", StringComparison.OrdinalIgnoreCase))
         {
             return "execution_forms";
+        }
+
+        if (normalized.StartsWith(PlatformHostDirectory + "/", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("platform/", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("products/", StringComparison.OrdinalIgnoreCase))
+        {
+            return "platform";
         }
 
         if (!normalized.StartsWith("apps/", StringComparison.OrdinalIgnoreCase))
@@ -334,7 +347,6 @@ public static partial class PreCommitOpenApiService
             "econsent" => "econsent",
             "eisf" => "eisf",
             "etmf" => "etmf",
-            "execution" => "execution",
             "fileshare" => "fileshare",
             "imaging" => "imaging",
             "intelligence" => "intelligence",

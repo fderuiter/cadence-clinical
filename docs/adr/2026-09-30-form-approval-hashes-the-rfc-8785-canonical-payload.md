@@ -86,5 +86,5 @@ detail rather than to the form content.
   - `apps/execution/src/Application/Forms/FormSubmissionApplicationService.cs` (`ComputePayloadHash`)
 - **Verification:**
   - `tests/Cadence.UnitTests/Kernel/JsonCanonicalizationTests.cs` checks the RFC 8785 number, string and sorting examples.
-  - `tests/Cadence.IntegrationTests/Execution/ExecutionWriteAuthorizationTests.cs` approves a form on PostgreSQL with the
+  - `tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs` approves a form on PostgreSQL with the
     hash of the submitted text, and refuses a hash of other content.

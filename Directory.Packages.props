@@ -50,7 +50,6 @@
     <!-- Stay on Fluid.Core 2.41.x (security-patched 2.x) until FluidTemplateRenderer migrates to Fluid 3.x APIs (#5948). -->
     <PackageVersion Include="Fluid.Core" Version="2.41.2" />
     <PackageVersion Include="FluentValidation" Version="$(FluentValidationVersion)" />
-    <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="$(FluentValidationVersion)" />
     <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="$(IdentityModelVersion)" />
     <PackageVersion Include="Microsoft.IdentityModel.Tokens" Version="$(IdentityModelVersion)" />
     <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="$(IdentityModelVersion)" />

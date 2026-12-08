@@ -14,7 +14,7 @@ using Microsoft.Extensions.Hosting;
 var builder = DistributedApplication.CreateBuilder(args);
 
 // Profiles (#4991). `full` (the default) runs every service. `core` runs what the Clinical Canvas calls today: the
-// kernel API host, execution, etmf, ctms, knowledge, the gateway and the web app. Choose one with `-- --AppHost:Profile=core` or
+// kernel API host, platform host, etmf, ctms, knowledge, the gateway and the web app. Choose one with `-- --AppHost:Profile=core` or
 // AppHost__Profile=core.
 string profile = (builder.Configuration["AppHost:Profile"] ?? "full").Trim().ToLowerInvariant();
 if (profile is not ("full" or "core"))
@@ -182,14 +182,14 @@ IResourceBuilder<ProjectResource> Service(IResourceBuilder<ProjectResource> proj
     return project;
 }
 
-var execution = Service(Project<Projects.Cadence_Apps_Execution>("execution"))
+var platformHost = Service(Project<Projects.Cadence_Platform_Host>("platform-host"))
     .WithEnvironment("DemographicsEncryption__KeyBase64", demographicsEncryptionKey)
     .WithEnvironment("RANDOMIZATION_ALLOCATION_KEY", randomizationAllocationKey)
     .WithEnvironment("CGT_BARCODE_HMAC_KEY", cgtBarcodeHmacKey);
 string etmfStorageRoot = builder.Configuration["Storage:RootPath"]
     ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cadence-etmf-storage");
 var etmf = Service(Project<Projects.Cadence_Apps_Etmf>("etmf"))
-    .WithEnvironment("EXECUTION_SERVICE_URL", execution.GetEndpoint("http"))
+    .WithEnvironment("PLATFORM_HOST_SERVICE_URL", platformHost.GetEndpoint("http"))
     .WithEnvironment("Storage__Provider", "filesystem")
     .WithEnvironment("Storage__RootPath", etmfStorageRoot);
 var ctms = Service(Project<Projects.Cadence_Apps_Ctms>("ctms"));
@@ -202,7 +202,9 @@ var kernel = Service(Project<Projects.Cadence_Kernel_Host>("kernel"))
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.Environment.EnvironmentName)
     .WithEnvironment("CADENCE_BIOMETRIC_LIVENESS_KEY", biometricLivenessKey);
 useKeycloakAdminOnKernel(kernel);
-execution.WithEnvironment("KERNEL_SERVICE_URL", kernel.GetEndpoint("http"));
+platformHost
+    .WaitFor(kernel)
+    .WithEnvironment("KERNEL_SERVICE_URL", kernel.GetEndpoint("http"));
 ctms.WithEnvironment("KERNEL_SERVICE_URL", kernel.GetEndpoint("http"));
 knowledge
     .WithEnvironment("KERNEL_SERVICE_URL", kernel.GetEndpoint("http"))
@@ -310,18 +312,6 @@ if (full)
 }
 
 // Phase 4 modular monolith spine and physically isolated public Beacon participant edge (ADR-PLATFORM-20261201).
-var platformHost = Project<Projects.Cadence_Platform_Host>("platform-host")
-    .WithHttpEndpoint(port: 8020, name: "http")
-    .WithHttpHealthCheck("/healthz/ready")
-    .WaitFor(kernel)
-    .WithEnvironment("KERNEL_SERVICE_URL", kernel.GetEndpoint("http"))
-    .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
-    .WithEnvironment("AUDIT_LOG_SECRET_KEY", auditLogSecretKey)
-    .WithEnvironment("CADENCE_DATA_PROTECTION_KEY", dataProtectionKey)
-    .WithEnvironment("CADENCE_DATA_PROTECTION_KEYS_PATH", dataProtectionKeysPath)
-    .WithEnvironment("CADENCE_TRUSTED_PROXIES", trustedProxies)
-    .WithEnvironment("CADENCE_ALLOWED_HOSTS", allowedHosts);
-useDatabase(platformHost.WithEnvironment("Database__MigrateOnStartup", "true"));
 if (imaging is not null)
 {
     platformHost.WithEnvironment("IMAGING_SERVICE_URL", imaging.GetEndpoint("http"));

@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\apps\execution\src\Cadence.Apps.Execution.csproj" Aliases="execution" />
+    <ProjectReference Include="..\..\..\..\platform\host\Cadence.Platform.Host\Cadence.Platform.Host.csproj" Aliases="platform" />
     <ProjectReference Include="..\..\..\..\apps\ctms\src\Cadence.Apps.Ctms.csproj" Aliases="ctms" />
     <ProjectReference Include="..\..\..\..\apps\econsent\src\Cadence.Apps.Econsent.csproj" Aliases="econsent" />
     <ProjectReference Include="..\..\..\..\apps\eisf\src\Cadence.Apps.Eisf.csproj" Aliases="eisf" />

@@ -239,7 +239,7 @@ export function createEtmfAndTicketsHandlers(store) {
         download_url: `/api/v1/etmf/export-jobs/${encodeURIComponent(String(params.jobId || "EXP-DEMO-101"))}/download`,
       });
     }),
-    http.get("*/api/v1/execution/audit/integrity", () =>
+    http.get("*/api/v1/core/audit/integrity", () =>
       HttpResponse.json({
         verified: true,
         message:

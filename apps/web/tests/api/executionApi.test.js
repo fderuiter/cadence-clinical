@@ -37,7 +37,7 @@ describe("executionApi.listSubjects (#4828)", () => {
     const request = fetchSpy.mock.calls[0][0];
     const url = new URL(request.url);
     expect(request.method).toBe("GET");
-    expect(url.pathname).toBe("/api/v1/execution/subjects");
+    expect(url.pathname).toBe("/api/v1/beacon/subjects");
     expect(Object.fromEntries(url.searchParams)).toEqual({
       study_id: "CAD-101",
       site_id: "SITE-7",
@@ -46,7 +46,7 @@ describe("executionApi.listSubjects (#4828)", () => {
     });
   });
 
-  it("forwards partial subject search query q to GET /api/v1/execution/subjects", async () => {
+  it("forwards partial subject search query q to GET /api/v1/beacon/subjects", async () => {
     const page = { items: [], total: 0, limit: 10, offset: 0 };
     fetchSpy.mockResolvedValueOnce(jsonResponse(200, page));
 
@@ -89,7 +89,7 @@ describe("executionApi.listSubjects (#4828)", () => {
     const request = fetchSpy.mock.calls[0][0];
     const url = new URL(request.url);
     expect(request.method).toBe("GET");
-    expect(url.pathname).toBe(`/api/v1/execution/subjects/${subjectUuid}`);
+    expect(url.pathname).toBe(`/api/v1/beacon/subjects/${subjectUuid}`);
   });
 
   it("raises the service's problem detail as an ApiError", async () => {
@@ -110,7 +110,7 @@ describe("executionApi.listSubjects (#4828)", () => {
     expect(error.message).toBe("study_id is required.");
   });
 
-  it("reads full subject detail by subject code via GET /api/v1/execution/subjects/{subjectId}", async () => {
+  it("reads full subject detail by subject code via GET /api/v1/beacon/subjects/{subjectId}", async () => {
     const detail = {
       subject_id: "017-0001",
       study_id: "CAD-101",
@@ -128,7 +128,7 @@ describe("executionApi.listSubjects (#4828)", () => {
     const request = fetchSpy.mock.calls[0][0];
     const url = new URL(request.url);
     expect(request.method).toBe("GET");
-    expect(url.pathname).toBe("/api/v1/execution/subjects/017-0001");
+    expect(url.pathname).toBe("/api/v1/beacon/subjects/017-0001");
   });
 
   it("raises a 404 ApiError when GetSubjectDetail finds no matching subject code", async () => {
@@ -179,9 +179,7 @@ describe("executionApi site activation", () => {
     const request = fetchSpy.mock.calls[0][0];
     const url = new URL(request.url);
     expect(request.method).toBe("GET");
-    expect(url.pathname).toBe(
-      "/api/v1/execution/sites/SITE%207/compliance-status"
-    );
+    expect(url.pathname).toBe("/api/v1/atlas/sites/SITE%207/compliance-status");
     expect(Object.fromEntries(url.searchParams)).toEqual({
       study_id: "CAD-101",
     });
@@ -197,7 +195,7 @@ describe("executionApi site activation", () => {
     const request = fetchSpy.mock.calls[0][0];
     expect(request.method).toBe("POST");
     expect(new URL(request.url).pathname).toBe(
-      "/api/v1/execution/sites/SITE-7/activate"
+      "/api/v1/atlas/sites/SITE-7/activate"
     );
     expect(request.headers.get("X-Change-Reason")).toBe("IRB approved.");
     expect(await request.json()).toEqual({ study_id: "CAD-101" });
@@ -253,7 +251,7 @@ describe("executionApi: adding participants and changing their state", () => {
     expect(result).toEqual(created);
     expect(await sent()).toEqual({
       method: "POST",
-      path: "/api/v1/execution/subjects",
+      path: "/api/v1/beacon/subjects",
       reason: "UTF-8''Signed%20pre-screening%20log%20%E2%80%94%20017",
       body: {
         subject_id: "017-0009",
@@ -290,7 +288,7 @@ describe("executionApi: adding participants and changing their state", () => {
 
     expect(await sent()).toEqual({
       method: "PATCH",
-      path: "/api/v1/execution/subjects/s1/state",
+      path: "/api/v1/beacon/subjects/s1/state",
       reason: "Consent withdrawn",
       body: { status: "WITHDRAWN", state: null },
     });

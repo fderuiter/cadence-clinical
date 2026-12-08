@@ -6,13 +6,16 @@ Generated EF Core persistence module schema documentation (`pnpm cadence generat
 
 | Document | Status | What it is |
 | --- | --- | --- |
+| [allocate database schema](allocate.md) | Generated | Generated from the EF Core model of `Cadence.Products.Allocate.Persistence.AllocateDbContext`, not from a live databa... |
+| [atlas database schema](atlas.md) | Generated | Generated from the EF Core model of `Cadence.Products.Atlas.Persistence.AtlasDbContext`, not from a live database. Un... |
+| [beacon database schema](beacon.md) | Generated | Generated from the EF Core model of `Cadence.Products.Beacon.Persistence.BeaconDbContext`, not from a live database. ... |
 | [ctms database schema](ctms.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [econsent database schema](econsent.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [eisf database schema](eisf.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [etmf database schema](etmf.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
-| [execution database schema](execution.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [executionmodule database schema](executionmodule.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [fileshare database schema](fileshare.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
+| [folio database schema](folio.md) | Generated | Generated from the EF Core model of `Cadence.Products.Folio.Persistence.FolioDbContext`, not from a live database. Un... |
 | [imaging database schema](imaging.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [intelligence database schema](intelligence.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |
 | [interop database schema](interop.md) | Generated | Generated from the EF Core model by `pnpm cadence generate-schema-doc`. Don't edit this file by hand. |

@@ -1954,7 +1954,7 @@ async function submitChairAdjudication() {
   isSubmitting.value = true;
   try {
     const dossierId = activeDossier.value?.dossier_id || "DOSSIER-101";
-    const actionUrl = `/api/v1/execution/cec/dossiers/${dossierId}/chair-adjudicate`;
+    const actionUrl = `/api/v1/vigil/cec/dossiers/${dossierId}/chair-adjudicate`;
     const reauthRes = await requestStepUpSignature(
       {
         username: chairForm.value.signer_name || "chair_adjudicator",

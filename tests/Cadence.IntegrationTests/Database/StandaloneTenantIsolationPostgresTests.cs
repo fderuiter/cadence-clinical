@@ -74,7 +74,6 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
         "econsent",
         "eisf",
         "etmf",
-        "edc",
         "fileshare",
         "imaging",
         "interop",
@@ -424,7 +423,7 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
                 && !e.HasSharedClrType
                 && e.FindPrimaryKey() is not null
                 && e.GetViewName() is null
-                && e.GetSchema() is null)
+                && (e.GetSchema() is null || string.Equals(e.GetSchema(), schema, StringComparison.Ordinal)))
             .Select(e => e.GetTableName())
             .Where(t => t is not null && !StandaloneTenantModelExtensions.NonTenantTableNames.Contains(t))
             .Cast<string>()
@@ -527,39 +526,48 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
     {
         database.SkipIfUnavailable();
 
-        await MigrateAndVerifySchemaAsync<Cadence.Apps.Execution.Infrastructure.Persistence.ExecutionDbContext>(database, "edc", Ct);
+        await MigrateAndVerifySchemaAsync<Cadence.Products.Atlas.Persistence.AtlasDbContext>(
+            database,
+            Cadence.Products.Atlas.Persistence.AtlasDbContext.AtlasSchemaName,
+            Ct);
         await MigrateAndVerifySchemaAsync<Cadence.Apps.Tickets.Infrastructure.Persistence.TicketsDbContext>(database, "tickets", Ct);
 
         string appConnString = BuildCadenceAppConnectionString(database.AdminDatabaseConnectionString!);
         Guid tenantId = DeterministicTenantCodeResolver.ComputeDeterministicGuid("tenant-temporal-oq");
+        var clinicalTenant = new Cadence.Core.GxP.Identity.ClinicalTenantId(tenantId);
         var t0 = new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero);
         var t1 = t0.AddHours(2);
         var tMid = t0.AddHours(1);
 
         var tenantAccessor = new FixedCurrentTenantAccessor(tenantId);
-        var edcOptionsBuilder = new DbContextOptionsBuilder<Cadence.Apps.Execution.Infrastructure.Persistence.ExecutionDbContext>();
-        edcOptionsBuilder
-            .UseNpgsql(CadenceDatabaseExtensions.WithModuleSchema(appConnString, "edc"))
+        var atlasOptionsBuilder = new DbContextOptionsBuilder<Cadence.Products.Atlas.Persistence.AtlasDbContext>();
+        atlasOptionsBuilder
+            .UseNpgsql(CadenceDatabaseExtensions.WithModuleSchema(appConnString, "atlas"))
             .UseCadenceStandaloneTenancy(tenantAccessor, isRelational: true)
             .AddInterceptors(
                 StandaloneTenantConnectionInterceptor.Instance,
                 StandaloneTenantSaveChangesInterceptor.Instance,
                 Cadence.Database.Concurrency.StandaloneConcurrencyTokenInterceptor.Instance);
-        var edcOptions = edcOptionsBuilder.Options;
+        var atlasOptions = atlasOptionsBuilder.Options;
 
         Guid cacheId;
-        await using (var edc = new Cadence.Apps.Execution.Infrastructure.Persistence.ExecutionDbContext(edcOptions))
+        await using (var atlas = new Cadence.Products.Atlas.Persistence.AtlasDbContext(atlasOptions))
         {
-            var cache = Cadence.Apps.Execution.Domain.Compliance.SiteComplianceCache.Create(
-                new Cadence.Apps.Execution.Domain.Subjects.StudyCode("STUDY-OQ-01"),
-                new Cadence.Apps.Execution.Domain.Subjects.SiteCode("SITE-01"),
+            var cache = Cadence.Products.Atlas.Compliance.SiteComplianceCache.Create(
+                clinicalTenant,
+                new Cadence.Products.Atlas.Contracts.AtlasStudyCode("STUDY-OQ-01"),
+                new Cadence.Products.Atlas.Contracts.AtlasSiteCode("SITE-01"),
                 "SIV",
                 isComplete: true,
                 missingDocuments: []);
+            cache.CreatedAt = t0.UtcDateTime;
+            cache.CreatedBy = "pi-1";
+            cache.ReasonForChange = "Initial compliance cache";
             cacheId = cache.Id;
-            edc.SiteComplianceCaches.Add(cache);
-            edc.SiteActivationPeriods.Add(new Cadence.Apps.Execution.Domain.Compliance.SiteActivationPeriod
+            atlas.SiteComplianceCaches.Add(cache);
+            atlas.SiteActivationPeriods.Add(new Cadence.Products.Atlas.Compliance.SiteActivationPeriod
             {
+                TenantId = clinicalTenant,
                 SiteComplianceCacheId = cacheId,
                 StudyCode = cache.StudyCode,
                 SiteCode = cache.SiteCode,
@@ -569,14 +577,16 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
                 IsActivated = true,
                 ActivatedAt = t0,
                 ActivatedBy = "pi-1",
+                CreatedAt = t0.UtcDateTime,
+                CreatedBy = "pi-1",
                 ReasonForChange = "Initial activation",
                 ValidPeriod = Cadence.Database.Temporal.StandaloneBitemporalModelExtensions.CreateOpenPeriod(t0),
                 RecordedPeriod = Cadence.Database.Temporal.StandaloneBitemporalModelExtensions.CreateOpenPeriod(t0),
             });
-            await edc.SaveChangesAsync(Ct);
+            await atlas.SaveChangesAsync(Ct);
 
             // Overlapping open period for same SiteComplianceCacheId must fail GiST exclusion (23P01)
-            await using var rawConn = new NpgsqlConnection(CadenceDatabaseExtensions.WithModuleSchema(appConnString, "edc"));
+            await using var rawConn = new NpgsqlConnection(CadenceDatabaseExtensions.WithModuleSchema(appConnString, "atlas"));
             await rawConn.OpenAsync(Ct);
             await using (var overlapTx = await rawConn.BeginTransactionAsync(Ct))
             {
@@ -594,19 +604,20 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
 
                 await using var dupCmd = new NpgsqlCommand(
                     """
-                    INSERT INTO edc.site_activation_periods
-                        ("Id", "SiteComplianceCacheId", "StudyCode", "SiteCode", "Milestone", "IsComplete",
-                         missing_documents, "IsActivated", valid_period, recorded_period, "ActivatedBy", "ReasonForChange", tenant_id, _version)
+                    INSERT INTO atlas.site_activation_periods
+                        ("Id", tenant_id, "SiteComplianceCacheId", "StudyCode", "SiteCode", "Milestone", "IsComplete",
+                         missing_documents, "IsActivated", valid_period, recorded_period, "ActivatedBy", "CreatedAt", "CreatedBy", "ReasonForChange", "VersionIndex")
                     VALUES
-                        (@id, @cacheId, 'STUDY-OQ-01', 'SITE-01', 'SIV', true,
-                         ARRAY[]::text[], true, tstzrange(@t0, 'infinity'::timestamptz, '[)'), tstzrange(@t0, 'infinity'::timestamptz, '[)'), 'pi-1', 'Overlap', @tenantUuid, 0);
+                        (@id, @tenantUuid, @cacheId, 'STUDY-OQ-01', 'SITE-01', 'SIV', true,
+                         ARRAY[]::text[], true, tstzrange(@t0, 'infinity'::timestamptz, '[)'), tstzrange(@t0, 'infinity'::timestamptz, '[)'), 'pi-1', @t0Utc, 'pi-1', 'Overlap', 1);
                     """,
                     rawConn,
                     overlapTx);
                 dupCmd.Parameters.AddWithValue("id", Guid.NewGuid());
+                dupCmd.Parameters.AddWithValue("tenantUuid", tenantId);
                 dupCmd.Parameters.AddWithValue("cacheId", cacheId);
                 dupCmd.Parameters.AddWithValue("t0", t0);
-                dupCmd.Parameters.AddWithValue("tenantUuid", tenantId);
+                dupCmd.Parameters.AddWithValue("t0Utc", t0.UtcDateTime);
                 var pgEx = await Assert.ThrowsAsync<PostgresException>(() => dupCmd.ExecuteNonQueryAsync(Ct));
                 Assert.Equal("23P01", pgEx.SqlState);
                 await overlapTx.RollbackAsync(Ct);
@@ -622,7 +633,7 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
                 }
 
                 await using var mutateCmd = new NpgsqlCommand(
-                    """UPDATE edc.site_activation_periods SET "IsActivated" = false WHERE "SiteComplianceCacheId" = @cacheId;""",
+                    """UPDATE atlas.site_activation_periods SET "IsActivated" = false WHERE "SiteComplianceCacheId" = @cacheId;""",
                     rawConn,
                     ktTx);
                 mutateCmd.Parameters.AddWithValue("cacheId", cacheId);
@@ -639,7 +650,7 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
             }
 
             await using var delCmd = new NpgsqlCommand(
-                """DELETE FROM edc.site_activation_periods WHERE "SiteComplianceCacheId" = @cacheId;""",
+                """DELETE FROM atlas.site_activation_periods WHERE "SiteComplianceCacheId" = @cacheId;""",
                 rawConn,
                 ktDelTx);
             delCmd.Parameters.AddWithValue("cacheId", cacheId);
@@ -649,17 +660,18 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
         }
 
         // Transition activation period at t1 (closing open recorded_period is allowed by KT001) and verify as_of(valid_at, known_at)
-        await using (var edc2 = new Cadence.Apps.Execution.Infrastructure.Persistence.ExecutionDbContext(edcOptions))
+        await using (var atlas2 = new Cadence.Products.Atlas.Persistence.AtlasDbContext(atlasOptions))
         {
-            var openRows = await edc2.SiteActivationPeriods
+            var openRows = await atlas2.SiteActivationPeriods
                 .Where(p => p.SiteComplianceCacheId == cacheId && p.RecordedPeriod.UpperBoundInfinite && p.ValidPeriod.UpperBoundInfinite)
                 .ToListAsync(Ct);
             Assert.Single(openRows);
             var prior = openRows[0];
             prior.RecordedPeriod = Cadence.Database.Temporal.StandaloneBitemporalModelExtensions.CloseRecordedAt(prior.RecordedPeriod, t1);
 
-            edc2.SiteActivationPeriods.Add(new Cadence.Apps.Execution.Domain.Compliance.SiteActivationPeriod
+            atlas2.SiteActivationPeriods.Add(new Cadence.Products.Atlas.Compliance.SiteActivationPeriod
             {
+                TenantId = clinicalTenant,
                 SiteComplianceCacheId = cacheId,
                 StudyCode = prior.StudyCode,
                 SiteCode = prior.SiteCode,
@@ -669,12 +681,15 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
                 IsActivated = true,
                 ActivatedAt = prior.ActivatedAt,
                 ActivatedBy = "pi-1",
+                CreatedAt = t1.UtcDateTime,
+                CreatedBy = "pi-1",
                 ReasonForChange = "Carry forward prior segment",
                 ValidPeriod = Cadence.Database.Temporal.StandaloneBitemporalModelExtensions.CreateClosedPeriod(t0, t1),
                 RecordedPeriod = Cadence.Database.Temporal.StandaloneBitemporalModelExtensions.CreateOpenPeriod(t1),
             });
-            edc2.SiteActivationPeriods.Add(new Cadence.Apps.Execution.Domain.Compliance.SiteActivationPeriod
+            atlas2.SiteActivationPeriods.Add(new Cadence.Products.Atlas.Compliance.SiteActivationPeriod
             {
+                TenantId = clinicalTenant,
                 SiteComplianceCacheId = cacheId,
                 StudyCode = prior.StudyCode,
                 SiteCode = prior.SiteCode,
@@ -682,28 +697,32 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
                 IsComplete = false,
                 MissingDocuments = ["05.02.04"],
                 IsActivated = false,
+                CreatedAt = t1.UtcDateTime,
+                CreatedBy = "pi-1",
                 ActivatedBy = "pi-1",
                 ReasonForChange = "Deactivated pending re-qualification",
                 ValidPeriod = Cadence.Database.Temporal.StandaloneBitemporalModelExtensions.CreateOpenPeriod(t1),
                 RecordedPeriod = Cadence.Database.Temporal.StandaloneBitemporalModelExtensions.CreateOpenPeriod(t1),
             });
-            await edc2.SaveChangesAsync(Ct);
+            await atlas2.SaveChangesAsync(Ct);
 
-            var asOfMidAtLatest = await Cadence.Database.Temporal.StandaloneBitemporalModelExtensions.QueryAsOfAsync(
-                edc2.SiteActivationPeriods.AsNoTracking().Where(p => p.SiteComplianceCacheId == cacheId),
-                edc2,
-                validAt: tMid,
-                knownAt: t1.AddMinutes(5),
-                Ct);
+            DateTimeOffset knownAtLatest = t1.AddMinutes(5);
+            var asOfMidAtLatest = await atlas2.SiteActivationPeriods
+                .AsNoTracking()
+                .Where(p => p.SiteComplianceCacheId == cacheId
+                    && p.ValidPeriod.Contains(tMid)
+                    && p.RecordedPeriod.Contains(knownAtLatest))
+                .ToListAsync(Ct);
             Assert.Single(asOfMidAtLatest);
             Assert.True(asOfMidAtLatest[0].IsActivated);
 
-            var asOfAfterRevoke = await Cadence.Database.Temporal.StandaloneBitemporalModelExtensions.QueryAsOfAsync(
-                edc2.SiteActivationPeriods.AsNoTracking().Where(p => p.SiteComplianceCacheId == cacheId),
-                edc2,
-                validAt: t1.AddMinutes(5),
-                knownAt: t1.AddMinutes(5),
-                Ct);
+            DateTimeOffset validAtAfterRevoke = t1.AddMinutes(5);
+            var asOfAfterRevoke = await atlas2.SiteActivationPeriods
+                .AsNoTracking()
+                .Where(p => p.SiteComplianceCacheId == cacheId
+                    && p.ValidPeriod.Contains(validAtAfterRevoke)
+                    && p.RecordedPeriod.Contains(knownAtLatest))
+                .ToListAsync(Ct);
             Assert.Single(asOfAfterRevoke);
             Assert.False(asOfAfterRevoke[0].IsActivated);
         }

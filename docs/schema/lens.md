@@ -27,6 +27,20 @@ Indexes:
 
 - `IX_audit_log_entries_tenant_id`: (`tenant_id`)
 
+## lens.consumed_signature_tokens
+
+Entity: `ConsumedSignatureToken`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `TokenId` | `character varying(128)` | no |  | PK |
+| `ConsumedAt` | `timestamp with time zone` | no |  |  |
+| `RetainUntil` | `timestamp with time zone` | no |  |  |
+
+Indexes:
+
+- `IX_consumed_signature_tokens_RetainUntil`: (`RetainUntil`)
+
 ## lens.imaging_reviews
 
 Entity: `LensImagingReviewEvidence`
@@ -107,6 +121,44 @@ Entity: `LensReferenceRange`
 Indexes:
 
 - `IX_reference_ranges_tenant_id_study_key_site_key`: (`tenant_id`, `study_key`, `site_key`)
+
+## lens.staged_adverse_event_reviews
+
+Entity: `StagedAdverseEventReview`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `Id` | `uuid` | no |  | PK |
+| `ClinicalDescription` | `character varying(1024)` | no |  |  |
+| `CreatedAt` | `timestamp with time zone` | no |  |  |
+| `CreatedBy` | `character varying(256)` | no |  |  |
+| `CtcaeGrade` | `integer` | no |  |  |
+| `DeltaPercentage` | `double precision` | yes |  |  |
+| `GradingScale` | `character varying(64)` | no |  |  |
+| `InvestigatorNotes` | `character varying(2048)` | yes |  |  |
+| `IsDeleted` | `boolean` | no |  |  |
+| `IsDeltaCheckAlert` | `boolean` | no |  |  |
+| `IsHysLawWarning` | `boolean` | no |  |  |
+| `LabValue` | `double precision` | no |  |  |
+| `ReasonForChange` | `character varying(512)` | no |  |  |
+| `ReviewStatus` | `character varying(64)` | no |  |  |
+| `ReviewedAt` | `timestamp with time zone` | yes |  |  |
+| `ReviewedBy` | `character varying(256)` | yes |  |  |
+| `TestCode` | `character varying(64)` | no |  |  |
+| `TestName` | `character varying(256)` | no |  |  |
+| `ToxicityTerm` | `character varying(256)` | no |  |  |
+| `Unit` | `character varying(64)` | no |  |  |
+| `VersionIndex` | `bigint` | no |  |  |
+| `observation_revision_id` | `uuid` | yes |  |  |
+| `participant_key` | `uuid` | no |  |  |
+| `site_key` | `uuid` | yes |  |  |
+| `study_key` | `uuid` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `visit_key` | `character varying(128)` | yes |  |  |
+
+Indexes:
+
+- `IX_staged_adverse_event_reviews_tenant_id_study_key_site_key_R~`: (`tenant_id`, `study_key`, `site_key`, `ReviewStatus`)
 
 ## lens.telemetry_evidence
 

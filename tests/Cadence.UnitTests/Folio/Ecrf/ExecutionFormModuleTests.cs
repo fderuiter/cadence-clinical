@@ -934,6 +934,7 @@ public sealed class ExecutionFormModuleTests
         {
             var options = new DbContextOptionsBuilder<ExecutionModuleDbContext>()
                 .UseInMemoryDatabase($"{dbName}-{tenant.Value:N}")
+                .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
                 .Options;
             return new ExecutionModuleDbContext(options);
         }

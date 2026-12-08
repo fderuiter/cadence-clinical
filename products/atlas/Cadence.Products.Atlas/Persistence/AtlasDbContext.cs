@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Persistence;
+using Cadence.Products.Atlas.Compliance;
+using Cadence.Products.Atlas.Contracts;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -26,6 +29,10 @@ public sealed class AtlasDbContext(DbContextOptions<AtlasDbContext> options)
     public DbSet<AtlasMonitoringVisitRecord> MonitoringVisitRecords => Set<AtlasMonitoringVisitRecord>();
 
     public DbSet<AtlasEssentialDocumentRecord> EssentialDocumentRecords => Set<AtlasEssentialDocumentRecord>();
+
+    public DbSet<SiteComplianceCache> SiteComplianceCaches => Set<SiteComplianceCache>();
+
+    public DbSet<SiteActivationPeriod> SiteActivationPeriods => Set<SiteActivationPeriod>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -102,6 +109,56 @@ public sealed class AtlasDbContext(DbContextOptions<AtlasDbContext> options)
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
             entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.SiteKey, e.TmfZoneCode });
+        });
+
+        modelBuilder.Entity<SiteComplianceCache>(entity =>
+        {
+            entity.ToTable("site_compliance_caches", AtlasSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.StudyCode).HasConversion(c => c.Value, v => new AtlasStudyCode(v)).HasMaxLength(255).IsRequired();
+            entity.Property(e => e.SiteCode).HasConversion(c => c.Value, v => new AtlasSiteCode(v)).HasMaxLength(255).IsRequired();
+            entity.Property(e => e.Milestone).HasMaxLength(255).IsRequired();
+            entity.Property(e => e.IsActivated).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.ActivatedAt);
+            entity.Property(e => e.ActivatedBy).HasMaxLength(255);
+            entity.Ignore(e => e.MissingDocuments);
+            entity.PrimitiveCollection<List<string>>("_missingDocuments")
+                .UsePropertyAccessMode(PropertyAccessMode.Field)
+                .HasColumnName("missing_documents")
+                .HasColumnType("text[]");
+            entity.Property(e => e.Version).IsConcurrencyToken(false);
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasIndex(e => new { e.TenantId, e.StudyCode, e.SiteCode, e.Milestone }).IsUnique();
+        });
+
+        modelBuilder.Entity<SiteActivationPeriod>(entity =>
+        {
+            entity.ToTable("site_activation_periods", AtlasSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.SiteComplianceCacheId).IsRequired();
+            entity.Property(e => e.StudyCode).HasConversion(c => c.Value, v => new AtlasStudyCode(v)).HasMaxLength(255).IsRequired();
+            entity.Property(e => e.SiteCode).HasConversion(c => c.Value, v => new AtlasSiteCode(v)).HasMaxLength(255).IsRequired();
+            entity.Property(e => e.Milestone).HasMaxLength(255).IsRequired();
+            entity.PrimitiveCollection(e => e.MissingDocuments)
+                .HasColumnName("missing_documents")
+                .HasColumnType("text[]");
+            entity.Property(e => e.IsActivated).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.ActivatedAt);
+            entity.Property(e => e.ActivatedBy).HasMaxLength(255);
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(1000).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasOne<SiteComplianceCache>()
+                .WithMany()
+                .HasForeignKey(e => e.SiteComplianceCacheId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(e => e.SiteComplianceCacheId);
+            entity.HasIndex(e => new { e.TenantId, e.StudyCode, e.SiteCode, e.Milestone });
+            AtlasBitemporalPeriodHelper.ConfigureBitemporal(entity, this);
         });
 
         base.OnModelCreating(modelBuilder);

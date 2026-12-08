@@ -57,7 +57,6 @@ public partial class PackageFileSizeSentinelTests
                 "apps/ctms/src",
                 "apps/econsent/src",
                 "apps/etmf/src",
-                "apps/execution/src",
                 "apps/imaging/src",
                 "apps/interop/src",
                 "apps/kernel-api/src",
@@ -137,7 +136,7 @@ public partial class PackageFileSizeSentinelTests
         var syntheticFiles = new (string RelativePath, IReadOnlyList<string> Lines)[]
         {
             ("apps/ctms/src/Infrastructure/Persistence/Migrations/20260801000000_Initial.cs", nineHundredRegistry),
-            ("apps/execution/src/Application/Subjects/SubjectApplicationService.cs", fiveHundredWithBlanks),
+            ("apps/etmf/src/Application/Documents/DocumentApplicationService.cs", fiveHundredWithBlanks),
             ("apps/knowledge/src/Application/OverLimitSeeder.cs", fiveHundredAndOne),
             ("packages/cli/src/Services/CiPlan.cs", nineHundredRegistry),
             ("packages/cli/src/Services/NonExemptCliService.cs", fiveHundredAndOne),

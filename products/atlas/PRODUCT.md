@@ -22,6 +22,7 @@ Per **K-TRUTH-1** and **K-SCOPE-1**, Cadence Core owns canonical study, site, pe
 2. **`Delegation/` — Live DoA-to-RBAC Governance (`< 1s` Propagation):** Retires the legacy `CtmsKernelTrustClient` HTTP indirection pattern in favor of direct in-process Core `IGxPAuthorityStore` and `IGxPAuthorityEvaluator` invocations. Every DoA grant and revocation binds a 21 CFR Part 11 electronic signature via `IGxPESignatureService`, commits to `IGxPAuthorityStore`, verifies effective RBAC state immediately, and measures `PropagationLatencyMs` (`< 1000ms`).
 3. **`Monitoring/` — Risk-Based Monitoring Visits:** Schedules monitoring visits, records visit completion reports and findings, and tracks supervisory review state with Merkle-chained audit records.
 4. **`Documents/` — eTMF/eISF Essential Document Filing:** Stores and retrieves regulatory essential documents behind the narrow `IAtlasEssentialDocumentStoragePort` contract per `ADR-PLATFORM-20261201-non-commercial-capability-dispositions` (`docs/adr/platform/2026-12-01-non-commercial-capability-dispositions.md`), with zero direct coupling to legacy `apps/fileshare/`.
+5. **`Compliance/` — Site Activation Compliance & eTMF Webhooks (Phase 5C-2):** Persists `SiteComplianceCache` and bitemporal `SiteActivationPeriod` records in schema `atlas` (`AtlasDbContext`), receives signed completeness webhooks at `/api/v1/atlas/webhooks/etmf` and `/batch`, and gates site activation and compliance queries at `/api/v1/atlas/sites/{siteId}/activate` and `/compliance-status`.
 
 ## Blinding & Allocation Isolation
 

@@ -5,13 +5,15 @@ using System.Threading.Tasks;
 
 using Cadence.Apps.Ctms.Domain;
 using Cadence.Apps.Ctms.Infrastructure.Persistence;
-using Cadence.Apps.Execution.Domain.Subjects;
-using Cadence.Apps.Execution.Infrastructure.Persistence;
+using Cadence.Core.GxP.Identity;
 using Cadence.Database;
 using Cadence.Database.Concurrency;
 using Cadence.Database.Tenancy;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Time;
+using Cadence.Products.Beacon.Contracts;
+using Cadence.Products.Beacon.Persistence;
+using Cadence.Products.Beacon.Subjects;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Security;
@@ -31,8 +33,8 @@ using Xunit;
 namespace Cadence.IntegrationTests.Database;
 
 /// <summary>
-/// Verifies against real PostgreSQL 18 (<c>cadence_app</c>, <c>NOSUPERUSER NOBYPASSRLS</c>) that standalone
-/// <see cref="ExecutionDbContext"/> participant caps (including siteless subjects) and <see cref="CtmsDbContext"/>
+/// Verifies against real PostgreSQL 18 (<c>cadence_app</c>, <c>NOSUPERUSER NOBYPASSRLS</c>) that <see cref="BeaconDbContext"/>
+/// participant caps (including siteless subjects) and <see cref="CtmsDbContext"/>
 /// distinct site caps serialize concurrent writes per tenant via <c>pg_advisory_xact_lock</c>, and that modifying
 /// pre-existing out-of-scope entities fails closed even when <c>CountryCode</c> is unmodified.
 /// </summary>
@@ -49,12 +51,12 @@ public sealed class StandaloneScopingRowCapsPostgresTests(ThrowawayPostgresDatab
     {
         database.SkipIfUnavailable();
 
-        await MigrateAndGrantSchemaAsync<ExecutionDbContext>(database, "edc", Ct);
+        await MigrateAndGrantSchemaAsync<BeaconDbContext>(database, BeaconDbContext.BeaconSchemaName, Ct);
 
         string appConnString = BuildCadenceAppConnectionString(database.AdminDatabaseConnectionString!);
-        string edcConnString = CadenceDatabaseExtensions.WithModuleSchema(appConnString, "edc");
+        string beaconConnString = CadenceDatabaseExtensions.WithModuleSchema(appConnString, BeaconDbContext.BeaconSchemaName);
         await using var resolver = new PostgresTenantCodeResolver(appConnString);
-        await using var dataSource = NpgsqlDataSource.Create(edcConnString);
+        await using var dataSource = NpgsqlDataSource.Create(beaconConnString);
 
         Guid alphaTenantId = (await resolver.ResolveTenantIdAsync("tenant-alpha", Ct))!.Value;
         Guid betaTenantId = (await resolver.ResolveTenantIdAsync("tenant-beta", Ct))!.Value;
@@ -63,9 +65,9 @@ public sealed class StandaloneScopingRowCapsPostgresTests(ThrowawayPostgresDatab
         var accessor = new CurrentTenantAccessor(resolver, httpContextAccessor: null);
         var auditInterceptor = new GxPAuditInterceptor(() => "svc:scoping-postgres-test", SystemClock.Instance);
 
-        DbContextOptions<ExecutionDbContext> BuildExecOptions()
+        DbContextOptions<BeaconDbContext> BuildBeaconOptions()
         {
-            var builder = new DbContextOptionsBuilder<ExecutionDbContext>();
+            var builder = new DbContextOptionsBuilder<BeaconDbContext>();
             builder
                 .UseNpgsql(dataSource, npgsql => npgsql.EnableRetryOnFailure())
                 .UseCadenceStandaloneTenancy(accessor, isRelational: true)
@@ -97,27 +99,37 @@ public sealed class StandaloneScopingRowCapsPostgresTests(ThrowawayPostgresDatab
 
                 using var tenantBinding = accessor.Bind(tenantId);
                 using var scopingBinding = accessor.BindScoping(scoping);
-                await using var db = new ExecutionDbContext(BuildExecOptions());
+                await using var db = new BeaconDbContext(BuildBeaconOptions());
 
-                var subject = ClinicalSubject.Create(
-                    new SubjectCode(subjectCode),
-                    new StudyCode("STUDY-PG-CAP"),
-                    siteCode: null,
-                    enrollmentIndex: enrollmentIndex,
-                    encryptedDemographics: null,
-                    stratFactors: null);
-                subject.ReasonForChange = "Concurrent siteless participant cap test";
+                return await db.Database.CreateExecutionStrategy().ExecuteAsync<Exception?>(async () =>
+                {
+                    await using var tx = await db.Database.BeginTransactionAsync(Ct);
 
-                db.ClinicalSubjects.Add(subject);
-                try
-                {
-                    await db.SaveChangesAsync(Ct);
-                    return null;
-                }
-                catch (Exception ex)
-                {
-                    return ex;
-                }
+                    var subject = ClinicalSubject.Create(
+                        new ClinicalTenantId(tenantId),
+                        new BeaconSubjectCode(subjectCode),
+                        new BeaconStudyCode("STUDY-PG-CAP"),
+                        siteCode: null,
+                        enrollmentIndex: enrollmentIndex,
+                        encryptedDemographics: null,
+                        stratFactors: null);
+                    subject.CreatedAt = SystemClock.Instance.UtcNow.UtcDateTime;
+                    subject.CreatedBy = "svc:scoping-postgres-test";
+                    subject.ReasonForChange = "Concurrent siteless participant cap test";
+
+                    db.ClinicalSubjects.Add(subject);
+                    try
+                    {
+                        await db.SaveChangesAsync(Ct);
+                        await tx.CommitAsync(Ct);
+                        return null;
+                    }
+                    catch (Exception ex)
+                    {
+                        await tx.RollbackAsync(Ct);
+                        return ex;
+                    }
+                });
             }, Ct);
 
         var alphaTasks = Enumerable.Range(1, alphaConcurrency)
@@ -141,14 +153,14 @@ public sealed class StandaloneScopingRowCapsPostgresTests(ThrowawayPostgresDatab
         // Confirm persisted row counts in PostgreSQL under RLS for both tenants.
         using (accessor.Bind(alphaTenantId))
         {
-            await using var verifyAlpha = new ExecutionDbContext(BuildExecOptions());
+            await using var verifyAlpha = new BeaconDbContext(BuildBeaconOptions());
             int alphaCount = await verifyAlpha.ClinicalSubjects.CountAsync(Ct);
             alphaCount.Should().Be(1);
         }
 
         using (accessor.Bind(betaTenantId))
         {
-            await using var verifyBeta = new ExecutionDbContext(BuildExecOptions());
+            await using var verifyBeta = new BeaconDbContext(BuildBeaconOptions());
             int betaCount = await verifyBeta.ClinicalSubjects.CountAsync(Ct);
             betaCount.Should().Be(1);
         }

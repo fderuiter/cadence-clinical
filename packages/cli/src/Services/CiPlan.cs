@@ -222,7 +222,7 @@ public static class CiPlan
     [
         new("gateway", ".", "docker/Dockerfile.dotnet", "gateway"),
         new("designer", ".", "docker/Dockerfile.dotnet", "designer"),
-        new("execution", ".", "docker/Dockerfile.dotnet", "execution"),
+        new("platform-host", ".", "docker/Dockerfile.dotnet", "platform-host"),
         new("etmf", ".", "docker/Dockerfile.dotnet", "etmf"),
         new("interop", ".", "docker/Dockerfile.dotnet", "interop"),
         new("quality", ".", "docker/Dockerfile.dotnet", "quality"),

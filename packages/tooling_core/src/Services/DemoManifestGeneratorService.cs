@@ -29,9 +29,6 @@ public static partial class DemoManifestGeneratorService
     /// <summary>Relative path to the kernel demo study host loader.</summary>
     public const string KernelSeedRelativePath = "apps/kernel-api/src/DevelopmentDemoData.cs";
 
-    /// <summary>Relative path to the Execution microservice seeder.</summary>
-    public const string ExecutionSeedRelativePath = "apps/execution/src/Infrastructure/Persistence/ExecutionDbSeeder.cs";
-
     /// <summary>Relative path to the local Keycloak realm export.</summary>
     public const string RealmRelativePath = "docker/cadence-realm.json";
 

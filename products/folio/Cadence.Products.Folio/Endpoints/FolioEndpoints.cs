@@ -28,8 +28,7 @@ public static partial class FolioEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
 
         RouteGroupBuilder group = endpoints.MapGroup("/api/v1/folio")
-            .WithTags("Folio")
-            .RequireAuthorization();
+            .WithTags("Folio");
 
         group.MapPost("/forms", OpenFormAsync)
             .WithName("FolioOpenForm")
@@ -102,6 +101,7 @@ public static partial class FolioEndpoints
             .Produces<IReadOnlyList<FolioQuerySummary>>(StatusCodes.Status200OK);
 
         MapReviewAndSyncEndpoints(group);
+        group.MapFolioSynonymRoutes();
         return endpoints;
     }
 

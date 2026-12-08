@@ -29,8 +29,7 @@ public static class BlueprintEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
 
         RouteGroupBuilder group = endpoints.MapGroup("/api/v1/blueprint")
-            .WithTags("Blueprint")
-            .RequireAuthorization();
+            .WithTags("Blueprint");
 
         group.MapPost("/compilations", CompileProtocolAsync)
             .WithName("BlueprintCompileProtocol")

@@ -29,7 +29,7 @@ internal static class VigilEndpoints
 
     internal static void MapVigilEndpoints(this IEndpointRouteBuilder endpoints, string prefix)
     {
-        RouteGroupBuilder vigil = endpoints.MapGroup(prefix).WithTags("Vigil").RequireAuthorization();
+        RouteGroupBuilder vigil = endpoints.MapGroup(prefix).WithTags("Vigil");
         RouteGroupBuilder site = vigil.MapGroup("/studies/{studyKey:guid}/sites/{siteKey:guid}")
             .AddEndpointFilter(new VigilSiteScopeFilter());
 
@@ -74,6 +74,24 @@ internal static class VigilEndpoints
             .RequireGxPProductSignature(CecSignatureAction, http => http.Request.Path.Value ?? string.Empty)
             .Produces<CecDossierSummary>()
             .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status423Locked);
+
+        vigil.MapGet("/cec/dossiers/{id}", GetDirectDossierAsync)
+            .WithName("VigilGetCecDossierDirect")
+            .RequireGxPCapability("vigil.cec.read")
+            .Produces<CecDossierSummary>()
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound);
+
+        vigil.MapPost("/cec/dossiers/{id}/chair-adjudicate", AdjudicateDirectAsync)
+            .WithName("VigilChairAdjudicateDossierDirect")
+            .RequireGxPCapability("vigil.cec.adjudicate")
+            .RequireGxPProductSignature(CecSignatureAction, http => http.Request.Path.Value ?? string.Empty)
+            .Produces<CecDossierSummary>()
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status423Locked);
@@ -258,9 +276,60 @@ internal static class VigilEndpoints
         return record is null ? TypedResults.NotFound() : TypedResults.Ok(ToSummary(record));
     }
 
-    private static async Task<IResult> AdjudicateAsync(Guid studyKey, Guid siteKey, string dossierId,
+    private static async Task<IResult> GetDirectDossierAsync(string id,
+        VigilDbContext db, IGxPScopeGuard scope, HttpContext http, CancellationToken ct)
+    {
+        GxPCallerContext caller = scope.ResolveCaller(http);
+        CecDossier? record = await FindDirectDossierAsync(db.CecDossiers.AsNoTracking(), caller.TenantId, id, ct)
+            .ConfigureAwait(false);
+        if (record is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        return CanAccessDossierScope(scope, caller, record)
+            ? TypedResults.Ok(ToSummary(record))
+            : TypedResults.Forbid();
+    }
+
+    private static Task<IResult> AdjudicateAsync(Guid studyKey, Guid siteKey, string dossierId,
         ChairAdjudication request, VigilDbContext db, IGxPScopeGuard scope, IGxPClinicalWriteLock writeLock,
-        IGxPClock clock, HttpContext http, CancellationToken ct)
+        IGxPClock clock, HttpContext http, CancellationToken ct) =>
+        AdjudicateCoreAsync(
+            request,
+            db,
+            scope,
+            writeLock,
+            clock,
+            http,
+            (rows, tenant, token) => FindDossierAsync(rows, tenant, new(studyKey), new(siteKey), dossierId, token),
+            enforceScopeCheck: false,
+            ct);
+
+    private static Task<IResult> AdjudicateDirectAsync(string id,
+        ChairAdjudication request, VigilDbContext db, IGxPScopeGuard scope, IGxPClinicalWriteLock writeLock,
+        IGxPClock clock, HttpContext http, CancellationToken ct) =>
+        AdjudicateCoreAsync(
+            request,
+            db,
+            scope,
+            writeLock,
+            clock,
+            http,
+            (rows, tenant, token) => FindDirectDossierAsync(rows, tenant, id, token),
+            enforceScopeCheck: true,
+            ct);
+
+    private static async Task<IResult> AdjudicateCoreAsync(
+        ChairAdjudication request,
+        VigilDbContext db,
+        IGxPScopeGuard scope,
+        IGxPClinicalWriteLock writeLock,
+        IGxPClock clock,
+        HttpContext http,
+        Func<IQueryable<CecDossier>, ClinicalTenantId, CancellationToken, Task<CecDossier?>> findDossierAsync,
+        bool enforceScopeCheck,
+        CancellationToken ct)
     {
         if (request.ExpectedVersionIndex < 1 || request.FinalOnsetDate == default
             || string.IsNullOrWhiteSpace(request.FinalClassification) || string.IsNullOrWhiteSpace(request.Rationale)
@@ -274,11 +343,15 @@ internal static class VigilEndpoints
         {
             return await db.ExecuteGxPProductWriteAsync<IResult>(async token =>
             {
-                CecDossier? record = await FindDossierAsync(db.CecDossiers, caller.TenantId, new(studyKey), new(siteKey), dossierId, token)
-                    .ConfigureAwait(false);
+                CecDossier? record = await findDossierAsync(db.CecDossiers, caller.TenantId, token).ConfigureAwait(false);
                 if (record is null)
                 {
                     return TypedResults.NotFound();
+                }
+
+                if (enforceScopeCheck && !CanAccessDossierScope(scope, caller, record))
+                {
+                    return TypedResults.Forbid();
                 }
 
                 if (record.VersionIndex != request.ExpectedVersionIndex || record.DeterminationJson is not null)
@@ -308,10 +381,29 @@ internal static class VigilEndpoints
         }
     }
 
-    private static Task<CecDossier?> FindDossierAsync(System.Linq.IQueryable<CecDossier> rows, ClinicalTenantId tenant,
+    private static bool CanAccessDossierScope(IGxPScopeGuard scope, GxPCallerContext caller, CecDossier record) =>
+        !caller.IsParticipant
+        && scope.CanAccessStudy(caller, record.StudyKey.ToString())
+        && scope.CanAccessSite(caller, record.SiteKey.ToString());
+
+    private static Task<CecDossier?> FindDossierAsync(IQueryable<CecDossier> rows, ClinicalTenantId tenant,
         ClinicalStudyId study, ClinicalSiteId site, string dossier, CancellationToken ct) =>
         rows.SingleOrDefaultAsync(row => row.TenantId == tenant && row.StudyKey == study && row.SiteKey == site
             && row.DossierCode == dossier, ct);
+
+    private static Task<CecDossier?> FindDirectDossierAsync(IQueryable<CecDossier> rows, ClinicalTenantId tenant,
+        string dossierIdOrCode, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(dossierIdOrCode))
+        {
+            return Task.FromResult<CecDossier?>(null);
+        }
+
+        string trimmed = dossierIdOrCode.Trim();
+        return Guid.TryParse(trimmed, out Guid parsedId)
+            ? rows.SingleOrDefaultAsync(row => row.TenantId == tenant && (row.Id == parsedId || row.DossierCode == trimmed), ct)
+            : rows.SingleOrDefaultAsync(row => row.TenantId == tenant && row.DossierCode == trimmed, ct);
+    }
 
     private static SafetyCaseSummary ToSummary(SafetyCase row) =>
         new(row.Id, row.EventCode, row.ReportedTerm, row.OnsetDate, row.IsSerious);

@@ -588,8 +588,8 @@ public sealed class PreCommitGuardrailsTests : IDisposable
             "<Project>\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <ImplicitUsings>enable</ImplicitUsings>\n    <Nullable>enable</Nullable>\n  </PropertyGroup>\n</Project>\n";
         const string coreEntityV1 = "namespace Core;\n\npublic abstract class BaseEntity\n{\n    public int Id { get; set; }\n}\n";
         const string openApiSpecJson =
-            "{\n  \"openapi\": \"3.0.1\",\n  \"info\": { \"title\": \"Execution API\", \"version\": \"v1\" },\n  \"paths\": {\n    \"/api/v1/forms\": {\n      \"get\": {\n        \"summary\": \"Lists forms\",\n        \"responses\": { \"200\": { \"description\": \"OK\" } }\n      }\n    }\n  }\n}\n";
-        const string schemaDocMd = "# `execution` database schema\n\n- `forms`\n";
+            "{\n  \"openapi\": \"3.0.1\",\n  \"info\": { \"title\": \"eISF API\", \"version\": \"v1\" },\n  \"paths\": {\n    \"/api/v1/forms\": {\n      \"get\": {\n        \"summary\": \"Lists forms\",\n        \"responses\": { \"200\": { \"description\": \"OK\" } }\n      }\n    }\n  }\n}\n";
+        const string schemaDocMd = "# `eisf` database schema\n\n- `forms`\n";
 
         Write(".gitignore", "**/bin/\n**/obj/\n");
         Write("Directory.Build.props", rootBuildProps);
@@ -602,12 +602,12 @@ public sealed class PreCommitGuardrailsTests : IDisposable
             "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <ProjectReference Include=\"..\\..\\core\\src\\Core.csproj\" />\n  </ItemGroup>\n</Project>\n");
         Write("packages/contracts/src/FormDto.cs", "namespace Contracts;\n\npublic sealed record FormDto(int Id);\n");
 
-        Write("apps/execution/src/Cadence.Apps.Execution.csproj",
+        Write("apps/eisf/src/Cadence.Apps.Eisf.csproj",
             "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <ProjectReference Include=\"..\\..\\..\\packages\\contracts\\src\\Contracts.csproj\" />\n  </ItemGroup>\n</Project>\n");
-        Write("apps/execution/src/Endpoints/FormEndpoints.cs",
-            "namespace Execution.Endpoints;\n\npublic static class FormEndpoints\n{\n    public static int Version => 1;\n}\n");
-        Write("apps/execution/src/Entities/FormEntity.cs",
-            "using Core;\n\nnamespace Execution.Entities;\n\npublic sealed class FormEntity : BaseEntity\n{\n    public string Title { get; set; } = string.Empty;\n}\n");
+        Write("apps/eisf/src/Endpoints/FormEndpoints.cs",
+            "namespace Eisf.Endpoints;\n\npublic static class FormEndpoints\n{\n    public static int Version => 1;\n}\n");
+        Write("apps/eisf/src/Entities/FormEntity.cs",
+            "using Core;\n\nnamespace Eisf.Entities;\n\npublic sealed class FormEntity : BaseEntity\n{\n    public string Title { get; set; } = string.Empty;\n}\n");
 
         Write("apps/safety/src/Cadence.Apps.Safety.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />\n");
         Write("apps/safety/src/SafetyEndpoints.cs", "namespace Safety;\n\npublic static class SafetyEndpoints\n{\n    public static int Version => 1;\n}\n");
@@ -616,22 +616,22 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         Write("apps/unrelated/src/Worker.cs", "namespace Unrelated;\n\npublic sealed class Worker;\n");
 
         Write("packages/tooling_core/src/Cadence.OpenApiExporter/Cadence.OpenApiExporter.csproj",
-            "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"..\\..\\..\\..\\apps\\execution\\src\\Cadence.Apps.Execution.csproj\" />\n    <ProjectReference Include=\"..\\..\\..\\..\\apps\\safety\\src\\Cadence.Apps.Safety.csproj\" />\n  </ItemGroup>\n</Project>\n");
+            "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"..\\..\\..\\..\\apps\\eisf\\src\\Cadence.Apps.Eisf.csproj\" />\n    <ProjectReference Include=\"..\\..\\..\\..\\apps\\safety\\src\\Cadence.Apps.Safety.csproj\" />\n  </ItemGroup>\n</Project>\n");
         Write("packages/tooling_core/src/Cadence.OpenApiExporter/Program.cs",
             "string outDir = args[Array.IndexOf(args, \"--output-dir\") + 1];\n" +
             "Directory.CreateDirectory(outDir);\n" +
-            $"File.WriteAllText(Path.Combine(outDir, \"execution_openapi.json\"), {System.Text.Json.JsonSerializer.Serialize(openApiSpecJson)});\n");
+            $"File.WriteAllText(Path.Combine(outDir, \"eisf_openapi.json\"), {System.Text.Json.JsonSerializer.Serialize(openApiSpecJson)});\n");
 
         Write("packages/tooling_core/src/Cadence.SchemaDocExporter/Cadence.SchemaDocExporter.csproj",
-            "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"..\\..\\..\\..\\apps\\execution\\src\\Cadence.Apps.Execution.csproj\" />\n  </ItemGroup>\n</Project>\n");
+            "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"..\\..\\..\\..\\apps\\eisf\\src\\Cadence.Apps.Eisf.csproj\" />\n  </ItemGroup>\n</Project>\n");
         Write("packages/tooling_core/src/Cadence.SchemaDocExporter/Program.cs",
             "string outDir = args[Array.IndexOf(args, \"--output-dir\") + 1];\n" +
             "Directory.CreateDirectory(outDir);\n" +
-            $"File.WriteAllText(Path.Combine(outDir, \"execution.md\"), {System.Text.Json.JsonSerializer.Serialize(schemaDocMd)});\n");
+            $"File.WriteAllText(Path.Combine(outDir, \"eisf.md\"), {System.Text.Json.JsonSerializer.Serialize(schemaDocMd)});\n");
 
-        Write("docs/openapi/execution_openapi.json", openApiSpecJson);
+        Write("docs/openapi/eisf_openapi.json", openApiSpecJson);
         ApiDocsGeneratorService.GenerateApiDocs(validate: false, repoRoot: _tempDir).Should().Be(0);
-        Write("docs/schema/execution.md", schemaDocMd);
+        Write("docs/schema/eisf.md", schemaDocMd);
 
         RunDotnetInTemp("restore", "packages/tooling_core/src/Cadence.OpenApiExporter/Cadence.OpenApiExporter.csproj");
         RunDotnetInTemp("restore", "packages/tooling_core/src/Cadence.SchemaDocExporter/Cadence.SchemaDocExporter.csproj");
@@ -640,12 +640,12 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         RunGit("add", ".");
         RunGit("commit", "-q", "-m", "initial multi-project fixture");
 
-        // Stage clean edits in execution endpoint + EF entity.
-        Write("apps/execution/src/Endpoints/FormEndpoints.cs",
-            "namespace Execution.Endpoints;\n\npublic static class FormEndpoints\n{\n    public static int Version => 2;\n}\n");
-        Write("apps/execution/src/Entities/FormEntity.cs",
-            "using Core;\n\nnamespace Execution.Entities;\n\npublic sealed class FormEntity : BaseEntity\n{\n    public string Title { get; set; } = \"Updated\";\n}\n");
-        RunGit("add", "apps/execution/src/Endpoints/FormEndpoints.cs", "apps/execution/src/Entities/FormEntity.cs");
+        // Stage clean edits in eisf endpoint + EF entity.
+        Write("apps/eisf/src/Endpoints/FormEndpoints.cs",
+            "namespace Eisf.Endpoints;\n\npublic static class FormEndpoints\n{\n    public static int Version => 2;\n}\n");
+        Write("apps/eisf/src/Entities/FormEntity.cs",
+            "using Core;\n\nnamespace Eisf.Entities;\n\npublic sealed class FormEntity : BaseEntity\n{\n    public string Title { get; set; } = \"Updated\";\n}\n");
+        RunGit("add", "apps/eisf/src/Endpoints/FormEndpoints.cs", "apps/eisf/src/Entities/FormEntity.cs");
 
         string[] stagedFiles = [.. PreCommitOpenApiService.GetStagedFiles(_tempDir)];
         using var reader = GitIndexReader.TryOpen(_tempDir);
@@ -672,7 +672,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         Write("packages/core/src/BaseEntity.cs", coreEntityV1);
 
         // 3. Untracked .cs file inside the target project itself must fail closed across all three gates.
-        string directUntracked = Write("apps/execution/src/UntrackedDraft.cs", "namespace Execution;\n\npublic sealed class UntrackedDraft;\n");
+        string directUntracked = Write("apps/eisf/src/UntrackedDraft.cs", "namespace Eisf;\n\npublic sealed class UntrackedDraft;\n");
         styleGate.Run(ctx).Should().BeFalse("dotnet-format-style must reject untracked .cs files inside the target project");
         openApiGate.Run(ctx).Should().BeFalse("openapi must reject untracked .cs files inside the target project");
         schemaDocGate.Run(ctx).Should().BeFalse("schema-doc must reject untracked .cs files inside the target project");
@@ -1659,16 +1659,16 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         none.ShouldExport.Should().BeFalse();
         none.HasCsharpFiles.Should().BeFalse();
 
-        var serviceOnly = PreCommitOpenApiService.AnalyzeBackendContractChanges(["apps/execution/src/Endpoints/FormEndpoints.cs"], realRepoRoot);
+        var serviceOnly = PreCommitOpenApiService.AnalyzeBackendContractChanges(["platform/host/Cadence.Platform.Host/CoreEndpoints.cs"], realRepoRoot);
         serviceOnly.ShouldExport.Should().BeTrue();
-        serviceOnly.TargetServices.Should().Equal("execution");
+        serviceOnly.TargetServices.Should().Equal("platform");
         serviceOnly.HasCsharpFiles.Should().BeTrue();
 
         var kernelDomain = PreCommitOpenApiService.AnalyzeBackendContractChanges(
             ["packages/kernel/src/Cadence.Kernel.Domain/Entities/Study.cs"],
             realRepoRoot);
         kernelDomain.ShouldExport.Should().BeTrue();
-        kernelDomain.TargetServices.Should().Equal("kernel");
+        kernelDomain.TargetServices.Should().Equal("kernel", "platform");
         kernelDomain.HasCsharpFiles.Should().BeTrue();
 
         var executionModule = PreCommitOpenApiService.AnalyzeBackendContractChanges(
@@ -1680,7 +1680,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
 
         var sharedContracts = PreCommitOpenApiService.AnalyzeBackendContractChanges(["packages/contracts/src/StudyDto.cs"], realRepoRoot);
         sharedContracts.ShouldExport.Should().BeTrue();
-        sharedContracts.TargetServices.Should().Equal("ctms", "econsent", "etmf", "execution", "interop", "kernel", "notifications", "payments");
+        sharedContracts.TargetServices.Should().Equal("ctms", "econsent", "etmf", "interop", "kernel", "notifications", "payments");
         sharedContracts.HasCsharpFiles.Should().BeTrue();
 
         var nonExporterProjects = PreCommitOpenApiService.AnalyzeBackendContractChanges(

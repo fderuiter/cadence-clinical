@@ -5,6 +5,7 @@ using System.Text.Json;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Database;
+using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Time;
 using Cadence.Platform.Host;
@@ -12,6 +13,8 @@ using Cadence.Products.Allocate;
 using Cadence.Products.Assure;
 using Cadence.Products.Atlas;
 using Cadence.Products.Beacon;
+using Cadence.Products.Beacon.Consumers;
+using Cadence.Products.Beacon.Persistence;
 using Cadence.Products.Blueprint;
 using Cadence.Products.Folio;
 using Cadence.Products.Lens;
@@ -19,6 +22,8 @@ using Cadence.Products.Lens.Imaging;
 using Cadence.Products.Vigil;
 using Cadence.Security.DependencyInjection;
 using Cadence.Telemetry;
+
+using MassTransit;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -67,7 +72,21 @@ if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionSt
     builder.Services.AddCadencePostgresOptions(builder.Configuration, builder.Environment);
     string connectionString = CadenceDatabaseExtensions.ResolvePostgresConnectionString(builder.Configuration, builder.Environment);
     builder.Services.AddKernelPersistence(connectionString);
+    builder.Services.AddKernelGrantVisibility();
 }
+
+builder.Services.AddMassTransit(x =>
+{
+    x.AddEntityFrameworkOutbox<BeaconDbContext>(o =>
+    {
+        o.UsePostgres();
+        o.UseBusOutbox();
+    });
+
+    x.AddConsumer<EConsentCompletedConsumer>();
+
+    x.UsingInMemory((context, cfg) => cfg.ConfigureEndpoints(context));
+});
 
 builder.Services.AddHealthChecks();
 

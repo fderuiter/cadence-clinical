@@ -43,7 +43,6 @@ public static class AtlasEndpoints
 
         RouteGroupBuilder atlas = endpoints.MapGroup("/api/v1/atlas")
             .WithTags("Cadence Atlas")
-            .RequireAuthorization()
             .AddEndpointFilter(new AtlasAllocateBlindingDenialFilter());
 
         RouteGroupBuilder startup = atlas.MapGroup("/startup");
@@ -111,6 +110,8 @@ public static class AtlasEndpoints
             .RequireGxPCapability("atlas.documents.read")
             .Produces<IReadOnlyList<EssentialDocumentDescriptor>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        atlas.MapSiteComplianceRoutes();
 
         return endpoints;
     }

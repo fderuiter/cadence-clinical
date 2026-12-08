@@ -23,7 +23,6 @@ public partial class ArchitectureSentinelTests
         "EconsentDbContext",
         "EisfDbContext",
         "EtmfDbContext",
-        "ExecutionDbContext",
         "FileshareDbContext",
         "ImagingDbContext",
         "InteropDbContext",
@@ -134,7 +133,7 @@ public partial class ArchitectureSentinelTests
     }
 
     /// <summary>
-    /// Enforces that all 15 standalone <c>*DbContext.cs</c> classes register local parameterless entity configurations via
+    /// Enforces that all 14 standalone <c>*DbContext.cs</c> classes register local parameterless entity configurations via
     /// <c>modelBuilder.ApplyConfigurationsFromAssembly(typeof(&lt;Service&gt;DbContext).Assembly)</c> and retain explicit
     /// <c>ApplyConfiguration(...)</c> calls solely for shared <c>Cadence.Database</c> tables or parameterized configurations.
     /// </summary>
@@ -154,7 +153,7 @@ public partial class ArchitectureSentinelTests
             })
             .ToList();
 
-        dbContextFiles.Should().HaveCount(15);
+        dbContextFiles.Should().HaveCount(14);
 
         var violations = EvaluateStandaloneDbContextAssemblyScanning(dbContextFiles);
         violations.Should().BeEmpty(

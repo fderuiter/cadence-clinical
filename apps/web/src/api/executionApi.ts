@@ -1,5 +1,5 @@
 import { createOpenApiClient, unwrapResponse } from "./client";
-import type { components, paths } from "./generated/execution";
+import type { paths } from "./generated/platform";
 
 export type {
   CgtApheresisCreateRequest,
@@ -25,20 +25,62 @@ export type {
 } from "./execution/rtsm";
 
 /**
- * Typed client for the .NET Execution service, generated from docs/openapi/execution_openapi.json.
+ * Typed client for the .NET Platform Host clinical modules, generated from docs/openapi/platform_openapi.json.
  *
- * Every Execution call in the web app goes through this client (docs/web/API_MIGRATION.md). eCRF forms are not here:
+ * Every Platform call in the web app goes through this client (docs/web/API_MIGRATION.md). eCRF forms are not here:
  * they are kernel form instances served by the kernel host (ecrfFormsApi.ts, ADR-2622), and so are their queries
  * (ecrfQueriesApi.ts, #5461). Route-only RTSM, IP kit accountability, CGT, consent, and site-activation endpoints
  * live in `./execution/rtsm.ts` and load on demand so cold-boot shell chunks stay lean.
  */
-type Schemas = components["schemas"];
+export interface SubjectSummary {
+  id: string;
+  subject_id: string;
+  study_id: string;
+  site_id: null | string;
+  status: string;
+  active_protocol_version: string;
+  enrollment_index: number | string;
+  enrollment_ref?: null | string;
+}
 
-export type SubjectSummary = Schemas["Execution_SubjectSummaryResponse"];
-export type SubjectList = Schemas["Execution_SubjectListResponse"];
-export type Subject = Schemas["Execution_SubjectResponse"];
-export type SubjectDetail = Schemas["Execution_SubjectDetailResponse"];
-export type SubjectCounts = Schemas["Execution_SubjectCountsResponse"];
+export interface SubjectList {
+  items: SubjectSummary[];
+  total: number | string;
+  limit: number | string;
+  offset: number | string;
+}
+
+export interface Subject {
+  id: string;
+  subject_id: string;
+  study_id: string;
+  site_id: null | string;
+  status: string;
+  active_protocol_version: null | string;
+  encrypted_demographics: null | string;
+  enrollment_ref?: null | string;
+}
+
+export interface SubjectDetail {
+  id: string;
+  subject_id: string;
+  study_id: string;
+  status: string;
+  site_id: null | string;
+  active_protocol_version: string;
+  enrollment_index: number | string;
+  treatment_group: null | string;
+  randomization_seed: null | string;
+  investigational_product_id: null | string;
+  enrollment_ref?: null | string;
+}
+
+export interface SubjectCounts {
+  total: number | string;
+  counts: {
+    [key: string]: number | string;
+  };
+}
 
 export interface AddSubject {
   studyId: string;
@@ -111,10 +153,10 @@ const rtsmDelegates = Object.fromEntries(
 ) as CompleteRtsmApi;
 
 export const executionApi = {
-  /** One page of a study's subjects in enrollment order (GET /api/v1/execution/subjects). */
+  /** One page of a study's subjects in enrollment order (GET /api/v1/beacon/subjects). */
   listSubjects(query: ListSubjectsQuery): Promise<SubjectList> {
     return unwrapResponse(
-      client.GET("/api/v1/execution/subjects", {
+      client.GET("/api/v1/beacon/subjects", {
         params: {
           query: {
             study_id: query.studyId,
@@ -126,13 +168,13 @@ export const executionApi = {
           },
         },
       })
-    );
+    ) as unknown as Promise<SubjectList>;
   },
 
-  /** Counts a study's subjects grouped by lifecycle status (GET /api/v1/execution/subjects/counts). */
+  /** Counts a study's subjects grouped by lifecycle status (GET /api/v1/beacon/subjects/counts). */
   getSubjectCounts(query: GetSubjectCountsQuery): Promise<SubjectCounts> {
     return unwrapResponse(
-      client.GET("/api/v1/execution/subjects/counts", {
+      client.GET("/api/v1/beacon/subjects/counts", {
         params: {
           query: {
             study_id: query.studyId,
@@ -140,18 +182,18 @@ export const executionApi = {
           },
         },
       })
-    );
+    ) as unknown as Promise<SubjectCounts>;
   },
 
-  /** Full detail for a participant by surrogate UUID or subject code (GET /api/v1/execution/subjects/{subjectId}). */
+  /** Full detail for a participant by surrogate UUID or subject code (GET /api/v1/beacon/subjects/{subjectId}). */
   getSubjectDetail(subjectId: string): Promise<SubjectDetail> {
     return unwrapResponse(
-      client.GET("/api/v1/execution/subjects/{subjectId}", {
+      client.GET("/api/v1/beacon/subjects/{subjectId}", {
         params: {
           path: { subjectId },
         },
       })
-    );
+    ) as unknown as Promise<SubjectDetail>;
   },
 
   ...rtsmDelegates,

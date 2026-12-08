@@ -114,7 +114,7 @@ public static partial class ArchitectureDriftValidatorService
 
         foreach (var svc in topology.Services)
         {
-            CheckArchitectureServiceRow(lines, svc.Directory, $"apps/{svc.Directory}/README.md", svc.Port, svc.RoutePrefixes, ref ok);
+            CheckArchitectureServiceRow(lines, svc.Directory, svc.EffectiveReadmePath, svc.Port, svc.RoutePrefixes, ref ok);
         }
 
         if (!HasTableRowContaining(lines, "`apps/web`", $"port {topology.WebPort.ToString(CultureInfo.InvariantCulture)}"))

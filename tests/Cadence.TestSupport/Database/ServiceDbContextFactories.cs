@@ -15,7 +15,6 @@ public static class ServiceDbContextFactories
         typeof(Cadence.Apps.Econsent.Infrastructure.Persistence.EconsentDbContextFactory),
         typeof(Cadence.Apps.Eisf.Infrastructure.Persistence.EisfDbContextFactory),
         typeof(Cadence.Apps.Etmf.Infrastructure.Persistence.EtmfDbContextFactory),
-        typeof(Cadence.Apps.Execution.Infrastructure.Persistence.ExecutionDbContextFactory),
         typeof(Cadence.Apps.Fileshare.Infrastructure.Persistence.FileshareDbContextFactory),
         typeof(Cadence.Apps.Imaging.Infrastructure.Persistence.ImagingDbContextFactory),
         typeof(Cadence.Apps.Interop.Infrastructure.Persistence.InteropDbContextFactory),

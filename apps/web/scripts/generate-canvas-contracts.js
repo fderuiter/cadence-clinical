@@ -3,9 +3,9 @@
  *   - packages/kernel/src/Cadence.Kernel.Abstractions/References/NodeKinds.cs
  *   - packages/security/src/Rbac/RoleNormalization.cs
  *   - packages/security/src/Rbac/PermissionMatrix.cs + PermissionMatrix.*.cs
- *   - apps/execution/src/Domain/Subjects/SubjectStateCodec.cs
- *   - apps/execution/src/Domain/Subjects/SubjectTransitionGraph.cs
- *   - apps/execution/src/Application/Subjects/SubjectAuthority.cs
+ *   - products/beacon/Cadence.Products.Beacon/Subjects/SubjectStateCodec.cs
+ *   - products/beacon/Cadence.Products.Beacon/Subjects/SubjectTransitionGraph.cs
+ *   - products/beacon/Cadence.Products.Beacon/Subjects/SubjectAuthority.cs
  *
  * Invoked automatically by scripts/generate-api-types.js (`pnpm --filter web generate:api`).
  * Supports `--check` (exits 1 when any file in src/canvas/generated/ is missing, extra, or stale).
@@ -35,15 +35,15 @@ export const SOURCE_PATHS = Object.freeze({
   rbacDir: path.join(REPO_ROOT, "packages/security/src/Rbac"),
   subjectStateCodec: path.join(
     REPO_ROOT,
-    "apps/execution/src/Domain/Subjects/SubjectStateCodec.cs"
+    "products/beacon/Cadence.Products.Beacon/Subjects/SubjectStateCodec.cs"
   ),
   subjectTransitionGraph: path.join(
     REPO_ROOT,
-    "apps/execution/src/Domain/Subjects/SubjectTransitionGraph.cs"
+    "products/beacon/Cadence.Products.Beacon/Subjects/SubjectTransitionGraph.cs"
   ),
   subjectAuthority: path.join(
     REPO_ROOT,
-    "apps/execution/src/Application/Subjects/SubjectAuthority.cs"
+    "products/beacon/Cadence.Products.Beacon/Subjects/SubjectAuthority.cs"
   ),
 });
 
@@ -722,7 +722,7 @@ export async function renderCanvasContractFiles() {
     await formatTs(
       path.join(CANVAS_GENERATED_DIR, "participantContracts.ts"),
       GENERATED_HEADER(
-        "apps/execution/src/Domain/Subjects/{SubjectStateCodec,SubjectTransitionGraph}.cs and Application/Subjects/SubjectAuthority.cs"
+        "products/beacon/Cadence.Products.Beacon/Subjects/{SubjectStateCodec,SubjectTransitionGraph,SubjectAuthority}.cs"
       ) +
         `export const PARTICIPANT_STATE_CODES = ${JSON.stringify(stateCodes, null, 2)} as const;\n\n` +
         `export type ParticipantStateCode = (typeof PARTICIPANT_STATE_CODES)[number];\n\n` +

@@ -131,12 +131,17 @@ public sealed class ServiceSchemaPostgresTests(ThrowawayPostgresDatabase databas
             await (Task)migrate.Invoke(null, [database.ConnectionString!, schema, ct])!;
         }
 
+        await MigrateLikeADeployedServiceAsync<Cadence.Products.Atlas.Persistence.AtlasDbContext>(
+            database.ConnectionString!,
+            Cadence.Products.Atlas.Persistence.AtlasDbContext.AtlasSchemaName,
+            ct);
+
         await using var verifyConn = new NpgsqlConnection(database.ConnectionString);
         await verifyConn.OpenAsync(ct);
 
         string[] expectedBitemporalTables =
         [
-            "edc.site_activation_periods",
+            "atlas.site_activation_periods",
             "org.delegation_of_authority_periods",
             "ctms.ctms_doa_task_endorsement_periods",
             "knowledge.archived_duty_endorsement_periods",
@@ -239,7 +244,7 @@ public sealed class ServiceSchemaPostgresTests(ThrowawayPostgresDatabase databas
             contextsVerified++;
         }
 
-        contextsVerified.Should().Be(15, "all 15 standalone DbContext compositions must write SHA-256 audit chains via default GxPAuditInterceptor");
+        contextsVerified.Should().Be(14, "all 14 standalone DbContext compositions must write SHA-256 audit chains via default GxPAuditInterceptor");
 
         await using var conn = new NpgsqlConnection(database.ConnectionString);
         await conn.OpenAsync(ct);

@@ -1,10 +1,15 @@
 using System;
 
 using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Security;
 using Cadence.Products.Beacon.Consent;
+using Cadence.Products.Beacon.Consumers;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Endpoints;
 using Cadence.Products.Beacon.OfflineSync;
+using Cadence.Products.Beacon.Persistence;
+using Cadence.Products.Beacon.Security;
+using Cadence.Products.Beacon.Subjects;
 
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -30,6 +35,24 @@ public sealed class BeaconModule : ICadenceProductModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.AddGxPProductPostgres<BeaconDbContext>(configuration, SchemaName);
+        services.AddGxPProductSignatureTokens<BeaconDbContext>();
+
+        services.Configure<DemographicsEncryptionOptions>(options =>
+        {
+            configuration.GetSection(DemographicsEncryptionOptions.SectionName).Bind(options);
+            if (string.IsNullOrWhiteSpace(options.KeyBase64))
+            {
+                options.KeyBase64 = configuration[DemographicsEncryptionOptions.ConfigurationKey]
+                    ?? Environment.GetEnvironmentVariable(DemographicsEncryptionOptions.ConfigurationKey)
+                    ?? string.Empty;
+            }
+        });
+
+        services.TryAddSingleton<IDemographicsEncryptionService, AesGcmDemographicsEncryptionService>();
+        services.TryAddSingleton<DemographicsNormalizationService>();
+        services.TryAddScoped<IBeaconSubjectService, BeaconSubjectService>();
+        services.TryAddScoped<EConsentCompletedConsumer>();
         services.TryAddSingleton<BeaconWorkflowStore>();
         services.TryAddSingleton<IBeaconConsentService, BeaconConsentService>();
         services.TryAddSingleton<IBeaconOfflineReplayService, BeaconOfflineReplayService>();

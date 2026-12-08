@@ -9256,7 +9256,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "tests/Cadence.IntegrationTests/Execution/AuditChainPostgresRoundTripTests.cs"
+        "tests/Cadence.IntegrationTests/PlatformHost/PlatformHostBeaconAtlasPostgresTests.cs"
       ]
     },
     {
@@ -12600,7 +12600,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "tests/Cadence.IntegrationTests/Execution/RandomizationPostgresTests.cs"
+        "tests/Cadence.IntegrationTests/Allocate/AllocateRandomizationPostgresTests.cs"
       ]
     },
     {
@@ -12827,7 +12827,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "tests/Cadence.IntegrationTests/Execution/AuditChainPostgresRoundTripTests.cs"
+        "tests/Cadence.IntegrationTests/PlatformHost/PlatformHostBeaconAtlasPostgresTests.cs"
       ]
     },
     {
@@ -14232,7 +14232,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "tests/Cadence.IntegrationTests/Execution/RandomizationPostgresTests.cs"
+        "tests/Cadence.IntegrationTests/Allocate/AllocateRandomizationPostgresTests.cs"
       ]
     },
     {

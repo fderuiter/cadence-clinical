@@ -9,7 +9,7 @@ describe("BulkIpKitReconciliationDrawer.vue", () => {
     // Mock global fetch for inventory and batch reconciliation endpoints
     global.fetch = vi.fn((url: string | URL | Request) => {
       const urlStr = url instanceof Request ? url.url : url.toString();
-      if (urlStr.includes("/api/v1/execution/rtsm/kits/inventory/")) {
+      if (urlStr.includes("/api/v1/allocate/rtsm/kits/inventory/")) {
         return Promise.resolve({
           ok: true,
           json: () =>
@@ -42,7 +42,7 @@ describe("BulkIpKitReconciliationDrawer.vue", () => {
         } as Response);
       }
 
-      if (urlStr.includes("/api/v1/execution/rtsm/kits/reconcile-batch")) {
+      if (urlStr.includes("/api/v1/allocate/rtsm/kits/reconcile-batch")) {
         return Promise.resolve({
           ok: true,
           json: () =>
@@ -217,7 +217,7 @@ describe("BulkIpKitReconciliationDrawer.vue", () => {
       mockFetch.mock.calls.map((_, i) => recordedRequest(mockFetch, i))
     );
     const reconcileReq = requests.find((r) =>
-      r.url.includes("/api/v1/execution/rtsm/kits/reconcile-batch")
+      r.url.includes("/api/v1/allocate/rtsm/kits/reconcile-batch")
     );
     expect(reconcileReq).toBeDefined();
     expect(reconcileReq?.method).toBe("POST");

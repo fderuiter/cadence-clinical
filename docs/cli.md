@@ -422,7 +422,7 @@ These commands always exit `0`: `compliance-utility` and `check-ports`.
 
 <!-- check-ports:begin (generated from packages/tooling_core/src/Services/PortCheckerService.cs by `pnpm cadence generate-cli-docs`; do not edit) -->
 
-`check-ports` probes these 22 default ports on `127.0.0.1` (`PortCheckerService.DefaultPorts`): 3000, 5174, 5432, 8000-8016, 8018 and 8080.
+`check-ports` probes these 22 default ports on `127.0.0.1` (`PortCheckerService.DefaultPorts`): 3000, 5174, 5432, 8000-8001, 8003-8016, 8018, 8020 and 8080.
 
 <!-- check-ports:end -->
 

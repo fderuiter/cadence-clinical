@@ -64,7 +64,7 @@ The claim set and checks are specified in `docs/SDLC/Signature_Token_Cryptograph
 | `OIDC_SIGNATURE_CLIENT_ID`              | no (default `cadence-esignature`)                    | Keycloak client with only direct access grants enabled, used to re-check signer passwords.                                        |
 | `OIDC_SIGNATURE_CLIENT_SECRET`          | no                                                   | That client's secret, when it is confidential.                                                                                    |
 | `OIDC_TOKEN_ENDPOINT`                   | no                                                   | Token endpoint override; defaults to `<realm>/protocol/openid-connect/token` beside `OIDC_METADATA_ADDRESS` or `OIDC_AUTHORITY`.  |
-| `<SERVICE>_SERVICE_URL`                 | outside Development                                  | Backend base URLs, e.g. `EXECUTION_SERVICE_URL`; absolute http(s) URLs.                                                           |
+| `<SERVICE>_SERVICE_URL`                 | outside Development                                  | Backend base URLs, e.g. `PLATFORM_HOST_SERVICE_URL`; absolute http(s) URLs.                                                       |
 | `GATEWAY_PROXY_TIMEOUT_SECONDS`         | no (default `30`)                                    | Idle time after which a proxied request fails with 504.                                                                           |
 | `GATEWAY_HEALTH_CHECK_INTERVAL_SECONDS` | no (default `10`)                                    | How often each service's `/healthz/ready` is probed.                                                                              |
 | `GATEWAY_HEALTH_CHECK_TIMEOUT_SECONDS`  | no (default `5`)                                     | Time limit for one probe.                                                                                                         |
@@ -88,7 +88,16 @@ start without it. An address that is not an absolute http or https URL fails sta
 | ---------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------- |
 | `/api/v1/studies/**`         | designer                                                                                               | `DESIGNER_SERVICE_URL`      |
 | `/api/v1/protocols/**`       | designer                                                                                               | `DESIGNER_SERVICE_URL`      |
-| `/api/v1/execution/**`       | execution                                                                                              | `EXECUTION_SERVICE_URL`     |
+| `/api/v1/platform/**`        | platform-host ([Cadence.Platform.Host](../../platform/host/Cadence.Platform.Host/README.md))           | `PLATFORM_HOST_SERVICE_URL` |
+| `/api/v1/core/**`            | platform-host ([Cadence.Platform.Host](../../platform/host/Cadence.Platform.Host/README.md))           | `PLATFORM_HOST_SERVICE_URL` |
+| `/api/v1/blueprint/**`       | platform-host ([Cadence.Platform.Host](../../platform/host/Cadence.Platform.Host/README.md))           | `PLATFORM_HOST_SERVICE_URL` |
+| `/api/v1/folio/**`           | platform-host ([Cadence.Platform.Host](../../platform/host/Cadence.Platform.Host/README.md))           | `PLATFORM_HOST_SERVICE_URL` |
+| `/api/v1/atlas/**`           | platform-host ([Cadence.Platform.Host](../../platform/host/Cadence.Platform.Host/README.md))           | `PLATFORM_HOST_SERVICE_URL` |
+| `/api/v1/beacon/**`          | platform-host ([Cadence.Platform.Host](../../platform/host/Cadence.Platform.Host/README.md))           | `PLATFORM_HOST_SERVICE_URL` |
+| `/api/v1/assure/**`          | platform-host ([Cadence.Platform.Host](../../platform/host/Cadence.Platform.Host/README.md))           | `PLATFORM_HOST_SERVICE_URL` |
+| `/api/v1/allocate/**`        | platform-host ([Cadence.Platform.Host](../../platform/host/Cadence.Platform.Host/README.md))           | `PLATFORM_HOST_SERVICE_URL` |
+| `/api/v1/vigil/**`           | platform-host ([Cadence.Platform.Host](../../platform/host/Cadence.Platform.Host/README.md))           | `PLATFORM_HOST_SERVICE_URL` |
+| `/api/v1/lens/**`            | platform-host ([Cadence.Platform.Host](../../platform/host/Cadence.Platform.Host/README.md))           | `PLATFORM_HOST_SERVICE_URL` |
 | `/api/v1/etmf/**`            | etmf                                                                                                   | `ETMF_SERVICE_URL`          |
 | `/api/v1/interop/**`         | interop                                                                                                | `INTEROP_SERVICE_URL`       |
 | `/api/v1/quality/**`         | quality                                                                                                | `QUALITY_SERVICE_URL`       |

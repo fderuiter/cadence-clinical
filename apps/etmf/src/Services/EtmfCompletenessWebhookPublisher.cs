@@ -69,8 +69,8 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher(
 {
     private const string SiteActivationMilestone = "SITE_ACTIVATION";
     private const string ServiceUserId = "svc:etmf";
-    private const string WebhookPath = "/api/v1/execution/webhooks/etmf";
-    private const string BatchWebhookPath = "/api/v1/execution/webhooks/etmf/batch";
+    private const string WebhookPath = "/api/v1/atlas/webhooks/etmf";
+    private const string BatchWebhookPath = "/api/v1/atlas/webhooks/etmf/batch";
     private static readonly IReadOnlyList<string> DefaultOrbitFamilies = [nameof(ProductFamily.Orbit)];
 
     private static readonly JsonSerializerOptions WebhookJsonOptions = new()

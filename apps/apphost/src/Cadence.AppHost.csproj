@@ -21,7 +21,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\gateway\src\Cadence.Apps.Gateway.csproj" />
     <ProjectReference Include="..\..\designer\src\Cadence.Apps.Designer.csproj" />
-    <ProjectReference Include="..\..\execution\src\Cadence.Apps.Execution.csproj" />
     <ProjectReference Include="..\..\etmf\src\Cadence.Apps.Etmf.csproj" />
     <ProjectReference Include="..\..\interop\src\Cadence.Apps.Interop.csproj" />
     <ProjectReference Include="..\..\quality\src\Cadence.Apps.Quality.csproj" />

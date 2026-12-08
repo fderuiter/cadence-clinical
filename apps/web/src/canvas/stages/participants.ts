@@ -68,11 +68,11 @@ export const APPROVE_RANDOMIZATION_SCHEME_SEMANTIC_ACTION =
 export const RANDOMIZE_SUBJECT_SEMANTIC_ACTION = "execution.subject.randomize";
 
 export function approveRandomizationSchemeAction(schemeId: string): string {
-  return `/api/v1/execution/randomization/schemes/${encodeURIComponent(schemeId.trim().toLowerCase())}/approve`;
+  return `/api/v1/allocate/randomization/schemes/${encodeURIComponent(schemeId.trim().toLowerCase())}/approve`;
 }
 
 export function randomizeSubjectAction(subjectId: string): string {
-  return `/api/v1/execution/subjects/${encodeURIComponent(subjectId.trim())}/randomize`;
+  return `/api/v1/allocate/subjects/${encodeURIComponent(subjectId.trim())}/randomize`;
 }
 
 /** The state changes the canvas offers from a state, in lifecycle order, and whether unblinding was left out. */

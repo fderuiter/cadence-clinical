@@ -153,7 +153,7 @@ Date Time,Temp (°C)
     expect(wrapper.text()).toContain("Parsing Error");
   });
 
-  it("submits parsed milestone data to POST /api/v1/execution/rtsm/cgt/milestone and refreshes traceability", async () => {
+  it("submits parsed milestone data to POST /api/v1/allocate/rtsm/cgt/milestone and refreshes traceability", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -202,7 +202,7 @@ Timestamp,Temperature (°C)
       fetchSpy.mock.calls.map((_, i) => recordedRequest(fetchSpy, i))
     );
     const milestoneReq = milestoneCalls.find((r) =>
-      r.url.includes("/api/v1/execution/rtsm/cgt/milestone")
+      r.url.includes("/api/v1/allocate/rtsm/cgt/milestone")
     );
     expect(milestoneReq).toBeDefined();
     expect(milestoneReq?.method).toBe("POST");
@@ -286,7 +286,7 @@ Timestamp,Temperature (°C)
             }
           );
         }
-        if (url === "/api/v1/execution/rtsm/cgt/bedside-verify") {
+        if (url === "/api/v1/allocate/rtsm/cgt/bedside-verify") {
           return new Response(
             JSON.stringify({
               unlock_token: "UNLOCK-SERVER-TOKEN",
@@ -298,7 +298,7 @@ Timestamp,Temperature (°C)
             }
           );
         }
-        if (url === "/api/v1/execution/rtsm/cgt/destruction-certificate") {
+        if (url === "/api/v1/allocate/rtsm/cgt/destruction-certificate") {
           return new Response(
             JSON.stringify({
               certificate_number: "COD-2026-001",
@@ -338,14 +338,14 @@ Timestamp,Temperature (°C)
     expect(stepUpBodies[0]).toEqual({
       username: "nurse-01",
       password: "NursePassword!1", // pragma: allowlist secret
-      action: "/api/v1/execution/rtsm/cgt/bedside-verify",
+      action: "/api/v1/allocate/rtsm/cgt/bedside-verify",
       semantic_action: "execution.cgt.bedside_verify",
       batch_id: "STUDY-CGT-801:SUBJ-101-0042:=W12342698765400:BATCH-88",
     });
     expect(stepUpBodies[1]).toEqual({
       username: "pi-02",
       password: "PiPassword!2", // pragma: allowlist secret
-      action: "/api/v1/execution/rtsm/cgt/bedside-verify",
+      action: "/api/v1/allocate/rtsm/cgt/bedside-verify",
       semantic_action: "execution.cgt.bedside_verify",
       batch_id: "STUDY-CGT-801:SUBJ-101-0042:=W12342698765400:BATCH-88",
     });
@@ -355,7 +355,7 @@ Timestamp,Temperature (°C)
     );
     const bedsideCall = recordedCalls.find(
       (r) =>
-        new URL(r.url).pathname === "/api/v1/execution/rtsm/cgt/bedside-verify"
+        new URL(r.url).pathname === "/api/v1/allocate/rtsm/cgt/bedside-verify"
     );
     expect(bedsideCall).toBeDefined();
     expect(bedsideCall?.body).toEqual({
@@ -396,7 +396,7 @@ Timestamp,Temperature (°C)
     expect(stepUpBodies[2]).toEqual({
       username: "pharm-01",
       password: "PharmPassword!1", // pragma: allowlist secret
-      action: "/api/v1/execution/rtsm/cgt/destruction-certificate",
+      action: "/api/v1/allocate/rtsm/cgt/destruction-certificate",
       semantic_action: "execution.cgt.destruction_certificate",
       batch_id: "STUDY-CGT-801:SITE-ALPHA:LOT-CAR-T-2026-01:=W12342698765400",
     });
@@ -407,7 +407,7 @@ Timestamp,Temperature (°C)
     const destructionCall = postDestructionCalls.find(
       (r) =>
         new URL(r.url).pathname ===
-        "/api/v1/execution/rtsm/cgt/destruction-certificate"
+        "/api/v1/allocate/rtsm/cgt/destruction-certificate"
     );
     expect(destructionCall).toBeDefined();
     expect(destructionCall?.body).toMatchObject({

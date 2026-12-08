@@ -1426,9 +1426,9 @@ const isSubmittingDestruction = ref(false);
 const destructionError = ref<string | null>(null);
 const infusionError = ref<string | null>(null);
 
-const BEDSIDE_VERIFY_ACTION = "/api/v1/execution/rtsm/cgt/bedside-verify";
+const BEDSIDE_VERIFY_ACTION = "/api/v1/allocate/rtsm/cgt/bedside-verify";
 const DESTRUCTION_CERT_ACTION =
-  "/api/v1/execution/rtsm/cgt/destruction-certificate";
+  "/api/v1/allocate/rtsm/cgt/destruction-certificate";
 
 const bedsideSignerPanels = [
   {

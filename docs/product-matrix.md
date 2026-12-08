@@ -49,6 +49,7 @@ current route handlers, schemas, frontend packages, and runtime entry points int
   unchanged into `products/folio/Cadence.Products.Folio.Ecrf/` and keeps the
   `execution` schema and kernel command path
   ([ADR-PLATFORM-20261204](adr/platform/2026-12-04-folio-ecrf-kernel-module-boundary.md)).
-  Phase 5C-2 retires `apps/execution/src/`.
+  Phase 5C-2 retires `apps/execution/src/` and deletes `apps/execution/`,
+  repointing consumers to `Cadence.Platform.Host` and canonical product routes.
 - Preserve compatibility until named real-path checks pass. Expose human-readable
   product and workflow names in the UI. The 85% / 15% / 0% split governs work.

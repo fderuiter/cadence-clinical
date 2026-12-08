@@ -60,7 +60,7 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher
         if (httpClient.BaseAddress is null)
         {
             logger.LogWarning(
-                "Skipping eTMF completeness webhook for study {StudyId}: EXECUTION_SERVICE_URL is not configured.",
+                "Skipping eTMF completeness webhook for study {StudyId}: PLATFORM_HOST_SERVICE_URL is not configured.",
                 studyId);
             secretBytes = [];
             return false;
@@ -139,7 +139,7 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning(
-                    "Execution completeness webhook returned HTTP {StatusCode} for study {StudyId} site {SiteId}.",
+                    "Atlas completeness webhook returned HTTP {StatusCode} for study {StudyId} site {SiteId}.",
                     (int)response.StatusCode,
                     studyId,
                     siteId);
@@ -149,7 +149,7 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher
         {
             logger.LogWarning(
                 ex,
-                "Failed to deliver eTMF completeness webhook to Execution for study {StudyId} site {SiteId}.",
+                "Failed to deliver eTMF completeness webhook to Atlas for study {StudyId} site {SiteId}.",
                 studyId,
                 siteId);
         }
@@ -200,7 +200,7 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning(
-                    "Execution batch completeness webhook returned HTTP {StatusCode} for study {StudyId} ({SiteCount} sites).",
+                    "Atlas batch completeness webhook returned HTTP {StatusCode} for study {StudyId} ({SiteCount} sites).",
                     (int)response.StatusCode,
                     studyId,
                     sites.Count);
@@ -210,7 +210,7 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher
         {
             logger.LogWarning(
                 ex,
-                "Failed to deliver eTMF batch completeness webhook to Execution for study {StudyId} ({SiteCount} sites).",
+                "Failed to deliver eTMF batch completeness webhook to Atlas for study {StudyId} ({SiteCount} sites).",
                 studyId,
                 sites.Count);
         }

@@ -4,10 +4,12 @@ using System.Collections.Generic;
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
 using Cadence.Core.GxP.Identity;
+using Cadence.Database.Temporal;
 using Cadence.Database.Tenancy;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Cadence.Core.GxP.Persistence;
 
@@ -160,4 +162,19 @@ public static class GxPTenantRlsSql
     /// <param name="table">Table name containing <c>tenant_id</c>.</param>
     public static string DisableForTenantColumn(string schema, string table) =>
         StandaloneTenantIsolationSql.DisableForTenantColumn(schema, table);
+
+    /// <summary>Installs canonical bitemporal GiST exclusion (<c>23P01</c>) and <c>KT001</c> append-only guards on <paramref name="schema"/>.<paramref name="table"/>.</summary>
+    public static void EnableBitemporalGuards(
+        this MigrationBuilder migrationBuilder,
+        string schema,
+        string table,
+        params string[] entityKeyColumns) =>
+        migrationBuilder.EnableStandaloneBitemporalGuards(schema, table, entityKeyColumns);
+
+    /// <summary>Removes bitemporal exclusion and append-only guards from <paramref name="schema"/>.<paramref name="table"/>.</summary>
+    public static void DisableBitemporalGuards(
+        this MigrationBuilder migrationBuilder,
+        string schema,
+        string table) =>
+        migrationBuilder.DisableStandaloneBitemporalGuards(schema, table);
 }

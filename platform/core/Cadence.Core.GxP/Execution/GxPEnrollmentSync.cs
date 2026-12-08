@@ -401,8 +401,7 @@ public static class GxPEnrollmentEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
 
         RouteGroupBuilder group = endpoints.MapGroup("/api/v1/core/enrollments")
-            .WithTags("Core Platform")
-            .RequireAuthorization();
+            .WithTags("Core Platform");
 
         group.MapPost("/{enrollmentId:guid}/status", ChangeStatusAsync)
             .WithName("CoreChangeEnrollmentStatus")

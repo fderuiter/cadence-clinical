@@ -3,13 +3,11 @@ import { readJsonBody } from "./shared.js";
 
 export function createAmendmentsAndSoaHandlers(store) {
   return [
-    http.get("*/api/v1/execution/coding/assignments", () =>
+    http.get("*/api/v1/folio/coding/assignments", () => HttpResponse.json([])),
+    http.get("*/api/v1/folio/coding/synonyms/jobs", () =>
       HttpResponse.json([])
     ),
-    http.get("*/api/v1/execution/coding/synonyms/jobs", () =>
-      HttpResponse.json([])
-    ),
-    http.get("*/api/v1/execution/coding/synonyms", () => HttpResponse.json([])),
+    http.get("*/api/v1/folio/coding/synonyms", () => HttpResponse.json([])),
     http.get(
       "*/api/v1/studies/:studyId/versions/:versionId/soa-projection",
       ({ params }) => {

@@ -86,7 +86,7 @@ public class MigrationUnitTests
     {
         string repoRoot = SecretsBaselineCleanerService.FindRepoRoot();
 
-        PersistenceModuleCatalog.All.Should().HaveCount(20);
+        PersistenceModuleCatalog.All.Should().HaveCount(23);
         PersistenceModuleCatalog.All.Select(m => m.Module)
             .Should().BeInAscendingOrder(StringComparer.Ordinal)
             .And.OnlyHaveUniqueItems();
@@ -122,12 +122,8 @@ public class MigrationUnitTests
         new Npgsql.NpgsqlConnectionStringBuilder(context.Database.GetConnectionString()).SearchPath
             .Should().Be($"{schema},public");
 
-        // Execution passes its schema ("edc", ADR-2247) explicitly; every other service relies on the derived name.
-        if (context is not Cadence.Apps.Execution.Infrastructure.Persistence.ExecutionDbContext)
-        {
-            string derived = context.GetType().Name.Replace("DbContext", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
-            schema.Should().Be(derived);
-        }
+        string derived = context.GetType().Name.Replace("DbContext", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
+        schema.Should().Be(derived);
     }
 
     [Theory]

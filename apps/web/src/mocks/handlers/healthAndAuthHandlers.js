@@ -17,10 +17,10 @@ export function createHealthAndAuthHandlers(store) {
     http.get("*/api/v1/kernel/health", () =>
       HttpResponse.json({ status: "healthy", module: "kernel-demo" })
     ),
-    http.get("*/api/v1/execution/health", () =>
+    http.get("*/api/v1/core/health", () =>
       HttpResponse.json({
         status: "healthy",
-        service: "execution-demo",
+        service: "platform-demo",
         version: "1.0.0",
       })
     ),

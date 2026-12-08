@@ -154,7 +154,7 @@ export interface paths {
     /** Sign Document Endpoint */
     post: operations["sign_document_endpoint_api_v1_etmf_documents__document_id__sign_off_post"];
   };
-  "/api/v1/execution/audit/integrity": {
+  "/api/v1/core/audit/integrity": {
     /**
      * Get Execution Audit Integrity
      * @description Verify the GxP clinical execution ledger integrity via block-sealing validation.

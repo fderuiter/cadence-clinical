@@ -19,7 +19,7 @@ namespace Cadence.Products.Allocate.Endpoints;
 /// Minimal API route registrations for Cadence Allocate under <c>/api/v1/allocate</c>
 /// guarded by <c>RequireAuthorization</c> and <c>RequireGxPCapability</c>.
 /// </summary>
-public static class AllocateEndpoints
+public static partial class AllocateEndpoints
 {
     public sealed record ReconcileKitRequest(
         ClinicalTenantId TenantKey,
@@ -34,8 +34,7 @@ public static class AllocateEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
 
         RouteGroupBuilder group = endpoints.MapGroup("/api/v1/allocate")
-            .WithTags("Allocate")
-            .RequireAuthorization();
+            .WithTags("Allocate");
 
         group.MapPost("/schemes", RegisterSchemeAsync)
             .WithName("AllocateRegisterScheme")
@@ -107,6 +106,11 @@ public static class AllocateEndpoints
             .Produces<IReadOnlyList<SupplyKitCustodySummary>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        MapRandomizationEndpoints(group);
+        MapIpKitEndpoints(group);
+        MapCgtEndpoints(group);
+        MapDeviceEndpoints(group);
 
         return endpoints;
     }

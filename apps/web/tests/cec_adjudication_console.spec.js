@@ -115,8 +115,7 @@ describe("CecAdjudicationConsole - Chair Adjudication 21 CFR Part 11 Sign-Off", 
       expect.objectContaining({
         username: "Dr. Adjudication Chair",
         password: "SignOffPassword123!", // pragma: allowlist secret
-        action:
-          "/api/v1/execution/cec/dossiers/DOSSIER-MACE-001/chair-adjudicate", // pragma: allowlist secret
+        action: "/api/v1/vigil/cec/dossiers/DOSSIER-MACE-001/chair-adjudicate", // pragma: allowlist secret
         semanticAction: "execution.cec.chair_adjudicate",
       }),
       expect.objectContaining({

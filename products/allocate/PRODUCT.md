@@ -1,48 +1,39 @@
 # Cadence Allocate
 
-| Attribute          | Value                                                                      |
-| ------------------ | -------------------------------------------------------------------------- |
-| **Tier**           | Tier 3 — **Contract Freeze (0% new UI)**                                   |
-| **UI Freeze Gate** | Locked until Tier 1 external pilot readiness (0% delivery capacity for UI) |
-| **Schema**         | `allocate` (PostgreSQL, forced tenant RLS + RESTRICTIVE blinding RLS)      |
-| **Staff API**      | `/api/v1/allocate` (hosted in `Cadence.Platform.Host`)                     |
-| **Contracts**      | `products/allocate/Cadence.Products.Allocate.Contracts`                    |
-| **Module**         | `products/allocate/Cadence.Products.Allocate`                              |
+| Field             | Value                                                                                                                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product           | Cadence Allocate                                                                                                                                                                                |
+| Tier              | 3 (Contracts frozen; Phase 5C-2 execution parity)                                                                                                                                               |
+| Schema            | `allocate` (`AllocateDbContext`)                                                                                                                                                                |
+| Route prefix      | `/api/v1/allocate`                                                                                                                                                                              |
+| Security boundary | Dedicated PostgreSQL role (`cadence_allocate_role`), forced tenant RLS, blinding isolation RLS (`cadence.blinding_scope = 'allocate'`), 21 CFR Part 11 signatures, `23000` append-only triggers |
 
 ## Mission & Tier 3 Contract Freeze
 
-Cadence Allocate owns randomization scheme execution, blinded participant treatment assignment, clinical supply kit custody (receipt, dispense, reconciliation), and strictly governed emergency unblinding.
+Cadence Allocate owns clinical randomization lists, permuted-block and Pocock-Simon minimization assignment, AES-256-GCM encrypted arm assignments, blinded-safe receipts, emergency unblinding governance, RTSM IP kit custody/reconciliation, Cell and Gene Therapy (CGT) vein-to-vein chain of custody, and investigational medical device UDI/deficiency/quarantine workflows.
 
-Per the locked 2+8 product map and ADR taxonomy, **Cadence Allocate is under Tier 3 Contract Freeze**:
+Per ADR `2026-12-01-product-taxonomy-and-branding`, Tier 3 contracts are frozen (0% active roadmap allocation). Core owns canonical study, site, and participant identities (`K-SCOPE-1`, `K-XS-1`).
 
-- **Zero new UI** is permitted in `apps/web`, `apps/subject-portal`, or `packages/ui` until Tier 1 external pilot readiness is achieved.
-- Only frozen, blinded-safe public contracts (`Cadence.Products.Allocate.Contracts`), isolated backend services, and database-enforced blinding barriers are delivered in this phase.
+## Migrated Services & Endpoints (`/api/v1/allocate`)
 
-Per **K-TRUTH-1**, **K-SCOPE-1**, **K-XS-1**, and **K-XS-2**, Cadence Core owns canonical study/participant identity and audit integrity. Allocate persists exclusively in schema `allocate` using strongly typed kernel identifiers (`ClinicalTenantId`, `ClinicalStudyId`, `ClinicalSiteId`, `ClinicalParticipantId`) with zero cross-schema SQL joins and zero references from sibling products to `Cadence.Products.Allocate` internals.
+- **Randomization Governance (`IAllocateSchemeGovernanceService`, `AllocateSchemeGovernanceService`):**
+  - `POST /api/v1/allocate/randomization/schemes` (draft versioned permuted-block or minimization scheme; `allocate.randomization.write`)
+  - `POST /api/v1/allocate/randomization/schemes/{schemeId:guid}/approve` (separation-of-duties approval + step-up signature `allocate.randomization.approve`)
+  - `GET /api/v1/allocate/randomization/schemes` (blinded-safe summary without arm lists)
+  - `POST /api/v1/allocate/subjects/{subjectId}/randomize` (blinded participant allocation + optional kit assignment + step-up signature `allocate.randomization.subject`)
+  - Preserves legacy `/schemes`, `/randomizations`, `/allocations`, `/unblinding/emergency`, and `/supply` routes.
+- **RTSM IP Kit Inventory & Reconciliation (`IAllocateIpKitService`, `AllocateIpKitService`):**
+  - `POST /api/v1/allocate/rtsm/kits/validate-scan`, `POST /api/v1/allocate/rtsm/kits/reconcile-batch` (`allocate.rtsm.reconcile_batch` signature), `POST /api/v1/allocate/rtsm/kits/seed-inventory`
+  - `GET /api/v1/allocate/rtsm/kits/certificates/{certificateId}`, `GET /api/v1/allocate/rtsm/kits/inventory/{studyId}/{siteId}`
+- **CGT Vein-to-Vein Chain of Custody (`IAllocateCgtService`, `AllocateCgtService`):**
+  - `POST /api/v1/allocate/rtsm/cgt/{apheresis,milestone,manufacturing-bind,bedside-verify,infuse,returns,destruction-certificate,verify-barcode}` (ISBT-128 DIN validation, cryogenic excursion quarantine, dual-verifier/dual-witness v3 HS256 step-up tokens, HMAC barcode verification)
+  - `GET /api/v1/allocate/rtsm/cgt/{chain-of-custody/{studyId}/{subjectId},certificates/{studyId},reconciliations/{studyId}}`
+- **Investigational Medical Devices (`IAllocateDeviceService`, `AllocateDeviceService`, `UdiParser`):**
+  - `POST /api/v1/allocate/devices/{parse-udi,inventory,dispense,deficiencies,quarantine,quarantine/release}` (GS1/HIBCC UDI decoding, dispensation quarantine/expiry gate, SADE auto-quarantine, step-up quarantine release)
+  - `GET /api/v1/allocate/devices/{inventory,deficiencies,deficiencies/{deficiency_id},quarantine,investigation-summary}`
 
-## Blinded-Safe Public Contracts
+## PostgreSQL Isolation & Migrations
 
-All general-purpose contracts in `Cadence.Products.Allocate.Contracts` are strictly blinded:
-
-- `RandomizationReceipt` and `BlindedAllocationSummary` expose only opaque `AllocationId`, `KitReference`, `StratumKey`, `SequenceNumber`, `AuditBlockHash`, and `AllocatedAtUtc`. They carry **zero** treatment arm codes, arm labels, or drug identity fields.
-- Emergency unblinding uses dedicated contracts (`EmergencyUnblindingRequest`, `EmergencyUnblindingReceipt`) gated behind explicit `allocate.unblind.emergency` authority.
-
-## PostgreSQL Blinding Role & RLS Isolation
-
-Database-layer blinding isolation is enforced independently of application code:
-
-1. **Dedicated Blinding Role (`cadence_allocate_role`):** Created as `NOLOGIN NOSUPERUSER NOBYPASSRLS`. Only members of `cadence_allocate_role` receive `USAGE` on schema `allocate` and DML privileges on `allocate.*` tables.
-2. **Explicit Revocation:** `REVOKE ALL` on schema `allocate`, all tables, and all sequences from `PUBLIC` and all non-Allocate runtime roles (`cadence_app`, `cadence_platform_app`, `cadence_folio_role`, `cadence_atlas_role`, `cadence_beacon_role`, `cadence_assure_role`, `cadence_workspace_role`).
-3. **Forced Tenant RLS + RESTRICTIVE Blinding Policy:**
-   - Every table in schema `allocate` (`audit_log_entries` and all 5 domain tables) enforces `GxPTenantRlsSql.EnableForTenantColumn("allocate", table)` (`FORCE ROW LEVEL SECURITY`).
-   - Sensitive blinding tables (`allocate_treatment_arms`, `allocate_randomization_allocations`, `allocate_unblinding_events`) additionally enforce an `AS RESTRICTIVE` PostgreSQL RLS policy (`allocate_blinding_role_barrier`) requiring BOTH `pg_has_role(current_user, 'cadence_allocate_role', 'MEMBER')` AND `current_setting('cadence.blinding_scope', true) = 'allocate'`.
-4. **Insert-Only Immutability Triggers:** PostgreSQL triggers on `allocate_randomization_allocations` and `allocate_unblinding_events` reject `UPDATE` and `DELETE` with `integrity_constraint_violation` (`23000`).
-
-## Emergency Unblinding Governance (21 CFR Part 11)
-
-Emergency unblinding is fail-closed and requires all of the following:
-
-- Authenticated, tenant-scoped caller with explicit `allocate.unblind.emergency` capability evaluated by `IGxPAuthorityEvaluator`.
-- Non-empty `StepUpVerificationToken`, `ClinicalJustification`, `ReasonForChange`, and `SignerDisplayName`.
-- Cryptographic 21 CFR Part 11 e-signature receipt issued via `IGxPESignatureService.Sign(...)` bound to the allocation digest and revision.
-- Immutable Merkle-chained audit record appended via `IGxPMerkleAuditService`.
+- `20261201010000_InitialAllocateSchema`: base blinding role, `allocate_*` tables, and `23000` immutability triggers.
+- `20261207010000_AddAllocateRtsmCgtDevicesAndGovernance`: reconciles `audit_log_entries`, creates `consumed_signature_tokens`, adds 14 governed Allocate tables with forced tenant RLS (`GxPTenantRlsSql`), restrictive blinding RLS on `randomization_list_slots` and `randomization_allocations`, and `23000` append-only triggers (`AllocateRtsmTriggerSql`).
+- Verified against `AllocateDbContextDesignTimeFactory` (`HasPendingModelChanges() == false`).

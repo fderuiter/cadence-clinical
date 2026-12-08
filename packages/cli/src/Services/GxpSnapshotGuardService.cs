@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 using Cadence.Compliance;
 using Cadence.ToolingCore.Services;
@@ -12,7 +14,7 @@ namespace Cadence.Cli.Services;
 /// RTM, the IQ/OQ/PQ report or the archived run reports. Only <c>gxp snapshot</c>, run with
 /// <c>CADENCE_GXP_SNAPSHOT=1</c> by the integration owner, may.
 /// </summary>
-public static class GxpSnapshotGuardService
+public static partial class GxpSnapshotGuardService
 {
     /// <summary>The ref a branch is compared with, as in <c>cadence ci</c>.</summary>
     public const string DefaultBaseRef = GitRevisionScopeService.DefaultBaseRef;
@@ -35,13 +37,25 @@ public static class GxpSnapshotGuardService
     {
         bool snapshot = snapshotMode ?? GxpSnapshotPolicy.IsSnapshotMode();
         string effectiveBaseRef = GitRevisionScopeService.NormalizeBaseRef(baseRef);
+        string resolvedEvent = (eventName ?? Environment.GetEnvironmentVariable(GitRevisionScopeService.GitHubEventNameVariable) ?? string.Empty).Trim();
 
         // Taking a snapshot: CI compares the documents it regenerated with the ones staged for the snapshot, ignoring
         // the evidence block, and puts the staged copy back when only that block moved.
         if (snapshot && !preCommit)
         {
             Console.WriteLine($"[GXP SNAPSHOT] {GxpSnapshotPolicy.SnapshotEnvironmentVariable}=1: comparing the regenerated documents with the snapshot.");
-            return GxpDocsDiffService.Compare(repoRoot, restoreWhenEquivalent: true);
+            int diffExitCode = GxpDocsDiffService.Compare(repoRoot, restoreWhenEquivalent: true);
+            if (diffExitCode != 0)
+            {
+                return diffExitCode;
+            }
+
+            if (IsPullRequestOrMergeGroupEvent(resolvedEvent))
+            {
+                return VerifyPrSnapshotTestedRevisions(repoRoot, effectiveBaseRef);
+            }
+
+            return 0;
         }
 
         if (preCommit)
@@ -126,6 +140,95 @@ public static class GxpSnapshotGuardService
 
         return Evaluate(changed, snapshot, $"changed since {effectiveBaseRef}");
     }
+
+    /// <summary>
+    /// Verifies that every committed GxP snapshot document modified in a <c>pull_request</c> or <c>merge_group</c>
+    /// records a <c>- **Tested revision:** `&lt;sha&gt;`</c> that is already a valid ancestor commit of
+    /// <paramref name="effectiveBaseRef"/>, preventing unmerged branch SHAs from being baked into the RTM.
+    /// </summary>
+    internal static int VerifyPrSnapshotTestedRevisions(string repoRoot, string effectiveBaseRef)
+    {
+        if (GitRevisionScopeService.TryResolveCommitSha(repoRoot, effectiveBaseRef) is null)
+        {
+            Console.WriteLine($"[GXP SNAPSHOT] [ERROR] Could not resolve base ref '{effectiveBaseRef}' while verifying PR snapshot tested revision.");
+            return 1;
+        }
+
+        string? mergeBase = GitRevisionScopeService.TryResolveBranchCompareBase(repoRoot, effectiveBaseRef);
+        if (string.IsNullOrEmpty(mergeBase))
+        {
+            Console.WriteLine($"[GXP SNAPSHOT] [ERROR] Could not resolve merge base between '{effectiveBaseRef}' and HEAD while verifying PR snapshot tested revision.");
+            return 1;
+        }
+
+        IReadOnlyList<string> changed = GitRevisionScopeService.CollectChangedFilesSinceCommit(
+            repoRoot,
+            mergeBase,
+            includeDeletions: false,
+            includeUntracked: false);
+
+        var differsFromBase = GitRevisionScopeService.TryGetPathsDifferingFromRevision(repoRoot, effectiveBaseRef, cached: false);
+        if (differsFromBase is not null)
+        {
+            var differing = new HashSet<string>(differsFromBase, StringComparer.Ordinal);
+            changed = [.. changed.Where(differing.Contains)];
+        }
+
+        var touchedSnapshots = GxpSnapshotPolicy.SnapshotPaths(changed);
+        if (touchedSnapshots.Count == 0)
+        {
+            return 0;
+        }
+
+        var modifiedDocuments = touchedSnapshots
+            .Where(path => GxpSnapshotPolicy.Documents.Contains(path, StringComparer.Ordinal))
+            .ToList();
+
+        foreach (string docPath in modifiedDocuments)
+        {
+            string fullPath = Path.Combine(repoRoot, docPath);
+            string? content = File.Exists(fullPath)
+                ? File.ReadAllText(fullPath)
+                : GitRevisionScopeService.ReadFileAtRevision(repoRoot, "HEAD", docPath);
+
+            if (string.IsNullOrWhiteSpace(content))
+            {
+                Console.WriteLine($"[GXP SNAPSHOT] [ERROR] Modified GxP snapshot '{docPath}' is missing or empty.");
+                return 1;
+            }
+
+            Match shaMatch = TestedRevisionShaRegex().Match(content);
+            if (!shaMatch.Success)
+            {
+                Console.WriteLine($"[GXP SNAPSHOT] [ERROR] Modified GxP snapshot '{docPath}' is missing a valid '- **Tested revision:** `<sha>`' entry.");
+                return 1;
+            }
+
+            string testedSha = shaMatch.Groups["sha"].Value;
+            if (GitRevisionScopeService.TryResolveCommitSha(repoRoot, testedSha) is null)
+            {
+                Console.WriteLine($"[GXP SNAPSHOT] [ERROR] Modified GxP snapshot '{docPath}' records tested revision '{testedSha}', which is not a valid commit in this repository.");
+                return 1;
+            }
+
+            if (!GitRevisionScopeService.RunGitZeroExit(repoRoot, "merge-base", "--is-ancestor", testedSha, effectiveBaseRef))
+            {
+                Console.WriteLine(
+                    $"[GXP SNAPSHOT] [ERROR] Modified GxP snapshot '{docPath}' records tested revision '{testedSha}', " +
+                    $"which is not an ancestor of '{effectiveBaseRef}'.");
+                return 1;
+            }
+        }
+
+        return 0;
+    }
+
+    private static bool IsPullRequestOrMergeGroupEvent(string? eventName) =>
+        string.Equals(eventName, "pull_request", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(eventName, "merge_group", StringComparison.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"- \*\*Tested revision:\*\* `(?<sha>[0-9a-fA-F]{7,40})`")]
+    private static partial Regex TestedRevisionShaRegex();
 
     /// <summary>
     /// Evaluates fail-closed CI provenance for <c>CADENCE_GXP_SNAPSHOT=1</c>: same-repository owner pull requests,

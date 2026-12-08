@@ -1,21 +1,27 @@
 # Cadence Vigil
 
-Tier 3. The contract freeze permits backend extraction only. Vigil has no new UI.
+| Field             | Value                                                                                                                                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product           | Cadence Vigil                                                                                                                                                                                              |
+| Tier              | 3 (Contracts frozen; Phase 5C-2 execution parity)                                                                                                                                                          |
+| Schema            | `vigil` (`VigilDbContext`)                                                                                                                                                                                 |
+| Route prefix      | `/api/v1/vigil`                                                                                                                                                                                            |
+| Security boundary | Forced PostgreSQL tenant RLS (`GxPTenantRlsSql`), `IGxPClinicalWriteLock`, `VigilSiteScopeFilter`, `vigil.cec.chair_adjudicate` step-up signature (`consumed_signature_tokens`), Merkle-chained audit logs |
 
-Vigil owns safety cases, serious adverse event reconciliation, ICH E2B(R3) export,
-and blinded Clinical Endpoint Adjudication Committee (CEC) decisions.
-The staff API is grouped under `/api/v1/vigil` within the platform host and
-persists operational evidence in the dedicated PostgreSQL schema `vigil`.
+## Mission & Tier 3 Contract Freeze
 
-- Safety cases are scoped to tenant, study and site.
-- SAE reconciliation uses the public Folio projection for the signed `SAE`
-  form and records its revision, audit hash, comparison version, and discrepant
-  field identifiers for `AE_TERM`, `AE_ONSET_DATE`, and `AE_SERIOUS`.
-- E2B(R3) export reuses the existing Safety template and ICH schemas.
-- CEC readers see masked dossiers and chair determinations. Finalization checks
-  the linked case against the Core clinical lock and binds the step-up verified
-  signer, signing intent, timestamp and exact dossier revision.
-- The schema forces tenant RLS on domain tables and the Merkle audit trail.
-- Vigil has zero access to Allocate persistence and no treatment-arm fields.
+Cadence Vigil owns safety case management, Serious Adverse Event (SAE) reconciliation against immutable Folio eCRF revisions, Clinical Endpoint Committee (CEC) adjudication dossiers with masked participant identifiers and 21 CFR Part 11 chair sign-off manifests, and ICH E2B(R3) ICSR XML/XSD rendering.
 
-`Cadence.Products.Vigil.Contracts` is the only cross-product reference surface.
+## Endpoints & Workflows (`/api/v1/vigil`)
+
+- **Safety Cases & SAE Reconciliation (`VigilSafetyCaseService`, `SaeFieldComparison`):**
+  - Site-scoped safety case registration, read, and Folio SAE discrepancy reconciliation.
+- **Clinical Endpoint Committee (CEC) Adjudication (`VigilEndpoints`, `CecDecision`):**
+  - Site-scoped routes: `POST`/`GET /api/v1/vigil/studies/{studyKey}/sites/{siteKey}/cec-dossiers`, `POST .../chair-adjudicate`
+  - Direct dossier parity routes: `GET /api/v1/vigil/cec/dossiers/{id}` and `POST /api/v1/vigil/cec/dossiers/{id}/chair-adjudicate`
+  - Preserves `IGxPClinicalWriteLock`, optimistic concurrency (`ExpectedVersionIndex`), step-up signature verification (`vigil.cec.chair_adjudicate`), and SHA-256 `RecordDigest` signing via `CecDecision.Sign`.
+
+## Persistence & Migrations
+
+- `VigilDbContextFactory`: `IDesignTimeDbContextFactory<VigilDbContext>` verified with `HasPendingModelChanges() == false`.
+- Schema `vigil` owns `safety_cases`, `sae_reconciliations`, `cec_dossiers`, `consumed_signature_tokens`, and `audit_log_entries` with forced tenant RLS.
