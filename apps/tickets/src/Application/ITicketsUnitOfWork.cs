@@ -5,5 +5,5 @@ namespace Cadence.Apps.Tickets.Application;
 
 public interface ITicketsUnitOfWork
 {
-    Task<int> CommitAsync(CancellationToken cancellationToken = default);
+    Task<int> PersistAuditedChangesAsync(CancellationToken cancellationToken = default);
 }

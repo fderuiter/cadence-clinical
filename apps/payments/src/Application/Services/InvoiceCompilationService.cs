@@ -204,7 +204,7 @@ public sealed class InvoiceCompilationService(
                 rolesText,
                 signature: verifiedSignature);
 
-            await unitOfWork.CommitAsync();
+            await unitOfWork.PersistAuditedChangesAsync();
 
             return Results.Created(
                 $"/api/v1/payments/invoices/{invoice.Id}",
@@ -313,7 +313,7 @@ public sealed class InvoiceCompilationService(
                     batchExecutionId,
                     verifiedSignature);
 
-                await unitOfWork.CommitAsync();
+                await unitOfWork.PersistAuditedChangesAsync();
 
                 successfulSites++;
                 totalInvoices++;
@@ -395,7 +395,7 @@ public sealed class InvoiceCompilationService(
         };
 
         dbContext.PaymentAuditLogs.Add(masterAudit);
-        await unitOfWork.CommitAsync();
+        await unitOfWork.PersistAuditedChangesAsync();
 
         batchAuditLogs.Insert(0, new PaymentAuditLogDto(
             Id: masterAudit.Id,

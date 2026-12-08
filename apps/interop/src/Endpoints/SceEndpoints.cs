@@ -48,37 +48,37 @@ public static class SceEndpoints
             .WithTags("Cadence.Apps.Interop");
 
         group.MapGet("/programs", ListProgramsAsync)
-            .RequirePermission("sce_program:read")
+            .RequireDynamicCapability("sce_program:read")
             .RequireCallerStudyScope()
             .Produces<ProgramListResponseDto>(StatusCodes.Status200OK);
 
         group.MapPost("/programs", CreateProgramAsync)
-            .RequirePermission("sce_program:create")
+            .RequireDynamicCapability("sce_program:create")
             .RequireCallerStudyScope()
             .Produces<ProgramResponseDto>(StatusCodes.Status201Created);
 
         group.MapGet("/programs/{program_id}", GetProgramAsync)
-            .RequirePermission("sce_program:read")
+            .RequireDynamicCapability("sce_program:read")
             .RequireCallerStudyScope()
             .Produces<ProgramResponseDto>(StatusCodes.Status200OK);
 
         group.MapPost("/validate-lockfile", ValidateLockfile)
-            .RequirePermission("sce_program:read")
+            .RequireDynamicCapability("sce_program:read")
             .RequireTenantScope()
             .Produces<ValidateLockfileResponseDto>(StatusCodes.Status200OK);
 
         group.MapGet("/lock-tokens", ListLockTokensAsync)
-            .RequirePermission("sce_lock_token:read")
+            .RequireDynamicCapability("sce_lock_token:read")
             .RequireCallerStudyScope()
             .Produces<LockTokenListResponseDto>(StatusCodes.Status200OK);
 
         group.MapPost("/lock-tokens", IssueLockTokenAsync)
-            .RequirePermission("sce_lock_token:issue")
+            .RequireDynamicCapability("sce_lock_token:issue")
             .RequireCallerStudyScope()
             .Produces<LockTokenResponseDto>(StatusCodes.Status201Created);
 
         group.MapPost("/lock-tokens/{token_id}/revoke", RevokeLockTokenAsync)
-            .RequirePermission("sce_lock_token:revoke")
+            .RequireDynamicCapability("sce_lock_token:revoke")
             .RequireCallerStudyScope()
             .Produces<Dictionary<string, object>>(StatusCodes.Status200OK);
 

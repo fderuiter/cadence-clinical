@@ -242,7 +242,7 @@ public sealed class TicketAuthoringService(
                 acknowledge_target_at = sla.AcknowledgeTargetAt,
                 sla_target_at = sla.ResolutionTargetAt,
             })));
-        await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(ct).ConfigureAwait(false);
 
         TicketResponseDto dto = TicketScopeAndMappingHelpers.ToResponseDto(ticket);
         return TypedResults.Created($"/api/v1/tickets/{ticket.Id}", dto);
@@ -370,7 +370,7 @@ public sealed class TicketAuthoringService(
                 priority = ticket.Priority,
                 revision = ticket.VersionIndex,
             })));
-        await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(ct).ConfigureAwait(false);
 
         return TypedResults.Ok(TicketScopeAndMappingHelpers.ToResponseDto(ticket));
     }
@@ -475,7 +475,7 @@ public sealed class TicketAuthoringService(
                 comment_id = comment.Id,
                 visibility = comment.Visibility,
             })));
-        await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(ct).ConfigureAwait(false);
 
         return TypedResults.Created(
             $"/api/v1/tickets/{ticket.Id}/comments/{comment.Id}",

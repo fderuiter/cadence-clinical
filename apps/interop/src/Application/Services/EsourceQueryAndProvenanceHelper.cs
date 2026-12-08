@@ -88,7 +88,7 @@ internal static class EsourceQueryAndProvenanceHelper
             ChangeReason = request.ChangeReason ?? "CRC Raised eSource Discrepancy Query"
         });
 
-        await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+        await unitOfWork.PersistAuditedChangesAsync(ct).ConfigureAwait(false);
 
         return Results.Ok(new EhrReconcileActionResponse(
             Success: true,

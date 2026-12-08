@@ -92,7 +92,7 @@ public sealed class StipendApplicationService(
                 ReasonForChange = "SoA visit stipend compensation rule updated",
                 VersionIndex = existing.VersionIndex
             });
-            await unitOfWork.CommitAsync();
+            await unitOfWork.PersistAuditedChangesAsync();
 
             return Results.Ok(existing);
         }
@@ -135,7 +135,7 @@ public sealed class StipendApplicationService(
             VersionIndex = 1
         });
 
-        await unitOfWork.CommitAsync();
+        await unitOfWork.PersistAuditedChangesAsync();
 
         return Results.Ok(rule);
     }
@@ -292,7 +292,7 @@ public sealed class StipendApplicationService(
                         ReasonForChange = "Stipend amount exceeds IRB anti-coercion cap limit",
                         VersionIndex = wallet.VersionIndex
                     });
-                    await unitOfWork.CommitAsync(ct);
+                    await unitOfWork.PersistAuditedChangesAsync(ct);
 
                     return Results.Ok(new VisitVerificationResponseDto(
                         Status: "FLAGGED_FOR_REVIEW",
@@ -330,7 +330,7 @@ public sealed class StipendApplicationService(
                         ReasonForChange = "Stipend amount exceeds auto-disbursement safety threshold",
                         VersionIndex = wallet.VersionIndex
                     });
-                    await unitOfWork.CommitAsync(ct);
+                    await unitOfWork.PersistAuditedChangesAsync(ct);
 
                     return Results.Ok(new VisitVerificationResponseDto(
                         Status: "FLAGGED_FOR_REVIEW",
@@ -371,7 +371,7 @@ public sealed class StipendApplicationService(
                         ReasonForChange = "Participant YTD taxable earnings reach or exceed $600.00 IRS 1099 threshold without verified W-9",
                         VersionIndex = wallet.VersionIndex
                     });
-                    await unitOfWork.CommitAsync(ct);
+                    await unitOfWork.PersistAuditedChangesAsync(ct);
 
                     return Results.Ok(new VisitVerificationResponseDto(
                         Status: "FLAGGED_FOR_REVIEW",
@@ -443,7 +443,7 @@ public sealed class StipendApplicationService(
                     VersionIndex = wallet.VersionIndex
                 });
 
-                await unitOfWork.CommitAsync(ct);
+                await unitOfWork.PersistAuditedChangesAsync(ct);
 
                 return Results.Ok(new VisitVerificationResponseDto(
                     Status: "CREDITED",

@@ -2,7 +2,9 @@ using System.Threading.Tasks;
 
 using Cadence.Apps.Payments.Application.Services;
 using Cadence.Security.DependencyInjection;
+using Cadence.Security.Rbac;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -15,6 +17,13 @@ namespace Cadence.Apps.Payments.Endpoints;
 /// </summary>
 public static class ExpenseEndpoints
 {
+    internal static TBuilder RequireDynamicCapability<TBuilder>(this TBuilder builder, string capability)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(new AuthorizeAttribute
+        {
+            Policy = PermissionPolicyProvider.PolicyName(capability),
+        });
+
     public static IEndpointRouteBuilder MapExpenseEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1/payments")
@@ -22,52 +31,52 @@ public static class ExpenseEndpoints
 
         group.MapGet("/participant/expenses", ListExpenseClaims)
             .WithName("ListExpenseClaims")
-            .RequirePermission("payments_expense:read").RequireCallerStudyScope()
+            .RequireDynamicCapability("payments_expense:read").RequireCallerStudyScope()
             .WithSummary("List travel and meal expense reimbursement claims.");
 
         group.MapPost("/participant/expenses", SubmitStaffExpenseClaim)
             .WithName("SubmitExpenseClaim")
-            .RequirePermission("payments_expense:submit").RequireCallerStudyScope()
+            .RequireDynamicCapability("payments_expense:submit").RequireCallerStudyScope()
             .WithSummary("Submit travel/meal expense claim for coordinator review.");
 
         group.MapPost("/participant/expenses/ocr-extract", ExtractStaffReceiptOcr)
             .WithName("ExtractReceiptOcr")
-            .RequirePermission("payments_expense:submit").RequireCallerStudyScope()
+            .RequireDynamicCapability("payments_expense:submit").RequireCallerStudyScope()
             .WithSummary("Extract metadata from receipt image/text using rule-based OCR engine.");
 
         group.MapPost("/participant/expenses/{claimId}/review", ReviewExpenseClaim)
             .WithName("ReviewExpenseClaim")
-            .RequirePermission("payments_expense:review").RequireCallerStudyScope()
+            .RequireDynamicCapability("payments_expense:review").RequireCallerStudyScope()
             .WithSummary("Coordinator 1-click review and approval/rejection of expense claim.");
 
         group.MapPost("/participant/me/expenses/ocr-extract", ExtractSelfReceiptOcr)
             .WithName("ExtractSelfReceiptOcr")
-            .RequirePermission("payments_self_expense:ocr_scan").RequireCallerStudyScope()
+            .RequireDynamicCapability("payments_self_expense:ocr_scan").RequireCallerStudyScope()
             .WithSummary("Extracts merchant, date, category, and amount from an uploaded receipt image for the signed participant.");
 
         group.MapPost("/participant/me/expenses", SubmitSelfExpenseClaim)
             .WithName("SubmitSelfExpenseClaim")
-            .RequirePermission("payments_self_expense:submit").RequireCallerStudyScope()
+            .RequireDynamicCapability("payments_self_expense:submit").RequireCallerStudyScope()
             .WithSummary("Submits a travel or meal expense claim for the signed participant with policy auto-approval and direct ACH dispatch.");
 
         group.MapGet("/participant/transactions", ListTransactions)
             .WithName("ListTransactions")
-            .RequirePermission("payments_wallet:read").RequireCallerStudyScope()
+            .RequireDynamicCapability("payments_wallet:read").RequireCallerStudyScope()
             .WithSummary("List participant wallet transactions ledger.");
 
         group.MapGet("/participant/disbursements", ListDisbursements)
             .WithName("ListDisbursements")
-            .RequirePermission("payments_wallet:read").RequireCallerStudyScope()
+            .RequireDynamicCapability("payments_wallet:read").RequireCallerStudyScope()
             .WithSummary("List digital disbursement dispatches.");
 
         group.MapPost("/participant/disbursements/{id}/settle", SettleDisbursement)
             .WithName("SettleDisbursement")
-            .RequirePermission("payments_wallet:disburse").RequireCallerStudyScope()
+            .RequireDynamicCapability("payments_wallet:disburse").RequireCallerStudyScope()
             .WithSummary("Marks a dispatched digital disbursement as settled upon confirmation.");
 
         group.MapGet("/audit-logs", GetAuditLogs)
             .WithName("GetPaymentAuditLogs")
-            .RequirePermission("payments_audit_log:read").RequireCallerStudyScope()
+            .RequireDynamicCapability("payments_audit_log:read").RequireCallerStudyScope()
             .WithSummary("Retrieve payment audit ledger records.");
 
         return routes;

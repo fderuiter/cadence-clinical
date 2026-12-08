@@ -10,6 +10,7 @@ using Cadence.Apps.Payments.Domain;
 using Cadence.Apps.Payments.Domain.Ledger;
 using Cadence.Apps.Payments.Infrastructure.Persistence;
 using Cadence.Contracts;
+using Cadence.Database;
 using Cadence.Database.Audit;
 using Cadence.Kernel;
 using Cadence.Kernel.Time;
@@ -90,7 +91,7 @@ public sealed class ClinicalVisitCompletedConsumer(
                 VersionIndex = 1
             };
             dbContext.PaymentAuditLogs.Add(contractNotFoundAudit);
-            await dbContext.SaveChangesAsync(context.CancellationToken);
+            await dbContext.PersistAuditedChangesAsync(_ => Task.FromResult(0), context.CancellationToken);
             return;
         }
 
@@ -205,7 +206,7 @@ public sealed class ClinicalVisitCompletedConsumer(
                 VersionIndex = 1
             };
             dbContext.PaymentAuditLogs.Add(unmatchedAudit);
-            await dbContext.SaveChangesAsync(context.CancellationToken);
+            await dbContext.PersistAuditedChangesAsync(_ => Task.FromResult(0), context.CancellationToken);
             return;
         }
 
@@ -330,7 +331,7 @@ public sealed class ClinicalVisitCompletedConsumer(
         };
         dbContext.PaymentAuditLogs.Add(auditEntry);
 
-        await dbContext.SaveChangesAsync(context.CancellationToken);
+        await dbContext.PersistAuditedChangesAsync(_ => Task.FromResult(0), context.CancellationToken);
 
         logger?.LogInformation("Successfully generated {Count} payables for visit milestone {VisitCode} (TriggerEventId: {TriggerEventId}).",
             createdPayables.Count, msg.VisitCode, triggerEventId);

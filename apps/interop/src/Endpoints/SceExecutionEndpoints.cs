@@ -20,27 +20,27 @@ public static class SceExecutionEndpoints
             .WithTags("Cadence.Apps.Interop");
 
         group.MapPost("/execute", ExecuteProgramAsync)
-            .RequirePermission("sce_run:execute")
+            .RequireDynamicCapability("sce_run:execute")
             .RequireCallerStudyScope()
             .Produces<ExecuteProgramResponseDto>(StatusCodes.Status200OK);
 
         group.MapGet("/runs", ListRunsAsync)
-            .RequirePermission("sce_run:read")
+            .RequireDynamicCapability("sce_run:read")
             .RequireCallerStudyScope()
             .Produces<ExecutionRunListResponseDto>(StatusCodes.Status200OK);
 
         group.MapGet("/runs/{run_id}", GetRunAsync)
-            .RequirePermission("sce_run:read")
+            .RequireDynamicCapability("sce_run:read")
             .RequireCallerStudyScope()
             .Produces<ExecutionRunDetailResponseDto>(StatusCodes.Status200OK);
 
         group.MapPost("/runs/{run_id}/verify", VerifyRunManifestAsync)
-            .RequirePermission("sce_run:read")
+            .RequireDynamicCapability("sce_run:read")
             .RequireCallerStudyScope()
             .Produces<VerifyManifestResponseDto>(StatusCodes.Status200OK);
 
         group.MapGet("/runs/{run_id}/artifacts/{artifact_id}", GetRunArtifactAsync)
-            .RequirePermission("sce_run:read")
+            .RequireDynamicCapability("sce_run:read")
             .RequireCallerStudyScope()
             .Produces<Dictionary<string, object?>>(StatusCodes.Status200OK);
 

@@ -29,7 +29,7 @@ public static class TicketMutationEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .RequirePermission("tickets:create")
+            .RequireDynamicCapability("tickets:create")
             .AddEndpointFilter<ChangeReasonHeaderFilter>();
 
         group.MapPatch("/{ticket_id}", UpdateTicketAsync)
@@ -40,7 +40,7 @@ public static class TicketMutationEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .RequirePermission("tickets:create")
+            .RequireDynamicCapability("tickets:create")
             .AddEndpointFilter<ChangeReasonHeaderFilter>();
 
         group.MapPost("/{ticket_id}/comments", CreateTicketCommentAsync)
@@ -51,7 +51,7 @@ public static class TicketMutationEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .RequirePermission("tickets:comment")
+            .RequireDynamicCapability("tickets:comment")
             .AddEndpointFilter<ChangeReasonHeaderFilter>();
 
         group.MapPost("/{ticket_id}/transitions", TransitionTicketAsync)
@@ -62,7 +62,7 @@ public static class TicketMutationEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .RequirePermission("tickets:transition")
+            .RequireDynamicCapability("tickets:transition")
             .AddEndpointFilter<ChangeReasonHeaderFilter>();
 
         group.MapPost("/{ticket_id}/sign", SignTicketAsync)
@@ -73,7 +73,7 @@ public static class TicketMutationEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .RequirePermission("tickets:sign")
+            .RequireDynamicCapability("tickets:sign")
             .RequireElectronicSignature(SignTicketSemanticAction, SignTicketActionFor)
             .AddEndpointFilter<ChangeReasonHeaderFilter>();
 

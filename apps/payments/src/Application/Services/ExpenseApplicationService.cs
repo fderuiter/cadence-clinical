@@ -189,7 +189,7 @@ public sealed class ExpenseApplicationService(
             }
 
             dbContext.ParticipantExpenseClaims.Add(claim);
-            await unitOfWork.CommitAsync(ct);
+            await unitOfWork.PersistAuditedChangesAsync(ct);
 
             return Results.Ok(claim);
         });
@@ -263,7 +263,7 @@ public sealed class ExpenseApplicationService(
             ReasonForChange = "Receipt OCR scan performed",
             VersionIndex = 1
         });
-        await unitOfWork.CommitAsync();
+        await unitOfWork.PersistAuditedChangesAsync();
 
         return Results.Ok(new ReceiptOcrExtractResponseDto(
             OcrReadable: extracted.OcrReadable,
@@ -396,7 +396,7 @@ public sealed class ExpenseApplicationService(
                 });
             }
 
-            await unitOfWork.CommitAsync(ct);
+            await unitOfWork.PersistAuditedChangesAsync(ct);
 
             return Results.Ok(claim);
         });
@@ -513,7 +513,7 @@ public sealed class ExpenseApplicationService(
             ReasonForChange = "Disbursement confirmed and settled by payment rail",
             VersionIndex = disb.VersionIndex
         });
-        await unitOfWork.CommitAsync();
+        await unitOfWork.PersistAuditedChangesAsync();
 
         return Results.Ok(disb);
     }

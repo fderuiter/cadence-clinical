@@ -75,7 +75,7 @@ public sealed class InvoiceLifecycleService(
             ReasonForChange = "Self-billing invoice approved for ERP sync and payment processing",
             VersionIndex = inv.VersionIndex
         });
-        await unitOfWork.CommitAsync();
+        await unitOfWork.PersistAuditedChangesAsync();
 
         var lineItems = await dbContext.InvoiceLineItems.AsNoTracking().Where(l => l.InvoiceId == id).ToListAsync();
         var remittance = await dbContext.RemittanceAdvices.AsNoTracking().FirstOrDefaultAsync(r => r.InvoiceId == id);
@@ -129,7 +129,7 @@ public sealed class InvoiceLifecycleService(
             ReasonForChange = request.SignatureReason ?? "21 CFR Part 11 electronic signature applied to remittance statement",
             VersionIndex = remittance.VersionIndex
         });
-        await unitOfWork.CommitAsync();
+        await unitOfWork.PersistAuditedChangesAsync();
 
         return Results.Ok(PaymentScopeAndMappingHelpers.MapRemittanceAdviceResponse(remittance));
     }
@@ -195,7 +195,7 @@ public sealed class InvoiceLifecycleService(
             ReasonForChange = "Invoice settlement reconciled against bank wire statement",
             VersionIndex = inv.VersionIndex
         });
-        await unitOfWork.CommitAsync();
+        await unitOfWork.PersistAuditedChangesAsync();
 
         var lineItems = await dbContext.InvoiceLineItems.AsNoTracking().Where(l => l.InvoiceId == id).ToListAsync();
         var remittance = await dbContext.RemittanceAdvices.AsNoTracking().FirstOrDefaultAsync(r => r.InvoiceId == id);
@@ -262,7 +262,7 @@ public sealed class InvoiceLifecycleService(
             ReasonForChange = $"Self-billing invoice synced to {sys} ERP gateway",
             VersionIndex = inv.VersionIndex
         });
-        await unitOfWork.CommitAsync();
+        await unitOfWork.PersistAuditedChangesAsync();
 
         var lineItems = await dbContext.InvoiceLineItems.AsNoTracking().Where(l => l.InvoiceId == id).ToListAsync();
         var remittance = await dbContext.RemittanceAdvices.AsNoTracking().FirstOrDefaultAsync(r => r.InvoiceId == id);

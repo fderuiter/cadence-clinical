@@ -9,6 +9,7 @@ using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 using Cadence.Templating;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -47,7 +48,7 @@ public static class NotificationTemplateEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             // Study alerts are sent by sponsor staff and monitors (#4960, ADR-2511).
-            .RequirePermission(RenderPermission).RequireCallerStudyScope();
+            .RequireDynamicCapability(RenderPermission).RequireCallerStudyScope();
 
         return group;
     }
@@ -98,6 +99,13 @@ public static class NotificationTemplateEndpoints
             title: "Unknown template",
             detail: $"templateName must be one of: {string.Join(", ", catalog.Keys.Order(StringComparer.Ordinal))}.",
             extensions: new Dictionary<string, object?> { ["code"] = "TEMPLATE_NOT_ALLOWED" });
+
+    private static TBuilder RequireDynamicCapability<TBuilder>(this TBuilder builder, string capability)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(new AuthorizeAttribute
+        {
+            Policy = PermissionPolicyProvider.PolicyName(capability),
+        });
 }
 
 /// <summary>A rendered notification body.</summary>

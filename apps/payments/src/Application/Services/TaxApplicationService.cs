@@ -127,7 +127,7 @@ public sealed class TaxApplicationService(
                 ReasonForChange = "Form W-9 taxpayer identification certification submitted for the participant",
                 VersionIndex = wallet.VersionIndex
             });
-            await unitOfWork.CommitAsync(ct);
+            await unitOfWork.PersistAuditedChangesAsync(ct);
 
             return Results.Ok(PaymentScopeAndMappingHelpers.MapWalletToResponse(wallet));
         });
@@ -190,7 +190,7 @@ public sealed class TaxApplicationService(
                 ReasonForChange = "Site staff validated Form W-9 taxpayer identification",
                 VersionIndex = wallet.VersionIndex
             });
-            await unitOfWork.CommitAsync(ct);
+            await unitOfWork.PersistAuditedChangesAsync(ct);
 
             return Results.Ok(PaymentScopeAndMappingHelpers.MapWalletToResponse(wallet));
         });

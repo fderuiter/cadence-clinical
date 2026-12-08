@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Apps.Payments.Application;
+using Cadence.Database;
 
 namespace Cadence.Apps.Payments.Infrastructure.Persistence;
 
@@ -10,6 +11,6 @@ namespace Cadence.Apps.Payments.Infrastructure.Persistence;
 /// </summary>
 public sealed class PaymentsUnitOfWork(PaymentsDbContext dbContext) : IPaymentsUnitOfWork
 {
-    public Task<int> CommitAsync(CancellationToken ct = default) =>
-        dbContext.SaveChangesAsync(ct);
+    public Task<int> PersistAuditedChangesAsync(CancellationToken ct = default) =>
+        dbContext.PersistAuditedChangesAsync(_ => Task.FromResult(0), ct);
 }

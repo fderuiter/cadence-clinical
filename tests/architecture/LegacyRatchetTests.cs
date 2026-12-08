@@ -8,9 +8,9 @@ namespace Cadence.Architecture.Tests;
 
 public sealed partial class LegacyRatchetTests
 {
-    // C# member-call occurrences ratcheted downward in Phase 5D-1 (121/28/76 -> 72/7/49). Source paths include migrations and exclude build outputs.
+    // C# member-call occurrences locked to 0/0/0 repo-wide in Phase 5D-2 (72/7/49 -> 0/0/0). Source paths include migrations and exclude build outputs.
     [Theory]
-    [InlineData("apps", 72, 7, 49)]
+    [InlineData("apps", 0, 0, 0)]
     [InlineData("platform", 0, 0, 0)]
     [InlineData("products", 0, 0, 0)]
     public void DirectPermissionAndPersistenceCallsStayWithinBudget(

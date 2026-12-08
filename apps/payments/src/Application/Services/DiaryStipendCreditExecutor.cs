@@ -61,7 +61,7 @@ internal static class DiaryStipendCreditExecutor
                 ReasonForChange = "Diary stipend exceeds IRB anti-coercion cap; routed to review",
                 VersionIndex = wallet.VersionIndex
             });
-            await unitOfWork.CommitAsync(ct);
+            await unitOfWork.PersistAuditedChangesAsync(ct);
             return BuildFlaggedResponse(
                 wallet,
                 callerUserId,
@@ -97,7 +97,7 @@ internal static class DiaryStipendCreditExecutor
                 ReasonForChange = "Stipend amount exceeds auto-disbursement safety threshold",
                 VersionIndex = wallet.VersionIndex
             });
-            await unitOfWork.CommitAsync(ct);
+            await unitOfWork.PersistAuditedChangesAsync(ct);
             return BuildFlaggedResponse(
                 wallet,
                 callerUserId,
@@ -137,7 +137,7 @@ internal static class DiaryStipendCreditExecutor
                 ReasonForChange = "Diary stipend halted pending Form W-9 verification",
                 VersionIndex = wallet.VersionIndex
             });
-            await unitOfWork.CommitAsync(ct);
+            await unitOfWork.PersistAuditedChangesAsync(ct);
             return BuildFlaggedResponse(
                 wallet,
                 callerUserId,
@@ -200,7 +200,7 @@ internal static class DiaryStipendCreditExecutor
             VersionIndex = wallet.VersionIndex
         });
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         return Results.Ok(new SelfServiceDiaryStipendResponseDto(
             Success: true,

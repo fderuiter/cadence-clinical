@@ -5,7 +5,9 @@ using System.Threading.Tasks;
 
 using Cadence.Apps.Tickets.Application;
 using Cadence.Security.DependencyInjection;
+using Cadence.Security.Rbac;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -37,7 +39,7 @@ public static class TicketEndpoints
             .Produces<IReadOnlyList<TicketResponseDto>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .RequirePermission("tickets:read");
+            .RequireDynamicCapability("tickets:read");
 
         group.MapGet("/{ticket_id}", GetTicketAsync)
             .WithName("GetTicket")
@@ -45,7 +47,7 @@ public static class TicketEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission("tickets:read");
+            .RequireDynamicCapability("tickets:read");
 
         group.MapGet("/{ticket_id}/comments", ListTicketCommentsAsync)
             .WithName("ListTicketComments")
@@ -53,7 +55,7 @@ public static class TicketEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission("tickets:read");
+            .RequireDynamicCapability("tickets:read");
 
         group.MapGet("/{ticket_id}/audit-trail", GetTicketAuditTrailAsync)
             .WithName("GetTicketAuditTrail")
@@ -61,13 +63,20 @@ public static class TicketEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequirePermission("tickets:read");
+            .RequireDynamicCapability("tickets:read");
 
         app.MapTicketMutationEndpoints();
         return app;
     }
 
     public static string SignTicketAction(string ticketId) => $"/api/v1/tickets/{ticketId}/sign";
+
+    internal static TBuilder RequireDynamicCapability<TBuilder>(this TBuilder builder, string capability)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(new AuthorizeAttribute
+        {
+            Policy = PermissionPolicyProvider.PolicyName(capability),
+        });
 
     private static Task<IResult> ListTicketsAsync(
         [FromQuery(Name = "status")] string? status,
