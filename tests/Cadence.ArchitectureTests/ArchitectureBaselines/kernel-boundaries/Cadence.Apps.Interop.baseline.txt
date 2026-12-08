@@ -19,12 +19,6 @@ K-MOD-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EhrReconciliationCandid
 K-MOD-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EhrReconciliationCandidateRecord.StudyId
 K-MOD-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EhrReconciliationCandidateRecord.SubjectId
 K-MOD-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EhrReconciliationCandidateRecord.TenantId
-K-MOD-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EproSubmission.SubjectId
-K-MOD-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EproSubmission.TenantId
-K-MOD-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EproSubmissionDefeated.SubjectId
-K-MOD-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EproSubmissionDefeated.TenantId
-K-MOD-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EproSubmissionQuarantine.SubjectId
-K-MOD-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EproSubmissionQuarantine.TenantId
 K-MOD-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.ExecutionRunRecord.StudyId
 K-MOD-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.ExecutionRunRecord.TenantId
 K-MOD-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.Instrument.TenantId
@@ -63,9 +57,6 @@ K-XS-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EhrEndpointRecord.StudyI
 K-XS-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EhrReconciliationCandidateRecord.SiteId
 K-XS-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EhrReconciliationCandidateRecord.StudyId
 K-XS-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EhrReconciliationCandidateRecord.SubjectId
-K-XS-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EproSubmission.SubjectId
-K-XS-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EproSubmissionDefeated.SubjectId
-K-XS-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.EproSubmissionQuarantine.SubjectId
 K-XS-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.ExecutionRunRecord.StudyId
 K-XS-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.InteropAuditLog
 K-XS-1|Cadence.Apps.Interop|Cadence.Apps.Interop.Domain.SensorDailySummaryRecord.SiteId

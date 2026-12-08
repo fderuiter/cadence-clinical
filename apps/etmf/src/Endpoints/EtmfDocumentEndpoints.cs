@@ -21,18 +21,18 @@ public static class EtmfDocumentEndpoints
 
         group.MapGet("/documents", GetDocuments)
             .Produces<List<TmfDocumentSummaryDto>>(StatusCodes.Status200OK)
-            .RequirePermission("etmf_document:read")
+            .RequireDynamicCapability("etmf_document:read")
             .RequireCallerStudyAndSiteScope();
         group.MapGet("/documents/{document_id}", GetDocumentById)
             .Produces<TmfDocumentDetailDto>(StatusCodes.Status200OK)
-            .RequirePermission("etmf_document:read")
+            .RequireDynamicCapability("etmf_document:read")
             .RequireCallerStudyAndSiteScope();
-        group.MapGet("/documents/{document_id}/content", DownloadDocumentContent).RequirePermission("etmf_document:read").RequireCallerStudyAndSiteScope();
-        group.MapPost("/documents/{document_id}/submit-qc", SubmitDocumentForQc).RequirePermission("etmf_document:create").RequireCallerStudyAndSiteScope();
-        group.MapPatch("/documents/{document_id}/taxonomy", UpdateDocumentTaxonomy).RequirePermission("etmf_document:tag").RequireCallerStudyAndSiteScope();
+        group.MapGet("/documents/{document_id}/content", DownloadDocumentContent).RequireDynamicCapability("etmf_document:read").RequireCallerStudyAndSiteScope();
+        group.MapPost("/documents/{document_id}/submit-qc", SubmitDocumentForQc).RequireDynamicCapability("etmf_document:create").RequireCallerStudyAndSiteScope();
+        group.MapPatch("/documents/{document_id}/taxonomy", UpdateDocumentTaxonomy).RequireDynamicCapability("etmf_document:tag").RequireCallerStudyAndSiteScope();
 
-        group.MapPost("/ingest", IngestDocument).RequirePermission("etmf_document:create").RequireCallerStudyAndSiteScope();
-        group.MapGet("/taxonomy", GetTaxonomy).RequirePermission("etmf_taxonomy:read").RequireCallerStudyScope();
+        group.MapPost("/ingest", IngestDocument).RequireDynamicCapability("etmf_document:create").RequireCallerStudyAndSiteScope();
+        group.MapGet("/taxonomy", GetTaxonomy).RequireDynamicCapability("etmf_taxonomy:read").RequireCallerStudyScope();
     }
 
     public static Task<IResult> GetDocuments(

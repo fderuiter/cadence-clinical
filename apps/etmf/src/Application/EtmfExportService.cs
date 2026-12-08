@@ -153,7 +153,7 @@ public sealed class EtmfExportService(
         };
 
         dbContext.TmfExportJobs.Add(job);
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         await exportQueue.EnqueueAsync(jobId, CallerScope.TenantId(httpContext), ct);
 

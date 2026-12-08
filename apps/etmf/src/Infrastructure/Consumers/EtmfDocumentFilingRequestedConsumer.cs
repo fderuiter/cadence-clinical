@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Cadence.Apps.Etmf.Domain;
 using Cadence.Apps.Etmf.Infrastructure.Persistence;
 using Cadence.Contracts;
+using Cadence.Database;
 using Cadence.Database.Audit;
 
 using MassTransit;
@@ -70,10 +71,15 @@ public sealed class EtmfDocumentFilingRequestedConsumer(
             syncStatus: "SYNCHRONIZED"
         );
 
-        dbContext.TmfDocuments.Add(doc);
-        dbContext.TmfDocumentRevisions.Add(
-            TmfDocumentRevision.FromDocument(doc, msg.RequestedAt, createdBy));
-        await dbContext.SaveChangesAsync(context.CancellationToken);
+        await dbContext.PersistAuditedChangesAsync(
+            _ =>
+            {
+                dbContext.TmfDocuments.Add(doc);
+                dbContext.TmfDocumentRevisions.Add(
+                    TmfDocumentRevision.FromDocument(doc, msg.RequestedAt, createdBy));
+                return Task.FromResult(0);
+            },
+            context.CancellationToken);
 
         logger?.LogInformation("Successfully filed TmfDocument {DocumentId} in eTMF.", msg.DocumentId);
     }

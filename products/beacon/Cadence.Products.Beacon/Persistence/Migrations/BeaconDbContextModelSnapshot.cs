@@ -16,8 +16,11 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
 {
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
-    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info. // deid-ignore
-    public override string LastMigrationId => "20261207194753_AddBeaconMassTransitOutbox"; // pragma: allowlist secret
+    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info. (deid-ignore)
+    public override string LastMigrationId => "20261208070311_AddBeaconDurableEproTables";
+
+    internal static void BuildCurrentModel(ModelBuilder modelBuilder) =>
+        new BeaconDbContextModelSnapshot().BuildModel(modelBuilder);
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -195,6 +198,240 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "StudyKey", "ParticipantKey");
 
                 b.ToTable("beacon_consent_records", "beacon");
+            });
+
+        modelBuilder.Entity("Cadence.Products.Beacon.Persistence.BeaconEproDefeatedSubmission", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("AnswersJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<DateTimeOffset>("DeviceTimestampUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("DiaryId")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("IdempotencyKey")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("OfflineSyncMarkersJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<Guid>("ParticipantKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("participant_key");
+
+                b.Property<string>("ReasonForChange")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<Guid>("StudyKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("study_key");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<long>("VersionIndex")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
+
+                b.Property<Guid>("WinningSubmissionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("winning_submission_id");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "StudyKey", "ParticipantKey", "DiaryId");
+
+                b.ToTable("beacon_epro_defeated_submissions", "beacon");
+            });
+
+        modelBuilder.Entity("Cadence.Products.Beacon.Persistence.BeaconEproQuarantinedSubmission", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("AnswersJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<DateTimeOffset>("DeviceTimestampUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("DiaryId")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("IdempotencyKey")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("OfflineSyncMarkersJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("OriginalAnswersJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<Guid>("ParticipantKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("participant_key");
+
+                b.Property<string>("ReasonForChange")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<Guid>("StudyKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("study_key");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<string>("TriageHistoryJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTimeOffset>("UpdatedAtUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("ValidationErrorsJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<long>("VersionIndex")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "StudyKey", "ParticipantKey", "Status");
+
+                b.ToTable("beacon_epro_quarantined_submissions", "beacon");
+            });
+
+        modelBuilder.Entity("Cadence.Products.Beacon.Persistence.BeaconEproSubmission", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("AnswersJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("ConsentRevision")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<DateTimeOffset>("DeviceTimestampUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("DiaryId")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("IdempotencyKey")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("OfflineSyncMarkersJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<Guid>("ParticipantKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("participant_key");
+
+                b.Property<string>("ReasonForChange")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)");
+
+                b.Property<DateTimeOffset>("ServerTimestampUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("StudyKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("study_key");
+
+                b.Property<string>("SyncStatus")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<long>("VersionIndex")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "ParticipantKey", "IdempotencyKey")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "StudyKey", "ParticipantKey", "DiaryId");
+
+                b.ToTable("beacon_epro_submissions", "beacon");
             });
 
         modelBuilder.Entity("Cadence.Products.Beacon.Persistence.BeaconOfflineSubmissionReceipt", b =>
@@ -668,7 +905,4 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
             });
 #pragma warning restore 612, 618
     }
-
-    internal static void BuildCurrentModel(ModelBuilder modelBuilder) =>
-        new BeaconDbContextModelSnapshot().BuildModel(modelBuilder);
 }

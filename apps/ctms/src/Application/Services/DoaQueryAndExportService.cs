@@ -224,7 +224,7 @@ public sealed class DoaQueryAndExportService(
             VersionIndex = 1,
         };
         db.CtmsAuditLogs.Add(auditEntry);
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         return Results.File(signedPdfBytes, "application/pdf", $"DOA_Log_{trimmedSite}.pdf");
     }

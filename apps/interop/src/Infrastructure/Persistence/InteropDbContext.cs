@@ -19,14 +19,11 @@ public sealed class InteropDbContext(DbContextOptions<InteropDbContext> options)
     public Guid? ActiveInMemoryTenantFilter => StandaloneTenantModelExtensions.ResolveInMemoryTenantFilter(this);
 
     public string? ActiveInMemoryTenantStringFilter => StandaloneTenantModelExtensions.ResolveInMemoryTenantStringFilter(this);
-    public DbSet<EproSubmission> EproSubmissions => Set<EproSubmission>();
     public DbSet<InteropAuditLog> InteropAuditLogs => Set<InteropAuditLog>();
     public DbSet<Instrument> Instruments => Set<Instrument>();
     public DbSet<SubjectAssignment> SubjectAssignments => Set<SubjectAssignment>();
     public DbSet<SubjectNotification> SubjectNotifications => Set<SubjectNotification>();
-    public DbSet<EproSubmissionDefeated> EproSubmissionDefeateds => Set<EproSubmissionDefeated>();
     public DbSet<ClinicalQuery> ClinicalQueries => Set<ClinicalQuery>();
-    public DbSet<EproSubmissionQuarantine> EproSubmissionQuarantines => Set<EproSubmissionQuarantine>();
     public DbSet<EhrEndpointRecord> EhrEndpointRecords => Set<EhrEndpointRecord>();
     public DbSet<EhrReconciliationCandidateRecord> EhrReconciliationCandidateRecords => Set<EhrReconciliationCandidateRecord>();
     public DbSet<DeviceRegistrationRecord> DeviceRegistrationRecords => Set<DeviceRegistrationRecord>();

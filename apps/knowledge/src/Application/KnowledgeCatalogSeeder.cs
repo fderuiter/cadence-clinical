@@ -262,7 +262,7 @@ public static partial class KnowledgeCatalogSeeder
                 }
             }
 
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            await db.PersistAuditedChangesAsync(_ => Task.FromResult(0), ct).ConfigureAwait(false);
             MarkTenantSeeded(db, tenantSuffix);
         }
         finally

@@ -2,7 +2,7 @@
 
 - **ID:** ADR-PLATFORM-20261201-non-commercial-capability-dispositions
 - **Date:** 2026-12-01
-- **Last-Revised:** 2026-12-01
+- **Last-Revised:** 2026-12-08
 - **Status:** Accepted
 - **Category:** platform
 - **Scope:** Cross-Cutting
@@ -67,7 +67,9 @@ are created:
   compatibility mode with zero new commercial product ownership or Tier 1 pilot scope, pending external
   ERP/payment-partner integration disposition.
 - **Disposition 3 (`apps/interop/`):** Clinical eSource intake routes to **Cadence Folio** and ePRO intake
-  routes to **Cadence Beacon** during Phase 5 decomposition; the Statistical Computing Environment (SCE)
+  routes to **Cadence Beacon** during Phase 5 decomposition (Phase 5D-1 migrates durable ePRO tables to
+  `products/beacon/` under schema `beacon` with forced tenant RLS and drops the legacy `epro_*` tables from
+  `InteropDbContext`); the Statistical Computing Environment (SCE)
   remains frozen under non-commercial/Tier 3 scientific tooling constraints with zero new commercial product.
 
 ## 5. Consequences & Trade-offs

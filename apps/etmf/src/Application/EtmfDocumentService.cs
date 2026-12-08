@@ -344,7 +344,7 @@ public sealed partial class EtmfDocumentService(
             ReasonForChange = reason
         });
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         if (completenessPublisher is not null && !string.IsNullOrWhiteSpace(doc.SiteId))
         {

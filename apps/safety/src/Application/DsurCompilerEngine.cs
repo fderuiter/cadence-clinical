@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Data;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -61,7 +60,7 @@ public class DsurCompilerEngine
             throw new ArgumentException("CompoundName is required for DSUR compilation.", nameof(request));
         }
 
-        async Task<DsurCompileResult> CompileCoreAsync()
+        Task<DsurCompileResult> CompileCoreAsync(CancellationToken _)
         {
             var exposureMetrics = CalculatePatientYearsExposure(request);
             var (lineListings, summaryTabulations) = ProcessMedDraCrossTabulations(request);
@@ -122,13 +121,12 @@ public class DsurCompilerEngine
                 PeriodicSafetyReportRevision.FromRecord(record, record.CreatedAt, callerUserId));
             AuditActions.Record(_dbContext, new AuditAction(
                 AuditEntityName, record.Id, CompiledAuditAction, callerUserId, record.ReasonForChange));
-            await _dbContext.SaveChangesAsync(cancellationToken);
 
-            return new DsurCompileResult(record, payload);
+            return Task.FromResult(new DsurCompileResult(record, payload));
         }
 
-        // One read-committed unit of work inside the execution strategy (#5383); the in-memory provider runs it directly.
-        return await _dbContext.ExecuteInTransactionAsync(_ => CompileCoreAsync(), IsolationLevel.ReadCommitted, cancellationToken);
+        // One audited unit of work inside the execution strategy (#5383); the in-memory provider runs it directly.
+        return await _dbContext.PersistAuditedChangesAsync(CompileCoreAsync, cancellationToken);
     }
 
     /// <summary>
@@ -227,7 +225,9 @@ public class DsurCompilerEngine
         AuditActions.Record(_dbContext, new AuditAction(
             AuditEntityName, record.Id, ApprovedAuditAction, signerId, reasonForChange));
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await _dbContext.PersistAuditedChangesAsync(
+            _ => Task.FromResult(true),
+            cancellationToken);
 
         return new DsurApprovalResult(DsurOperationStatus.Success, "DSUR approved and locked.", record, verificationResult);
     }
@@ -295,7 +295,9 @@ public class DsurCompilerEngine
         AuditActions.Record(_dbContext, new AuditAction(
             AuditEntityName, record.Id, UpdatedAuditAction, callerUserId, record.ReasonForChange));
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await _dbContext.PersistAuditedChangesAsync(
+            _ => Task.FromResult(true),
+            cancellationToken);
 
         return new DsurUpdateResult(DsurOperationStatus.Success, "DSUR updated.", record);
     }

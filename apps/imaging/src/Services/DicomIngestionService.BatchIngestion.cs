@@ -15,6 +15,7 @@ using System.Threading.Tasks;
 
 using Cadence.Apps.Imaging.Domain;
 using Cadence.Apps.Imaging.Infrastructure.Persistence;
+using Cadence.Database;
 using Cadence.Deid;
 using Cadence.Kernel.Time;
 
@@ -309,7 +310,9 @@ public sealed partial class DicomIngestionService
 
         _dbContext.DeidentificationCertificates.Add(certEntity);
 
-        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await _dbContext.PersistAuditedChangesAsync(
+            _ => Task.FromResult(true),
+            cancellationToken).ConfigureAwait(false);
 
         return new BatchIngestionResult(
             StudyEnvelopeId: primaryEnvelope.Id,

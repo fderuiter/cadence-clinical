@@ -196,7 +196,7 @@ public sealed class LetterTemplateApplicationService(
 
         dbContext.CtmsAuditLogs.Add(audit);
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         var resultDto = new VisitLetterCompilationResultDto(
             LetterId: letterId,

@@ -109,7 +109,7 @@ public sealed partial class DoaMutationService
         };
         db.CtmsAuditLogs.Add(auditEntry);
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         return TypedResults.Ok(ToResponseDto(endorsement));
     }

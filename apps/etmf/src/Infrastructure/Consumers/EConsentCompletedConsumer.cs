@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Cadence.Apps.Etmf.Domain;
 using Cadence.Apps.Etmf.Infrastructure.Persistence;
 using Cadence.Contracts;
+using Cadence.Database;
 using Cadence.Database.Audit;
 using Cadence.Kernel.Time;
 
@@ -82,10 +83,15 @@ public sealed class EConsentCompletedConsumer(
             protocolVersionIndex: msg.VersionIndex
         );
 
-        dbContext.TmfDocuments.Add(doc);
-        dbContext.TmfDocumentRevisions.Add(
-            TmfDocumentRevision.FromDocument(doc, effectiveTimestamp, "svc:etmf-econsent-consumer"));
-        await dbContext.SaveChangesAsync(context.CancellationToken);
+        await dbContext.PersistAuditedChangesAsync(
+            _ =>
+            {
+                dbContext.TmfDocuments.Add(doc);
+                dbContext.TmfDocumentRevisions.Add(
+                    TmfDocumentRevision.FromDocument(doc, effectiveTimestamp, "svc:etmf-econsent-consumer"));
+                return Task.FromResult(0);
+            },
+            context.CancellationToken);
 
         logger?.LogInformation("Successfully created eTMF document {DocumentId} for completed eConsent key {Key}.", docId, key);
     }

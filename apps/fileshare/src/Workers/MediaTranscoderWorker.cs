@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 
 using Cadence.Apps.Fileshare.Domain;
 using Cadence.Apps.Fileshare.Infrastructure.Persistence;
+using Cadence.Database;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,9 +67,14 @@ public sealed class MediaTranscoderWorker : FileshareWorkerBase
         FileRecord record,
         CancellationToken ct)
     {
-        record.TranscodeStatus = "PROCESSING";
-        record.TranscodeError = null;
-        await dbContext.SaveChangesAsync(ct).ConfigureAwait(false);
+        await dbContext.PersistAuditedChangesAsync(
+            _ =>
+            {
+                record.TranscodeStatus = "PROCESSING";
+                record.TranscodeError = null;
+                return Task.FromResult(0);
+            },
+            ct).ConfigureAwait(false);
 
         int attempt = 0;
         bool success = false;
@@ -95,18 +101,23 @@ public sealed class MediaTranscoderWorker : FileshareWorkerBase
             }
         }
 
-        if (success && manifestKey is not null)
-        {
-            record.TranscodeStatus = "COMPLETED";
-            record.HlsManifestKey = manifestKey;
-            record.TranscodeError = null;
-        }
-        else
-        {
-            record.TranscodeStatus = "FAILED";
-            record.TranscodeError = lastError ?? "Transcode failed after maximum retries.";
-        }
+        await dbContext.PersistAuditedChangesAsync(
+            _ =>
+            {
+                if (success && manifestKey is not null)
+                {
+                    record.TranscodeStatus = "COMPLETED";
+                    record.HlsManifestKey = manifestKey;
+                    record.TranscodeError = null;
+                }
+                else
+                {
+                    record.TranscodeStatus = "FAILED";
+                    record.TranscodeError = lastError ?? "Transcode failed after maximum retries.";
+                }
 
-        await dbContext.SaveChangesAsync(ct).ConfigureAwait(false);
+                return Task.FromResult(0);
+            },
+            ct).ConfigureAwait(false);
     }
 }

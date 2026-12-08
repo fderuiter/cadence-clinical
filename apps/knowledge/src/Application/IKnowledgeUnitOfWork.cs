@@ -5,5 +5,5 @@ namespace Cadence.Apps.Knowledge.Application;
 
 public interface IKnowledgeUnitOfWork
 {
-    Task<int> CommitAsync(CancellationToken cancellationToken = default);
+    Task<int> PersistAuditedChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -4,7 +4,9 @@ using System.Threading.Tasks;
 using Cadence.Apps.Etmf.Application;
 using Cadence.Kernel.Time;
 using Cadence.Security.DependencyInjection;
+using Cadence.Security.Rbac;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -20,14 +22,21 @@ public static class EtmfIntelligenceEndpoints
 
         // Every route names its permission (ADR-2510, ADR-2516). A study id in a body or on a stored document is checked
         // against the caller's signed study assignments, and lists are narrowed to them (#5361).
-        group.MapPost("/intelligence/classify", ClassifyDocument).RequirePermission("etmf_document:tag").RequireCallerStudyScope();
-        group.MapPost("/intelligence/stage-qc", StageQcDocument).RequirePermission("etmf_document:create").RequireCallerStudyAndSiteScope();
-        group.MapGet("/intelligence/qc-queue", GetQcQueue).RequirePermission("etmf_document:read").RequireCallerStudyAndSiteScope();
-        group.MapPost("/intelligence/qc-review/{doc_id}", ReviewQcDocument).RequirePermission("etmf_document:transition_clinical_qc").RequireCallerStudyAndSiteScope();
+        group.MapPost("/intelligence/classify", ClassifyDocument).RequireDynamicCapability("etmf_document:tag").RequireCallerStudyScope();
+        group.MapPost("/intelligence/stage-qc", StageQcDocument).RequireDynamicCapability("etmf_document:create").RequireCallerStudyAndSiteScope();
+        group.MapGet("/intelligence/qc-queue", GetQcQueue).RequireDynamicCapability("etmf_document:read").RequireCallerStudyAndSiteScope();
+        group.MapPost("/intelligence/qc-review/{doc_id}", ReviewQcDocument).RequireDynamicCapability("etmf_document:transition_clinical_qc").RequireCallerStudyAndSiteScope();
 
         routes.MapEtmfDocumentEndpoints();
         routes.MapEtmfExportEndpoints();
     }
+
+    internal static TBuilder RequireDynamicCapability<TBuilder>(this TBuilder builder, string capability)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(new AuthorizeAttribute
+        {
+            Policy = PermissionPolicyProvider.PolicyName(capability),
+        });
 
     public static Task<IResult> ClassifyDocument(
         [FromBody] ClassifyRequest request,

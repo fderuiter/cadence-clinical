@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 using Cadence.Apps.Etmf.Infrastructure.Persistence;
 using Cadence.Apps.Etmf.Services;
+using Cadence.Database;
 using Cadence.Database.Audit;
 using Cadence.Database.Tenancy;
 using Cadence.Kernel.Time;
@@ -242,9 +243,14 @@ public sealed class EtmfExportWorker : BackgroundService
 
         try
         {
-            job.Status = "PROCESSING";
-            job.ProgressPercentage = 5.0;
-            await db.SaveChangesAsync(ct);
+            await db.PersistAuditedChangesAsync(
+                _ =>
+                {
+                    job.Status = "PROCESSING";
+                    job.ProgressPercentage = 5.0;
+                    return Task.FromResult(0);
+                },
+                ct);
 
             // Fetch documents for the target study in batches
             var documents = await db.TmfDocuments
@@ -256,9 +262,14 @@ public sealed class EtmfExportWorker : BackgroundService
                 .ThenBy(d => d.Id)
                 .ToListAsync(ct);
 
-            job.TotalDocuments = documents.Count;
-            job.ProgressPercentage = 15.0;
-            await db.SaveChangesAsync(ct);
+            await db.PersistAuditedChangesAsync(
+                _ =>
+                {
+                    job.TotalDocuments = documents.Count;
+                    job.ProgressPercentage = 15.0;
+                    return Task.FromResult(0);
+                },
+                ct);
 
             var now = clock.UtcNow;
 
@@ -289,20 +300,29 @@ public sealed class EtmfExportWorker : BackgroundService
                 await File.WriteAllBytesAsync(filePath, zipBytes, ct);
             }
 
-            job.Status = "COMPLETED";
-            job.ProgressPercentage = 100.0;
-            job.ProcessedDocuments = documents.Count;
-            job.DownloadUrl = $"/api/v1/etmf/export-jobs/{job.Id}/download";
-            job.ExpiresAt = now.AddHours(24);
-
-            await db.SaveChangesAsync(ct);
+            await db.PersistAuditedChangesAsync(
+                _ =>
+                {
+                    job.Status = "COMPLETED";
+                    job.ProgressPercentage = 100.0;
+                    job.ProcessedDocuments = documents.Count;
+                    job.DownloadUrl = $"/api/v1/etmf/export-jobs/{job.Id}/download";
+                    job.ExpiresAt = now.AddHours(24);
+                    return Task.FromResult(0);
+                },
+                ct);
             _logger.LogInformation("Export job {JobId} completed successfully with {DocCount} documents.", job.Id, documents.Count);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to execute export job {JobId}.", jobId);
-            job.Status = "FAILED";
-            await db.SaveChangesAsync(ct);
+            await db.PersistAuditedChangesAsync(
+                _ =>
+                {
+                    job.Status = "FAILED";
+                    return Task.FromResult(0);
+                },
+                ct);
         }
     }
 }

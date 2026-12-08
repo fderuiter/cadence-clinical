@@ -5,5 +5,5 @@ namespace Cadence.Apps.Econsent.Application;
 
 public interface IEconsentUnitOfWork
 {
-    Task<int> CommitAsync(CancellationToken cancellationToken = default);
+    Task<int> PersistAuditedChangesAsync(CancellationToken cancellationToken = default);
 }

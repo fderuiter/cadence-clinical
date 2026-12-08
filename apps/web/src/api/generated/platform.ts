@@ -1498,6 +1498,177 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/beacon/studies/{studyKey}/epro/submissions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          participantKey: string;
+        };
+        header?: never;
+        path: {
+          studyKey: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Platform_BeaconEproSubmissionSummary"][];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/beacon/studies/{studyKey}/epro/quarantined": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          participantKey?: string;
+        };
+        header?: never;
+        path: {
+          studyKey: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Platform_BeaconEproQuarantineSummary"][];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/beacon/studies/{studyKey}/epro/defeated": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          participantKey?: string;
+        };
+        header?: never;
+        path: {
+          studyKey: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Platform_BeaconEproDefeatedSummary"][];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/assure/ctq": {
     parameters: {
       query?: never;
@@ -2596,6 +2767,47 @@ export interface components {
     };
     Platform_AtlasSiteCode: unknown;
     Platform_AtlasStudyCode: unknown;
+    Platform_BeaconEproDefeatedSummary: {
+      /** Format: uuid */
+      id: string;
+      participant_key: components["schemas"]["Platform_ClinicalParticipantId"];
+      diary_id: string;
+      idempotency_key: string;
+      /** Format: uuid */
+      winning_submission_id: string;
+      /** Format: date-time */
+      device_timestamp_utc: string;
+      status: string;
+      /** Format: date-time */
+      created_at_utc: string;
+    };
+    Platform_BeaconEproQuarantineSummary: {
+      /** Format: uuid */
+      id: string;
+      participant_key: components["schemas"]["Platform_ClinicalParticipantId"];
+      diary_id: string;
+      idempotency_key: string;
+      /** Format: date-time */
+      device_timestamp_utc: string;
+      validation_errors_json: string;
+      status: string;
+      /** Format: date-time */
+      updated_at_utc: string;
+    };
+    Platform_BeaconEproSubmissionSummary: {
+      /** Format: uuid */
+      id: string;
+      participant_key: components["schemas"]["Platform_ClinicalParticipantId"];
+      diary_id: string;
+      idempotency_key: string;
+      consent_revision: string;
+      /** Format: date-time */
+      device_timestamp_utc: string;
+      /** Format: date-time */
+      server_timestamp_utc: string;
+      answers_json: string;
+      sync_status: string;
+    };
     Platform_BlindedAllocationSummary: {
       /** Format: uuid */
       allocation_id: string;

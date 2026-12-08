@@ -123,7 +123,7 @@ public sealed class StartupGreenlightApplicationService(
         };
         db.CtmsAuditLogs.Add(auditEntry);
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         return TypedResults.Ok(ToResponseDto(gate));
     }
@@ -266,7 +266,7 @@ public sealed class StartupGreenlightApplicationService(
             ));
         }
 
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         return TypedResults.Ok(new BatchCertifyResponseDto(
             Success: true,

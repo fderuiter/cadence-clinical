@@ -132,7 +132,7 @@ public sealed partial class EconsentApplicationService
             await publishEndpoint.Publish(reconsentEvent, cancellationToken);
         }
 
-        await unitOfWork.CommitAsync(cancellationToken);
+        await unitOfWork.PersistAuditedChangesAsync(cancellationToken);
 
         var response = new PublishTemplateResponse(
             TemplateId: template.TemplateId,

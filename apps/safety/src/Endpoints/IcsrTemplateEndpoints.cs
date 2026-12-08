@@ -41,7 +41,7 @@ public static class IcsrTemplateEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status500InternalServerError)
             // A regulatory safety submission: medical monitors and system administrators (#4960, ADR-2511).
-            .RequirePermission(RenderPermission).RequireCallerStudyScope();
+            .RequireDynamicCapability(RenderPermission).RequireCallerStudyScope();
 
         return group;
     }
