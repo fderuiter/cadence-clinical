@@ -33,7 +33,7 @@ verify_browser_snapshot_evidence() {
     elif printf '%s\n' "$line" | grep -Eq 'outcome="(Failed|Error|Timeout|Aborted|Disconnected)"'; then
       failed=$((failed + 1))
     fi
-  done < <(sed 's/<UnitTestResult/\n<UnitTestResult/g; s/>/>\n/g' "${trx_files[@]}" 2>/dev/null | grep -F '<UnitTestResult' | grep -E "$browser_pattern" || true)
+  done < <(awk '{ gsub(/<UnitTestResult/, "\n<UnitTestResult"); gsub(/>/, ">\n"); print }' "${trx_files[@]}" 2>/dev/null | grep -F '<UnitTestResult' | grep -E "$browser_pattern" || true)
 
   if [ "$failed" -gt 0 ] || [ "$passed" -eq 0 ]; then
     echo "::error::Mandatory browser-to-database test BrowserCorrectionReachesTheDatabaseWithItsReason did not pass in TRX evidence (CADENCE_GXP_SNAPSHOT=1 requires accessibility-e2e TRX evidence with CADENCE_TEST_BROWSER=1)."
@@ -44,13 +44,23 @@ verify_browser_snapshot_evidence() {
 optin='Benchmark_?TenMillionEdges_?TraceLatency|Benchmark_?ThreeHundredStudyForms_?WorklistSqlLatencyAndAllocations|Benchmark_?ThreeThousandStudyDocuments_?ProjectedReadsSqlScopeAndReconciledMutations|BrowserCorrection_?ReachesTheDatabaseWithItsReason'
 
 if [ -d "TestResults/gxp" ]; then
-  mapfile -t gxp_trx < <(find TestResults/gxp -maxdepth 2 -name '*.trx' 2>/dev/null | sort)
+  gxp_trx=()
+  while IFS= read -r line; do
+    if [ -n "$line" ]; then
+      gxp_trx+=("$line")
+    fi
+  done < <(find TestResults/gxp -maxdepth 2 -name '*.trx' 2>/dev/null | sort)
   if [ "${#gxp_trx[@]}" -eq 0 ]; then
     echo "::error::No TRX reports found under TestResults/gxp, so database tests cannot be verified."
     exit 1
   fi
 
-  mapfile -t db_evidence < <(find TestResults/gxp -maxdepth 2 -name '*.database.txt' 2>/dev/null | sort)
+  db_evidence=()
+  while IFS= read -r line; do
+    if [ -n "$line" ]; then
+      db_evidence+=("$line")
+    fi
+  done < <(find TestResults/gxp -maxdepth 2 -name '*.database.txt' 2>/dev/null | sort)
   if [ "${#db_evidence[@]}" -eq 0 ]; then
     echo "::error::No *.database.txt fixture evidence found under TestResults/gxp."
     exit 1
@@ -71,7 +81,12 @@ if [ -d "TestResults/gxp" ]; then
     fi
   done
 
-  mapfile -t unique_db_trx < <(printf '%s\n' "${db_trx[@]}" | sort -u)
+  unique_db_trx=()
+  while IFS= read -r line; do
+    if [ -n "$line" ]; then
+      unique_db_trx+=("$line")
+    fi
+  done < <(printf '%s\n' "${db_trx[@]}" | sort -u)
   if [ "$snapshot_mode" -eq 1 ]; then
     verify_browser_snapshot_evidence "${unique_db_trx[@]}"
   fi
@@ -91,7 +106,12 @@ dirs=(tests/Cadence.IntegrationTests tests/Cadence.E2ETests)
 all_dir_trx=()
 trx_count=0
 for dir in "${dirs[@]}"; do
-  mapfile -t dir_trx < <(find "$dir" -name '*.trx' 2>/dev/null | sort)
+  dir_trx=()
+  while IFS= read -r line; do
+    if [ -n "$line" ]; then
+      dir_trx+=("$line")
+    fi
+  done < <(find "$dir" -name '*.trx' 2>/dev/null | sort)
   if [ "${#dir_trx[@]}" -eq 0 ]; then
     echo "::error::No TRX report found under $dir, so database tests cannot be verified."
     exit 1

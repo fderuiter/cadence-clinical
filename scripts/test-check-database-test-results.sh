@@ -48,10 +48,10 @@ new_tree() {
 
 failures=0
 
-# expect <case> <expected-exit> <tree>: runs the gate and checks its exit status.
+# expect <case> <expected-exit> <tree>: runs the gate in non-snapshot mode and checks its exit status.
 expect() {
   local name="$1" want="$2" root="$3" got=0
-  bash "$gate" "$root" >/dev/null 2>&1 || got=$?
+  env -u CADENCE_GXP_SNAPSHOT bash "$gate" "$root" >/dev/null 2>&1 || got=$?
   if [ "$got" -ne "$want" ]; then
     echo "FAIL: $name: exit $got, expected $want"
     failures=$((failures + 1))
