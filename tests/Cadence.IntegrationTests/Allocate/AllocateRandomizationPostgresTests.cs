@@ -10,6 +10,7 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Database;
+using Cadence.Database.Tenancy;
 using Cadence.IntegrationTests.Database;
 using Cadence.Products.Allocate.Contracts;
 using Cadence.Products.Allocate.Persistence;
@@ -59,9 +60,11 @@ public sealed class AllocateRandomizationPostgresTests(ThrowawayPostgresDatabase
     public async Task PermutedBlock_RandomisesInPostgres_AndStoresArmOnlyAsCiphertext()
     {
         database.SkipIfUnavailable();
-        await using AllocateDbContext db = await CreateMigratedContextAsync();
-        var service = CreateService(db);
         var tenant = new ClinicalTenantId(Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"));
+        var tenantAccessor = new CurrentTenantAccessor(new DeterministicTenantCodeResolver());
+        using IDisposable tenantScope = tenantAccessor.Bind(tenant.Value);
+        await using AllocateDbContext db = await CreateMigratedContextAsync(tenantAccessor);
+        var service = CreateService(db);
         var drafter = Caller(tenant, "biostat-01");
         var approver = Caller(tenant, "med-lead-02");
         var crc = Caller(tenant, "crc-01");
@@ -111,9 +114,11 @@ public sealed class AllocateRandomizationPostgresTests(ThrowawayPostgresDatabase
     public async Task Database_EnforcesAppendOnlyImmutabilityAndBlindingRoleBarrierOnNewTables()
     {
         database.SkipIfUnavailable();
-        await using AllocateDbContext db = await CreateMigratedContextAsync();
-        var service = CreateService(db);
         var tenant = new ClinicalTenantId(Guid.Parse("bbbbbbbb-cccc-dddd-eeee-ffffffffffff"));
+        var tenantAccessor = new CurrentTenantAccessor(new DeterministicTenantCodeResolver());
+        using IDisposable tenantScope = tenantAccessor.Bind(tenant.Value);
+        await using AllocateDbContext db = await CreateMigratedContextAsync(tenantAccessor);
+        var service = CreateService(db);
 
         Result<RandomizationSchemeResponse> draft = await service.DraftSchemeAsync(
             Caller(tenant, "biostat-01"),
@@ -146,15 +151,33 @@ public sealed class AllocateRandomizationPostgresTests(ThrowawayPostgresDatabase
         ex.SqlState.Should().Be("23000");
     }
 
-    private async Task<AllocateDbContext> CreateMigratedContextAsync()
+    private async Task<AllocateDbContext> CreateMigratedContextAsync(CurrentTenantAccessor tenantAccessor)
     {
-        var clock = new TestClock();
-        DbContextOptions<AllocateDbContext> options = new DbContextOptionsBuilder<AllocateDbContext>()
-            .UseNpgsql(database.ConnectionString, p => p.MigrationsHistoryTable("__EFMigrationsHistory", AllocateDbContext.AllocateSchemaName))
-            .AddInterceptors(new GxPAuditInterceptor(() => "integration-tester", clock.Inner))
-            .Options;
+        await using (var bootstrapConn = new NpgsqlConnection(database.ConnectionString))
+        {
+            await bootstrapConn.OpenAsync(TestContext.Current.CancellationToken);
+            await using var bootstrapCmd = new NpgsqlCommand(
+                """
+                CREATE SCHEMA IF NOT EXISTS "kernel";
+                CREATE OR REPLACE FUNCTION "kernel".current_tenant_id() RETURNS uuid
+                LANGUAGE sql STABLE PARALLEL SAFE AS $fn$
+                    SELECT NULLIF(pg_catalog.current_setting('cadence.tenant_id', true), '')::uuid
+                $fn$;
+                """,
+                bootstrapConn);
+            await bootstrapCmd.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
 
-        var db = new AllocateDbContext(options);
+        var clock = new TestClock();
+        var optionsBuilder = new DbContextOptionsBuilder<AllocateDbContext>();
+        optionsBuilder.UseNpgsql(database.ConnectionString, p => p.MigrationsHistoryTable("__EFMigrationsHistory", AllocateDbContext.AllocateSchemaName));
+        optionsBuilder.UseCadenceStandaloneTenancy(tenantAccessor, isRelational: true);
+        optionsBuilder.AddInterceptors(
+            StandaloneTenantConnectionInterceptor.Instance,
+            StandaloneTenantSaveChangesInterceptor.Instance,
+            new GxPAuditInterceptor(() => "integration-tester", clock.Inner));
+
+        var db = new AllocateDbContext(optionsBuilder.Options);
         await db.Database.MigrateAsync(TestContext.Current.CancellationToken);
         return db;
     }

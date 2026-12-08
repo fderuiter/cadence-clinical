@@ -35,6 +35,7 @@ using Cadence.ToolingCore.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Cadence.OpenApiExporter;
 
@@ -242,7 +243,7 @@ public static class Program
             .UseSetting("GATEWAY_SECRET", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)))
             .UseSetting("AUDIT_LOG_SECRET_KEY", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)))
             .UseSetting("OIDC_AUTHORITY", "http://localhost/realms/openapi-export")
-            .UseSetting("POSTGRES_CONNECTION_STRING", "Host=localhost;Database=cadence_openapi_export")
+            .UseSetting("POSTGRES_CONNECTION_STRING", "Host=127.0.0.1;Port=1;Database=cadence_openapi_export;Username=cadence_openapi;Timeout=1")
             .UseSetting("DemographicsEncryption:KeyBase64", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))
             .UseSetting("RANDOMIZATION_ALLOCATION_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))
             .UseSetting("CGT_BARCODE_HMAC_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))
@@ -253,7 +254,19 @@ public static class Program
             .UseSetting("CADENCE_IMAGING_DEID_SIGNING_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))
             .UseSetting("CADENCE_IMAGING_DEID_PSEUDONYMIZATION_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))
             .UseSetting("DataProtection:UseEphemeralKeys", "true")
-            .UseSetting("Storage:Provider", "memory");
+            .UseSetting("Storage:Provider", "memory")
+            .ConfigureServices(services =>
+            {
+                List<ServiceDescriptor> backgroundServices = [.. services.Where(d =>
+                    d.ServiceType == typeof(IHostedService)
+                    && ((d.ImplementationType != null && typeof(BackgroundService).IsAssignableFrom(d.ImplementationType))
+                        || d.ImplementationInstance is BackgroundService))];
+
+                foreach (ServiceDescriptor descriptor in backgroundServices)
+                {
+                    services.Remove(descriptor);
+                }
+            });
     }
 
     private static async Task<HostExportResult> ExportStandaloneHostJobAsync(

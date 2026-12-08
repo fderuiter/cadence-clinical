@@ -3,6 +3,8 @@ using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
 
+using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Database;
 using Cadence.Database.Concurrency;
@@ -171,6 +173,26 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
         {
             atlasDb.Database.EnsureCreated();
             beaconDb.Database.EnsureCreated();
+        }
+
+        IGxPAuthorityStore? authorityStore = scope.ServiceProvider.GetService<IGxPAuthorityStore>();
+        if (authorityStore is not null)
+        {
+            var tenantId = new ClinicalTenantId(
+                DeterministicTenantCodeResolver.ComputeDeterministicGuid(TestSecurityContext.TenantCode));
+            string defaultActor = TestSecurityContext.DefaultIdentity.UserId;
+            foreach (string capability in new[]
+                     {
+                         "atlas.startup.read",
+                         "atlas.startup.write",
+                         "atlas.webhooks.etmf",
+                         "beacon.subjects.read",
+                         "beacon.subjects.write",
+                         "beacon.consent.write",
+                     })
+            {
+                authorityStore.Grant(tenantId, defaultActor, capability);
+            }
         }
 
         return host;

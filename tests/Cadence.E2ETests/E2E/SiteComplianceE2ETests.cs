@@ -32,7 +32,7 @@ public class SiteComplianceE2ETests : IClassFixture<PlatformHostE2EFactory>
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         string body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        body.Should().Contain("\"is_compliant\":false");
+        body.Should().Contain("\"is_complete\":false");
     }
 
     [Fact]

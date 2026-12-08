@@ -100,32 +100,36 @@ public sealed class StandaloneScopingRowCapsPostgresTests(ThrowawayPostgresDatab
                 using var tenantBinding = accessor.Bind(tenantId);
                 using var scopingBinding = accessor.BindScoping(scoping);
                 await using var db = new BeaconDbContext(BuildBeaconOptions());
-                await using var tx = await db.Database.BeginTransactionAsync(Ct);
 
-                var subject = ClinicalSubject.Create(
-                    new ClinicalTenantId(tenantId),
-                    new BeaconSubjectCode(subjectCode),
-                    new BeaconStudyCode("STUDY-PG-CAP"),
-                    siteCode: null,
-                    enrollmentIndex: enrollmentIndex,
-                    encryptedDemographics: null,
-                    stratFactors: null);
-                subject.CreatedAt = SystemClock.Instance.UtcNow.UtcDateTime;
-                subject.CreatedBy = "svc:scoping-postgres-test";
-                subject.ReasonForChange = "Concurrent siteless participant cap test";
+                return await db.Database.CreateExecutionStrategy().ExecuteAsync<Exception?>(async () =>
+                {
+                    await using var tx = await db.Database.BeginTransactionAsync(Ct);
 
-                db.ClinicalSubjects.Add(subject);
-                try
-                {
-                    await db.SaveChangesAsync(Ct);
-                    await tx.CommitAsync(Ct);
-                    return null;
-                }
-                catch (Exception ex)
-                {
-                    await tx.RollbackAsync(Ct);
-                    return ex;
-                }
+                    var subject = ClinicalSubject.Create(
+                        new ClinicalTenantId(tenantId),
+                        new BeaconSubjectCode(subjectCode),
+                        new BeaconStudyCode("STUDY-PG-CAP"),
+                        siteCode: null,
+                        enrollmentIndex: enrollmentIndex,
+                        encryptedDemographics: null,
+                        stratFactors: null);
+                    subject.CreatedAt = SystemClock.Instance.UtcNow.UtcDateTime;
+                    subject.CreatedBy = "svc:scoping-postgres-test";
+                    subject.ReasonForChange = "Concurrent siteless participant cap test";
+
+                    db.ClinicalSubjects.Add(subject);
+                    try
+                    {
+                        await db.SaveChangesAsync(Ct);
+                        await tx.CommitAsync(Ct);
+                        return null;
+                    }
+                    catch (Exception ex)
+                    {
+                        await tx.RollbackAsync(Ct);
+                        return ex;
+                    }
+                });
             }, Ct);
 
         var alphaTasks = Enumerable.Range(1, alphaConcurrency)

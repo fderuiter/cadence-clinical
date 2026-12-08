@@ -52,6 +52,7 @@ public sealed class AtlasSiteComplianceServiceTests
 
         DbContextOptions<AtlasDbContext> options = new DbContextOptionsBuilder<AtlasDbContext>()
             .UseInMemoryDatabase($"AtlasCompliance_{Guid.NewGuid():N}")
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .AddInterceptors(new GxPAuditInterceptor(() => "dm-01", new FakeClock(clock.UtcNow)))
             .Options;

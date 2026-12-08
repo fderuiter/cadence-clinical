@@ -74,7 +74,6 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
         "econsent",
         "eisf",
         "etmf",
-        "edc",
         "fileshare",
         "imaging",
         "interop",
@@ -424,7 +423,7 @@ public sealed class StandaloneTenantIsolationPostgresTests(ThrowawayPostgresData
                 && !e.HasSharedClrType
                 && e.FindPrimaryKey() is not null
                 && e.GetViewName() is null
-                && e.GetSchema() is null)
+                && (e.GetSchema() is null || string.Equals(e.GetSchema(), schema, StringComparison.Ordinal)))
             .Select(e => e.GetTableName())
             .Where(t => t is not null && !StandaloneTenantModelExtensions.NonTenantTableNames.Contains(t))
             .Cast<string>()

@@ -64,6 +64,7 @@ public sealed class LensLabRangeImportTests
     private static LensDbContext CreateDb(FakeClock clock) =>
         new(new DbContextOptionsBuilder<LensDbContext>()
             .UseInMemoryDatabase($"LensImport_{Guid.NewGuid():N}")
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .AddInterceptors(new GxPAuditInterceptor(() => "lab-admin-01", clock))
             .Options);

@@ -51,6 +51,7 @@ public sealed class FolioSynonymImportServiceTests
 
         DbContextOptions<FolioDbContext> options = new DbContextOptionsBuilder<FolioDbContext>()
             .UseInMemoryDatabase($"FolioSynonyms_{Guid.NewGuid():N}")
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .AddInterceptors(new GxPAuditInterceptor(() => "coder-01", new FakeClock(clock.UtcNow)))
             .Options;

@@ -184,9 +184,5 @@ public sealed class AllocateModuleIntegrationTests
                     ["Security:AuditLogSecretKey"] = TestSecurityContext.AuditLogSecretKey,
                 });
             });
-            builder.ConfigureServices((context, services) =>
-            {
-                services.AddCadenceProductModule<AllocateModule>(context.Configuration);
-            });
         });
 }

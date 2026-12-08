@@ -70,6 +70,7 @@ public sealed class BeaconSubjectAndConsumerTests
 
         DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
             .UseInMemoryDatabase($"BeaconSubjects_{Guid.NewGuid():N}")
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .AddInterceptors(new GxPAuditInterceptor(() => "crc-01", new FakeClock(clock.UtcNow)))
             .Options;
@@ -133,6 +134,7 @@ public sealed class BeaconSubjectAndConsumerTests
 
         DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
             .UseSqlite(sqlite)
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.Sqlite)
             .AddInterceptors(new GxPAuditInterceptor(() => EConsentCompletedConsumer.ServiceActorId, new FakeClock(clock.UtcNow)))
             .Options;
         await using var db = new BeaconDbContext(options);

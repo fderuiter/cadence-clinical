@@ -76,6 +76,7 @@ internal static class AllocateTestHelper
         FakeClock effectiveClock = clock ?? new FakeClock();
         DbContextOptions<AllocateDbContext> options = new DbContextOptionsBuilder<AllocateDbContext>()
             .UseInMemoryDatabase($"AllocateTest_{Guid.NewGuid():N}")
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .AddInterceptors(new GxPAuditInterceptor(() => actor, effectiveClock))
             .Options;

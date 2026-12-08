@@ -71,6 +71,7 @@ public sealed class LensLabToxicityGovernanceTests
     private static LensDbContext CreateDb(FakeClock clock) =>
         new(new DbContextOptionsBuilder<LensDbContext>()
             .UseInMemoryDatabase($"LensToxicity_{Guid.NewGuid():N}")
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .AddInterceptors(new GxPAuditInterceptor(() => "pi-01", clock))
             .Options);
