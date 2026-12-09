@@ -2,6 +2,7 @@ using System;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Persistence;
+using Cadence.Core.GxP.Security;
 using Cadence.Products.Folio.Coding;
 
 using Microsoft.EntityFrameworkCore;
@@ -131,7 +132,6 @@ public sealed class FolioDbContext(DbContextOptions<FolioDbContext> options)
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
-            entity.HasOne(e => e.Form).WithMany().HasForeignKey(e => e.FormId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.SourceSystem, e.ExternalRecordId }).IsUnique();
         });
 
@@ -174,6 +174,7 @@ public sealed class FolioDbContext(DbContextOptions<FolioDbContext> options)
             entity.HasIndex(e => new { e.TenantId, e.Scope, e.StudyKey, e.Status });
         });
 
+        modelBuilder.ConfigureGxPProductSignatureTokens();
         base.OnModelCreating(modelBuilder);
     }
 }

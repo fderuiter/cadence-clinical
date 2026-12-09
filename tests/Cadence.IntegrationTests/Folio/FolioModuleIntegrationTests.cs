@@ -38,9 +38,9 @@ namespace Cadence.IntegrationTests.Folio;
 
 /// <summary>
 /// Integration tests for <see cref="FolioModule"/> hosted in <c>Cadence.Platform.Host</c>,
-/// verifying fail-closed 401/403 authorization, <c>/api/v1/folio/*</c> vertical slice routes,
-/// <c>/api/v1/core/enrollments/{id}/status</c>, and Folio -> Core -> Assure lock readiness clearing
-/// <c>ASSURE.SCREENING_ENROLLMENTS</c> (1f920117).
+/// verifying fail-closed 401/403 authorization, retirement (404) of in-memory <c>/api/v1/folio/*</c> core EDC stubs
+/// per <c>ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface</c>, <c>/api/v1/core/enrollments/{id}/status</c>,
+/// and Folio -> Core -> Assure lock readiness clearing <c>ASSURE.SCREENING_ENROLLMENTS</c> (1f920117).
 /// </summary>
 [Trait("Category", "Integration")]
 public sealed class FolioModuleIntegrationTests(ThrowawayPostgresDatabase database) : IClassFixture<ThrowawayPostgresDatabase>
@@ -62,23 +62,60 @@ public sealed class FolioModuleIntegrationTests(ThrowawayPostgresDatabase databa
         ClinicalSiteId siteKey = ClinicalSiteId.New();
         ClinicalParticipantId participantKey = ClinicalParticipantId.New();
 
-        var request = new FolioOpenFormRequest(
-            tenantKey, studyKey, siteKey, participantKey, "VISIT-1", "VITALS", "Unauthorized attempt");
+        var screenRequest = new FolioScreenSubjectRequest(
+            tenantKey, studyKey, siteKey, participantKey, "SUBJ-UNAUTH", "Unauthorized attempt");
 
         using HttpClient anonymousClient = factory.CreateClient();
-        HttpResponseMessage anonResponse = await anonymousClient.PostAsJsonAsync("/api/v1/folio/forms", request, SnakeCaseJson, ct);
+        HttpResponseMessage anonResponse = await anonymousClient.PostAsJsonAsync(
+            "/api/v1/folio/subjects/screen", screenRequest, SnakeCaseJson, ct);
         anonResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
         var nonPrivileged = TestSecurityContext.Identity("cra-no-folio", "CRA") with { TenantId = tenantKey.ToString() };
         using HttpClient craClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(nonPrivileged));
-        HttpResponseMessage forbiddenResponse = await craClient.PostAsJsonAsync("/api/v1/folio/forms", request, SnakeCaseJson, ct);
+        HttpResponseMessage forbiddenResponse = await craClient.PostAsJsonAsync(
+            "/api/v1/folio/subjects/screen", screenRequest, SnakeCaseJson, ct);
         forbiddenResponse.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var eSourceRequest = new FolioESourceAttestationRequest(
+            tenantKey, studyKey, Guid.CreateVersion7(), "EHR-R4", "EXT-UNAUTH", "{\"bp\":120}", "Dr. PI", "Unauthorized eSource");
+        HttpResponseMessage anonESource = await anonymousClient.PostAsJsonAsync(
+            "/api/v1/folio/esource", eSourceRequest, SnakeCaseJson, ct);
+        anonESource.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    public async Task RetiredInMemoryCoreEdcStubRoutes_Return404NotFound()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using var factory = CreateFactory(NonLiveConnection);
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        var admin = TestSecurityContext.Identity("folio-admin-01", "sysadmin") with { TenantId = tenantKey.ToString() };
+        using HttpClient client = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(admin));
+
+        string[] retiredRoutes =
+        [
+            "/api/v1/folio/forms",
+            "/api/v1/folio/forms/observations",
+            "/api/v1/folio/forms/sign",
+            "/api/v1/folio/edit-checks",
+            "/api/v1/folio/queries",
+            "/api/v1/folio/queries/answer",
+            "/api/v1/folio/queries/close",
+            "/api/v1/folio/sdv",
+        ];
+
+        foreach (string route in retiredRoutes)
+        {
+            HttpResponseMessage response = await client.PostAsJsonAsync(route, new { }, SnakeCaseJson, ct);
+            response.StatusCode.Should().Be(HttpStatusCode.NotFound, $"retired stub route '{route}' must not be mapped");
+        }
     }
 
     [Fact]
     [KernelRule("K-TRUTH-1")]
     [KernelRule("K-PROV-1")]
-    public async Task FolioVerticalSlicesAndCoreAssureLockReadiness_EndToEnd()
+    public async Task FolioSubjectsAndCoreAssureLockReadiness_EndToEnd()
     {
         database.SkipIfUnavailable();
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -95,13 +132,6 @@ public sealed class FolioModuleIntegrationTests(ThrowawayPostgresDatabase databa
         IGxPAuthorityStore authorityStore = factory.Services.GetRequiredService<IGxPAuthorityStore>();
         string[] capabilities =
         [
-            "folio.forms.write",
-            "folio.forms.sign",
-            "folio.edit_checks.execute",
-            "folio.queries.write",
-            "folio.queries.close",
-            "folio.sdv.write",
-            "folio.esource.attest",
             "folio.subjects.write",
             "core.enrollments.write",
             "assure.lock.readiness",
@@ -114,71 +144,7 @@ public sealed class FolioModuleIntegrationTests(ThrowawayPostgresDatabase databa
 
         using HttpClient client = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(admin));
 
-        // 1. Forms + Observations + Sign.
-        HttpResponseMessage openRes = await client.PostAsJsonAsync(
-            "/api/v1/folio/forms",
-            new FolioOpenFormRequest(tenantKey, studyKey, siteKey, participantKey, "VISIT-1", "VITALS", "Open visit eCRF"),
-            SnakeCaseJson,
-            ct);
-        openRes.StatusCode.Should().Be(HttpStatusCode.OK);
-        FolioFormSummary? form = await openRes.Content.ReadFromJsonAsync<FolioFormSummary>(SnakeCaseJson, ct);
-        form.Should().NotBeNull();
-
-        HttpResponseMessage obsRes = await client.PostAsJsonAsync(
-            "/api/v1/folio/forms/observations",
-            new FolioRecordObservationRequest(tenantKey, form!.FormId, "SYSBP", "122", 1, "Record blood pressure"),
-            SnakeCaseJson,
-            ct);
-        obsRes.StatusCode.Should().Be(HttpStatusCode.OK);
-
-        HttpResponseMessage signRes = await client.PostAsJsonAsync(
-            "/api/v1/folio/forms/sign",
-            new FolioSignFormRequest(tenantKey, form.FormId, "Dr. Jane PI", "Investigator sign-off"),
-            SnakeCaseJson,
-            ct);
-        signRes.StatusCode.Should().Be(HttpStatusCode.OK);
-        FolioFormSummary? signedForm = await signRes.Content.ReadFromJsonAsync<FolioFormSummary>(SnakeCaseJson, ct);
-        signedForm!.Status.Should().Be("Signed");
-
-        // 2. EditCheck, Query, SDV, eSource vertical slices.
-        (await client.PostAsJsonAsync(
-            "/api/v1/folio/edit-checks",
-            new FolioEvaluateEditCheckRequest(tenantKey, studyKey, form.FormId, "EC-BP-01", "SYSBP", 70, 180, true, "Range check"),
-            SnakeCaseJson,
-            ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-
-        HttpResponseMessage queryRes = await client.PostAsJsonAsync(
-            "/api/v1/folio/queries",
-            new FolioRaiseQueryRequest(tenantKey, studyKey, form.FormId, "SYSBP", "Confirm measurement time", "DM review"),
-            SnakeCaseJson,
-            ct);
-        queryRes.StatusCode.Should().Be(HttpStatusCode.OK);
-        FolioQuerySummary? query = await queryRes.Content.ReadFromJsonAsync<FolioQuerySummary>(SnakeCaseJson, ct);
-
-        (await client.PostAsJsonAsync(
-            "/api/v1/folio/queries/answer",
-            new FolioAnswerQueryRequest(tenantKey, query!.QueryId, "Measured at 09:00", "Site answer"),
-            SnakeCaseJson,
-            ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await client.PostAsJsonAsync(
-            "/api/v1/folio/queries/close",
-            new FolioCloseQueryRequest(tenantKey, query.QueryId, "Confirmed", "CRA close"),
-            SnakeCaseJson,
-            ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-
-        (await client.PostAsJsonAsync(
-            "/api/v1/folio/sdv",
-            new FolioRecordSdvRequest(tenantKey, studyKey, form.FormId, "EHR-01", "Verified", "Monitor SDV"),
-            SnakeCaseJson,
-            ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-
-        (await client.PostAsJsonAsync(
-            "/api/v1/folio/esource",
-            new FolioESourceAttestationRequest(tenantKey, studyKey, form.FormId, "EHR-R4", "EXT-01", "{\"bp\":122}", "Dr. Jane PI", "eSource attest"),
-            SnakeCaseJson,
-            ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-
-        // 3. Screen participant via Folio -> Core has Screening enrollment -> Assure reports ASSURE.SCREENING_ENROLLMENTS.
+        // 1. Screen participant via Folio -> Core has Screening enrollment -> Assure reports ASSURE.SCREENING_ENROLLMENTS.
         HttpResponseMessage screenRes = await client.PostAsJsonAsync(
             "/api/v1/folio/subjects/screen",
             new FolioScreenSubjectRequest(tenantKey, studyKey, siteKey, participantKey, "SUBJ-INT-01", "Screen participant"),
@@ -202,7 +168,7 @@ public sealed class FolioModuleIntegrationTests(ThrowawayPostgresDatabase databa
             blocked.Blockers.Should().Contain(b => b.BlockerCode == "ASSURE.SCREENING_ENROLLMENTS");
         }
 
-        // 4. Transition enrollment via /api/v1/core/enrollments/{id}/status -> clears ASSURE.SCREENING_ENROLLMENTS -> Assure lock succeeds.
+        // 2. Transition enrollment via /api/v1/core/enrollments/{id}/status -> clears ASSURE.SCREENING_ENROLLMENTS -> Assure lock succeeds.
         HttpResponseMessage coreStatusRes = await client.PostAsJsonAsync(
             $"/api/v1/core/enrollments/{screened!.EnrollmentId:D}/status",
             new CoreChangeEnrollmentStatusHttpRequest(GxPEnrollmentStatus.Enrolled, "Confirm eligibility in Core"),

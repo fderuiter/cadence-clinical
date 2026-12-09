@@ -10,14 +10,14 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | Core | 102 | 102 | 9 | 0 | 54 | 39 | 0 | 0 | 0 | 8.8% | 0 |
 | Workspace | 94 | 94 | 22 | 0 | 58 | 14 | 0 | 0 | 0 | 23.4% | 0 |
 | Blueprint | 111 | 15 | 15 | 0 | 0 | 0 | 0 | 0 | 96 | 13.5% | 0 |
-| Folio | 88 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 0.0% | 0 |
+| Folio | 88 | 11 | 11 | 0 | 0 | 0 | 0 | 0 | 77 | 12.5% | 0 |
 | Atlas | 92 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 92 | 0.0% | 0 |
 | Beacon | 73 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 73 | 0.0% | 0 |
 | Assure | 84 | 30 | 30 | 0 | 0 | 0 | 0 | 0 | 54 | 35.7% | 0 |
 | Allocate | 47 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 47 | 0.0% | 0 |
 | Vigil | 39 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 39 | 0.0% | 0 |
 | Lens | 68 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 68 | 0.0% | 0 |
-| Total | 814 | 257 | 79 | 0 | 120 | 56 | 2 | 0 | 557 | 9.7% | 6 |
+| Total | 814 | 268 | 90 | 0 | 120 | 56 | 2 | 0 | 546 | 11.1% | 6 |
 
 ## Top P0 and P1 candidates
 
@@ -60,7 +60,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 
 ### Loop 2 (`BwjThACQ-1M`) — Tier 1 Golden Path: Blueprint, Folio & Atlas Workflows
 
-**Unassessed audit backlog:** `BLUE` 96, `FOLI` 88, `ATLA` 92 (specs under `docs/clean-room-baseline/02-cadence-specs/`).
+**Unassessed audit backlog:** `BLUE` 96, `FOLI` 77, `ATLA` 92 (specs under `docs/clean-room-baseline/02-cadence-specs/`).
 
 No audited P0/P1 candidates yet — run a focused 1-product parity-audit PR or a spec-grounded M-sized implementation PR from `docs/clean-room-baseline/02-cadence-specs/`.
 
