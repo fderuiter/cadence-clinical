@@ -112,6 +112,10 @@ public static class CadenceCoreGxPServiceCollectionExtensions
         services.TryAddSingleton<IGxPMerkleAuditService, InMemoryGxPMerkleAuditService>();
         services.TryAddSingleton<IConsentDisclosureAuditService, ConsentDisclosureAuditService>();
         services.TryAddSingleton<IGxPDurableAuditVerifier, FallbackGxPDurableAuditVerifier>();
+        services.TryAddSingleton<IGxPSignatureKeyProvider>(sp =>
+            new ConfiguredGxPSignatureKeyProvider(sp.GetService<IConfiguration>()));
+        services.AddHostedService<GxPSignatureKeyStartupCheck>();
+        services.TryAddSingleton<IGxPSignatureReceiptStore, InMemoryGxPSignatureReceiptStore>();
         services.TryAddSingleton<IGxPESignatureService, GxPESignatureService>();
         services.TryAddSingleton<GxPCommandIdempotencyStore>();
         services.TryAddScoped<IGxPCommandDispatcher, GxPCommandDispatcher>();

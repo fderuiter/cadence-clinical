@@ -48,11 +48,76 @@ public class SigTokenVerifier(ISigTokenUseStore useStore, IClock? clock = null)
     }
 
     /// <summary>
+    /// Statelessly verifies a v3 token for <paramref name="expectedUserId"/> against <paramref name="binding"/>
+    /// (signature, acceptance window, signer, role, action, semantic action, and optional batch, meaning, reason,
+    /// and revision digest) without consuming it yet. Used by <see cref="ElectronicSignatureEndpointFilter"/>
+    /// so consumption can be enlisted inside the active relational write transaction.
+    /// </summary>
+    public JwtSecurityToken VerifyBound(
+        string? sigToken,
+        string expectedUserId,
+        SigTokenBinding binding,
+        byte[] secret)
+    {
+        ArgumentNullException.ThrowIfNull(binding);
+        ArgumentNullException.ThrowIfNull(secret);
+        return ValidateBound(sigToken, expectedUserId, binding, secret);
+    }
+
+    /// <summary>Computes the replay retention horizon (<c>exp + ClockSkew</c>) for a verified token.</summary>
+    public static DateTimeOffset ComputeRetainUntil(JwtSecurityToken token)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        return new DateTimeOffset(token.ValidTo, TimeSpan.Zero) + ClockSkew;
+    }
+
+    /// <summary>
+    /// Consumes a previously verified token inside the active relational <paramref name="transaction"/> on
+    /// <paramref name="connection"/>, throwing <see cref="UnauthorizedAccessException"/>
+    /// (<see cref="ReauthenticationRequired"/>) if the token was already consumed.
+    /// </summary>
+    public async Task ConsumeInTransactionAsync(
+        JwtSecurityToken verifiedToken,
+        System.Data.Common.DbConnection connection,
+        System.Data.Common.DbTransaction transaction,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(verifiedToken);
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(transaction);
+
+        DateTimeOffset retainUntil = ComputeRetainUntil(verifiedToken);
+        if (!await _useStore.TryRecordFirstUseInTransactionAsync(
+                connection,
+                transaction,
+                verifiedToken.Id,
+                retainUntil,
+                cancellationToken).ConfigureAwait(false))
+        {
+            throw new UnauthorizedAccessException(ReauthenticationRequired);
+        }
+    }
+
+    /// <summary>
+    /// Consumes a previously verified token standalone (fallback when a gated route succeeds without opening
+    /// a relational write transaction), throwing <see cref="UnauthorizedAccessException"/> on replay.
+    /// </summary>
+    public async Task ConsumeAsync(JwtSecurityToken verifiedToken, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(verifiedToken);
+        DateTimeOffset retainUntil = ComputeRetainUntil(verifiedToken);
+        if (!await _useStore.TryRecordFirstUseAsync(verifiedToken.Id, retainUntil, cancellationToken).ConfigureAwait(false))
+        {
+            throw new UnauthorizedAccessException(ReauthenticationRequired);
+        }
+    }
+
+    /// <summary>
     /// Verifies a v3 token for <paramref name="expectedUserId"/> that is bound to exactly <paramref name="binding"/>,
     /// then consumes it. Contract steps 1 to 6: presence, HS256 signature, lifetime and acceptance window, signer,
-    /// action and semantic action (and batch when the endpoint names one), single use. Auditor tokens are refused.
-    /// Nothing is consumed unless every other check passes. Throws <see cref="UnauthorizedAccessException"/>
-    /// (<see cref="ReauthenticationRequired"/>) on any failure.
+    /// action and semantic action (and batch/meaning/reason/revision digest when the endpoint names them), single use.
+    /// Auditor tokens are refused. Nothing is consumed unless every other check passes. Throws
+    /// <see cref="UnauthorizedAccessException"/> (<see cref="ReauthenticationRequired"/>) on any failure.
     /// </summary>
     public async Task<JwtSecurityToken> VerifyAndConsumeAsync(
         string? sigToken,
@@ -65,13 +130,7 @@ public class SigTokenVerifier(ISigTokenUseStore useStore, IClock? clock = null)
         ArgumentNullException.ThrowIfNull(secret);
 
         var jwtToken = ValidateBound(sigToken, expectedUserId, binding, secret);
-
-        var retainUntil = new DateTimeOffset(jwtToken.ValidTo, TimeSpan.Zero) + ClockSkew;
-        if (!await _useStore.TryRecordFirstUseAsync(jwtToken.Id, retainUntil, cancellationToken).ConfigureAwait(false))
-        {
-            throw new UnauthorizedAccessException(ReauthenticationRequired);
-        }
-
+        await ConsumeAsync(jwtToken, cancellationToken).ConfigureAwait(false);
         return jwtToken;
     }
 
@@ -137,6 +196,9 @@ public class SigTokenVerifier(ISigTokenUseStore useStore, IClock? clock = null)
             && string.Equals(Claim(SigTokenClaims.Action), binding.Action, StringComparison.Ordinal)
             && string.Equals(Claim(SigTokenClaims.SemanticAction), binding.SemanticAction, StringComparison.Ordinal)
             && (binding.BatchId is null || string.Equals(Claim(SigTokenClaims.BatchId), binding.BatchId, StringComparison.Ordinal))
+            && (binding.Meaning is null || string.Equals(Claim(SigTokenClaims.Meaning), binding.Meaning.Trim(), StringComparison.Ordinal))
+            && (binding.Reason is null || string.Equals(Claim(SigTokenClaims.Reason), binding.Reason.Trim(), StringComparison.Ordinal))
+            && (binding.RevisionDigest is null || string.Equals(Claim(SigTokenClaims.RevisionDigest), binding.RevisionDigest.Trim(), StringComparison.Ordinal))
             && SigTokenIssuer.MayObtainSignatureToken(jwtToken.Claims.Where(c => c.Type == SigTokenClaims.Roles).Select(c => c.Value));
         if (!bound)
         {

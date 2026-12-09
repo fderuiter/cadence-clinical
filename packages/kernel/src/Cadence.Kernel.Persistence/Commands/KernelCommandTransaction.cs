@@ -454,8 +454,30 @@ internal sealed class KernelCommandTransaction(
 
             Fault(CommitStage.VaultWritten);
 
+            Cadence.Kernel.Security.ISigTokenTransactionParticipant? sigToken =
+                Cadence.Kernel.Security.SigTokenTransactionAmbient.Current;
+            bool enlistedSigToken = false;
+            if (sigToken is { IsCommitted: false })
+            {
+                await sigToken.EnlistBeforeCommitAsync(
+                    db.Database.GetDbConnection(),
+                    transaction.GetDbTransaction(),
+                    cancellationToken).ConfigureAwait(false);
+                enlistedSigToken = true;
+            }
+
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            if (enlistedSigToken)
+            {
+                sigToken?.MarkCommitted();
+            }
+
             return CommitOutcome.Committed;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw;
         }
         catch (PostgresException ex) when (ex.SqlState is IdentityVaultSql.ErasedSqlState or IdentityVaultSql.LinkConflictSqlState)
         {

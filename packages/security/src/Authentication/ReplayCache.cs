@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data.Common;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -36,6 +37,19 @@ public interface ISigTokenUseStore
     Task<bool> TryRecordFirstUseBatchAsync(
         IReadOnlyList<(string TokenId, DateTimeOffset RetainUntil)> uses,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Records that <paramref name="tokenId"/> was used inside the caller's active relational
+    /// <paramref name="transaction"/> on <paramref name="connection"/> so token consumption commits or rolls back
+    /// atomically with the signed write. Non-relational stores fall back to <see cref="TryRecordFirstUseAsync"/>.
+    /// </summary>
+    Task<bool> TryRecordFirstUseInTransactionAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        string tokenId,
+        DateTimeOffset retainUntil,
+        CancellationToken cancellationToken) =>
+        TryRecordFirstUseAsync(tokenId, retainUntil, cancellationToken);
 }
 
 /// <summary>
