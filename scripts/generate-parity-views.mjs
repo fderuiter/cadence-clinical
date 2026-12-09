@@ -1,0 +1,481 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const root = new URL("../", import.meta.url);
+const baseline = "docs/clean-room-baseline";
+const specRoot = `${baseline}/02-cadence-specs`;
+const master = `${baseline}/03-master-spec`;
+const parity = "docs/parity";
+const read = (file) => readFileSync(new URL(file, root), "utf8");
+const json = (file) => JSON.parse(read(file));
+const write = (file, content, options) =>
+  writeFileSync(new URL(file, root), content, options);
+const scopes = [
+  ["PLAT", "Platform", "foundation", "00-platform-contracts"],
+  ["CORE", "Core", "foundation"],
+  ["WORK", "Workspace", "foundation"],
+  ["BLUE", "Blueprint", "tier-1"],
+  ["FOLI", "Folio", "tier-1"],
+  ["ATLA", "Atlas", "tier-1"],
+  ["BEAC", "Beacon", "tier-1"],
+  ["ASSU", "Assure", "tier-2"],
+  ["ALLO", "Allocate", "tier-3"],
+  ["VIGI", "Vigil", "tier-3"],
+  ["LENS", "Lens", "tier-3"],
+].map(([prefix, name, tier, directory]) => ({
+  prefix,
+  name,
+  tier,
+  product: name.toLowerCase(),
+  directory: directory ?? `cadence-${name.toLowerCase()}`,
+}));
+const classifications = [
+  "Implemented",
+  "Exceeds-Benchmark",
+  "Partial",
+  "Missing",
+  "Divergent",
+  "Cadence-Unique",
+  "Unassessed",
+];
+const foundation = new Set(
+  scopes.filter((s) => s.tier === "foundation").map((s) => s.product)
+);
+const ledgerNames = [
+  "parity-ledger.json",
+  "protection-ledger.json",
+  "amb-disposition-register.json",
+];
+
+function rows(file) {
+  return read(file)
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("| "))
+    .map((line) =>
+      line
+        .split(/(?<!\\)\|/)
+        .slice(1, -1)
+        .map((cell) => cell.trim())
+    );
+}
+
+function seedRequirement(scope, fields) {
+  return {
+    id: fields.id,
+    kind: fields.kind,
+    product: scope.product,
+    tier: scope.tier,
+    title: fields.title,
+    spec_path: fields.spec_path,
+    csa_risk: fields.csa_risk,
+    surface: fields.surface,
+    ui_allowed: scope.tier !== "tier-3" || fields.surface !== "ui",
+    parity_status: "Unassessed",
+    assertions_passed: 0,
+    assertions_total: 0,
+    critical_failure: false,
+    disposition: "Unassessed",
+    priority: null,
+    priority_score: null,
+    target_phase:
+      scope.tier === "foundation"
+        ? "Stage C-1"
+        : scope.tier === "tier-1"
+          ? "Stage C-2"
+          : "Stage C-3",
+    scorecard_link: null,
+    code_evidence: [],
+    test_evidence: [],
+    req_ids: [],
+    adr_refs: [],
+    amb_refs: [],
+    gap_summary: null,
+    pr_ref: null,
+    last_verified_sha: null,
+  };
+}
+
+function requirementSeeds() {
+  const { features } = json(`${master}/02-master-feature-catalog.json`);
+  const featureRows = features.map((feature) => {
+    const scope = scopes.find(
+      (candidate) => candidate.directory === feature.module
+    );
+    if (!scope) throw new Error(`Unknown module: ${feature.module}`);
+    // Surface tags route future audits. The canonical catalog supplies a capability and
+    // bounded context, with no explicit surface or CSA field.
+    const ui =
+      /\b(focus|keyboard|screen reader|image presentation|working measurements|display evidence)\b/i.test(
+        feature.capability
+      );
+    const spec = new URL(feature.spec_link, new URL(`${master}/`, root));
+    return seedRequirement(scope, {
+      id: feature.feature_id,
+      kind: "FEAT",
+      title: feature.capability,
+      spec_path: fileURLToPath(spec)
+        .slice(fileURLToPath(root).length)
+        .replaceAll("\\", "/"),
+      csa_risk:
+        feature.criticality === "P0"
+          ? "High"
+          : feature.criticality === "P1"
+            ? "Medium"
+            : "Low",
+      surface: ui
+        ? "ui"
+        : scope.product === "workspace"
+          ? "fullstack"
+          : "backend",
+    });
+  });
+  const nfrRows = scopes.flatMap((scope) => {
+    const spec_path = `${specRoot}/${scope.directory}/05-nfr-and-compliance.md`;
+    return rows(spec_path).flatMap(([heading, ...cells]) => {
+      const match = /^(\w+-NFR-\d+)(?: (?:· )?(.+))?$/.exec(heading);
+      if (!match) return [];
+      const [, id, owner] = match;
+      const description =
+        cells.find((part) => part.includes(" shall ")) ?? cells[0];
+      const content = [owner, ...cells].join(" ");
+      const ui = /accessibility|WCAG|assistive technology/i.test(content);
+      const ops =
+        /recovery exercise|restore critical|monthly|steady state|deployment overlap|service-level/i.test(
+          content
+        );
+      const high =
+        /Part 11|ALCOA|Annex 11|ASVS|blinding|critical failure|zero unauthorized|acknowledged revision/i.test(
+          content
+        );
+      return [
+        seedRequirement(scope, {
+          id,
+          kind: "NFR",
+          title: owner ? `${owner} — ${description}` : description,
+          spec_path,
+          csa_risk: high ? "High" : "Medium",
+          surface: ui
+            ? "ui"
+            : ops
+              ? "ops"
+              : scope.product === "workspace"
+                ? "fullstack"
+                : "backend",
+        }),
+      ];
+    });
+  });
+  assertCount(featureRows, 649, "features");
+  assertCount(nfrRows, 165, "NFRs");
+  return [...featureRows, ...nfrRows].sort(byId);
+}
+
+function ambiguitySeeds() {
+  const seed = (id, product, kind, summary) => ({
+    id,
+    product,
+    kind,
+    summary,
+    status: "Unassessed",
+    linked_adr_ids: [],
+    rationale: null,
+  });
+  const ambiguityRows = scopes.flatMap((scope) =>
+    rows(`${specRoot}/${scope.directory}/07-audit-and-ambiguities.md`).flatMap(
+      ([heading, ...cells]) => {
+        const match = /^(\w+-AMB-\d+)(?: |$)/.exec(heading);
+        return match &&
+          !cells.some((cell) => /^Resolved(?:[.:\s]|$)/i.test(cell))
+          ? [seed(match[1], scope.product, "AMB", cells.join(" · "))]
+          : [];
+      }
+    )
+  );
+  const decisions = rows(`${master}/05-master-adr-register.md`).flatMap(
+    ([heading, ...cells]) => {
+      const match = /^(\w+)-ADR-(\d+) · (Open|Proposed)$/.exec(heading);
+      if (!match) return [];
+      const [, prefix, number] = match;
+      const scope = scopes.find((candidate) => candidate.prefix === prefix);
+      if (!scope) throw new Error(`Unknown ADR scope: ${prefix}`);
+      return [
+        seed(
+          `${prefix}-ADR-${number}`,
+          scope.product,
+          "ADR",
+          cells.join(" · ")
+        ),
+      ];
+    }
+  );
+  assertCount(ambiguityRows, 205, "open AMBs");
+  assertCount(decisions, 10, "open/proposed master ADRs");
+  return [...ambiguityRows, ...decisions].sort(byId);
+}
+
+function byId(left, right) {
+  return left.id < right.id ? -1 : Number(left.id > right.id);
+}
+
+function assertCount(entries, count, label) {
+  if (
+    entries.length !== count ||
+    new Set(entries.map((entry) => entry.id)).size !== count
+  ) {
+    throw new Error(
+      `Expected ${count} distinct ${label}; read ${entries.length}.`
+    );
+  }
+}
+
+function seedLedgers() {
+  if (
+    ledgerNames.some((file) => existsSync(new URL(`${parity}/${file}`, root)))
+  ) {
+    throw new Error("Seeding requires an empty ledger directory.");
+  }
+  const entries = [requirementSeeds(), [], ambiguitySeeds()];
+  mkdirSync(new URL(parity, root), { recursive: true });
+  for (const [index, file] of ledgerNames.entries()) {
+    write(`${parity}/${file}`, `${JSON.stringify(entries[index], null, 2)}\n`, {
+      flag: "wx",
+    });
+  }
+}
+
+function cell(value) {
+  if (value == null || value === "") return "—";
+  return String(value)
+    .replaceAll("|", "&#124;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(/\r?\n/g, " ");
+}
+
+function table(headers, content) {
+  const line = (cells) => `| ${cells.map(cell).join(" | ")} |`;
+  return [
+    line(headers),
+    line(headers.map(() => "---")),
+    ...content.map(line),
+  ].join("\n");
+}
+
+function section(title, content) {
+  return `## ${title}\n\n${content}`;
+}
+
+function view(title, ...sections) {
+  return (
+    [
+      `# ${title}`,
+      "<!-- Generated by scripts/generate-parity-views.mjs. Edit the JSON ledgers. -->",
+      ...sections,
+    ].join("\n\n") + "\n"
+  );
+}
+
+function code(items) {
+  return items.map((item) => `\`${item}\``).join(", ");
+}
+
+function queue(entries, limit = entries.length) {
+  const eligible = ["Partial", "Missing", "Divergent"];
+  const gaps = entries
+    .filter(
+      (row) =>
+        eligible.includes(row.parity_status) &&
+        (row.priority === "P0" || row.priority === "P1") &&
+        ![
+          "Triaged-OutOfScope",
+          "Triaged-Defer-PostV1",
+          "Triaged-IntentionalDiverge",
+          "Verified-CI",
+          "Closed-RTM",
+        ].includes(row.disposition)
+    )
+    .sort((a, b) =>
+      a.priority < b.priority
+        ? -1
+        : a.priority > b.priority
+          ? 1
+          : b.priority_score - a.priority_score || byId(a, b)
+    )
+    .slice(0, limit);
+  return gaps.length === 0
+    ? "No ranked candidates."
+    : table(
+        ["ID", "Priority", "Score", "Status", "Gap", "Decision"],
+        gaps.map((row) => [
+          row.id,
+          row.priority,
+          row.priority_score,
+          row.parity_status,
+          row.gap_summary,
+          row.disposition,
+        ])
+      );
+}
+
+function scorecard(all, protectedRows, selected = scopes) {
+  const counts = (name, entries, protections) => {
+    const totals = classifications.map(
+      (status) => entries.filter((row) => row.parity_status === status).length
+    );
+    const [implemented, exceeds, , , , unique, unassessed] = totals;
+    const benchmarked = entries.length - unique;
+    return [
+      name,
+      entries.length,
+      entries.length - unassessed,
+      ...totals,
+      benchmarked
+        ? `${((100 * (implemented + exceeds)) / benchmarked).toFixed(1)}%`
+        : "—",
+      protections.length,
+    ];
+  };
+  return table(
+    [
+      "Scope",
+      "Total",
+      "Audited",
+      ...classifications,
+      "Benchmark coverage",
+      "Protected",
+    ],
+    [
+      ...selected.map(({ name, product }) =>
+        counts(
+          name,
+          all.filter((row) => row.product === product),
+          protectedRows.filter((row) => row.product === product)
+        )
+      ),
+      counts("Total", all, protectedRows),
+    ]
+  );
+}
+
+function render() {
+  const [all, protectedRows, ambiguities] = ledgerNames.map((file) =>
+    json(`${parity}/${file}`).sort(byId)
+  );
+  const assessed = all.filter((row) => foundation.has(row.product));
+  const foundationProtections = protectedRows.filter((row) =>
+    foundation.has(row.product)
+  );
+  const bindingDecisions = ambiguities.filter(
+    (row) => row.kind === "ADR" || foundation.has(row.product)
+  );
+  return {
+    "README.md": view(
+      "Cadence parity scorecard",
+      "Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirements against all canonical IDs, including unassessed IDs. Cadence-Unique protections are outside that denominator.",
+      scorecard(all, protectedRows),
+      section("Top P0 and P1 candidates", queue(all, 10)),
+      "[Foundation audit and evidence](01-foundation-parity-rtm.md) · [Protection ledger](protection-ledger.md)"
+    ),
+    "protection-ledger.md": view(
+      "Cadence protection ledger",
+      "Preserve these capabilities through Stage D and verify their regression guards before changing related behavior.",
+      protectedRows.length
+        ? table(
+            [
+              "ID",
+              "Capability",
+              "Scope",
+              "Classification",
+              "Invariant",
+              "Code",
+              "Tests",
+              "ADRs",
+              "Regression guard",
+            ],
+            protectedRows.map((row) => [
+              row.id,
+              row.title,
+              row.product,
+              row.classification,
+              row.invariant_summary,
+              code(row.code_evidence),
+              code(row.test_evidence),
+              code(row.adr_refs),
+              row.regression_guard,
+            ])
+          )
+        : "No protection claims recorded."
+    ),
+    "01-foundation-parity-rtm.md": view(
+      "Foundation parity evidence",
+      scorecard(
+        assessed,
+        foundationProtections,
+        scopes.filter((scope) => scope.tier === "foundation")
+      ),
+      section(
+        "Requirement assessments",
+        table(
+          [
+            "ID",
+            "Requirement",
+            "Status",
+            "Assertions passed",
+            "Critical failure",
+            "Disposition",
+            "Code",
+            "Tests",
+            "ADRs and AMBs",
+            "Evidence gap",
+          ],
+          assessed.map((row) => [
+            row.id,
+            row.title,
+            row.parity_status,
+            `${row.assertions_passed}/${row.assertions_total}`,
+            row.critical_failure ? "Yes" : "No",
+            row.disposition,
+            code(row.code_evidence),
+            code(row.test_evidence),
+            code([...row.adr_refs, ...row.amb_refs]),
+            row.gap_summary,
+          ])
+        )
+      ),
+      section(
+        "Foundation ambiguities and master decisions",
+        table(
+          ["ID", "Status", "Existing ADRs", "Decision and rationale"],
+          bindingDecisions.map((row) => [
+            row.id,
+            row.status,
+            code(row.linked_adr_ids),
+            row.rationale ?? row.summary,
+          ])
+        )
+      ),
+      section("P0 and P1 candidate triage", queue(assessed))
+    ),
+  };
+}
+
+const args = process.argv.slice(2);
+if (
+  args.length > 1 ||
+  (args.length && !["--seed", "--check"].includes(args[0]))
+) {
+  throw new Error(
+    "Usage: node scripts/generate-parity-views.mjs [--seed|--check]"
+  );
+}
+if (args[0] === "--seed") seedLedgers();
+for (const [name, content] of Object.entries(render())) {
+  const file = `${parity}/${name}`;
+  if (args[0] === "--check") {
+    if (!existsSync(new URL(file, root)) || read(file) !== content) {
+      console.error(`Stale parity view: ${file}`);
+      process.exitCode = 1;
+    }
+  } else {
+    write(file, content);
+  }
+}

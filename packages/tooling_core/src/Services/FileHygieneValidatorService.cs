@@ -222,6 +222,7 @@ public static class FileHygieneValidatorService
         rel.StartsWith("apps/safety/Schemas/", StringComparison.OrdinalIgnoreCase) ||
         rel.StartsWith("docs/CDISC/", StringComparison.OrdinalIgnoreCase) ||
         rel.StartsWith("docs/NCI/", StringComparison.OrdinalIgnoreCase) ||
+        rel.StartsWith("docs/clean-room-baseline/", StringComparison.Ordinal) ||
         rel.StartsWith("docs/SDLC/runs/", StringComparison.OrdinalIgnoreCase) ||
         rel.Equals("docs/SDLC/Requirements_Traceability_Matrix.md", StringComparison.OrdinalIgnoreCase) ||
         rel.Equals("docs/SDLC/IQ_OQ_PQ_Execution_Report.md", StringComparison.OrdinalIgnoreCase) ||

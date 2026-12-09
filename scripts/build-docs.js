@@ -6,6 +6,7 @@ const { pathToFileURL } = require("url");
 
 const repoRoot = path.resolve(__dirname, "..");
 const docsRoot = path.join(repoRoot, "docs");
+const cleanRoomBaseline = "clean-room-baseline";
 const rootDocsModulePath = path.join(docsRoot, ".vitepress", "rootDocs.cjs");
 const { STAGED_ROOT_DOCS } = fs.existsSync(rootDocsModulePath)
   ? require(rootDocsModulePath)
@@ -385,6 +386,7 @@ function sweepAndPreprocessDocs(docsDir) {
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
+        if (dir === docsDir && entry.name === cleanRoomBaseline) continue;
         if (
           entry.name !== ".vitepress" &&
           entry.name !== "node_modules" &&
@@ -613,6 +615,7 @@ async function validatePortalMermaidDiagrams(docsDir, options = {}) {
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
+        if (dir === docsDir && entry.name === cleanRoomBaseline) continue;
         if (
           entry.name !== ".vitepress" &&
           entry.name !== "node_modules" &&

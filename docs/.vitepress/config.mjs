@@ -49,6 +49,7 @@ const config = defineConfig({
     ":dir/INDEX.md": ":dir/index.md",
   },
   srcExclude: [
+    "clean-room-baseline/**",
     "**/SDLC/runs/**",
     "**/runs/**",
     ...EXCLUDED_PORTAL_DOCS,

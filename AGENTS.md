@@ -114,6 +114,8 @@ browser correction test. Keep skipped coverage visible and unqualified.
 GxP sync writes a preview to `TestResults/gxp/preview/`. Generated RTM and
 IQ/OQ/PQ report changes are reserved for the integration owner.
 
+Use the [parity audit skill](.agents/skills/cadence-parity-audit/SKILL.md) for Stage C baseline comparison and Stage D routing.
+
 ## Working from issues and Stitch
 
 - Check current code, recent PRs and the applicable roadmap gate before proposing

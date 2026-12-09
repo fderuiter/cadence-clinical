@@ -1,0 +1,1937 @@
+[
+  {
+    "id": "ALLO-ADR-701",
+    "product": "allocate",
+    "kind": "ADR",
+    "summary": "Trial configuration owner. ALLO-WF-702, ALLO-AMB-707 · Freeze activated design or permit explicit prospective amendment. Amendment needs ordered activation and preserves historical interpretation. · Race assignment with amendment and recover the effective inputs for each decision.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ALLO-AMB-701",
+    "product": "allocate",
+    "kind": "AMB",
+    "summary": "Technical readiness can precede independent review. Decide who must approve the exact design, the activation path and what eligibility evidence enrollment requires. · Statistician and sponsor quality. Exercise invalid approval, valid activation and failed initialization.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ALLO-AMB-705",
+    "product": "allocate",
+    "kind": "AMB",
+    "summary": "Endpoint inclusivity and whole-slot partitions can create ambiguous strata or unused capacity. · Statistician and allocation owner. Approve nonoverlapping domains and capacity limits. Compare validator and runtime at shared endpoints and nondivisible limits.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ALLO-AMB-706",
+    "product": "allocate",
+    "kind": "AMB",
+    "summary": "Retention handling may remove reconstruction evidence. Exact scheduling has unverified catch-up and delivery. · Records owner. Approve holds, retained copies and catch-up policy. Exercise reactivation race, outage, restore and duplicate notice prevention.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ALLO-AMB-707",
+    "product": "allocate",
+    "kind": "AMB",
+    "summary": "Freeze activated designs or allow approved prospective amendments. Reporting and reconstruction depend on the effective boundary. · Trial configuration owner. Race decision and amendment and compare report, history and error projections.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ALLO-AMB-708",
+    "product": "allocate",
+    "kind": "AMB",
+    "summary": "Declared integration, interactive and export coverage differs. Set version parity, query limits, cutoff and partial failure behavior before claiming parity. · Integration and records owners. Compare supported version, field and format combinations.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ALLO-AMB-709",
+    "product": "allocate",
+    "kind": "AMB",
+    "summary": "Jurisdiction, applicable predicate records, signatures, retention, workload, service deadlines and maintenance exclusions remain unsettled. · Sponsor quality and operations. Approve intended use, applicability matrix, retention and operating objectives before release.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ALLO-AMB-710",
+    "product": "allocate",
+    "kind": "AMB",
+    "summary": "Advertised delivery, integration and additional simulation scope lack corroborating contracts. Bulk enrollment and public event delivery are unsupported in current scope. · Product owner. Require approved contracts and independent verification before expanding support.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ALLO-AMB-711",
+    "product": "allocate",
+    "kind": "AMB",
+    "summary": "Shared identity supplies current authenticated human and service principals, privilege assurance and revocation. Allocate owns operation and disclosure checks. · Identity owner. Check supported versions after revocation and privileged step-up. Existing clients may require fresh credentials.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ALLO-AMB-712",
+    "product": "allocate",
+    "kind": "AMB",
+    "summary": "Shared tenancy enforces tenant isolation. Allocate binds study and site scopes and constrains delegated operations. · Tenancy owner. Check foreign studies, sister sites, counts, exports and async delivery. Preserve valid site-local and study-wide delegation.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ALLO-AMB-713",
+    "product": "allocate",
+    "kind": "AMB",
+    "summary": "Shared audit and signatures supply attributable protected evidence, retention, integrity and version-linked signatures. Allocate owns decision semantics and disclosure classification. · Quality, records and platform owners. Verify an exported approved version and corrected assignment through restoration and a one-byte alteration. Check existing audit readers and record version links.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ALLO-AMB-714",
+    "product": "allocate",
+    "kind": "AMB",
+    "summary": "Shared USDM/FHIR spine owns selected study design and identifier profiles. Allocate owns admission interpretation and permitted result mapping. · Interoperability owner. Assess version and terminology compatibility. Round-trip supported mappings and reject unresolved study/site references, unsupported versions and unauthorized treatment values.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ALLO-AMB-715",
+    "product": "allocate",
+    "kind": "AMB",
+    "summary": "Shared notifications deliver scoped operational notices with auditable outcomes. Allocate sets eligibility, due work and permissible notice content. · Notifications and records owners. Exercise outage catch-up, replay and recipient revocation. Verify zero duplicate or treatment-bearing deliveries outside approval.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-ADR-702",
+    "product": "assure",
+    "kind": "ADR",
+    "summary": "Data management lead. ASSU-WF-702 · Immutable snapshots simplify recovery of a cutoff. Versioned contributions require replay and are sensitive to retention coverage. · Reproduce original and corrected runs, including separate cutoff and revision identities.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-703",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "History selection uses dates, while correction requires revision lineage. A specialized view can classify under alternate evidence. Reporting is date-based. Receipt cutoffs, window boundaries, version identity and same-date ordering are unverified. An amended limit can change a classification independently of a correction. · Comparisons can use the wrong historical version or classification basis. Data management lead · Monitoring and data integrity. Open pending ASSU-ADR-706, time policy and reconstruction tests. Open. Execute the four-run reconstruction in ASSU-WF-702 and examine duplicate and concurrent requests.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-704",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Display filters and an export toggle are evidenced. Authority, sponsor separation, sessions and blinding remain unverified. Study organization identifies report groups and output scope. Permission enforcement, masking and export entitlements remain unverified. · Restricted evidence or group counts can be exposed through copies or diagnostics. Study oversight and security owners · Security and study governance. Open pending ASSU-ADR-707 and scoped denial tests. Open. Verify the deployment access matrix and blinded paths under ASSU-NFR-701.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-705",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Overview describes mitigation as a goal. The review material provides a score and flag, with no evidenced decision record, action lifecycle or distinct approved tolerance program. · Sponsor quality owner · Open. Define the separate study tolerance and indicator response, then test a linked escalation and closure under ASSU-ADR-703.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-707",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Mapping description and merge behavior differ for requiredness precedence. Cross-study and cross-site key collisions remain untested. · Reordering can change accepted fields or combine unrelated records. · Data stewardship. Open pending order reversal, duplicate key and required-field tests under ASSU-ADR-704.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-708",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "An SDTM-like documentary convention has no evidenced edition, controlled terminology release or accepted exchange profile. · Consumers may misinterpret local fields or unknown terms as validated standard content. · Interoperability. Open pending release selection, exact field bindings, unsupported version and terminology tests.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-709",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Review comments and successful release are documented. Final rejection, withdrawal, evidence through resubmission and effective-use date have no established semantics. · Prior review or applicable edition can be ambiguous. · Quality manager. Open. Exercise the synthetic rejected revision and a delayed effective date.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-710",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Custody prose assigns record archival to the process owner while its participant summary names quality representation. Prior correction values, successor links and withdrawal dates lack established retrieval behavior. · Accountability and historical reconstruction may diverge. · Process owner and records custodian. Open. Resolve archival authority and reconstruct the synthetic obsolete edition and an amended record.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-711",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "CAPA procedure calls for dated closure. Closure aid distinguishes effectiveness and implementation but lacks a dedicated closure date. Failed or inconclusive reviews and delegated scope are unspecified. · A reviewer may be unable to confirm when a qualified decision closed the case. · Quality manager. Open. Confirm closure evidence and reassessment using the synthetic pending-effectiveness case.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-712",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Verification requires deviation resolution. No separate deviation pathway was established. · Authority, acceptance and CAPA linkage remain unknown. · Quality manager. Open. Disposition a synthetic verification deviation using an approved policy.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-713",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Assignment and default reviewer routing describe responsibility and selection. Effective access, delegation expiry, session, tenant and blinding controls remain unverified. · Records may be exposed or decisions attributed to the wrong authority. · Quality and security owners. Open. Define scope and exercise allow and deny across all disclosure surfaces.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-714",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Backup reminder and human custody do not establish delivery, retry, ordering, concurrency, restoration or bulk behavior. · Interrupted handoffs can leave inconsistent or duplicate evidence. · Service and records owners. Open. Validate recovery, replay and reconciliation against adopted guarantees.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-715",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Intended process does not establish deployment, jurisdiction, signature assurance or controlling retention and regulatory profile. · Compliance obligations and validation scope are undetermined. · Regulatory owner. Open. Approve applicable editions, scope and acceptance evidence.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-716",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Audit and management forms provide findings and measures. End-to-end identifiers through follow-up and subsequent management review remain uncertain. · Open actions may lose their originating decision. · Audit lead and management. Open. Trace one finding and one measure across cycles.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-717",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Change procedure describes external referral for significant changes. Acknowledgement, timeout and exact release dependency are unverified. · A referral might be mistaken for a completed assessment. · Regulatory owner. Open. Define which decision and evidence gates release for each applicable change class.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-718",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Change triggers regression but no version-specific invalidation or carry-forward process is demonstrated. · Prior conclusions can survive changed intended use or scoring policy. · System owner and risk assessor Open. Test revision B invalidation and explicit review of unchanged scope.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-719",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Methodology describes linked evidence. Scripted execution, audit capture and summary assembly can use separately obtained inputs. · Passing integrity evidence may be misattributed to a failing test. · Verification reviewer Open. Reconcile use, revision, execution, environment, claim and evidence identity.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-720",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Demonstration approval and corrective action exist. No integrated assurance release block or version-bound residual-risk acceptance was identified. · Open issues may be mistaken for accepted residual risk. · QA lead Open. Define closure or exception authority and verify high-risk hold.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-721",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Case results distinguish skip. Publication can end early. The checker assesses nine principles and the report shows five individual statuses without a per-use decision input. · Reviewers may lack required outcomes and a complete decision basis. · Verification reviewer and QA lead Open. Exercise skipped and absent outcomes and preserve individual evidence checks in review.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-722",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Demonstration access assertions cover authentication and selected permissions. Assurance artifact review lacks comparable access assertions. · Copies, counts or attachments may bypass the intended scope. · Security reviewer and evidence custodian Open. Verify all protected surfaces with scoped and cross-tenant actors.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-723",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Shared identity and delegation. Identity owner and QA. · Scoped roles, reauthentication and independent review may change who can approve existing records. · Revoke delegated access during review and verify no decision commits. Open under ASSU-NFR-702.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-724",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Tenant, study, site and blinding policy. Security and study owners. · Scope must apply to existing copies, counts, deferred requests and support roles. · Probe stale pagination, same local identities across tenants and blinded export. Open under ASSU-NFR-701.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-725",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Regulated audit. Platform audit owner and records custodian. · Authoritative transitions require attributable version history and retention linked to subject records. · Interrupt acknowledgement, restore and reconstruct prior values and decisions. Open under ASSU-NFR-703.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-726",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Electronic signatures. Identity and regulatory owners. · Existing approvals require a disposition before treatment as regulated signatures. Exact-version linkage affects export and amendments. · Sign one revision, amend it and verify signer, meaning and time on the signed version's readable copy. Open under ASSU-NFR-704.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-727",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "USDM study design and FHIR R4 exchange spine. Interoperability and study owners. · Profile selection affects identifier reconciliation, permissions, units, terminology and version compatibility. · Pin adopted releases and test valid round trips, rejected profiles, forbidden scope and acknowledgement replay. Open under ASSU-AMB-708.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ASSU-AMB-728",
+    "product": "assure",
+    "kind": "AMB",
+    "summary": "Scoped notifications. Platform delivery and quality owners. · Delivery failure and duplicate delivery require reconciliation independent of authoritative task state. · Retry one reminder after recipient scope is revoked. Verify no restricted details or duplicate quality decision. Delivery guarantees and escalation timing remain open.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-ADR-702",
+    "product": "atlas",
+    "kind": "ADR",
+    "summary": "Reporting and scheduling owners. ATLA-WF-702, ATLA-WF-703 · Recalculate projections after anchor changes or explicitly reissue committed visits. Reissuance preserves prior commitments and adds reconciliation. · Compare cutoffs after corrected enrollment and inspect the fate of a distributed appointment after an anchor shift.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-701",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Site may be a grant boundary or an organizational reference. Sponsor partition and precedence for overlapping roles remain unresolved. · Operations and security. Compare local writes, study-wide oversight and cross-tenant and cross-site denials. ATLA-ADR-701.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-702",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Reporting may count distinct current-status participants or a series of qualifying milestones. Corrections and cutoff must have explicit counting and replay semantics. · Recruitment and reporting. Compare an enrollment and correction at two cutoffs. Generate during the correction and revoke pickup access. ATLA-WF-702.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-703",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Dedicated emergency authority, reason vocabulary, revocation and oversight visibility remain open. Journal detail and routine projections could disclose an assignment. · Study security. Compare authorized dedicated disclosure and routine outputs, errors, counts and notices before and after revocation. ATLA-FEAT-760, ATLA-FEAT-761.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-704",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Anchor precedence, collision warning versus blocking, concurrency and reissuance of issued appointments remain open. · Scheduling. Exercise competing saves, changed anchors, adjacency, DST and downstream delivery. ATLA-WF-703.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-705",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "A mutable working journal and regulated evidence have different retention and correction obligations. Cross-surface linkage and original-value preservation need evidence. · Quality and custody. Reconstruct amended decisions, inspect a missing event and verify authorized views. ATLA-NFR-703.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-706",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Durable acceptance, finite retry, terminal feedback, effect ordering, expiry and manual recovery remain open after partial completion. · Operations. Replay after lost acknowledgement, interrupt before and after commit and compare effect reconciliation and recipient eligibility. ATLA-WF-704.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-707",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Intended use, jurisdiction, retention basis and regulatory control applicability remain undecided. · Quality and privacy. Review assessment evidence and effective editions before any regulated claim. ATLA-NFR-703, ATLA-NFR-712.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-708",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Classification may apply differently to interactive, collected and bulk records. Scope, taxonomy edition and required metadata need approval. · Trial records. Run the same missing, wrong and valid values through each channel and compare decisions. ATLA-FEAT-729, ATLA-FEAT-730.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-709",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Some draft save policies update in place, whereas retained versions require identifiable immutable bytes. Receipt and assembly may precede selection. Missing current bytes, metadata continuity and stale writes require disposition. · Content owner. Test draft policies, empty-current retrieval, concurrent check-in and retention of historical content. ATLA-FEAT-736–745.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-710",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Destination grants for copies are inferred. Placement changes can affect explicit grants, derivative access and inherited authorization before discovery converges. · Security and content. Compare origin-only and destination-only readers after move, copy and restore, including counts and artifacts. ATLA-WF-706.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-711",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Decide assignment, trigger, escalation, version replacement, resubmission and signature use. Human and timed actions may race. · Review and quality. Exercise a replaced pending version, concurrent decisions and replay of actions. ATLA-WF-705.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-712",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Taxonomy edition, expectation rules, eligible review states, date semantics and denominators require approval. Candidate completeness policy has no verified runtime corroboration. · Trial records. Confirm or revise cutoff, refiling and equality rules with separate study and site fixtures. ATLA-WF-707.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-713",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Choose inspection access or portable copy scope, pickup authorization and mixed-access behavior. Decide receipt tracking and cancellation versus completion. · Exchange and records. Revoke one version after completion and compare pickup, status and recipient evidence. ATLA-WF-708.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-714",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Retention periods, hold precedence, restore location, cutoff and audit survival require intended-use disposition. · Records management. Exercise hold and restore around the cutoff and reconcile readable evidence after disposition. ATLA-WF-709.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-715",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Exact repository profile, mappings, transfer trust, interface negotiation and compatible versions remain unsupported by independent evidence. · Interoperability. Pin profiles and run valid, invalid, replay and privilege-separated round trips. ATLA-WF-710.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-716",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Immediate revocation, freshness during outages, paging validity, capacity and deferred service budgets need deployment evidence. · Security and operations. Measure from acknowledgement through convergence, including withheld surfaces, retry exhaustion and expiry. ATLA-WF-706, ATLA-NFR-708.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-717",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Shared identity and tenancy should resolve authenticated principal, applicable scope, assurance and revocation. Cadence Atlas owns study role and object operation bindings. · Platform identity and study security. Verify human and service principals, granular scope, privilege changes, default denial and zero exposure in direct and deferred work. ATLA-FEAT-751, ATLA-NFR-701 and ATLA-NFR-702.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-718",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Shared regulated audit should supply attributable, time-ordered, protected evidence and export integrity. Cadence Atlas binds study, action, reason and version. · Platform audit and quality. Confirm mutation and required audit commit consistency across contract versions and reconcile a missing or altered event. ATLA-FEAT-768, ATLA-NFR-703.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-719",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Shared signing should supply unique signer identity, manifestation and exact-version linkage. Cadence Atlas owns review decisions and determines when signing applies. · Platform signing and trial quality. Verify original, superseded, altered, exported and restored versions and validate every applicable signing control. ATLA-FEAT-770, ATLA-NFR-704.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-720",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Shared USDM/FHIR spine should supply compatible scoped identifiers and exchange profiles. Cadence Atlas owns trial operations and filing projections. · Platform interoperability and Cadence Atlas exchange. Decide pinned editions, vocabulary, resources, endpoint scope, rejection and acknowledgement. Verify independent round trip, incompatible versions and scope denial. ATLA-WF-710, ATLA-NFR-714.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "ATLA-AMB-721",
+    "product": "atlas",
+    "kind": "AMB",
+    "summary": "Shared notification delivery should accept scoped logical effects and expose a reconcilable status. Cadence Atlas resolves eligible roster and review recipients from committed state. · Platform notifications and trial operations. Replay after interruption and revoke eligibility or change assignment before delivery. Verify one logical notice and zero out-of-scope disclosure. ATLA-WF-701, ATLA-FEAT-750.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-704",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Direct withdrawal versus staff referral depends on study policy. Decide effective time, immediate hold versus authorized pre-effective queue processing, cancellation latency, re-entry, retained consent and prior access · Study operations and privacy. Open. Interrupt propagation and exercise stale offline authority across all affected domains",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-705",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Site-scoped consent evidence supports scoped review. Ordinary staff response access, linkage, sponsor blinding, exports and emergency disclosure lack approved entitlements · Privacy and security. Open. Verify distinct grants, zero unauthorized rows and counts, and export and event scope",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-706",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Partial evidence for conditional downstream FHIR R4 mapping has no approved profile or validated round trip. USDM study design ownership and CDISC exchange remain unevidenced · Interoperability. Open. Pin versions, scopes, mappings, terminology and acknowledgement before conformance",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-707",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Account verification, confirmed study membership and enrollment reference may have different authorities. Late enrollment and partial writes can affect attribution · Identity and study integration. Open. Test reference selection and repeated or delayed membership confirmation",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-708",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Configurable navigation, task and device views need corroboration across enabled, disabled and unavailable states · Product. Open. Test deployed navigation, callback authority, notifications and recovery",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-709",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Roster import can accept valid rows independently or reject an invalid batch atomically · Enrollment operations. Open. Verify status of each row and safe replay under a chosen policy",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-710",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Release activation and enrollment deadlines are unsettled. Production timeout, retry and workload profiles remain open · Service and study operations. Open. Approve deadlines and workloads and inject interrupted dependencies",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-711",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Reporting evidence supports scoped roster, consent history, participant progress and restricted answer retrieval. Population reporting, aggregation disclosure controls, governed bulk export and analytics have no approved capability · Product, privacy and reporting. Open. Define audiences, data classes, aggregation policy and validation before expanding scope",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-712",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Notification authority and local versus delegated reminders can diverge. Channel consent, payload, provider outcome vocabulary, retry budget, expiry, opt-out and cancellation acknowledgement lack approval · Notification platform and study operations. Open. Test expired invitations, duplicate attempts, withdrawn recipients and provider loss",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-713",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Shared identity establishes account verification, recovery and session revocation. Beacon binds the result to an authoritative study membership and separate entry version · Identity platform and enrollment. Existing consumers may need a distinct pending membership result · Verify account recovery with revoked membership yields no protected tasks",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-714",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Shared tenancy carries tenant, study and delegated site and purpose scope through reads, writes and async handoffs. Beacon applies membership, consent and linkage rules · Authorization platform and privacy. Existing consumers may need scope-bound query continuations and async recheck · Replay a withdrawn or cross-site operation and verify zero unauthorized attributes, counts and mutations",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-715",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Shared regulated audit and signing supply attributable chronology, retention, signature manifestation and exact-version linkage. Beacon identifies consent, response and withdrawal events and record versions · Quality, regulatory and audit platform. Existing exports may need an integrity-verifiable record and audit history · Amend a signed consent version, retrieve the retained copy and detect a one-byte export change",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-716",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Shared USDM/FHIR spine governs approved design and clinical exchange profiles. Beacon binds released protocol and instrument revision, typed answers, scope and receipt semantics to selected profiles · Interoperability platform and capture. Exchange consumers may need pinned versions, terminology and distinct receipt status · Round-trip a synthetic timed response and reject unknown revision, unauthorized scope and unsupported vocabulary without partial acceptance",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BEAC-AMB-717",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Shared notifications govern recipient routing, privacy, delivery attempt identity and outcome. Beacon owns study trigger, scope and eligibility at dispatch · Notification platform and study operations. Providers may need explicit idempotency, indeterminate status and cancellation semantics · Revoke membership after scheduling, replay a dispatch and verify suppressed ineligible delivery and one eligible attempt",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-ADR-702",
+    "product": "blueprint",
+    "kind": "ADR",
+    "summary": "Standards owner. BLUE-WF-701, BLUE-WF-702 · Explicit package pins add authoring work. Review-time pinning requires a stable candidate package set. · Change source packages after release and recover the earlier effective selection.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-701",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Draft and snapshot guidance establishes lifecycle boundaries while stale-write assertions are absent. Open. Run two writes from one starting revision and race a release, then check accepted edits, audit order and the stored snapshot. · Study lifecycle owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-702",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Warning and automatic selection evidence leave edit, validation and lock gating uncertain for absent terms, retired definitions and unresolved requests. Open. Compare the same design at each boundary and re-read its prior snapshot after the library changes. · Standards owner with study lifecycle owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-703",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Release and lock interactions exist while independent review, approval grants and amendment rationale linkage are unverified. Open. Resolve role policy and test self-approval, delegation and version-specific rationale. · Study governance owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-704",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "The exchange interface version and the USDM model edition are independent. The exact edition and mapping coverage are unresolved. Open. Inspect a declared payload edition, validate with an independent schema, and compare losses and mismatch handling. · Exchange owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-705",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Successful add/remove counts and mixed-batch error reporting give incomplete evidence of expanded schedule cardinality and transaction scope. Open. Compare before/after counts for groups, parts, repeats and mixed batches. Verify timing bounds, windows and cycle rejection. · Schedule owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-706",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Study and library privileges are documented. Scope parity across reports, history, notices, errors and downloads is unresolved. Open. Test study, sponsor, tenant and blinded projections with paired identities. · Access control owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-707",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Operator transfer and time-bounded notices are documented. Delivery, receipt, timeout, duplicate, resume, ordering and replay guarantees are unresolved. Open. Exercise an interrupted transfer, duplicate delivery and delayed notice with stored-result comparison. · Operations owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-708",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "ODM 1.3.2 declaration and historical test material do not establish a current supported import profile or a CDASH binding. Open. Verify a metadata-only round trip, unsupported extensions and missing references for each claimed profile. · Metadata exchange owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-709",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Template validation is visible and a CORE invocation or rule version is unconfirmed. Open. Establish whether CORE is integrated and require versioned evidence before making a conformance claim. · Validation owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-710",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Design history is observable. Retention, immutable audit, signatures and jurisdictional scope remain unverified. Open. Document intended use and predicate records, then verify applicable controls against a restored version chain. · Regulatory and records owners",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-711",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Identity owner decides assurance and revocation semantics. Blueprint maps study designer, steward, publisher and consumer permissions to scoped operations under BLUE-NFR-702. · Existing privileged sessions or delegated grants may require step-up or reauthorization. · Revoke a delegated publisher between review and lock. Verify denial and absence of a new snapshot. Open.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-712",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Tenancy owner defines boundary propagation. Blueprint applies study, sponsor, library and blinded-attribute scope to designs, histories, derived artifacts and observational definitions under BLUE-NFR-701. · Cross-sponsor and shared-library projections may lose attributes or counts as scope tightens. · Compare authorized, cross-tenant and blinded consumers across search, counts, errors and downloads. Verify zero unauthorized disclosures. Open.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-713",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Records and signing owners decide applicable regulated record classes and the shared audit and signature interface. Blueprint supplies the study version, action, context and amendment relationship under BLUE-NFR-704, BLUE-NFR-705 and BLUE-NFR-714. · A prior approval may require new evidence before it qualifies as a signature. Retention and historical export may change. · Export and restore a synthetic signed major snapshot, reconstruct the correction chain and detect a one-byte alteration. Open.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-714",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Interoperability owner decides the USDM and FHIR profiles and whether a FHIR projection belongs in the shared spine. Blueprint supplies the selected design version, relationships, terminology, timing and declared projection inputs under BLUE-WF-705. Profile and rule ownership for capture and tabulation remains with BLUE-AMB-720 and BLUE-AMB-721. See BLUE-FEAT-756 and BLUE-NFR-715. · Profile pinning may break consumers that assume the latest edition. Active FHIR exchange and lossless USDM-to-FHIR mapping are unsupported by current evidence. · Validate authorized USDM export against the agreed edition, reject an unsupported edition and account for mapping losses. If FHIR is adopted, independently verify scope isolation, pinned profile and structured errors. Open.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-715",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Notifications owner decides recipient rules, durable delivery, acknowledgement and replay. Blueprint identifies potential release and stewardship transitions. Time-bounded notice visibility is the evidenced capability under BLUE-AMB-707. · Introducing push can disclose draft metadata or duplicate alerts unless recipient checks and retry semantics are defined. · Revoke recipient access before delivery, replay one release occurrence and verify the chosen redaction and deduplication outcomes. Open.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-716",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Study governance owner decides whether Blueprint needs a dedicated difference view or formal review queue. Version-specific reads support manual comparison under BLUE-FEAT-717. · A review queue introduces assignment and independence rules. A difference view must apply the requester's authorization to both inputs. · Compare changed visit windows with two authorized reads, then deny one side and verify that no protected value appears in the result. Open.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-717",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Exchange and operations owners decide stable sorting, supported filters, pagination limits, error redaction and read consistency. · Integrations may require an updated cursor or error contract. · Traverse unchanged results with tied sort values and check each authorized item appears once. Compare denied and absent selectors for existence leakage. Open.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-718",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Intended deployment and evidence for delegated authority, blinding, records and signatures are incomplete. Confirm the authority of each actor and evaluate paired identities across reads, errors, counts, exports and deferred handoff. Extends BLUE-AMB-706 and BLUE-AMB-710. · Product and assurance owners",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-719",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Study-linked collection bindings versus independently selected form inputs. Decide which binding takes precedence and whether unmapped concepts block handoff. Compare two occurrences sharing a concept, one with a collection mapping and one without. · Study design and capture stewards",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-720",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Structural examples exist for several editions and independent semantic parity is unverified. Choose adopted editions, required bindings and blocking losses for USDM, ODM, CDASH, SDTM and Define-XML. Round-trip repeated groups, units, coded responses, annotations and origins and reject unsupported versions. Extends BLUE-AMB-704 and BLUE-AMB-708. · Interoperability owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-721",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "A structural pass, selected rules and separate findings may apply to different artifact revisions. Decide blocking severity and exception authority. Test a structural pass with a rule failure against a pinned artifact and recorded engine, rules and profile. Extends BLUE-AMB-709. · Assurance owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-722",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Regenerate after a shared revision changes or hold affected outputs for steward reconciliation. Automatic replacement risks promoting stale work. Verify change impact on all dependent occurrences, pending attempts and unaffected definitions. · Metadata steward",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-723",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Exact vocabulary and observational data profiles, expansion and exclusion precedence, and vocabulary release attribution remain open. A draft label cannot establish a reproducible resolved set. Compare a parent, child, mapped concept and exclusion across two releases and distinguish empty results from failed resolution. The documented observational data model family is OMOP CDM v5. · Terminology and research source owners",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-724",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Saved-state readiness is visible. Decide whether receiving systems bind retained immutable references or a complete immutable input snapshot. Verify a concurrent edit, repeated submission and reproducibility of an earlier saved design after a vocabulary change. · Research integration owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-725",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Date-based closed intervals and versioned configurable intervals are candidate policies. Decide endpoint inclusion, exclusion precedence, distinctness, observation breaks, ties, censoring and missing dates before claiming computed membership. Exercise offsets −8, −7, 0, +7 and +8 around an authored ±7 window with both endpoint anchors. · Cohort semantics owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-726",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Ownership and scope of research execution remain open. Interaction evidence covers readiness after selecting a saved cohort and permitted source, comparison submission, status refresh, cancellation requests, source-scoped counts and attrition, selected output retrieval and downloads. Pin the data snapshot and input revisions, establish retry and cancellation race semantics, deadlines and disclosure policy. Compare separate jobs, explicit zero, unavailable, withheld and failed retrieval. Decide atomic result publication versus independent availability. Verify zero unauthorized listing, count, result or download disclosure. · Research execution and access owners",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-727",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Observational expression and cohort exchange can preserve structured criteria in examples. Select an exchange profile and decide import failure granularity and mapping coverage. Verify round trips, unsupported versions, unresolved vocabulary and no saved-design mutation on failed import. A USDM or ODM mapping requires independent conformance evidence. · Interoperability owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-702",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Documented and effective profile coverage can diverge. Interface and model versions are independent. Exact USDM combinations, migration directions and rule versions are pending. · Interoperability · Pin a compatibility matrix and test supported, unknown and lossy exchanges under CORE-FEAT-705 and CORE-FEAT-711.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-707",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Validator diagnostics distinguish invalid content from unusable reports. Blocking taxonomy, timeouts, cache freshness and safe retries are unqualified. · Conformance · Inject missing and stale reports and change selected rules under CORE-FEAT-712 through CORE-FEAT-714.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-708",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Audit history views and retention serve different purposes. Time boundaries, prior timestamps and field visibility need confirmation. · Records governance · Verify cutoff, date-only interpretation, timezone, historical authority and export completeness under CORE-FEAT-743.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-709",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Search and comparison under concurrent change lack established guarantees. Choose fixed snapshot or restart semantics for paging and define cross-model loss labels. · Catalog and clinical search · Exercise tied sort values, mutations, revoked access and comparisons under CORE-FEAT-707, CORE-FEAT-708 and CORE-FEAT-727.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-710",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Readiness and operational limits lack representative measurements. Approve capability dependencies, signal freshness, design-basis failures and pilot workload. · Operations · Exercise cold start, partial initialization and dependency loss under CORE-FEAT-749 through CORE-FEAT-750 and measure CORE-NFR-704 through CORE-NFR-708.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-711",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Release environments can use different acquisition paths. Coexistence, reproducibility and data-compatible rollback remain unqualified. · Release and quality · Reproduce qualification from pinned inputs and exercise pre-write and post-write rollback under CORE-FEAT-756 and CORE-FEAT-757.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-712",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Platform signature delta. Publication or approval state and signature linkage have no established end-to-end binding. Existing records require a decision on coverage and migration. · Platform signatures and quality · Demonstrate version-bound manifestation and readable export across amendment and restore under CORE-FEAT-745.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-713",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Privacy and regulatory applicability depend on intended use, deployment, jurisdiction and controlling revisions. · Privacy and quality · Approve applicability and record the policy, owner and evidence for CORE-NFR-701.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-714",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Consent and emergency grants may compete or expire. Their policy precedence and effects on already issued sessions are unverified. · Authorization and clinical governance · Test consent denial, purpose restriction and emergency expiry across read, search and export under CORE-FEAT-728.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-715",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Platform notification delta. Retry interval, order, delivery windows, terminal retention and deduplication are unresolved. Webhook, socket and automation consumers may require distinct profiles. · Platform notifications and operations · Test acknowledgment loss, exhaustion, replay, entitlement loss and consumer deduplication under CORE-FEAT-746 through CORE-FEAT-748.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-716",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Export cutoff may describe only selection rather than a stable snapshot. Crash after deferred batch entry commitment can precede checkpoint. General bulk import lacks evidence beyond bundle ingestion. · Interoperability and data operations · Exercise concurrent updates, cancellation, revoked access and interruption under CORE-FEAT-732 through CORE-FEAT-737.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-717",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Transaction advertisement and tenant enablement can disagree. Decide how effective capability is published. · Exchange owner · Compare supported and disabled deployments and verify zero success events after rollback under CORE-FEAT-711 and CORE-FEAT-733.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-718",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Attachment authority can change after link issuance. Scan gating, revocation timing and parent withdrawal remain unresolved. · Attachment and policy owners · Exercise in-flight scan, new version, expiry, revocation and parent withdrawal under CORE-FEAT-739 through CORE-FEAT-741.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-719",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Terminology resolution precedence can vary between expansion, validation and lookup. Pin tenant override, retired release and missing authoritative display behavior. · Terminology owner · Compare both authorized and denied tenants using colliding synthetic definitions under CORE-FEAT-715 through CORE-FEAT-719.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-720",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Platform USDM and FHIR spine delta. Shared capability discovery is compatible in intent, but study revision and FHIR resource identities, rules and exchange semantics are distinct. No lossless cross-model mapping is established. · Platform interoperability · Qualify two independent round trips and reject undeclared pairs. Check proposed mapping loss and backwards compatibility under CORE-FEAT-705, CORE-FEAT-711 and CORE-FEAT-721.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-721",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Operations data, persistence routing and provisioning authority lack deployed boundary evidence. Role separation and privacy-safe signal inventory need approval. · Security and operations · Exercise unauthorized direct reachability, scoped runtime credentials and exported telemetry under CORE-FEAT-751 and CORE-FEAT-758.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-722",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Standalone and write-path clinical diagnostics can differ by context, severity presentation and dependency availability. Choose profile precedence, blocking thresholds and normalization per effective profile. · Conformance and platform interoperability · Open. Compare paired issue tuples and persisted state for malformed, invalid, unavailable and release-mismatched inputs. CORE-WF-708.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-723",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Supported clinical request representations, conditional cardinality branches and rejection status vary by profile. A successful entry response alone leaves its durable effect uncertain. · Exchange · Open. Exercise zero, one and multiple eligible matches, stale versions and rollback against retained history. CORE-WF-703.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-724",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Incompatible release rejection and explicit conversion are separate interactions. Governed conversion needs approved release pairs and a loss disposition. · Interoperability and quality · Open. Compare rejection of loss versus authorized review with unit, value and reference round trips. CORE-FEAT-763 and CORE-FEAT-764.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-725",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Current and historical terminology, registry and index releases have independent availability. Ranking modes, alternate providers and historical relationships may produce different results. · Terminology and registry stewards · Open. Verify named release availability, directed relationships, ranking behavior and attributed fallback under outage, denial, mismatched pin and truncated hop. CORE-WF-709.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-726",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Access to a vocabulary, package sharing and downstream redistribution confer different rights. Platform authorization ownership and permitted recipient delegation require decision. · Licensing and platform authorization · Open. Verify independent entitlement and terms assessments plus denial after revocation across selection, preparation, polling, history and retrieval. CORE-FEAT-775 through CORE-FEAT-780.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-727",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Published reference metadata can carry dates without identifying a reproducible release. Element matching and historic publication coverage vary by authorized provider. · Registry steward · Open. Compare exact version, item citation, question ambiguity and verified stored-value bindings across two releases. CORE-FEAT-769 through CORE-FEAT-774.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-728",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Package archive lifetime, reconstruction, duplicate submissions and notice retry timing require policy. Original-release recovery and current-release selection have different semantic effects. · Terminology operations and platform notifications · Open. Simulate lost acknowledgment, duplicate submissions, expired archive and late notices. Verify that stale artifacts never silently redirect to another release. CORE-WF-710.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-729",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Historical discovery can be release-anchored or explicitly current-only. Eligibility cutoffs, unavailable releases and protected facet parity lack end-to-end assurance. · Terminology product owner · Open. Compare directed relationships and replacement status across two releases, then test denied totals and boundary selections. CORE-FEAT-766 through CORE-FEAT-768 and CORE-FEAT-775 through CORE-FEAT-776.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-730",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Platform interoperability delta. Clinical profile packages, dependency pins and diagnostics may change effective capability and evidence reuse. Policy must address permitted terminology egress. · Platform interoperability and security · Open. Verify published profiles against effective behavior and inspect outgoing terminology lookups for zero prohibited fields. CORE-FEAT-711, CORE-FEAT-714 and CORE-WF-708.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "CORE-AMB-731",
+    "product": "core",
+    "kind": "AMB",
+    "summary": "Platform audit and notifications deltas. Consent audit scope, subscription activation, export guide, output expiry and delayed delivery authority need ownership decisions. · Platform audit, platform notifications and operations · Open. Exercise consent denial evidence, disabled channels, cancellation races and revoked polling or retrieval. CORE-FEAT-783 through CORE-FEAT-785.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-ADR-701",
+    "product": "folio",
+    "kind": "ADR",
+    "summary": "Protocol owner. FOLI-WF-701 · Versioned windows require effective-version and amendment precedence. Fixed deployment windows constrain supported protocols. · Exercise adjacent boundaries, unscheduled visits and activation across versions.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-701",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Scheduled chronology, lower and upper boundaries, next-window overlap, baseline missed eligibility, unscheduled missed policy and cessation vary by protocol. Amendment of an active schedule could reinterpret prior data. · Protocol owner. Select policy per version. Test endpoint inclusion, calendar unit, missed reversal, cessation, unaffected occurrence references and existing forms. FOLI-ADR-701.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-702",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Multi-site oversight guidance exceeds direct site denial evidence. Study-wide delegation, unassigned identities, site visibility and revocation across search, artifact delivery, removal and deferred work need parity. · Access owner. Compare grants and measure zero restricted exposure across paired tenants, studies and sites. FOLI-ADR-702 and FOLI-ADR-709.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-703",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Capture completeness, missing-form justification, independent reviewer validation and service acceptance are distinct. Empty mandatory sets, justified completion, requiredness transitions and eligibility for incomplete-review exceptions need policy. · Capture and quality owners. Compare blocked, optional, justified-missing and incomplete forms across entry, reporting and validation with required and zero-required visits. FOLI-ADR-708.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-704",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Source evidence distinguishes repeated visits and rows. Same-form repetitions, stale drafts on definition withdrawal or retyping, second-entry eligibility and disagreement reconciliation are unresolved. · Study design and migration owners. Test two versions, repeated instances, pending edits and conflicting second entries.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-705",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Range checks and exception reasons are visible. Boundary inclusion, permitted units and rounding, locale, partial dates, calculation dependencies and atomic exception behavior across import and entry are incompletely established. · Capture validation owner. Exercise both endpoints and precision, test interrupted submission and compare capture and import results.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-706",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Same-thread reopening and linked successor both preserve closure history with different worklist semantics. Clinical correction may make closure evidence stale. · Monitoring owner. Verify repeat challenge, attribution and whether an amendment triggers fresh review. FOLI-ADR-703.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-707",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Definition protection and record protection differ. Authorized unlock, version-wide versus field-level conflicts, competing copy resolution, and recording identifiable rejected attempts remain open. · Data integrity owner. Race competing edits and locks in both orders and determine authority, protected retention, and conflict visibility. FOLI-ADR-704.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-708",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Subject audit omits some design changes. Review manifestation and attributable history exist. Full clinical/design lineage, ordering, retention, tamper evidence and copy parity remain unverified. · Assurance and exchange owners. Reconstruct repeated occurrences after correction, signing, export and restore. Compare bundled and associated regulated copies. FOLI-ADR-705.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-709",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Interactive, scheduled and reconnect operations expose different outcome surfaces. Atomicity, mixed inputs, interrupted runs, snapshot traversal, retention, replay horizon, notification timing, retry policy and bulk limits and service objectives are open. · Operations owner. Reconcile lost acknowledgements, changed replay, partial commits, revocation mid-run, repeated schedules and delayed receipts. FOLI-ADR-706.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-710",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "ODM edition evidence differs across supported surfaces. Conformance, repeat and partial-date fidelity, interoperability with receiver profiles, reviewed normalization, CDASH and relevant submission mappings remain open. · Clinical interoperability owner. Select editions and terminology for each intended use and test independent valid, denied, lossy and unsupported exchanges. FOLI-ADR-707.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-711",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Clinical collection is evidenced. Participant self-entry, withdrawal, transfer, study closure, lock-for-analysis, archive, reactivation and disposition authority are unsupported within the reviewed coverage. · Clinical lifecycle and records owners. Establish policy and verification for completion, exceptional reversal, retention and legal hold before extending scope.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-712",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Connected protection and localized time views are visible. Key lifecycle, metadata exposure, privacy decisions and source-time semantics need qualification. · Security and data owners. Test key change, recovery, restricted metadata, UTC, local ambiguity and export fidelity.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-713",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Identity owner. Common identity, assurance, privileged lifecycle, delegation and revocation. Folio binds the resulting operation rights to site staff and investigator actions. · Qualify current account, stale session, step-up, recovery and revoked queued write. Map existing study grants without widening authority.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-714",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Tenancy and security owners. Tenant, study, site and masking decisions for synchronous and deferred surfaces. Folio supplies affiliation, active context and clinical form visibility. · Different scope defaults affect oversight and artifact delivery. Qualify denied counts, worklists, copies and notification payloads.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-715",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Audit and signing owners. Shared integrity, actor identity, retention and signing manifestation. Folio supplies clinical version, eligibility, meaning and post-amendment status. · Verify prior and current histories and signatures after correction, export and restore. Include a one-byte change and a mismatched association.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-716",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Study data and interoperability owners. Shared USDM/FHIR spine ownership, release, terminology, identifiers and approved mapping. Folio binds capture definitions and ODM projections to qualified versions. · Study amendments and reused IDs can alter interpretation without a stable mapping. Verify independently qualified definition and clinical round trips, scoped exchange and explicit loss reporting.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-717",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Notifications owner. Shared recipient authorization, minimum content, delivery, retry and deduplication. Folio supplies discrepancy assignment or operational outcome and the authoritative worklist. · Qualify revocation before delivery, delay, outage and replay. Check zero protected disclosure and one logical assignment despite repeated delivery.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-718",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Study registration and status actions are evidenced. Status defaults, transition effects and the relationship between individual scheduling and protocol schedule activation remain open. · Study lifecycle and protocol owners. Compare new, active and restricted studies on enrollment, manual scheduling, capture and exchange. Preserve the unresolved closure and archival scope in FOLI-AMB-711.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-719",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Explicit eligible form version selection and assignment defaults coexist. Precedence at site and study, same-form repeats, second-entry operator independence and comparison rules remain open. · Capture design owner. Compare existing and new instances across a default change, reorder repeat rows and vary operator identity and mismatch outcomes.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "FOLI-AMB-720",
+    "product": "folio",
+    "kind": "AMB",
+    "summary": "Queued cancellation is evidenced. A start race, already committed intake units and publication after a cancellation request have unresolved outcomes. · Exchange operations owner. Race trigger and cancellation in both orders, then reconcile job state, committed units and authorized output. FOLI-ADR-710.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-ADR-702",
+    "product": "lens",
+    "kind": "ADR",
+    "summary": "Access and transfer owners. LENS-WF-703, LENS-AMB-713 · Reject an altered transfer selection or deliver an authorized subset with a safe manifest. Subsets reduce repeat work and complicate reconciliation. · Revoke access between selection and delivery and compare bytes, attributes, manifest and counts.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-701",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Imaging hint precedence, accession issuers and treatment of missing or ambiguous selectors can change association. · Imaging workflow steward tests overlapping identifiers and conflicting hints in each input route.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-702",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Object identity conflict, archive append or replacement and full-capacity disposition require independent choices. Default replacement risks version loss. · Imaging data steward exercises concurrent receipts, equivalent and conflicting content and holds.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-703",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "DICOM roles, class and transfer coverage, DICOMweb profiles and confidentiality options including private data, recognizable features and pixels remain unpinned. · Interoperability and privacy owners test declared object classes, roles, representations and confidentiality with synthetic references and pixels.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-704",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Initial series selection, failure and reload behavior, calibration precision and report or CSV completeness vary by capability. · Imaging review, accessibility and integration owners test delayed series, keyboard and focus, missing calibration, measurement precision, escaping, restricted values, reload and lost store response.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-705",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Manual, staged, independent and automatic release need a transition policy for in-progress work and an authorized preliminary visibility policy. Correction scope differs across pathways. · Laboratory quality verifies policy changes mid-review and amendment chains across report types and recipients.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-706",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Accession namespace and atomic intake, derivative, rejection, cancellation and retest semantics, result rounding, critical boundary inclusivity, unit conversion and offset fidelity need approval. · Laboratory methods and integration test simultaneous intake, mixed batches, linked successors, exact boundaries, missing times and independent exchange round trips.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-707",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "FHIR R4 and R5 contracts use different profiles and interactions. One FHIR transaction may commit atomically while staged intake and other exchanges expose per-item outcomes. HL7 v2.5.1, terminology and extension release remain candidates. · Interoperability pins the deployment versions, unit bindings, identity criteria, conditional matching and acknowledgements and runs independent positive and negative round trips.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-708",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Initial disclosure, sign-out, device permission and consent withdrawal are distinct. No end-to-end rule has been established for queued, in-flight or retained derivatives after withdrawal, or for device replacement through the delivery bridge. · Study operations, privacy and integration verify each transition and compare source and receiver identifiers and milestones.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-709",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Telemetry interprets boundaries and differing headers inconsistently by selection mode or input shape. Receiver time and source identity semantics can differ. · Data steward approves supported shapes, types, conversions, writer formats and actual time basis. Test adjacent intervals and multiple sources at equal timestamps.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-710",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Stable paging, filtering, order ties, no-match semantics, package completeness after selection change and preview cutoff lack cross-path guarantees. · Imaging, integration and security owners compare ordered traversal during churn, missing files and scope loss.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-711",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Interrupted jobs, per-entry remote effects, ambiguous acknowledgement, automated retry and upload-to-export commitment are unresolved. · Operations pins deadlines, key expiry, checkpoints, bulk size bands and service objectives. Inject interruption after commitment and reconcile every requested item after restart.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-712",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Proposed platform delta for identity. Use current scoped human and admitted device identities while preserving a distinct participant association. Existing identity profile and compatibility approval are pending. · Platform identity owner tests logout, device replacement, delegated review and late responses with zero restricted effects.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-713",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Proposed platform delta for tenancy and blinding. A Lens unit or study share adds explicit scope without broadening tenant authority. Existing grant semantics and revocation cutoff are pending. · Platform access owner tests independent scope on direct, deferred, cached, transfer and notification surfaces, including status and counts.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-714",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Proposed platform delta for regulated audit. Share attributable audit, ordered version references and effect classification. Lens retains domain transitions and payload versions. Event and custody histories may differ in completeness. · Platform audit and Lens data integrity owners verify reconstruction, protected timestamps and prior versions after a fault and byte alteration.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-715",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Proposed platform delta for signatures and records control. Bind identity, time and meaning to an exact version. Retention, hold, legal scope and protected copy obligations need deployment approval. · Platform signature, quality and privacy owners verify a synthetic signed correction chain across issue, export and restore, with versions and readable manifestation intact.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-716",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Proposed platform delta for USDM/FHIR. Share study and subject linkage and a profile and terminology policy. Lens retains imaging and laboratory bindings and telemetry schema ownership. No canonical compatibility decision or USDM exchange proof is available. · Platform interoperability and study design owners validate an approved study reference through scoped order and result exchange with explicit version compatibility.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-717",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Proposed platform delta for notifications. Share recipient authority, privacy-safe references and recipient read state. Lens defines lab and review triggers. Clinical critical alert timing and delivery assurance are unverified. · Platform notification and laboratory quality owners revoke access during dispatch and retrieval, and verify only permitted notices and read evidence.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "LENS-AMB-718",
+    "product": "lens",
+    "kind": "AMB",
+    "summary": "Proposed platform delta for event envelopes and deferred authority. Registration and status evidence do not establish durable ordering, retry windows, stable execution identity or receiver-side effects. · Platform and integration owners replay reordered and duplicate events with intervening revocation and inspect each side effect.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "PLAT-ADR-703",
+    "product": "platform",
+    "kind": "ADR",
+    "summary": "Interoperability owner. PLAT-FEAT-705, PLAT-AMB-705 · Reject lossy exchange or admit explicitly approved and disclosed losses. The latter requires accepted mappings and receiver evidence. · Compare independent round trips, rejection outcomes and visible loss diagnostics.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "PLAT-AMB-702",
+    "product": "platform",
+    "kind": "AMB",
+    "summary": "PLAT-FEAT-702 · Scope owner · Approve explicit sponsor and study relationships and when a delegated workload may continue after actor withdrawal. A queued snapshot grant conflicts with current-scope enforcement. Hold bindings that require continuation pending decision.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "PLAT-AMB-705",
+    "product": "platform",
+    "kind": "AMB",
+    "summary": "PLAT-FEAT-705 · Interoperability owner · Pin supported USDM releases, FHIR R4 guides and terminology. Decide mapping ownership, loss policy and rejection granularity. Hold exchange profile activation pending conformance evidence.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "PLAT-AMB-707",
+    "product": "platform",
+    "kind": "AMB",
+    "summary": "PLAT-FEAT-707 · Telemetry owner · Approve export attributes, cross-boundary correlation and retention per destination. Enable each exporter after synthetic marker tests cover exceptions and deferred work.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "PLAT-AMB-708",
+    "product": "platform",
+    "kind": "AMB",
+    "summary": "PLAT-FEAT-708 · Shared UI owner · Approve supported locales, directions, browsers and assistive technology matrix. Record actual coverage and unresolved defects before adoption approval.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-ADR-701",
+    "product": "vigil",
+    "kind": "ADR",
+    "summary": "Safety operations. VIGI-WF-701, VIGI-NFR-704 · Immutable report versions preserve complete versions. Protected reconstructable history needs proven retrieval and disposition handling. · Recover report facts after competing corrections and restoration.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-ADR-702",
+    "product": "vigil",
+    "kind": "ADR",
+    "summary": "Safety exchange owner. VIGI-WF-702, VIGI-NFR-714, VIGI-AMB-716 · Operator-managed handoff assigns custody to the operator at the agreed boundary. Integrated receiver delivery requires acknowledgement, reconciliation and supported follow-up semantics. · Repeat delivery and submit corrected follow-up under an admitted receiver profile.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-701",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Local ICH E2B(R3) alignment leaves the exact guide, envelope, missingness, precision and regional receiver constraints unresolved. · Exchange owner to select applicable profile and demonstrate independent exchange fidelity.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-702",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Versioned lookup does not establish production vocabulary membership enforcement at each handoff. · Terminology owner to pin licensed releases and compare unknown and wrong-release outcomes.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-703",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Current-state edits coexist with correction metadata. Follow-up identity continuity, authority, version guards and nullification remain open. · Safety operations to verify competing corrections, history, chronology and amendment decisions under VIGI-ADR-701.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-704",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Credential gates establish basic access. Effective identity, role separation, tenant, sponsor, study, site and blinding authority remain open. · Platform identity and tenancy owners with Safety operations to review a common scoped authorization outcome. Verify zero cross-tenant or blinded case, count or projection exposure. Compatibility affects every case surface.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-705",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Mutation attribution and digest-bound disclosure approval serve different purposes. Durable audit, electronic signatures, retention, legal hold and restore remain open. · Quality and platform owners to determine intended use and shared audit and signature bindings. Verify prior-value reconstruction and version-linked signature export. Compatibility affects existing activity records and approval artifacts.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-706",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Local conversion, pair classification and receiver replay yield different outcomes. Receiver acknowledgement, duplicate submission and compensation are unsupported. · Exchange owner to choose a handoff under VIGI-ADR-702 and test message identity and follow-up correlation.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-707",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Save acceptance, explicit validation and encoding have separate preconditions. Mandatory coverage and error aggregation remain unresolved. · Safety operations to compare all three operations using the same invalid synthetic report.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-708",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "File acceptance leaves terminology activation, concurrent load, partial load and replacement semantics open. · Terminology owner to verify failed and competing loads under VIGI-ADR-703.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-709",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Partial frozen inputs can invoke derivation. Repeated sampling alone gives no decision replay guarantee. · Research owner to set complete coverage and replay rules under VIGI-ADR-704.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-710",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Rendered screening addresses selected risks. Exact evidence and small cells can still expose linkage. · Data steward to set recipients, residual thresholds and artifact custody under VIGI-ADR-705.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-711",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Pair preflight checks supplied candidates. External cohort construction, holdout eligibility and link-derived reference bias remain open. · Study lead to own independence and link-sensitivity testing. Safety operations to decide whether operational discovery or adjudication belongs here.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-712",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Comparison can admit enriched demographic candidates while research tabulation prefers structured candidates. · Clinical data steward to verify distinct precedence policies.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-713",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "USDM and FHIR spine ownership is shared. Case linkage profiles, identifiers, scopes and mapping loss lack evidence. · Platform interoperability owner to review study and patient linkage delta. Verify scoped round-trip and denied foreign links. Compatibility affects future case references.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-714",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Shared notifications have no evidenced case delivery contract. · Platform notification owner and Safety operations to decide triggers, recipients, data minimization and retry. Verify revocation before send and duplicate suppression. Compatibility affects subscribers and event payloads.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-715",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Local operations provide no end-to-end ordering, paging, queue recovery or deferred timing guarantee. · Service owner to define concurrency, event delivery, replay boundaries and service targets before deployment.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-716",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Regulatory clocks, review and approval routing, escalation, causal assessment and signal management are unsupported by the scoped workflows. · Safety operations and Quality to decide intended use, jurisdiction, ownership and applicable handoffs.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-ADR-701",
+    "product": "workspace",
+    "kind": "ADR",
+    "summary": "Workspace owner. WORK-WF-701, WORK-AMB-701 · Wait for destination prerequisites or show pending immediately with old data excluded. Waiting delays transition and pending needs an unavailable outcome. · Race late reads and writes against repeated context switches.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-701",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Local discard and stale-render guards do not establish atomic context handoff or late clinical write status. Choose the activation policy in WORK-ADR-701. · Workspace and clinical service · Screen transition timing may change. Exercise WORK-WF-701 with delayed writes and reads.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-702",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Offline route eligibility leaves read freshness, write replay and recovery unresolved. · Workspace resilience · Existing offline affordances may change. Inventory supported operations and practice disconnect and reconnect under WORK-WF-703.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-703",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared identity delta. Define delegated authority and expiry, renewal and revocation across tabs, including privilege changes during unavailable verification. UI suppression and shared-cache clearance provide partial evidence. · Platform identity and policy · Entry and legacy session behavior may change. Verify scoped grants, revoked delegation, denial and timed recovery in WORK-WF-703.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-704",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared tenancy delta. Location, patient and visit establish operational context. Tenant, study, site, sponsor and blinding enforcement require authoritative policy. · Platform security and clinical services · Existing selectors and exports may need separate scope bindings. Verify zero cross-scope disclosures at the service boundary under WORK-NFR-701.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-705",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared audit and signature delta. Latest attribution cannot establish prior values or signatures. Define retention and signing applicability, role separation, exact approval linkage and immutable history. · Platform quality and release · Existing release receipts may lack required attributes. Exercise statutory-scope signing, historical export, tamper testing and restoration under WORK-NFR-709 and WORK-NFR-710.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-706",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Development override gating leaves production resource integrity, safe rendering and admission unresolved. · Application security · Additional checks may block previously admitted contributions. Verify WORK-NFR-715 and decide WORK-ADR-703.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-707",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Renderer declarations omit a common rule profile for nulls, cycles, re-evaluation, cross-row scope, range severity, rounding and time. Preview invocation alone leaves execution parity unknown. · Rules and clinical assurance · Restricting rules can affect portability of existing definitions. Compare independent renderers using WORK-WF-704 and decide WORK-ADR-705.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-708",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Text application and file import have unequal diagnostic behavior. Structural and advisory validation need agreed severity and failure rules. · Authoring · Shared validation can reject previously accepted inputs. Exercise duplicate properties and identifiers, unsupported profiles and failed lookups under WORK-WF-704 and WORK-WF-708.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-709",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Lifecycle commands expose statuses. Compare mutable draft maintenance with immutable exact release and successor creation. Dependency pinning, atomic commit, conflict policy and restoring prior release history remain open. · Release and storage · Some currently editable versions may require a successor. Race saves and interrupt publication under WORK-WF-706 and WORK-WF-707.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-710",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Repeat designation provides no settled grid, row identity, cardinality or deletion semantics. · Form design · A positional renderer may change answer association. Move and delete repeated rows, export and verify stable interpretation.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-711",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared interoperability delta. Define USDM study linkage, FHIR profiles, authorized launch context and exchange version ownership. ODM terminology and rule fidelity remain open. · Platform interoperability and study design · Unsupported profiles or extensions may require rejection. Verify independent round trips and scope denials under WORK-WF-708.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-712",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared notifications delta. Release state controls establish no durable subscription, notification routing, privacy policy or delivery objectives. · Platform notifications and release · Consumers may need sequence reconciliation and deduplication. Verify commit-before-event, duplicate and out-of-order delivery and replay under WORK-WF-707.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-713",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Sampled localization and diagnostics leave focus across overlays, accessible moves, renderer announcements, typography and DST semantics unresolved. · Accessibility and localization · Interaction and displayed format may change. Verify WORK-NFR-703 and WORK-NFR-712 through WORK-NFR-713.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-714",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Runtime workload, lookup limits, capture boundary and service timeouts lack evidence. · Clinical service and operations · Service objectives depend on approved workload and dependency policy. Run WORK-NFR-704 and WORK-NFR-705 and confirm WORK-WF-705 lookup budget.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-715",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Recovery prompts and host context leave shared-device safety and preview isolation unverified. · Platform security and authoring · Cross-session recovery may need explicit restrictions. Switch users in one client, exercise interrupted saves and verify preview emits no clinical writes.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-716",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared authorization delta. Deny missing operation authority. For a granted operation, decide where target denial returns a filtered result and where it rejects the request. Clinical collection evidence and presentation guards cover different boundaries. · Platform policy and clinical services · Changes to result and error contracts can affect consumers. Test direct reads, lists, counts, export, history, attachments and deferred outcomes under identical scopes. Include type-change authorization on both old and proposed types.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-717",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Service outcomes leave adapter response codes, field mappings, paging and compatibility open. · Clinical integration · Pin each adapter version and compare its protected responses with authoritative service outcomes.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-718",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Structured predecessor history and external-value retention provide unequal reconstruction. Choose immutable retained payloads or version-linked archival custody under WORK-ADR-706. · Record integrity · Storage and historical retrieval contracts may change. Verify complete correction history after restoration and controlled disposition at retention end.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-719",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared interoperability and notification delta. Queue receipt and recipient state leave external acknowledgement, version support, transaction coupling, replay, ordering and partial delivery recovery open. · Platform interoperability and notifications · Producers must distinguish acceptance, completion and recipient outcome. Exercise invalid and duplicate input, restart during processing and retry after a recipient already acted.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-720",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Listings and mapping lookups differ in retirement defaults. Choose explicit active-only selection for new capture and a separately authorized historical resolution policy, or require callers to supply the applicable criterion on every lookup. · Terminology stewardship · Lookup results may change for existing consumers. Resolve the same retired code in new capture and historical interpretation.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-721",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared identity delta. Decide whether delegated account creation and unlock are admitted in Workspace or managed solely by the identity service. Timed lockout, authorized reset and conditional updates provide service evidence. Thresholds, revocation, overlap with sign-in and convergence across service instances remain open. · Platform identity · Administrative entry points and privilege grants may change. Test a nondelegable effective grant, authorization against the stored role, expiry of lockout and a stale conditional update.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "WORK-AMB-722",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Synchronous clinical timeouts, deferred SLA, concurrent identity consolidation, correction conflicts and bulk commit scope lack deployment evidence. · Clinical services and operations · Clients may need reconciliation before retry. Verify acknowledged write recovery, duplicate attempts, count parity and partial failures under WORK-WF-709 through WORK-WF-711.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  }
+]
