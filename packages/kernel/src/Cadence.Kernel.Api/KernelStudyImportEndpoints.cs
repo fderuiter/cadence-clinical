@@ -624,6 +624,13 @@ public static class KernelStudyImportEndpoints
         SiteDirectoryEntry site;
         if (siteLookup.Site is { } existingSite)
         {
+            var siteNode = NodeRef.For(existingSite.SiteId);
+            var siteMasks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [siteNode], cancellationToken).ConfigureAwait(false);
+            if (siteMasks.For(siteNode) is not null)
+            {
+                return KernelProblems.NotFound(siteNode);
+            }
+
             site = existingSite;
         }
         else if (string.IsNullOrWhiteSpace(request.SiteRef)

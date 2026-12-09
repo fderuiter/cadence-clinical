@@ -49,15 +49,33 @@ public interface IAtlasEssentialDocumentStoragePort
 public interface IAtlasSiteStartupService
 {
     /// <summary>
-    /// Evaluates the 6-facet greenlight checklist for a site and records an immutable Merkle audit entry.
+    /// Evaluates the 6-facet greenlight checklist for a site using server-side compliance and DoA verification
+    /// and records an immutable Merkle audit entry without certifying activation.
     /// </summary>
     /// <param name="caller">Authenticated staff caller context.</param>
     /// <param name="request">Greenlight evaluation request.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
-    /// <returns>Evaluated site greenlight status.</returns>
+    /// <returns>Evaluated site greenlight status with any unfulfilled facet diagnostics.</returns>
     Task<SiteGreenlightStatus> EvaluateGreenlightAsync(
         GxPCallerContext caller,
         SiteGreenlightRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Certifies 6-facet site greenlight readiness under a verified 21 CFR Part 11 electronic signature,
+    /// issuing an HMAC-SHA256 greenlight token sealed with <c>GATEWAY_SECRET</c> when all six facets pass server-side verification.
+    /// </summary>
+    /// <param name="caller">Authenticated staff caller context.</param>
+    /// <param name="request">Greenlight certification request.</param>
+    /// <param name="verifiedSignerDisplayName">Signer display name derived from the verified Part 11 <c>X-Sig-Token</c>.</param>
+    /// <param name="signatureReceiptId">Unique single-use Part 11 signature token receipt identifier (<c>jti</c>).</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <returns>Certified or unfulfilled site greenlight status.</returns>
+    Task<SiteGreenlightStatus> CertifyGreenlightAsync(
+        GxPCallerContext caller,
+        SiteGreenlightRequest request,
+        string verifiedSignerDisplayName,
+        string signatureReceiptId,
         CancellationToken cancellationToken);
 
     /// <summary>

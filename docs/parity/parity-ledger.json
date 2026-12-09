@@ -4037,8 +4037,18 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/atlas/Cadence.Products.Atlas/AtlasModule.cs",
+      "products/atlas/Cadence.Products.Atlas/Persistence/AtlasDbContext.cs",
+      "products/atlas/Cadence.Products.Atlas/Persistence/AtlasEntities.cs",
+      "products/atlas/Cadence.Products.Atlas/Startup/AtlasSiteStartupService.cs",
+      "products/atlas/Cadence.Products.Atlas/Endpoints/AtlasEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasModuleIntegrationTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -4065,8 +4075,20 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/atlas/Cadence.Products.Atlas/Startup/AtlasSiteStartupService.cs",
+      "products/atlas/Cadence.Products.Atlas/Startup/AtlasGreenlightTokenService.cs",
+      "products/atlas/Cadence.Products.Atlas/Compliance/SiteComplianceApplicationService.cs",
+      "products/atlas/Cadence.Products.Atlas/Endpoints/AtlasEndpoints.cs",
+      "products/atlas/Cadence.Products.Atlas/Endpoints/SiteComplianceEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "tests/Cadence.UnitTests/Atlas/AtlasGreenlightHttpEndpointTests.cs",
+      "tests/Cadence.UnitTests/Atlas/AtlasSiteComplianceServiceTests.cs",
+      "tests/Cadence.UnitTests/Etmf/EtmfCompletenessWebhookTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -4093,8 +4115,16 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/atlas/Cadence.Products.Atlas/Delegation/AtlasDelegationService.cs",
+      "products/atlas/Cadence.Products.Atlas/Persistence/AtlasDbContext.cs",
+      "products/atlas/Cadence.Products.Atlas/Endpoints/AtlasEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasModuleIntegrationTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -4401,8 +4431,18 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/atlas/Cadence.Products.Atlas/Startup/AtlasSiteStartupService.cs",
+      "products/atlas/Cadence.Products.Atlas/Compliance/SiteComplianceApplicationService.cs",
+      "products/atlas/Cadence.Products.Atlas/Monitoring/AtlasMonitoringService.cs",
+      "products/atlas/Cadence.Products.Atlas/Endpoints/SiteComplianceEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Atlas/AtlasGreenlightHttpEndpointTests.cs",
+      "tests/Cadence.UnitTests/Atlas/AtlasSiteComplianceServiceTests.cs",
+      "tests/Cadence.UnitTests/Etmf/EtmfCompletenessWebhookTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -5745,8 +5785,18 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/atlas/Cadence.Products.Atlas/Documents/AtlasDocumentService.cs",
+      "products/atlas/Cadence.Products.Atlas/Compliance/SiteComplianceApplicationService.cs",
+      "products/atlas/Cadence.Products.Atlas/Startup/AtlasSiteStartupService.cs",
+      "products/atlas/Cadence.Products.Atlas/Endpoints/AtlasEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "tests/Cadence.UnitTests/Atlas/AtlasGreenlightHttpEndpointTests.cs",
+      "tests/Cadence.UnitTests/Etmf/EtmfCompletenessWebhookTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -12190,31 +12240,42 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "packages/ddf/src/UsdmDesignImporter.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/ProtocolCommands.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Protocol/ConformanceGate.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelProtocolGovernanceEndpoints.cs",
-      "packages/kernel/src/Cadence.Kernel.Api/KernelStudyImportEndpoints.cs"
+      "packages/kernel/src/Cadence.Kernel.Api/KernelStudyImportEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Protocol/ProtocolCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Protocol/ProtocolConformanceGate.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelProtocolImportPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelProtocolVersionPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Protocol/ProtocolConformanceGateTests.cs",
       "tests/Cadence.UnitTests/Packages/UsdmDesignImporterTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": "Import and approval have gates. Verify exact candidate-bound outcomes and fail-closed unavailability at every write.",
+    "adr_refs": [
+      "ADR-2254",
+      "ADR-2462",
+      "ADR-KERNEL-20261209-context-bound-fail-closed-protocol-conformance-gate"
+    ],
+    "amb_refs": [
+      "CORE-AMB-707"
+    ],
+    "gap_summary": "Closed: ProtocolConformanceGate enforces context-bound fail-closed conformance across CreateProtocolDraft, ReviseProtocolDraft, ImportProtocolDraft, SubmitProtocolVersionForReview, and ApproveProtocolVersion (422 rejection, 409 context/digest mismatch, 503 indeterminate timeout/outage).",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "44808f1a207d"
   },
   {
     "id": "CORE-FEAT-714",
@@ -12744,28 +12805,38 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs"
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Authorization/CrossTenantDelegation.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Authorization/AuthorityEvaluator.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Authorization/CrossTenantDelegationEvaluator.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelGrantVisibilityPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelGrantVisibilityPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/CrossTenantDelegationTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": "Parent grants restrict delegation. Explicitly admitted cross-tenant linked operations and absence of privilege spillover need proof.",
+    "adr_refs": [
+      "ADR-2455",
+      "ADR-2548",
+      "ADR-PLATFORM-20261209-cross-tenant-delegation-and-deferred-workload-reauthorization"
+    ],
+    "amb_refs": [
+      "PLAT-AMB-702"
+    ],
+    "gap_summary": "Closed: CrossTenantDelegationEvaluator enforces explicit revocable cross-tenant delegations intersected with live parent grants and K-AUTH-4 blinding rules; tenant linkage alone grants zero operations.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "44808f1a207d"
   },
   {
     "id": "CORE-FEAT-730",
@@ -12777,27 +12848,34 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Api/KernelReadEndpoints.cs"
+      "packages/kernel/src/Cadence.Kernel.Api/KernelLineageEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelObservationEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelReadEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Authorization/CompositeProjectionMasker.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Kernel/KernelUnifiedVisibilityAndExportGatePostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelUnifiedVisibilityAndExportGatePostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/CompositeProjectionMaskingTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-2457",
+      "ADR-2471"
+    ],
     "amb_refs": [],
-    "gap_summary": "Native blinded export and masking have tests. Qualify nested and reference projections in every authorized representation.",
+    "gap_summary": "Closed: CompositeProjectionMasker independently masks nested observation assertions, locks, audit entries, form references, non-governing effective protocol versions, and authorized-only lineage dependents.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "44808f1a207d"
   },
   {
     "id": "CORE-FEAT-731",
@@ -19777,37 +19855,49 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 1,
+    "parity_status": "Implemented",
+    "assertions_passed": 8,
     "assertions_total": 8,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "packages/database/src/Tenancy/StandaloneTenantIsolationSql.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/KernelError.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Search/IKernelSearch.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelExportEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelObservationEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelReadEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelStudyImportEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Application/Authorization/GrantNodeVisibility.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Authorization/KernelCommandReferencedResourceGuard.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Commands/KernelCommandPipeline.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Exports/DeferredExportAuthorizationGate.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Search/KernelSearch.cs",
       "packages/security/src/Rbac/ClinicalScopeGuard.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelGrantVisibilityPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelTenantIsolationPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/KernelTenantIsolationEnforcementTests.cs",
       "tests/architecture/GxpComplianceTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
       "ADR-2250",
       "ADR-2455",
-      "ADR-2548"
+      "ADR-2548",
+      "ADR-PLATFORM-20261209-cross-tenant-delegation-and-deferred-workload-reauthorization"
     ],
     "amb_refs": [
       "PLAT-AMB-702"
     ],
-    "gap_summary": "Forced RLS and masking exist. Prove authorized query counts, referenced writes and revocation during export and deferred delivery. Verified: GrantVisibility_FollowsGrantScopes_OverKernelScopePaths supports scope-aware visibility on kernel reads.",
+    "gap_summary": "Closed: Pre-pagination authorized search with exact totals/facets, uniform existence masking, multi-resource write authorization guard, and deferred export execution/retrieval reauthorization verified.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "44808f1a207d"
   },
   {
     "id": "PLAT-FEAT-703",
@@ -19869,24 +19959,33 @@
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "packages/security/src/Rbac/PermissionMatrix.Execution.cs",
       "platform/core/Cadence.Core.GxP/Persistence/CoreSignatureTokenDbContext.cs",
       "platform/core/Cadence.Core.GxP/Security/GxPCapabilityScopeResolver.cs",
       "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.cs",
       "platform/core/Cadence.Core.GxP/Security/GxPSecurity.cs",
       "products/allocate/Cadence.Products.Allocate/Endpoints/AllocateEndpoints.cs",
+      "products/allocate/Cadence.Products.Allocate/Endpoints/AllocateIpKitEndpoints.cs",
       "products/allocate/Cadence.Products.Allocate/Persistence/AllocateBlindingIsolationSql.cs",
+      "products/allocate/Cadence.Products.Allocate/Persistence/AllocateUnblindingAttemptEntity.cs",
       "products/allocate/Cadence.Products.Allocate/Persistence/AllocateUnblindingNotificationEntity.cs",
       "products/allocate/Cadence.Products.Allocate/Randomization/AllocateRandomizationService.cs",
+      "products/allocate/Cadence.Products.Allocate/Randomization/AllocateSchemeGovernanceService.Randomize.cs",
+      "products/allocate/Cadence.Products.Allocate/Randomization/AllocateSchemeGovernanceService.cs",
+      "products/allocate/Cadence.Products.Allocate/SupplyCustody/AllocateIpKitService.cs",
       "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingNotificationDispatcher.cs",
       "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingService.cs",
       "products/assure/Cadence.Products.Assure/Endpoints/AssureEndpoints.cs"
     ],
     "test_evidence": [
+      "tests/Cadence.ArchitectureTests/ArchitectureBaselines/permission-matrix.baseline.txt",
       "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Allocate/AllocateModuleIntegrationTests.cs",
       "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
       "tests/Cadence.IntegrationTests/Core/PlatformHostIntegrationTests.cs",
       "tests/Cadence.UnitTests/Allocate/AllocateBlindingAndCustodyUnitTests.cs",
+      "tests/Cadence.UnitTests/Allocate/AllocateIpKitServiceTests.cs",
+      "tests/Cadence.UnitTests/Allocate/AllocateSchemeGovernanceTests.cs",
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
       "tests/Cadence.UnitTests/Kernel/Api/TreatmentBlindingHostRegressionTests.cs",
       "tests/Cadence.UnitTests/Security/SigTokenUseStoreWiringTests.cs"
