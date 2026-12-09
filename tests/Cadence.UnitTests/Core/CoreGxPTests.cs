@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -16,9 +17,15 @@ using Cadence.Kernel;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Trust;
+using Cadence.Products.Beacon;
+using Cadence.Products.Beacon.Consumers;
+using Cadence.Products.Lens;
+using Cadence.Products.Lens.Contracts;
 using Cadence.Testing;
 
 using FluentAssertions;
+
+using MassTransit;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -428,6 +435,89 @@ public sealed class CoreGxPTests
             d.ModuleName == "StubProduct"
             && d.SchemaName == "stub"
             && d.RoutePrefix == "/api/v1/stub");
+    }
+
+    [Fact]
+    [KernelRule("K-MOD-1")]
+    public void AddCadenceProductModules_DiscoversAllProductModulesDeterministically_AndIsIdempotent()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:cadence"] = "Host=localhost;Port=5432;Database=cadence_test;Username=cadence_test",
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddCadenceCoreGxP();
+
+        services.AddCadenceProductModules(configuration);
+        int descriptorCountAfterFirstPass = services.Count;
+        services.AddCadenceProductModules(configuration);
+
+        services.Count.Should().Be(descriptorCountAfterFirstPass, "calling AddCadenceProductModules twice must not duplicate service registrations");
+
+        using var provider = services.BuildServiceProvider();
+        var registry = provider.GetRequiredService<GxPModuleRegistry>();
+        registry.Descriptors.Select(d => d.ModuleName).Should().Equal(
+            "allocate", "assure", "atlas", "beacon", "blueprint", "folio", "lens", "vigil");
+    }
+
+    [Fact]
+    [KernelRule("K-MOD-1")]
+    public void ConfigureCadenceProductModules_InvokesMassTransitHookForOptInModules()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:cadence"] = "Host=localhost;Port=5432;Database=cadence_test;Username=cadence_test",
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddCadenceCoreGxP();
+        services.AddCadenceProductModule<BeaconModule>(configuration);
+
+        services.AddMassTransit(bus =>
+        {
+            bus.ConfigureCadenceProductModules(services, configuration);
+            bus.UsingInMemory((context, cfg) => cfg.ConfigureEndpoints(context));
+        });
+
+        services.Any(d => d.ServiceType == typeof(EConsentCompletedConsumer))
+            .Should().BeTrue("BeaconModule must register its MassTransit consumer via ICadenceMassTransitModule");
+        services.Any(d => d.ServiceType.FullName?.Contains("Outbox", StringComparison.Ordinal) == true)
+            .Should().BeTrue("BeaconModule must configure its Entity Framework transactional outbox via ICadenceMassTransitModule");
+    }
+
+    [Fact]
+    [KernelRule("K-MOD-1")]
+    public void LensModule_RegistersImagingEvidenceClientOnlyWhenConfigured()
+    {
+        var withoutImagingConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:cadence"] = "Host=localhost;Port=5432;Database=cadence_test;Username=cadence_test",
+            })
+            .Build();
+        var servicesWithoutImaging = new ServiceCollection();
+        servicesWithoutImaging.AddCadenceCoreGxP();
+        servicesWithoutImaging.AddCadenceProductModule<LensModule>(withoutImagingConfig);
+        servicesWithoutImaging.Any(d => d.ServiceType == typeof(ILensImagingEvidenceSource))
+            .Should().BeFalse("Lens imaging client must not be registered when IMAGING_SERVICE_URL is absent");
+
+        var withImagingConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:cadence"] = "Host=localhost;Port=5432;Database=cadence_test;Username=cadence_test",
+                ["IMAGING_SERVICE_URL"] = "https://imaging.internal.local",
+            })
+            .Build();
+        var servicesWithImaging = new ServiceCollection();
+        servicesWithImaging.AddCadenceCoreGxP();
+        servicesWithImaging.AddCadenceProductModule<LensModule>(withImagingConfig);
+        servicesWithImaging.Any(d => d.ServiceType == typeof(ILensImagingEvidenceSource))
+            .Should().BeTrue("LensModule must register ILensImagingEvidenceSource when IMAGING_SERVICE_URL is configured");
+        servicesWithImaging.Any(d => d.ServiceType == typeof(GxPProductReadCallerHandler))
+            .Should().BeTrue("LensModule must attach GxPProductReadCallerHandler to the imaging evidence HTTP client");
     }
 
     private sealed record SampleGxPCommand(

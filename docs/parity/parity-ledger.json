@@ -6794,8 +6794,16 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.cs",
+      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconEndpoints.cs",
+      "products/beacon/portal/ParticipantSignatureVerification.cs",
+      "products/beacon/portal/MediatedSigTokenUseStore.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
+      "tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -6906,8 +6914,20 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "platform/core/Cadence.Core.GxP/Security/GxPAttestationPrimitives.cs",
+      "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.cs",
+      "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.Comprehension.cs",
+      "products/beacon/Cadence.Products.Beacon/Consent/ConsentComprehensionTokenService.cs",
+      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconEndpoints.cs",
+      "products/beacon/portal/ParticipantPortalAuth.cs",
+      "products/beacon/portal/ParticipantSignatureVerification.cs",
+      "products/beacon/portal/MediatedSigTokenUseStore.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
+      "tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -14356,11 +14376,18 @@
     "code_evidence": [
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
-      "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.cs"
+      "platform/core/Cadence.Core.GxP/Security/GxPAttestationPrimitives.cs",
+      "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.cs",
+      "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.cs",
+      "products/beacon/Cadence.Products.Beacon/Consent/ConsentComprehensionTokenService.cs",
+      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconEndpoints.cs",
+      "products/beacon/portal/ParticipantSignatureVerification.cs",
+      "products/beacon/portal/MediatedSigTokenUseStore.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
       "tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs"
     ],
     "req_ids": [],

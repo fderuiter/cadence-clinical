@@ -14,7 +14,9 @@ using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Epro;
 using Cadence.Products.Beacon.Persistence;
+using Cadence.Security.Authentication;
 using Cadence.Testing;
+using Cadence.Testing.Security;
 using Cadence.Testing.Time;
 
 using FluentAssertions;
@@ -22,6 +24,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 using Xunit;
 
@@ -182,7 +185,19 @@ public sealed class BeaconEproIngestionServiceTests
         IGxPESignatureService signatureService = sp.GetRequiredService<IGxPESignatureService>();
 
         var store = new BeaconWorkflowStore();
-        var consentService = new BeaconConsentService(store, clock, audit, signatureService);
+        var sigTokenUseStore = new ReplayCache(new FakeClock(FixedNow));
+        var comprehensionOptions = Options.Create(new BeaconComprehensionOptions
+        {
+            KeyBase64 = TestSecurityContext.BeaconComprehensionKeyBase64,
+        });
+        var consentService = new BeaconConsentService(
+            store,
+            clock,
+            audit,
+            signatureService,
+            new SigTokenUseStoreGxPAdapter(sigTokenUseStore),
+            new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
+            comprehensionOptions);
 
         DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
             .UseInMemoryDatabase($"BeaconEpro_{Guid.NewGuid():N}")
@@ -212,18 +227,37 @@ public sealed class BeaconEproIngestionServiceTests
             new HashSet<string>(StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(StringComparer.OrdinalIgnoreCase),
             IsParticipant: true,
-            ParticipantSubject: participantId.ToString());
+            ParticipantSubject: participantId.ToString(),
+            DisplayName: "Participant One");
 
         const string digestV1 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"; // # pragma: allowlist secret
+        var answerKey = new Dictionary<string, string>(StringComparer.Ordinal) { ["q1"] = "yes" };
         await consentService.PinTemplateAsync(
             staffCaller, tenantId, studyId,
-            new ConsentTemplateSummary("ICF-MAIN", "v1.0", "en-US", "P-1.0", digestV1, 80, false, FixedNow), ct);
+            new ConsentTemplateSummary("ICF-MAIN", "v1.0", "en-US", "P-1.0", digestV1, 80, false, FixedNow, answerKey), ct);
+
+        ParticipantComprehensionAttemptOutcome comprehension = await consentService.SubmitComprehensionAttemptAsync(
+            participantCaller,
+            new ParticipantComprehensionAttemptRequest(tenantId, studyId, participantId, "ICF-MAIN", "v1.0", "en-US", digestV1, answerKey),
+            ct);
+        comprehension.Passed.Should().BeTrue();
+        string livenessToken = BiometricLivenessTokenService.IssueToken(
+            subjectPseudonym: participantId.ToString(),
+            antiSpoofScore: 0.96m,
+            isLive: true,
+            mode: BiometricLivenessTokenService.CameraMode,
+            secret: TestSecurityContext.BiometricLivenessKeyBytes,
+            now: FixedNow,
+            tenantId: tenantId.ToString(),
+            issuerId: participantId.ToString(),
+            studyId: studyId.ToString(),
+            siteId: siteId.ToString());
 
         ParticipantConsentCaptureOutcome consentOutcome = await consentService.SubmitConsentAsync(
             participantCaller,
             new ParticipantConsentSubmissionRequest(
                 tenantId, studyId, siteId, participantId,
-                "ICF-MAIN", "v1.0", "en-US", 95, "liveness-token-001", 0.96m, "Participant One", "Signed electronically", digestV1),
+                "ICF-MAIN", "v1.0", "en-US", comprehension.AttestationToken!, livenessToken, "Signed electronically", digestV1),
             ct);
         consentOutcome.Succeeded.Should().BeTrue();
 

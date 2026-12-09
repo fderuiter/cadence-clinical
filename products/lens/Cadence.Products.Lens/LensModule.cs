@@ -5,6 +5,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Lens.Contracts;
 using Cadence.Products.Lens.Endpoints;
+using Cadence.Products.Lens.Imaging;
 using Cadence.Products.Lens.Persistence;
 using Cadence.Products.Lens.ReferenceRanges;
 using Cadence.Products.Lens.ReferenceRanges.Import;
@@ -55,6 +56,12 @@ public sealed class LensModule : ICadenceProductModule
         RegisterHandler<LensFlagLabObservation>();
         RegisterHandler<LensRecordImagingReview>();
         RegisterHandler<LensRecordTelemetry>();
+
+        if (Uri.TryCreate(configuration["IMAGING_SERVICE_URL"], UriKind.Absolute, out Uri? imagingAddress))
+        {
+            services.AddLensImagingEvidenceClient(imagingAddress)
+                .AddGxPProductReadCallerHandler();
+        }
 
         void RegisterHandler<TCommand>()
             where TCommand : IGxPCommand<LensWriteResult> =>

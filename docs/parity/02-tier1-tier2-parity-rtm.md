@@ -212,11 +212,11 @@ Stage C-2 parity ledger view for Tier 1 (Blueprint, Folio, Atlas, Beacon) and Ti
 | BEAC-FEAT-717 | Account verification binding | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BEAC-FEAT-718 | Account recovery binding | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BEAC-FEAT-719 | Study-bound session | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BEAC-FEAT-720 | Withdrawal recording | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
+| BEAC-FEAT-720 | Withdrawal recording | Unassessed | 0/0 | No | Unassessed | `products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.cs`, `products/beacon/Cadence.Products.Beacon/Endpoints/BeaconEndpoints.cs`, `products/beacon/portal/ParticipantSignatureVerification.cs`, `products/beacon/portal/MediatedSigTokenUseStore.cs` | `tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs`, `tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs` | — | — |
 | BEAC-FEAT-721 | Withdrawal guidance | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BEAC-FEAT-722 | Withdrawal propagation | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BEAC-FEAT-723 | Applicable consent presentation | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BEAC-FEAT-724 | Consent decision recording | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
+| BEAC-FEAT-724 | Consent decision recording | Unassessed | 0/0 | No | Unassessed | `platform/core/Cadence.Core.GxP/Security/GxPAttestationPrimitives.cs`, `products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.cs`, `products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.Comprehension.cs`, `products/beacon/Cadence.Products.Beacon/Consent/ConsentComprehensionTokenService.cs`, `products/beacon/Cadence.Products.Beacon/Endpoints/BeaconEndpoints.cs`, `products/beacon/portal/ParticipantPortalAuth.cs`, `products/beacon/portal/ParticipantSignatureVerification.cs`, `products/beacon/portal/MediatedSigTokenUseStore.cs` | `tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs`, `tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs` | — | — |
 | BEAC-FEAT-725 | Participant consent copy | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BEAC-FEAT-726 | Consent amendment indication | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BEAC-FEAT-727 | Scoped consent history | Unassessed | 0/0 | No | Unassessed | — | — | — | — |

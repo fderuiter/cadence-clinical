@@ -16,7 +16,10 @@ using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.OfflineSync;
 using Cadence.Products.Beacon.Persistence;
+using Cadence.Security.Authentication;
 using Cadence.Testing;
+using Cadence.Testing.Security;
+using Cadence.Testing.Time;
 
 using FluentAssertions;
 
@@ -25,6 +28,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 using Xunit;
 
@@ -35,9 +39,40 @@ public sealed class BeaconConsentAndOfflineReplayTests
     private const string SampleDigestV1 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"; // pragma: allowlist secret
     private const string SampleDigestV2 = "a4f89d9e2b10a26d7c71e21b764c63286e9e4f215d2f6381014e7a83d7121289"; // pragma: allowlist secret
 
-    private static (BeaconConsentService Consent, BeaconOfflineReplayService Offline, FakeGxPClock Clock, IGxPMerkleAuditService Audit) CreateSut()
+    private static readonly IReadOnlyDictionary<string, string> DefaultAnswerKey = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero));
+        ["q1"] = "voluntary",
+        ["q2"] = "withdraw-anytime",
+    };
+
+    private static readonly IOptions<BeaconComprehensionOptions> TestComprehensionOptions =
+        Options.Create(new BeaconComprehensionOptions { KeyBase64 = TestSecurityContext.BeaconComprehensionKeyBase64 });
+
+    private sealed class RecordingSignatureService(IGxPESignatureService inner) : IGxPESignatureService
+    {
+        public List<GxPSignatureRequest> Requests { get; } = [];
+
+        public GxPSignatureReceipt Sign(GxPSignatureRequest request)
+        {
+            Requests.Add(request);
+            return inner.Sign(request);
+        }
+
+        public bool Verify(GxPSignatureReceipt receipt, string expectedRecordDigest, int expectedRevision) =>
+            inner.Verify(receipt, expectedRecordDigest, expectedRevision);
+    }
+
+    private static (
+        BeaconConsentService Consent,
+        BeaconOfflineReplayService Offline,
+        FakeGxPClock Clock,
+        IGxPMerkleAuditService Audit,
+        BeaconWorkflowStore Store,
+        RecordingSignatureService Signatures) CreateSut()
+    {
+        var initial = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var clock = new FakeGxPClock(initial);
+        var kernelClock = new FakeClock(initial);
         var services = new ServiceCollection();
         services.AddSingleton<IGxPClock>(clock);
         services.AddCadenceCoreGxP();
@@ -45,10 +80,18 @@ public sealed class BeaconConsentAndOfflineReplayTests
 
         var store = new BeaconWorkflowStore();
         IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
-        IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
-        var consent = new BeaconConsentService(store, clock, audit, signatures);
+        var signatures = new RecordingSignatureService(sp.GetRequiredService<IGxPESignatureService>());
+        var sigTokenUseStore = new ReplayCache(kernelClock);
+        var consent = new BeaconConsentService(
+            store,
+            clock,
+            audit,
+            signatures,
+            new SigTokenUseStoreGxPAdapter(sigTokenUseStore),
+            new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
+            TestComprehensionOptions);
         var offline = new BeaconOfflineReplayService(store, clock, audit);
-        return (consent, offline, clock, audit);
+        return (consent, offline, clock, audit, store, signatures);
     }
 
     private static GxPCallerContext StaffCaller(ClinicalTenantId tenantKey, string actorId = "crc-beacon-1") =>
@@ -59,9 +102,13 @@ public sealed class BeaconConsentAndOfflineReplayTests
             new HashSet<string>(["SITE-01"], StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
             IsParticipant: false,
-            ParticipantSubject: null);
+            ParticipantSubject: null,
+            DisplayName: "CRC Coordinator");
 
-    private static GxPCallerContext ParticipantCaller(ClinicalTenantId tenantKey, ClinicalParticipantId participantKey) =>
+    private static GxPCallerContext ParticipantCaller(
+        ClinicalTenantId tenantKey,
+        ClinicalParticipantId participantKey,
+        string displayName = "Verified Participant") =>
         new(
             participantKey.ToString(),
             tenantKey,
@@ -69,14 +116,64 @@ public sealed class BeaconConsentAndOfflineReplayTests
             new HashSet<string>(StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
             IsParticipant: true,
-            ParticipantSubject: participantKey.ToString());
+            ParticipantSubject: participantKey.ToString(),
+            DisplayName: displayName);
+
+    private static string IssueLivenessToken(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalSiteId siteKey,
+        ClinicalParticipantId participantKey,
+        DateTimeOffset issuedAt,
+        decimal score = 0.96m,
+        byte[]? keyBytes = null) =>
+        BiometricLivenessTokenService.IssueToken(
+            subjectPseudonym: participantKey.ToString(),
+            antiSpoofScore: score,
+            isLive: true,
+            mode: BiometricLivenessTokenService.CameraMode,
+            secret: keyBytes ?? TestSecurityContext.BiometricLivenessKeyBytes,
+            now: issuedAt,
+            tenantId: tenantKey.ToString(),
+            issuerId: participantKey.ToString(),
+            studyId: studyKey.ToString(),
+            siteId: siteKey.ToString());
+
+    private static async Task<string> GradeComprehensionAsync(
+        BeaconConsentService consent,
+        GxPCallerContext participant,
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        string templateCode,
+        string consentRevision,
+        string locale,
+        string documentDigest,
+        CancellationToken ct)
+    {
+        ParticipantComprehensionAttemptOutcome outcome = await consent.SubmitComprehensionAttemptAsync(
+            participant,
+            new ParticipantComprehensionAttemptRequest(
+                tenantKey,
+                studyKey,
+                participantKey,
+                templateCode,
+                consentRevision,
+                locale,
+                documentDigest,
+                DefaultAnswerKey),
+            ct);
+        outcome.Passed.Should().BeTrue();
+        outcome.AttestationToken.Should().NotBeNullOrWhiteSpace();
+        return outcome.AttestationToken!;
+    }
 
     [Fact]
     [KernelRule("K-TRUTH-1")]
     public async Task ConsentCapture_ComprehensionFailThenRecovery_BindsPart11SignatureAndMerkleAudit()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (consent, _, clock, audit) = CreateSut();
+        var (consent, _, clock, audit, store, signatures) = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
@@ -86,38 +183,54 @@ public sealed class BeaconConsentAndOfflineReplayTests
             StaffCaller(tenantKey),
             tenantKey,
             studyKey,
-            new ConsentTemplateSummary("ICF-MAIN", "v1.0", "es-ES", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow),
+            new ConsentTemplateSummary(
+                "ICF-MAIN", "v1.0", "es-ES", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow, DefaultAnswerKey),
             ct);
 
-        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey);
+        // Listed templates must never expose the server-held comprehension answer key.
+        IReadOnlyList<ConsentTemplateSummary> listed = await consent.ListTemplatesAsync(tenantKey, studyKey, null, ct);
+        listed.Should().ContainSingle();
+        listed[0].ComprehensionAnswerKey.Should().BeNull();
 
-        ParticipantConsentCaptureOutcome failed = await consent.SubmitConsentAsync(
+        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey, "Maria Garcia");
+
+        // Failing server-graded comprehension attempt returns remediation and records audit entry without issuing a token.
+        ParticipantComprehensionAttemptOutcome failedAttempt = await consent.SubmitComprehensionAttemptAsync(
             participant,
-            new ParticipantConsentSubmissionRequest(
-                tenantKey, studyKey, siteKey, participantKey,
-                "ICF-MAIN", "v1.0", "es-ES",
-                ComprehensionScore: 60,
-                LivenessAttestationToken: "live-tok-recovery-1",
-                LivenessScore: 0.96m,
-                SignerDisplayName: "Maria Garcia",
-                SigningIntent: "I agree to participate",
-                DocumentDigestSha256: SampleDigestV1),
+            new ParticipantComprehensionAttemptRequest(
+                tenantKey, studyKey, participantKey,
+                "ICF-MAIN", "v1.0", "es-ES", SampleDigestV1,
+                new Dictionary<string, string> { ["q1"] = "voluntary", ["q2"] = "wrong-answer" }),
             ct);
 
-        failed.Succeeded.Should().BeFalse();
-        failed.FailureCode.Should().Be("BEACON.COMPREHENSION_FAILED");
-        failed.RemediationRequired.Should().BeTrue();
+        failedAttempt.Passed.Should().BeFalse();
+        failedAttempt.Score.Should().Be(50);
+        failedAttempt.FailureCode.Should().Be("BEACON.COMPREHENSION_FAILED");
+        failedAttempt.RemediationRequired.Should().BeTrue();
+        failedAttempt.AttestationToken.Should().BeNull();
 
-        // Retry after comprehension remediation succeeds with the same unused liveness token.
+        string livenessToken = IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow, score: 0.94m);
+
+        // Passing comprehension attempt issues a signed attestation token.
+        ParticipantComprehensionAttemptOutcome passedAttempt = await consent.SubmitComprehensionAttemptAsync(
+            participant,
+            new ParticipantComprehensionAttemptRequest(
+                tenantKey, studyKey, participantKey,
+                "ICF-MAIN", "v1.0", "es-ES", SampleDigestV1,
+                DefaultAnswerKey),
+            ct);
+
+        passedAttempt.Passed.Should().BeTrue();
+        passedAttempt.Score.Should().Be(100);
+        passedAttempt.AttestationToken.Should().NotBeNullOrWhiteSpace();
+
         ParticipantConsentCaptureOutcome recovered = await consent.SubmitConsentAsync(
             participant,
             new ParticipantConsentSubmissionRequest(
                 tenantKey, studyKey, siteKey, participantKey,
                 "ICF-MAIN", "v1.0", "es-ES",
-                ComprehensionScore: 95,
-                LivenessAttestationToken: "live-tok-recovery-1",
-                LivenessScore: 0.96m,
-                SignerDisplayName: "Maria Garcia",
+                ComprehensionAttestationToken: passedAttempt.AttestationToken!,
+                LivenessAttestationToken: livenessToken,
                 SigningIntent: "I agree to participate",
                 DocumentDigestSha256: SampleDigestV1),
             ct);
@@ -128,14 +241,25 @@ public sealed class BeaconConsentAndOfflineReplayTests
         recovered.Confirmation.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
         recovered.Confirmation.AuditBlockHash.Should().NotBeNullOrWhiteSpace();
         audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
+
+        // Verified anti-spoof score from the liveness token and verified display name from the caller identity are persisted.
+        BeaconConsentRecord persisted = store.GetConsentRecords(tenantKey, studyKey, participantKey).Should().ContainSingle().Subject;
+        persisted.LivenessScore.Should().Be(0.94m);
+        persisted.ComprehensionScore.Should().Be(100);
+
+        IReadOnlyList<GxPAuditChainEntry> auditEntries = audit.GetChain(tenantKey);
+        auditEntries.Should().Contain(e => e.Action == "COMPREHENSION_GATE_FAILED");
+        auditEntries.Should().Contain(e => e.Action == "ESIGN" && e.ActorId == participantKey.ToString());
+        signatures.Requests.Should().ContainSingle();
+        signatures.Requests[0].SignerDisplayName.Should().Be("Maria Garcia");
     }
 
     [Fact]
     [KernelRule("K-TRUTH-1")]
-    public async Task OfflineReplay_DuplicateIdempotencyKey_ProducesSingleAttributableRecordAndOriginalConfirmation()
+    public async Task ConsentCapture_RejectsTamperedExpiredReplayedAndMismatchedComprehensionTokens()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (consent, offline, clock, _) = CreateSut();
+        var (consent, _, clock, _, _, _) = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
@@ -145,16 +269,212 @@ public sealed class BeaconConsentAndOfflineReplayTests
             StaffCaller(tenantKey),
             tenantKey,
             studyKey,
-            new ConsentTemplateSummary("ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow),
+            new ConsentTemplateSummary(
+                "ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow, DefaultAnswerKey),
             ct);
 
         GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey);
+        string validComp = await GradeComprehensionAsync(
+            consent, participant, tenantKey, studyKey, participantKey,
+            "ICF-MAIN", "v1.0", "en-US", SampleDigestV1, ct);
+
+        // Tampered comprehension token fails closed.
+        string tamperedComp = validComp[..^2] + (validComp.EndsWith("AA", StringComparison.Ordinal) ? "BB" : "AA");
+        ParticipantConsentCaptureOutcome tamperedResult = await consent.SubmitConsentAsync(
+            participant,
+            new ParticipantConsentSubmissionRequest(
+                tenantKey, studyKey, siteKey, participantKey,
+                "ICF-MAIN", "v1.0", "en-US", tamperedComp,
+                IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow),
+                "I consent", SampleDigestV1),
+            ct);
+        tamperedResult.Succeeded.Should().BeFalse();
+        tamperedResult.FailureCode.Should().Be("BEACON.COMPREHENSION_INVALID");
+
+        // Below-threshold comprehension token (even if cryptographically signed) fails closed.
+        (string lowScoreComp, _) = ConsentComprehensionTokenService.IssueToken(
+            participantKey.ToString(),
+            tenantKey.ToString(),
+            studyKey.ToString(),
+            "ICF-MAIN",
+            "v1.0",
+            "en-US",
+            SampleDigestV1,
+            70,
+            Convert.FromBase64String(TestSecurityContext.BeaconComprehensionKeyBase64),
+            clock.UtcNow);
+        ParticipantConsentCaptureOutcome lowScoreResult = await consent.SubmitConsentAsync(
+            participant,
+            new ParticipantConsentSubmissionRequest(
+                tenantKey, studyKey, siteKey, participantKey,
+                "ICF-MAIN", "v1.0", "en-US", lowScoreComp,
+                IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow),
+                "I consent", SampleDigestV1),
+            ct);
+        lowScoreResult.Succeeded.Should().BeFalse();
+        lowScoreResult.FailureCode.Should().Be("BEACON.COMPREHENSION_FAILED");
+
+        // Digest/revision mismatch fails closed.
+        (string wrongDigestComp, _) = ConsentComprehensionTokenService.IssueToken(
+            participantKey.ToString(),
+            tenantKey.ToString(),
+            studyKey.ToString(),
+            "ICF-MAIN",
+            "v1.0",
+            "en-US",
+            SampleDigestV2,
+            100,
+            Convert.FromBase64String(TestSecurityContext.BeaconComprehensionKeyBase64),
+            clock.UtcNow);
+        ParticipantConsentCaptureOutcome mismatchResult = await consent.SubmitConsentAsync(
+            participant,
+            new ParticipantConsentSubmissionRequest(
+                tenantKey, studyKey, siteKey, participantKey,
+                "ICF-MAIN", "v1.0", "en-US", wrongDigestComp,
+                IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow),
+                "I consent", SampleDigestV1),
+            ct);
+        mismatchResult.Succeeded.Should().BeFalse();
+        mismatchResult.FailureCode.Should().Be("BEACON.COMPREHENSION_INVALID");
+
+        // First submission consumes validComp; replaying validComp must fail with BEACON.COMPREHENSION_REPLAYED.
+        ParticipantConsentCaptureOutcome firstUse = await consent.SubmitConsentAsync(
+            participant,
+            new ParticipantConsentSubmissionRequest(
+                tenantKey, studyKey, siteKey, participantKey,
+                "ICF-MAIN", "v1.0", "en-US", validComp,
+                IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow),
+                "I consent", SampleDigestV1),
+            ct);
+        firstUse.Succeeded.Should().BeTrue();
+
+        ParticipantConsentCaptureOutcome replayResult = await consent.SubmitConsentAsync(
+            participant,
+            new ParticipantConsentSubmissionRequest(
+                tenantKey, studyKey, siteKey, participantKey,
+                "ICF-MAIN", "v1.0", "en-US", validComp,
+                IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow),
+                "I consent", SampleDigestV1),
+            ct);
+        replayResult.Succeeded.Should().BeFalse();
+        replayResult.FailureCode.Should().Be("BEACON.COMPREHENSION_REPLAYED");
+
+        // Expired comprehension token fails closed.
+        string expiredComp = await GradeComprehensionAsync(
+            consent, participant, tenantKey, studyKey, participantKey,
+            "ICF-MAIN", "v1.0", "en-US", SampleDigestV1, ct);
+        clock.Advance(TimeSpan.FromMinutes(16));
+        ParticipantConsentCaptureOutcome expiredResult = await consent.SubmitConsentAsync(
+            participant,
+            new ParticipantConsentSubmissionRequest(
+                tenantKey, studyKey, siteKey, participantKey,
+                "ICF-MAIN", "v1.0", "en-US", expiredComp,
+                IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow),
+                "I consent", SampleDigestV1),
+            ct);
+        expiredResult.Succeeded.Should().BeFalse();
+        expiredResult.FailureCode.Should().Be("BEACON.COMPREHENSION_INVALID");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    public async Task ConsentCapture_RejectsUnsignedTamperedExpiredReplayedOutOfScopeAndLowScoreLivenessTokens()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (consent, _, clock, _, _, _) = CreateSut();
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+
+        await consent.PinTemplateAsync(
+            StaffCaller(tenantKey),
+            tenantKey,
+            studyKey,
+            new ConsentTemplateSummary(
+                "ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow, DefaultAnswerKey),
+            ct);
+
+        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey);
+
+        async Task<ParticipantConsentCaptureOutcome> TrySubmitWithLiveness(string livenessToken)
+        {
+            string compToken = await GradeComprehensionAsync(
+                consent, participant, tenantKey, studyKey, participantKey,
+                "ICF-MAIN", "v1.0", "en-US", SampleDigestV1, ct);
+            return await consent.SubmitConsentAsync(
+                participant,
+                new ParticipantConsentSubmissionRequest(
+                    tenantKey, studyKey, siteKey, participantKey,
+                    "ICF-MAIN", "v1.0", "en-US", compToken, livenessToken,
+                    "I consent", SampleDigestV1),
+                ct);
+        }
+
+        // Plaintext / unsigned string rejected.
+        (await TrySubmitWithLiveness("live-tok-unsigned-string")).FailureCode.Should().Be("BEACON.LIVENESS_FAILED");
+
+        // Wrong signing key rejected.
+        byte[] wrongKey = Convert.FromBase64String(TestSecurityContext.BeaconComprehensionKeyBase64);
+        string wrongKeyToken = IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow, keyBytes: wrongKey);
+        (await TrySubmitWithLiveness(wrongKeyToken)).FailureCode.Should().Be("BEACON.LIVENESS_FAILED");
+
+        // Score below 0.80 cannot even be issued by BiometricLivenessTokenService.
+        Action issueLowScore = () => IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow, score: 0.75m);
+        issueLowScore.Should().Throw<ArgumentOutOfRangeException>();
+
+        // Wrong study scope rejected.
+        string wrongStudyToken = IssueLivenessToken(tenantKey, ClinicalStudyId.New(), siteKey, participantKey, clock.UtcNow);
+        (await TrySubmitWithLiveness(wrongStudyToken)).FailureCode.Should().Be("BEACON.LIVENESS_FAILED");
+
+        // Wrong site scope rejected.
+        string wrongSiteToken = IssueLivenessToken(tenantKey, studyKey, ClinicalSiteId.New(), participantKey, clock.UtcNow);
+        (await TrySubmitWithLiveness(wrongSiteToken)).FailureCode.Should().Be("BEACON.LIVENESS_FAILED");
+
+        // Wrong participant subject rejected.
+        string wrongSubjectToken = IssueLivenessToken(tenantKey, studyKey, siteKey, ClinicalParticipantId.New(), clock.UtcNow);
+        (await TrySubmitWithLiveness(wrongSubjectToken)).FailureCode.Should().Be("BEACON.LIVENESS_FAILED");
+
+        // Expired liveness token (older than 15-minute max lifetime) rejected.
+        string expiredToken = IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow.AddMinutes(-20));
+        (await TrySubmitWithLiveness(expiredToken)).FailureCode.Should().Be("BEACON.LIVENESS_FAILED");
+
+        // Valid token succeeds once, and replay is rejected with BEACON.LIVENESS_REPLAYED.
+        string validLiveness = IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow);
+        (await TrySubmitWithLiveness(validLiveness)).Succeeded.Should().BeTrue();
+        (await TrySubmitWithLiveness(validLiveness)).FailureCode.Should().Be("BEACON.LIVENESS_REPLAYED");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    public async Task OfflineReplay_DuplicateIdempotencyKey_ProducesSingleAttributableRecordAndOriginalConfirmation()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (consent, offline, clock, _, _, _) = CreateSut();
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+
+        await consent.PinTemplateAsync(
+            StaffCaller(tenantKey),
+            tenantKey,
+            studyKey,
+            new ConsentTemplateSummary(
+                "ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow, DefaultAnswerKey),
+            ct);
+
+        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey, "Alex Rivera");
+        string compToken = await GradeComprehensionAsync(
+            consent, participant, tenantKey, studyKey, participantKey, "ICF-MAIN", "v1.0", "en-US", SampleDigestV1, ct);
+        string livenessToken = IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow, score: 0.98m);
+
         (await consent.SubmitConsentAsync(
             participant,
             new ParticipantConsentSubmissionRequest(
                 tenantKey, studyKey, siteKey, participantKey,
-                "ICF-MAIN", "v1.0", "en-US", 100, "live-tok-dup-1", 0.98m,
-                "Alex Rivera", "I consent", SampleDigestV1),
+                "ICF-MAIN", "v1.0", "en-US", compToken, livenessToken,
+                "I consent", SampleDigestV1),
             ct)).Succeeded.Should().BeTrue();
 
         var envelope = new OfflineSubmissionEnvelope(
@@ -199,7 +519,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
     public async Task ConsentWithdrawal_AndLostEligibility_RejectReplayedOfflineWritesWhilePreservingHistoricalEvidence()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (consent, offline, clock, _) = CreateSut();
+        var (consent, offline, clock, _, _, _) = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
@@ -210,26 +530,33 @@ public sealed class BeaconConsentAndOfflineReplayTests
             StaffCaller(tenantKey),
             tenantKey,
             studyKey,
-            new ConsentTemplateSummary("ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow),
+            new ConsentTemplateSummary(
+                "ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow, DefaultAnswerKey),
             ct);
 
-        GxPCallerContext callerA = ParticipantCaller(tenantKey, participantA);
-        GxPCallerContext callerB = ParticipantCaller(tenantKey, participantB);
+        GxPCallerContext callerA = ParticipantCaller(tenantKey, participantA, "Participant A");
+        GxPCallerContext callerB = ParticipantCaller(tenantKey, participantB, "Participant B");
 
+        string compA = await GradeComprehensionAsync(
+            consent, callerA, tenantKey, studyKey, participantA, "ICF-MAIN", "v1.0", "en-US", SampleDigestV1, ct);
         (await consent.SubmitConsentAsync(
             callerA,
             new ParticipantConsentSubmissionRequest(
                 tenantKey, studyKey, siteKey, participantA,
-                "ICF-MAIN", "v1.0", "en-US", 90, "live-tok-a-1", 0.95m,
-                "Participant A", "I consent", SampleDigestV1),
+                "ICF-MAIN", "v1.0", "en-US", compA,
+                IssueLivenessToken(tenantKey, studyKey, siteKey, participantA, clock.UtcNow, score: 0.95m),
+                "I consent", SampleDigestV1),
             ct)).Succeeded.Should().BeTrue();
 
+        string compB = await GradeComprehensionAsync(
+            consent, callerB, tenantKey, studyKey, participantB, "ICF-MAIN", "v1.0", "en-US", SampleDigestV1, ct);
         (await consent.SubmitConsentAsync(
             callerB,
             new ParticipantConsentSubmissionRequest(
                 tenantKey, studyKey, siteKey, participantB,
-                "ICF-MAIN", "v1.0", "en-US", 90, "live-tok-b-1", 0.95m,
-                "Participant B", "I consent", SampleDigestV1),
+                "ICF-MAIN", "v1.0", "en-US", compB,
+                IssueLivenessToken(tenantKey, studyKey, siteKey, participantB, clock.UtcNow, score: 0.95m),
+                "I consent", SampleDigestV1),
             ct)).Succeeded.Should().BeTrue();
 
         // Withdraw participant A's consent; historical evidence must remain intact while new/replayed writes fail with 403.
@@ -267,28 +594,31 @@ public sealed class BeaconConsentAndOfflineReplayTests
     public async Task AmendmentReconsentGate_BlocksOfflineReplayUntilAmendmentRevisionIsSigned()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (consent, offline, clock, _) = CreateSut();
+        var (consent, offline, clock, _, _, _) = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
         ClinicalParticipantId participantKey = ClinicalParticipantId.New();
 
         GxPCallerContext staff = StaffCaller(tenantKey);
-        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey);
+        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey, "Jordan Lee");
 
         await consent.PinTemplateAsync(
             staff, tenantKey, studyKey,
-            new ConsentTemplateSummary("ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow), ct);
+            new ConsentTemplateSummary("ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow, DefaultAnswerKey), ct);
         await consent.PinTemplateAsync(
             staff, tenantKey, studyKey,
-            new ConsentTemplateSummary("ICF-MAIN", "v2.0", "en-US", "P-2.0", SampleDigestV2, 80, true, clock.UtcNow), ct);
+            new ConsentTemplateSummary("ICF-MAIN", "v2.0", "en-US", "P-2.0", SampleDigestV2, 80, true, clock.UtcNow, DefaultAnswerKey), ct);
 
+        string compV1 = await GradeComprehensionAsync(
+            consent, participant, tenantKey, studyKey, participantKey, "ICF-MAIN", "v1.0", "en-US", SampleDigestV1, ct);
         (await consent.SubmitConsentAsync(
             participant,
             new ParticipantConsentSubmissionRequest(
                 tenantKey, studyKey, siteKey, participantKey,
-                "ICF-MAIN", "v1.0", "en-US", 90, "live-tok-rc-1", 0.97m,
-                "Jordan Lee", "I consent v1", SampleDigestV1),
+                "ICF-MAIN", "v1.0", "en-US", compV1,
+                IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow, score: 0.97m),
+                "I consent v1", SampleDigestV1),
             ct)).Succeeded.Should().BeTrue();
 
         await consent.RequireReconsentAsync(staff, tenantKey, studyKey, participantKey, "ICF-MAIN", "v2.0", "Protocol amendment 2", ct);
@@ -305,12 +635,15 @@ public sealed class BeaconConsentAndOfflineReplayTests
 
         // Sign the amendment at a later instant so the latest revision is deterministic.
         clock.Advance(TimeSpan.FromMinutes(1));
+        string compV2 = await GradeComprehensionAsync(
+            consent, participant, tenantKey, studyKey, participantKey, "ICF-MAIN", "v2.0", "en-US", SampleDigestV2, ct);
         (await consent.SubmitConsentAsync(
             participant,
             new ParticipantConsentSubmissionRequest(
                 tenantKey, studyKey, siteKey, participantKey,
-                "ICF-MAIN", "v2.0", "en-US", 92, "live-tok-rc-2", 0.97m,
-                "Jordan Lee", "I consent v2", SampleDigestV2),
+                "ICF-MAIN", "v2.0", "en-US", compV2,
+                IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow, score: 0.97m),
+                "I consent v2", SampleDigestV2),
             ct)).Succeeded.Should().BeTrue();
 
         OfflineSubmissionResult unblocked = await offline.ProcessOfflineSubmissionAsync(

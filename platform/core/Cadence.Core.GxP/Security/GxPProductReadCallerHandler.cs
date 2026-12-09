@@ -1,3 +1,4 @@
+using System;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,15 +8,22 @@ using Cadence.Security.Authentication;
 using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-namespace Cadence.Platform.Host;
+namespace Cadence.Core.GxP.Security;
 
-internal sealed class ProductReadCallerHandler(
+/// <summary>
+/// Outgoing HTTP delegating handler that propagates the verified staff caller's signed
+/// <see cref="GatewayIdentity"/> headers on server-to-server GET requests.
+/// </summary>
+public sealed class GxPProductReadCallerHandler(
     IHttpContextAccessor httpContextAccessor,
     IOptionsMonitor<GatewayAuthenticationOptions> options,
     IGxPClock clock) : DelegatingHandler
 {
+    /// <inheritdoc />
     protected override Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
@@ -46,5 +54,24 @@ internal sealed class ProductReadCallerHandler(
         }
 
         return base.SendAsync(request, cancellationToken);
+    }
+}
+
+/// <summary>
+/// HTTP client builder extensions for attaching shared GxP server-to-server caller propagation handlers.
+/// </summary>
+public static class GxPProductHttpClientExtensions
+{
+    /// <summary>
+    /// Registers <see cref="GxPProductReadCallerHandler"/> as a transient service and attaches it to
+    /// <paramref name="builder"/> so outgoing evidence reads carry the verified staff caller's signed headers.
+    /// </summary>
+    /// <param name="builder">The HTTP client builder to configure.</param>
+    /// <returns>The configured <see cref="IHttpClientBuilder"/>.</returns>
+    public static IHttpClientBuilder AddGxPProductReadCallerHandler(this IHttpClientBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Services.TryAddTransient<GxPProductReadCallerHandler>();
+        return builder.AddHttpMessageHandler<GxPProductReadCallerHandler>();
     }
 }

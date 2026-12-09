@@ -9,17 +9,6 @@ using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Time;
 using Cadence.Platform.Host;
-using Cadence.Products.Allocate;
-using Cadence.Products.Assure;
-using Cadence.Products.Atlas;
-using Cadence.Products.Beacon;
-using Cadence.Products.Beacon.Consumers;
-using Cadence.Products.Beacon.Persistence;
-using Cadence.Products.Blueprint;
-using Cadence.Products.Folio;
-using Cadence.Products.Lens;
-using Cadence.Products.Lens.Imaging;
-using Cadence.Products.Vigil;
 using Cadence.Security.DependencyInjection;
 using Cadence.Telemetry;
 
@@ -35,27 +24,14 @@ builder.Services.AddCadenceSecurity();
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddCadenceCoreGxP();
 builder.Services.AddCoreGxPDurableSignatureTokens(builder.Configuration);
-builder.Services.AddCadenceProductModule<BlueprintModule>(builder.Configuration);
-builder.Services.AddCadenceProductModule<FolioModule>(builder.Configuration);
-builder.Services.AddCadenceProductModule<AtlasModule>(builder.Configuration);
-builder.Services.AddCadenceProductModule<BeaconModule>(builder.Configuration);
-builder.Services.AddCadenceProductModule<AssureModule>(builder.Configuration);
-builder.Services.AddCadenceProductModule<AllocateModule>(builder.Configuration);
-builder.Services.AddCadenceProductModule<VigilModule>(builder.Configuration);
-builder.Services.AddCadenceProductModule<LensModule>(builder.Configuration);
-builder.Services.AddTransient<ProductReadCallerHandler>();
-if (Uri.TryCreate(builder.Configuration["IMAGING_SERVICE_URL"], UriKind.Absolute, out Uri? imagingAddress))
-{
-    builder.Services.AddLensImagingEvidenceClient(imagingAddress)
-        .AddHttpMessageHandler<ProductReadCallerHandler>();
-}
+builder.Services.AddCadenceProductModules(builder.Configuration);
 
 if (Uri.TryCreate(builder.Configuration["KERNEL_SERVICE_URL"], UriKind.Absolute, out Uri? kernelAddress)
     && kernelAddress.Scheme is "http" or "https" && kernelAddress.UserInfo.Length == 0)
 {
     builder.Services.AddHttpClient<IGxPClinicalWriteLock, KernelClinicalWriteLock>(client => client.BaseAddress = kernelAddress)
         .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler { AllowAutoRedirect = false })
-        .AddHttpMessageHandler<ProductReadCallerHandler>();
+        .AddGxPProductReadCallerHandler();
 }
 
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -76,17 +52,10 @@ if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionSt
     builder.Services.AddKernelGrantVisibility();
 }
 
-builder.Services.AddMassTransit(x =>
+builder.Services.AddMassTransit(bus =>
 {
-    x.AddEntityFrameworkOutbox<BeaconDbContext>(o =>
-    {
-        o.UsePostgres();
-        o.UseBusOutbox();
-    });
-
-    x.AddConsumer<EConsentCompletedConsumer>();
-
-    x.UsingInMemory((context, cfg) => cfg.ConfigureEndpoints(context));
+    bus.ConfigureCadenceProductModules(builder.Services, builder.Configuration);
+    bus.UsingInMemory((context, cfg) => cfg.ConfigureEndpoints(context));
 });
 
 builder.Services.AddHealthChecks();
