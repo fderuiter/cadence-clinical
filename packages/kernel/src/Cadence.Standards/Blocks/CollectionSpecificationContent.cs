@@ -19,18 +19,25 @@ namespace Cadence.Standards.Blocks;
 /// <param name="Items">The items, in collection order.</param>
 public sealed record CollectionSpecificationDefinition(string Name, string? Description, IReadOnlyList<CollectionItemDefinition> Items);
 
+/// <summary>Conditional read-only editability rule attached to a question in a versioned form definition (<c>WORK-FEAT-727</c>).</summary>
+/// <param name="Expression">The supported read-only condition expression (non-blank).</param>
+/// <param name="Description">Optional human-readable explanation of the restriction.</param>
+public sealed record EditabilityCondition(string Expression, string? Description = null);
+
 /// <summary>One item of a <see cref="CollectionSpecificationDefinition"/>.</summary>
 /// <param name="Id">The item's id within the specification.</param>
 /// <param name="BiomedicalConcept">The CDISC Biomedical Concept the item records, by C-code (for example <c>C25298</c>).</param>
 /// <param name="Unit">The UCUM unit when the item is a quantity.</param>
 /// <param name="Terminology">The pinned terminology its values come from, when it is coded.</param>
 /// <param name="Required">Whether the item must be collected.</param>
+/// <param name="ReadOnlyWhen">Optional conditional editability restriction (<c>WORK-FEAT-727</c>).</param>
 public sealed record CollectionItemDefinition(
     string Id,
     string BiomedicalConcept,
     string? Unit,
     TerminologyReference? Terminology,
-    bool Required);
+    bool Required,
+    EditabilityCondition? ReadOnlyWhen = null);
 
 /// <summary>A code-system version by its URI and version, optionally narrowed to one codelist (by C-code).</summary>
 /// <param name="CodeSystem">The code-system URI, for example <c>https://library.cdisc.org/api/mdr/ct/packages/sdtmct</c>.</param>
@@ -62,8 +69,9 @@ public static partial class CollectionSpecificationJson
     public const int MaxItemIdLength = 63;
 
     private static readonly string[] RootProperties = ["name", "description", "items"];
-    private static readonly string[] ItemProperties = ["id", "concept", "unit", "terminology", "required"];
+    private static readonly string[] ItemProperties = ["id", "concept", "unit", "terminology", "required", "readOnlyWhen"];
     private static readonly string[] TerminologyProperties = ["codeSystem", "version", "codelist"];
+    private static readonly string[] EditabilityProperties = ["expression", "description"];
 
     /// <summary>Reads <paramref name="content"/>; the definition is null when there are problems.</summary>
     public static (CollectionSpecificationDefinition? Definition, IReadOnlyList<string> Problems) Read(JsonElement content)
@@ -166,7 +174,40 @@ public static partial class CollectionSpecificationJson
             terminology = ReadTerminology(binding, where, problems);
         }
 
-        return problems.Count > before ? null : new CollectionItemDefinition(id!, concept!, unit, terminology, required);
+        EditabilityCondition? readOnlyWhen = null;
+        if (element.TryGetProperty("readOnlyWhen", out var editability))
+        {
+            readOnlyWhen = ReadEditability(editability, where, problems);
+        }
+
+        return problems.Count > before ? null : new CollectionItemDefinition(id!, concept!, unit, terminology, required, readOnlyWhen);
+    }
+
+    private static EditabilityCondition? ReadEditability(JsonElement editability, string where, List<string> problems)
+    {
+        if (editability.ValueKind == JsonValueKind.String)
+        {
+            string? expr = editability.GetString();
+            if (string.IsNullOrWhiteSpace(expr) || expr.Trim().Length != expr.Length)
+            {
+                problems.Add($"{where}: 'readOnlyWhen' must be non-blank text with no surrounding spaces.");
+                return null;
+            }
+
+            return new EditabilityCondition(expr);
+        }
+
+        if (editability.ValueKind != JsonValueKind.Object)
+        {
+            problems.Add($"{where}: 'readOnlyWhen' must be a non-blank expression string or an object with 'expression'.");
+            return null;
+        }
+
+        string context = $"{where} readOnlyWhen";
+        CheckProperties(editability, EditabilityProperties, context, problems);
+        string? expression = Text(editability, "expression", context, required: true, problems);
+        string? description = Text(editability, "description", context, required: false, problems);
+        return expression is null ? null : new EditabilityCondition(expression, description);
     }
 
     private static TerminologyReference? ReadTerminology(JsonElement binding, string where, List<string> problems)

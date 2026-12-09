@@ -8,7 +8,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Platform | 16 | 16 | 0 | 0 | 10 | 3 | 3 | 0 | 0 | 0.0% | 6 |
 | Core | 102 | 102 | 0 | 0 | 62 | 40 | 0 | 0 | 0 | 0.0% | 0 |
-| Workspace | 94 | 94 | 0 | 0 | 64 | 29 | 1 | 0 | 0 | 0.0% | 0 |
+| Workspace | 94 | 94 | 16 | 0 | 64 | 14 | 0 | 0 | 0 | 17.0% | 0 |
 | Blueprint | 111 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 111 | 0.0% | 0 |
 | Folio | 88 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 0.0% | 0 |
 | Atlas | 92 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 92 | 0.0% | 0 |
@@ -17,7 +17,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | Allocate | 47 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 47 | 0.0% | 0 |
 | Vigil | 39 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 39 | 0.0% | 0 |
 | Lens | 68 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 68 | 0.0% | 0 |
-| Total | 814 | 212 | 0 | 0 | 136 | 72 | 4 | 0 | 602 | 0.0% | 6 |
+| Total | 814 | 212 | 16 | 0 | 136 | 57 | 3 | 0 | 602 | 2.0% | 6 |
 
 ## Top P0 and P1 candidates
 
@@ -49,14 +49,14 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | WORK-FEAT-715 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-03-session-presentation.md` | Form drafts and save feedback exist. Lost acknowledgement remains unreconciled against authoritative status on reconnect. |
 | WORK-FEAT-720 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-04-form-design.md` | Demo USDM text applies explicitly. Live replacement, pending edits surviving older refresh and structural validation need proof. |
 | WORK-FEAT-726 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | The renderer evaluates visibility. Unresolved-target findings and retained declarations for the same live revision need proof. |
-| WORK-FEAT-727 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | No persisted conditional question editability in the live form definition was found. |
 | WORK-FEAT-728 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | Validation and previews exist. Prove impossible bounds are rejected on apply with the previous candidate unchanged. |
 | WORK-FEAT-729 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | The evaluator tracks references and demo cycles. Live calculations, unresolved dependencies and fail-closed behavior need qualification. |
 | WORK-FEAT-732 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | Validation distinguishes invalid and degraded outcomes. Prove exact question diagnostics and blocked certification on lookup failures. |
 | WORK-FEAT-735 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-06-form-lifecycle.md` | Governed forks exist. Prove exact form revision and atomic visibility after conflict or interruption. |
 | WORK-FEAT-736 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-06-form-lifecycle.md` | Signed approval publishes a governed snapshot. Prove form selection uses only the current revision and stale approvals preserve it. |
-| WORK-FEAT-737 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-06-form-lifecycle.md` | No form-version retirement and restore-to-inactive flow with active-release rejection was found. |
 | WORK-FEAT-739 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-07-patient-identity-and-stewardship.md` | Trial screening retains a scoped subject code. General patient demographics and a required identifier type lack one authorized registration… |
+| WORK-FEAT-740 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-07-patient-identity-and-stewardship.md` | Screening validates canonical subject codes. Configurable identifier rules and active lookup exclusions need evidence. |
+| WORK-FEAT-741 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-07-patient-identity-and-stewardship.md` | Study screening rejects duplicate codes. Configurable reuse by identifier type and matching scope is absent. |
 
 ### Loop 2 (`BwjThACQ-1M`) — Tier 1 Golden Path: Blueprint, Folio & Atlas Workflows
 

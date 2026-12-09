@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 608,
-    "active": 386,
+    "total": 609,
+    "active": 387,
     "byStatus": {
-      "Accepted": 128,
+      "Accepted": 129,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 274,
+    "activeWithConcreteEnforcement": 275,
     "activeWithScheduledEnforcement": 100,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 70.98
+    "enforcementCoveragePercent": 71.06
   },
   "adrs": [
     {
@@ -14645,6 +14645,31 @@
       ],
       "enforcedBy": [
         "tests/Cadence.IntegrationTests/Kernel/KernelActivityPostgresTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-KERNEL-20261209-observation-amendment-parity-projection-over-revisions",
+      "title": "Observation Amendment Parity Projection Over ADR-2621 Revisions",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-09-observation-amendment-parity-projection-over-revisions.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Core",
+        "Workspace"
+      ],
+      "gxpImpact": [
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2621"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Kernel/ObservationParityTests.cs"
       ]
     },
     {
