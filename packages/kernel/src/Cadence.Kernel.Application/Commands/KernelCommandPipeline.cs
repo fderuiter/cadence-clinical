@@ -109,6 +109,14 @@ public sealed class KernelCommandPipeline(
         }
 
         transaction.RecordPermit(decision);
+
+        if (services.GetService<ICommandReferencedResourceGuard>() is { } refGuard
+            && await refGuard.CheckAsync(actor, command, cancellationToken).ConfigureAwait(false) is { } refError)
+        {
+            await transaction.RecordRefusalAsync(refError, cancellationToken).ConfigureAwait(false);
+            return refError;
+        }
+
         if (await ReplayAsync<TResult>(transaction, execution, cancellationToken).ConfigureAwait(false) is { } replay)
         {
             return replay;

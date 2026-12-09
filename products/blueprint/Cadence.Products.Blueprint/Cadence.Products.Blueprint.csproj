@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\platform\core\Cadence.Core.GxP\Cadence.Core.GxP.csproj" />
     <ProjectReference Include="..\..\..\packages\engine_core\src\Cadence.Core.Domain.csproj" />
+    <ProjectReference Include="..\..\..\packages\kernel\src\Cadence.Kernel.Abstractions\Cadence.Kernel.Abstractions.csproj" />
     <ProjectReference Include="..\Cadence.Products.Blueprint.Contracts\Cadence.Products.Blueprint.Contracts.csproj" />
   </ItemGroup>
 

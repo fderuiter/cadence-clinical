@@ -36,6 +36,7 @@ public static class StartupGreenlightEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("Evaluates 6-facet greenlight readiness for a single trial site.")
+            .WithDescription("DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight endpoints under /api/v1/atlas/startup/*.")
             .Produces<SiteGreenlightGateResponseDto>(StatusCodes.Status200OK);
 
         startup.MapPost("/sites/{siteId}/greenlight/certify", CertifySiteGreenlightAsync)
@@ -44,6 +45,7 @@ public static class StartupGreenlightEndpoints
             .RequireSiteScope("siteId")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .WithSummary("Certifies greenlight activation for a single trial site, issuing an HMAC-SHA256 token.")
+            .WithDescription("DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight certification at POST /api/v1/atlas/startup/greenlight/certify and site activation at POST /api/v1/atlas/sites/{siteId}/activate.")
             .Produces<SiteGreenlightGateResponseDto>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -54,6 +56,7 @@ public static class StartupGreenlightEndpoints
             .RequireDynamicCapability(ReadPermission).RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .WithSummary("Displays country-level matrix showing 6-facet greenlight readiness for all sites in a selected country.")
+            .WithDescription("DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight endpoints under /api/v1/atlas/startup/*.")
             .Produces<List<SiteGreenlightGateResponseDto>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest);
 
@@ -62,6 +65,7 @@ public static class StartupGreenlightEndpoints
             .RequireDynamicCapability(CertifyPermission).RequireCallerStudyAndSiteScope()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .WithSummary("Batch-certifies all selected 100% compliant sites in a target country with a single e-signature.")
+            .WithDescription("DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight certification at POST /api/v1/atlas/startup/greenlight/certify.")
             .Produces<BatchCertifyResponseDto>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .RequireElectronicSignature("ctms.greenlight.batch_certify", http => http.Request.Path.Value ?? string.Empty);

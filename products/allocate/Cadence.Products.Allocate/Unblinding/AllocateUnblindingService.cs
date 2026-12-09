@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
+using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
@@ -35,6 +36,8 @@ public sealed class AllocateUnblindingService(
 {
     public const string EmergencyUnblindCapability = "allocate.unblind.emergency";
 
+    public const string EvidenceReadCapability = "allocate.unblind.evidence.read";
+
     public static readonly TimeSpan NotificationSla = TimeSpan.FromSeconds(60);
 
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -59,6 +62,15 @@ public sealed class AllocateUnblindingService(
             .ConfigureAwait(false);
         if (!authorized)
         {
+            await RecordFailedUnblindingAttemptAsync(
+                caller,
+                request.StudyKey,
+                request.AllocationId == Guid.Empty ? null : request.AllocationId,
+                "UNAUTHORIZED",
+                $"Caller '{caller.ActorId}' is not authorized for '{EmergencyUnblindCapability}'.",
+                request.StepUpVerificationToken,
+                cancellationToken).ConfigureAwait(false);
+
             throw new UnauthorizedAccessException(
                 $"Caller '{caller.ActorId}' is not authorized for '{EmergencyUnblindCapability}'.");
         }
@@ -189,6 +201,134 @@ public sealed class AllocateUnblindingService(
                 auditEntry.BlockHash,
                 nowUtc);
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task RecordFailedUnblindingAttemptAsync(
+        GxPCallerContext caller,
+        ClinicalStudyId studyKey,
+        Guid? allocationId,
+        string outcome,
+        string failureDetail,
+        string? rawStepUpToken,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        if (caller.TenantId.IsEmpty || string.IsNullOrWhiteSpace(caller.ActorId))
+        {
+            return;
+        }
+
+        string normalizedOutcome = string.IsNullOrWhiteSpace(outcome) ? "FAILED" : outcome.Trim();
+        if (normalizedOutcome.Length > 64)
+        {
+            normalizedOutcome = normalizedOutcome[..64];
+        }
+
+        string normalizedDetail = string.IsNullOrWhiteSpace(failureDetail) ? "Emergency unblinding attempt rejected." : failureDetail.Trim();
+        if (normalizedDetail.Length > 512)
+        {
+            normalizedDetail = normalizedDetail[..512];
+        }
+
+        string? tokenHash = string.IsNullOrWhiteSpace(rawStepUpToken) ? null : ComputeSha256(rawStepUpToken.Trim());
+        DateTimeOffset nowUtc = _clock.UtcNow;
+        Guid attemptId = Guid.CreateVersion7();
+
+        string payloadJson = JsonSerializer.Serialize(new
+        {
+            attempt_id = attemptId,
+            study_key = studyKey.Value,
+            allocation_id = allocationId,
+            actor_id = caller.ActorId,
+            outcome = normalizedOutcome,
+            step_up_token_hash = tokenHash,
+        });
+
+        GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+            caller.TenantId,
+            caller.ActorId,
+            "EMERGENCY_UNBLIND_FAILED",
+            "AllocateUnblindingAttempt",
+            attemptId.ToString("D"),
+            $"Failed emergency unblinding attempt ({normalizedOutcome})",
+            payloadJson,
+            nowUtc));
+
+        await _db.ExecuteGxPProductWriteAsync(ct =>
+        {
+            _db.UnblindingAttempts.Add(new AllocateUnblindingAttempt
+            {
+                Id = attemptId,
+                TenantId = caller.TenantId,
+                StudyKey = studyKey,
+                AllocationId = allocationId,
+                ActorId = caller.ActorId,
+                Outcome = normalizedOutcome,
+                FailureDetail = normalizedDetail,
+                StepUpTokenHash = tokenHash,
+                AuditBlockHash = auditEntry.BlockHash,
+                AttemptedAtUtc = nowUtc,
+                CreatedAt = nowUtc.UtcDateTime,
+                CreatedBy = caller.ActorId,
+                ReasonForChange = $"Failed emergency unblinding attempt ({normalizedOutcome})",
+                VersionIndex = 1,
+            });
+            return Task.FromResult(true);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<RestrictedUnblindingEvidenceSummary> GetRestrictedUnblindingEvidenceAsync(
+        GxPCallerContext caller,
+        ClinicalStudyId studyKey,
+        Guid unblindingEventId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        AllocateRandomizationService.ValidateCallerAndScope(caller, caller.TenantId, studyKey);
+
+        if (unblindingEventId == Guid.Empty)
+        {
+            throw new ArgumentException("UnblindingEventId must be non-empty.", nameof(unblindingEventId));
+        }
+
+        string scopeKey = studyKey.ToString();
+        bool authorized = await _authorityEvaluator
+            .IsAuthorizedAsync(caller, EvidenceReadCapability, scopeKey, cancellationToken)
+            .ConfigureAwait(false)
+            || await _authorityEvaluator
+                .IsAuthorizedAsync(caller, EmergencyUnblindCapability, scopeKey, cancellationToken)
+                .ConfigureAwait(false);
+
+        if (!authorized)
+        {
+            throw new UnauthorizedAccessException(
+                $"Caller '{caller.ActorId}' lacks current restricted unblinding evidence authority for study '{studyKey}'.");
+        }
+
+        AllocateUnblindingEvent ev = await _db.UnblindingEvents
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                e => e.TenantId == caller.TenantId
+                    && e.StudyKey == studyKey
+                    && e.Id == unblindingEventId,
+                cancellationToken)
+            .ConfigureAwait(false)
+            ?? throw new KeyNotFoundException($"Restricted unblinding event '{unblindingEventId:D}' was not found.");
+
+        return new RestrictedUnblindingEvidenceSummary(
+            ev.Id,
+            ev.TenantId,
+            ev.StudyKey,
+            ev.AllocationId,
+            ev.ParticipantKey,
+            ev.SignerDisplayName,
+            ev.ClinicalJustification,
+            ev.SignatureReceiptId,
+            ev.SignatureHash,
+            ev.AuditBlockHash,
+            ev.UnblindedAtUtc);
     }
 
     private static string ComputeSha256(string input)

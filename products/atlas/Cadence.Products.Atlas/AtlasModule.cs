@@ -1,6 +1,7 @@
 using System;
 
 using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Security;
 using Cadence.Products.Atlas.Compliance;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Delegation;
@@ -39,12 +40,13 @@ public sealed class AtlasModule : ICadenceProductModule
             configuration,
             SchemaName,
             static options => options.ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
+        services.AddGxPProductSignatureTokens<AtlasDbContext>();
 
         services.TryAddSingleton<IAtlasEssentialDocumentStoragePort, InMemoryAtlasEssentialDocumentStoragePort>();
-        services.TryAddSingleton<IAtlasSiteStartupService, AtlasSiteStartupService>();
-        services.TryAddSingleton<IAtlasDelegationService, AtlasDelegationService>();
-        services.TryAddSingleton<IAtlasMonitoringService, AtlasMonitoringService>();
-        services.TryAddSingleton<IAtlasDocumentService, AtlasDocumentService>();
+        services.TryAddScoped<IAtlasSiteStartupService, AtlasSiteStartupService>();
+        services.TryAddScoped<IAtlasDelegationService, AtlasDelegationService>();
+        services.TryAddScoped<IAtlasMonitoringService, AtlasMonitoringService>();
+        services.TryAddScoped<IAtlasDocumentService, AtlasDocumentService>();
         services.TryAddScoped<IAtlasSiteComplianceService, SiteComplianceApplicationService>();
     }
 

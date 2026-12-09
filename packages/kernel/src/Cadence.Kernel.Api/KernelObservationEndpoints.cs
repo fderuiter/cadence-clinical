@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Evidence;
@@ -100,9 +101,24 @@ public static class KernelObservationEndpoints
         // An observation requires both enrollment scope visibility (ADR-2457) and unblinded access when blinded (K-AUTH-4).
         var enrollment = NodeRef.For(record.EnrollmentId);
         var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [enrollment, observationNode], cancellationToken).ConfigureAwait(false);
-        return masks.For(enrollment) is null && masks.For(observationNode) is null && !record.ObservationId.IsEmpty
-            ? TypedResults.Ok(KernelObservationResponse.From(record))
-            : KernelProblems.NotVisible($"You may not see {observationNode}.");
+        var enrollmentMask = masks.For(enrollment);
+        var obsMask = masks.For(observationNode);
+        if (enrollmentMask == MaskReason.NotPermitted || obsMask == MaskReason.NotPermitted)
+        {
+            return KernelProblems.NotFound(observationNode);
+        }
+
+        if (enrollmentMask is not null || obsMask is not null || record.ObservationId.IsEmpty)
+        {
+            return KernelProblems.NotVisible($"You may not see {observationNode}.");
+        }
+
+        var projected = actor.Actor is { } currentReader
+            ? await new CompositeProjectionMasker(visibility)
+                .ProjectObservationAsync(tenant, currentReader, record, cancellationToken)
+                .ConfigureAwait(false)
+            : record;
+        return TypedResults.Ok(KernelObservationResponse.From(projected));
     }
 
     internal static async Task<Results<Created<KernelObservationStateResponse>, ProblemHttpResult>> RecordAsync(
