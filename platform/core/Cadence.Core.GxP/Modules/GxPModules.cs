@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.Loader;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Commands;
@@ -9,6 +12,8 @@ using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
 using Cadence.Kernel.Time;
+
+using MassTransit;
 
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -39,6 +44,18 @@ public interface ICadenceProductModule
     void MapEndpoints(IEndpointRouteBuilder endpoints);
 }
 
+/// <summary>
+/// Optional MassTransit registration contract implemented by product modules that register
+/// consumers, sagas, or Entity Framework transactional outboxes on the shared platform bus.
+/// </summary>
+public interface ICadenceMassTransitModule
+{
+    /// <summary>Configures module consumers and transactional outbox hooks on the host bus.</summary>
+    /// <param name="bus">Host MassTransit bus registration configurator.</param>
+    /// <param name="configuration">Host configuration.</param>
+    void ConfigureMassTransit(IBusRegistrationConfigurator bus, IConfiguration configuration);
+}
+
 /// <summary>Public discovery descriptor for a registered <see cref="ICadenceProductModule"/>.</summary>
 /// <param name="ModuleName">Canonical module name.</param>
 /// <param name="SchemaName">Dedicated PostgreSQL schema name.</param>
@@ -57,22 +74,25 @@ public sealed class GxPModuleRegistry
     /// <summary>Discovery metadata for all registered product modules.</summary>
     public IReadOnlyList<GxPModuleDescriptor> Descriptors => _descriptors;
 
-    internal void Register(ICadenceProductModule module)
+    internal bool TryRegister(ICadenceProductModule module)
     {
         ArgumentNullException.ThrowIfNull(module);
         if (_modules.Any(m => string.Equals(m.ModuleName, module.ModuleName, StringComparison.OrdinalIgnoreCase)))
         {
-            return;
+            return false;
         }
 
         _modules.Add(module);
         _descriptors.Add(new GxPModuleDescriptor(module.ModuleName, module.SchemaName, module.RoutePrefix));
+        return true;
     }
 }
 
 /// <summary>Dependency injection and endpoint composition extensions for <c>Cadence.Core.GxP</c>.</summary>
 public static class CadenceCoreGxPServiceCollectionExtensions
 {
+    private const string ProductAssemblyPrefix = "Cadence.Products.";
+
     /// <summary>Registers canonical GxP clock, scope guard, authority evaluator, Merkle audit, e-signature, command pipeline, and module registry.</summary>
     /// <param name="services">Host service collection.</param>
     public static IServiceCollection AddCadenceCoreGxP(this IServiceCollection services)
@@ -113,10 +133,66 @@ public static class CadenceCoreGxPServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
 
         var module = new TModule();
-        GxPModuleRegistry registry = GetOrAddRegistry(services);
-        registry.Register(module);
-        module.RegisterServices(services, configuration);
+        RegisterModule(services, configuration, module);
         return services;
+    }
+
+    /// <summary>
+    /// Discovers and registers all concrete <see cref="ICadenceProductModule"/> implementations in deterministic
+    /// <see cref="ICadenceProductModule.ModuleName"/> order so hosts never need per-product registration lines.
+    /// </summary>
+    /// <param name="services">Host service collection.</param>
+    /// <param name="configuration">Host configuration.</param>
+    /// <param name="assemblies">
+    /// Optional explicit assemblies to scan. When omitted, scans all <c>Cadence.Products.*</c> assemblies
+    /// available in the application base directory and current app domain (excluding contracts and test assemblies).
+    /// </param>
+    /// <returns>The configured <see cref="IServiceCollection"/>.</returns>
+    public static IServiceCollection AddCadenceProductModules(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IEnumerable<Assembly>? assemblies = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        IEnumerable<Assembly> targetAssemblies = assemblies ?? DiscoverProductAssemblies();
+        List<ICadenceProductModule> modules = DiscoverModules(targetAssemblies);
+        foreach (ICadenceProductModule module in modules)
+        {
+            RegisterModule(services, configuration, module);
+        }
+
+        return services;
+    }
+
+    /// <summary>
+    /// Configures MassTransit consumers and transactional outboxes for every registered product module
+    /// implementing <see cref="ICadenceMassTransitModule"/> in deterministic registry order.
+    /// </summary>
+    /// <param name="bus">Host MassTransit bus registration configurator.</param>
+    /// <param name="services">Host service collection containing the populated <see cref="GxPModuleRegistry"/>.</param>
+    /// <param name="configuration">Host configuration.</param>
+    /// <returns>The configured <see cref="IBusRegistrationConfigurator"/>.</returns>
+    public static IBusRegistrationConfigurator ConfigureCadenceProductModules(
+        this IBusRegistrationConfigurator bus,
+        IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(bus);
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        GxPModuleRegistry registry = GetOrAddRegistry(services);
+        foreach (ICadenceProductModule module in registry.Modules)
+        {
+            if (module is ICadenceMassTransitModule massTransitModule)
+            {
+                massTransitModule.ConfigureMassTransit(bus, configuration);
+            }
+        }
+
+        return bus;
     }
 
     /// <summary>Maps HTTP endpoints for every <see cref="ICadenceProductModule"/> registered in <see cref="GxPModuleRegistry"/>.</summary>
@@ -137,6 +213,108 @@ public static class CadenceCoreGxPServiceCollectionExtensions
         }
 
         return endpoints;
+    }
+
+    private static void RegisterModule(
+        IServiceCollection services,
+        IConfiguration configuration,
+        ICadenceProductModule module)
+    {
+        GxPModuleRegistry registry = GetOrAddRegistry(services);
+        if (registry.TryRegister(module))
+        {
+            module.RegisterServices(services, configuration);
+        }
+    }
+
+    private static List<Assembly> DiscoverProductAssemblies()
+    {
+        var discovered = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (assembly.IsDynamic)
+            {
+                continue;
+            }
+
+            string? name = assembly.GetName().Name;
+            if (IsCandidateProductAssemblyName(name))
+            {
+                discovered.TryAdd(name!, assembly);
+            }
+        }
+
+        string baseDirectory = AppContext.BaseDirectory;
+        if (Directory.Exists(baseDirectory))
+        {
+            string[] candidateFiles = Directory.GetFiles(
+                baseDirectory,
+                ProductAssemblyPrefix + "*.dll",
+                SearchOption.TopDirectoryOnly);
+            Array.Sort(candidateFiles, StringComparer.OrdinalIgnoreCase);
+
+            foreach (string filePath in candidateFiles)
+            {
+                string assemblyName = Path.GetFileNameWithoutExtension(filePath);
+                if (!IsCandidateProductAssemblyName(assemblyName) || discovered.ContainsKey(assemblyName))
+                {
+                    continue;
+                }
+
+                Assembly loaded = AssemblyLoadContext.Default.LoadFromAssemblyName(new AssemblyName(assemblyName));
+                discovered.TryAdd(assemblyName, loaded);
+            }
+        }
+
+        return [.. discovered.OrderBy(static pair => pair.Key, StringComparer.OrdinalIgnoreCase).Select(static pair => pair.Value)];
+    }
+
+    private static bool IsCandidateProductAssemblyName(string? assemblyName) =>
+        !string.IsNullOrWhiteSpace(assemblyName)
+        && assemblyName.StartsWith(ProductAssemblyPrefix, StringComparison.Ordinal)
+        && !assemblyName.EndsWith(".Contracts", StringComparison.OrdinalIgnoreCase)
+        && !assemblyName.EndsWith(".Tests", StringComparison.OrdinalIgnoreCase)
+        && !assemblyName.EndsWith(".resources", StringComparison.OrdinalIgnoreCase);
+
+    private static List<ICadenceProductModule> DiscoverModules(IEnumerable<Assembly> assemblies)
+    {
+        var moduleTypes = new HashSet<Type>();
+        foreach (Assembly assembly in assemblies)
+        {
+            if (assembly is null)
+            {
+                continue;
+            }
+
+            foreach (Type type in GetLoadableTypes(assembly))
+            {
+                if (type is { IsClass: true, IsAbstract: false, IsPublic: true }
+                    && typeof(ICadenceProductModule).IsAssignableFrom(type)
+                    && type.GetConstructor(Type.EmptyTypes) is not null)
+                {
+                    moduleTypes.Add(type);
+                }
+            }
+        }
+
+        return moduleTypes
+            .Select(static type => (ICadenceProductModule)Activator.CreateInstance(type)!)
+            .OrderBy(static module => module.ModuleName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static module => module.GetType().FullName, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException ex)
+        {
+            return ex.Types.OfType<Type>();
+        }
     }
 
     private static GxPModuleRegistry GetOrAddRegistry(IServiceCollection services)
