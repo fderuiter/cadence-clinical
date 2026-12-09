@@ -82,7 +82,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import * as VueRouter from "vue-router";
 import { kernelApi } from "../../api/kernelApi";
 import { useClinicalScopeStore } from "../../stores/clinicalScope";
-import { syncWorkspaceScope } from "../../stores/workspaceScope";
+import { activateWorkspaceScope } from "../../stores/workspaceScope";
 import { isDemoBuild } from "../../utils/demoMode.js";
 
 /**
@@ -163,18 +163,18 @@ async function activateStudy(rawCode) {
   if (!code) return;
   const studyChanged =
     Boolean(store.activeStudyId) && store.activeStudyId !== code;
-  studyCode.value = code;
-  if (studyChanged) {
-    store.activeSiteId = "";
-    store.activeSubjectId = "";
-  }
-  syncWorkspaceScope({
+  const result = await activateWorkspaceScope({
     studyId: code,
     ...(studyChanged ? { siteId: "", subjectId: "" } : {}),
     router,
     route,
     syncRouteQuery: true,
   });
+  if (!result.committed) {
+    studyCode.value = result.studyId;
+    return;
+  }
+  studyCode.value = code;
   if (await store.loadSubjects(code)) emit("loaded");
 }
 

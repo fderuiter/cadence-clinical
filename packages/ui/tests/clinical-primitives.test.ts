@@ -127,6 +127,24 @@ const examples: readonly [string, () => VNode][] = [
             revision: { version: "2", recordedAt: "2026-12-01T12:01:00Z" },
           },
         },
+        timezone: "America/New_York",
+      }),
+  ],
+  [
+    "uncertain save indicator",
+    () =>
+      h(ClinicalSaveIndicator, {
+        state: {
+          status: "uncertain",
+          draft: {},
+          base: {
+            values: {},
+            revision: { version: "1", recordedAt: "2026-12-01T12:00:00Z" },
+          },
+          message: "Connection dropped before server confirmation",
+          attemptedAt: "14:22",
+          timezone: "America/New_York",
+        },
       }),
   ],
   ["signature dialog", () => h(ClinicalSignatureDialog, signatureProps)],
@@ -301,5 +319,42 @@ describe("clinical primitives", () => {
     ).toEqual(["2026-12-01T12:00:00Z", "2026-12-01T12:02:00Z"]);
     expect(host.textContent).toContain("Audit chain verified");
     expect(host.innerHTML).not.toContain(rawAuditKey);
+  });
+
+  it("renders uncertain save status with IANA timezone and emits verify and retry actions", () => {
+    const onVerify = vi.fn();
+    const onRetry = vi.fn();
+    const host = mount(() =>
+      h(ClinicalSaveIndicator, {
+        state: {
+          status: "uncertain",
+          draft: { note: "BP 122/78" },
+          base: {
+            values: { note: "BP 120/76" },
+            revision: { version: "1", recordedAt: "2026-12-01T12:00:00Z" },
+          },
+          message: "Connection dropped before server confirmation",
+          attemptedAt: "14:22",
+          timezone: "America/New_York",
+        },
+        onVerify,
+        onRetry,
+      })
+    );
+    const statusEl = host.querySelector("[role=status]");
+    expect(statusEl?.getAttribute("aria-live")).toBe("polite");
+    expect(statusEl?.textContent).toContain("Save status unconfirmed");
+    expect(statusEl?.textContent).toContain("14:22 America/New_York");
+    const buttons = Array.from(host.querySelectorAll("button"));
+    const verifyBtn = buttons.find((b) =>
+      b.textContent?.includes("Verify status")
+    );
+    const retryBtn = buttons.find((b) => b.textContent?.includes("Retry save"));
+    expect(verifyBtn).toBeTruthy();
+    expect(retryBtn).toBeTruthy();
+    verifyBtn?.click();
+    retryBtn?.click();
+    expect(onVerify).toHaveBeenCalledOnce();
+    expect(onRetry).toHaveBeenCalledOnce();
   });
 });

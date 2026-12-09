@@ -1,16 +1,37 @@
 import {
   getCurrentInstance,
+  inject,
   onMounted,
   onUnmounted,
   unref,
   watch,
   type Ref,
 } from "vue";
+import * as VueRouter from "vue-router";
 import type { RouteLocationNormalized, Router } from "vue-router";
 import { registerDraftSource } from "ui";
-import { confirmDialog } from "./useConfirmDialog.js";
+import {
+  confirmDepartureOnce,
+  DIRTY_BRANCH_BOUNDARY_KEY,
+  nextDirtyParticipantId,
+  provideDirtyBranchBoundary,
+  useDirtyBranchBoundary,
+  type DirtyBranchBoundary,
+  type DirtyBranchParticipant,
+  type UnsavedNavigationDialogCopy,
+} from "./dirtyBranchRegistry";
 import { shouldSuppressUnsavedNavigationGuard } from "./useRouteScopeSync";
 import { useAuthStore } from "../stores/auth.js";
+
+export {
+  confirmDepartureOnce,
+  DIRTY_BRANCH_BOUNDARY_KEY,
+  provideDirtyBranchBoundary,
+  useDirtyBranchBoundary,
+  type DirtyBranchBoundary,
+  type DirtyBranchParticipant,
+  type UnsavedNavigationDialogCopy,
+};
 
 type MaybeFlag = boolean | Ref<boolean> | (() => boolean);
 
@@ -19,14 +40,9 @@ function resolveFlag(flag: MaybeFlag | undefined, fallback = false): boolean {
   return Boolean(typeof flag === "function" ? flag() : unref(flag));
 }
 
-export interface UnsavedNavigationDialogCopy {
-  title: string;
-  message: string;
-  confirmLabel?: string;
-  cancelLabel?: string;
-}
-
 export interface UseUnsavedNavigationGuardOptions {
+  /** Human-readable context label for branch-wide dirty aggregation (e.g. "eCRF form", "EHR reconciliation drawer"). */
+  contextLabel?: string | (() => string);
   /** Reactive flag or getter indicating unsaved in-memory or draft edits. */
   isDirty: MaybeFlag;
   /** Whether route and browser unload guards are active (defaults to true). */
@@ -54,17 +70,47 @@ export interface UseUnsavedNavigationGuardOptions {
   ) => boolean;
   /** Optional cleanup callback invoked after the user confirms discarding unsaved edits. */
   onConfirmedDiscard?: (
-    to: RouteLocationNormalized,
-    from: RouteLocationNormalized
+    to?: RouteLocationNormalized,
+    from?: RouteLocationNormalized
   ) => void;
 }
 
+function attachRouteHooks(params: {
+  activeRouter: Router | null;
+  shouldBlock: (to: RouteLocationNormalized) => boolean;
+  shouldPromptOnLeave?: (to: RouteLocationNormalized, from: RouteLocationNormalized) => boolean;
+  shouldPromptOnUpdate?: (to: RouteLocationNormalized, from: RouteLocationNormalized) => boolean;
+  confirmNavigation: (to?: RouteLocationNormalized, from?: RouteLocationNormalized) => Promise<boolean>;
+}) {
+  const { activeRouter, shouldBlock, shouldPromptOnLeave, shouldPromptOnUpdate, confirmNavigation } = params;
+  const evaluate = (
+    to: RouteLocationNormalized,
+    from: RouteLocationNormalized,
+    predicate?: (to: RouteLocationNormalized, from: RouteLocationNormalized) => boolean
+  ) => {
+    if (!shouldBlock(to)) return;
+    if (predicate && !predicate(to, from)) return;
+    return confirmNavigation(to, from).then((ok) => (ok ? undefined : false));
+  };
+
+  if (activeRouter && typeof activeRouter.beforeEach === "function") {
+    const removeBeforeEach = activeRouter.beforeEach((to, from) => {
+      const sameRoute = Boolean(to.name && to.name === from.name);
+      return evaluate(to, from, sameRoute ? shouldPromptOnUpdate : shouldPromptOnLeave);
+    });
+    onUnmounted(removeBeforeEach);
+    return;
+  }
+  if (typeof VueRouter.onBeforeRouteLeave === "function") {
+    VueRouter.onBeforeRouteLeave((to, from) => evaluate(to, from, shouldPromptOnLeave));
+  }
+  if ("onBeforeRouteUpdate" in VueRouter && typeof VueRouter.onBeforeRouteUpdate === "function") {
+    VueRouter.onBeforeRouteUpdate((to, from) => evaluate(to, from, shouldPromptOnUpdate));
+  }
+}
+
 /**
- * Reusable dirty-state navigation guard across standalone views and Clinical Canvas workspaces (ADR-2671).
- *
- * Prompts via the accessible ConfirmationDialogHost modal (`role="alertdialog"`, never `window.confirm`),
- * blocks accidental browser tab unloads via `beforeunload`, integrates with `useSignOutGuard`, and stands down
- * automatically during involuntary session expiry, RBAC `/forbidden` redirects, or confirmed sign-out transitions.
+ * Reusable dirty-state navigation guard across standalone views, slide-over drawers, and Clinical Canvas workspaces (ADR-2671, WORK-FEAT-709).
  */
 export function useUnsavedNavigationGuard(
   options: UseUnsavedNavigationGuardOptions
@@ -72,6 +118,9 @@ export function useUnsavedNavigationGuard(
   const instance = getCurrentInstance();
   const activeRouter = (instance?.appContext.config.globalProperties.$router ??
     null) as Router | null;
+  const parentBoundary = instance
+    ? inject(DIRTY_BRANCH_BOUNDARY_KEY, null)
+    : null;
   let seenAuthenticated = false;
   try {
     const authStore = useAuthStore();
@@ -91,6 +140,32 @@ export function useUnsavedNavigationGuard(
 
   function isGuardActive(): boolean {
     return resolveFlag(options.guardNavigation, true);
+  }
+
+  function resolveContextLabel(): string {
+    if (typeof options.contextLabel === "function") {
+      return options.contextLabel();
+    }
+    if (typeof options.contextLabel === "string" && options.contextLabel) {
+      return options.contextLabel;
+    }
+    if (typeof options.dialogCopy !== "function" && options.dialogCopy?.title) {
+      return options.dialogCopy.title;
+    }
+    return "Clinical form";
+  }
+
+  function resolveCopy(
+    to?: RouteLocationNormalized,
+    from?: RouteLocationNormalized
+  ): UnsavedNavigationDialogCopy | null {
+    if (typeof options.dialogCopy === "function") {
+      return options.dialogCopy(
+        to ?? ({ query: {}, params: {} } as RouteLocationNormalized),
+        from ?? ({ query: {}, params: {} } as RouteLocationNormalized)
+      );
+    }
+    return options.dialogCopy;
   }
 
   function shouldSuppressUnsavedGuard(to?: RouteLocationNormalized): boolean {
@@ -115,24 +190,26 @@ export function useUnsavedNavigationGuard(
     }
   }
 
-  async function confirmNavigation(
-    to: RouteLocationNormalized,
-    from: RouteLocationNormalized
-  ): Promise<true | false> {
-    const copy =
-      typeof options.dialogCopy === "function"
-        ? options.dialogCopy(to, from)
-        : options.dialogCopy;
-    if (!copy) return true;
-    const confirmed = Boolean(
-      await confirmDialog({
-        title: copy.title,
-        message: copy.message,
-        confirmLabel: copy.confirmLabel ?? "Leave Without Saving",
-        cancelLabel: copy.cancelLabel ?? "Stay",
-        variant: "warning",
-      })
+  function shouldBlockDeparture(to?: RouteLocationNormalized): boolean {
+    return (
+      isGuardActive() &&
+      resolveFlag(options.isDirty) &&
+      !shouldSuppressUnsavedGuard(to)
     );
+  }
+
+  async function confirmNavigation(
+    to?: RouteLocationNormalized,
+    from?: RouteLocationNormalized
+  ): Promise<boolean> {
+    const copy = resolveCopy(to, from);
+    if (!copy) return true;
+    const confirmed = await confirmDepartureOnce({
+      title: copy.title,
+      message: copy.message,
+      confirmLabel: copy.confirmLabel ?? "Leave Without Saving",
+      cancelLabel: copy.cancelLabel ?? "Stay",
+    });
     if (confirmed) {
       options.onConfirmedDiscard?.(to, from);
       return true;
@@ -140,54 +217,49 @@ export function useUnsavedNavigationGuard(
     return false;
   }
 
+  async function confirmDrawerClose(): Promise<boolean> {
+    if (!shouldBlockDeparture()) return true;
+    return confirmNavigation();
+  }
+
   function handleBeforeUnload(event: BeforeUnloadEvent) {
-    if (
-      isGuardActive() &&
-      resolveFlag(options.isDirty) &&
-      !shouldSuppressUnsavedGuard()
-    ) {
+    if (shouldBlockDeparture()) {
       event.preventDefault();
       event.returnValue = "";
       return "";
     }
   }
 
-  if (
-    activeRouter &&
-    typeof activeRouter.beforeEach === "function" &&
-    instance
-  ) {
-    const removeBeforeEach = activeRouter.beforeEach((to, from) => {
-      if (
-        !isGuardActive() ||
-        !resolveFlag(options.isDirty) ||
-        shouldSuppressUnsavedGuard(to)
-      ) {
-        return;
-      }
-      const sameRoute = Boolean(to.name && to.name === from.name);
-      const shouldPrompt = sameRoute
-        ? options.shouldPromptOnUpdate
-          ? options.shouldPromptOnUpdate(to, from)
-          : true
-        : options.shouldPromptOnLeave
-          ? options.shouldPromptOnLeave(to, from)
-          : true;
-      if (!shouldPrompt) return;
-      return confirmNavigation(to, from).then((ok) => (ok ? undefined : false));
-    });
-    onUnmounted(() => {
-      removeBeforeEach();
+  const unregisterBranchParticipant = parentBoundary
+    ? parentBoundary.register({
+        id: nextDirtyParticipantId("dirty-participant"),
+        label: resolveContextLabel,
+        isDirty: () => resolveFlag(options.isDirty),
+        isActive: isGuardActive,
+        getDialogCopy: (to, from) => resolveCopy(to, from),
+        onConfirmedDiscard: (to, from) => {
+          options.onConfirmedDiscard?.(to, from);
+        },
+      })
+    : null;
+
+  if (instance) {
+    attachRouteHooks({
+      activeRouter,
+      shouldBlock: shouldBlockDeparture,
+      shouldPromptOnLeave: options.shouldPromptOnLeave,
+      shouldPromptOnUpdate: options.shouldPromptOnUpdate,
+      confirmNavigation,
     });
   }
 
-  let unregisterSignOut: (() => void) | null = null;
-  if (options.guardSignOut !== false) {
-    unregisterSignOut = registerDraftSource({
-      flush: options.flushDrafts,
-      hasDrafts: () => resolveFlag(options.isDirty),
-    });
-  }
+  const unregisterSignOut =
+    options.guardSignOut === false
+      ? null
+      : registerDraftSource({
+          flush: options.flushDrafts,
+          hasDrafts: () => resolveFlag(options.isDirty),
+        });
 
   if (instance) {
     onMounted(() => {
@@ -199,11 +271,14 @@ export function useUnsavedNavigationGuard(
       if (typeof window !== "undefined") {
         window.removeEventListener("beforeunload", handleBeforeUnload);
       }
+      unregisterBranchParticipant?.();
       unregisterSignOut?.();
     });
   }
 
   return {
+    confirmDrawerClose,
+    confirmNavigation,
     handleBeforeUnload,
     shouldSuppressUnsavedGuard,
     unregisterSignOut,

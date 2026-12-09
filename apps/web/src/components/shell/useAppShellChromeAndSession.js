@@ -33,8 +33,8 @@ export function useAppShellChromeAndSession({
   const hasActivatedOnboardingTour = ref(false);
   const hasActivatedSignOutModal = ref(false);
   const statusAnnouncement = ref("");
-  const headerHeight = ref(48);
-  const effectiveHeaderHeight = ref(48);
+  const headerHeight = ref(52);
+  const effectiveHeaderHeight = ref(52);
   let headerResizeObserver = null;
   let handlingPersonaSwitch = false;
 

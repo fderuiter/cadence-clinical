@@ -1832,22 +1832,24 @@
     "product": "workspace",
     "kind": "ADR",
     "summary": "Workspace owner. WORK-WF-701, WORK-AMB-701 · Wait for destination prerequisites or show pending immediately with old data excluded. Waiting delays transition and pending needs an unavailable outcome. · Race late reads and writes against repeated context switches.",
-    "status": "Needs-New-ADR",
+    "status": "Resolved-By-Existing-ADR",
     "linked_adr_ids": [
-      "ADR-2651"
+      "ADR-2651",
+      "ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety"
     ],
-    "rationale": "The URL names canonical scope. Pending versus blocking activation and stale results remain undecided."
+    "rationale": "Resolved by ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety: optimistic snapshot-and-rollback atomic activation via activateWorkspaceScope() with monotonic scopeEpoch and per-scope AbortController cancellation."
   },
   {
     "id": "WORK-AMB-701",
     "product": "workspace",
     "kind": "AMB",
     "summary": "Local discard and stale-render guards do not establish atomic context handoff or late clinical write status. Choose the activation policy in WORK-ADR-701. · Workspace and clinical service · Screen transition timing may change. Exercise WORK-WF-701 with delayed writes and reads.",
-    "status": "Needs-New-ADR",
+    "status": "Resolved-By-Existing-ADR",
     "linked_adr_ids": [
-      "ADR-2651"
+      "ADR-2651",
+      "ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety"
     ],
-    "rationale": "Canonical URL scope is decided. Atomic activation and late writes still require disposition."
+    "rationale": "Resolved by ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety: atomic scope rollback on guard cancellation, monotonic epoch stale-response discard, and uncertain eCRF write status with read-only reconnect reconciliation."
   },
   {
     "id": "WORK-AMB-702",

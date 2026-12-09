@@ -1,5 +1,6 @@
 import { computed, nextTick, onMounted, ref, watch, type Ref } from "vue";
 import { executionRtsmApi } from "../../../api/execution/rtsm";
+import { useUnsavedNavigationGuard } from "../../../composables/useUnsavedNavigationGuard";
 
 export interface ScannedKitBufferItem {
   kitNumber: string;
@@ -318,6 +319,29 @@ export function useIpKitReconciliation(
     }
   }
 
+  const isDrawerDirty = computed(
+    () =>
+      props.isOpen &&
+      (scannedItems.value.length > 0 || batchNotes.value.trim().length > 0)
+  );
+
+  const { confirmDrawerClose } = useUnsavedNavigationGuard({
+    contextLabel: "Bulk IP kit reconciliation drawer",
+    isDirty: isDrawerDirty,
+    guardNavigation: () => props.isOpen,
+    dialogCopy: {
+      title: "Unsaved IP Kit Reconciliation Batch",
+      message:
+        "You have scanned IP kits in the reconciliation buffer that have not been committed. Discard and leave?",
+      confirmLabel: "Discard and close",
+      cancelLabel: "Stay in drawer",
+    },
+    onConfirmedDiscard: () => {
+      scannedItems.value = [];
+      batchNotes.value = "";
+    },
+  });
+
   function closeDrawerAndReset() {
     showCertificateModal.value = false;
     certificateData.value = null;
@@ -326,8 +350,10 @@ export function useIpKitReconciliation(
     emit("close");
   }
 
-  function closeDrawer() {
+  async function closeDrawer() {
     if (isSubmitting.value) return;
+    const allowClose = await confirmDrawerClose();
+    if (!allowClose) return;
     emit("close");
   }
 
