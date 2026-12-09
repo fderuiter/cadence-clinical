@@ -37,16 +37,18 @@
     "title": "DB-free Beacon public host composition",
     "classification": "Cadence-Unique",
     "product": "platform",
-    "invariant_summary": "The participant host exposes the mediated participant contract and never composes the staff or Allocate modules. [Deployment boundary](../adr/platform/2026-12-01-product-taxonomy-and-branding.md)",
+    "invariant_summary": "The participant host deploys as a stateless DB-free BFF proxy exposing the mediated participant contract, validates dedicated cadence-participant OIDC tokens, and never composes database, staff, or Allocate modules directly or transitively. [Deployment boundary](../adr/platform/2026-12-01-product-taxonomy-and-branding.md)",
     "code_evidence": [
       "products/beacon/portal/Program.cs",
-      "products/beacon/portal/Cadence.Beacon.Portal.csproj"
+      "products/beacon/portal/Cadence.Beacon.Portal.csproj",
+      "products/beacon/Cadence.Beacon.Edge.Contracts/Cadence.Beacon.Edge.Contracts.csproj"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs"
+      "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
+      "tests/architecture/ModuleBoundaryTests.cs"
     ],
     "adr_refs": [],
-    "regression_guard": "BeaconPortalAssembly_HasZeroReferencesToStaffOrAllocateAssemblies and StaffAndBlindingRoutes_ArePhysicallyBlockedEvenWithValidParticipantToken."
+    "regression_guard": "BeaconPortalTransitiveClosure_HasZeroDatabaseStaffOrBlindingAssemblies, BeaconPortalAssembly_HasZeroReferencesToStaffOrAllocateAssemblies, and StaffAndBlindingRoutes_ArePhysicallyBlockedEvenWithValidParticipantToken."
   },
   {
     "id": "PLAT-UNIQUE-004",

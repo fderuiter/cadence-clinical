@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -9,11 +10,113 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Time;
-using Cadence.Security.Authentication;
 
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Cadence.Beacon.Portal;
+
+/// <summary>
+/// Single-use signature token store contract for the DB-free <c>Cadence.Beacon.Portal</c> edge.
+/// </summary>
+public interface IParticipantSigTokenUseStore
+{
+    /// <summary>Atomically records the first use of a signature token ID until <paramref name="retainUntil"/>.</summary>
+    Task<bool> TryRecordFirstUseAsync(
+        string tokenId,
+        DateTimeOffset retainUntil,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Atomically records the first use of a batch of signature token IDs.</summary>
+    Task<bool> TryRecordFirstUseBatchAsync(
+        IReadOnlyList<(string TokenId, DateTimeOffset RetainUntil)> uses,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Marker interface for a cross-replica durable <see cref="IParticipantSigTokenUseStore"/> implementation.
+/// </summary>
+public interface IDurableParticipantSigTokenUseStore : IParticipantSigTokenUseStore
+{
+}
+
+/// <summary>
+/// Non-durable in-process replay cache used only in local fallback or explicit non-production tests.
+/// </summary>
+public sealed class InMemoryParticipantSigTokenReplayCache(IClock? clock = null) : IParticipantSigTokenUseStore
+{
+    private readonly IClock _clock = clock ?? SystemClock.Instance;
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _used = new(StringComparer.Ordinal);
+    private readonly Lock _gate = new();
+
+    public Task<bool> TryRecordFirstUseAsync(
+        string tokenId,
+        DateTimeOffset retainUntil,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tokenId);
+        return TryRecordFirstUseBatchAsync([(tokenId, retainUntil)], cancellationToken);
+    }
+
+    public Task<bool> TryRecordFirstUseBatchAsync(
+        IReadOnlyList<(string TokenId, DateTimeOffset RetainUntil)> uses,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(uses);
+        if (uses.Count == 0)
+        {
+            return Task.FromResult(false);
+        }
+
+        DateTimeOffset now = _clock.UtcNow;
+        lock (_gate)
+        {
+            foreach (KeyValuePair<string, DateTimeOffset> entry in _used)
+            {
+                if (entry.Value <= now)
+                {
+                    _used.TryRemove(entry.Key, out _);
+                }
+            }
+
+            foreach ((string tokenId, _) in uses)
+            {
+                if (_used.ContainsKey(tokenId))
+                {
+                    return Task.FromResult(false);
+                }
+            }
+
+            foreach ((string tokenId, DateTimeOffset retainUntil) in uses)
+            {
+                _used[tokenId] = retainUntil;
+            }
+        }
+
+        return Task.FromResult(true);
+    }
+}
+
+/// <summary>
+/// Fails fast in Production when <see cref="IParticipantSigTokenUseStore"/> is backed only by process memory.
+/// </summary>
+public sealed class ParticipantSigTokenUseStoreStartupCheck(
+    IParticipantSigTokenUseStore store,
+    IHostEnvironment environment) : IHostedService
+{
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        if (!environment.IsDevelopment() && store is not IDurableParticipantSigTokenUseStore)
+        {
+            throw new InvalidOperationException(
+                "Cadence.Beacon.Portal cannot run outside Development with a non-durable signature token store backed only by process memory.");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
 
 /// <summary>
 /// Configuration for the DB-free mediated single-use signature token store on <c>Cadence.Beacon.Portal</c>.
@@ -33,21 +136,21 @@ public sealed class MediatedSigTokenUseStoreOptions
 }
 
 /// <summary>
-/// DB-free <see cref="IDurableSigTokenUseStore"/> adapter for <c>Cadence.Beacon.Portal</c>.
+/// DB-free <see cref="IDurableParticipantSigTokenUseStore"/> adapter for <c>Cadence.Beacon.Portal</c>.
 /// Sends atomic consume requests over HTTP when <see cref="MediatedSigTokenUseStoreOptions.SigTokenStoreEndpoint"/>
 /// is configured, and falls back to an atomic in-process cache for single-instance/test hosts without touching any database driver.
 /// </summary>
 public sealed class MediatedSigTokenUseStore(
     IHttpClientFactory httpClientFactory,
     IOptions<MediatedSigTokenUseStoreOptions> options,
-    IClock? clock = null) : IDurableSigTokenUseStore
+    IClock? clock = null) : IDurableParticipantSigTokenUseStore
 {
     /// <summary>Named <see cref="HttpClient"/> registered for mediated token consumption calls.</summary>
     public const string HttpClientName = "BeaconPortalSigTokenStore";
 
     private readonly IHttpClientFactory _httpClientFactory = httpClientFactory ?? throw new ArgumentNullException(nameof(httpClientFactory));
     private readonly IOptions<MediatedSigTokenUseStoreOptions> _options = options ?? throw new ArgumentNullException(nameof(options));
-    private readonly ReplayCache _localFallback = new(clock);
+    private readonly InMemoryParticipantSigTokenReplayCache _localFallback = new(clock);
 
     private sealed record MediatedTokenUseItem(
         [property: JsonPropertyName("token_id")] string TokenId,
@@ -59,7 +162,7 @@ public sealed class MediatedSigTokenUseStore(
     public Task<bool> TryRecordFirstUseAsync(
         string tokenId,
         DateTimeOffset retainUntil,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tokenId);
         return TryRecordFirstUseBatchAsync([(tokenId, retainUntil)], cancellationToken);
@@ -67,7 +170,7 @@ public sealed class MediatedSigTokenUseStore(
 
     public async Task<bool> TryRecordFirstUseBatchAsync(
         IReadOnlyList<(string TokenId, DateTimeOffset RetainUntil)> uses,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(uses);
         if (uses.Count == 0)
