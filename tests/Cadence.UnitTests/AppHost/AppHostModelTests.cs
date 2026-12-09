@@ -60,18 +60,38 @@ public sealed class AppHostModelTests
             var variables = environment.Keys;
             variables.Should().Contain(
                 [
-                    "GATEWAY_SECRET",
-                    "CADENCE_DATA_PROTECTION_KEY",
-                    "CADENCE_DATA_PROTECTION_KEYS_PATH",
                     "CADENCE_TRUSTED_PROXIES",
                     "CADENCE_ALLOWED_HOSTS",
                 ],
                 name);
             environment["CADENCE_TRUSTED_PROXIES"].Should().Be("127.0.0.1,::1", name);
             environment["CADENCE_ALLOWED_HOSTS"].Should().Be("localhost,127.0.0.1,[::1]", name);
-            if (name != "gateway")
+
+            if (name == "beacon-portal")
             {
-                variables.Should().Contain("AUDIT_LOG_SECRET_KEY", name);
+                // Public participant edge must never receive staff gateway, audit, or data-protection secrets.
+                variables.Should().NotContain(
+                    ["GATEWAY_SECRET", "AUDIT_LOG_SECRET_KEY", "CADENCE_DATA_PROTECTION_KEY", "CADENCE_DATA_PROTECTION_KEYS_PATH"],
+                    name);
+                variables.Should().Contain(
+                    ["BEACON_INTERNAL_URL", "BEACON_EDGE_INTERNAL_KEY", "BEACON_PORTAL_SIGNATURE_SECRET", "OIDC_AUTHORITY", "OIDC_AUDIENCE"],
+                    name);
+                environment["OIDC_AUDIENCE"].Should().Be("cadence-beacon-portal");
+                environment["BEACON_INTERNAL_URL"].Should().BeOfType<EndpointReference>().Which.Resource.Name.Should().Be("platform-host");
+            }
+            else
+            {
+                variables.Should().Contain(
+                    [
+                        "GATEWAY_SECRET",
+                        "CADENCE_DATA_PROTECTION_KEY",
+                        "CADENCE_DATA_PROTECTION_KEYS_PATH",
+                    ],
+                    name);
+                if (name != "gateway")
+                {
+                    variables.Should().Contain("AUDIT_LOG_SECRET_KEY", name);
+                }
             }
 
             if (!WithoutDatabase.Contains(name))
@@ -84,7 +104,8 @@ public sealed class AppHostModelTests
             }
         }
 
-        (await EnvironmentNamesAsync(projects["platform-host"])).Should().Contain(["DemographicsEncryption__KeyBase64", "RANDOMIZATION_ALLOCATION_KEY", "CGT_BARCODE_HMAC_KEY"]);
+        (await EnvironmentNamesAsync(projects["platform-host"])).Should().Contain(
+            ["DemographicsEncryption__KeyBase64", "RANDOMIZATION_ALLOCATION_KEY", "CGT_BARCODE_HMAC_KEY", "BEACON_EDGE_INTERNAL_KEY"]);
         (await EnvironmentNamesAsync(projects["econsent"])).Should().Contain(["FIELD_ENCRYPTION_KEY", "CADENCE_BIOMETRIC_LIVENESS_KEY"]);
         (await EnvironmentNamesAsync(projects["kernel"])).Should().Contain("CADENCE_BIOMETRIC_LIVENESS_KEY");
         (await EnvironmentNamesAsync(projects["payments"])).Should().Contain("FIELD_ENCRYPTION_KEY");
@@ -115,7 +136,8 @@ public sealed class AppHostModelTests
 
     /// <summary>
     /// The subject portal runs beside the web app on its compose port (#5335) and, like the web app, calls its own origin
-    /// while its dev server's /api proxy forwards to the gateway, which sends no CORS headers (#5451).
+    /// while its dev server's /api proxy forwards to the DB-free participant edge BFF (beacon-portal), using the dedicated
+    /// cadence-participant OIDC client.
     /// </summary>
     [Fact]
     public async Task FullProfile_RunsTheSubjectPortalOnItsComposePort()
@@ -126,7 +148,9 @@ public sealed class AppHostModelTests
         portal.Annotations.OfType<EndpointAnnotation>().Single(e => e.Name == "http").Port.Should().Be(5174);
         var environment = await EnvironmentAsync(portal);
         environment["VITE_API_BASE_URL"].Should().BeOfType<EndpointReference>().Which.Resource.Name.Should().Be("subject-portal");
-        environment["CADENCE_GATEWAY_URL"].Should().BeOfType<EndpointReference>().Which.Resource.Name.Should().Be("gateway");
+        environment["CADENCE_BEACON_PORTAL_URL"].Should().BeOfType<EndpointReference>().Which.Resource.Name.Should().Be("beacon-portal");
+        environment.Should().NotContainKey("CADENCE_GATEWAY_URL");
+        environment["VITE_KEYCLOAK_CLIENT_ID"].Should().Be("cadence-participant");
         environment.Keys.Should().Contain(["VITE_KEYCLOAK_URL", "VITE_KEYCLOAK_REALM", "VITE_KEYCLOAK_CLIENT_ID"]);
     }
 

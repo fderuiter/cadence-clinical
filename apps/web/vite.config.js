@@ -281,6 +281,9 @@ export default defineConfig({
               if (pkgPath.startsWith("openapi-fetch/")) {
                 return "vendor-openapi";
               }
+              if (pkgPath.startsWith("@tanstack/query-core/")) {
+                return "vendor-query";
+              }
               if (
                 pkgPath.startsWith("vuedraggable/") ||
                 pkgPath.startsWith("sortablejs/")

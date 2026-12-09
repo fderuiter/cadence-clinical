@@ -1,22 +1,29 @@
 using System;
 using System.Collections.Generic;
+using System.IdentityModel.Tokens.Jwt;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Reflection;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Beacon.Edge.Contracts;
 using Cadence.Beacon.Portal;
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
-using Cadence.Core.GxP.Signatures;
 using Cadence.Kernel.Time;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
+using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
 
 using FluentAssertions;
@@ -24,8 +31,11 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 
 using Xunit;
 
@@ -34,6 +44,11 @@ namespace Cadence.IntegrationTests.Beacon;
 public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFactory<BeaconPortalEntryPoint>>, IDisposable
 {
     private const string SampleDigest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"; // pragma: allowlist secret
+    private const string TestOidcIssuer = "https://auth.cadence.test/realms/cadence";
+    private const string TestOidcSigningSecret = "cadence-test-participant-oidc-hs256-signing-key-0123456789"; // pragma: allowlist secret
+
+    private static readonly SymmetricSecurityKey TestOidcSigningKey =
+        new(Encoding.UTF8.GetBytes(TestOidcSigningSecret));
 
     private static readonly IReadOnlyDictionary<string, string> DefaultAnswerKey = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -41,43 +56,111 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         ["q2"] = "withdraw-anytime",
     };
 
+    private static readonly string[] ForbiddenPortalPrefixes =
+    [
+        "Cadence.Database",
+        "Microsoft.EntityFrameworkCore",
+        "Npgsql",
+        "MassTransit.EntityFrameworkCore",
+        "Cadence.Platform.Host",
+        "Cadence.Core.GxP",
+        "Cadence.Security",
+        "Cadence.Workspace",
+        "Cadence.Products.",
+    ];
+
+    private readonly WebApplicationFactory<Cadence.Platform.Host.Program> _platformFactory;
     private readonly WebApplicationFactory<BeaconPortalEntryPoint> _factory;
 
     public BeaconPortalPerimeterTests(WebApplicationFactory<BeaconPortalEntryPoint> factory)
     {
-        _factory = factory.WithWebHostBuilder(builder => builder.UseTestBeaconPortalKeys());
+        _platformFactory = CreatePlatformHostFactory();
+        _factory = factory.WithWebHostBuilder(builder => builder
+            .UseTestBeaconPortalKeys()
+            .ConfigureTestServices(services =>
+            {
+                services.Configure<BeaconPortalAuthOptions>(options =>
+                {
+                    options.OidcValidIssuer = TestOidcIssuer;
+                    options.OidcSigningKey = TestOidcSigningKey;
+                    options.OidcAudience = BeaconPortalAuthOptions.DefaultOidcAudience;
+                });
+                services.AddHttpClient<BeaconInternalParticipantClient>()
+                    .ConfigurePrimaryHttpMessageHandler(() => _platformFactory.Server.CreateHandler());
+            }));
     }
 
-    public void Dispose() => _factory.Dispose();
+    public void Dispose()
+    {
+        _factory.Dispose();
+        _platformFactory.Dispose();
+    }
+
+    private static WebApplicationFactory<Cadence.Platform.Host.Program> CreatePlatformHostFactory() =>
+        new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development")
+                .UseTestPlatformHostSettings()
+                .UseTestBiometricLivenessKey()
+                .UseTestBeaconComprehensionKey();
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["PlatformHost:EnableKernelPersistence"] = "false",
+                    ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
+                    ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
+                    ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
+                    ["Security:GatewaySecret"] = TestSecurityContext.GatewaySecret,
+                    ["Security:AuditLogSecretKey"] = TestSecurityContext.AuditLogSecretKey,
+                    ["BEACON_EDGE_INTERNAL_KEY"] = TestSecurityContext.BeaconEdgeInternalKey,
+                });
+            });
+            builder.ConfigureTestServices(services =>
+            {
+                services.Replace(ServiceDescriptor.Singleton<ISigTokenUseStore, ReplayCache>());
+            });
+        });
 
     [Fact]
     [KernelRule("K-SCOPE-1")]
     public void BeaconPortalAssembly_HasZeroReferencesToStaffOrAllocateAssemblies()
     {
-        string[] referenced = typeof(BeaconPortalEntryPoint).Assembly
-            .GetReferencedAssemblies()
-            .Select(static a => a.Name ?? string.Empty)
-            .ToArray();
+        Assembly portalAssembly = typeof(BeaconPortalEntryPoint).Assembly;
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var queue = new Queue<Assembly>();
+        queue.Enqueue(portalAssembly);
+        visited.Add(portalAssembly.GetName().Name!);
 
-        string[] forbiddenPrefixes =
-        [
-            "Cadence.Platform.Host",
-            "Cadence.Products.Allocate",
-            "Cadence.Products.Atlas",
-            "Cadence.Products.Blueprint",
-            "Cadence.Products.Assure",
-            "Cadence.Products.Vigil",
-            "Cadence.Products.Lens",
-            "Cadence.Workspace",
-            "Microsoft.EntityFrameworkCore",
-            "Npgsql",
-        ];
-
-        foreach (string forbidden in forbiddenPrefixes)
+        while (queue.Count > 0)
         {
-            referenced.Should().NotContain(
+            Assembly current = queue.Dequeue();
+            foreach (AssemblyName reference in current.GetReferencedAssemblies())
+            {
+                string name = reference.Name ?? string.Empty;
+                if (string.IsNullOrEmpty(name) || !visited.Add(name))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    queue.Enqueue(Assembly.Load(reference));
+                }
+                catch
+                {
+                    // Framework or platform-specific reference not loaded; name is still checked below.
+                }
+            }
+        }
+
+        visited.Remove("Cadence.Beacon.Portal");
+
+        foreach (string forbidden in ForbiddenPortalPrefixes)
+        {
+            visited.Should().NotContain(
                 name => name.StartsWith(forbidden, StringComparison.OrdinalIgnoreCase),
-                "Cadence.Beacon.Portal must remain physically isolated from staff, blinding, and database assemblies");
+                "Cadence.Beacon.Portal must remain physically isolated from staff, blinding, GxP, security, and database assemblies across its full transitive closure");
         }
     }
 
@@ -101,23 +184,28 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
     [InlineData("/api/v1/core/modules")]
     [InlineData("/api/v1/allocate/randomizations")]
     [InlineData("/api/v1/atlas/sites")]
+    [InlineData("/api/v1/vigil/cases")]
+    [InlineData("/api/v1/lens/labs")]
+    [InlineData("/api/v1/folio/forms")]
+    [InlineData("/api/v1/blueprint/studies")]
+    [InlineData("/api/v1/assure/readiness")]
     [KernelRule("K-SCOPE-1")]
     public async Task StaffAndBlindingRoutes_ArePhysicallyBlockedEvenWithValidParticipantToken(string staffRoute)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         using HttpClient client = _factory.CreateClient();
-        var validator = (HmacParticipantTokenValidator)_factory.Services.GetRequiredService<IParticipantTokenValidator>();
-        string token = validator.IssueParticipantToken(ClinicalTenantId.New(), ClinicalParticipantId.New());
+        HmacParticipantTokenValidator validator = GetHmacValidator();
+        string token = validator.IssueParticipantToken(EdgeTenantId.New(), EdgeParticipantId.New());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         HttpResponseMessage response = await client.GetAsync(staffRoute, ct);
 
-        response.StatusCode.Should().BeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound);
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]
     [KernelRule("K-SCOPE-1")]
-    public async Task ParticipantRoutes_RejectMissingAndNonParticipantStaffTokens()
+    public async Task ParticipantRoutes_RejectMissingNonParticipantStaffAndExpiredTokens()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         using HttpClient client = _factory.CreateClient();
@@ -130,6 +218,172 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "staff-jwt-token-not-participant");
         HttpResponseMessage staffRejected = await client.GetAsync($"/api/v1/participant/studies/{studyKey}/eligibility", ct);
         staffRejected.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // An expired pt.* token is rejected with 403.
+        HmacParticipantTokenValidator validator = GetHmacValidator();
+        string expiredToken = validator.IssueParticipantToken(
+            EdgeTenantId.New(),
+            EdgeParticipantId.New(),
+            displayName: "Expired Participant",
+            expiresAtUtc: SystemClock.Instance.UtcNow.AddMinutes(-5));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", expiredToken);
+        HttpResponseMessage expiredRejected = await client.GetAsync($"/api/v1/participant/studies/{studyKey}/eligibility", ct);
+        expiredRejected.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public async Task ParticipantOidcValidation_AcceptsCadenceParticipantJwt_AndRejectsStaffCadenceWebOrStaffRoleJwt()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+
+        using HttpClient client = _factory.CreateClient();
+
+        // 1. Valid cadence-participant OIDC JWT succeeds.
+        string validParticipantJwt = MintOidcJwt(
+            sub: participantKey.ToString(),
+            tenantId: tenantKey.ToString(),
+            audience: BeaconPortalAuthOptions.DefaultOidcAudience,
+            azp: "cadence-participant",
+            roles: ["participant"]);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", validParticipantJwt);
+        HttpResponseMessage okResponse = await client.GetAsync($"/api/v1/participant/studies/{studyKey}/eligibility", ct);
+        okResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 2. Staff cadence-web JWT is rejected even if it carries the participant audience and role.
+        string staffClientJwt = MintOidcJwt(
+            sub: participantKey.ToString(),
+            tenantId: tenantKey.ToString(),
+            audience: BeaconPortalAuthOptions.DefaultOidcAudience,
+            azp: "cadence-web",
+            roles: ["participant"]);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", staffClientJwt);
+        HttpResponseMessage staffClientRejected = await client.GetAsync($"/api/v1/participant/studies/{studyKey}/eligibility", ct);
+        staffClientRejected.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // 3. Token carrying a staff role (e.g. crc) is rejected.
+        string staffRoleJwt = MintOidcJwt(
+            sub: participantKey.ToString(),
+            tenantId: tenantKey.ToString(),
+            audience: BeaconPortalAuthOptions.DefaultOidcAudience,
+            azp: "cadence-participant",
+            roles: ["participant", "crc"]);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", staffRoleJwt);
+        HttpResponseMessage staffRoleRejected = await client.GetAsync($"/api/v1/participant/studies/{studyKey}/eligibility", ct);
+        staffRoleRejected.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // 4. Token carrying staff cadence-api audience is rejected.
+        string staffAudienceJwt = MintOidcJwt(
+            sub: participantKey.ToString(),
+            tenantId: tenantKey.ToString(),
+            audience: "cadence-api",
+            azp: "cadence-participant",
+            roles: ["participant"]);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", staffAudienceJwt);
+        HttpResponseMessage staffAudienceRejected = await client.GetAsync($"/api/v1/participant/studies/{studyKey}/eligibility", ct);
+        staffAudienceRejected.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public void BeaconPortal_FailsClosedOnStartup_WhenNeitherOidcNorExplicitParticipantTokenSecretConfigured()
+    {
+        using WebApplicationFactory<BeaconPortalEntryPoint> unconfiguredFactory = new WebApplicationFactory<BeaconPortalEntryPoint>()
+            .WithWebHostBuilder(builder => builder
+                .UseSetting("BEACON_PORTAL_SIGNATURE_SECRET", TestSecurityContext.BeaconPortalSignatureSecret)
+                .UseSetting("BEACON_EDGE_INTERNAL_KEY", TestSecurityContext.BeaconEdgeInternalKey));
+
+        Action boot = () => unconfiguredFactory.CreateClient();
+        boot.Should().Throw<OptionsValidationException>()
+            .WithMessage("*OIDC_AUTHORITY*ParticipantTokenSecret*");
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public async Task ParticipantEdgeRateLimiting_EnforcesSlidingWindowWithRetryAfter_ForAnonymousAndAuthenticatedTraffic()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using WebApplicationFactory<BeaconPortalEntryPoint> rateLimitedFactory = new WebApplicationFactory<BeaconPortalEntryPoint>()
+            .WithWebHostBuilder(builder => builder
+                .UseTestBeaconPortalKeys()
+                .UseSetting("BeaconPortal:RateLimiting:AnonymousPermitLimit", "2")
+                .UseSetting("BeaconPortal:RateLimiting:ParticipantPermitLimit", "3")
+                .UseSetting("BeaconPortal:RateLimiting:WindowSeconds", "60")
+                .ConfigureTestServices(services =>
+                {
+                    services.AddHttpClient<BeaconInternalParticipantClient>()
+                        .ConfigurePrimaryHttpMessageHandler(() => _platformFactory.Server.CreateHandler());
+                }));
+
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+
+        // Anonymous ingress: 2 permitted (returning 401), 3rd returns 429 + Retry-After.
+        using HttpClient anonClient = rateLimitedFactory.CreateClient();
+        (await anonClient.GetAsync($"/api/v1/participant/studies/{studyKey}/eligibility", ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await anonClient.GetAsync($"/api/v1/participant/studies/{studyKey}/eligibility", ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        HttpResponseMessage anonThrottled = await anonClient.GetAsync($"/api/v1/participant/studies/{studyKey}/eligibility", ct);
+        anonThrottled.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        anonThrottled.Headers.RetryAfter.Should().NotBeNull();
+
+        // Authenticated participant: 3 permitted (returning 200), 4th returns 429 + Retry-After.
+        var composite = (CompositeParticipantTokenValidator)rateLimitedFactory.Services.GetRequiredService<IParticipantTokenValidator>();
+        string token = composite.HmacValidator!.IssueParticipantToken(EdgeTenantId.New(), EdgeParticipantId.New());
+        using HttpClient authClient = rateLimitedFactory.CreateClient();
+        authClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        for (int i = 0; i < 3; i++)
+        {
+            (await authClient.GetAsync($"/api/v1/participant/studies/{studyKey}/eligibility", ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        HttpResponseMessage authThrottled = await authClient.GetAsync($"/api/v1/participant/studies/{studyKey}/eligibility", ct);
+        authThrottled.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        authThrottled.Headers.RetryAfter.Should().NotBeNull();
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public async Task InternalBeaconBackend_RejectsUnauthenticatedAndStaffGatewaySecretRequests()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        string internalPath = $"{BeaconInternalEdgeProtocol.InternalRoutePrefix}/studies/{studyKey}/eligibility";
+
+        // 1. Unauthenticated request to internal Beacon route -> 401.
+        using HttpClient anonPlatformClient = _platformFactory.CreateClient();
+        HttpResponseMessage unauth = await anonPlatformClient.GetAsync(internalPath, ct);
+        unauth.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // 2. Staff gateway-signed request -> 401 (internal Beacon route rejects staff gateway headers).
+        using HttpClient staffClient = _platformFactory.CreateSignedClient();
+        HttpResponseMessage staffRejected = await staffClient.GetAsync(internalPath, ct);
+        staffRejected.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // 3. Request signed with staff GATEWAY_SECRET instead of BEACON_EDGE_INTERNAL_KEY -> 401.
+        using var forgedRequest = new HttpRequestMessage(HttpMethod.Get, internalPath);
+        long ts = SystemClock.Instance.UtcNow.ToUnixTimeSeconds();
+        string tenantId = ClinicalTenantId.New().ToString();
+        string participantId = ClinicalParticipantId.New().ToString();
+        string forgedSig = BeaconInternalEdgeProtocol.ComputeSignature(
+            Encoding.UTF8.GetBytes(TestSecurityContext.GatewaySecret),
+            "GET",
+            internalPath,
+            ts,
+            tenantId,
+            participantId,
+            "*",
+            "Forged");
+        forgedRequest.Headers.TryAddWithoutValidation(BeaconInternalEdgeProtocol.TenantIdHeader, tenantId);
+        forgedRequest.Headers.TryAddWithoutValidation(BeaconInternalEdgeProtocol.SubjectHeader, participantId);
+        forgedRequest.Headers.TryAddWithoutValidation(BeaconInternalEdgeProtocol.DisplayNameHeader, "Forged");
+        forgedRequest.Headers.TryAddWithoutValidation(BeaconInternalEdgeProtocol.StudiesHeader, "*");
+        forgedRequest.Headers.TryAddWithoutValidation(BeaconInternalEdgeProtocol.TimestampHeader, ts.ToString());
+        forgedRequest.Headers.TryAddWithoutValidation(BeaconInternalEdgeProtocol.SignatureHeader, forgedSig);
+
+        HttpResponseMessage forgedRejected = await anonPlatformClient.SendAsync(forgedRequest, ct);
+        forgedRejected.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -158,8 +412,8 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         string outOfScopeSigToken = await ObtainStepUpTokenAsync(client, password, consentPath, "beacon.consent.capture", ct);
         using var outOfScopeReq = new HttpRequestMessage(HttpMethod.Post, consentPath)
         {
-            Content = JsonContent.Create(new ParticipantConsentSubmissionRequest(
-                tenantKey, studyKey, siteKey, otherParticipantKey,
+            Content = JsonContent.Create(new EdgeConsentSubmissionRequest(
+                new EdgeTenantId(tenantKey.Value), new EdgeStudyId(studyKey.Value), new EdgeSiteId(siteKey.Value), new EdgeParticipantId(otherParticipantKey.Value),
                 "ICF-PORTAL", "v1.0", "en-US", comprehensionToken, livenessToken,
                 "I consent", SampleDigest)),
         };
@@ -171,29 +425,29 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         string consentSigToken = await ObtainStepUpTokenAsync(client, password, consentPath, "beacon.consent.capture", ct);
         using var consentReq = new HttpRequestMessage(HttpMethod.Post, consentPath)
         {
-            Content = JsonContent.Create(new ParticipantConsentSubmissionRequest(
-                tenantKey, studyKey, siteKey, participantKey,
+            Content = JsonContent.Create(new EdgeConsentSubmissionRequest(
+                new EdgeTenantId(tenantKey.Value), new EdgeStudyId(studyKey.Value), new EdgeSiteId(siteKey.Value), new EdgeParticipantId(participantKey.Value),
                 "ICF-PORTAL", "v1.0", "en-US", comprehensionToken, livenessToken,
                 "I consent", SampleDigest)),
         };
         consentReq.Headers.Add(GatewayHeaders.SigToken, consentSigToken);
         HttpResponseMessage consentResponse = await client.SendAsync(consentReq, ct);
         consentResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        ParticipantConsentConfirmation? confirmation = await consentResponse.Content.ReadFromJsonAsync<ParticipantConsentConfirmation>(ct);
+        EdgeConsentConfirmation? confirmation = await consentResponse.Content.ReadFromJsonAsync<EdgeConsentConfirmation>(ct);
         confirmation.Should().NotBeNull();
         confirmation!.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
         confirmation.AuditBlockHash.Should().NotBeNullOrWhiteSpace();
 
-        // Verify Part 11 signature audit trail recorded the participant signing event.
-        IGxPMerkleAuditService audit = _factory.Services.GetRequiredService<IGxPMerkleAuditService>();
+        // Verify Part 11 signature audit trail recorded the participant signing event on Platform.Host.
+        IGxPMerkleAuditService audit = _platformFactory.Services.GetRequiredService<IGxPMerkleAuditService>();
         audit.GetChain(tenantKey).Should().Contain(e =>
             e.Action == "ESIGN" && e.ActorId == participantKey.ToString());
 
         // Duplicate offline replay returns 201 then 200 with the exact same ReceiptId.
-        var envelope = new OfflineSubmissionEnvelope(
+        var envelope = new EdgeOfflineSubmissionEnvelope(
             "idem-portal-001",
             "v1.0",
-            participantKey,
+            new EdgeParticipantId(participantKey.Value),
             new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero),
             "sha256:portal-ecoa-1",
             "en-US");
@@ -201,12 +455,12 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         HttpResponseMessage firstReplay = await client.PostAsJsonAsync(
             $"/api/v1/participant/studies/{studyKey}/offline-submissions", envelope, ct);
         firstReplay.StatusCode.Should().Be(HttpStatusCode.Created);
-        OfflineSubmissionResult? firstBody = await firstReplay.Content.ReadFromJsonAsync<OfflineSubmissionResult>(ct);
+        EdgeOfflineSubmissionResult? firstBody = await firstReplay.Content.ReadFromJsonAsync<EdgeOfflineSubmissionResult>(ct);
 
         HttpResponseMessage secondReplay = await client.PostAsJsonAsync(
             $"/api/v1/participant/studies/{studyKey}/offline-submissions", envelope, ct);
         secondReplay.StatusCode.Should().Be(HttpStatusCode.OK);
-        OfflineSubmissionResult? secondBody = await secondReplay.Content.ReadFromJsonAsync<OfflineSubmissionResult>(ct);
+        EdgeOfflineSubmissionResult? secondBody = await secondReplay.Content.ReadFromJsonAsync<EdgeOfflineSubmissionResult>(ct);
 
         secondBody.Should().NotBeNull();
         secondBody!.WasDuplicateReplay.Should().BeTrue();
@@ -227,7 +481,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         withdrawReq.Headers.Add(GatewayHeaders.SigToken, withdrawSigToken);
         HttpResponseMessage withdrawResponse = await client.SendAsync(withdrawReq, ct);
         withdrawResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        ParticipantEligibilityStatus? withdrawn = await withdrawResponse.Content.ReadFromJsonAsync<ParticipantEligibilityStatus>(ct);
+        EdgeParticipantEligibilityStatus? withdrawn = await withdrawResponse.Content.ReadFromJsonAsync<EdgeParticipantEligibilityStatus>(ct);
         withdrawn!.IsWithdrawn.Should().BeTrue();
         withdrawn.PriorSignedEvidenceCount.Should().Be(1);
 
@@ -259,12 +513,12 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
 
         string consentPath = $"/api/v1/participant/studies/{studyKey}/consent";
         string withdrawPath = $"/api/v1/participant/studies/{studyKey}/consent/withdraw";
-        var payload = new ParticipantConsentSubmissionRequest(
-            tenantKey, studyKey, siteKey, participantKey,
+        var payload = new EdgeConsentSubmissionRequest(
+            new EdgeTenantId(tenantKey.Value), new EdgeStudyId(studyKey.Value), new EdgeSiteId(siteKey.Value), new EdgeParticipantId(participantKey.Value),
             "ICF-PORTAL", "v1.0", "en-US", compToken, livenessToken,
             "I consent", SampleDigest);
 
-        IGxPMerkleAuditService audit = _factory.Services.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService audit = _platformFactory.Services.GetRequiredService<IGxPMerkleAuditService>();
         int baselineAuditCount = audit.GetChain(tenantKey).Count;
 
         // 1. Missing X-Sig-Token on consent -> 401 REAUTHENTICATION_REQUIRED, zero state/audit writes.
@@ -394,7 +648,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
 
-        // Default wiring registers MediatedSigTokenUseStore (IDurableSigTokenUseStore), so Production boot succeeds.
+        // Default wiring registers MediatedSigTokenUseStore (IDurableParticipantSigTokenUseStore), so Production boot succeeds.
         using WebApplicationFactory<BeaconPortalEntryPoint> prodFactory = new WebApplicationFactory<BeaconPortalEntryPoint>()
             .WithWebHostBuilder(builder => builder
                 .UseEnvironment("Production")
@@ -403,15 +657,16 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         HttpResponseMessage ready = await client.GetAsync("/healthz/ready", ct);
         ready.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // Replacing ISigTokenUseStore with non-durable ReplayCache must fail fast in Production via SigTokenUseStoreStartupCheck.
+        // Replacing IParticipantSigTokenUseStore with non-durable InMemoryParticipantSigTokenReplayCache must fail fast in Production.
         using WebApplicationFactory<BeaconPortalEntryPoint> nonDurableFactory = new WebApplicationFactory<BeaconPortalEntryPoint>()
             .WithWebHostBuilder(builder => builder
                 .UseEnvironment("Production")
                 .UseTestBeaconPortalKeys()
                 .ConfigureTestServices(services =>
                 {
-                    services.RemoveAll<ISigTokenUseStore>();
-                    services.AddSingleton<ISigTokenUseStore>(sp => new ReplayCache(sp.GetRequiredService<IClock>()));
+                    services.RemoveAll<IParticipantSigTokenUseStore>();
+                    services.AddSingleton<IParticipantSigTokenUseStore>(sp =>
+                        new InMemoryParticipantSigTokenReplayCache(sp.GetRequiredService<IClock>()));
                 }));
 
         Action bootNonDurable = () => nonDurableFactory.CreateClient();
@@ -419,9 +674,48 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
             .WithMessage("*process memory*");
     }
 
+    private HmacParticipantTokenValidator GetHmacValidator()
+    {
+        var composite = (CompositeParticipantTokenValidator)_factory.Services.GetRequiredService<IParticipantTokenValidator>();
+        return composite.HmacValidator!;
+    }
+
+    private static string MintOidcJwt(
+        string sub,
+        string tenantId,
+        string audience,
+        string azp,
+        IReadOnlyList<string> roles)
+    {
+        DateTime now = SystemClock.Instance.UtcNow.UtcDateTime;
+        var claims = new List<Claim>
+        {
+            new("sub", sub),
+            new("tenant_id", tenantId),
+            new("azp", azp),
+            new("preferred_username", "participant.oidc"),
+        };
+        foreach (string role in roles)
+        {
+            claims.Add(new Claim("role", role));
+        }
+
+        var descriptor = new SecurityTokenDescriptor
+        {
+            Issuer = TestOidcIssuer,
+            Audience = audience,
+            Subject = new ClaimsIdentity(claims),
+            NotBefore = now.AddMinutes(-1),
+            Expires = now.AddMinutes(10),
+            SigningCredentials = new SigningCredentials(TestOidcSigningKey, SecurityAlgorithms.HmacSha256),
+        };
+        var handler = new JwtSecurityTokenHandler();
+        return handler.WriteToken(handler.CreateToken(descriptor));
+    }
+
     private async Task PinTemplateAsync(ClinicalTenantId tenantKey, ClinicalStudyId studyKey, CancellationToken ct)
     {
-        IBeaconConsentService consentService = _factory.Services.GetRequiredService<IBeaconConsentService>();
+        IBeaconConsentService consentService = _platformFactory.Services.GetRequiredService<IBeaconConsentService>();
         var staffCaller = new GxPCallerContext(
             "crc-portal-test",
             tenantKey,
@@ -447,7 +741,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         string displayName)
     {
         var verifier = (InMemoryParticipantCredentialVerifier)_factory.Services.GetRequiredService<IParticipantCredentialVerifier>();
-        verifier.RegisterCredential(tenantKey, participantKey, password, displayName);
+        verifier.RegisterCredential(new EdgeTenantId(tenantKey.Value), new EdgeParticipantId(participantKey.Value), password, displayName);
     }
 
     private HttpClient CreateParticipantClient(
@@ -455,8 +749,8 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         ClinicalParticipantId participantKey,
         string displayName)
     {
-        var validator = (HmacParticipantTokenValidator)_factory.Services.GetRequiredService<IParticipantTokenValidator>();
-        string token = validator.IssueParticipantToken(tenantKey, participantKey, displayName);
+        HmacParticipantTokenValidator validator = GetHmacValidator();
+        string token = validator.IssueParticipantToken(new EdgeTenantId(tenantKey.Value), new EdgeParticipantId(participantKey.Value), displayName);
         HttpClient client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
@@ -471,11 +765,11 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
     {
         HttpResponseMessage response = await client.PostAsJsonAsync(
             $"/api/v1/participant/studies/{studyKey}/consent/comprehension-attempts",
-            new ParticipantComprehensionAttemptRequest(
-                tenantKey, studyKey, participantKey, "ICF-PORTAL", "v1.0", "en-US", SampleDigest, DefaultAnswerKey),
+            new EdgeComprehensionAttemptRequest(
+                new EdgeTenantId(tenantKey.Value), new EdgeStudyId(studyKey.Value), new EdgeParticipantId(participantKey.Value), "ICF-PORTAL", "v1.0", "en-US", SampleDigest, DefaultAnswerKey),
             ct);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        ParticipantComprehensionAttemptOutcome? outcome = await response.Content.ReadFromJsonAsync<ParticipantComprehensionAttemptOutcome>(ct);
+        EdgeComprehensionAttemptOutcome? outcome = await response.Content.ReadFromJsonAsync<EdgeComprehensionAttemptOutcome>(ct);
         outcome.Should().NotBeNull();
         outcome!.Passed.Should().BeTrue();
         outcome.AttestationToken.Should().NotBeNullOrWhiteSpace();

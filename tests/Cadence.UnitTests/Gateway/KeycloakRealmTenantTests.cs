@@ -128,6 +128,25 @@ public sealed class KeycloakRealmTenantTests
     }
 
     [Fact]
+    public void ParticipantClient_IsDedicatedToSubjectPortalAndIsolatedFromStaffWebClient()
+    {
+        var clients = Realm().GetProperty("clients").EnumerateArray().ToList();
+        var web = clients.Single(c => c.GetProperty("clientId").GetString() == "cadence-web");
+        var webRedirects = web.GetProperty("redirectUris").EnumerateArray().Select(u => u.GetString()!).ToList();
+        webRedirects.Should().NotContain(uri => uri.Contains("5174", System.StringComparison.Ordinal));
+
+        var participant = clients.Single(c => c.GetProperty("clientId").GetString() == "cadence-participant");
+        participant.GetProperty("publicClient").GetBoolean().Should().BeTrue();
+        var participantRedirects = participant.GetProperty("redirectUris").EnumerateArray().Select(u => u.GetString()!).ToList();
+        participantRedirects.Should().Contain(["http://localhost:5174/subject-portal/*", "http://localhost:5174/*"]);
+
+        var audienceMapper = participant.GetProperty("protocolMappers").EnumerateArray()
+            .Single(m => m.GetProperty("protocolMapper").GetString() == "oidc-audience-mapper")
+            .GetProperty("config");
+        audienceMapper.GetProperty("included.custom.audience").GetString().Should().Be("cadence-beacon-portal");
+    }
+
+    [Fact]
     public void WebClient_MapsTheUnblindedAccessAttributeIntoTheAccessToken()
     {
         var web = Realm().GetProperty("clients").EnumerateArray().Single(c => c.GetProperty("clientId").GetString() == "cadence-web");

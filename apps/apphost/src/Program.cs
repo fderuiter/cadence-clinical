@@ -43,9 +43,11 @@ var randomizationAllocationKey = builder.AddParameter("randomization-allocation-
 var cgtBarcodeHmacKey = builder.AddParameter("cgt-barcode-hmac-key", secret: true);
 // Kernel (biometric liveness issuance) and eConsent/Beacon (consent verification) share a 32-byte base64 HMAC key (ADR-2660).
 var biometricLivenessKey = builder.AddParameter("biometric-liveness-key", secret: true);
-// Beacon comprehension attestation HMAC key (32-byte base64) and isolated participant-edge step-up signing secret.
+// Beacon comprehension attestation HMAC key (32-byte base64), isolated participant-edge step-up signing secret,
+// and dedicated non-staff mutual HMAC key between Cadence.Beacon.Portal and Cadence.Platform.Host.
 var beaconComprehensionTokenKey = builder.AddParameter("beacon-comprehension-token-key", secret: true);
 var beaconPortalSignatureSecret = builder.AddParameter("beacon-portal-signature-secret", secret: true);
+var beaconEdgeInternalKey = builder.AddParameter("beacon-edge-internal-key", secret: true);
 
 // Clinical Kernel Modular Monolith: single relational database with schema partitioning (ADR-2244, ADR-2247).
 // When a cadence connection string is configured, the services use that existing PostgreSQL database and no
@@ -74,7 +76,9 @@ else
 // only tokens with the API audience the realm gives cadence-web tokens (#5037); AppHost:OidcAudience overrides it for
 // an existing realm.
 const string ApiAudience = "cadence-api";
+const string ParticipantPortalAudience = "cadence-beacon-portal";
 Action<IResourceBuilder<ProjectResource>> useOidcOnGateway;
+Action<IResourceBuilder<ProjectResource>> useOidcOnBeaconPortal;
 Action<IResourceBuilder<ProjectResource>> useKeycloakAdminOnKernel;
 Action<IResourceBuilder<ViteAppResource>> useOidcOnWeb;
 if (builder.Configuration["AppHost:OidcAuthority"] is { Length: > 0 } authority)
@@ -94,6 +98,10 @@ if (builder.Configuration["AppHost:OidcAuthority"] is { Length: > 0 } authority)
     useOidcOnGateway = gateway => gateway
         .WithEnvironment("OIDC_AUTHORITY", authority.TrimEnd('/'))
         .WithEnvironment("OIDC_AUDIENCE", builder.Configuration["AppHost:OidcAudience"] is { Length: > 0 } audience ? audience : ApiAudience)
+        .WithEnvironment("OIDC_REQUIRE_HTTPS_METADATA", (authorityUri.Scheme == "https").ToString().ToLowerInvariant());
+    useOidcOnBeaconPortal = portal => portal
+        .WithEnvironment("OIDC_AUTHORITY", authority.TrimEnd('/'))
+        .WithEnvironment("OIDC_AUDIENCE", ParticipantPortalAudience)
         .WithEnvironment("OIDC_REQUIRE_HTTPS_METADATA", (authorityUri.Scheme == "https").ToString().ToLowerInvariant());
     useKeycloakAdminOnKernel = kernelResource =>
     {
@@ -126,6 +134,10 @@ else
     useOidcOnGateway = gateway => gateway
         .WithEnvironment("OIDC_AUTHORITY", ReferenceExpression.Create($"{keycloakHttp}/realms/cadence"))
         .WithEnvironment("OIDC_AUDIENCE", ApiAudience)
+        .WithEnvironment("OIDC_REQUIRE_HTTPS_METADATA", "false");
+    useOidcOnBeaconPortal = portal => portal
+        .WithEnvironment("OIDC_AUTHORITY", ReferenceExpression.Create($"{keycloakHttp}/realms/cadence"))
+        .WithEnvironment("OIDC_AUDIENCE", ParticipantPortalAudience)
         .WithEnvironment("OIDC_REQUIRE_HTTPS_METADATA", "false");
     useKeycloakAdminOnKernel = kernelResource => kernelResource
         .WithEnvironment("KeycloakAdmin__BaseUrl", keycloakHttp)
@@ -190,7 +202,8 @@ var platformHost = Service(Project<Projects.Cadence_Platform_Host>("platform-hos
     .WithEnvironment("RANDOMIZATION_ALLOCATION_KEY", randomizationAllocationKey)
     .WithEnvironment("CGT_BARCODE_HMAC_KEY", cgtBarcodeHmacKey)
     .WithEnvironment("CADENCE_BIOMETRIC_LIVENESS_KEY", biometricLivenessKey)
-    .WithEnvironment("BEACON_COMPREHENSION_TOKEN_KEY", beaconComprehensionTokenKey);
+    .WithEnvironment("BEACON_COMPREHENSION_TOKEN_KEY", beaconComprehensionTokenKey)
+    .WithEnvironment("BEACON_EDGE_INTERNAL_KEY", beaconEdgeInternalKey);
 string etmfStorageRoot = builder.Configuration["Storage:RootPath"]
     ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cadence-etmf-storage");
 var etmf = Service(Project<Projects.Cadence_Apps_Etmf>("etmf"))
@@ -302,37 +315,33 @@ var web = builder.AddViteApp("web", "../../web")
 web.WithEnvironment("VITE_API_BASE_URL", web.GetEndpoint("http"));
 useOidcOnWeb(web);
 
-// The participant-facing subject portal (Vite dev server) on port 5174, as in docker compose, in the full profile only:
-// it calls interop and payments, which the core profile does not run (#5335). Like the web app, it calls its own origin
-// and its /api proxy forwards to the gateway (#5451).
-if (full)
-{
-    var subjectPortal = builder.AddViteApp("subject-portal", "../../subject-portal")
-        .WithPnpm(install: false)
-        .WithEndpoint("http", endpoint => endpoint.Port = 5174)
-        .WithEnvironment("CADENCE_GATEWAY_URL", gateway.GetEndpoint("http"))
-        .WithEnvironment("VITE_KEYCLOAK_CLIENT_ID", "cadence-web");
-    subjectPortal.WithEnvironment("VITE_API_BASE_URL", subjectPortal.GetEndpoint("http"));
-    useOidcOnWeb(subjectPortal);
-}
-
-// Phase 4 modular monolith spine and physically isolated public Beacon participant edge (ADR-PLATFORM-20261201).
+// Phase 4 modular monolith spine and physically isolated, DB-free public Beacon participant edge (ADR-PLATFORM-20261201).
 if (imaging is not null)
 {
     platformHost.WithEnvironment("IMAGING_SERVICE_URL", imaging.GetEndpoint("http"));
 }
 
-Project<Projects.Cadence_Beacon_Portal>("beacon-portal")
+var beaconPortal = Project<Projects.Cadence_Beacon_Portal>("beacon-portal")
     .WithHttpEndpoint(port: 8021, name: "http")
     .WithHttpHealthCheck("/healthz/ready")
-    .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
+    .WithEnvironment("BEACON_INTERNAL_URL", platformHost.GetEndpoint("http"))
+    .WithEnvironment("BEACON_EDGE_INTERNAL_KEY", beaconEdgeInternalKey)
     .WithEnvironment("BEACON_PORTAL_SIGNATURE_SECRET", beaconPortalSignatureSecret)
-    .WithEnvironment("CADENCE_BIOMETRIC_LIVENESS_KEY", biometricLivenessKey)
-    .WithEnvironment("BEACON_COMPREHENSION_TOKEN_KEY", beaconComprehensionTokenKey)
-    .WithEnvironment("AUDIT_LOG_SECRET_KEY", auditLogSecretKey)
-    .WithEnvironment("CADENCE_DATA_PROTECTION_KEY", dataProtectionKey)
-    .WithEnvironment("CADENCE_DATA_PROTECTION_KEYS_PATH", dataProtectionKeysPath)
     .WithEnvironment("CADENCE_TRUSTED_PROXIES", trustedProxies)
     .WithEnvironment("CADENCE_ALLOWED_HOSTS", allowedHosts);
+useOidcOnBeaconPortal(beaconPortal);
+
+// The participant-facing subject portal (Vite dev server) on port 5174, as in docker compose, in the full profile only.
+// Routes exclusively to the physically isolated DB-free Beacon participant edge (:8021) using cadence-participant OIDC.
+if (full)
+{
+    var subjectPortal = builder.AddViteApp("subject-portal", "../../subject-portal")
+        .WithPnpm(install: false)
+        .WithEndpoint("http", endpoint => endpoint.Port = 5174)
+        .WithEnvironment("CADENCE_BEACON_PORTAL_URL", beaconPortal.GetEndpoint("http"))
+        .WithEnvironment("VITE_KEYCLOAK_CLIENT_ID", "cadence-participant");
+    subjectPortal.WithEnvironment("VITE_API_BASE_URL", subjectPortal.GetEndpoint("http"));
+    useOidcOnWeb(subjectPortal);
+}
 
 await builder.Build().RunAsync();
