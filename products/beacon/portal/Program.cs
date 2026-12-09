@@ -1,51 +1,172 @@
+using System;
+using System.Globalization;
+using System.Threading.RateLimiting;
+
+using Cadence.Beacon.Edge.Contracts;
 using Cadence.Beacon.Portal;
-using Cadence.Core.GxP.Modules;
-using Cadence.Core.GxP.Security;
 using Cadence.Kernel.Time;
-using Cadence.Products.Beacon.Consent;
-using Cadence.Products.Beacon.Contracts;
-using Cadence.Products.Beacon.Endpoints;
-using Cadence.Products.Beacon.OfflineSync;
-using Cadence.Security.Authentication;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.Services.TryAddSingleton<IClock>(SystemClock.Instance);
-builder.Services.AddCadenceCoreGxP();
-builder.Services.AddGxPBiometricLiveness();
-builder.Services.AddBeaconComprehensionAttestation();
-builder.Services.AddParticipantSignatureVerification(builder.Configuration, builder.Environment);
 
+// Configure OIDC and optional explicit HMAC participant token authentication (fail-closed if neither is configured).
+builder.Services.AddOptions<BeaconPortalAuthOptions>()
+    .Configure<IConfiguration>((options, cfg) =>
+    {
+        options.OidcAuthority ??= cfg["OIDC_AUTHORITY"] ?? cfg["BeaconPortal:OidcAuthority"];
+        string? audience = cfg["OIDC_AUDIENCE"] ?? cfg["BeaconPortal:OidcAudience"];
+        if (!string.IsNullOrWhiteSpace(audience))
+        {
+            options.OidcAudience = audience.Trim();
+        }
+
+        string? requireHttps = cfg["OIDC_REQUIRE_HTTPS_METADATA"] ?? cfg["BeaconPortal:OidcRequireHttpsMetadata"];
+        if (bool.TryParse(requireHttps, out bool parsedHttps))
+        {
+            options.RequireHttpsMetadata = parsedHttps;
+        }
+
+        options.OidcValidIssuer ??= cfg["BeaconPortal:OidcValidIssuer"];
+        options.ParticipantTokenSecret ??= cfg["BEACON_PORTAL_PARTICIPANT_TOKEN_SECRET"]
+            ?? cfg["BeaconPortal:ParticipantTokenSecret"];
+    })
+    .Validate(
+        options => !string.IsNullOrWhiteSpace(options.OidcAuthority)
+            || options.OidcSigningKey is not null
+            || (options.ParticipantTokenSecret is { Length: >= BeaconPortalAuthOptions.MinimumSecretLength }),
+        "Cadence.Beacon.Portal requires OIDC_AUTHORITY (or BeaconPortal:OidcAuthority) or an explicit BeaconPortal:ParticipantTokenSecret of at least 32 characters.")
+    .ValidateOnStart();
+
+builder.Services.AddSingleton<OidcParticipantTokenValidator>();
+builder.Services.AddSingleton<IParticipantTokenValidator>(sp =>
+{
+    BeaconPortalAuthOptions authOptions = sp.GetRequiredService<IOptions<BeaconPortalAuthOptions>>().Value;
+    OidcParticipantTokenValidator oidcValidator = sp.GetRequiredService<OidcParticipantTokenValidator>();
+    IClock clock = sp.GetRequiredService<IClock>();
+
+    HmacParticipantTokenValidator? hmacValidator = !string.IsNullOrWhiteSpace(authOptions.ParticipantTokenSecret)
+        ? new HmacParticipantTokenValidator(authOptions.ParticipantTokenSecret, clock)
+        : null;
+
+    return new CompositeParticipantTokenValidator(oidcValidator, hmacValidator);
+});
+
+// Mediated HTTP forwarding to Cadence.Platform.Host internal participant endpoints.
+builder.Services.AddOptions<BeaconInternalClientOptions>()
+    .Configure<IConfiguration>((options, cfg) =>
+    {
+        options.InternalBackendUrl ??= cfg[BeaconInternalEdgeProtocol.InternalUrlEnvironmentVariable]
+            ?? cfg[BeaconInternalEdgeProtocol.InternalUrlConfigurationKey]
+            ?? "http://localhost:8020";
+        options.InternalEdgeKey ??= cfg[BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable]
+            ?? cfg[BeaconInternalEdgeProtocol.InternalKeyConfigurationKey];
+    });
+
+builder.Services.AddHttpClient<BeaconInternalParticipantClient>((sp, client) =>
+{
+    BeaconInternalClientOptions clientOptions = sp.GetRequiredService<IOptions<BeaconInternalClientOptions>>().Value;
+    string target = string.IsNullOrWhiteSpace(clientOptions.InternalBackendUrl)
+        ? "http://localhost:8020"
+        : clientOptions.InternalBackendUrl.Trim();
+    client.BaseAddress = new Uri(target, UriKind.Absolute);
+});
+
+// Isolated participant step-up signature verification & DB-free mediated single-use token store.
+builder.Services.AddParticipantSignatureVerification(builder.Configuration, builder.Environment);
 builder.Services.Configure<MediatedSigTokenUseStoreOptions>(
     builder.Configuration.GetSection(MediatedSigTokenUseStoreOptions.SectionName));
 builder.Services.AddHttpClient(MediatedSigTokenUseStore.HttpClientName);
 builder.Services.TryAddSingleton<MediatedSigTokenUseStore>();
-builder.Services.TryAddSingleton<IDurableSigTokenUseStore>(sp => sp.GetRequiredService<MediatedSigTokenUseStore>());
-builder.Services.TryAddSingleton<ISigTokenUseStore>(sp => sp.GetRequiredService<IDurableSigTokenUseStore>());
-builder.Services.TryAddSingleton(sp => new SigTokenVerifier(
-    sp.GetRequiredService<ISigTokenUseStore>(),
-    sp.GetRequiredService<IClock>()));
-builder.Services.AddHostedService<SigTokenUseStoreStartupCheck>();
+builder.Services.TryAddSingleton<IDurableParticipantSigTokenUseStore>(sp => sp.GetRequiredService<MediatedSigTokenUseStore>());
+builder.Services.TryAddSingleton<IParticipantSigTokenUseStore>(sp => sp.GetRequiredService<IDurableParticipantSigTokenUseStore>());
+builder.Services.AddHostedService<ParticipantSigTokenUseStoreStartupCheck>();
 
-builder.Services.TryAddSingleton<BeaconWorkflowStore>();
-builder.Services.TryAddSingleton<IBeaconConsentService, BeaconConsentService>();
-builder.Services.TryAddSingleton<IBeaconOfflineReplayService, BeaconOfflineReplayService>();
+// Built-in ASP.NET Core sliding-window rate limiting: IP-partitioned for anonymous ingress,
+// (TenantId, ParticipantSubject)-partitioned for authenticated participant traffic.
+int anonymousPermitLimit = builder.Configuration.GetValue("BeaconPortal:RateLimiting:AnonymousPermitLimit", 60);
+int participantPermitLimit = builder.Configuration.GetValue("BeaconPortal:RateLimiting:ParticipantPermitLimit", 120);
+int windowSeconds = builder.Configuration.GetValue("BeaconPortal:RateLimiting:WindowSeconds", 60);
+int segmentsPerWindow = builder.Configuration.GetValue("BeaconPortal:RateLimiting:SegmentsPerWindow", 6);
 
-string signingSecret = builder.Configuration["BeaconPortal:ParticipantTokenSecret"]
-    ?? "cadence-beacon-portal-participant-edge-signing-key-v1";
-builder.Services.AddSingleton<IParticipantTokenValidator>(new HmacParticipantTokenValidator(signingSecret));
-builder.Services.AddSingleton<IGxPScopeGuard, ParticipantPortalScopeGuard>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        int retryAfterSeconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan retryAfter)
+            ? Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))
+            : Math.Max(1, windowSeconds);
+        context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new
+            {
+                title = "Too Many Requests",
+                status = StatusCodes.Status429TooManyRequests,
+                detail = "Participant edge rate limit exceeded. Retry after the indicated window.",
+            },
+            cancellationToken).ConfigureAwait(false);
+    };
+
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+    {
+        string path = httpContext.Request.Path.Value ?? string.Empty;
+        if (ParticipantPortalPerimeterMiddleware.IsPublicHealthPath(path))
+        {
+            return RateLimitPartition.GetNoLimiter("health");
+        }
+
+        if (httpContext.Items.TryGetValue(ParticipantPortalHttpContextKeys.CallerItemKey, out object? rawCaller)
+            && rawCaller is ParticipantCallerIdentity caller)
+        {
+            string participantKey = $"participant:{caller.TenantId}:{caller.ParticipantSubject}";
+            return RateLimitPartition.GetSlidingWindowLimiter(
+                participantKey,
+                _ => new SlidingWindowRateLimiterOptions
+                {
+                    PermitLimit = Math.Max(1, participantPermitLimit),
+                    Window = TimeSpan.FromSeconds(Math.Max(1, windowSeconds)),
+                    SegmentsPerWindow = Math.Max(1, segmentsPerWindow),
+                    QueueLimit = 0,
+                });
+        }
+
+        string clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetSlidingWindowLimiter(
+            $"ip:{clientIp}",
+            _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = Math.Max(1, anonymousPermitLimit),
+                Window = TimeSpan.FromSeconds(Math.Max(1, windowSeconds)),
+                SegmentsPerWindow = Math.Max(1, segmentsPerWindow),
+                QueueLimit = 0,
+            });
+    });
+
+    options.AddPolicy(ParticipantSignatureVerificationEndpoints.RateLimitPolicy, httpContext => RateLimitPartition.GetFixedWindowLimiter(
+        httpContext.User.FindFirst("sub")?.Value ?? "anonymous",
+        static _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = ParticipantSignatureVerificationEndpoints.AttemptsPerMinute,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
+});
 
 WebApplication app = builder.Build();
 
 app.UseMiddleware<ParticipantPortalPerimeterMiddleware>();
 app.UseRateLimiter();
+app.UseMiddleware<ParticipantAuthEnforcementMiddleware>();
 
 app.MapGet("/healthz/live", () => TypedResults.Ok(new { status = "live", host = "Cadence.Beacon.Portal" }))
     .AllowAnonymous();
@@ -57,7 +178,7 @@ app.MapGet("/status", () => TypedResults.Ok(new { service = "Cadence.Beacon.Port
     .AllowAnonymous();
 
 app.MapParticipantSignatureVerificationEndpoints();
-app.MapBeaconParticipantEndpoints();
+app.MapBeaconPortalBffEndpoints();
 
 await app.RunAsync().ConfigureAwait(false);
 

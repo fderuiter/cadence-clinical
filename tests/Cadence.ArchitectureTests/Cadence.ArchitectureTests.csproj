@@ -57,6 +57,7 @@
     <ProjectReference Include="..\..\apps\tickets\src\Cadence.Apps.Tickets.csproj" />
     <ProjectReference Include="..\..\platform\core\Cadence.Core.GxP\Cadence.Core.GxP.csproj" />
     <ProjectReference Include="..\..\platform\host\Cadence.Platform.Host\Cadence.Platform.Host.csproj" />
+    <ProjectReference Include="..\..\products\beacon\Cadence.Beacon.Edge.Contracts\Cadence.Beacon.Edge.Contracts.csproj" />
     <ProjectReference Include="..\..\products\beacon\Cadence.Products.Beacon.Contracts\Cadence.Products.Beacon.Contracts.csproj" />
     <ProjectReference Include="..\..\products\beacon\Cadence.Products.Beacon\Cadence.Products.Beacon.csproj" />
     <ProjectReference Include="..\..\products\beacon\portal\Cadence.Beacon.Portal.csproj" />

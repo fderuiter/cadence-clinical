@@ -197,17 +197,16 @@ services:
       - /app/packages/ui/node_modules
       - /app/packages/usdm-schemas/node_modules
     environment:
-      # The portal's dev server proxies /api to the gateway inside the compose network; the browser calls :5174 only
-      # (#5451).
-      CADENCE_GATEWAY_URL: http://front-proxy:8000
+      # The portal's dev server proxies /api to the isolated DB-free Beacon participant edge inside the compose network.
+      CADENCE_BEACON_PORTAL_URL: http://beacon-portal:8080
       VITE_API_BASE_URL: http://localhost:5174
       VITE_KEYCLOAK_URL: http://localhost:8080
       VITE_KEYCLOAK_REALM: cadence
-      VITE_KEYCLOAK_CLIENT_ID: cadence-web
+      VITE_KEYCLOAK_CLIENT_ID: cadence-participant
     ports:
       - "5174:5174"
     depends_on:
-      front-proxy:
+      beacon-portal:
         condition: service_started
 
   # ----------------------------------------------------------------------------
@@ -295,7 +294,42 @@ services:
       # Local-only CGT barcode HMAC key (ADR-2666), different from the demographics and randomisation keys.
       CGT_BARCODE_HMAC_KEY: Y2FkZW5jZS1sb2NhbC1kZXYtY2d0LWJhcmNvZGUtMDE= # pragma: allowlist secret
       KERNEL_SERVICE_URL: http://kernel:8080
+      BEACON_EDGE_INTERNAL_KEY: cadence-local-dev-beacon-edge-internal-key-01 # pragma: allowlist secret
     depends_on: *db-depends
+
+  beacon-portal:
+    <<: *dotnet-service
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.dotnet
+      args:
+        APP_NAME: beacon-portal
+        PROJECT_PATH: products/beacon/portal
+    container_name: cadence-beacon-portal
+    ports:
+      - "8021:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      BEACON_INTERNAL_URL: http://platform-host:8080
+      BEACON_EDGE_INTERNAL_KEY: cadence-local-dev-beacon-edge-internal-key-01 # pragma: allowlist secret
+      BEACON_PORTAL_SIGNATURE_SECRET: cadence-local-dev-beacon-portal-sig-secret-01 # pragma: allowlist secret
+      OIDC_AUTHORITY: http://keycloak:8080/realms/cadence
+      OIDC_AUDIENCE: cadence-beacon-portal
+      OIDC_REQUIRE_HTTPS_METADATA: "false"
+      CADENCE_TRUSTED_PROXIES: 127.0.0.1,::1
+      CADENCE_ALLOWED_HOSTS: localhost,127.0.0.1,[::1],beacon-portal
+    depends_on:
+      platform-host:
+        condition: service_started
+      keycloak:
+        condition: service_started
 
   etmf:
     <<: *dotnet-service
