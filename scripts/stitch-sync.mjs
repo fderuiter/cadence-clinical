@@ -81,14 +81,14 @@ const CORE_STANDING_FILES = [
       "Audited Foundation (PLAT/CORE/WORK) parity rows and ranked P0/P1 gaps.",
   },
   {
-    path: "docs/parity/02-tier1-wedge-parity-rtm.md",
+    path: "docs/parity/02-tier1-tier2-parity-rtm.md",
     summary:
-      "Tier 1 wedge (Blueprint, Folio, Atlas, Beacon) parity ledger view.",
+      "Stage C-2 Tier 1 & Tier 2 (Blueprint, Folio, Atlas, Beacon, Assure) parity ledger view.",
   },
   {
-    path: "docs/parity/03-tier2-3-parity-rtm.md",
+    path: "docs/parity/03-tier3-backend-parity-rtm.md",
     summary:
-      "Tier 2 (Assure) and Tier 3 (Allocate, Vigil, Lens) parity ledger view.",
+      "Stage C-3 Tier 3 backend-only (Allocate, Vigil, Lens) parity ledger view with 0% UI freeze.",
   },
 ];
 
