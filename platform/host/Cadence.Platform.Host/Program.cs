@@ -2,6 +2,7 @@ using System;
 using System.Net.Http;
 using System.Text.Json;
 
+using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Database;
@@ -15,6 +16,7 @@ using MassTransit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.AddCadenceWebDefaults();
@@ -51,6 +53,7 @@ if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionSt
     builder.Services.AddCadencePostgresOptions(builder.Configuration, builder.Environment);
     string connectionString = CadenceDatabaseExtensions.ResolvePostgresConnectionString(builder.Configuration, builder.Environment);
     builder.Services.AddPlatformHostKernelRuntime(connectionString);
+    builder.Services.Replace(ServiceDescriptor.Singleton<IGxPDurableAuditVerifier, PlatformDurableAuditVerifier>());
 }
 
 builder.Services.AddMassTransit(bus =>

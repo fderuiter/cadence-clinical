@@ -30,8 +30,8 @@ export interface AuditEvent {
   entity_type?: string | null;
   record_id?: string | null;
   document_id?: string | null;
-  old_value?: any;
-  new_value?: any;
+  old_value?: unknown;
+  new_value?: unknown;
   reason_for_change?: string;
   reasonForChange?: string;
   version_index?: number;
@@ -70,7 +70,7 @@ export const useAuditorStore = defineStore("auditor", {
       this.loading = true;
       this.error = null;
       try {
-        const params: any = {};
+        const params: Record<string, string> = {};
         if (this.filters.user) {
           params.user_id = this.filters.user;
         }
@@ -90,27 +90,24 @@ export const useAuditorStore = defineStore("auditor", {
           params.end_time = this.filters.dateRange.end;
         }
         const res = await auditorService.getAuditLogs(params);
-        this.auditEvents = (res?.items || []) as any;
-      } catch (err: any) {
-        this.error = err.message || "Failed to fetch audit logs";
+        this.auditEvents = (res?.items || []) as typeof this.auditEvents;
+      } catch (err: unknown) {
+        this.error =
+          err instanceof Error ? err.message : "Failed to fetch audit logs";
         console.error("fetchAuditLogs error:", err);
       } finally {
         this.loading = false;
       }
     },
-    async exportAuditTrail(format: "CSV" | "JSON" | "PDF") {
+    async exportAuditTrail(format: "CSV" | "JSON") {
       const filename = `audit_trail_export.${format.toLowerCase()}`;
-      let content = "";
       const mimeType =
-        format === "JSON"
-          ? "application/json"
-          : format === "CSV"
-            ? "text/csv"
-            : "application/pdf";
+        format === "JSON" ? "application/json" : "text/csv;charset=utf-8";
 
+      let content: string;
       if (format === "JSON") {
         content = JSON.stringify(this.auditEvents, null, 2);
-      } else if (format === "CSV") {
+      } else {
         const headers = [
           "Timestamp",
           "User",
@@ -137,12 +134,6 @@ export const useAuditorStore = defineStore("auditor", {
             r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")
           ),
         ].join("\n");
-      } else {
-        // PDF format Mock representation
-        content = `%PDF-1.4\n%...\nAudit Trail Export\nGenerated: ${new Date().toISOString()}\n\n`;
-        this.auditEvents.forEach((event) => {
-          content += `[${event.timestamp}] User: ${event.user_id || event.user} - Action: ${event.action}\nDetails: ${event.details || event.message}\nReason: ${event.reason_for_change || event.reasonForChange || ""}\n\n`;
-        });
       }
 
       const blob = new Blob([content], { type: mimeType });

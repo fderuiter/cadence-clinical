@@ -1,5 +1,6 @@
 using System;
 
+using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Assure.Contracts;
@@ -41,6 +42,13 @@ public sealed class AssureModule : ICadenceProductModule
             static options => options.ConfigureWarnings(
                 static warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
         services.AddGxPProductSignatureTokens<AssureDbContext>();
+
+        string? configuredConnectionString = configuration.GetConnectionString("cadence")
+            ?? configuration["POSTGRES_CONNECTION_STRING"];
+        if (!string.IsNullOrWhiteSpace(configuredConnectionString))
+        {
+            services.Replace(ServiceDescriptor.Singleton<IGxPMerkleAuditService, PostgresGxPMerkleAuditService<AssureDbContext>>());
+        }
 
         services.TryAddScoped<IAssureCtqCapaService, AssureCtqCapaService>();
         services.TryAddScoped<IAssureLockGovernanceService, AssureLockGovernanceService>();
