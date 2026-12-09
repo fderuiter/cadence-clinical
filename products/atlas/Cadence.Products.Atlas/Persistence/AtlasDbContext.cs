@@ -3,6 +3,7 @@ using System.Collections.Generic;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Persistence;
+using Cadence.Core.GxP.Security;
 using Cadence.Products.Atlas.Compliance;
 using Cadence.Products.Atlas.Contracts;
 
@@ -46,12 +47,21 @@ public sealed class AtlasDbContext(DbContextOptions<AtlasDbContext> options)
             entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
             entity.Property(e => e.SiteKey).HasColumnName("site_key").HasColumnType("uuid").HasConversion(SiteConverter).IsRequired();
             entity.Property(e => e.CountryCode).HasMaxLength(16).IsRequired();
+            entity.Property(e => e.StudyCode).HasMaxLength(255);
+            entity.Property(e => e.SiteCode).HasMaxLength(255);
             entity.Property(e => e.Status).HasMaxLength(32).IsRequired();
+            entity.Property(e => e.GreenlightToken).HasMaxLength(2048);
+            entity.Property(e => e.CertifiedBy).HasMaxLength(256);
+            entity.Property(e => e.CertifiedAtUtc);
+            entity.Property(e => e.SignatureReceiptId).HasMaxLength(128);
+            entity.Property(e => e.IsOverridden).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.OverrideJustification).HasMaxLength(1000);
             entity.Property(e => e.AuditBlockHash).HasMaxLength(128).IsRequired();
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
             entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.SiteKey }).IsUnique();
+            entity.HasIndex(e => new { e.TenantId, e.StudyCode, e.SiteCode });
         });
 
         modelBuilder.Entity<AtlasDoaAssignmentRecord>(entity =>
@@ -160,6 +170,8 @@ public sealed class AtlasDbContext(DbContextOptions<AtlasDbContext> options)
             entity.HasIndex(e => new { e.TenantId, e.StudyCode, e.SiteCode, e.Milestone });
             AtlasBitemporalPeriodHelper.ConfigureBitemporal(entity, this);
         });
+
+        modelBuilder.ConfigureGxPProductSignatureTokens();
 
         base.OnModelCreating(modelBuilder);
     }

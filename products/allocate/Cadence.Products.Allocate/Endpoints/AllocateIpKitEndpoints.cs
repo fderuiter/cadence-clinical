@@ -40,6 +40,7 @@ public static partial class AllocateEndpoints
         kits.MapPost("/seed-inventory", SeedIpKitInventoryAsync)
             .WithName("AllocateSeedIpKitInventory")
             .RequireGxPCapability("allocate.supply.write")
+            .RequireGxPProductSignature("allocate.rtsm.seed_inventory", _ => "/api/v1/allocate/rtsm/kits/seed-inventory")
             .Produces<IReadOnlyList<IpKitInventoryResponse>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)

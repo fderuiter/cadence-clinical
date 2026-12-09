@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 611,
-    "active": 389,
+    "total": 631,
+    "active": 409,
     "byStatus": {
-      "Accepted": 131,
+      "Accepted": 151,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 277,
-    "activeWithScheduledEnforcement": 100,
+    "activeWithConcreteEnforcement": 279,
+    "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 71.21
+    "enforcementCoveragePercent": 68.22
   },
   "adrs": [
     {
@@ -14329,6 +14329,102 @@
       ]
     },
     {
+      "id": "ADR-COMPLIANCE-20261209-atlas-retention-legal-hold-and-regulatory-applicability",
+      "title": "Atlas Regulatory Applicability Profiles, Legal Hold Precedence, and Audit Survival",
+      "category": "compliance",
+      "path": "docs/adr/compliance/2026-12-09-atlas-retention-legal-hold-and-regulatory-applicability.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Atlas",
+        "Core"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-098",
+        "ADR-2258",
+        "ADR-2414",
+        "ADR-2449",
+        "ADR-2454"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-COMPLIANCE-20261209-beacon-participant-withdrawal-and-post-withdrawal-disposition",
+      "title": "Beacon Participant Withdrawal, Pre-Effective Offline Queue, and Retained Consent Disposition",
+      "category": "compliance",
+      "path": "docs/adr/compliance/2026-12-09-beacon-participant-withdrawal-and-post-withdrawal-disposition.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Beacon",
+        "Core"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-116",
+        "ADR-2217",
+        "ADR-2258",
+        "ADR-2453",
+        "ADR-2454",
+        "ADR-2512"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-COMPLIANCE-20261209-blueprint-review-independence-and-diff-governance",
+      "title": "Blueprint Independent Review, Amendment Rationale, and Dual-Scope Diff Governance",
+      "category": "compliance",
+      "path": "docs/adr/compliance/2026-12-09-blueprint-review-independence-and-diff-governance.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Blueprint",
+        "Core"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-042",
+        "ADR-2259",
+        "ADR-2452",
+        "ADR-2455",
+        "ADR-2475",
+        "ADR-2486",
+        "ADR-2515"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
       "id": "ADR-FRONTEND-20261128-shared-governance-banners-and-single-surface-new-form-entry",
       "title": "Shared Governance Banners, Blocker Drawers, and Single-Surface New-Form Entry",
       "category": "frontend",
@@ -14679,6 +14775,162 @@
       ]
     },
     {
+      "id": "ADR-KERNEL-20261209-atlas-document-version-custody-placement-and-review-races",
+      "title": "Atlas Document Version Custody, Placement Grant Parity, and Review Race Resolution",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-09-atlas-document-version-custody-placement-and-review-races.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Atlas",
+        "Core"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2259",
+        "ADR-2289",
+        "ADR-2411",
+        "ADR-2450",
+        "ADR-2454",
+        "ADR-2455",
+        "ADR-2515",
+        "ADR-2548",
+        "ADR-2590",
+        "ADR-2644"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-KERNEL-20261209-atlas-reporting-cutoffs-and-committed-visit-reissuance",
+      "title": "Atlas Bi-Temporal Reporting Cutoffs and Committed Visit Reissuance",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-09-atlas-reporting-cutoffs-and-committed-visit-reissuance.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Atlas",
+        "Core"
+      ],
+      "gxpImpact": [
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2246",
+        "ADR-2450",
+        "ADR-2453",
+        "ADR-2487",
+        "ADR-2507",
+        "ADR-2512"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-KERNEL-20261209-beacon-membership-binding-and-roster-import-semantics",
+      "title": "Beacon Identity-to-Membership Binding and Idempotent Roster Import Semantics",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-09-beacon-membership-binding-and-roster-import-semantics.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Beacon",
+        "Core"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2253",
+        "ADR-2256",
+        "ADR-2453",
+        "ADR-2458",
+        "ADR-2493",
+        "ADR-2667"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-KERNEL-20261209-blueprint-schedule-cardinality-and-batch-atomicity",
+      "title": "Blueprint Schedule Cardinality, Acyclicity, and Atomic Batch Mutations",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-09-blueprint-schedule-cardinality-and-batch-atomicity.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Blueprint",
+        "Core"
+      ],
+      "gxpImpact": [
+        "USDM/DDF",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-086",
+        "ADR-2449",
+        "ADR-2475",
+        "ADR-2487",
+        "ADR-2507"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-KERNEL-20261209-context-bound-fail-closed-protocol-conformance-gate",
+      "title": "Context-Bound Fail-Closed Protocol Conformance Gate",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-09-context-bound-fail-closed-protocol-conformance-gate.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Core",
+        "Blueprint"
+      ],
+      "gxpImpact": [
+        "Data Integrity",
+        "USDM/DDF"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2254",
+        "ADR-2462",
+        "ADR-2472"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Kernel/Protocol/ProtocolConformanceGateTests.cs"
+      ]
+    },
+    {
       "id": "ADR-KERNEL-20261209-observation-amendment-parity-projection-over-revisions",
       "title": "Observation Amendment Parity Projection Over ADR-2621 Revisions",
       "category": "kernel",
@@ -14701,6 +14953,101 @@
       ],
       "enforcedBy": [
         "tests/Cadence.UnitTests/Kernel/ObservationParityTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-OPERATIONS-20261209-atlas-deferred-work-revocation-and-notification-contract",
+      "title": "Atlas Deferred Work Durability, Immediate Revocation, and Scoped Notification Contract",
+      "category": "operations",
+      "path": "docs/adr/operations/2026-12-09-atlas-deferred-work-revocation-and-notification-contract.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Atlas",
+        "Core"
+      ],
+      "gxpImpact": [
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2334",
+        "ADR-2399",
+        "ADR-2405",
+        "ADR-2415",
+        "ADR-2449",
+        "ADR-2455",
+        "ADR-2548",
+        "ADR-2814"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-OPERATIONS-20261209-beacon-notification-governance-and-operational-slos",
+      "title": "Beacon Notification Consent, Dispatch-Time Eligibility, and Operational SLO Profiles",
+      "category": "operations",
+      "path": "docs/adr/operations/2026-12-09-beacon-notification-governance-and-operational-slos.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Beacon",
+        "Core"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-116",
+        "ADR-2217",
+        "ADR-2334",
+        "ADR-2453",
+        "ADR-2456",
+        "ADR-2512",
+        "ADR-2814"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-OPERATIONS-20261209-blueprint-transfer-notifications-and-query-contract",
+      "title": "Blueprint Transfer Idempotency, Redacted Notifications, and Deterministic Query Contract",
+      "category": "operations",
+      "path": "docs/adr/operations/2026-12-09-blueprint-transfer-notifications-and-query-contract.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Blueprint",
+        "Core"
+      ],
+      "gxpImpact": [
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2334",
+        "ADR-2449",
+        "ADR-2455",
+        "ADR-2590",
+        "ADR-2663",
+        "ADR-2814",
+        "ADR-SECURITY-20261130-fail-closed-json-scoping-guard-and-standalone-row-caps"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
       ]
     },
     {
@@ -14889,6 +15236,67 @@
         "Directory.Build.props",
         ".github/workflows/ci.yml",
         "tests/Cadence.UnitTests/Testing/ContainerImagePinTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261209-beacon-portal-view-capabilities-and-reporting-scope",
+      "title": "Beacon Portal Capability Views and Tier 1 Operational Reporting Boundary",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-09-beacon-portal-view-capabilities-and-reporting-scope.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Beacon"
+      ],
+      "gxpImpact": [
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2217",
+        "ADR-2386",
+        "ADR-2389",
+        "ADR-2410",
+        "ADR-2538",
+        "ADR-2548",
+        "ADR-2590",
+        "ADR-2657",
+        "ADR-2667"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261209-cross-tenant-delegation-and-deferred-workload-reauthorization",
+      "title": "Cross-Tenant Delegation and Deferred Workload Reauthorization",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-09-cross-tenant-delegation-and-deferred-workload-reauthorization.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "Blinding/RLS",
+        "Data Integrity",
+        "21 CFR Part 11"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2455",
+        "ADR-2548"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Kernel/CrossTenantDelegationTests.cs",
+        "tests/Cadence.UnitTests/Kernel/KernelTenantIsolationEnforcementTests.cs"
       ]
     },
     {
@@ -15084,6 +15492,230 @@
       "relatedAdrs": [],
       "enforcedBy": [
         "tests/Cadence.IntegrationTests/Security/StandaloneServiceScopeAuthorizationTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-SECURITY-20261209-atlas-blinding-hygiene-and-emergency-disclosure-boundary",
+      "title": "Atlas Blinding Hygiene and Emergency Disclosure Boundary",
+      "category": "security",
+      "path": "docs/adr/security/2026-12-09-atlas-blinding-hygiene-and-emergency-disclosure-boundary.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Atlas",
+        "Core"
+      ],
+      "gxpImpact": [
+        "Blinding/RLS",
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2259",
+        "ADR-2455",
+        "ADR-2471",
+        "ADR-2515",
+        "ADR-2548",
+        "ADR-2590",
+        "ADR-2644"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-STANDARDS-20261209-atlas-inspection-export-and-exchange-profiles",
+      "title": "Atlas Inspection Binders, TMF Exchange Profile, and Core USDM/FHIR Spine Binding",
+      "category": "standards",
+      "path": "docs/adr/standards/2026-12-09-atlas-inspection-export-and-exchange-profiles.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Atlas",
+        "Core"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-049",
+        "ADR-2186",
+        "ADR-2256",
+        "ADR-2414",
+        "ADR-2454",
+        "ADR-2473",
+        "ADR-2476",
+        "ADR-2517",
+        "ADR-2548"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-STANDARDS-20261209-atlas-tmf-classification-and-edl-completeness-semantics",
+      "title": "Atlas TMF Cross-Channel Classification and EDL Completeness Semantics",
+      "category": "standards",
+      "path": "docs/adr/standards/2026-12-09-atlas-tmf-classification-and-edl-completeness-semantics.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Atlas"
+      ],
+      "gxpImpact": [
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-049",
+        "ADR-110",
+        "ADR-2193",
+        "ADR-2288",
+        "ADR-2394",
+        "ADR-2454",
+        "ADR-2512"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-STANDARDS-20261209-beacon-ecoa-fhir-and-instrument-exchange-contract",
+      "title": "Beacon eCOA FHIR R4 Profile, Instrument Revision Binding, and Receipt Semantics",
+      "category": "standards",
+      "path": "docs/adr/standards/2026-12-09-beacon-ecoa-fhir-and-instrument-exchange-contract.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Beacon",
+        "Core"
+      ],
+      "gxpImpact": [
+        "USDM/DDF",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-116",
+        "ADR-2452",
+        "ADR-2470",
+        "ADR-2472",
+        "ADR-2473",
+        "ADR-SECURITY-20261130-bind-smart-signing-keys-to-tenant-and-ehr-endpoints-to-study-and-site-scope"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-STANDARDS-20261209-blueprint-conformance-validation-and-rule-provenance",
+      "title": "Blueprint Conformance Validation and Versioned Rule Provenance",
+      "category": "standards",
+      "path": "docs/adr/standards/2026-12-09-blueprint-conformance-validation-and-rule-provenance.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Blueprint",
+        "Core"
+      ],
+      "gxpImpact": [
+        "USDM/DDF",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2254",
+        "ADR-2454",
+        "ADR-2461",
+        "ADR-2462",
+        "ADR-2501",
+        "ADR-2624"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-STANDARDS-20261209-blueprint-exchange-profiles-and-loss-governance",
+      "title": "Blueprint Exchange Profiles, Edition Pinning, and Blocking Loss Governance",
+      "category": "standards",
+      "path": "docs/adr/standards/2026-12-09-blueprint-exchange-profiles-and-loss-governance.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Blueprint",
+        "Core"
+      ],
+      "gxpImpact": [
+        "USDM/DDF",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-086",
+        "ADR-2315",
+        "ADR-2413",
+        "ADR-2460",
+        "ADR-2463",
+        "ADR-2472",
+        "ADR-2473",
+        "ADR-2476"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-STANDARDS-20261209-blueprint-terminology-and-library-release-gating",
+      "title": "Blueprint Terminology, Library Pinning, and Collection Binding Release Gating",
+      "category": "standards",
+      "path": "docs/adr/standards/2026-12-09-blueprint-terminology-and-library-release-gating.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Blueprint",
+        "Core"
+      ],
+      "gxpImpact": [
+        "USDM/DDF",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2252",
+        "ADR-2452",
+        "ADR-2460",
+        "ADR-2470",
+        "ADR-2503"
+      ],
+      "enforcedBy": [
+        "Scheduled: Phase 5"
       ]
     },
     {

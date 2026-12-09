@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 
+using Cadence.Testing.Security;
+
 using Microsoft.AspNetCore.Hosting;
 
 namespace Cadence.Testing.Hosting;
@@ -37,5 +39,7 @@ public static class TestHostSettings
         string connectionString = PostgresConnectionString) =>
         builder
             .UseSetting("PlatformHost:EnableKernelPersistence", "false")
-            .UseSetting("ConnectionStrings:cadence", connectionString);
+            .UseSetting("ConnectionStrings:cadence", connectionString)
+            .UseTestBiometricLivenessKey()
+            .UseTestBeaconComprehensionKey();
 }

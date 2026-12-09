@@ -72,6 +72,9 @@ public static class KernelErrors
     public static readonly KernelError AlreadyExists =
         new("K.Aggregate.AlreadyExists", 409, "An aggregate with the same identity already exists.");
 
+    public static readonly KernelError ReferencedResourceNotFound =
+        new("K.Command.ReferencedResourceNotFound", 404, "A referenced resource does not exist or is outside the caller's scope.");
+
     /// <summary>
     /// The errors the command pipeline itself can return for any command, before or after its handler runs: a missing
     /// tenant, idempotency key or reason for change, an unresolved actor, a failed validation, a denied authorization,

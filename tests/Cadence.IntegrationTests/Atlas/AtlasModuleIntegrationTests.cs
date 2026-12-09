@@ -8,6 +8,7 @@ using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Atlas.Contracts;
+using Cadence.Products.Atlas.Persistence;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
@@ -16,8 +17,13 @@ using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Xunit;
 
@@ -34,6 +40,8 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
 
     public sealed class AtlasHostFactory : WebApplicationFactory<Cadence.Platform.Host.Program>
     {
+        private readonly string _dbName = $"atlas-host-integration-{Guid.NewGuid():N}";
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Development").UseTestPlatformHostSettings();
@@ -45,6 +53,16 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
                     ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
                     ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
                     ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
+                });
+            });
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<DbContextOptions<AtlasDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<AtlasDbContext>>();
+                services.AddDbContext<AtlasDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase(_dbName);
+                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
                 });
             });
         }
@@ -59,6 +77,7 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
 
         IAtlasSiteStartupService startup = scope.ServiceProvider.GetRequiredService<IAtlasSiteStartupService>();
         IAtlasDelegationService delegation = scope.ServiceProvider.GetRequiredService<IAtlasDelegationService>();
+        IAtlasDocumentService documents = scope.ServiceProvider.GetRequiredService<IAtlasDocumentService>();
         IGxPAuthorityEvaluator evaluator = scope.ServiceProvider.GetRequiredService<IGxPAuthorityEvaluator>();
         IGxPMerkleAuditService audit = scope.ServiceProvider.GetRequiredService<IGxPMerkleAuditService>();
 
@@ -84,22 +103,19 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
             IsParticipant: false,
             ParticipantSubject: null);
 
-        SiteGreenlightStatus greenlight = await startup.EvaluateGreenlightAsync(
+        await documents.FileDocumentAsync(
             piCaller,
-            new SiteGreenlightRequest(
+            new EssentialDocumentFilingRequest(
                 tenantKey,
                 studyKey,
                 siteKey,
-                "NL",
-                RegulatoryApproved: true,
-                ContractExecuted: true,
-                EssentialDocumentsFiled: true,
-                StaffDelegated: true,
-                TrainingComplete: true,
-                SupplyReady: true,
-                ReasonForChange: "Host integration greenlight certification"),
+                "05.02.01",
+                "Form FDA 1572",
+                "fda-1572-host.pdf",
+                "application/pdf",
+                Encoding.UTF8.GetBytes("%PDF-1.7 Host FDA 1572"),
+                "Essential document filing for host greenlight test"),
             ct);
-        greenlight.IsGreenlit.Should().BeTrue();
 
         DoaPropagationReceipt grant = await delegation.GrantDelegationAsync(
             piCaller,
@@ -118,6 +134,28 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
         grant.EffectiveImmediately.Should().BeTrue();
         grant.PropagationLatencyMs.Should().BeLessThan(1000.0);
         (await evaluator.IsAuthorizedAsync(coordinatorCaller, "folio.query.respond", "SITE-202", ct)).Should().BeTrue();
+
+        SiteGreenlightStatus greenlight = await startup.CertifyGreenlightAsync(
+            piCaller,
+            new SiteGreenlightRequest(
+                tenantKey,
+                studyKey,
+                siteKey,
+                "NL",
+                RegulatoryApproved: true,
+                ContractExecuted: true,
+                EssentialDocumentsFiled: true,
+                StaffDelegated: true,
+                TrainingComplete: true,
+                SupplyReady: true,
+                ReasonForChange: "Host integration greenlight certification",
+                StudyCode: "STUDY-HOST",
+                SiteCode: "SITE-202"),
+            verifiedSignerDisplayName: "pi-host-test-1",
+            signatureReceiptId: "sig-host-001",
+            ct);
+        greenlight.IsGreenlit.Should().BeTrue();
+        greenlight.GreenlightToken.Should().NotBeNullOrWhiteSpace();
 
         DoaPropagationReceipt revoke = await delegation.RevokeDelegationAsync(
             piCaller,

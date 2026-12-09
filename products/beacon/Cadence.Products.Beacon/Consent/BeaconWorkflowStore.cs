@@ -15,17 +15,54 @@ namespace Cadence.Products.Beacon.Consent;
 public sealed class BeaconWorkflowStore
 {
     private readonly ConcurrentDictionary<string, ConsentTemplateSummary> _templates = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, string>> _comprehensionAnswerKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, List<BeaconConsentRecord>> _consentRecords = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, List<BeaconReconsentRequirement>> _reconsentRequirements = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, BeaconOfflineSubmissionReceipt> _offlineReceipts = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, bool> _consumedLivenessHashes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _ineligibleParticipants = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, object> _locks = new(StringComparer.Ordinal);
 
     public void PinTemplate(ClinicalTenantId tenantKey, ClinicalStudyId studyKey, ConsentTemplateSummary template)
     {
         string key = TemplateKey(tenantKey, studyKey, template.TemplateCode, template.ConsentRevision, template.Locale);
-        _templates[key] = template;
+        _templates[key] = template with { ComprehensionAnswerKey = null };
+        if (template.ComprehensionAnswerKey is { Count: > 0 })
+        {
+            var normalizedKey = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, string> pair in template.ComprehensionAnswerKey)
+            {
+                if (!string.IsNullOrWhiteSpace(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value))
+                {
+                    normalizedKey[pair.Key.Trim()] = pair.Value.Trim();
+                }
+            }
+
+            if (normalizedKey.Count > 0)
+            {
+                _comprehensionAnswerKeys[key] = normalizedKey;
+            }
+            else
+            {
+                _comprehensionAnswerKeys.TryRemove(key, out _);
+            }
+        }
+        else
+        {
+            _comprehensionAnswerKeys.TryRemove(key, out _);
+        }
+    }
+
+    public IReadOnlyDictionary<string, string>? FindComprehensionAnswerKey(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        string templateCode,
+        string consentRevision,
+        string locale)
+    {
+        string key = TemplateKey(tenantKey, studyKey, templateCode, consentRevision, locale);
+        return _comprehensionAnswerKeys.TryGetValue(key, out IReadOnlyDictionary<string, string>? answerKey)
+            ? answerKey
+            : null;
     }
 
     public ConsentTemplateSummary? FindTemplate(
@@ -54,9 +91,6 @@ public sealed class BeaconWorkflowStore
             .ThenBy(t => t.Locale, StringComparer.Ordinal)
             .ToArray();
     }
-
-    public bool TryConsumeLivenessHash(string livenessTokenHash) =>
-        _consumedLivenessHashes.TryAdd(livenessTokenHash, true);
 
     public void AddConsentRecord(BeaconConsentRecord record)
     {
