@@ -253,6 +253,9 @@ public static class QualityGates
             PreCommit = PreCommitMode.Quick,
             PreCommitNote = "runs `generate:api --check` and `pnpm -r typecheck` when staged files touch `docs/openapi` or frontend inputs; fails closed when `pnpm` or `apps/web/tsconfig.json` is missing",
         },
+        new("msw-parity", ["validate-msw-parity"],
+            "Every `/api/v1/*` MSW handler matches `docs/openapi/*_openapi.json` or is explicitly quarantined in `apps/web/src/mocks/demo-only-routes.json`, `packages/ui/mockGateway.js` enforces all signed endpoints in `docs/SDLC/Signature_Token_Cryptographic_Contract.md`, both MSW suites mount the pre-handler fail-closed gateway guard first, and `decodeReasonHeader` never injects a synthetic fallback reason",
+            ctx => MswContractParityValidatorService.ValidateMswParity(ctx.RepoRoot) == 0),
         new("schema-doc", ["auto-stage-schema-doc"],
             "`docs/schema` matches the EF Core models, and all 18 persistence modules pass snapshot, `.Designer.cs`, attribute, and DDL uniqueness checks",
             ctx => CheckSchemaDoc(ctx))

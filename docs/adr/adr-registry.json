@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 630,
-    "active": 408,
+    "total": 631,
+    "active": 409,
     "byStatus": {
-      "Accepted": 150,
+      "Accepted": 151,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 278,
+    "activeWithConcreteEnforcement": 279,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 68.14
+    "enforcementCoveragePercent": 68.22
   },
   "adrs": [
     {
@@ -15813,6 +15813,30 @@
       "relatedAdrs": [],
       "enforcedBy": [
         "tests/Cadence.UnitTests/Packages/SecretScannerTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-TOOLING-20261209-live-postgres-signingproxy-e2e-and-strict-msw-gates",
+      "title": "Live Postgres SigningProxy E2E and Strict MSW Gates",
+      "category": "tooling",
+      "path": "docs/adr/tooling/2026-12-09-live-postgres-signingproxy-e2e-and-strict-msw-gates.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [],
+      "enforcedBy": [
+        "packages/tooling_core/src/Services/MswContractParityValidatorService.cs",
+        "tests/Cadence.E2ETests/Journeys/LiveStackBrowserE2ETests.cs"
       ]
     }
   ]
