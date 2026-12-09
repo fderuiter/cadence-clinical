@@ -73,6 +73,11 @@ public interface ITrainingCurriculumService
         DateTimeOffset? knownAt,
         HttpContext httpContext,
         CancellationToken cancellationToken);
+
+    Task<IResult> ReconcileProtocolTrainingQualificationsAsync(
+        ReconcileTrainingQualificationsRequest request,
+        HttpContext httpContext,
+        CancellationToken cancellationToken);
 }
 
 public sealed partial class TrainingCurriculumService(

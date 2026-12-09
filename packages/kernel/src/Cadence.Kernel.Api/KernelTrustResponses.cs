@@ -56,26 +56,6 @@ public sealed record KernelDelegateGrantRequest(
 public sealed record KernelRevokeGrantRequest(
     DateTimeOffset? EffectiveAt = null);
 
-/// <summary>Request body for <c>POST /api/v1/kernel/qualifications</c> (<see cref="RecordQualification"/>).</summary>
-public sealed record KernelRecordQualificationRequest(
-    string? HolderId,
-    string? HolderKind = null,
-    string? Kind = null,
-    string? Code = null,
-    string? EvidenceRef = null,
-    ArtifactVersionId? EvidenceArtifactVersionId = null,
-    string? ProtocolVersionRef = null,
-    ProtocolVersionId? ProtocolVersionId = null,
-    string? StudyCode = null,
-    int? ProtocolVersionNumber = null,
-    DateTimeOffset? ValidFrom = null,
-    DateTimeOffset? ValidTo = null,
-    QualificationId? QualificationId = null);
-
-/// <summary>Request body for <c>POST /api/v1/kernel/qualifications/{qualificationRef}/revoke</c> (<see cref="RevokeQualification"/>).</summary>
-public sealed record KernelRevokeQualificationRequest(
-    DateTimeOffset? EffectiveAt = null);
-
 /// <summary>Request body for <c>POST /api/v1/kernel/qualification-requirements</c> (<see cref="DefineQualificationRequirement"/>).</summary>
 public sealed record KernelDefineQualificationRequirementRequest(
     string? Capability,
