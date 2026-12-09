@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -103,6 +104,14 @@ public static class KernelReadEndpoints
             .WithName("KernelSearch")
             .WithSummary("Finds kernel objects in the caller's tenant by code or title.")
             .WithDescription("Each word matches as a prefix; an exact code ranks first. Sources that reveal identity are searched only when the caller holds the capability (ADR-2484).")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        reads.MapGet("/search/authorized", SearchAuthorizedAsync)
+            .WithName("KernelSearchAuthorized")
+            .WithSummary("Finds kernel objects with pre-pagination visibility filtering, returning exact authorized totals and facets (PLAT-FEAT-702).")
+            .WithDescription("Applies effective scope, blinding, and finding visibility to candidates before pagination and returns the page with exact authorized total and facet counts.")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
@@ -470,9 +479,51 @@ public static class KernelReadEndpoints
 
         var request = new SearchRequest(q, kind is { Length: > 0 } ? kind : null, pageSize);
         var tenant = KernelRequestTenant.Get(context);
-        var hits = await search.SearchAsync(tenant, request, cancellationToken).ConfigureAwait(false);
+        var result = await ExecuteAuthorizedSearchAsync(tenant, request, context, search, visibility, actor, cancellationToken).ConfigureAwait(false);
+        context.Response.Headers["X-Total-Count"] = result.Total.ToString(CultureInfo.InvariantCulture);
+        return TypedResults.Ok<IReadOnlyList<KernelSearchHitResponse>>(
+            [.. result.Items.Select(KernelSearchHitResponse.From)]);
+    }
 
-        // A hit matched the caller's text, so a masked one would confirm the hidden object exists: it is left out.
+    internal static async Task<Results<Ok<KernelAuthorizedSearchResponse>, ProblemHttpResult>> SearchAuthorizedAsync(
+        string q,
+        string[]? kind,
+        int? limit,
+        HttpContext context,
+        IKernelSearch search,
+        INodeVisibility visibility,
+        ICurrentActor actor,
+        CancellationToken cancellationToken)
+    {
+        var pageSize = limit ?? 20;
+        if (pageSize is < 1 or > SearchRequest.MaxLimit)
+        {
+            return KernelProblems.BadRequest("Invalid limit", $"limit must be between 1 and {SearchRequest.MaxLimit}.");
+        }
+
+        var request = new SearchRequest(q, kind is { Length: > 0 } ? kind : null, pageSize);
+        var tenant = KernelRequestTenant.Get(context);
+        var result = await ExecuteAuthorizedSearchAsync(tenant, request, context, search, visibility, actor, cancellationToken).ConfigureAwait(false);
+        return TypedResults.Ok(new KernelAuthorizedSearchResponse(
+            [.. result.Items.Select(KernelSearchHitResponse.From)],
+            result.Total,
+            result.Facets));
+    }
+
+    private static async Task<AuthorizedSearchResult> ExecuteAuthorizedSearchAsync(
+        TenantId tenant,
+        SearchRequest request,
+        HttpContext context,
+        IKernelSearch search,
+        INodeVisibility visibility,
+        ICurrentActor actor,
+        CancellationToken cancellationToken)
+    {
+        var hits = search is Cadence.Kernel.Application.Search.KernelSearch kernelSearch
+            ? await kernelSearch.SearchCandidatesAsync(tenant, request, Cadence.Kernel.Application.Search.KernelSearch.AuthorizedSearchCandidateLimit, cancellationToken).ConfigureAwait(false)
+            : await search.SearchAsync(tenant, request, cancellationToken).ConfigureAwait(false);
+
+        // A hit matched the caller's text, so a masked one would confirm the hidden object exists: it is left out before pagination.
         var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, hits.Select(h => h.Ref), cancellationToken).ConfigureAwait(false);
         var unmasked = hits.Where(h => masks.For(h.Ref) is null).ToList();
 
@@ -501,8 +552,11 @@ public static class KernelReadEndpoints
             }
         }
 
-        return TypedResults.Ok<IReadOnlyList<KernelSearchHitResponse>>(
-            [.. unmasked.Select(KernelSearchHitResponse.From)]);
+        var facets = unmasked
+            .GroupBy(h => h.Ref.Kind, StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        return new AuthorizedSearchResult([.. unmasked.Take(request.Limit)], unmasked.Count, facets);
     }
 
     internal static async Task<Results<Ok<KernelEnrollmentLookupResponse>, ProblemHttpResult>> LookupEnrollmentAsync(
@@ -697,16 +751,25 @@ public static class KernelReadEndpoints
             .OrderByDescending(v => v.Number)
             .First();
         var governingVersionNode = NodeRef.For(governing.ProtocolVersionId);
+        var effectiveVersionNodes = effectiveVersions
+            .Select(v => NodeRef.For(v.ProtocolVersionId))
+            .Distinct()
+            .ToList();
         var versionMasks = await KernelReadMasking.MaskAsync(
             visibility,
             actor,
             tenant,
-            [governingVersionNode],
+            effectiveVersionNodes,
             cancellationToken).ConfigureAwait(false);
         if (versionMasks.For(governingVersionNode) is not null)
         {
             return KernelProblems.NotFound(enrollmentNode);
         }
+
+        var authorizedEffectiveVersions = effectiveVersions
+            .Where(v => versionMasks.For(NodeRef.For(v.ProtocolVersionId)) is null)
+            .OrderByDescending(v => v.Number)
+            .ToList();
 
         var versionSummary = studyVersions.FirstOrDefault(v => v.Id == governing.ProtocolVersionId)
             ?? await versionReader.GetAsync(tenant, governing.ProtocolVersionId, cancellationToken).ConfigureAwait(false);
@@ -742,7 +805,7 @@ public static class KernelReadEndpoints
             LatestStudyVersionStatus: latestStatus ?? versionSummary?.Status.ToString(),
             Guidance: null,
             GoverningVersion: KernelEffectiveVersionResponse.From(governing),
-            EffectiveVersions: [.. effectiveVersions.OrderByDescending(v => v.Number).Select(KernelEffectiveVersionResponse.From)],
+            EffectiveVersions: [.. authorizedEffectiveVersions.Select(KernelEffectiveVersionResponse.From)],
             Schedule: scheduleResponse,
             ExpectedVisits: expectedVisitResponses));
     }

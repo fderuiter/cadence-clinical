@@ -184,6 +184,18 @@ public sealed record KernelSearchHitResponse(string Ref, string Kind, string Tit
 }
 
 /// <summary>
+/// Pre-pagination authorized search response (PLAT-FEAT-702) carrying the requested page alongside exact authorized
+/// totals and per-kind facets computed before pagination.
+/// </summary>
+/// <param name="Items">Authorized hits on the requested page.</param>
+/// <param name="Total">Total number of authorized matches before pagination.</param>
+/// <param name="Facets">Authorized match counts grouped by NodeRef kind before pagination.</param>
+public sealed record KernelAuthorizedSearchResponse(
+    IReadOnlyList<KernelSearchHitResponse> Items,
+    int Total,
+    IReadOnlyDictionary<string, int> Facets);
+
+/// <summary>
 /// A protocol version without its content (spec §6.2). A version the reader may not see keeps its place, with only
 /// <see cref="Mask"/> set.
 /// </summary>

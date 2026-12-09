@@ -1310,6 +1310,8 @@ public static class AuthorityEvaluatorServiceCollectionExtensions
 
         services.TryAddSingleton(new KernelAuthorityOptions(operators));
         services.TryAddScoped<IAuthorizationEvaluator, AuthorityEvaluator>();
+        services.TryAddSingleton<ICrossTenantDelegationStore, EmptyCrossTenantDelegationStore>();
+        services.TryAddScoped<ICrossTenantDelegationEvaluator, CrossTenantDelegationEvaluator>();
         return services;
     }
 }

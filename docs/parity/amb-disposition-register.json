@@ -952,12 +952,13 @@
     "product": "core",
     "kind": "AMB",
     "summary": "Validator diagnostics distinguish invalid content from unusable reports. Blocking taxonomy, timeouts, cache freshness and safe retries are unqualified. · Conformance · Inject missing and stale reports and change selected rules under CORE-FEAT-712 through CORE-FEAT-714.",
-    "status": "Needs-New-ADR",
+    "status": "Resolved-By-Existing-ADR",
     "linked_adr_ids": [
       "ADR-2254",
-      "ADR-2462"
+      "ADR-2462",
+      "ADR-KERNEL-20261209-context-bound-fail-closed-protocol-conformance-gate"
     ],
-    "rationale": "Versioned rules and findings leave severity, unavailable diagnostics, freshness and retry handling open."
+    "rationale": "Resolved by ADR-KERNEL-20261209-context-bound-fail-closed-protocol-conformance-gate: defines blocking error taxonomy (422), context/digest mismatch (409), fail-closed indeterminate timeout/outage (503), and IClock-stamped freshness."
   },
   {
     "id": "CORE-AMB-708",
@@ -1620,12 +1621,13 @@
     "product": "platform",
     "kind": "AMB",
     "summary": "PLAT-FEAT-702 · Scope owner · Approve explicit sponsor and study relationships and when a delegated workload may continue after actor withdrawal. A queued snapshot grant conflicts with current-scope enforcement. Hold bindings that require continuation pending decision.",
-    "status": "Needs-New-ADR",
+    "status": "Resolved-By-Existing-ADR",
     "linked_adr_ids": [
       "ADR-2455",
-      "ADR-2548"
+      "ADR-2548",
+      "ADR-PLATFORM-20261209-cross-tenant-delegation-and-deferred-workload-reauthorization"
     ],
-    "rationale": "Scoped grants exist. Which delegated work may continue after withdrawal and which sponsor-study links confer that authority remain open."
+    "rationale": "Resolved by ADR-PLATFORM-20261209-cross-tenant-delegation-and-deferred-workload-reauthorization: tenant linkage alone grants zero operations; explicit CrossTenantDelegation intersects parent grant and current policy; deferred exports reauthorize at execution and retrieval with zero bytes disclosed after revocation."
   },
   {
     "id": "PLAT-AMB-705",
