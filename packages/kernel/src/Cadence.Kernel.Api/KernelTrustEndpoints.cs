@@ -525,6 +525,15 @@ public static class KernelTrustEndpoints
             return KernelErrorEndpoints.Problem(QualificationErrors.EvidenceInvalid);
         }
 
+        bool hasProtocolVersionSelector = !string.IsNullOrWhiteSpace(request.StudyCode)
+            || request.ProtocolVersionNumber.HasValue
+            || request.ProtocolVersionId.HasValue
+            || !string.IsNullOrWhiteSpace(request.ProtocolVersionRef);
+        if (kind != QualificationKind.ProtocolTraining && hasProtocolVersionSelector)
+        {
+            return KernelErrorEndpoints.Problem(QualificationErrors.ProtocolVersionMismatch);
+        }
+
         var resolvedVersion = await ResolveProtocolVersionAsync(
             tenant,
             kind == QualificationKind.ProtocolTraining,
