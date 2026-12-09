@@ -146,3 +146,31 @@ public sealed record ArchivedDutyEndorsementDto(
     [property: JsonPropertyName("recorded_from")] DateTimeOffset? RecordedFrom,
     [property: JsonPropertyName("recorded_to")] DateTimeOffset? RecordedTo);
 
+public sealed record ReconcileTrainingQualificationsRequest(
+    [property: JsonPropertyName("study_id")] KernelStudyCode? StudyId,
+    [property: JsonPropertyName("reason_for_change")] string ReasonForChange);
+
+public sealed record ReconciledTrainingAssignmentItemDto(
+    [property: JsonPropertyName("assignment_id")] string AssignmentId,
+    [property: JsonPropertyName("study_id")] KernelStudyCode StudyId,
+    [property: JsonPropertyName("site_id")] KernelSiteCode SiteId,
+    [property: JsonPropertyName("user_id")] string UserId,
+    [property: JsonPropertyName("previous_qualification_ref")] string PreviousQualificationRef,
+    [property: JsonPropertyName("new_qualification_ref")] string NewQualificationRef,
+    [property: JsonPropertyName("kernel_artifact_version_ref")] string KernelArtifactVersionRef);
+
+public sealed record SkippedReconciliationItemDto(
+    [property: JsonPropertyName("assignment_id")] string AssignmentId,
+    [property: JsonPropertyName("study_id")] KernelStudyCode StudyId,
+    [property: JsonPropertyName("user_id")] string UserId,
+    [property: JsonPropertyName("reason")] string Reason);
+
+public sealed record ReconcileTrainingQualificationsResponse(
+    [property: JsonPropertyName("total_inspected")] int TotalInspected,
+    [property: JsonPropertyName("total_reconciled")] int TotalReconciled,
+    [property: JsonPropertyName("total_already_valid")] int TotalAlreadyValid,
+    [property: JsonPropertyName("total_skipped")] int TotalSkipped,
+    [property: JsonPropertyName("reconciled_items")] List<ReconciledTrainingAssignmentItemDto> ReconciledItems,
+    [property: JsonPropertyName("skipped_items")] List<SkippedReconciliationItemDto> SkippedItems,
+    [property: JsonPropertyName("executed_at")] DateTimeOffset ExecutedAt);
+

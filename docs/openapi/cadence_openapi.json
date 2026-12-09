@@ -11117,7 +11117,7 @@
                     "type": "null"
                   },
                   {
-                    "$ref": "#/components/schemas/Kernel_KernelRecordQualificationRequest"
+                    "$ref": "#/components/schemas/Kernel_KernelRecordQualificationContract"
                   }
                 ]
               }
@@ -11286,7 +11286,7 @@
                     "type": "null"
                   },
                   {
-                    "$ref": "#/components/schemas/Kernel_KernelRevokeQualificationRequest"
+                    "$ref": "#/components/schemas/Kernel_KernelRevokeQualificationContract"
                   }
                 ]
               }
@@ -20629,6 +20629,56 @@
                   "items": {
                     "$ref": "#/components/schemas/Knowledge_ArchivedDutyEndorsementDto"
                   }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Knowledge_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/training/qualifications/reconcile": {
+      "post": {
+        "tags": [
+          "Study Training \u0026 Gating"
+        ],
+        "operationId": "ReconcileProtocolTrainingQualifications",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Knowledge_ReconcileTrainingQualificationsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Knowledge_ReconcileTrainingQualificationsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Knowledge_ProblemDetails"
                 }
               }
             }
@@ -45724,7 +45774,7 @@
           }
         }
       },
-      "Kernel_KernelRecordQualificationRequest": {
+      "Kernel_KernelRecordQualificationContract": {
         "required": [
           "holder_id"
         ],
@@ -46004,7 +46054,7 @@
           }
         }
       },
-      "Kernel_KernelRevokeQualificationRequest": {
+      "Kernel_KernelRevokeQualificationContract": {
         "type": "object",
         "properties": {
           "effective_at": {
@@ -49675,6 +49725,125 @@
           }
         }
       },
+      "Knowledge_ReconciledTrainingAssignmentItemDto": {
+        "required": [
+          "assignment_id",
+          "study_id",
+          "site_id",
+          "user_id",
+          "previous_qualification_ref",
+          "new_qualification_ref",
+          "kernel_artifact_version_ref"
+        ],
+        "type": "object",
+        "properties": {
+          "assignment_id": {
+            "type": "string"
+          },
+          "study_id": {
+            "$ref": "#/components/schemas/Knowledge_KernelStudyCode"
+          },
+          "site_id": {
+            "$ref": "#/components/schemas/Knowledge_KernelSiteCode"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "previous_qualification_ref": {
+            "type": "string"
+          },
+          "new_qualification_ref": {
+            "type": "string"
+          },
+          "kernel_artifact_version_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "Knowledge_ReconcileTrainingQualificationsRequest": {
+        "required": [
+          "study_id",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "study_id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Knowledge_KernelStudyCode"
+              }
+            ]
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Knowledge_ReconcileTrainingQualificationsResponse": {
+        "required": [
+          "total_inspected",
+          "total_reconciled",
+          "total_already_valid",
+          "total_skipped",
+          "reconciled_items",
+          "skipped_items",
+          "executed_at"
+        ],
+        "type": "object",
+        "properties": {
+          "total_inspected": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "total_reconciled": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "total_already_valid": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "total_skipped": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "reconciled_items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Knowledge_ReconciledTrainingAssignmentItemDto"
+            }
+          },
+          "skipped_items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Knowledge_SkippedReconciliationItemDto"
+            }
+          },
+          "executed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Knowledge_SignaturePayloadDto": {
         "required": [
           "meaning",
@@ -49709,6 +49878,29 @@
             "$ref": "#/components/schemas/Knowledge_KernelSiteCode"
           },
           "user_role": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "Knowledge_SkippedReconciliationItemDto": {
+        "required": [
+          "assignment_id",
+          "study_id",
+          "user_id",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "assignment_id": {
+            "type": "string"
+          },
+          "study_id": {
+            "$ref": "#/components/schemas/Knowledge_KernelStudyCode"
+          },
+          "user_id": {
             "type": "string"
           },
           "reason": {
