@@ -22,6 +22,7 @@
           :id="item.id"
           :key="item.id"
           :to="item.to"
+          :data-product="item.product"
           class="primary-nav-link"
           :class="{ active: item.active }"
           :aria-current="item.active ? 'page' : undefined"
@@ -263,18 +264,13 @@
 <script setup>
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import {
-  buildDataCollectionPath,
-  buildScopedWorkflowPath,
-  buildStudiesWorkspacePath,
-  canAccessDataCollection,
-  canAccessKnowledgeHub,
-  canAccessSupportHub,
-  resolveSiteReadinessPath,
-} from "../../canvas/paletteScope";
+import { buildStudiesWorkspacePath } from "../../canvas/paletteScope";
 import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../../catalog/environmentNotice.js";
 import { useHeaderMenuCoordination } from "../../composables/useHeaderMenuCoordination.js";
-import { isScreenAvailable } from "../../router/availability";
+import {
+  buildProductSwitcherItems,
+  resolveProductFromRoute,
+} from "../../router/productShell";
 import { useAuthStore } from "../../stores/auth";
 import { isDemoBuild } from "../../utils/demoMode.js";
 import { hasShellBlockingModalOverlay } from "./appShellScope.js";
@@ -309,68 +305,19 @@ const studiesPath = computed(() =>
     participantRef: props.workspaceScope.participantRef,
   })
 );
-const visibleNavItems = computed(() => {
-  const roles = normalizedRoles.value;
-  const scope = {
-    studyCode: props.activeStudyCode,
-    siteId: props.workspaceScope.siteId,
-    subjectCode: props.workspaceScope.subjectCode,
-  };
-  const readinessTo = resolveSiteReadinessPath(roles, scope);
-  const name = route?.name;
-  const path = route?.path || "";
-  return [
-    {
-      id: "nav-studies",
-      label: "Studies",
-      show: isScreenAvailable("study"),
-      to: studiesPath.value,
-      active: props.isCanvasRoute && !props.isConductCanvasRoute,
+const activeProduct = computed(() => resolveProductFromRoute(route));
+const visibleNavItems = computed(() =>
+  buildProductSwitcherItems({
+    roles: normalizedRoles.value,
+    scope: {
+      studyCode: props.activeStudyCode,
+      siteId: props.workspaceScope.siteId,
+      subjectCode: props.workspaceScope.subjectCode,
+      participantRef: props.workspaceScope.participantRef,
     },
-    {
-      id: "nav-data-collection",
-      label: "Data collection",
-      show: canAccessDataCollection(roles),
-      to: buildDataCollectionPath({
-        studyCode: props.activeStudyCode,
-        siteId: props.workspaceScope.explicitSiteId,
-        participantRef: props.workspaceScope.participantRef,
-        subjectCode: props.workspaceScope.subjectCode,
-        enrollmentId: props.workspaceScope.enrollmentId,
-      }),
-      active:
-        name === "ecrf" ||
-        name === "observation" ||
-        path === "/ecrf" ||
-        props.isConductCanvasRoute,
-    },
-    {
-      id: "nav-site-readiness",
-      label: "Site readiness",
-      show: Boolean(readinessTo),
-      to: readinessTo,
-      active:
-        name === "ctms" ||
-        name === "ssu" ||
-        path === "/ctms" ||
-        path === "/ssu",
-    },
-    {
-      id: "nav-support",
-      label: "Support",
-      show: canAccessSupportHub(roles),
-      to: buildScopedWorkflowPath("/tickets", scope),
-      active: name === "tickets" || path.startsWith("/tickets"),
-    },
-    {
-      id: "nav-knowledge",
-      label: "Knowledge",
-      show: canAccessKnowledgeHub(roles),
-      to: buildScopedWorkflowPath("/knowledge", scope),
-      active: name === "knowledge" || path.startsWith("/knowledge"),
-    },
-  ].filter((item) => item.show);
-});
+    activeProduct: activeProduct.value,
+  })
+);
 
 const headerRef = ref(null);
 const secondaryMenuWrapperRef = ref(null);

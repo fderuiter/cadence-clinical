@@ -4,12 +4,14 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
+  min-height: 52px;
   padding: 8px 16px;
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  background: var(--semantic-color-surface);
-  border-bottom: 1px solid var(--semantic-color-border);
+  background: var(--color-cadence-core);
+  color: var(--semantic-color-text-inverse);
+  border-bottom: 1px solid var(--semantic-color-border-inverse);
   position: sticky;
   top: 0;
   z-index: 30;
@@ -31,11 +33,11 @@
   min-width: 0;
   max-width: 100%;
   text-decoration: none;
-  color: var(--semantic-color-text);
+  color: var(--semantic-color-text-inverse);
 }
 
 .brand-mark {
-  color: var(--semantic-color-interactive-primary);
+  color: var(--cadence-product-accent-indicator);
   font-size: 1rem;
   line-height: 1;
   flex-shrink: 0;
@@ -52,7 +54,7 @@
   line-height: 1.2;
   font-weight: 700;
   letter-spacing: -0.01em;
-  color: var(--semantic-color-text);
+  color: var(--semantic-color-text-inverse);
   overflow-wrap: anywhere;
 }
 
@@ -67,15 +69,16 @@
 .primary-nav-link {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
+  min-height: 32px;
   box-sizing: border-box;
   padding: 6px 12px;
   border-radius: 6px;
   font-size: 0.9rem;
   font-weight: 500;
-  color: var(--semantic-color-text-body);
+  color: var(--semantic-color-text-inverse-muted);
   text-decoration: none;
   border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
   transition:
     background-color 0.15s ease,
     color 0.15s ease,
@@ -83,14 +86,15 @@
 }
 
 .primary-nav-link:hover {
-  background: var(--semantic-color-surface-header);
-  color: var(--semantic-color-text);
+  background: var(--semantic-color-inverse-tint);
+  color: var(--semantic-color-text-inverse);
 }
 
 .primary-nav-link.active {
-  background: var(--semantic-color-info-bg);
-  border-color: var(--semantic-color-info-border);
-  color: var(--semantic-color-info);
+  background: var(--semantic-color-inverse-tint);
+  border-bottom-color: var(--cadence-product-accent-indicator);
+  border-radius: 6px 6px 2px 2px;
+  color: var(--semantic-color-text-inverse);
   font-weight: 600;
 }
 
@@ -143,13 +147,13 @@
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  min-height: 28px;
+  min-height: 30px;
   gap: 8px;
   padding: 5px 10px;
-  border: 1px solid var(--semantic-color-border-control);
+  border: 1px solid var(--semantic-color-border-inverse);
   border-radius: 6px;
-  background: var(--semantic-color-surface-muted);
-  color: var(--semantic-color-text-body);
+  background: var(--semantic-color-surface-inverse);
+  color: var(--semantic-color-text-inverse);
   font-size: 0.84rem;
   line-height: 1.2;
   font-weight: 500;
@@ -160,9 +164,9 @@
 }
 
 .command-palette-trigger:hover:not(:disabled) {
-  background: var(--semantic-color-surface-header);
-  border-color: var(--semantic-color-border-control);
-  color: var(--semantic-color-text);
+  background: var(--semantic-color-inverse-tint);
+  border-color: var(--semantic-color-text-inverse-muted);
+  color: var(--semantic-color-text-inverse);
 }
 
 .palette-kbd {
@@ -170,9 +174,9 @@
   font-size: 0.75rem;
   padding: 1px 5px;
   border-radius: 4px;
-  background: var(--semantic-color-surface);
-  border: 1px solid var(--semantic-color-border-control);
-  color: var(--semantic-color-text-body);
+  background: var(--color-cadence-core);
+  border: 1px solid var(--semantic-color-border-inverse);
+  color: var(--semantic-color-text-inverse-muted);
 }
 
 .persona-switcher-wrapper {
@@ -188,17 +192,17 @@
 .persona-label {
   font-size: 0.8rem;
   font-weight: 600;
-  color: var(--semantic-color-text-secondary);
+  color: var(--semantic-color-text-inverse-muted);
 }
 
 .persona-select {
-  min-height: 28px;
+  min-height: 30px;
   box-sizing: border-box;
   padding: 5px 8px;
-  border: 1px solid var(--semantic-color-border-control);
+  border: 1px solid var(--semantic-color-border-inverse);
   border-radius: 6px;
-  background: var(--semantic-color-surface);
-  color: var(--semantic-color-text);
+  background: var(--semantic-color-surface-inverse);
+  color: var(--semantic-color-text-inverse);
   font-size: 0.83rem;
   max-width: min(220px, 100%);
   min-width: 0;
@@ -209,13 +213,13 @@
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  min-height: 28px;
+  min-height: 30px;
   gap: 6px;
   padding: 5px 10px;
-  border: 1px solid var(--semantic-color-border-control);
+  border: 1px solid var(--semantic-color-border-inverse);
   border-radius: 6px;
-  background: var(--semantic-color-surface);
-  color: var(--semantic-color-text-dark);
+  background: var(--semantic-color-surface-inverse);
+  color: var(--semantic-color-text-inverse);
   font-size: 0.84rem;
   line-height: 1.2;
   font-weight: 500;
@@ -227,8 +231,8 @@
 }
 
 .shell-control-btn:hover:not(:disabled) {
-  background: var(--semantic-color-surface-header);
-  border-color: var(--semantic-color-border-control);
+  background: var(--semantic-color-inverse-tint);
+  border-color: var(--semantic-color-text-inverse-muted);
 }
 
 .setup-progress-pill {
@@ -237,8 +241,8 @@
   font-variant-numeric: var(--font-variant-numeric-tabular);
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--semantic-color-info-bg);
-  color: var(--semantic-color-info);
+  background: var(--semantic-color-inverse-tint-strong);
+  color: var(--semantic-color-text-inverse);
 }
 
 .header-secondary-menu-wrapper {
@@ -265,7 +269,7 @@
   flex-wrap: nowrap;
   gap: 8px;
   padding-left: 6px;
-  border-left: 1px solid var(--semantic-color-border);
+  border-left: 1px solid var(--semantic-color-border-inverse);
   max-width: 100%;
   min-width: 0;
 }
@@ -273,7 +277,7 @@
 .user-badge {
   font-size: 0.83rem;
   font-weight: 600;
-  color: var(--semantic-color-text-body);
+  color: var(--semantic-color-text-inverse-muted);
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -288,10 +292,10 @@
   align-items: center;
   justify-content: center;
   padding: 8px 10px;
-  border: 1px solid var(--semantic-color-border-control);
+  border: 1px solid var(--semantic-color-border-inverse);
   border-radius: 6px;
-  background: var(--semantic-color-surface);
-  color: var(--semantic-color-text);
+  background: var(--semantic-color-surface-inverse);
+  color: var(--semantic-color-text-inverse);
   font-size: 1rem;
   line-height: 1;
   cursor: pointer;
@@ -521,6 +525,18 @@
     justify-content: space-between;
     box-sizing: border-box;
     white-space: normal;
+    background: var(--semantic-color-surface);
+    border-color: var(--semantic-color-border-control);
+    color: var(--semantic-color-text);
+  }
+
+  .header-secondary-actions.is-open > .shell-control-btn:hover:not(:disabled) {
+    background: var(--semantic-color-surface-header);
+  }
+
+  .header-secondary-actions.is-open .setup-progress-pill {
+    background: var(--semantic-color-info-bg);
+    color: var(--semantic-color-info);
   }
 
   .header-secondary-actions.is-open > .user-session-controls {
@@ -536,6 +552,7 @@
 
   .header-secondary-actions.is-open .user-badge {
     max-width: 140px;
+    color: var(--semantic-color-text-body);
   }
 }
 

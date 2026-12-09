@@ -1,6 +1,7 @@
 <template>
   <div
     class="app-shell"
+    :data-cadence-product="activeProduct"
     :style="{ '--shell-header-height': `${effectiveHeaderHeight}px` }"
   >
     <ClinicalAnchorLink
@@ -156,9 +157,17 @@ const CommandPaletteOverlay = defineLazyOverlay(
 </script>
 
 <script setup>
-import { computed, defineAsyncComponent, nextTick, provide, ref } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  provide,
+  ref,
+  watch,
+} from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ClinicalAnchorLink, handoffFocus } from "ui";
+import { resolveProductFromRoute } from "../router/productShell";
 import { useAuthStore } from "../stores/auth";
 import {
   readPassiveOnboardingSummary,
@@ -181,6 +190,17 @@ const pinia = resolveStorePinia(authStore);
 const route = useRoute();
 const router = useRouter();
 const shellHeaderCompRef = ref(null);
+const activeProduct = computed(() => resolveProductFromRoute(route));
+
+watch(
+  activeProduct,
+  (product) => {
+    if (typeof document !== "undefined" && document.documentElement) {
+      document.documentElement.dataset.cadenceProduct = product;
+    }
+  },
+  { immediate: true }
+);
 
 const onboardingSummary = computed(() =>
   readPassiveOnboardingSummary(resolveStorePinia(authStore) || pinia, authStore)

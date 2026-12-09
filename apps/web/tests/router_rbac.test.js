@@ -52,14 +52,13 @@ describe("Router OIDC & RBAC Navigation Guards", () => {
   });
 
   describe("Role-Based Authorization Guards", () => {
-    it("should route a permitted designer to /unavailable for /mdr, which has no .NET backend yet", async () => {
+    it("should route a permitted designer from legacy /mdr to canonical /blueprint/mdr", async () => {
       const authStore = useAuthStore();
       authStore.isAuthenticated = true;
       authStore.rawRoles = ["Study Designer"]; // maps to sponsor_designer
 
       await router.push("/mdr");
-      expect(router.currentRoute.value.path).toBe("/unavailable");
-      expect(router.currentRoute.value.query.screen).toBe("mdr");
+      expect(router.currentRoute.value.path).toBe("/blueprint/mdr");
     });
 
     it("should redirect to /forbidden if the user does not have the required roles", async () => {
@@ -71,17 +70,16 @@ describe("Router OIDC & RBAC Navigation Guards", () => {
       expect(router.currentRoute.value.path).toBe("/forbidden");
     });
 
-    it("should route TMF Auditor to /unavailable for /audit, which has no .NET backend yet", async () => {
+    it("should route TMF Auditor from legacy /audit to canonical /assure/audit", async () => {
       const authStore = useAuthStore();
       authStore.isAuthenticated = true;
       authStore.rawRoles = ["Auditor"]; // maps to auditor & tmf_auditor
 
       await router.push("/audit");
-      expect(router.currentRoute.value.path).toBe("/unavailable");
-      expect(router.currentRoute.value.query.screen).toBe("audit");
+      expect(router.currentRoute.value.path).toBe("/assure/audit");
     });
 
-    it("should redirect Site Investigator (CRC) from /ecrf to Clinical Canvas Conduct outside demo mode while preserving /ecrf in demo mode", async () => {
+    it("should redirect Site Investigator (CRC) from /ecrf to Clinical Canvas Conduct outside demo mode while redirecting /ecrf to /folio/ecrf in demo mode", async () => {
       const authStore = useAuthStore();
       authStore.isAuthenticated = true;
       authStore.rawRoles = ["Site Investigator"]; // maps to site_investigator & crc
@@ -106,26 +104,25 @@ describe("Router OIDC & RBAC Navigation Guards", () => {
       vi.stubEnv("VITE_DEMO_MODE", "true");
       await router.push("/login");
       await router.push("/ecrf");
-      expect(router.currentRoute.value.path).toBe("/ecrf");
+      expect(router.currentRoute.value.path).toBe("/folio/ecrf");
     });
 
-    it("should allow CRA to access /ctms view", async () => {
+    it("should allow CRA to access /ctms via canonical /atlas/ctms redirect", async () => {
       const authStore = useAuthStore();
       authStore.isAuthenticated = true;
       authStore.rawRoles = ["CRA"]; // maps to cra & monitor
 
       await router.push("/ctms");
-      expect(router.currentRoute.value.path).toBe("/ctms");
+      expect(router.currentRoute.value.path).toBe("/atlas/ctms");
     });
 
-    it("should route Data Manager to /unavailable for /rules, which has no .NET backend yet", async () => {
+    it("should route Data Manager from legacy /rules to canonical /folio/rules", async () => {
       const authStore = useAuthStore();
       authStore.isAuthenticated = true;
       authStore.rawRoles = ["Data Manager"]; // maps to data_manager
 
       await router.push("/rules");
-      expect(router.currentRoute.value.path).toBe("/unavailable");
-      expect(router.currentRoute.value.query.screen).toBe("rules");
+      expect(router.currentRoute.value.path).toBe("/folio/rules");
     });
 
     it("should still show /forbidden, not /unavailable, when the role is missing", async () => {
@@ -137,13 +134,14 @@ describe("Router OIDC & RBAC Navigation Guards", () => {
       expect(router.currentRoute.value.path).toBe("/forbidden");
     });
 
-    it("should leave unknown paths alone rather than calling them unavailable", async () => {
+    it("should route unknown paths to a bounded unknown-destination outcome (WORK-FEAT-701)", async () => {
       const authStore = useAuthStore();
       authStore.isAuthenticated = true;
       authStore.rawRoles = ["CRA"];
 
       await router.push("/no-such-screen");
-      expect(router.currentRoute.value.name).toBeUndefined();
+      expect(router.currentRoute.value.name).toBe("unavailable");
+      expect(router.currentRoute.value.query.screen).toBe("unknown");
     });
 
     it("redirects /amendment-diff into StudyCanvasView (stage=design&section=protocol-versions) and blocks unauthorized roles", async () => {
@@ -247,7 +245,7 @@ describe("Router OIDC & RBAC Navigation Guards", () => {
       expect(router.currentRoute.value.path).toBe("/overview");
     });
 
-    it("should dynamically redirect CRC (Site Investigator) to /studies outside demo mode and /ecrf in demo mode when bypass preference is set", async () => {
+    it("should dynamically redirect CRC (Site Investigator) to /studies outside demo mode and /folio/ecrf in demo mode when bypass preference is set", async () => {
       const authStore = useAuthStore();
       const onboardingStore = useOnboardingStore();
       authStore.isAuthenticated = true;
@@ -260,10 +258,10 @@ describe("Router OIDC & RBAC Navigation Guards", () => {
       vi.stubEnv("VITE_DEMO_MODE", "true");
       await router.push("/login");
       await router.push("/");
-      expect(router.currentRoute.value.path).toBe("/ecrf");
+      expect(router.currentRoute.value.path).toBe("/folio/ecrf");
     });
 
-    it("should dynamically redirect CRA to /ctms when bypass preference is set", async () => {
+    it("should dynamically redirect CRA to /atlas/ctms when bypass preference is set", async () => {
       const authStore = useAuthStore();
       const onboardingStore = useOnboardingStore();
       authStore.isAuthenticated = true;
@@ -271,10 +269,10 @@ describe("Router OIDC & RBAC Navigation Guards", () => {
       onboardingStore.setBypassOverview(true);
 
       await router.push("/");
-      expect(router.currentRoute.value.path).toBe("/ctms");
+      expect(router.currentRoute.value.path).toBe("/atlas/ctms");
     });
 
-    it("should land Data Manager on /studies outside demo mode and /rules in demo mode when bypass preference is set while /rules has no .NET backend", async () => {
+    it("should land Data Manager on /folio/rules when bypass preference is set", async () => {
       const authStore = useAuthStore();
       const onboardingStore = useOnboardingStore();
       authStore.isAuthenticated = true;
@@ -282,27 +280,27 @@ describe("Router OIDC & RBAC Navigation Guards", () => {
       onboardingStore.setBypassOverview(true);
 
       await router.push("/");
-      expect(router.currentRoute.value.path).toBe("/studies");
+      expect(router.currentRoute.value.path).toBe("/folio/rules");
 
       vi.stubEnv("VITE_DEMO_MODE", "true");
       await router.push("/login");
       await router.push("/");
-      expect(router.currentRoute.value.path).toBe("/rules");
+      expect(router.currentRoute.value.path).toBe("/folio/rules");
     });
 
-    it("should admit Data Manager directly to /ctms and /ssu matching ROLE_SPONSOR_DM", async () => {
+    it("should admit Data Manager directly to /atlas/ctms and /atlas/ssu matching ROLE_SPONSOR_DM", async () => {
       const authStore = useAuthStore();
       authStore.isAuthenticated = true;
       authStore.rawRoles = ["Data Manager"];
 
       await router.push("/ctms");
-      expect(router.currentRoute.value.path).toBe("/ctms");
+      expect(router.currentRoute.value.path).toBe("/atlas/ctms");
 
       await router.push("/ssu");
-      expect(router.currentRoute.value.path).toBe("/ssu");
+      expect(router.currentRoute.value.path).toBe("/atlas/ssu");
     });
 
-    it("should land TMF Auditor on /studies when bypass preference is set", async () => {
+    it("should land TMF Auditor on /assure/audit when bypass preference is set", async () => {
       const authStore = useAuthStore();
       const onboardingStore = useOnboardingStore();
       authStore.isAuthenticated = true;
@@ -310,10 +308,10 @@ describe("Router OIDC & RBAC Navigation Guards", () => {
       onboardingStore.setBypassOverview(true);
 
       await router.push("/");
-      expect(router.currentRoute.value.path).toBe("/studies");
+      expect(router.currentRoute.value.path).toBe("/assure/audit");
     });
 
-    it("should land Study Designer on /studies when bypass preference is set", async () => {
+    it("should land Study Designer on /blueprint/mdr when bypass preference is set", async () => {
       const authStore = useAuthStore();
       const onboardingStore = useOnboardingStore();
       authStore.isAuthenticated = true;
@@ -321,17 +319,17 @@ describe("Router OIDC & RBAC Navigation Guards", () => {
       onboardingStore.setBypassOverview(true);
 
       await router.push("/");
-      expect(router.currentRoute.value.path).toBe("/studies");
+      expect(router.currentRoute.value.path).toBe("/blueprint/mdr");
     });
 
     it("routes all six clinical personas from / to live authorized workspaces without hitting /unavailable or /forbidden", async () => {
       const cases = [
-        { role: "Sponsor Admin", expectedBypassPath: "/studies" },
-        { role: "Study Designer", expectedBypassPath: "/studies" },
-        { role: "Data Manager", expectedBypassPath: "/studies" },
+        { role: "Sponsor Admin", expectedBypassPath: "/blueprint/mdr" },
+        { role: "Study Designer", expectedBypassPath: "/blueprint/mdr" },
+        { role: "Data Manager", expectedBypassPath: "/folio/rules" },
         { role: "CRC", expectedBypassPath: "/studies" },
-        { role: "CRA", expectedBypassPath: "/ctms" },
-        { role: "Auditor", expectedBypassPath: "/studies" },
+        { role: "CRA", expectedBypassPath: "/atlas/ctms" },
+        { role: "Auditor", expectedBypassPath: "/assure/audit" },
       ];
 
       for (const { role, expectedBypassPath } of cases) {

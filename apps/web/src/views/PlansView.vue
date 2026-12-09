@@ -19,7 +19,7 @@
         Compare <strong>Individual</strong>, <strong>Select</strong>, and
         <strong>Complete</strong> packaging across eight clinical product
         families. Start a self-service trial workspace for
-        <strong>Blueprint</strong> and <strong>Capture</strong>, or upgrade an
+        <strong>Blueprint</strong> and <strong>Folio</strong>, or upgrade an
         existing workspace in place while preserving your tenant, studies, and
         audit history.
       </p>
