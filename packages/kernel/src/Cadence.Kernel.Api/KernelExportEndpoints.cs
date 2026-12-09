@@ -146,6 +146,12 @@ public static class KernelExportEndpoints
                 return KernelProblems.NotFound(studyNode);
             }
 
+            var deniedStudyMasks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [studyNode], cancellationToken).ConfigureAwait(false);
+            if (deniedStudyMasks.For(studyNode) == MaskReason.NotPermitted)
+            {
+                return KernelProblems.NotFound(studyNode);
+            }
+
             var deniedVersionId = ArtifactVersionId.New(generatedAt);
             var deniedReceipt = await sender.SendAsync(
                 new ExportStudySnapshot(

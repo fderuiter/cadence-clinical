@@ -560,6 +560,90 @@
         }
       }
     },
+    "/api/v1/kernel/search/authorized": {
+      "get": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Finds kernel objects with pre-pagination visibility filtering, returning exact authorized totals and facets (PLAT-FEAT-702).",
+        "description": "Applies effective scope, blinding, and finding visibility to candidates before pagination and returns the page with exact authorized total and facet counts.",
+        "operationId": "KernelSearchAuthorized",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelAuthorizedSearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/kernel/enrollments/lookup": {
       "get": {
         "tags": [
@@ -1110,6 +1194,13 @@
             "schema": {
               "type": "string",
               "format": "date-time"
+            }
+          },
+          {
+            "name": "authorized_only",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -2994,7 +3085,7 @@
                     "type": "null"
                   },
                   {
-                    "$ref": "#/components/schemas/Kernel_KernelRecordQualificationRequest"
+                    "$ref": "#/components/schemas/Kernel_KernelRecordQualificationContract"
                   }
                 ]
               }
@@ -3163,7 +3254,7 @@
                     "type": "null"
                   },
                   {
-                    "$ref": "#/components/schemas/Kernel_KernelRevokeQualificationRequest"
+                    "$ref": "#/components/schemas/Kernel_KernelRevokeQualificationContract"
                   }
                 ]
               }
@@ -12528,6 +12619,41 @@
           }
         }
       },
+      "Kernel_KernelAuthorizedSearchResponse": {
+        "required": [
+          "items",
+          "total",
+          "facets"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelSearchHitResponse"
+            }
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "facets": {
+            "type": "object",
+            "additionalProperties": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        }
+      },
       "Kernel_KernelBatchNodesResponse": {
         "required": [
           "nodes"
@@ -17495,7 +17621,7 @@
           }
         }
       },
-      "Kernel_KernelRecordQualificationRequest": {
+      "Kernel_KernelRecordQualificationContract": {
         "required": [
           "holder_id"
         ],
@@ -17775,7 +17901,7 @@
           }
         }
       },
-      "Kernel_KernelRevokeQualificationRequest": {
+      "Kernel_KernelRevokeQualificationContract": {
         "type": "object",
         "properties": {
           "effective_at": {

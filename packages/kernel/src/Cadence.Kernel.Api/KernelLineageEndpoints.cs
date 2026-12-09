@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -99,6 +100,7 @@ internal static class KernelLineageEndpoints
         [FromQuery(Name = "edge_kind")] string[]? edgeKind,
         [FromQuery(Name = "valid_at")] DateTimeOffset? validAt,
         [FromQuery(Name = "known_at")] DateTimeOffset? knownAt,
+        [FromQuery(Name = "authorized_only")] bool? authorizedOnly,
         HttpContext context,
         IKernelLineage lineage,
         ICurrentActor actor,
@@ -123,6 +125,25 @@ internal static class KernelLineageEndpoints
         var report = await lineage.DependentsAsync(
             KernelRequestTenant.Get(context), reader, new DependentsQuery(node, steps, kinds, validAt, knownAt), cancellationToken)
             .ConfigureAwait(false);
+        if (authorizedOnly == true)
+        {
+            var authorizedGroups = new List<DependentGroup>(report.Groups.Count);
+            var authorizedTotal = 0;
+            foreach (var group in report.Groups)
+            {
+                var visibleObjects = group.Objects.Where(o => o.Mask is null && o.Ref is not null).ToList();
+                if (visibleObjects.Count == 0)
+                {
+                    continue;
+                }
+
+                authorizedGroups.Add(new DependentGroup(group.Kind, visibleObjects.Count, visibleObjects));
+                authorizedTotal += visibleObjects.Count;
+            }
+
+            report = report with { Groups = authorizedGroups, Total = authorizedTotal };
+        }
+
         return TypedResults.Ok(KernelDependentsResponse.From(report));
     }
 

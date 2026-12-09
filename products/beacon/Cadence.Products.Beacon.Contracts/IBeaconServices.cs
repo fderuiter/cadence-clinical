@@ -43,7 +43,20 @@ public interface IBeaconConsentService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Captures participant electronic consent after enforcing template pinning, comprehension threshold,
+    /// Grades participant comprehension quiz answers against the pinned template's server-held answer key
+    /// and mints a short-lived, single-use signed comprehension attestation token when the threshold is met.
+    /// </summary>
+    /// <param name="caller">Authenticated participant caller context.</param>
+    /// <param name="request">Comprehension attempt submission request.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Grading outcome with signed attestation token or remediation guidance.</returns>
+    Task<ParticipantComprehensionAttemptOutcome> SubmitComprehensionAttemptAsync(
+        GxPCallerContext caller,
+        ParticipantComprehensionAttemptRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Captures participant electronic consent after enforcing template pinning, comprehension attestation,
     /// single-use biometric liveness attestation, and 21 CFR Part 11 signature binding.
     /// </summary>
     /// <param name="caller">Authenticated participant or authorized staff caller context.</param>

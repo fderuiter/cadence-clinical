@@ -49,6 +49,7 @@ if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionSt
     builder.Services.AddCadencePostgresOptions(builder.Configuration, builder.Environment);
     string connectionString = CadenceDatabaseExtensions.ResolvePostgresConnectionString(builder.Configuration, builder.Environment);
     builder.Services.AddKernelPersistence(connectionString);
+    builder.Services.AddKernelAuthorityEvaluator();
     builder.Services.AddKernelGrantVisibility();
 }
 

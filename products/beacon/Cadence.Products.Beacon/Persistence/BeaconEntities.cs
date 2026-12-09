@@ -28,6 +28,8 @@ public sealed class BeaconConsentRecord : IGxPAuditable
 
     public int ComprehensionScore { get; init; }
 
+    public decimal LivenessScore { get; init; }
+
     public string LivenessTokenHash { get; init; } = string.Empty;
 
     public string DocumentDigestSha256 { get; init; } = string.Empty;

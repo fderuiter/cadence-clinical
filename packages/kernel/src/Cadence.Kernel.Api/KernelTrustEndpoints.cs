@@ -489,7 +489,7 @@ public static class KernelTrustEndpoints
     }
 
     internal static async Task<Results<Created<KernelQualificationResponse>, ProblemHttpResult>> RecordQualificationAsync(
-        KernelRecordQualificationRequest? request,
+        KernelRecordQualificationContract? request,
         HttpContext context,
         IKernelCommandSender sender,
         IKernelChangeReason changeReason,
@@ -520,18 +520,18 @@ public static class KernelTrustEndpoints
             return KernelErrorEndpoints.Problem(QualificationErrors.CodeInvalid);
         }
 
-        if (!TryParseArtifactVersionId(request.EvidenceRef, request.EvidenceArtifactVersionId, out var evidenceVersionId))
-        {
-            return KernelErrorEndpoints.Problem(QualificationErrors.EvidenceInvalid);
-        }
-
-        bool hasProtocolVersionSelector = !string.IsNullOrWhiteSpace(request.StudyCode)
+        bool hasProtocolSelectors = !string.IsNullOrWhiteSpace(request.StudyCode)
             || request.ProtocolVersionNumber.HasValue
             || request.ProtocolVersionId.HasValue
             || !string.IsNullOrWhiteSpace(request.ProtocolVersionRef);
-        if (kind != QualificationKind.ProtocolTraining && hasProtocolVersionSelector)
+        if (kind != QualificationKind.ProtocolTraining && hasProtocolSelectors)
         {
             return KernelErrorEndpoints.Problem(QualificationErrors.ProtocolVersionMismatch);
+        }
+
+        if (!TryParseArtifactVersionId(request.EvidenceRef, request.EvidenceArtifactVersionId, out var evidenceVersionId))
+        {
+            return KernelErrorEndpoints.Problem(QualificationErrors.EvidenceInvalid);
         }
 
         var resolvedVersion = await ResolveProtocolVersionAsync(
@@ -584,7 +584,7 @@ public static class KernelTrustEndpoints
 
     internal static async Task<Results<Ok<KernelQualificationResponse>, ProblemHttpResult>> RevokeQualificationAsync(
         string qualificationRef,
-        KernelRevokeQualificationRequest? request,
+        KernelRevokeQualificationContract? request,
         HttpContext context,
         IKernelCommandSender sender,
         IKernelChangeReason changeReason,

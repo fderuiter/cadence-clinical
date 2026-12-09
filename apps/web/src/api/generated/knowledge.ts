@@ -262,6 +262,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/training/qualifications/reconcile": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["ReconcileProtocolTrainingQualifications"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -454,6 +470,33 @@ export interface components {
       question_id: string;
       selected_option_id: string;
     };
+    Knowledge_ReconciledTrainingAssignmentItemDto: {
+      assignment_id: string;
+      study_id: components["schemas"]["Knowledge_KernelStudyCode"];
+      site_id: components["schemas"]["Knowledge_KernelSiteCode"];
+      user_id: string;
+      previous_qualification_ref: string;
+      new_qualification_ref: string;
+      kernel_artifact_version_ref: string;
+    };
+    Knowledge_ReconcileTrainingQualificationsRequest: {
+      study_id: null | components["schemas"]["Knowledge_KernelStudyCode"];
+      reason_for_change: string;
+    };
+    Knowledge_ReconcileTrainingQualificationsResponse: {
+      /** Format: int32 */
+      total_inspected: number | string;
+      /** Format: int32 */
+      total_reconciled: number | string;
+      /** Format: int32 */
+      total_already_valid: number | string;
+      /** Format: int32 */
+      total_skipped: number | string;
+      reconciled_items: components["schemas"]["Knowledge_ReconciledTrainingAssignmentItemDto"][];
+      skipped_items: components["schemas"]["Knowledge_SkippedReconciliationItemDto"][];
+      /** Format: date-time */
+      executed_at: string;
+    };
     Knowledge_SignaturePayloadDto: {
       meaning: string;
       reason_for_change: null | string;
@@ -462,6 +505,12 @@ export interface components {
       user_id: string;
       site_id: components["schemas"]["Knowledge_KernelSiteCode"];
       user_role: string;
+      reason: string;
+    };
+    Knowledge_SkippedReconciliationItemDto: {
+      assignment_id: string;
+      study_id: components["schemas"]["Knowledge_KernelStudyCode"];
+      user_id: string;
       reason: string;
     };
     Knowledge_StudyStaffGrantDto: {
@@ -1141,6 +1190,48 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Knowledge_ArchivedDutyEndorsementDto"][];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
+        };
+      };
+    };
+  };
+  ReconcileProtocolTrainingQualifications: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Knowledge_ReconcileTrainingQualificationsRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Knowledge_ReconcileTrainingQualificationsResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Knowledge_ProblemDetails"];
         };
       };
       /** @description Forbidden */
