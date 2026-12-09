@@ -85,6 +85,8 @@ Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-ap
 | `POST` | `/api/v1/atlas/webhooks/etmf` | AtlasEtmfCompletenessWebhook |  |
 | `POST` | `/api/v1/atlas/webhooks/etmf/batch` | AtlasEtmfCompletenessBatchWebhook |  |
 | `POST` | `/api/v1/beacon/amendments/reconsent` | BeaconAmendmentReconsent |  |
+| `GET` | `/api/v1/beacon/studies/{studyKey}/consent-disclosures/audit` | BeaconQueryConsentDisclosureAudit |  |
+| `POST` | `/api/v1/beacon/studies/{studyKey}/consent-disclosures/evaluate` | BeaconEvaluateConsentDisclosure |  |
 | `GET` | `/api/v1/beacon/studies/{studyKey}/epro/defeated` |  |  |
 | `GET` | `/api/v1/beacon/studies/{studyKey}/epro/quarantined` |  |  |
 | `GET` | `/api/v1/beacon/studies/{studyKey}/epro/submissions` |  |  |

@@ -19,6 +19,7 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | `POST` | `/api/v1/kernel/entitlements/activate` | KernelActivateSubscription | Activates a Trialing or Expired commercial subscription after validating study scoping and a verified quote token. |
 | `GET` | `/api/v1/kernel/entitlements/posture` | KernelGetEntitlementPosture | Minimal internal tenant commercial posture for the API gateway. |
 | `POST` | `/api/v1/kernel/entitlements/tier` | KernelUpgradeSubscriptionTier | Switches the tenant's commercial evaluation tier in place while preserving trial countdown and clinical records. |
+| `GET` | `/api/v1/kernel/evidence/audit` | KernelAuditEvidence | Reads hash-chained change evidence within an authorized scope and time window. |
 | `GET` | `/api/v1/kernel/grants` | KernelListGrants | Queries canonical grants and delegations with bitemporal valid_at and known_at evaluation (K-TIME-1). |
 | `POST` | `/api/v1/kernel/grants` | KernelIssueGrant | Issues a canonical bitemporal grant to an actor within a scope (grant.issue). |
 | `POST` | `/api/v1/kernel/grants/{grantRef}/delegate` | KernelDelegateGrant | Delegates authority bounded by a parent grant carrying withGrantOption (grant.delegate). |
@@ -35,6 +36,9 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | `GET` | `/api/v1/kernel/nodes/{nodeRef}/dependents` | KernelDependents | What depends on an object, grouped by kind with counts. |
 | `GET` | `/api/v1/kernel/nodes/{nodeRef}/lineage` | KernelTrace | Walks an object's lineage backward to its inputs or forward to its dependents. |
 | `GET` | `/api/v1/kernel/nodes/{nodeRef}/path` | KernelGetZoomPath | The zoom path from the tenant down to an object. |
+| `GET` | `/api/v1/kernel/notifications/subscriptions` | KernelListClinicalNotificationSubscriptions | Lists clinical notification subscriptions owned by the current caller. |
+| `POST` | `/api/v1/kernel/notifications/subscriptions` | KernelCreateClinicalNotificationSubscription | Creates and activates a clinical notification subscription against the effective channel profile. |
+| `GET` | `/api/v1/kernel/notifications/subscriptions/{subscriptionId}/eligible-deliveries` | KernelListEligibleNotificationDeliveries | Lists committed event versions eligible for delivery on a subscription owned by the caller. |
 | `POST` | `/api/v1/kernel/observations` | KernelRecordObservation | Records an observation for the participant of an enrollment (observation.record). |
 | `GET` | `/api/v1/kernel/observations/{observationRef}` | KernelGetObservation | An observation with its revisions, the locks covering it, the assertions about it and its kernel audit entries. |
 | `POST` | `/api/v1/kernel/observations/{observationRef}/corrections` | KernelCorrectObservation | Corrects an observation's value with the signed reason for change (observation.correct). |
