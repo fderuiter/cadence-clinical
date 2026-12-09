@@ -61,8 +61,10 @@ public static class IntelligenceEndpoints
 
         group.MapPost("/evaluation-runs", RecordEvaluationRunAsync)
             .WithName("AiRecordEvaluationRun")
-            .WithSummary("Stores an evaluation run record after checking it against its task configuration version, set, criteria and case results (evaluation_run.record, ADR-2634).")
+            .WithSummary("Stores a client's evaluation run record as imported after checking it against its task configuration version, set, criteria and case results (evaluation_run.record, ADR-2634); an imported run never backs a qualification.")
             .ProducesKernelCommand<RecordEvaluationRun>();
+
+        group.MapEvaluationExecution();
 
         group.MapGet("/evaluation-runs/{runId:guid}", GetEvaluationRunAsync)
             .WithName("AiGetEvaluationRun")
@@ -72,11 +74,6 @@ public static class IntelligenceEndpoints
         group.MapGet("/tasks/{key}/evaluation-runs", ListEvaluationRunsAsync)
             .WithName("AiListEvaluationRuns")
             .WithSummary("The stored evaluation runs of a task, newest first, optionally of one version.");
-
-        group.MapPost("/tasks/{key}/versions/{version:int}/qualification", QualifyAsync)
-            .WithName("AiQualifyTask")
-            .WithSummary("Qualifies a task configuration version on a stored, accepted evaluation run and the caller's signed approval (task_configuration.qualify, ADR-2631).")
-            .ProducesKernelCommand<QualifyTaskConfiguration>();
 
         group.MapPost("/tasks/{key}/versions/{version:int}/suspension", SuspendAsync)
             .WithName("AiSuspendTask")
@@ -92,6 +89,8 @@ public static class IntelligenceEndpoints
             .WithSummary("Switches agents on or off for every task ('*') or one task, and sets the monthly token budget (agent_control.set).")
             .ProducesKernelCommand<SetAgentControl>();
 
+        // Qualification is an electronic signature with a step-up token (21 CFR Part 11), mapped on its own group.
+        app.MapQualificationSigningEndpoints();
         return app;
     }
 
@@ -155,28 +154,6 @@ public static class IntelligenceEndpoints
     {
         var stored = await runs.ForTaskAsync(KernelRequestTenant.Get(context), key, version, limit ?? 50, cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok<IReadOnlyList<EvaluationRunSummaryResponse>>([.. stored.Select(EvaluationRunSummaryResponse.From)]);
-    }
-
-    internal static async Task<Results<Ok<QualificationResponse>, ProblemHttpResult>> QualifyAsync(
-        string key,
-        int version,
-        QualificationRequest request,
-        HttpContext context,
-        IKernelCommandSender sender,
-        IKernelChangeReason changeReason,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        var result = await sender.SendAsync(
-            new QualifyTaskConfiguration(
-                KernelRequestTenant.Get(context),
-                new ConfigurationRef(key, version, request.ConfigurationHash),
-                request.EvaluationRunId,
-                new AttestationId(request.AttestationId),
-                context.Request.Headers[IdempotencyKeyHeader].ToString(),
-                changeReason.Read(context) ?? string.Empty),
-            cancellationToken: cancellationToken).ConfigureAwait(false);
-        return result.Value is { } state ? TypedResults.Ok(QualificationResponse.From(state)) : KernelErrorEndpoints.Problem(result.Error!);
     }
 
     internal static async Task<Results<Ok<QualificationResponse>, ProblemHttpResult>> SuspendAsync(
@@ -325,12 +302,6 @@ public sealed record TaskQualificationResponse(
             q.SuspensionReason);
 }
 
-/// <summary>A qualification to record: the content hash qualified, the stored evaluation run and the signer's attestation.</summary>
-/// <param name="ConfigurationHash">The content hash of the version being qualified.</param>
-/// <param name="EvaluationRunId">The stored evaluation run it rests on (<c>POST /api/v1/ai/evaluation-runs</c>).</param>
-/// <param name="AttestationId">The caller's <c>Approved</c> attestation over the version (kind <c>task_configuration</c>).</param>
-public sealed record QualificationRequest(string ConfigurationHash, Guid EvaluationRunId, Guid AttestationId);
-
 /// <summary>A stored evaluation run after it was recorded.</summary>
 /// <param name="RunId">The run.</param>
 /// <param name="TaskKey">The task.</param>
@@ -340,11 +311,22 @@ public sealed record QualificationRequest(string ConfigurationHash, Guid Evaluat
 /// <param name="RecordHash">The stored record's content hash, which a qualification binds to.</param>
 /// <param name="Accepted">True when it met the acceptance criteria.</param>
 /// <param name="Reasons">Why it was not accepted; empty when it was.</param>
+/// <param name="Origin"><c>server</c> when this server executed it; <c>imported</c> when a client submitted it (never qualifying evidence).</param>
 public sealed record EvaluationRunStateResponse(
-    Guid RunId, string TaskKey, int TaskVersion, string ConfigurationHash, string EvaluationSetHash, string RecordHash, bool Accepted, IReadOnlyList<string> Reasons)
+    Guid RunId,
+    string TaskKey,
+    int TaskVersion,
+    string ConfigurationHash,
+    string EvaluationSetHash,
+    string RecordHash,
+    bool Accepted,
+    IReadOnlyList<string> Reasons,
+    string Origin)
 {
     internal static EvaluationRunStateResponse From(EvaluationRunState s) =>
-        new(s.RunId, s.Configuration.Key, s.Configuration.Version, s.Configuration.ContentHash, s.EvaluationSetHash, s.RecordHash, s.Accepted, s.Reasons);
+        new(s.RunId, s.Configuration.Key, s.Configuration.Version, s.Configuration.ContentHash, s.EvaluationSetHash, s.RecordHash, s.Accepted, s.Reasons, OriginName(s.Origin));
+
+    internal static string OriginName(EvaluationRunOrigin origin) => origin == EvaluationRunOrigin.Server ? "server" : "imported";
 }
 
 /// <summary>A stored evaluation run in a list.</summary>
@@ -361,6 +343,9 @@ public sealed record EvaluationRunStateResponse(
 /// <param name="StartedAt">When it started.</param>
 /// <param name="CompletedAt">When it ended.</param>
 /// <param name="RecordHash">The stored record's content hash.</param>
+/// <param name="Origin"><c>server</c> when this server executed it; <c>imported</c> when a client submitted it (never qualifying evidence).</param>
+/// <param name="ContentHash">The stored record's kernel content hash (the same value as <c>RecordHash</c>).</param>
+/// <param name="ContentHashVerified">True when the stored record, re-read now, still hashes to it and agrees with its origin and server attestation.</param>
 public sealed record EvaluationRunSummaryResponse(
     Guid RunId,
     string TaskKey,
@@ -374,10 +359,29 @@ public sealed record EvaluationRunSummaryResponse(
     bool Accepted,
     DateTimeOffset StartedAt,
     DateTimeOffset CompletedAt,
-    string RecordHash)
+    string RecordHash,
+    string Origin,
+    string ContentHash,
+    bool ContentHashVerified)
 {
     internal static EvaluationRunSummaryResponse From(EvaluationRun r) =>
-        new(r.RunId, r.TaskKey, r.TaskVersion, r.ConfigurationHash, r.EvaluationSetId, r.EvaluationSetVersion, r.EvaluationSetHash, r.Provider, r.Model, r.Accepted, r.StartedAt, r.CompletedAt, r.RecordHash);
+        new(
+            r.RunId,
+            r.TaskKey,
+            r.TaskVersion,
+            r.ConfigurationHash,
+            r.EvaluationSetId,
+            r.EvaluationSetVersion,
+            r.EvaluationSetHash,
+            r.Provider,
+            r.Model,
+            r.Accepted,
+            r.StartedAt,
+            r.CompletedAt,
+            r.RecordHash,
+            EvaluationRunStateResponse.OriginName(r.Origin),
+            r.RecordHash,
+            r.ContentHashVerified());
 }
 
 /// <summary>A stored evaluation run with its record.</summary>

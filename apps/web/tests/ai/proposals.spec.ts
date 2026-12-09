@@ -49,11 +49,22 @@ function proposal(overrides: Partial<KernelProposal> = {}): KernelProposal {
   } as KernelProposal;
 }
 
-const ids = (p: KernelProposal, opened: string[] = [], signing = true) =>
+const SIGNED = {
+  meaningConfirmed: true,
+  reason: "Reviewed every cited record",
+  minimumReasonLength: 5,
+};
+
+const ids = (
+  p: KernelProposal,
+  opened: string[] = [],
+  approval: Partial<Parameters<typeof approvalBlockers>[1]> = {}
+) =>
   approvalBlockers(p, {
     reviewer: "reviewer-1",
     opened: new Set(opened),
-    signingAvailable: signing,
+    ...SIGNED,
+    ...approval,
   }).map((b) => b.id);
 
 describe("proposal review rules (ADR-2635)", () => {
@@ -72,6 +83,15 @@ describe("proposal review rules (ADR-2635)", () => {
     expect(reviewRisk(person)).toBe("standard");
   });
 
+  it("takes an agent proposal's risk from its plan's task configuration, never less strict when unknown", () => {
+    expect(reviewRisk(proposal(), "High")).toBe("high");
+    expect(reviewRisk(proposal(), "Medium")).toBe("standard");
+    expect(reviewRisk(proposal(), "Low")).toBe("standard");
+    expect(reviewRisk(proposal(), null)).toBe("high");
+    expect(reviewRisk(proposal(), "Unexpected")).toBe("high");
+    expect(ids(proposal(), [], { riskClass: "Low" })).toEqual([]);
+  });
+
   it("asks for every visible source to be opened on a high-risk proposal", () => {
     expect(ids(proposal())).toEqual(["unopened-sources"]);
     expect(ids(proposal(), [PLAN])).toEqual(["unopened-sources"]);
@@ -79,21 +99,46 @@ describe("proposal review rules (ADR-2635)", () => {
     expect(ids(proposal({ proposed_by_kind: "Person" }))).toEqual([]);
   });
 
-  it("refuses the proposer, hidden sources and a deployment that can't sign", () => {
+  it("refuses the proposer and hidden sources", () => {
     const own = proposal({
       proposed_by: "reviewer-1",
       proposed_by_kind: "Person",
       affected: [{ ref: "masked:1", mask: "NotPermitted" }],
     });
-    expect(ids(own, [], false)).toEqual([
-      "own-proposal",
-      "hidden-sources",
-      "signing-unavailable",
+    expect(ids(own)).toEqual(["own-proposal", "hidden-sources"]);
+  });
+
+  it("asks for the signature's meaning and a reason before it can be signed (21 CFR 11.50)", () => {
+    const person = proposal({ proposed_by_kind: "Person" });
+    expect(ids(person, [], { meaningConfirmed: false, reason: "" })).toEqual([
+      "meaning-unconfirmed",
+      "reason-missing",
+    ]);
+    expect(ids(person, [], { reason: "  ok  " })).toEqual(["reason-missing"]);
+    const texts = approvalBlockers(person, {
+      reviewer: "reviewer-1",
+      opened: new Set(),
+      meaningConfirmed: false,
+      reason: "",
+      minimumReasonLength: 5,
+    }).map((b) => b.text);
+    expect(texts.join(" ")).not.toMatch(/#\d+|ADR-|[0-9a-f]{8}-[0-9a-f]{4}/);
+  });
+
+  it("refuses a stored plan that is loading, changed or unreadable", () => {
+    const person = proposal({ proposed_by_kind: "Person" });
+    expect(ids(person, [], { plan: "verified" })).toEqual([]);
+    expect(ids(person, [], { plan: "loading" })).toEqual(["plan-loading"]);
+    expect(ids(person, [], { plan: "unverified" })).toEqual([
+      "plan-unverified",
+    ]);
+    expect(ids(person, [], { plan: "unavailable" })).toEqual([
+      "plan-unavailable",
     ]);
   });
 
   it("offers nothing on a decided or expired proposal", () => {
-    expect(ids(proposal({ status: "Expired" }), [], false)).toEqual([
+    expect(ids(proposal({ status: "Expired" }), [], { reason: "" })).toEqual([
       "not-open",
     ]);
   });

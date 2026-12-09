@@ -159,6 +159,35 @@ public sealed class AuthorityTests
         });
     }
 
+    /// <summary>
+    /// The host's agent plan operator stores plans and registers their artifact versions without a grant, and holds no
+    /// other capability: it cannot record clinical data, approve a proposal or issue a grant it was not given. Unregistered
+    /// in the host, it holds nothing (ADR-2633 §4.9).
+    /// </summary>
+    [Fact(DisplayName = "Evaluate_AgentPlanOperator_HoldsOnlyPlanStorage")]
+    public async Task EvaluateAgentPlanOperatorHoldsOnlyPlanStorage()
+    {
+        var plans = KernelAuthorityOptions.AgentPlanOperator;
+        var registered = new AuthorityEvaluator(new Store(), new KernelAuthorityOptions(new HashSet<string>([plans.Id])));
+        var unregistered = new AuthorityEvaluator(new Store(), new KernelAuthorityOptions(new HashSet<string>()));
+
+        async Task<AuthorizationDecision> Decide(AuthorityEvaluator evaluator, Capability capability) =>
+            await evaluator.EvaluateAsync(new AuthorizationRequest(plans, Tenant, capability, SiteA1Ref, T0, T0), CancellationToken.None);
+
+        foreach (var held in new[] { new Capability("agent_plan.store", VerbClass.Execute), new Capability("artifact.register", VerbClass.Execute) })
+        {
+            var decision = await Decide(registered, held);
+            decision.Permitted.Should().BeTrue(held.Token);
+            decision.Conditions.Should().ContainSingle().Which.Code.Should().Be(AuthorityEvaluator.AgentPlanOperatorCondition);
+            (await Decide(unregistered, held)).Permitted.Should().BeFalse(held.Token);
+        }
+
+        (await Decide(registered, Record)).Permitted.Should().BeFalse();
+        (await Decide(registered, new Capability("proposal.approve", VerbClass.Approve))).Permitted.Should().BeFalse();
+        var many = await registered.EvaluateManyAsync(plans, Tenant, new Capability("agent_plan.store", VerbClass.Execute), [SiteA1Ref], T0, T0, CancellationToken.None);
+        many[SiteA1Ref].Permitted.Should().BeTrue();
+    }
+
     /// <summary>A direct grant or a role grant permits when its scope covers the resource, and names itself as evidence.</summary>
     [Fact(DisplayName = "Evaluate_GrantOrRoleCoveringTheResource_Permits")]
     public async Task EvaluateGrantOrRoleCoveringTheResourcePermits()

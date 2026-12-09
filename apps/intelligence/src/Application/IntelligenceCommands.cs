@@ -118,10 +118,18 @@ public sealed record AgentControlChanged(string Scope, bool Enabled, long? Month
 /// give (<see cref="EvaluationRun.Problems"/>). A rejected run is stored too, as the record that it failed. Execute verb
 /// class: it records evidence and qualifies nothing.
 /// </summary>
+/// <remarks>
+/// A record a client submits is stored with origin <see cref="EvaluationRunOrigin.Imported"/> and can never back a
+/// qualification, and it may not claim server execution. Origin <see cref="EvaluationRunOrigin.Server"/> is admitted
+/// only with the seal the server's own evaluation runner put on exactly this record in this process
+/// (<see cref="Evaluation.Runs.ServerEvaluationSeal"/>), and only when its server execution statement names the person sending the command.
+/// </remarks>
 /// <param name="TenantId">The tenant.</param>
 /// <param name="RecordJson">The harness's run record, as JSON (<see cref="Evaluation.Runs.EvaluationRunRecord.ToJson"/>).</param>
 /// <param name="IdempotencyKey">The command's idempotency key (K-TX-3).</param>
 /// <param name="ReasonForChange">Why the run is recorded.</param>
+/// <param name="Origin">Imported (the default) for a client's record; Server only from the server's evaluation runner.</param>
+/// <param name="ServerSeal">The server runner's seal over the record's content hash; required for origin Server.</param>
 [KernelCapability("evaluation_run.record", VerbClass.Execute)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
 [RaisesKernelErrors(
@@ -134,7 +142,9 @@ public sealed record RecordEvaluationRun(
     TenantId TenantId,
     string RecordJson,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<EvaluationRunState>;
+    string ReasonForChange,
+    EvaluationRunOrigin Origin = EvaluationRunOrigin.Imported,
+    string? ServerSeal = null) : ICommand<EvaluationRunState>;
 
 /// <summary>A stored evaluation run.</summary>
 /// <param name="RunId">The run.</param>
@@ -143,8 +153,15 @@ public sealed record RecordEvaluationRun(
 /// <param name="RecordHash">The kernel content hash of the stored record, which a qualification binds to.</param>
 /// <param name="Accepted">True when it met the configuration's acceptance criteria.</param>
 /// <param name="Reasons">Why it was not accepted; empty when it was.</param>
+/// <param name="Origin">Whether the server executed it or a client submitted it.</param>
 public sealed record EvaluationRunState(
-    Guid RunId, ConfigurationRef Configuration, string EvaluationSetHash, string RecordHash, bool Accepted, IReadOnlyList<string> Reasons);
+    Guid RunId,
+    ConfigurationRef Configuration,
+    string EvaluationSetHash,
+    string RecordHash,
+    bool Accepted,
+    IReadOnlyList<string> Reasons,
+    EvaluationRunOrigin Origin = EvaluationRunOrigin.Imported);
 
 /// <summary>Raised when an evaluation run is stored.</summary>
 /// <param name="RunId">The run.</param>
@@ -157,8 +174,9 @@ public sealed record EvaluationRunState(
 public sealed record EvaluationRunRecorded(Guid RunId, string TaskKey, int TaskVersion, string ConfigurationHash, string RecordHash, bool Accepted);
 
 /// <summary>
-/// Qualifies one task configuration version in the tenant (ADR-2631): a stored evaluation run of exactly this version
-/// met its acceptance criteria against the pinned evaluation set (#5574), and the person sending the command signed an
+/// Qualifies one task configuration version in the tenant (ADR-2631): a stored evaluation run of exactly this version,
+/// executed by this server and still verifying against its content hash and server attestation, met its acceptance
+/// criteria against the pinned evaluation set (#5574), and the person sending the command signed an
 /// <c>Approved</c> attestation over the configuration's content hash (21 CFR 11.50, 11.70). The qualification records
 /// the run's id and content hash. Approve verb class: only a person can qualify, never an agent. A suspended version is
 /// qualified again the same way, on a stored run and a new signature.
@@ -176,6 +194,8 @@ public sealed record EvaluationRunRecorded(Guid RunId, string TaskKey, int TaskV
     nameof(IntelligenceErrors.ConfigurationChanged),
     nameof(IntelligenceErrors.ConfigurationNotQualifiable),
     nameof(IntelligenceErrors.EvaluationRunNotFound),
+    nameof(IntelligenceErrors.EvaluationRunImported),
+    nameof(IntelligenceErrors.EvaluationRunIntegrity),
     nameof(IntelligenceErrors.EvaluationNotAccepted),
     nameof(IntelligenceErrors.AttestationRejected),
     nameof(IntelligenceErrors.AlreadyQualified))]

@@ -24,6 +24,31 @@ Indexes:
 
 - `ux_agent_controls_scope`: unique (`tenant_id`, `scope`)
 
+## intelligence.agent_plans
+
+Entity: `AgentPlan`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `artifact_version_id` | `uuid` | no |  | PK |
+| `content` | `bytea` | no |  |  |
+| `content_hash` | `character varying(71)` | no |  |  |
+| `created_at` | `timestamp with time zone` | no |  |  |
+| `created_by` | `character varying(255)` | no |  |  |
+| `media_type` | `character varying(255)` | no |  |  |
+| `reason_for_change` | `character varying(1000)` | no |  |  |
+| `run_id` | `uuid` | no |  |  |
+| `size_bytes` | `bigint` | no |  |  |
+| `stored_at` | `timestamp with time zone` | no |  |  |
+| `study_id` | `uuid` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `version_index` | `bigint` | no |  |  |
+
+Indexes:
+
+- `ix_agent_plans_run`: (`tenant_id`, `run_id`)
+- `ix_agent_plans_study`: (`tenant_id`, `study_id`, `stored_at`)
+
 ## intelligence.agent_runs
 
 Entity: `AgentRun`
@@ -79,6 +104,7 @@ Entity: `EvaluationRun`
 | `evaluation_set_id` | `character varying(96)` | no |  |  |
 | `evaluation_set_version` | `integer` | no |  |  |
 | `model` | `character varying(200)` | no |  |  |
+| `origin` | `character varying(16)` | no | `Imported` |  |
 | `provider` | `character varying(64)` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `record_hash` | `character varying(71)` | no |  |  |

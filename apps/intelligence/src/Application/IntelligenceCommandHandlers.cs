@@ -148,6 +148,12 @@ internal sealed class QualifyTaskConfigurationHandler(ITaskConfigurationCatalog 
             return IntelligenceErrors.EvaluationRunNotFound.WithMessage($"No evaluation run {command.EvaluationRunId} is stored here. Record the run before qualifying on it.");
         }
 
+        // Only a run this server executed, whose stored record still verifies, is evidence (ADR-2634 §4.4).
+        if (run.WhyNotQualifyingEvidence(configuration) is { } refusal)
+        {
+            return (refusal.Imported ? IntelligenceErrors.EvaluationRunImported : IntelligenceErrors.EvaluationRunIntegrity).WithMessage(refusal.Reason);
+        }
+
         if (run.TaskKey != named.Key || run.TaskVersion != named.Version || run.ConfigurationHash != configuration.ContentHash)
         {
             return IntelligenceErrors.EvaluationNotAccepted.WithMessage(
@@ -207,7 +213,8 @@ internal sealed class QualifyTaskConfigurationHandler(ITaskConfigurationCatalog 
     }
 }
 
-internal sealed class RecordEvaluationRunHandler(ITaskConfigurationCatalog catalog) : ICommandHandler<RecordEvaluationRun, EvaluationRunState>
+internal sealed class RecordEvaluationRunHandler(ITaskConfigurationCatalog catalog, ServerEvaluationSeal seal)
+    : ICommandHandler<RecordEvaluationRun, EvaluationRunState>
 {
     public async Task<CommandResult<EvaluationRunState>> HandleAsync(RecordEvaluationRun command, ICommandContext context, CancellationToken cancellationToken)
     {
@@ -242,17 +249,57 @@ internal sealed class RecordEvaluationRunHandler(ITaskConfigurationCatalog catal
             return IntelligenceErrors.EvaluationRunInvalid.WithMessage(string.Join(" ", problems));
         }
 
+        if (OriginProblem(command, record, context) is { } originProblem)
+        {
+            return IntelligenceErrors.EvaluationRunInvalid.WithMessage(originProblem);
+        }
+
         var id = EvaluationRun.IdFor(context.TenantId, record.RunId);
         if (await context.Work.ExistsAsync<EvaluationRun>(id, cancellationToken).ConfigureAwait(false))
         {
             return KernelErrors.AlreadyExists;
         }
 
-        var run = EvaluationRun.Record(context.TenantId, record);
+        var run = EvaluationRun.Record(context.TenantId, record, command.Origin);
         context.Work.Add(run);
         context.Work.Raise(new EvaluationRunRecorded(run.RunId, run.TaskKey, run.TaskVersion, run.ConfigurationHash, run.RecordHash, run.Accepted));
         return CommandResult<EvaluationRunState>.Success(new EvaluationRunState(
-            run.RunId, named, run.EvaluationSetHash, run.RecordHash, run.Accepted, record.Verdict.Reasons));
+            run.RunId, named, run.EvaluationSetHash, run.RecordHash, run.Accepted, record.Verdict.Reasons, run.Origin));
+    }
+
+    /// <summary>
+    /// Why the record cannot be stored with the command's origin: a client's record may not claim server execution, and a
+    /// server record needs this process's seal over exactly its content and a server execution statement naming the sender.
+    /// </summary>
+    private string? OriginProblem(RecordEvaluationRun command, EvaluationRunRecord record, ICommandContext context)
+    {
+        switch (command.Origin)
+        {
+            case EvaluationRunOrigin.Imported:
+                return record.ServerExecution is null
+                    ? null
+                    : "A submitted run record cannot claim server execution; only the server's own evaluation runner writes that statement.";
+            case EvaluationRunOrigin.Server:
+                if (record.ServerExecution is not { } execution)
+                {
+                    return "A server-executed run carries the server's execution statement.";
+                }
+
+                // The seal covers the content hash the run is stored under, so any edit after sealing breaks it.
+                if (!seal.Verify(context.TenantId, record.ContentHash(), command.ServerSeal))
+                {
+                    return "The run is not sealed by this server's evaluation runner; only runs the server executes are stored as server-executed.";
+                }
+
+                if (!string.Equals(execution.ExecutedBy, context.Actor.Id, StringComparison.Ordinal))
+                {
+                    return "The server execution statement names another person than the one recording the run.";
+                }
+
+                return EvaluationRun.ServerExecutionProblem(record, execution);
+            default:
+                return $"'{command.Origin}' is not an evaluation run origin.";
+        }
     }
 }
 
@@ -375,6 +422,8 @@ internal sealed class RecordEvaluationRunValidator : AbstractValidator<RecordEva
     public RecordEvaluationRunValidator()
     {
         RuleFor(c => c.RecordJson).NotEmpty().MaximumLength(MaximumRecordLength);
+        RuleFor(c => c.Origin).IsInEnum();
+        RuleFor(c => c.ServerSeal).MaximumLength(128);
     }
 }
 

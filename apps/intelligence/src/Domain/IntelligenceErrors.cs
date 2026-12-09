@@ -67,6 +67,28 @@ public static class IntelligenceErrors
     public static readonly KernelError EvaluationRunNotFound =
         new("M.Intelligence.Evaluation.RunNotFound", 404, "No evaluation run with this id is stored here. Record the run before qualifying on it.");
 
+    /// <summary>The evaluation run was submitted by a client, not executed by the server, so it cannot back a qualification.</summary>
+    public static readonly KernelError EvaluationRunImported =
+        new(
+            "M.Intelligence.Qualification.EvaluationImported",
+            422,
+            "Only an evaluation run this server executed can back a qualification. Run the evaluation on the server and qualify on that run.");
+
+    /// <summary>The stored evaluation run no longer matches its content hash, its row or its server execution statement.</summary>
+    public static readonly KernelError EvaluationRunIntegrity =
+        new("M.Intelligence.Evaluation.IntegrityFailed", 409, "The stored evaluation run no longer verifies against its content hash and server attestation.");
+
+    /// <summary>The configuration's pinned evaluation set is not among the sets this server ships, or does not verify.</summary>
+    public static readonly KernelError EvaluationSetUnavailable =
+        new("M.Intelligence.Evaluation.SetUnavailable", 422, "The task configuration's pinned evaluation set is not shipped with this server.");
+
+    /// <summary>The configuration runs on a real model provider, which server evaluations use only when enabled.</summary>
+    public static readonly KernelError EvaluationProviderNotAllowed =
+        new(
+            "M.Intelligence.Evaluation.ProviderNotAllowed",
+            403,
+            "This server runs evaluations on the deterministic fake provider only. A real provider must be enabled explicitly for evaluations.");
+
     /// <summary>The attestation does not sign this configuration version as approved by the person qualifying it.</summary>
     public static readonly KernelError AttestationRejected =
         new("M.Intelligence.Qualification.AttestationRejected", 422, "The signature does not approve this task configuration version.");

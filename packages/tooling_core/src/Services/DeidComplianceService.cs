@@ -311,6 +311,15 @@ public static partial class DeidComplianceService
         return false;
     }
 
+    /// <summary>
+    /// The reviewer's sign-off date in a reviewed evaluation case's provenance (<c>"reviewedOn"</c> in a
+    /// <c>*.evalset.json</c> file). The set loader requires it and it is release metadata, not a subject date; any other
+    /// date in an evaluation set, such as one in a case's prompt or expected answer, is still reported.
+    /// </summary>
+    private static bool IsEvaluationCaseReviewDate(string line, string path) =>
+        path.EndsWith(".evalset.json", StringComparison.Ordinal) &&
+        line.TrimStart().StartsWith("\"reviewedon\":", StringComparison.Ordinal);
+
     private static bool IsAllowedDevelopmentValue(string category, string value, string lineContent, string relativePath)
     {
         string val = value.ToLowerInvariant();
@@ -341,6 +350,7 @@ public static partial class DeidComplianceService
             DetectorCategory.Dates =>
                 AllowedDateValues.Contains(val) ||
                 DateContextWords.Any(w => line.Contains(w, StringComparison.Ordinal)) ||
+                IsEvaluationCaseReviewDate(line, path) ||
                 isDocOrLicense,
             DetectorCategory.Age or DetectorCategory.CertificateLicense or DetectorCategory.DeviceSerial
                 or DetectorCategory.MedicalRecordAccount or DetectorCategory.HealthPlanBeneficiary

@@ -86,6 +86,10 @@ public sealed record AcceptanceVerdict(bool Accepted, IReadOnlyList<string> Reas
 /// <param name="Rubric">The rubric, when a judge ran.</param>
 /// <param name="Judge">The judge configuration, when a judge ran.</param>
 /// <param name="CalibrationHash">The content hash of the calibration that let the judge's scores count.</param>
+/// <param name="ServerExecution">
+/// The server's statement that it executed the run itself (ADR-2634 §4.4); absent on a record a client submitted. It is
+/// part of the hashed record, so the stored content hash covers who ran it, when, and against what.
+/// </param>
 public sealed record EvaluationRunRecord(
     Guid RunId,
     ConfigurationRef Configuration,
@@ -99,7 +103,8 @@ public sealed record EvaluationRunRecord(
     AcceptanceVerdict Verdict,
     RubricRef? Rubric = null,
     ConfigurationRef? Judge = null,
-    string? CalibrationHash = null)
+    string? CalibrationHash = null,
+    ServerExecution? ServerExecution = null)
 {
     /// <summary>The record as stored and attested: indented JSON in the evaluation file format.</summary>
     public string ToJson() => JsonSerializer.Serialize(this, EvaluationJson.Options);
@@ -112,6 +117,32 @@ public sealed record EvaluationRunRecord(
     public static EvaluationRunRecord FromJson(string json) =>
         JsonSerializer.Deserialize<EvaluationRunRecord>(json, EvaluationJson.Options)
         ?? throw new JsonException("The run record is empty.");
+}
+
+/// <summary>
+/// The server's attestation that it executed an evaluation run itself, on the configuration version and the pinned set
+/// it loaded from its own shipped resources (ADR-2634 §4.4). Only the server writes it, into a record it stores with
+/// origin <c>server</c>; the record's kernel content hash covers it, so it is re-verified on every read and before a
+/// qualification rests on the run.
+/// </summary>
+/// <param name="Origin">Always <see cref="ServerOrigin"/>: the marker that the server ran the cases.</param>
+/// <param name="ExecutedBy">The kernel actor id of the person who asked the server to run the evaluation.</param>
+/// <param name="ExecutedAt">When the server finished the run and attested it, from <c>IClock</c>.</param>
+/// <param name="ConfigurationHash">The content hash of the configuration version the server ran.</param>
+/// <param name="EvaluationSetHash">The content hash of the evaluation set file the server loaded and verified.</param>
+/// <param name="SetSource">Where the server loaded the set from, such as an embedded resource name.</param>
+/// <param name="Harness">The harness that ran it: its name and the module's version.</param>
+public sealed record ServerExecution(
+    string Origin,
+    string ExecutedBy,
+    DateTimeOffset ExecutedAt,
+    string ConfigurationHash,
+    string EvaluationSetHash,
+    string SetSource,
+    string Harness)
+{
+    /// <summary>The origin value of a run the server executed.</summary>
+    public const string ServerOrigin = "server";
 }
 
 /// <summary>A stored run's metrics and verdict.</summary>

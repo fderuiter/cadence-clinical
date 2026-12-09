@@ -43,6 +43,14 @@
     <EmbeddedResource Include="Inference\Suppliers\*.json" LogicalName="Cadence.Modules.Intelligence.Inference.Suppliers.%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!--
+    The starter tasks' pinned evaluation sets (ADR-2634 §4.1) ship inside the assembly too, so the set a qualification
+    rests on is exactly the reviewed file. Resource names end in .evalset.json: the server-side set catalogue reads them.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Tasks\Starter\*.evalset.json" LogicalName="Cadence.Modules.Intelligence.Tasks.Starter.%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Cadence.UnitTests" />
     <InternalsVisibleTo Include="Cadence.IntegrationTests" />

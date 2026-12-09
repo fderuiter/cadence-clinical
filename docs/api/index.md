@@ -14,9 +14,9 @@ Each page lists the operations a .NET service serves. The specs come from the se
 | [execution_forms](execution_forms.md) | 17 |
 | [fileshare](fileshare.md) | 2 |
 | [imaging](imaging.md) | 11 |
-| [intelligence](intelligence.md) | 12 |
+| [intelligence](intelligence.md) | 16 |
 | [interop](interop.md) | 28 |
-| [kernel](kernel.md) | 96 |
+| [kernel](kernel.md) | 97 |
 | [knowledge](knowledge.md) | 17 |
 | [notifications](notifications.md) | 3 |
 | [org](org.md) | 2 |

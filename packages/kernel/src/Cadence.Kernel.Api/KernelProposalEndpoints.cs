@@ -24,7 +24,7 @@ namespace Cadence.Kernel.Api;
 /// proposal is seen by whoever may see it in its study (ADR-2457); each affected object the reader may not see is masked
 /// in place (ADR-2471), so a reviewer always sees how many objects a proposal names. Rejection is a kernel command sent
 /// through <see cref="IKernelCommandSender"/> with the signed reason for change; approval needs an electronic signature
-/// and is not served here yet (#5552).
+/// and is served by <see cref="KernelProposalApprovalEndpoints"/>.
 /// </summary>
 public static class KernelProposalEndpoints
 {
@@ -57,6 +57,8 @@ public static class KernelProposalEndpoints
             .WithSummary("Rejects an open proposal; the signed reason for change is the rejection reason (proposal.reject).")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesKernelCommand<RejectProposal>();
+
+        group.MapProposalApproval();
 
         return kernel;
     }
@@ -171,10 +173,10 @@ public static class KernelProposalEndpoints
         return await KernelReadMasking.MaskAsync(visibility, actor, tenant, nodes, cancellationToken).ConfigureAwait(false);
     }
 
-    private static ProposalId? ParseProposal(string text) =>
+    internal static ProposalId? ParseProposal(string text) =>
         NodeRef.TryParse(text, out var node) && node.Kind == NodeKinds.Proposal ? ProposalId.FromGuid(node.Id) : null;
 
-    private static ProblemHttpResult ProposalRefInvalid(string text) =>
+    internal static ProblemHttpResult ProposalRefInvalid(string text) =>
         KernelProblems.BadRequest("Invalid NodeRef", $"'{text}' is not a proposal NodeRef (proposal:<uuid>).");
 }
 

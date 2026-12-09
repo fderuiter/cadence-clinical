@@ -89,6 +89,18 @@ public sealed class DeidComplianceServiceTests : IDisposable
         DeidComplianceService.ScanText("apps/x/Seed.ts", line, Detector).Select(f => f.Category).Should().Contain(category);
     }
 
+    [Fact]
+    public void ScanText_AllowsOnlyTheReviewDateInAnEvaluationCaseProvenance()
+    {
+        const string Path = "apps/intelligence/src/Tasks/Starter/sample.v1.evalset.json";
+
+        DeidComplianceService.ScanText(Path, "        \"reviewedOn\": \"2026-12-01\"", Detector).Should().BeEmpty();
+        DeidComplianceService.ScanText(Path, "        \"prompt\": \"Visit on 2026-12-01\"", Detector)
+            .Select(f => f.Category).Should().Contain(DetectorCategory.Dates);
+        DeidComplianceService.ScanText("apps/x/Seed.json", "        \"reviewedOn\": \"2026-12-01\"", Detector)
+            .Select(f => f.Category).Should().Contain(DetectorCategory.Dates);
+    }
+
     [Theory]
     [InlineData("fderuiter@cadence.clinical", true)]
     [InlineData("ops@sub.cadence-clinical.com", true)]

@@ -9,15 +9,35 @@ using Cadence.Core.Domain;
 using Cadence.Kernel;
 using Cadence.Modules.Intelligence.Evaluation;
 using Cadence.Modules.Intelligence.Evaluation.Runs;
+using Cadence.Modules.Intelligence.Evaluation.Sets;
 
 namespace Cadence.Modules.Intelligence.Domain;
+
+/// <summary>Why a stored evaluation run cannot back a qualification.</summary>
+/// <param name="Imported">True when the run was submitted by a client rather than executed by the server.</param>
+/// <param name="Reason">What is wrong, for the person qualifying.</param>
+public sealed record EvidenceRefusal(bool Imported, string Reason);
+
+/// <summary>Where a stored evaluation run's case results came from (ADR-2634 §4.4).</summary>
+public enum EvaluationRunOrigin
+{
+    /// <summary>
+    /// A client ran the harness and submitted the record. The server checked it is internally consistent, but not that
+    /// the model answered that way, so it is a record only and never backs a qualification.
+    /// </summary>
+    Imported = 1,
+
+    /// <summary>The server ran the configuration on its own shipped evaluation set and attested the record it wrote.</summary>
+    Server = 2,
+}
 
 /// <summary>
 /// A stored evaluation run (ADR-2634 §4.4, #5574): the run record a qualification rests on, kept in the module's schema
 /// as canonical JSON with its kernel content hash. The server admits a record only when it evaluated a shipped
 /// configuration version against exactly its pinned set, criteria and provider, and its metrics and verdict follow
-/// from its case results (<see cref="Problems"/>), so a qualification never rests on a caller's word that a run passed.
-/// Written only by <c>RecordEvaluationRun</c>, never changed.
+/// from its case results (<see cref="Problems"/>). Only a run the server executed itself (<see cref="EvaluationRunOrigin.Server"/>)
+/// whose stored record still hashes to its content hash can back a qualification (<see cref="WhyNotQualifyingEvidence"/>),
+/// so a qualification never rests on a caller's word that a run passed. Written only by <c>RecordEvaluationRun</c>, never changed.
 /// </summary>
 public sealed class EvaluationRun : AggregateRoot<Guid>
 {
@@ -25,10 +45,11 @@ public sealed class EvaluationRun : AggregateRoot<Guid>
     {
     }
 
-    private EvaluationRun(TenantId tenantId, EvaluationRunRecord record)
+    private EvaluationRun(TenantId tenantId, EvaluationRunRecord record, EvaluationRunOrigin origin)
         : base(IdFor(tenantId, record.RunId))
     {
         TenantId = tenantId;
+        Origin = origin;
         RunId = record.RunId;
         TaskKey = record.Configuration.Key;
         TaskVersion = record.Configuration.Version;
@@ -48,6 +69,9 @@ public sealed class EvaluationRun : AggregateRoot<Guid>
 
     /// <summary>The tenant the run was recorded in.</summary>
     public TenantId TenantId { get; private set; }
+
+    /// <summary>Whether the server executed the run or a client submitted it.</summary>
+    public EvaluationRunOrigin Origin { get; private set; }
 
     /// <summary>The run's id in the harness.</summary>
     public Guid RunId { get; private set; }
@@ -101,15 +125,123 @@ public sealed class EvaluationRun : AggregateRoot<Guid>
         return new Guid(hash.AsSpan(0, 16));
     }
 
-    /// <summary>Stores <paramref name="record"/>, which must have no <see cref="Problems"/> against its configuration.</summary>
-    public static EvaluationRun Record(TenantId tenantId, EvaluationRunRecord record)
+    /// <summary>Stores <paramref name="record"/> as a client-submitted (imported) run.</summary>
+    public static EvaluationRun Record(TenantId tenantId, EvaluationRunRecord record) => Record(tenantId, record, EvaluationRunOrigin.Imported);
+
+    /// <summary>
+    /// Stores <paramref name="record"/>, which must have no <see cref="Problems"/> against its configuration, with its
+    /// <paramref name="origin"/>. A server run carries its <see cref="ServerExecution"/>; an imported one does not.
+    /// </summary>
+    /// <exception cref="ArgumentException">The record's server execution does not match <paramref name="origin"/>.</exception>
+    public static EvaluationRun Record(TenantId tenantId, EvaluationRunRecord record, EvaluationRunOrigin origin)
     {
         ArgumentNullException.ThrowIfNull(record);
-        return new EvaluationRun(tenantId, record);
+        if ((origin == EvaluationRunOrigin.Server) != (record.ServerExecution is not null))
+        {
+            throw new ArgumentException("Only a server-executed run carries the server's execution statement.", nameof(record));
+        }
+
+        return new EvaluationRun(tenantId, record, origin);
     }
 
     /// <summary>The evidence a qualification records from this run.</summary>
     public EvaluationEvidence Evidence() => new(RunId.ToString("D"), RecordHash, EvaluationSetHash, SummaryJson);
+
+    /// <summary>True when the stored record still hashes to <see cref="RecordHash"/> and agrees with the row it is stored in.</summary>
+    public bool ContentHashVerified() => IntegrityProblem() is null;
+
+    /// <summary>
+    /// Why the stored row is not intact, or null when it is: the record no longer hashes to <see cref="RecordHash"/>, does
+    /// not parse, disagrees with the row's run id, configuration, set or verdict, or its server execution statement does
+    /// not match <see cref="Origin"/>.
+    /// </summary>
+    public string? IntegrityProblem()
+    {
+        if (!string.Equals(Cadence.Kernel.Trust.ContentHash.Compute(RecordJson), RecordHash, StringComparison.Ordinal))
+        {
+            return $"Evaluation run {RunId} no longer matches its content hash: the stored record was changed after it was recorded.";
+        }
+
+        EvaluationRunRecord record;
+        try
+        {
+            record = EvaluationRunRecord.FromJson(RecordJson);
+        }
+        catch (JsonException)
+        {
+            return $"Evaluation run {RunId}'s stored record is not an evaluation run record.";
+        }
+
+        if (record.RunId != RunId
+            || record.Configuration != new ConfigurationRef(TaskKey, TaskVersion, ConfigurationHash)
+            || record.Set != new EvaluationSetRef(EvaluationSetId, EvaluationSetVersion, EvaluationSetHash)
+            || record.Verdict.Accepted != Accepted)
+        {
+            return $"Evaluation run {RunId}'s stored record disagrees with the row it is stored in.";
+        }
+
+        return (Origin, record.ServerExecution) switch
+        {
+            (EvaluationRunOrigin.Server, null) => $"Evaluation run {RunId} is marked server-executed but its record carries no server execution statement.",
+            (EvaluationRunOrigin.Server, { } execution) when ServerExecutionProblem(record, execution) is { } problem => problem,
+            (EvaluationRunOrigin.Server, _) => null,
+            (_, null) => null,
+            _ => $"Evaluation run {RunId} is marked imported but its record claims server execution.",
+        };
+    }
+
+    /// <summary>
+    /// Why this stored run cannot back a qualification of <paramref name="configuration"/>, or null when it can: it was
+    /// imported rather than executed by this server, its stored record is not intact (<see cref="IntegrityProblem"/>), or
+    /// the record, read back, is no longer sound evidence for the configuration (<see cref="Problems"/>), for example a
+    /// case outcome or the metrics were edited. Whether it met its criteria is checked separately.
+    /// </summary>
+    public EvidenceRefusal? WhyNotQualifyingEvidence(TaskConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (Origin != EvaluationRunOrigin.Server)
+        {
+            return new EvidenceRefusal(
+                Imported: true,
+                $"Evaluation run {RunId} was submitted by a client, not executed by this server. Run the evaluation on the server (POST /api/v1/ai/tasks/{TaskKey}/versions/{TaskVersion}/evaluation-runs/execute) and qualify on that run.");
+        }
+
+        if (IntegrityProblem() is { } integrity)
+        {
+            return new EvidenceRefusal(Imported: false, integrity);
+        }
+
+        var record = EvaluationRunRecord.FromJson(RecordJson);
+        return Problems(configuration, record) is { Count: > 0 } problems
+            ? new EvidenceRefusal(Imported: false, $"Evaluation run {RunId}'s stored record is no longer sound evidence: {string.Join(" ", problems)}")
+            : null;
+    }
+
+    /// <summary>Why a server execution statement does not fit its record, or null when it does.</summary>
+    internal static string? ServerExecutionProblem(EvaluationRunRecord record, ServerExecution execution)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(execution);
+        if (!string.Equals(execution.Origin, ServerExecution.ServerOrigin, StringComparison.Ordinal))
+        {
+            return $"The server execution statement names origin '{execution.Origin}', not '{ServerExecution.ServerOrigin}'.";
+        }
+
+        if (string.IsNullOrWhiteSpace(execution.ExecutedBy) || string.IsNullOrWhiteSpace(execution.SetSource) || string.IsNullOrWhiteSpace(execution.Harness))
+        {
+            return "The server execution statement does not say who ran it, from which set source, or with which harness.";
+        }
+
+        if (!string.Equals(execution.ConfigurationHash, record.Configuration.ContentHash, StringComparison.Ordinal)
+            || !string.Equals(execution.EvaluationSetHash, record.Set.ContentHash, StringComparison.Ordinal))
+        {
+            return "The server execution statement names another configuration or set than the record.";
+        }
+
+        return execution.ExecutedAt < record.CompletedAt
+            ? "The server execution statement is dated before the run ended."
+            : null;
+    }
 
     /// <summary>
     /// Every reason <paramref name="record"/> cannot be evidence for <paramref name="configuration"/>: it evaluated

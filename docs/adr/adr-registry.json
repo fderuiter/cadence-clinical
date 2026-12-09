@@ -9,10 +9,10 @@
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 269,
-    "activeWithScheduledEnforcement": 105,
+    "activeWithConcreteEnforcement": 274,
+    "activeWithScheduledEnforcement": 100,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 69.69
+    "enforcementCoveragePercent": 70.98
   },
   "adrs": [
     {
@@ -12413,7 +12413,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 6"
+        "tests/Cadence.UnitTests/Intelligence/AgentRuntimeTests.cs"
       ]
     },
     {
@@ -12438,7 +12438,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 6"
+        "tests/Cadence.IntegrationTests/Intelligence/IntelligenceModulePostgresTests.cs"
       ]
     },
     {
@@ -12491,7 +12491,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 6"
+        "tests/Cadence.IntegrationTests/Kernel/KernelAgentPlanHostPostgresTests.cs"
       ]
     },
     {
@@ -12521,7 +12521,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 6"
+        "tests/Cadence.UnitTests/Intelligence/Evaluation/ServerAttestedEvaluationTests.cs"
       ]
     },
     {
@@ -12546,7 +12546,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "Scheduled: Phase 6"
+        "apps/web/tests/ai/ProposalReview.spec.ts"
       ]
     },
     {

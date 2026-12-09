@@ -7,6 +7,9 @@ import type { KernelProposal } from "../api/kernelApi";
  * proposal whatever the screen shows.
  */
 
+/** The media type of a plan the governed agent runtime stored; only these have a structured plan view. */
+export const AGENT_PLAN_MEDIA_TYPE = "application/vnd.cadence.agent-plan+json";
+
 /** True when an automation agent proposed it, so it carries the AI colour and label (UX-8). */
 export function isAgentProposal(proposal: KernelProposal): boolean {
   return proposal.proposed_by_kind === "AutomationAgent";
@@ -38,14 +41,22 @@ export function proposalSources(proposal: KernelProposal): ProposalSource[] {
 
 /**
  * How closely the reviewer must check before approving. A high-risk task configuration requires each source to be
- * opened (ADR-2630 §4.6). Task configurations and their risk class arrive with #5385; until a proposal names one, an
- * agent's proposal is reviewed as high risk, so the screen never asks less than the strictest configuration would.
+ * opened (ADR-2630 §4.6). An agent's proposal takes the risk class of the task configuration its stored plan names;
+ * when the plan names none the screen reviews it as high risk, so it never asks less than the strictest configuration.
  */
 export type ReviewRisk = "high" | "standard";
 
-export function reviewRisk(proposal: KernelProposal): ReviewRisk {
-  return isAgentProposal(proposal) ? "high" : "standard";
+export function reviewRisk(
+  proposal: KernelProposal,
+  riskClass?: string | null
+): ReviewRisk {
+  if (!isAgentProposal(proposal)) return "standard";
+  return riskClass === "Low" || riskClass === "Medium" ? "standard" : "high";
 }
+
+/** What the screen knows of the stored plan: none to read, still loading, read and verified, changed, or unreadable. */
+export type PlanReviewState =
+  "none" | "loading" | "verified" | "unverified" | "unavailable";
 
 /** One reason the screen cannot offer approval yet, in words the reviewer can act on. */
 export interface ApprovalBlocker {
@@ -54,7 +65,11 @@ export interface ApprovalBlocker {
     | "own-proposal"
     | "hidden-sources"
     | "unopened-sources"
-    | "signing-unavailable";
+    | "plan-loading"
+    | "plan-unverified"
+    | "plan-unavailable"
+    | "meaning-unconfirmed"
+    | "reason-missing";
   text: string;
 }
 
@@ -63,14 +78,30 @@ export interface ApprovalContext {
   reviewer: string;
   /** Sources the reviewer has opened on this screen. */
   opened: ReadonlySet<string>;
-  /** Whether this deployment can sign a proposal approval (#5552). */
-  signingAvailable: boolean;
+  /** The stored plan's state; an agent plan must be read and verified before it can be approved. */
+  plan?: PlanReviewState;
+  /** The plan's task configuration risk class, when the plan names one. */
+  riskClass?: string | null;
+  /** True once the reviewer has confirmed the signature means Approved (21 CFR 11.50). */
+  meaningConfirmed: boolean;
+  /** The reviewer's reason for approving, recorded with the signature. */
+  reason: string;
+  /** The shortest reason the kernel accepts. */
+  minimumReasonLength: number;
 }
 
 /** Every reason approval can't be offered now; empty when the reviewer may sign. */
 export function approvalBlockers(
   proposal: KernelProposal,
-  { reviewer, opened, signingAvailable }: ApprovalContext
+  {
+    reviewer,
+    opened,
+    plan = "none",
+    riskClass = null,
+    meaningConfirmed,
+    reason,
+    minimumReasonLength,
+  }: ApprovalContext
 ): ApprovalBlocker[] {
   const blockers: ApprovalBlocker[] = [];
   if (proposal.status !== "Open") {
@@ -94,7 +125,7 @@ export function approvalBlockers(
       text: `You may not see ${hidden} of the objects it names, so you can't review all of it. Ask someone who can see them to approve it.`,
     });
   }
-  if (reviewRisk(proposal) === "high") {
+  if (reviewRisk(proposal, riskClass) === "high") {
     const left = sources.filter(
       (s) => s.mask === null && !opened.has(s.ref)
     ).length;
@@ -105,10 +136,48 @@ export function approvalBlockers(
       });
     }
   }
-  if (!signingAvailable) {
+  const planProblem = planBlocker(plan);
+  if (planProblem) blockers.push(planProblem);
+  blockers.push(
+    ...signatureBlockers(meaningConfirmed, reason, minimumReasonLength)
+  );
+  return blockers;
+}
+
+const PLAN_BLOCKERS: Partial<Record<PlanReviewState, ApprovalBlocker>> = {
+  loading: { id: "plan-loading", text: "The stored plan is still loading." },
+  unverified: {
+    id: "plan-unverified",
+    text: "The stored plan no longer matches its verification digest, so it can't be approved. Reject it and ask for a new proposal.",
+  },
+  unavailable: {
+    id: "plan-unavailable",
+    text: "The stored plan couldn't be read, so it can't be reviewed. Try again before approving.",
+  },
+};
+
+/** Why the stored plan stops approval, or null when it is verified or there is none to read. */
+function planBlocker(plan: PlanReviewState): ApprovalBlocker | null {
+  return PLAN_BLOCKERS[plan] ?? null;
+}
+
+/** What the signature itself still needs: its meaning confirmed and a reason (21 CFR 11.50). */
+function signatureBlockers(
+  meaningConfirmed: boolean,
+  reason: string,
+  minimumReasonLength: number
+): ApprovalBlocker[] {
+  const blockers: ApprovalBlocker[] = [];
+  if (!meaningConfirmed) {
     blockers.push({
-      id: "signing-unavailable",
-      text: "Approving requires an electronic signature, which isn't available in the web workspace yet. You can still reject this proposal below.",
+      id: "meaning-unconfirmed",
+      text: "Confirm what your signature means: you approve this proposal.",
+    });
+  }
+  if (reason.trim().length < minimumReasonLength) {
+    blockers.push({
+      id: "reason-missing",
+      text: `Give your reason for approving (at least ${minimumReasonLength} characters); it is recorded with your signature.`,
     });
   }
   return blockers;
