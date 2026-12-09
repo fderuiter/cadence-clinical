@@ -5,7 +5,7 @@
   <ContextualHelpDrawer
     v-if="showContextualHelp && hasActivatedContextualHelp"
   />
-  <Teleport v-if="peekState.open" to="body">
+  <Teleport v-if="canShowEntityPeekDrawer && peekState.open" to="body">
     <EntityPeekDrawerHost />
   </Teleport>
   <Teleport v-if="hasActivatedToastHost" to="body">
@@ -48,7 +48,7 @@ import {
 } from "./utils/lazyOverlay.js";
 import "./style.css";
 
-const { state: peekState } = useEntityPeekDrawer();
+const { state: peekState, resetPeek } = useEntityPeekDrawer();
 const route = useRoute();
 const authStore = useAuthStore();
 const pinia = resolveStorePinia(authStore);
@@ -72,6 +72,19 @@ const showContextualHelp = computed(
     route?.name !== "login" &&
     route?.path !== "/login"
 );
+
+const canShowEntityPeekDrawer = computed(
+  () =>
+    Boolean(authStore.isAuthenticated) &&
+    route?.name !== "login" &&
+    route?.path !== "/login"
+);
+
+watch(canShowEntityPeekDrawer, (allowed) => {
+  if (!allowed) {
+    resetPeek();
+  }
+});
 
 const isKnowledgeOverlayActive = computed(() => {
   const activePinia = resolveStorePinia(authStore) || pinia;

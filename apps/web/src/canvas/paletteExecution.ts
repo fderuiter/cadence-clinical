@@ -13,6 +13,10 @@ import {
   buildProductSwitcherItems,
 } from "../router/productShell";
 import { isDemoBuild } from "../utils/demoMode.js";
+import {
+  openEntityPeekDrawer,
+  type PeekItem,
+} from "../composables/useEntityPeekDrawer";
 import { formatNodeRef, parseNodeRef } from "./nodeRef";
 import {
   ETMF_ROLES,
@@ -342,8 +346,10 @@ export async function executePaletteTarget(
     currentQuery?: LocationQuery;
     activeStudyCode?: string;
     workspaceScope?: Partial<WorkspaceScopeSnapshot> | null;
+    triggerEl?: HTMLElement | null;
     onAction?: (action: PaletteWorkspaceAction) => void;
     onFocusInspector?: (nodeRef?: string | null) => void | Promise<void>;
+    onPeekEntity?: (item: PeekItem) => void;
   }
 ): Promise<void> {
   if (target.action) {
@@ -369,6 +375,46 @@ export async function executePaletteTarget(
       },
       null
     );
+
+  const openPeek = context.onPeekEntity ?? openEntityPeekDrawer;
+  const peekableKinds = new Set([
+    "enrollment",
+    "participant",
+    "site",
+    "study_site",
+    "protocol_version",
+  ]);
+  const inferredKind =
+    cleanQueryString(target.nodeKind) ||
+    parseNodeRef(cleanQueryString(target.nodeRef))?.kind ||
+    (target.participant ? "enrollment" : "");
+  const peekNodeRef =
+    cleanQueryString(target.nodeRef) ||
+    cleanQueryString(target.participant?.enrollment_ref) ||
+    (target.participant?.id ? `enrollment:${target.participant.id}` : "");
+
+  if (
+    !target.directNavigate &&
+    peekNodeRef &&
+    !peekNodeRef.startsWith("masked:") &&
+    peekableKinds.has(inferredKind)
+  ) {
+    openPeek({
+      nodeRef: peekNodeRef,
+      label:
+        cleanQueryString(target.nodeLabel) ||
+        cleanQueryString(target.nodeCode) ||
+        cleanQueryString(target.participant?.subject_id) ||
+        undefined,
+      studyCode:
+        cleanQueryString(target.studyCode) ||
+        cleanQueryString(target.participant?.study_id) ||
+        priorStudyCode ||
+        undefined,
+      triggerEl: context.triggerEl ?? null,
+    });
+    return;
+  }
 
   if (target.nodeRef) {
     const steps = await tryFetchZoomPath(target.nodeRef);

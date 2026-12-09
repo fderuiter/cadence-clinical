@@ -910,12 +910,16 @@ jobs:
 
       - name: Run Web Application E2E Workflow Tests
         env:
-          DEMO_MODE: "false"
-        run: pnpm --filter web test:e2e:workflows
+          DEMO_MODE: "true"
+        run: pnpm --filter web test:e2e:demo-workflows
 
       - name: Run Browser-to-Database Correction Integration Test
         id: run_browser_correction_test
         run: dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger "trx;LogFilePrefix=gxp_browser"
+
+      - name: Run Live Postgres SigningProxy E2E Workflow Tests
+        id: run_live_stack_browser_tests
+        run: dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger "trx;LogFilePrefix=gxp_live_browser"
 
       - name: Upload Browser TRX Test Report
         if: always()
@@ -929,7 +933,7 @@ jobs:
           retention-days: 400
 
       - name: Upload Verified Browser GxP Test Evidence
-        if: steps.run_browser_correction_test.outcome == 'success'
+        if: steps.run_browser_correction_test.outcome == 'success' && steps.run_live_stack_browser_tests.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: gxp-browser-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}

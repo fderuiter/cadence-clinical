@@ -19,11 +19,12 @@ Per **K-TRUTH-1** and **K-SCOPE-1**, Cadence Core owns canonical participant ide
 
 ## Physical Public-Edge Isolation (`Cadence.Beacon.Portal`)
 
-`Cadence.Beacon.Portal` is a physically isolated ASP.NET Core host dedicated to external participant ingress:
+`Cadence.Beacon.Portal` is a physically isolated, stateless, DB-free ASP.NET Core BFF edge proxy dedicated to external participant ingress:
 
-- **Zero staff/blinding assembly references:** References ONLY `Cadence.Core.GxP`, `Cadence.Products.Beacon.Contracts`, and `Cadence.Products.Beacon`. It has zero references to `Cadence.Platform.Host`, `Cadence.Products.Allocate*`, `Cadence.Products.Atlas*`, `Cadence.Products.Blueprint*`, `Cadence.Products.Assure*`, `Cadence.Products.Lens*`, `Cadence.Products.Vigil*`, or `Cadence.Workspace.*`.
-- **Dedicated participant identity middleware:** Validates participant-scoped credentials independently of staff gateway cookies/tokens. Staff or non-participant tokens are rejected on `/api/v1/participant/*`.
-- **Narrow route surface:** Maps ONLY `/healthz/live`, `/healthz/ready`, `/status`, and `/api/v1/participant/*`. Any staff route (`/api/v1/beacon`, `/api/v1/core`, `/api/v1/allocate`, `/api/v1/atlas`) fails closed (`403`/`404`).
+- **Zero DB, staff, or blinding assembly references (direct or transitive):** References ONLY `Cadence.Beacon.Edge.Contracts` and `Cadence.Kernel.Abstractions` (plus `Microsoft.AspNetCore.Authentication.JwtBearer`). Its full transitive closure has zero references to `Cadence.Database`, `Microsoft.EntityFrameworkCore*`, `Npgsql*`, `MassTransit.EntityFrameworkCore`, `Cadence.Core.GxP`, `Cadence.Security`, `Cadence.Platform.Host`, `Cadence.Products.*`, or `Cadence.Workspace.*`.
+- **Dedicated participant OIDC & fail-closed identity middleware:** Validates `cadence-participant` OIDC JWTs (`aud = cadence-beacon-portal`) and time-bounded signed participant tokens independently of staff gateway cookies/tokens. Staff `cadence-web` tokens, expired tokens, and non-participant roles are rejected on `/api/v1/participant/*`, and startup fails closed if no participant auth mechanism is configured.
+- **Mediated internal channel:** Forwards validated `/api/v1/participant/*` traffic to `/internal/v1/beacon/participant/*` on `Cadence.Platform.Host` authenticated with a dedicated non-staff HMAC key (`BEACON_EDGE_INTERNAL_KEY`) and `IClock` timestamp.
+- **Narrow route surface & rate limiting:** Maps ONLY `/healthz/live`, `/healthz/ready`, `/status`, and `/api/v1/participant/*` behind partitioned sliding-window rate limits (client IP for anonymous ingress, `(TenantId, ParticipantSubject)` for authenticated participants). Any staff route (`/api/v1/beacon`, `/api/v1/core`, `/api/v1/allocate`, `/api/v1/atlas`, `/api/v1/folio`, `/api/v1/blueprint`, `/api/v1/assure`, `/api/v1/vigil`, `/api/v1/lens`) fails closed with `403 Forbidden`.
 - **Blinding protection:** Neither Beacon nor `Cadence.Beacon.Portal` can access `allocate` treatment arm assignments or unblinded randomization tables.
 
 ## Core Capabilities

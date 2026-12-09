@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
+using Cadence.Core.GxP.Time;
 using Cadence.Products.Assure.Contracts;
+using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Assure.Quality;
 
 using Microsoft.AspNetCore.Builder;
@@ -16,7 +19,8 @@ using Microsoft.AspNetCore.Routing;
 namespace Cadence.Products.Assure.Endpoints;
 
 /// <summary>
-/// Minimal API route registrations for Cadence Assure quality governance, lock readiness, and inspection evidence.
+/// Minimal API route registrations for Cadence Assure quality governance, lock readiness,
+/// study lock enforcement, inspection evidence, KRI monitoring, and release disposition.
 /// </summary>
 public static class AssureEndpoints
 {
@@ -32,9 +36,14 @@ public static class AssureEndpoints
         string? SignerDisplayName,
         string ReasonForChange);
 
+    public sealed record CloseCapaRequest(
+        ClinicalTenantId TenantKey,
+        ClinicalStudyId StudyKey,
+        string? ResolutionReason);
+
     /// <summary>
-    /// Maps Assure endpoints under <c>/api/v1/assure</c> guarded by <c>RequireAuthorization</c>
-    /// and <c>RequireGxPCapability</c>.
+    /// Maps Assure endpoints under <c>/api/v1/assure</c> guarded by <c>RequireAuthorization</c>,
+    /// <c>RequireGxPCapability</c>, <c>CanAccessStudy</c>, <c>X-Change-Reason</c>, and <c>Idempotency-Key</c>.
     /// </summary>
     public static IEndpointRouteBuilder MapAssureEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -68,6 +77,16 @@ public static class AssureEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        group.MapPost("/capas/{capaId:guid}/close", CloseCapaAsync)
+            .WithName("AssureCloseCapa")
+            .RequireGxPCapability("assure.capa.write")
+            .Produces<AssureCapaSummary>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         group.MapGet("/capas", ListCapasAsync)
             .WithName("AssureListCapas")
             .RequireGxPCapability("assure.capa.read")
@@ -88,6 +107,7 @@ public static class AssureEndpoints
             .RequireGxPCapability("assure.lock.enforce")
             .RequireGxPProductSignature("LOCK_STUDY_DATABASE", static http => http.Request.Path.Value ?? "/api/v1/assure/lock")
             .Produces<StudyLockEnforcementResult>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -101,42 +121,52 @@ public static class AssureEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        group.MapAssureKriEndpoints();
+        group.MapAssureDispositionEndpoints();
+
         return endpoints;
     }
 
     private static async Task<IResult> RegisterCtqFactorAsync(
         [FromBody] CtqFactorRegistration request,
         [FromServices] IAssureQualityService qualityService,
+        [FromServices] AssureDbContext db,
+        [FromServices] IGxPClock clock,
         [FromServices] IGxPScopeGuard scopeGuard,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        if (request.TenantKey != caller.TenantId)
+        if (AssureEndpointGuards.ValidateTenantAndStudyScope(scopeGuard, caller, request.TenantKey, request.StudyKey) is { } scopeError)
         {
-            return TenantMismatchProblem();
+            return scopeError;
+        }
+
+        if (!AssureEndpointGuards.TryRequireChangeReason(httpContext, out string changeReason, out IResult? reasonError))
+        {
+            return reasonError!;
+        }
+
+        if (!AssureEndpointGuards.TryRequireIdempotencyKey(httpContext, out string idempotencyKey, out IResult? idemError))
+        {
+            return idemError!;
         }
 
         try
         {
-            CtqFactorSummary factor = await qualityService
-                .RegisterCtqFactorAsync(caller, request, cancellationToken)
-                .ConfigureAwait(false);
-            return TypedResults.Ok(factor);
+            CtqFactorRegistration effective = request with { ReasonForChange = changeReason };
+            return await AssureEndpointGuards.ExecuteIdempotentAsync(
+                db, clock, caller, request.StudyKey, "POST:/ctq", idempotencyKey, changeReason,
+                ct => qualityService.RegisterCtqFactorAsync(caller, effective, ct),
+                cancellationToken).ConfigureAwait(false);
         }
         catch (StudyLockActiveException ex)
         {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: ex.ErrorCode,
-                detail: ex.Message);
+            return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: ex.ErrorCode, detail: ex.Message);
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "ASSURE.INVALID_REQUEST",
-                detail: ex.Message);
+            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "ASSURE.INVALID_REQUEST", detail: ex.Message);
         }
     }
 
@@ -148,8 +178,14 @@ public static class AssureEndpoints
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        var studyId = new ClinicalStudyId(studyKey);
+        if (AssureEndpointGuards.ValidateStudyScope(scopeGuard, caller, studyId) is { } scopeError)
+        {
+            return scopeError;
+        }
+
         IReadOnlyList<CtqFactorSummary> factors = await qualityService
-            .ListCtqFactorsAsync(caller.TenantId, new ClinicalStudyId(studyKey), cancellationToken)
+            .ListCtqFactorsAsync(caller.TenantId, studyId, cancellationToken)
             .ConfigureAwait(false);
         return TypedResults.Ok(factors);
     }
@@ -157,36 +193,93 @@ public static class AssureEndpoints
     private static async Task<IResult> OpenCapaAsync(
         [FromBody] AssureCapaRequest request,
         [FromServices] IAssureQualityService qualityService,
+        [FromServices] AssureDbContext db,
+        [FromServices] IGxPClock clock,
         [FromServices] IGxPScopeGuard scopeGuard,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        if (request.TenantKey != caller.TenantId)
+        if (AssureEndpointGuards.ValidateTenantAndStudyScope(scopeGuard, caller, request.TenantKey, request.StudyKey) is { } scopeError)
         {
-            return TenantMismatchProblem();
+            return scopeError;
+        }
+
+        if (!AssureEndpointGuards.TryRequireChangeReason(httpContext, out string changeReason, out IResult? reasonError))
+        {
+            return reasonError!;
+        }
+
+        if (!AssureEndpointGuards.TryRequireIdempotencyKey(httpContext, out string idempotencyKey, out IResult? idemError))
+        {
+            return idemError!;
         }
 
         try
         {
-            AssureCapaSummary capa = await qualityService
-                .OpenCapaAsync(caller, request, cancellationToken)
-                .ConfigureAwait(false);
-            return TypedResults.Ok(capa);
+            AssureCapaRequest effective = request with { ReasonForChange = changeReason };
+            return await AssureEndpointGuards.ExecuteIdempotentAsync(
+                db, clock, caller, request.StudyKey, "POST:/capas", idempotencyKey, changeReason,
+                ct => qualityService.OpenCapaAsync(caller, effective, ct),
+                cancellationToken).ConfigureAwait(false);
         }
         catch (StudyLockActiveException ex)
         {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: ex.ErrorCode,
-                detail: ex.Message);
+            return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: ex.ErrorCode, detail: ex.Message);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "ASSURE.INVALID_CAPA_REQUEST",
-                detail: ex.Message);
+            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "ASSURE.INVALID_CAPA_REQUEST", detail: ex.Message);
+        }
+    }
+
+    private static async Task<IResult> CloseCapaAsync(
+        Guid capaId,
+        [FromBody] CloseCapaRequest request,
+        [FromServices] IAssureQualityService qualityService,
+        [FromServices] AssureDbContext db,
+        [FromServices] IGxPClock clock,
+        [FromServices] IGxPScopeGuard scopeGuard,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        if (AssureEndpointGuards.ValidateTenantAndStudyScope(scopeGuard, caller, request.TenantKey, request.StudyKey) is { } scopeError)
+        {
+            return scopeError;
+        }
+
+        if (!AssureEndpointGuards.TryRequireChangeReason(httpContext, out string changeReason, out IResult? reasonError))
+        {
+            return reasonError!;
+        }
+
+        if (!AssureEndpointGuards.TryRequireIdempotencyKey(httpContext, out string idempotencyKey, out IResult? idemError))
+        {
+            return idemError!;
+        }
+
+        try
+        {
+            string effectiveReason = string.IsNullOrWhiteSpace(request.ResolutionReason)
+                ? changeReason
+                : request.ResolutionReason.Trim();
+            return await AssureEndpointGuards.ExecuteIdempotentAsync(
+                db, clock, caller, request.StudyKey, $"POST:/capas/{capaId:D}/close", idempotencyKey, changeReason,
+                ct => qualityService.CloseCapaAsync(caller, request.TenantKey, request.StudyKey, capaId, effectiveReason, ct),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (StudyLockActiveException ex)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: ex.ErrorCode, detail: ex.Message);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, title: "ASSURE.CAPA_NOT_FOUND", detail: ex.Message);
+        }
+        catch (ArgumentException ex)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "ASSURE.INVALID_CAPA_REQUEST", detail: ex.Message);
         }
     }
 
@@ -198,8 +291,14 @@ public static class AssureEndpoints
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        var studyId = new ClinicalStudyId(studyKey);
+        if (AssureEndpointGuards.ValidateStudyScope(scopeGuard, caller, studyId) is { } scopeError)
+        {
+            return scopeError;
+        }
+
         IReadOnlyList<AssureCapaSummary> capas = await qualityService
-            .ListCapasAsync(caller.TenantId, new ClinicalStudyId(studyKey), cancellationToken)
+            .ListCapasAsync(caller.TenantId, studyId, cancellationToken)
             .ConfigureAwait(false);
         return TypedResults.Ok(capas);
     }
@@ -207,29 +306,39 @@ public static class AssureEndpoints
     private static async Task<IResult> EvaluateLockReadinessAsync(
         [FromBody] LockReadinessRequest request,
         [FromServices] IAssureQualityService qualityService,
+        [FromServices] AssureDbContext db,
+        [FromServices] IGxPClock clock,
         [FromServices] IGxPScopeGuard scopeGuard,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        if (request.TenantKey != caller.TenantId)
+        if (AssureEndpointGuards.ValidateTenantAndStudyScope(scopeGuard, caller, request.TenantKey, request.StudyKey) is { } scopeError)
         {
-            return TenantMismatchProblem();
+            return scopeError;
+        }
+
+        if (!AssureEndpointGuards.TryRequireChangeReason(httpContext, out string changeReason, out IResult? reasonError))
+        {
+            return reasonError!;
+        }
+
+        if (!AssureEndpointGuards.TryRequireIdempotencyKey(httpContext, out string idempotencyKey, out IResult? idemError))
+        {
+            return idemError!;
         }
 
         try
         {
-            LockReadinessSnapshot snapshot = await qualityService
-                .EvaluateLockReadinessAsync(caller, request, cancellationToken)
-                .ConfigureAwait(false);
-            return TypedResults.Ok(snapshot);
+            LockReadinessRequest effective = request with { ReasonForChange = changeReason };
+            return await AssureEndpointGuards.ExecuteIdempotentAsync(
+                db, clock, caller, request.StudyKey, "POST:/lock-readiness", idempotencyKey, changeReason,
+                ct => qualityService.EvaluateLockReadinessAsync(caller, effective, ct),
+                cancellationToken).ConfigureAwait(false);
         }
         catch (ArgumentException ex)
         {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "ASSURE.INVALID_REQUEST",
-                detail: ex.Message);
+            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "ASSURE.INVALID_REQUEST", detail: ex.Message);
         }
     }
 
@@ -241,14 +350,26 @@ public static class AssureEndpoints
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        if (request.TenantKey != caller.TenantId)
+        if (AssureEndpointGuards.ValidateTenantAndStudyScope(scopeGuard, caller, request.TenantKey, request.StudyKey) is { } scopeError)
         {
-            return TenantMismatchProblem();
+            return scopeError;
+        }
+
+        if (!AssureEndpointGuards.TryRequireChangeReason(httpContext, out string changeReason, out IResult? reasonError))
+        {
+            return reasonError!;
+        }
+
+        if (!AssureEndpointGuards.TryRequireIdempotencyKey(httpContext, out string idempotencyKey, out IResult? idemError))
+        {
+            return idemError!;
         }
 
         string verifiedSignerDisplayName = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
+        string? sigToken = httpContext.Request.Headers[AssureEndpointGuards.SigTokenHeaderName].FirstOrDefault();
+
         StudyLockEnforcementResult result = await qualityService
-            .LockStudyAsync(caller, request.TenantKey, request.StudyKey, verifiedSignerDisplayName, request.ReasonForChange, cancellationToken)
+            .LockStudyAsync(caller, request.TenantKey, request.StudyKey, verifiedSignerDisplayName, changeReason, sigToken, idempotencyKey, cancellationToken)
             .ConfigureAwait(false);
 
         if (!result.IsLocked || !string.IsNullOrEmpty(result.ErrorCode))
@@ -265,36 +386,39 @@ public static class AssureEndpoints
     private static async Task<IResult> AssembleInspectionBinderAsync(
         [FromBody] InspectionBinderRequest request,
         [FromServices] IAssureQualityService qualityService,
+        [FromServices] AssureDbContext db,
+        [FromServices] IGxPClock clock,
         [FromServices] IGxPScopeGuard scopeGuard,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        if (request.TenantKey != caller.TenantId)
+        if (AssureEndpointGuards.ValidateTenantAndStudyScope(scopeGuard, caller, request.TenantKey, request.StudyKey) is { } scopeError)
         {
-            return TenantMismatchProblem();
+            return scopeError;
+        }
+
+        if (!AssureEndpointGuards.TryRequireChangeReason(httpContext, out string changeReason, out IResult? reasonError))
+        {
+            return reasonError!;
+        }
+
+        if (!AssureEndpointGuards.TryRequireIdempotencyKey(httpContext, out string idempotencyKey, out IResult? idemError))
+        {
+            return idemError!;
         }
 
         string verifiedSignerDisplayName = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
         try
         {
-            InspectionEvidenceBinder binder = await qualityService
-                .AssembleInspectionBinderAsync(caller, request.TenantKey, request.StudyKey, verifiedSignerDisplayName, request.ReasonForChange, cancellationToken)
-                .ConfigureAwait(false);
-            return TypedResults.Ok(binder);
+            return await AssureEndpointGuards.ExecuteIdempotentAsync(
+                db, clock, caller, request.StudyKey, "POST:/inspection-binder", idempotencyKey, changeReason,
+                ct => qualityService.AssembleInspectionBinderAsync(caller, request.TenantKey, request.StudyKey, verifiedSignerDisplayName, changeReason, ct),
+                cancellationToken).ConfigureAwait(false);
         }
         catch (ArgumentException ex)
         {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "ASSURE.INVALID_REQUEST",
-                detail: ex.Message);
+            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "ASSURE.INVALID_REQUEST", detail: ex.Message);
         }
     }
-
-    private static IResult TenantMismatchProblem() =>
-        TypedResults.Problem(
-            statusCode: StatusCodes.Status403Forbidden,
-            title: "Forbidden",
-            detail: "Requested tenant scope does not match the authenticated caller tenant.");
 }

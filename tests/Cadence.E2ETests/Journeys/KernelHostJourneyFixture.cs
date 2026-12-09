@@ -19,6 +19,7 @@ using Cadence.Security.Authentication;
 using Cadence.Testing.Commands;
 using Cadence.Testing.Security;
 using Cadence.TestSupport.Database;
+using Cadence.TestSupport.E2E;
 
 using FluentAssertions;
 
@@ -170,6 +171,44 @@ public sealed class KernelHostJourneyFixture : IAsyncLifetime
     public HttpClient Caller(string tenantCode, string userId)
     {
         return (_host ?? throw new InvalidOperationException(PostgresTestServer.SkipReason)).CreateSignedClient(new GatewayIdentity(userId, [], [], TenantId: tenantCode));
+    }
+
+    /// <summary>An unsigned <see cref="HttpClient"/> backed by the live kernel host for use behind <see cref="LiveStackSigningProxy"/>.</summary>
+    public HttpClient CreateHostClient()
+    {
+        return (_host ?? throw new InvalidOperationException(PostgresTestServer.SkipReason)).CreateClient();
+    }
+
+    /// <summary>
+    /// Starts a <see cref="LiveStackSigningProxy"/> routing browser traffic into the live PostgreSQL-backed kernel host
+    /// (plus any additional service hosts supplied in <paramref name="additionalServices"/>), supporting persona context
+    /// switching and real HS256 <c>X-Sig-Token</c> issuance without Keycloak.
+    /// </summary>
+    public Task<LiveStackSigningProxy> StartSigningProxyAsync(
+        GatewayIdentity initialPersona,
+        IReadOnlyDictionary<string, HttpClient>? additionalServices = null,
+        IReadOnlyDictionary<string, GatewayIdentity>? personas = null,
+        string listenUrl = "http://127.0.0.1:0",
+        CancellationToken ct = default)
+    {
+        var clients = new Dictionary<string, HttpClient>(StringComparer.Ordinal)
+        {
+            ["kernel"] = CreateHostClient(),
+        };
+        if (additionalServices is not null)
+        {
+            foreach (var (name, client) in additionalServices)
+            {
+                clients[name] = client;
+            }
+        }
+
+        return LiveStackSigningProxy.StartAsync(
+            clients,
+            initialPersona,
+            personas: personas,
+            listenUrl: listenUrl,
+            cancellationToken: ct);
     }
 
     /// <summary>

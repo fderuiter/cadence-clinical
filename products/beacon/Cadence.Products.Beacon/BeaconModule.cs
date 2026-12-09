@@ -1,5 +1,6 @@
 using System;
 
+using Cadence.Beacon.Edge.Contracts;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Beacon.Consent;
@@ -22,8 +23,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Cadence.Products.Beacon;
 
 /// <summary>
-/// Cadence Beacon modular monolith registration exposing staff workflows under <c>/api/v1/beacon</c>
-/// and schema <c>beacon</c>. Participant ingress is isolated in <c>Cadence.Beacon.Portal</c>.
+/// Cadence Beacon modular monolith registration exposing staff workflows under <c>/api/v1/beacon</c>,
+/// internal mediated participant workflows under <c>/internal/v1/beacon/participant</c>, and schema <c>beacon</c>.
+/// Public participant ingress is isolated in <c>Cadence.Beacon.Portal</c>.
 /// </summary>
 public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitModule
 {
@@ -42,6 +44,15 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
         services.AddGxPProductSignatureTokens<BeaconDbContext>();
         services.AddGxPBiometricLiveness();
         services.AddBeaconComprehensionAttestation();
+
+        services.AddAuthentication()
+            .AddScheme<BeaconInternalEdgeOptions, BeaconInternalEdgeAuthenticationHandler>(
+                BeaconInternalEdgeDefaults.Scheme,
+                options =>
+                {
+                    options.InternalKey = configuration[BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable]
+                        ?? configuration[BeaconInternalEdgeProtocol.InternalKeyConfigurationKey];
+                });
 
         services.Configure<DemographicsEncryptionOptions>(options =>
         {
@@ -82,5 +93,6 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapBeaconStaffEndpoints();
+        endpoints.MapBeaconInternalParticipantEndpoints();
     }
 }

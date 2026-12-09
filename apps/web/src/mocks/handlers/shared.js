@@ -6,12 +6,34 @@ export function decodeReasonHeader(request) {
   const raw =
     request.headers.get("X-Change-Reason") ||
     request.headers.get("x-change-reason");
-  if (!raw) return "Recorded in demo session";
+  if (!raw) return "";
   try {
     return decodeURIComponent(raw);
   } catch {
     return raw;
   }
+}
+
+export function requireChangeReasonHeader(request, minLength = 10) {
+  const reason = decodeReasonHeader(request);
+  if (!reason || reason.trim().length < minLength) {
+    return {
+      reason,
+      response: HttpResponse.json(
+        {
+          title: "Reason for change required",
+          status: 422,
+          code: "K.Command.ReasonForChangeRequired",
+          detail: `X-Change-Reason must contain at least ${minLength} non-whitespace characters.`,
+        },
+        {
+          status: 422,
+          headers: { "Content-Type": "application/problem+json" },
+        }
+      ),
+    };
+  }
+  return { reason, response: null };
 }
 
 export function readRequiredReasonHeader(request) {

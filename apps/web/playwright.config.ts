@@ -23,11 +23,15 @@ function getRequestedProjects(argv: readonly string[]): string[] {
 }
 
 const useLiveKeycloak = process.env.E2E_KEYCLOAK === "true";
+const useLiveNonDemo = process.env.DEMO_MODE === "false" && !useLiveKeycloak;
 const demoPreviewUrl = "http://127.0.0.1:3001/cadence-clinical/";
+const livePreviewUrl = "http://127.0.0.1:3001/cadence-clinical/";
 const stagedDemoPreviewUrl = "http://127.0.0.1:3002/cadence-clinical/demo/";
 const webBaseUrl = useLiveKeycloak
   ? "http://localhost:3000/cadence-clinical/"
-  : demoPreviewUrl;
+  : useLiveNonDemo
+    ? livePreviewUrl
+    : demoPreviewUrl;
 const requestedProjects = getRequestedProjects(process.argv);
 const junitSlug =
   requestedProjects.length > 0
@@ -99,6 +103,25 @@ const demoPreviewServer = {
   },
 };
 
+const liveNonDemoPreviewServer = {
+  command:
+    "./node_modules/.bin/vite build --outDir node_modules/.e2e-live && exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-live --host 127.0.0.1 --port 3001 --strictPort",
+  url: livePreviewUrl,
+  reuseExistingServer: false,
+  timeout: 120000,
+  env: {
+    CADENCE_E2E_BUILD: "1",
+    CADENCE_E2E_LIVE_PROXY: "1",
+    CADENCE_GATEWAY_URL:
+      process.env.CADENCE_GATEWAY_URL ||
+      process.env.API_PROXY_TARGET ||
+      "http://localhost:8000",
+    VITE_API_BASE_URL: "http://127.0.0.1:3001",
+    VITE_E2E_PROXY_AUTH: "true",
+    VITE_DEMO_MODE: "false",
+  },
+};
+
 const stagedDemoPreviewServer = {
   command:
     "./node_modules/.bin/vite build --mode demo --outDir node_modules/.e2e-staged-demo && exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-staged-demo --host 127.0.0.1 --port 3002 --strictPort",
@@ -156,12 +179,18 @@ export default defineConfig({
     },
     {
       name: "chromium",
-      testIgnore:
-        /(?:web-accessibility|drawer-reflow|staged-demo-subpath)\.spec\.ts/,
+      ...(useLiveNonDemo
+        ? {
+            testMatch: /live\/.*\.spec\.ts/,
+          }
+        : {
+            testIgnore:
+              /(?:web-accessibility|drawer-reflow|staged-demo-subpath)\.spec\.ts|live\/.*\.spec\.ts/,
+          }),
       use: {
         ...devices["Desktop Chrome"],
         channel: "chromium",
-        serviceWorkers: useLiveKeycloak ? "allow" : "block",
+        serviceWorkers: useLiveKeycloak || useLiveNonDemo ? "allow" : "block",
         storageState: "playwright/.auth/user.json",
         launchOptions: chromiumLaunchOptions,
       },
@@ -175,29 +204,31 @@ export default defineConfig({
         ...(wantsAccessibilityServer ? [demoPreviewServer] : []),
         ...(wantsStagedDemoServer ? [stagedDemoPreviewServer] : []),
       ]
-    : [
-        ...(useLiveKeycloak
-          ? [
-              {
-                command: "pnpm --filter web dev",
-                url: "http://localhost:3000/cadence-clinical/",
-                reuseExistingServer: !process.env.CI,
-                timeout: 120000,
-              },
-            ]
-          : []),
-        demoPreviewServer,
-        ...(wantsStagedDemoServer ? [stagedDemoPreviewServer] : []),
-        {
-          command:
-            "pnpm --filter subject-portal exec vite --mode demo --host 127.0.0.1 --port 5174 --strictPort",
-          url: "http://127.0.0.1:5174/subject-portal/",
-          reuseExistingServer: false,
-          timeout: 120000,
-          env: {
-            VITE_API_BASE_URL: "http://127.0.0.1:5174",
-            VITE_KEYCLOAK_URL: "http://127.0.0.1:8080/",
+    : useLiveNonDemo
+      ? [liveNonDemoPreviewServer]
+      : [
+          ...(useLiveKeycloak
+            ? [
+                {
+                  command: "pnpm --filter web dev",
+                  url: "http://localhost:3000/cadence-clinical/",
+                  reuseExistingServer: !process.env.CI,
+                  timeout: 120000,
+                },
+              ]
+            : []),
+          demoPreviewServer,
+          ...(wantsStagedDemoServer ? [stagedDemoPreviewServer] : []),
+          {
+            command:
+              "pnpm --filter subject-portal exec vite --mode demo --host 127.0.0.1 --port 5174 --strictPort",
+            url: "http://127.0.0.1:5174/subject-portal/",
+            reuseExistingServer: false,
+            timeout: 120000,
+            env: {
+              VITE_API_BASE_URL: "http://127.0.0.1:5174",
+              VITE_KEYCLOAK_URL: "http://127.0.0.1:8080/",
+            },
           },
-        },
-      ],
+        ],
 });

@@ -1036,7 +1036,16 @@
       @cancel="cancelCanvasSignOut"
     />
 
-    <Teleport v-if="!inAppShell && peekDrawerState.open" to="body">
+    <Teleport
+      v-if="
+        !inAppShell &&
+        authStore.isAuthenticated &&
+        route.name !== 'login' &&
+        route.path !== '/login' &&
+        peekDrawerState.open
+      "
+      to="body"
+    >
       <EntityPeekDrawerHost />
     </Teleport>
   </div>
@@ -3094,11 +3103,20 @@ async function goToPaletteTarget(target: PaletteTarget) {
   if (target.participant && !target.studyCode) {
     canvas.rememberParticipants([target.participant]);
   }
+  const triggerEl =
+    typeof document !== "undefined"
+      ? ((document.getElementById("btn-open-palette") as HTMLElement | null) ??
+        (document.activeElement instanceof HTMLElement &&
+        document.activeElement !== document.body
+          ? document.activeElement
+          : null))
+      : null;
   await executePaletteTarget(target, {
     router,
     currentRouteName: route.name,
     currentQuery: route.query,
     activeStudyCode: studyCode.value,
+    triggerEl,
     workspaceScope: {
       studyCode: studyCode.value,
       siteId: siteFilter.value || zoomSite.value,

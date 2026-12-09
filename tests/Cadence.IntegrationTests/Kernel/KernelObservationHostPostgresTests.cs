@@ -25,6 +25,7 @@ using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Commands;
 using Cadence.Testing.Security;
+using Cadence.TestSupport.E2E;
 using Cadence.ToolingCore.Services;
 
 using FluentAssertions;
@@ -315,7 +316,13 @@ public sealed class KernelObservationHostPostgresTests(KernelPostgresFixture fix
         var observation = NodeRef.Parse(recorded.Ref).Unversioned();
         const string Detail = "source reads 128 – transcription slip";
 
-        await using (var proxy = await SigningProxy.StartAsync(crc, ct))
+        using var rawHostClient = _host!.CreateClient();
+        var crcIdentity = new GatewayIdentity(Crc, ["CRC", "Site Investigator"], [], TenantId: code, StudyIds: TestSecurityContext.AllStudies, ProductFamilies: TestSecurityContext.AllProductFamilies);
+        await using (var proxy = await LiveStackSigningProxy.StartAsync(
+            new Dictionary<string, HttpClient> { ["kernel"] = rawHostClient },
+            crcIdentity,
+            listenUrl: "http://localhost:8000",
+            cancellationToken: ct))
         {
             var (exitCode, output) = await RunBrowserCheckAsync(observation.ToString(), Detail, ct);
             exitCode.Should().Be(0, output);
@@ -649,61 +656,6 @@ public sealed class KernelObservationHostPostgresTests(KernelPostgresFixture fix
         }
 
         throw new InvalidOperationException("Cadence.sln not found above the test output directory.");
-    }
-
-    /// <summary>
-    /// Stands in for Keycloak and the gateway in the browser check: listens where the Vite dev server proxies
-    /// <c>/api</c> (port 8000) and forwards each request to the kernel host through a client that signs the
-    /// coordinator's identity, carrying the browser's own reason and idempotency key.
-    /// </summary>
-    private sealed class SigningProxy : IAsyncDisposable
-    {
-        private static readonly string[] ForwardedHeaders = [GatewayHeaders.ChangeReason, KernelObservationEndpoints.IdempotencyKeyHeader];
-
-        private readonly WebApplication _app;
-
-        private SigningProxy(WebApplication app) => _app = app;
-
-        public static async Task<SigningProxy> StartAsync(HttpClient signed, CancellationToken ct)
-        {
-            var builder = WebApplication.CreateSlimBuilder();
-            builder.WebHost.UseUrls("http://localhost:8000");
-            var app = builder.Build();
-            app.Map("/api/{**path}", async (HttpContext context) =>
-            {
-                using var forward = new HttpRequestMessage(
-                    new HttpMethod(context.Request.Method),
-                    new Uri($"{context.Request.Path}{context.Request.QueryString}", UriKind.Relative));
-                if (context.Request.ContentLength > 0 || context.Request.Headers.ContainsKey("Transfer-Encoding"))
-                {
-                    using var body = new MemoryStream();
-                    await context.Request.Body.CopyToAsync(body, context.RequestAborted);
-                    forward.Content = new ByteArrayContent(body.ToArray());
-                    forward.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(context.Request.ContentType ?? "application/json");
-                }
-
-                foreach (var name in ForwardedHeaders)
-                {
-                    if (context.Request.Headers.TryGetValue(name, out var value))
-                    {
-                        forward.Headers.TryAddWithoutValidation(name, value.ToString());
-                    }
-                }
-
-                using var response = await signed.SendAsync(forward, context.RequestAborted);
-                context.Response.StatusCode = (int)response.StatusCode;
-                context.Response.ContentType = response.Content.Headers.ContentType?.ToString();
-                await response.Content.CopyToAsync(context.Response.Body, context.RequestAborted);
-            });
-            await app.StartAsync(ct);
-            return new SigningProxy(app);
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await _app.StopAsync();
-            await _app.DisposeAsync();
-        }
     }
 
     private DateTimeOffset Tick() => fixture.Clock.Advance(TimeSpan.FromSeconds(1));

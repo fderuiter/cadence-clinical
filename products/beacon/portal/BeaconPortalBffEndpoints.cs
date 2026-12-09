@@ -1,0 +1,283 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Beacon.Edge.Contracts;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+
+namespace Cadence.Beacon.Portal;
+
+/// <summary>
+/// Stateless BFF endpoint registrations under <c>/api/v1/participant</c> forwarding validated participant requests
+/// to <c>Cadence.Platform.Host</c> over the mediated internal edge channel.
+/// </summary>
+public static class BeaconPortalBffEndpoints
+{
+    /// <summary>Maps all participant BFF routes on <c>Cadence.Beacon.Portal</c>.</summary>
+    public static IEndpointRouteBuilder MapBeaconPortalBffEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+
+        RouteGroupBuilder participant = endpoints.MapGroup("/api/v1/participant")
+            .WithTags("Beacon Participant");
+
+        participant.MapGet("/studies/{studyKey:guid}/eligibility", GetEligibilityAsync)
+            .Produces<EdgeParticipantEligibilityStatus>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        participant.MapPost("/studies/{studyKey:guid}/consent/comprehension-attempts", SubmitComprehensionAttemptAsync)
+            .Produces<EdgeComprehensionAttemptOutcome>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        participant.MapPost("/studies/{studyKey:guid}/consent", SubmitConsentAsync)
+            .Produces<EdgeConsentConfirmation>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        participant.MapPost("/studies/{studyKey:guid}/consent/withdraw", WithdrawConsentAsync)
+            .Produces<EdgeParticipantEligibilityStatus>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        participant.MapPost("/studies/{studyKey:guid}/offline-submissions", ReplayOfflineSubmissionAsync)
+            .Produces<EdgeOfflineSubmissionResult>(StatusCodes.Status200OK)
+            .Produces<EdgeOfflineSubmissionResult>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        participant.MapGet("/studies/{studyKey:guid}/offline-submissions", ListOfflineSubmissionsAsync)
+            .Produces<IReadOnlyList<EdgeOfflineSubmissionResult>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        participant.MapPost("/studies/{studyKey:guid}/epro/submissions", SubmitEproAsync)
+            .Produces<EdgeEproIngestionResult>(StatusCodes.Status200OK)
+            .Produces<EdgeEproIngestionResult>(StatusCodes.Status201Created)
+            .Produces<EdgeEproIngestionResult>(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        participant.MapGet("/studies/{studyKey:guid}/epro/submissions", ListEproAsync)
+            .Produces<IReadOnlyList<EdgeEproSubmissionSummary>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        return endpoints;
+    }
+
+    private static Task<IResult> GetEligibilityAsync(
+        Guid studyKey,
+        [FromServices] BeaconInternalParticipantClient client,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCaller(httpContext, out ParticipantCallerIdentity caller))
+        {
+            return Task.FromResult(ForbiddenScope());
+        }
+
+        return client.ForwardGetAsync<EdgeParticipantEligibilityStatus>(
+            caller,
+            $"studies/{studyKey:D}/eligibility",
+            cancellationToken);
+    }
+
+    private static Task<IResult> SubmitComprehensionAttemptAsync(
+        Guid studyKey,
+        [FromBody] EdgeComprehensionAttemptRequest request,
+        [FromServices] BeaconInternalParticipantClient client,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCaller(httpContext, out ParticipantCallerIdentity caller))
+        {
+            return Task.FromResult(ForbiddenScope());
+        }
+
+        return client.ForwardPostAsync<EdgeComprehensionAttemptRequest, EdgeComprehensionAttemptOutcome>(
+            caller,
+            $"studies/{studyKey:D}/consent/comprehension-attempts",
+            request,
+            verifiedDisplayNameOverride: null,
+            verifiedSigTokenId: null,
+            cancellationToken);
+    }
+
+    private static async Task<IResult> SubmitConsentAsync(
+        Guid studyKey,
+        [FromBody] EdgeConsentSubmissionRequest request,
+        [FromServices] ParticipantSigTokenVerifier sigTokenVerifier,
+        [FromServices] BeaconInternalParticipantClient client,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCaller(httpContext, out ParticipantCallerIdentity caller))
+        {
+            return ForbiddenScope();
+        }
+
+        string action = httpContext.Request.Path.Value ?? string.Empty;
+        string? rawSigToken = httpContext.Request.Headers[ParticipantSigTokenVerifier.HeaderName].ToString();
+        VerifiedParticipantSigToken? verified = await sigTokenVerifier
+            .VerifyAndConsumeAsync(rawSigToken, caller.ParticipantSubject, action, "beacon.consent.capture", cancellationToken)
+            .ConfigureAwait(false);
+        if (verified is null)
+        {
+            return ReauthenticationRequiredProblem();
+        }
+
+        return await client.ForwardPostAsync<EdgeConsentSubmissionRequest, EdgeConsentConfirmation>(
+            caller,
+            $"studies/{studyKey:D}/consent",
+            request,
+            verified.VerifiedDisplayName,
+            verified.TokenId,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<IResult> WithdrawConsentAsync(
+        Guid studyKey,
+        [FromBody] EdgeReasonRequest request,
+        [FromServices] ParticipantSigTokenVerifier sigTokenVerifier,
+        [FromServices] BeaconInternalParticipantClient client,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCaller(httpContext, out ParticipantCallerIdentity caller))
+        {
+            return ForbiddenScope();
+        }
+
+        string action = httpContext.Request.Path.Value ?? string.Empty;
+        string? rawSigToken = httpContext.Request.Headers[ParticipantSigTokenVerifier.HeaderName].ToString();
+        VerifiedParticipantSigToken? verified = await sigTokenVerifier
+            .VerifyAndConsumeAsync(rawSigToken, caller.ParticipantSubject, action, "beacon.consent.withdraw", cancellationToken)
+            .ConfigureAwait(false);
+        if (verified is null)
+        {
+            return ReauthenticationRequiredProblem();
+        }
+
+        return await client.ForwardPostAsync<EdgeReasonRequest, EdgeParticipantEligibilityStatus>(
+            caller,
+            $"studies/{studyKey:D}/consent/withdraw",
+            request,
+            verified.VerifiedDisplayName,
+            verified.TokenId,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private static Task<IResult> ReplayOfflineSubmissionAsync(
+        Guid studyKey,
+        [FromBody] EdgeOfflineSubmissionEnvelope envelope,
+        [FromServices] BeaconInternalParticipantClient client,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCaller(httpContext, out ParticipantCallerIdentity caller))
+        {
+            return Task.FromResult(ForbiddenScope());
+        }
+
+        return client.ForwardPostAsync<EdgeOfflineSubmissionEnvelope, EdgeOfflineSubmissionResult>(
+            caller,
+            $"studies/{studyKey:D}/offline-submissions",
+            envelope,
+            verifiedDisplayNameOverride: null,
+            verifiedSigTokenId: null,
+            cancellationToken);
+    }
+
+    private static Task<IResult> ListOfflineSubmissionsAsync(
+        Guid studyKey,
+        [FromServices] BeaconInternalParticipantClient client,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCaller(httpContext, out ParticipantCallerIdentity caller))
+        {
+            return Task.FromResult(ForbiddenScope());
+        }
+
+        return client.ForwardGetAsync<IReadOnlyList<EdgeOfflineSubmissionResult>>(
+            caller,
+            $"studies/{studyKey:D}/offline-submissions",
+            cancellationToken);
+    }
+
+    private static Task<IResult> SubmitEproAsync(
+        Guid studyKey,
+        [FromBody] EdgeEproSubmissionRequest request,
+        [FromServices] BeaconInternalParticipantClient client,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCaller(httpContext, out ParticipantCallerIdentity caller))
+        {
+            return Task.FromResult(ForbiddenScope());
+        }
+
+        return client.ForwardPostAsync<EdgeEproSubmissionRequest, EdgeEproIngestionResult>(
+            caller,
+            $"studies/{studyKey:D}/epro/submissions",
+            request,
+            verifiedDisplayNameOverride: null,
+            verifiedSigTokenId: null,
+            cancellationToken);
+    }
+
+    private static Task<IResult> ListEproAsync(
+        Guid studyKey,
+        [FromServices] BeaconInternalParticipantClient client,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCaller(httpContext, out ParticipantCallerIdentity caller))
+        {
+            return Task.FromResult(ForbiddenScope());
+        }
+
+        return client.ForwardGetAsync<IReadOnlyList<EdgeEproSubmissionSummary>>(
+            caller,
+            $"studies/{studyKey:D}/epro/submissions",
+            cancellationToken);
+    }
+
+    private static bool TryGetCaller(HttpContext httpContext, out ParticipantCallerIdentity caller)
+    {
+        if (httpContext.Items.TryGetValue(ParticipantPortalHttpContextKeys.CallerItemKey, out object? raw)
+            && raw is ParticipantCallerIdentity resolved
+            && !resolved.TenantId.IsEmpty
+            && !string.IsNullOrWhiteSpace(resolved.ParticipantSubject))
+        {
+            caller = resolved;
+            return true;
+        }
+
+        caller = default!;
+        return false;
+    }
+
+    private static IResult ForbiddenScope() =>
+        TypedResults.Problem(
+            statusCode: StatusCodes.Status403Forbidden,
+            title: "Forbidden",
+            detail: "Participant portal routes require an authenticated participant-scoped identity.");
+
+    private static IResult ReauthenticationRequiredProblem() =>
+        TypedResults.Problem(
+            statusCode: StatusCodes.Status401Unauthorized,
+            title: ParticipantSigTokenVerifier.ReauthenticationRequired,
+            detail: "A valid single-use step-up electronic signature token is required.",
+            extensions: new Dictionary<string, object?> { ["error"] = ParticipantSigTokenVerifier.ReauthenticationRequired });
+}

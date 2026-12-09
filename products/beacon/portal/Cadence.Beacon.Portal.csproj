@@ -6,9 +6,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\platform\core\Cadence.Core.GxP\Cadence.Core.GxP.csproj" />
-    <ProjectReference Include="..\Cadence.Products.Beacon.Contracts\Cadence.Products.Beacon.Contracts.csproj" />
-    <ProjectReference Include="..\Cadence.Products.Beacon\Cadence.Products.Beacon.csproj" />
+    <ProjectReference Include="..\Cadence.Beacon.Edge.Contracts\Cadence.Beacon.Edge.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\packages\kernel\src\Cadence.Kernel.Abstractions\Cadence.Kernel.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
   </ItemGroup>
 
 </Project>

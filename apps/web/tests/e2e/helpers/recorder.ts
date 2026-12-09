@@ -161,11 +161,27 @@ export async function setPersonaAndNavigate(
   persona: {
     username: string;
     roles: string[];
+    siteIds?: string[];
   },
   targetPath: string
 ): Promise<void> {
   if (process.env.E2E_KEYCLOAK === "true") {
     await signInWithKeycloak(page, persona.username);
+  } else if (process.env.E2E_PROXY_AUTH === "true") {
+    const gatewayUrl =
+      process.env.CADENCE_GATEWAY_URL || "http://localhost:8000";
+    const res = await page.request.post(`${gatewayUrl}/__e2e__/persona`, {
+      data: {
+        user_id: persona.username,
+        username: persona.username,
+        roles: persona.roles,
+        ...(persona.siteIds ? { site_ids: persona.siteIds } : {}),
+      },
+    });
+    expect(
+      res.ok(),
+      `Failed to switch signing-proxy persona to ${persona.username}`
+    ).toBe(true);
   }
 
   await page.goto(targetPath);

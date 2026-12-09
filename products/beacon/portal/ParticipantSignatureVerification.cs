@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -8,19 +9,14 @@ using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
-using System.Threading.RateLimiting;
 using System.Threading.Tasks;
 
-using Cadence.Core.GxP.Identity;
+using Cadence.Beacon.Edge.Contracts;
 using Cadence.Kernel.Time;
-using Cadence.Products.Beacon.Consent;
-using Cadence.Security.Authentication;
-using Cadence.Security.DependencyInjection;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +24,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 
 namespace Cadence.Beacon.Portal;
 
@@ -50,7 +48,7 @@ public interface IParticipantCredentialVerifier
 {
     /// <summary>Verifies the participant's step-up credential and optional TOTP code.</summary>
     Task<ParticipantCredentialCheckResult> VerifyAsync(
-        ClinicalTenantId tenantId,
+        EdgeTenantId tenantId,
         string participantSubject,
         string password,
         string? totp,
@@ -66,8 +64,8 @@ public sealed class InMemoryParticipantCredentialVerifier : IParticipantCredenti
 
     /// <summary>Registers or updates a verified participant credential for step-up re-authentication.</summary>
     public void RegisterCredential(
-        ClinicalTenantId tenantId,
-        ClinicalParticipantId participantKey,
+        EdgeTenantId tenantId,
+        EdgeParticipantId participantKey,
         string password,
         string? displayName = null)
     {
@@ -79,7 +77,7 @@ public sealed class InMemoryParticipantCredentialVerifier : IParticipantCredenti
     }
 
     public Task<ParticipantCredentialCheckResult> VerifyAsync(
-        ClinicalTenantId tenantId,
+        EdgeTenantId tenantId,
         string participantSubject,
         string password,
         string? totp,
@@ -108,13 +106,13 @@ public sealed class InMemoryParticipantCredentialVerifier : IParticipantCredenti
             entry.DisplayName));
     }
 
-    private static string BuildKey(ClinicalTenantId tenantId, string subject) =>
+    private static string BuildKey(EdgeTenantId tenantId, string subject) =>
         $"{tenantId.Value:D}|{subject}";
 }
 
 /// <summary>
 /// Isolated participant-edge signing secret for v3 <c>X-Sig-Token</c> step-up tokens,
-/// cryptographically distinct from staff <c>GATEWAY_SECRET</c>.
+/// cryptographically distinct from staff <c>GATEWAY_SECRET</c> and <c>BEACON_EDGE_INTERNAL_KEY</c>.
 /// </summary>
 public sealed class ParticipantSignatureSigningOptions
 {
@@ -125,7 +123,7 @@ public sealed class ParticipantSignatureSigningOptions
     public const string HierarchicalKey = "BeaconPortal:SignatureSigningSecret";
 
     /// <summary>Minimum secret length in characters (256 bits of entropy floor).</summary>
-    public const int MinimumSecretLength = GatewayAuthenticationOptions.MinimumSecretLength;
+    public const int MinimumSecretLength = 32;
 
     private string? _signingSecret;
     private byte[] _signingSecretBytes = [];
@@ -137,7 +135,7 @@ public sealed class ParticipantSignatureSigningOptions
         set
         {
             _signingSecret = value;
-            _signingSecretBytes = string.IsNullOrEmpty(value) ? [] : GatewayIdentity.EncodeSecret(value);
+            _signingSecretBytes = string.IsNullOrWhiteSpace(value) ? [] : Encoding.UTF8.GetBytes(value.Trim());
         }
     }
 
@@ -159,6 +157,182 @@ public sealed record ParticipantSignatureTokenResponse(
     [property: JsonPropertyName("sig_token")] string SigToken,
     [property: JsonPropertyName("expires_in")] int ExpiresIn);
 
+/// <summary>Verified participant step-up signature token metadata.</summary>
+public sealed record VerifiedParticipantSigToken(string TokenId, string VerifiedDisplayName);
+
+/// <summary>
+/// DB-free, <c>Cadence.Security</c>-free v3 <c>X-Sig-Token</c> verifier for <c>Cadence.Beacon.Portal</c>.
+/// </summary>
+public sealed class ParticipantSigTokenVerifier(
+    IParticipantSigTokenUseStore useStore,
+    IOptions<ParticipantSignatureSigningOptions> signingOptions,
+    IClock clock)
+{
+    /// <summary>HTTP header carrying the single-use step-up signature token.</summary>
+    public const string HeaderName = "X-Sig-Token";
+
+    /// <summary>Canonical error code emitted on any step-up signature rejection.</summary>
+    public const string ReauthenticationRequired = "REAUTHENTICATION_REQUIRED";
+
+    /// <summary>Lifetime of issued participant step-up signature tokens.</summary>
+    public static readonly TimeSpan TokenLifetime = TimeSpan.FromSeconds(60);
+
+    /// <summary>Allowed clock skew for step-up signature tokens.</summary>
+    public static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(5);
+
+    private readonly JwtSecurityTokenHandler _tokenHandler = new() { MapInboundClaims = false };
+
+    public static string IssueToken(
+        string subject,
+        string displayName,
+        IReadOnlyList<string> roles,
+        string action,
+        string semanticAction,
+        string? batchId,
+        DateTimeOffset issuedAt,
+        byte[] secretBytes)
+    {
+        var claims = new Dictionary<string, object>
+        {
+            ["username"] = displayName,
+            ["roles"] = roles.ToArray(),
+            ["action"] = action,
+            ["semantic_action"] = semanticAction,
+            ["sig_ver"] = "v3",
+            [System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti] = Guid.NewGuid().ToString(),
+        };
+        if (!string.IsNullOrWhiteSpace(batchId))
+        {
+            claims["batch_id"] = batchId;
+        }
+
+        var descriptor = new SecurityTokenDescriptor
+        {
+            Subject = new ClaimsIdentity([new Claim(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub, subject)]),
+            Claims = claims,
+            IssuedAt = issuedAt.UtcDateTime,
+            NotBefore = issuedAt.UtcDateTime,
+            Expires = issuedAt.Add(TokenLifetime).UtcDateTime,
+            SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(secretBytes), SecurityAlgorithms.HmacSha256),
+        };
+
+        return new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(descriptor);
+    }
+
+    public async Task<VerifiedParticipantSigToken?> VerifyAndConsumeAsync(
+        string? rawToken,
+        string expectedSubject,
+        string expectedAction,
+        string expectedSemanticAction,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(rawToken))
+        {
+            return null;
+        }
+
+        byte[] secret = signingOptions.Value.GetSecretBytes();
+        if (secret.Length < ParticipantSignatureSigningOptions.MinimumSecretLength)
+        {
+            return null;
+        }
+
+        DateTimeOffset now = clock.UtcNow;
+        var parameters = new TokenValidationParameters
+        {
+            ValidateIssuer = false,
+            ValidateAudience = false,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(secret),
+            ValidateLifetime = true,
+            RequireExpirationTime = true,
+            ClockSkew = ClockSkew,
+            LifetimeValidator = (notBefore, expires, _, _) => ValidateWindow(notBefore, expires, now),
+        };
+
+        JwtSecurityToken jwt;
+        try
+        {
+            _tokenHandler.ValidateToken(rawToken.Trim(), parameters, out SecurityToken validated);
+            if (validated is not JwtSecurityToken parsed
+                || !string.Equals(parsed.Header.Alg, SecurityAlgorithms.HmacSha256, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            jwt = parsed;
+        }
+        catch (SecurityTokenException)
+        {
+            return null;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+
+        DateTimeOffset issuedAt = new(DateTime.SpecifyKind(jwt.IssuedAt, DateTimeKind.Utc));
+        DateTimeOffset validTo = new(DateTime.SpecifyKind(jwt.ValidTo, DateTimeKind.Utc));
+        if (validTo - issuedAt > TokenLifetime + TimeSpan.FromSeconds(1)
+            || issuedAt - ClockSkew > now
+            || now >= validTo + ClockSkew)
+        {
+            return null;
+        }
+
+        string? jti = jwt.Id;
+        string? sub = jwt.Claims.FirstOrDefault(static c => c.Type == "sub")?.Value;
+        string? sigVer = jwt.Claims.FirstOrDefault(static c => c.Type == "sig_ver")?.Value;
+        string? action = jwt.Claims.FirstOrDefault(static c => c.Type == "action")?.Value;
+        string? semanticAction = jwt.Claims.FirstOrDefault(static c => c.Type == "semantic_action")?.Value;
+        string? username = jwt.Claims.FirstOrDefault(static c => c.Type == "username")?.Value;
+
+        if (string.IsNullOrWhiteSpace(jti)
+            || !string.Equals(sigVer, "v3", StringComparison.Ordinal)
+            || !string.Equals(sub, expectedSubject, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(action, expectedAction, StringComparison.Ordinal)
+            || !string.Equals(semanticAction, expectedSemanticAction, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        DateTimeOffset retainUntil = validTo + ClockSkew;
+        bool consumed = await useStore.TryRecordFirstUseAsync(jti, retainUntil, cancellationToken).ConfigureAwait(false);
+        if (!consumed)
+        {
+            return null;
+        }
+
+        string verifiedName = string.IsNullOrWhiteSpace(username) ? expectedSubject : username.Trim();
+        return new VerifiedParticipantSigToken(jti, verifiedName);
+    }
+
+    private static bool ValidateWindow(DateTime? notBefore, DateTime? expires, DateTimeOffset nowUtc)
+    {
+        if (!expires.HasValue)
+        {
+            return false;
+        }
+
+        DateTimeOffset exp = new(DateTime.SpecifyKind(expires.Value, DateTimeKind.Utc));
+        if (exp + ClockSkew <= nowUtc)
+        {
+            return false;
+        }
+
+        if (notBefore.HasValue)
+        {
+            DateTimeOffset nbf = new(DateTime.SpecifyKind(notBefore.Value, DateTimeKind.Utc));
+            if (nbf - ClockSkew > nowUtc)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
+
 /// <summary>
 /// Registers and maps the rate-limited participant step-up signature verification endpoint on <c>Cadence.Beacon.Portal</c>.
 /// </summary>
@@ -176,8 +350,7 @@ public static partial class ParticipantSignatureVerificationEndpoints
     private const int MaxActionLength = 512;
 
     /// <summary>
-    /// Registers isolated participant-edge step-up signing options, rate limiting, credential verification,
-    /// and binds <see cref="GatewayAuthenticationOptions"/> to the isolated participant-edge secret.
+    /// Registers isolated participant-edge step-up signing options, credential verification, and verifier.
     /// </summary>
     public static IServiceCollection AddParticipantSignatureVerification(
         this IServiceCollection services,
@@ -200,29 +373,12 @@ public static partial class ParticipantSignatureVerificationEndpoints
                 $"{ParticipantSignatureSigningOptions.ConfigurationKey} must be set to a secret of at least {ParticipantSignatureSigningOptions.MinimumSecretLength} characters.")
             .Validate<IConfiguration>(
                 (options, cfg) => IsIsolatedSecret(options.SigningSecret, cfg),
-                $"{ParticipantSignatureSigningOptions.ConfigurationKey} must be cryptographically distinct from staff {CadenceSecurityServiceCollectionExtensions.GatewaySecretConfigurationKey} and {BeaconComprehensionOptions.ConfigurationKey}.")
+                $"{ParticipantSignatureSigningOptions.ConfigurationKey} must be cryptographically distinct from staff GATEWAY_SECRET, {BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable}, and BEACON_COMPREHENSION_TOKEN_KEY.")
             .ValidateOnStart();
-
-        // Bind ElectronicSignatureEndpointFilter's secret lookup to the isolated participant-edge secret (never GATEWAY_SECRET).
-        services.AddOptions<GatewayAuthenticationOptions>(GatewayAuthenticationHandler.SchemeName)
-            .Configure<IOptions<ParticipantSignatureSigningOptions>>((authOptions, portalSigning) =>
-                authOptions.GatewaySecret = portalSigning.Value.SigningSecret);
 
         services.TryAddSingleton<InMemoryParticipantCredentialVerifier>();
         services.TryAddSingleton<IParticipantCredentialVerifier>(sp => sp.GetRequiredService<InMemoryParticipantCredentialVerifier>());
-
-        services.AddRateLimiter(options =>
-        {
-            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.AddPolicy(RateLimitPolicy, httpContext => RateLimitPartition.GetFixedWindowLimiter(
-                httpContext.User.FindFirst(CadenceClaimTypes.Subject)?.Value ?? "anonymous",
-                static _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = AttemptsPerMinute,
-                    Window = TimeSpan.FromMinutes(1),
-                    QueueLimit = 0,
-                }));
-        });
+        services.TryAddSingleton<ParticipantSigTokenVerifier>();
 
         return services;
     }
@@ -256,14 +412,10 @@ public static partial class ParticipantSignatureVerificationEndpoints
         CancellationToken cancellationToken)
     {
         ILogger logger = loggerFactory.CreateLogger(typeof(ParticipantSignatureVerificationEndpoints));
-        ClaimsPrincipal user = httpContext.User;
-        string? subject = user.FindFirst(CadenceClaimTypes.Subject)?.Value;
-        string? rawTenantId = user.FindFirst(CadenceClaimTypes.TenantId)?.Value;
-        string? claimDisplayName = user.FindFirst(SigTokenClaims.Username)?.Value
-            ?? user.FindFirst(ClaimTypes.Name)?.Value;
-        if (string.IsNullOrWhiteSpace(subject)
-            || !Guid.TryParse(rawTenantId, out Guid tenantGuid)
-            || tenantGuid == Guid.Empty)
+        if (!httpContext.Items.TryGetValue(ParticipantPortalHttpContextKeys.CallerItemKey, out object? rawCaller)
+            || rawCaller is not ParticipantCallerIdentity caller
+            || caller.TenantId.IsEmpty
+            || string.IsNullOrWhiteSpace(caller.ParticipantSubject))
         {
             return Problem(StatusCodes.Status403Forbidden, "SIGNER_IDENTITY_INCOMPLETE", "Participant identity claims are incomplete.");
         }
@@ -274,25 +426,20 @@ public static partial class ParticipantSignatureVerificationEndpoints
             return TypedResults.ValidationProblem(errors);
         }
 
-        List<string> roles = user.FindAll(ClaimTypes.Role)
-            .Select(static c => c.Value)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (!roles.Contains("participant", StringComparer.OrdinalIgnoreCase)
-            || !SigTokenIssuer.MayObtainSignatureToken(roles))
+        if (!caller.Roles.Contains("participant"))
         {
             return Problem(StatusCodes.Status403Forbidden, "SIGNATURE_NOT_PERMITTED", "Only verified participants may obtain participant step-up tokens.");
         }
 
         if (!string.IsNullOrWhiteSpace(request.Username)
-            && !string.Equals(request.Username.Trim(), subject, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(request.Username.Trim(), claimDisplayName, StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(request.Username.Trim(), caller.ParticipantSubject, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(request.Username.Trim(), caller.DisplayName, StringComparison.OrdinalIgnoreCase))
         {
             return Problem(StatusCodes.Status403Forbidden, "SIGNER_MISMATCH", "An electronic signature can only be applied by the signed-in participant.");
         }
 
         ParticipantCredentialCheckResult check = await credentials
-            .VerifyAsync(new ClinicalTenantId(tenantGuid), subject, request.Password!, request.Totp, cancellationToken)
+            .VerifyAsync(caller.TenantId, caller.ParticipantSubject, request.Password!, request.Totp, cancellationToken)
             .ConfigureAwait(false);
         if (check.Outcome == ParticipantCredentialCheckOutcome.Unavailable)
         {
@@ -300,25 +447,31 @@ public static partial class ParticipantSignatureVerificationEndpoints
         }
 
         if (check.Outcome != ParticipantCredentialCheckOutcome.Verified
-            || !string.Equals(check.Subject, subject, StringComparison.Ordinal))
+            || !string.Equals(check.Subject, caller.ParticipantSubject, StringComparison.Ordinal))
         {
-            logger.LogWarning("Participant e-signature re-authentication failed for {Subject} ({SemanticAction}).", subject, request.SemanticAction);
+            logger.LogWarning("Participant e-signature re-authentication failed for {Subject} ({SemanticAction}).", caller.ParticipantSubject, request.SemanticAction);
             return Problem(StatusCodes.Status401Unauthorized, "INVALID_CREDENTIALS", "The credentials entered are not valid for the signed-in participant.");
         }
 
-        string fallbackName = !string.IsNullOrWhiteSpace(check.DisplayName) ? check.DisplayName.Trim() : subject;
-        string verifiedDisplayName = !string.IsNullOrWhiteSpace(claimDisplayName) && !string.Equals(claimDisplayName, subject, StringComparison.OrdinalIgnoreCase)
-            ? claimDisplayName.Trim()
+        string fallbackName = !string.IsNullOrWhiteSpace(check.DisplayName) ? check.DisplayName.Trim() : caller.ParticipantSubject;
+        string verifiedDisplayName = !string.IsNullOrWhiteSpace(caller.DisplayName)
+            && !string.Equals(caller.DisplayName, caller.ParticipantSubject, StringComparison.OrdinalIgnoreCase)
+            ? caller.DisplayName.Trim()
             : fallbackName;
 
-        string token = SigTokenIssuer.Issue(
-            new SigTokenGrant(subject, verifiedDisplayName, roles, request.Action!, request.SemanticAction!, NullIfBlank(request.BatchId)),
+        string token = ParticipantSigTokenVerifier.IssueToken(
+            caller.ParticipantSubject,
+            verifiedDisplayName,
+            caller.Roles.ToArray(),
+            request.Action!,
+            request.SemanticAction!,
+            NullIfBlank(request.BatchId),
             clock.UtcNow,
             signing.Value.GetSecretBytes());
 
-        logger.LogInformation("Participant e-signature token issued to {Subject} for {SemanticAction} on {Action}.", subject, request.SemanticAction, request.Action);
+        logger.LogInformation("Participant e-signature token issued to {Subject} for {SemanticAction} on {Action}.", caller.ParticipantSubject, request.SemanticAction, request.Action);
         httpContext.Response.Headers.CacheControl = "no-store";
-        return TypedResults.Ok(new ParticipantSignatureTokenResponse(token, (int)SigTokenClaims.Lifetime.TotalSeconds));
+        return TypedResults.Ok(new ParticipantSignatureTokenResponse(token, (int)ParticipantSigTokenVerifier.TokenLifetime.TotalSeconds));
     }
 
     private static Dictionary<string, string[]> Validate(ParticipantSignatureVerificationRequest request)
@@ -353,18 +506,21 @@ public static partial class ParticipantSignatureVerificationEndpoints
         }
 
         string trimmed = secret.Trim();
-        string? gatewaySecret = cfg[CadenceSecurityServiceCollectionExtensions.GatewaySecretConfigurationKey];
-        if (!string.IsNullOrWhiteSpace(gatewaySecret)
-            && string.Equals(trimmed, gatewaySecret.Trim(), StringComparison.Ordinal))
-        {
-            return false;
-        }
+        string?[] forbidden =
+        [
+            cfg["GATEWAY_SECRET"],
+            cfg["BEACON_COMPREHENSION_TOKEN_KEY"],
+            cfg[BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable],
+            cfg[BeaconInternalEdgeProtocol.InternalKeyConfigurationKey],
+        ];
 
-        string? comprehensionKey = cfg[BeaconComprehensionOptions.ConfigurationKey];
-        if (!string.IsNullOrWhiteSpace(comprehensionKey)
-            && string.Equals(trimmed, comprehensionKey.Trim(), StringComparison.Ordinal))
+        foreach (string? other in forbidden)
         {
-            return false;
+            if (!string.IsNullOrWhiteSpace(other)
+                && string.Equals(trimmed, other.Trim(), StringComparison.Ordinal))
+            {
+                return false;
+            }
         }
 
         return true;
