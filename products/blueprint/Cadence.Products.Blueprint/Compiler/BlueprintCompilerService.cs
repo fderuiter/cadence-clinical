@@ -1,35 +1,54 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
+using Cadence.Kernel.Commands;
+using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Protocol;
+using Cadence.Kernel.Protocol.Import;
+using Cadence.Kernel.Simulation;
 using Cadence.Products.Blueprint.Contracts;
+using Cadence.Products.Blueprint.Persistence;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace Cadence.Products.Blueprint.Compiler;
 
 /// <summary>
-/// Deterministic version-pinned USDM compiler and protocol amendment blast-radius analyzer for Cadence Blueprint.
+/// Durable PostgreSQL RLS-backed USDM/ODM protocol compiler and bitemporal amendment blast-radius analyzer
+/// for Cadence Blueprint (<c>blueprint</c> schema).
 /// </summary>
 public sealed class BlueprintCompilerService(
+    BlueprintDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService) : IBlueprintCompilerService
+    IGxPMerkleAuditService auditService,
+    IProtocolDesignImporter? designImporter = null,
+    IProtocolFormCompiler? formCompiler = null,
+    IConceptRegistry? conceptRegistry = null,
+    ISimulationEngine? simulationEngine = null,
+    IAmendmentImpact? amendmentImpact = null,
+    IKernelCommandSender? kernelCommands = null) : IBlueprintCompilerService
 {
+    private readonly BlueprintDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
-    private readonly ConcurrentDictionary<string, List<BlueprintCompilationArtifact>> _compilations = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, object> _locks = new(StringComparer.Ordinal);
+    private readonly IProtocolDesignImporter? _designImporter = designImporter;
+    private readonly IProtocolFormCompiler? _formCompiler = formCompiler;
+    private readonly IConceptRegistry? _conceptRegistry = conceptRegistry;
+    private readonly ISimulationEngine? _simulationEngine = simulationEngine;
+    private readonly IAmendmentImpact? _amendmentImpact = amendmentImpact;
+    private readonly IKernelCommandSender? _kernelCommands = kernelCommands;
 
     /// <inheritdoc />
-    public Task<BlueprintCompilationArtifact> CompileProtocolAsync(
+    public async Task<BlueprintCompilationArtifact> CompileProtocolAsync(
         GxPCallerContext caller,
         BlueprintCompilationRequest request,
         CancellationToken cancellationToken = default)
@@ -41,17 +60,17 @@ public sealed class BlueprintCompilerService(
         ArgumentException.ThrowIfNullOrWhiteSpace(request.UsdmCanonicalJson);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ReasonForChange);
 
-        string canonicalUsdm = CanonicalizeJson(request.UsdmCanonicalJson);
-        string[] normalizedSoa = NormalizeDistinctSorted(request.ScheduleOfActivities);
-        string[] normalizedRules = NormalizeDistinctSorted(request.EditCheckRuleIds);
         string version = request.ProtocolVersion.Trim();
+        string actorId = caller.ActorId.Trim();
+        string reason = request.ReasonForChange.Trim();
 
-        string fingerprint = ComputeDeterministicFingerprint(
-            request.StudyKey,
+        BlueprintCompilationOutput compiled = await BlueprintDesignCompilationPipeline.ExecuteAsync(
+            request,
             version,
-            canonicalUsdm,
-            normalizedSoa,
-            normalizedRules);
+            _designImporter,
+            _formCompiler,
+            _conceptRegistry,
+            cancellationToken).ConfigureAwait(false);
 
         DateTimeOffset nowUtc = _clock.UtcNow;
         Guid buildId = Guid.CreateVersion7();
@@ -61,45 +80,68 @@ public sealed class BlueprintCompilerService(
             build_id = buildId,
             study_key = request.StudyKey.Value,
             protocol_version = version,
-            build_fingerprint = fingerprint,
-            soa_count = normalizedSoa.Length,
-            edit_check_count = normalizedRules.Length,
+            build_fingerprint = compiled.Fingerprint,
+            compiled_form_hash = compiled.CompiledForm?.FormHash,
+            soa_count = compiled.ScheduleOfActivities.Length,
+            edit_check_count = compiled.EditCheckRuleIds.Length,
+            import_note_count = compiled.ImportNotes.Count,
         });
 
         GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
             request.TenantKey,
-            caller.ActorId,
+            actorId,
             "COMPILE",
             "BlueprintProtocolBuild",
             $"{request.StudyKey.Value:D}:{version}",
-            request.ReasonForChange.Trim(),
+            reason,
             payloadJson,
             nowUtc));
 
-        var artifact = new BlueprintCompilationArtifact(
+        await _db.ExecuteGxPProductWriteAsync(
+            _ =>
+            {
+                _db.ProtocolBuilds.Add(new BlueprintProtocolBuild
+                {
+                    Id = buildId,
+                    TenantId = request.TenantKey,
+                    StudyKey = request.StudyKey,
+                    ProtocolVersion = version,
+                    BuildFingerprint = compiled.Fingerprint,
+                    ScheduleOfActivitiesCount = compiled.ScheduleOfActivities.Length,
+                    EditCheckCount = compiled.EditCheckRuleIds.Length,
+                    AuditBlockHash = auditEntry.BlockHash,
+                    CompiledFormId = compiled.CompiledForm?.FormId,
+                    CompiledFormHash = compiled.CompiledForm?.FormHash,
+                    CompiledAtUtc = nowUtc,
+                    CreatedAt = nowUtc.UtcDateTime,
+                    CreatedBy = actorId,
+                    ReasonForChange = reason,
+                    VersionIndex = 1,
+                });
+                return Task.FromResult(buildId);
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return new BlueprintCompilationArtifact(
             buildId,
             request.TenantKey,
             request.StudyKey,
             version,
-            fingerprint,
-            normalizedSoa.Length,
-            normalizedRules.Length,
+            compiled.Fingerprint,
+            compiled.ScheduleOfActivities.Length,
+            compiled.EditCheckRuleIds.Length,
             auditEntry.BlockHash,
-            nowUtc);
-
-        string storeKey = StoreKey(request.TenantKey, request.StudyKey);
-        object gate = _locks.GetOrAdd(storeKey, static _ => new object());
-        lock (gate)
-        {
-            List<BlueprintCompilationArtifact> list = _compilations.GetOrAdd(storeKey, static _ => []);
-            list.Add(artifact);
-        }
-
-        return Task.FromResult(artifact);
+            nowUtc,
+            CompiledFormId: compiled.CompiledForm?.FormId,
+            CompiledFormHash: compiled.CompiledForm?.FormHash,
+            OpenRosaXml: compiled.CompiledForm?.OpenRosaXml,
+            DdfIrJson: compiled.CompiledForm?.DdfIrJson,
+            OdmXml: compiled.CompiledForm?.OdmXml,
+            ImportNotes: compiled.ImportNotes.Count > 0 ? compiled.ImportNotes : null);
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<BlueprintCompilationArtifact>> ListCompilationsAsync(
+    public async Task<IReadOnlyList<BlueprintCompilationArtifact>> ListCompilationsAsync(
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         CancellationToken cancellationToken = default)
@@ -107,22 +149,33 @@ public sealed class BlueprintCompilerService(
         cancellationToken.ThrowIfCancellationRequested();
         if (tenantKey.IsEmpty || studyKey.IsEmpty)
         {
-            return Task.FromResult<IReadOnlyList<BlueprintCompilationArtifact>>([]);
+            return [];
         }
 
-        string storeKey = StoreKey(tenantKey, studyKey);
-        object gate = _locks.GetOrAdd(storeKey, static _ => new object());
-        lock (gate)
-        {
-            return Task.FromResult<IReadOnlyList<BlueprintCompilationArtifact>>(
-                _compilations.TryGetValue(storeKey, out List<BlueprintCompilationArtifact>? list)
-                    ? list.ToArray()
-                    : []);
-        }
+        List<BlueprintProtocolBuild> rows = await _db.ProtocolBuilds
+            .AsNoTracking()
+            .Where(b => b.TenantId == tenantKey && b.StudyKey == studyKey)
+            .OrderBy(b => b.CompiledAtUtc)
+            .ThenBy(b => b.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return [.. rows.Select(static row => new BlueprintCompilationArtifact(
+            row.Id,
+            row.TenantId,
+            row.StudyKey,
+            row.ProtocolVersion,
+            row.BuildFingerprint,
+            row.ScheduleOfActivitiesCount,
+            row.EditCheckCount,
+            row.AuditBlockHash,
+            row.CompiledAtUtc,
+            CompiledFormId: row.CompiledFormId,
+            CompiledFormHash: row.CompiledFormHash))];
     }
 
     /// <inheritdoc />
-    public Task<AmendmentBlastRadiusReport> AnalyzeAmendmentImpactAsync(
+    public async Task<AmendmentBlastRadiusReport> AnalyzeAmendmentImpactAsync(
         GxPCallerContext caller,
         AmendmentImpactRequest request,
         CancellationToken cancellationToken = default)
@@ -136,44 +189,26 @@ public sealed class BlueprintCompilerService(
 
         string baselineVersion = request.BaselineVersion.Trim();
         string targetVersion = request.TargetVersion.Trim();
+        string actorId = caller.ActorId.Trim();
+        string reason = request.ReasonForChange.Trim();
 
-        HashSet<string> affectedVisits = ComputeSymmetricDifference(request.BaselineVisits, request.TargetVisits);
-        HashSet<string> affectedForms = ComputeSymmetricDifference(request.BaselineForms, request.TargetForms);
-        HashSet<string> affectedChecks = ComputeSymmetricDifference(request.BaselineEditChecks, request.TargetEditChecks);
-        var regressedRules = new HashSet<string>(StringComparer.Ordinal);
-
-        if (request.RegressionCases is not null)
-        {
-            foreach (EditCheckRegressionCase testCase in request.RegressionCases)
-            {
-                if (testCase is null || string.IsNullOrWhiteSpace(testCase.RuleId))
-                {
-                    continue;
-                }
-
-                if (testCase.ExpectedTriggered != testCase.ObservedTriggered)
-                {
-                    string ruleId = testCase.RuleId.Trim();
-                    regressedRules.Add(ruleId);
-                    affectedChecks.Add(ruleId);
-                    if (!string.IsNullOrWhiteSpace(testCase.TargetFormCode))
-                    {
-                        affectedForms.Add(testCase.TargetFormCode.Trim());
-                    }
-                }
-            }
-        }
-
-        string[] sortedVisits = [.. affectedVisits.OrderBy(static v => v, StringComparer.Ordinal)];
-        string[] sortedForms = [.. affectedForms.OrderBy(static f => f, StringComparer.Ordinal)];
-        string[] sortedChecks = [.. affectedChecks.OrderBy(static r => r, StringComparer.Ordinal)];
-        string[] sortedRegressions = [.. regressedRules.OrderBy(static r => r, StringComparer.Ordinal)];
+        BlueprintAmendmentEvaluation evaluation = await BlueprintAmendmentSimulationPipeline.EvaluateAsync(
+            caller,
+            request,
+            baselineVersion,
+            targetVersion,
+            _simulationEngine,
+            _amendmentImpact,
+            _kernelCommands,
+            cancellationToken).ConfigureAwait(false);
 
         DateTimeOffset nowUtc = _clock.UtcNow;
         Guid assessmentId = Guid.CreateVersion7();
 
-        // Protocol amendments always create new version-pinned build artifacts and preserve all prior clinical evidence.
-        const bool preservesPriorEvidence = true;
+        string affectedVisitsJson = JsonSerializer.Serialize(evaluation.AffectedVisits);
+        string affectedFormsJson = JsonSerializer.Serialize(evaluation.AffectedForms);
+        string affectedChecksJson = JsonSerializer.Serialize(evaluation.AffectedEditChecks);
+        string regressedRulesJson = JsonSerializer.Serialize(evaluation.RegressedRuleIds);
 
         string payloadJson = JsonSerializer.Serialize(new
         {
@@ -181,39 +216,126 @@ public sealed class BlueprintCompilerService(
             study_key = request.StudyKey.Value,
             baseline_version = baselineVersion,
             target_version = targetVersion,
-            affected_visits = sortedVisits,
-            affected_forms = sortedForms,
-            affected_edit_checks = sortedChecks,
-            regressed_rule_ids = sortedRegressions,
-            preserves_prior_evidence = preservesPriorEvidence,
+            affected_visits = evaluation.AffectedVisits,
+            affected_forms = evaluation.AffectedForms,
+            affected_edit_checks = evaluation.AffectedEditChecks,
+            regressed_rule_ids = evaluation.RegressedRuleIds,
+            preserves_prior_evidence = evaluation.PreservesPriorEvidence,
+            simulation_report_artifact_version_id = evaluation.SimulationReportArtifactVersionId,
+            simulation_result_hash = evaluation.SimulationResultHash,
         });
 
         GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
             request.TenantKey,
-            caller.ActorId,
+            actorId,
             "ANALYZE_AMENDMENT",
             "BlueprintAmendmentImpact",
             $"{request.StudyKey.Value:D}:{baselineVersion}->{targetVersion}",
-            request.ReasonForChange.Trim(),
+            reason,
             payloadJson,
             nowUtc));
 
-        var report = new AmendmentBlastRadiusReport(
+        await _db.ExecuteGxPProductWriteAsync(
+            _ =>
+            {
+                _db.AmendmentImpacts.Add(new BlueprintAmendmentImpact
+                {
+                    Id = assessmentId,
+                    TenantId = request.TenantKey,
+                    StudyKey = request.StudyKey,
+                    BaselineVersion = baselineVersion,
+                    TargetVersion = targetVersion,
+                    AffectedVisitsJson = affectedVisitsJson,
+                    AffectedFormsJson = affectedFormsJson,
+                    AffectedEditChecksJson = affectedChecksJson,
+                    RegressedRuleIdsJson = regressedRulesJson,
+                    PreservesPriorEvidence = evaluation.PreservesPriorEvidence,
+                    AuditBlockHash = auditEntry.BlockHash,
+                    SimulationReportArtifactId = evaluation.SimulationReportArtifactId,
+                    SimulationReportArtifactVersionId = evaluation.SimulationReportArtifactVersionId,
+                    SimulationResultHash = evaluation.SimulationResultHash,
+                    MaskedDependentsCount = evaluation.MaskedDependentsCount,
+                    StructuralDiffCount = evaluation.StructuralDiffCount,
+                    AffectedParticipantCount = evaluation.AffectedParticipantCount,
+                    ReconsentParticipantCount = evaluation.ReconsentParticipantCount,
+                    EvaluatedAtUtc = nowUtc,
+                    CreatedAt = nowUtc.UtcDateTime,
+                    CreatedBy = actorId,
+                    ReasonForChange = reason,
+                    VersionIndex = 1,
+                });
+                return Task.FromResult(assessmentId);
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return new AmendmentBlastRadiusReport(
             assessmentId,
             request.TenantKey,
             request.StudyKey,
             baselineVersion,
             targetVersion,
-            sortedVisits,
-            sortedForms,
-            sortedChecks,
-            sortedRegressions,
-            preservesPriorEvidence,
+            evaluation.AffectedVisits,
+            evaluation.AffectedForms,
+            evaluation.AffectedEditChecks,
+            evaluation.RegressedRuleIds,
+            evaluation.PreservesPriorEvidence,
             auditEntry.BlockHash,
-            nowUtc);
-
-        return Task.FromResult(report);
+            nowUtc,
+            SimulationReportArtifactId: evaluation.SimulationReportArtifactId,
+            SimulationReportArtifactVersionId: evaluation.SimulationReportArtifactVersionId,
+            SimulationResultHash: evaluation.SimulationResultHash,
+            MaskedDependentsCount: evaluation.MaskedDependentsCount,
+            StructuralDiffCount: evaluation.StructuralDiffCount,
+            AffectedParticipantCount: evaluation.AffectedParticipantCount,
+            ReconsentParticipantCount: evaluation.ReconsentParticipantCount);
     }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<AmendmentBlastRadiusReport>> ListAmendmentImpactsAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (tenantKey.IsEmpty || studyKey.IsEmpty)
+        {
+            return [];
+        }
+
+        List<BlueprintAmendmentImpact> rows = await _db.AmendmentImpacts
+            .AsNoTracking()
+            .Where(i => i.TenantId == tenantKey && i.StudyKey == studyKey)
+            .OrderBy(i => i.EvaluatedAtUtc)
+            .ThenBy(i => i.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return [.. rows.Select(static row => new AmendmentBlastRadiusReport(
+            row.Id,
+            row.TenantId,
+            row.StudyKey,
+            row.BaselineVersion,
+            row.TargetVersion,
+            DeserializeStringList(row.AffectedVisitsJson),
+            DeserializeStringList(row.AffectedFormsJson),
+            DeserializeStringList(row.AffectedEditChecksJson),
+            DeserializeStringList(row.RegressedRuleIdsJson),
+            row.PreservesPriorEvidence,
+            row.AuditBlockHash,
+            row.EvaluatedAtUtc,
+            SimulationReportArtifactId: row.SimulationReportArtifactId,
+            SimulationReportArtifactVersionId: row.SimulationReportArtifactVersionId,
+            SimulationResultHash: row.SimulationResultHash,
+            MaskedDependentsCount: row.MaskedDependentsCount,
+            StructuralDiffCount: row.StructuralDiffCount,
+            AffectedParticipantCount: row.AffectedParticipantCount,
+            ReconsentParticipantCount: row.ReconsentParticipantCount))];
+    }
+
+    private static IReadOnlyList<string> DeserializeStringList(string json) =>
+        string.IsNullOrWhiteSpace(json)
+            ? []
+            : JsonSerializer.Deserialize<string[]>(json) ?? [];
 
     private static void ValidateCallerAndScope(
         GxPCallerContext caller,
@@ -241,93 +363,5 @@ public sealed class BlueprintCompilerService(
         {
             throw new UnauthorizedAccessException("Caller tenant scope does not match the requested Blueprint tenant.");
         }
-    }
-
-    private static string StoreKey(ClinicalTenantId tenantKey, ClinicalStudyId studyKey) =>
-        $"{tenantKey.Value:D}|{studyKey.Value:D}";
-
-    private static string[] NormalizeDistinctSorted(IReadOnlyList<string>? values)
-    {
-        if (values is null || values.Count == 0)
-        {
-            return [];
-        }
-
-        return [.. values
-            .Where(static v => !string.IsNullOrWhiteSpace(v))
-            .Select(static v => v.Trim())
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(static v => v, StringComparer.Ordinal)];
-    }
-
-    private static HashSet<string> ComputeSymmetricDifference(
-        IReadOnlyList<string>? baseline,
-        IReadOnlyList<string>? target)
-    {
-        var baseSet = new HashSet<string>(NormalizeDistinctSorted(baseline), StringComparer.Ordinal);
-        var targetSet = new HashSet<string>(NormalizeDistinctSorted(target), StringComparer.Ordinal);
-        baseSet.SymmetricExceptWith(targetSet);
-        return baseSet;
-    }
-
-    private static string CanonicalizeJson(string rawJson)
-    {
-        using JsonDocument document = JsonDocument.Parse(rawJson);
-        using var buffer = new System.IO.MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            WriteCanonicalElement(writer, document.RootElement);
-        }
-
-        return Encoding.UTF8.GetString(buffer.ToArray());
-    }
-
-    private static void WriteCanonicalElement(Utf8JsonWriter writer, JsonElement element)
-    {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.Object:
-                writer.WriteStartObject();
-                foreach (JsonProperty property in element.EnumerateObject().OrderBy(static p => p.Name, StringComparer.Ordinal))
-                {
-                    writer.WritePropertyName(property.Name);
-                    WriteCanonicalElement(writer, property.Value);
-                }
-
-                writer.WriteEndObject();
-                break;
-
-            case JsonValueKind.Array:
-                writer.WriteStartArray();
-                foreach (JsonElement item in element.EnumerateArray())
-                {
-                    WriteCanonicalElement(writer, item);
-                }
-
-                writer.WriteEndArray();
-                break;
-
-            default:
-                element.WriteTo(writer);
-                break;
-        }
-    }
-
-    private static string ComputeDeterministicFingerprint(
-        ClinicalStudyId studyKey,
-        string protocolVersion,
-        string canonicalUsdm,
-        string[] normalizedSoa,
-        string[] normalizedRules)
-    {
-        string raw = string.Join(
-            '|',
-            studyKey.Value.ToString("D"),
-            protocolVersion,
-            canonicalUsdm,
-            string.Join(',', normalizedSoa),
-            string.Join(',', normalizedRules));
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
-        return Convert.ToHexStringLower(hash);
     }
 }
