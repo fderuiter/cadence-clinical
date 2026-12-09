@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { gatewayHandlers } from "../src/mocks/handlers.js";
+import {
+  buildPortalGatewayHandlers,
+  gatewayHandlers,
+} from "../src/mocks/handlers.js";
 
 describe("Subject Portal MSW Mock Gateway Interceptor Integration Tests", () => {
   let consoleSpy;
@@ -100,5 +103,35 @@ describe("Subject Portal MSW Mock Gateway Interceptor Integration Tests", () => 
         "Missing or invalid e-signature header (X-Sig-Token)"
       )
     );
+  });
+
+  it("blocks signed consent capture in forceDemo mode before specific demo handlers run when X-Sig-Token is absent", async () => {
+    const demoHandlers = buildPortalGatewayHandlers({ forceDemo: true });
+    const req = new Request(
+      "http://localhost:8000/api/v1/econsent/templates/tpl-01/capture-consent",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-User-Roles": "Subject",
+          "X-User-Id": "sub-001",
+        },
+        body: JSON.stringify({ subject_id: "sub-001" }),
+      }
+    );
+
+    let response = null;
+    for (const handler of demoHandlers) {
+      const result = await handler.run({ request: req });
+      if (result && result.response) {
+        response = result.response;
+        break;
+      }
+    }
+
+    expect(response).not.toBeNull();
+    expect(response.status).toBe(401);
+    const data = await response.json();
+    expect(data.detail).toBe("REAUTHENTICATION_REQUIRED");
   });
 });

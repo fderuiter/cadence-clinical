@@ -453,7 +453,8 @@ export async function signIn() {
           const keycloak = new KeycloakClass({
             url: import.meta.env.VITE_KEYCLOAK_URL || defaultKeycloakUrl,
             realm: import.meta.env.VITE_KEYCLOAK_REALM || "cadence",
-            clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID || "cadence-web",
+            clientId:
+              import.meta.env.VITE_KEYCLOAK_CLIENT_ID || "cadence-participant",
           });
           window.keycloakInstance = keycloak;
           portalSessionCoordinator.attachKeycloak(keycloak);
@@ -626,7 +627,8 @@ export async function login(options = {}) {
           keycloak = new KeycloakClass({
             url: import.meta.env.VITE_KEYCLOAK_URL || defaultKeycloakUrl,
             realm: import.meta.env.VITE_KEYCLOAK_REALM || "cadence",
-            clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID || "cadence-web",
+            clientId:
+              import.meta.env.VITE_KEYCLOAK_CLIENT_ID || "cadence-participant",
           });
           window.keycloakInstance = keycloak;
           portalSessionCoordinator.attachKeycloak(keycloak);

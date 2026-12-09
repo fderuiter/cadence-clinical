@@ -498,8 +498,24 @@ export function createKernelStudyAndGovernanceHandlers(store) {
       }
     ),
     http.post("*/api/v1/kernel/locks", async ({ request }) => {
+      const reason = decodeReasonHeader(request);
+      if (!reason || reason.trim().length < 10) {
+        return HttpResponse.json(
+          {
+            title: "Reason for change required",
+            status: 422,
+            code: "K.Command.ReasonForChangeRequired",
+            detail:
+              "X-Change-Reason must contain at least 10 non-whitespace characters.",
+          },
+          {
+            status: 422,
+            headers: { "Content-Type": "application/problem+json" },
+          }
+        );
+      }
       const body = await readJsonBody(request);
-      const result = store.commitKernelLock(body, decodeReasonHeader(request));
+      const result = store.commitKernelLock(body, reason);
       if (result.conflict) {
         return HttpResponse.json(result.problem, { status: 409 });
       }
@@ -508,9 +524,24 @@ export function createKernelStudyAndGovernanceHandlers(store) {
     http.post(
       "*/api/v1/kernel/locks/:lockRef/release",
       async ({ params, request }) => {
+        const reason = decodeReasonHeader(request);
+        if (!reason || reason.trim().length < 10) {
+          return HttpResponse.json(
+            {
+              title: "Reason for change required",
+              status: 422,
+              code: "K.Command.ReasonForChangeRequired",
+              detail:
+                "X-Change-Reason must contain at least 10 non-whitespace characters.",
+            },
+            {
+              status: 422,
+              headers: { "Content-Type": "application/problem+json" },
+            }
+          );
+        }
         const body = await readJsonBody(request);
         const lockRef = decodeURIComponent(String(params.lockRef));
-        const reason = decodeReasonHeader(request) || "Released in demo";
         return HttpResponse.json(
           store.releaseKernelLock(lockRef, body, reason)
         );

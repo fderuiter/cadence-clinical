@@ -93,9 +93,9 @@
           role="option"
           tabindex="-1"
           :aria-selected="index === active"
-          @click="choose(item)"
-          @keydown.enter.prevent="choose(item)"
-          @keydown.space.prevent="choose(item)"
+          @click="choose(item, $event.shiftKey)"
+          @keydown.enter.prevent="choose(item, $event.shiftKey)"
+          @keydown.space.prevent="choose(item, $event.shiftKey)"
           @mouseenter="active = index"
           @focus="active = index"
         >
@@ -150,7 +150,8 @@
       <div class="palette-footer palette-footnote">
         <span class="palette-shortcuts">
           <kbd class="palette-kbd">Up/Down</kbd> Navigate ·
-          <kbd class="palette-kbd">Enter</kbd> Open scoped view ·
+          <kbd class="palette-kbd">Enter</kbd> Inspect / open ·
+          <kbd class="palette-kbd">Shift+Enter</kbd> Full view ·
           <kbd class="palette-kbd">Esc</kbd> Close
         </span>
         <span class="palette-scope-caption">
@@ -166,6 +167,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { getActivePinia } from "pinia";
 import { ClinicalIcon, ClinicalModal, useViewportMaxHeight } from "ui";
 import { kernelApi, type KernelSearchHit } from "../../api/kernelApi";
+import { isRawIdentifier } from "../../canvas/entityPeekResolver";
 import { STAGES, participantStateLabel } from "../../canvas/lifecycle";
 import { executionApi, type SubjectSummary } from "../../api/executionApi";
 import type {
@@ -453,9 +455,23 @@ function splitCodePrefix(
 }
 
 function mapKernelHitToPaletteItem(hit: KernelSearchHit): PaletteItem | null {
-  const ref = hit.ref;
-  const code = hit.code?.trim() || null;
-  const title = hit.title?.trim() || ref;
+  const ref = (hit.ref || "").trim();
+  if (!ref || ref.startsWith("masked:") || hit.kind === "masked") {
+    return null;
+  }
+  const rawCode = hit.code?.trim() || null;
+  const code =
+    rawCode && !rawCode.startsWith("masked:") && !isRawIdentifier(rawCode)
+      ? rawCode
+      : null;
+  const rawTitle = hit.title?.trim() || "";
+  const title =
+    rawTitle && !rawTitle.startsWith("masked:") && !isRawIdentifier(rawTitle)
+      ? rawTitle
+      : code || "";
+  if (!title) {
+    return null;
+  }
   const detail = hit.detail?.trim() || undefined;
   const exactCode = Boolean(hit.exact_code);
 
@@ -483,13 +499,14 @@ function mapKernelHitToPaletteItem(hit: KernelSearchHit): PaletteItem | null {
         code: formatted.code,
         titleRest: formatted.titleRest,
         detail,
-        actionHint: "Site activation",
+        actionHint: "Inspect site",
         category: "sites",
         exactCode,
         target: {
           nodeRef: ref,
           nodeKind: "study_site",
           nodeCode: code,
+          nodeLabel: formatted.label,
         },
       };
     }
@@ -502,13 +519,14 @@ function mapKernelHitToPaletteItem(hit: KernelSearchHit): PaletteItem | null {
         code: formatted.code,
         titleRest: formatted.titleRest,
         detail,
-        actionHint: "Open site",
+        actionHint: "Inspect site",
         category: "sites",
         exactCode,
         target: {
           nodeRef: ref,
           nodeKind: "site",
           nodeCode: code,
+          nodeLabel: formatted.label,
         },
       };
     }
@@ -519,14 +537,15 @@ function mapKernelHitToPaletteItem(hit: KernelSearchHit): PaletteItem | null {
         group: "Participant",
         label: subjectLabel,
         code: code || subjectLabel,
-        detail: detail || title,
-        actionHint: "Open casebook",
+        detail: detail || (title !== subjectLabel ? title : undefined),
+        actionHint: "Inspect participant",
         category: "participants",
         exactCode,
         target: {
           nodeRef: ref,
           nodeKind: "enrollment",
           nodeCode: code,
+          nodeLabel: subjectLabel,
         },
       };
     }
@@ -627,13 +646,14 @@ function mapKernelHitToPaletteItem(hit: KernelSearchHit): PaletteItem | null {
         code: formatted.code,
         titleRest: formatted.titleRest,
         detail,
-        actionHint: "Protocol versions",
+        actionHint: "Inspect protocol",
         category: "governance",
         exactCode,
         target: {
           nodeRef: ref,
           nodeKind: "protocol_version",
           nodeCode: code,
+          nodeLabel: formatted.label,
         },
       };
     }
@@ -866,13 +886,17 @@ const items = computed<PaletteItem[]>(() => {
         ]
           .filter(Boolean)
           .join(" · "),
-        actionHint: "Open casebook",
+        actionHint: "Inspect participant",
         category: "participants",
         target: {
           studyCode: study,
           stage: "conduct",
           ...(participant.site_id ? { site: participant.site_id } : {}),
           participant,
+          nodeRef: participantNodeRef(participant) || undefined,
+          nodeKind: "enrollment",
+          nodeCode: participant.subject_id,
+          nodeLabel: participant.subject_id,
         },
       });
     }
@@ -985,8 +1009,11 @@ watch(results, (nextResults, prevResults) => {
   active.value = 0;
 });
 
-function choose(item: PaletteItem) {
-  emit("go", item.target);
+function choose(item: PaletteItem, directNavigate = false) {
+  emit(
+    "go",
+    directNavigate ? { ...item.target, directNavigate: true } : item.target
+  );
 }
 
 function scrollActiveIntoView() {
@@ -1021,7 +1048,7 @@ function onKeydown(event: KeyboardEvent) {
     scrollActiveIntoView();
   } else if (event.key === "Enter" && count) {
     event.preventDefault();
-    choose(results.value[active.value]);
+    choose(results.value[active.value], event.shiftKey);
   }
 }
 </script>

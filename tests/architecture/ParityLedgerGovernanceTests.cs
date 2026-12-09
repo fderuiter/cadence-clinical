@@ -130,8 +130,7 @@ public sealed partial class ParityLedgerGovernanceTests
             }
         }
 
-        using var registry = Open("docs/adr/adr-registry.json");
-        var adrIds = AdrIds(registry);
+        var adrIds = AdrGovernanceTests.RegisteredAdrIds();
         foreach (JsonElement row in protectedIds.Values)
         {
             Assert.Contains(Text(row, "classification"), new[] { "Exceeds-Benchmark", "Cadence-Unique" });
@@ -148,8 +147,7 @@ public sealed partial class ParityLedgerGovernanceTests
     {
         using var ledger = Open("docs/parity/parity-ledger.json");
         using var ambiguities = Open("docs/parity/amb-disposition-register.json");
-        using var registry = Open("docs/adr/adr-registry.json");
-        var adrIds = AdrIds(registry);
+        var adrIds = AdrGovernanceTests.RegisteredAdrIds();
 
         foreach (JsonElement row in ledger.RootElement.EnumerateArray())
         {
@@ -268,11 +266,6 @@ public sealed partial class ParityLedgerGovernanceTests
 
         Assert.True(File.Exists(current), $"Evidence must reference a file: {relative}");
     }
-
-    private static HashSet<string> AdrIds(JsonDocument registry) =>
-        registry.RootElement.GetProperty("adrs").EnumerateArray()
-            .Select(row => Text(row, "id")).Where(id => id.StartsWith("ADR-", StringComparison.Ordinal))
-            .ToHashSet(StringComparer.Ordinal);
 
     private static JsonDocument Open(string path) => JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Root, path)));
 

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Cadence.Beacon.Edge.Contracts</AssemblyName>
+    <RootNamespace>Cadence.Beacon.Edge.Contracts</RootNamespace>
+    <CadenceRequireXmlDocs>true</CadenceRequireXmlDocs>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\packages\kernel\src\Cadence.Kernel.Abstractions\Cadence.Kernel.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -209,8 +209,38 @@ for (const [heading, records] of statusSections) {
   lines.push("");
 }
 
-writeFileSync(
-  path.join(root, adrRoot, "adr-registry.json"),
-  JSON.stringify({ summary, adrs }, null, 2) + "\n"
-);
-writeFileSync(path.join(root, adrRoot, "README.md"), lines.join("\n"));
+const registryContent = JSON.stringify({ summary, adrs }, null, 2) + "\n";
+const readmeContent = lines.join("\n");
+const outputs = [
+  [path.join(root, adrRoot, "adr-registry.json"), registryContent],
+  [path.join(root, adrRoot, "README.md"), readmeContent],
+];
+
+const args = process.argv.slice(2);
+if (
+  args.length > 1 ||
+  (args.length && !["--check", "--dry-run"].includes(args[0]))
+) {
+  throw new Error(
+    "Usage: node scripts/generate-adr-register.mjs [--check|--dry-run]"
+  );
+}
+
+if (args[0] === "--dry-run") {
+  for (const [file, content] of outputs) {
+    if (typeof content !== "string" || content.trim().length === 0) {
+      throw new Error(`Empty rendered ADR register output: ${file}`);
+    }
+  }
+} else if (args[0] === "--check") {
+  for (const [file, content] of outputs) {
+    if (!existsSync(file) || readFileSync(file, "utf8") !== content) {
+      console.error(`Stale ADR register output: ${path.relative(root, file)}`);
+      process.exitCode = 1;
+    }
+  }
+} else {
+  for (const [file, content] of outputs) {
+    writeFileSync(file, content);
+  }
+}

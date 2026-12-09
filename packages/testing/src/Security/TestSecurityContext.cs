@@ -112,6 +112,12 @@ public static class TestSecurityContext
     /// <summary>Test-only isolated participant-edge step-up signing secret for Cadence.Beacon.Portal (distinct from <see cref="GatewaySecret"/>).</summary>
     public const string BeaconPortalSignatureSecret = "cadence-test-beacon-portal-signature-secret-9876543210"; // pragma: allowlist secret
 
+    /// <summary>Test-only dedicated non-staff mutual HMAC key between Cadence.Beacon.Portal and Cadence.Platform.Host.</summary>
+    public const string BeaconEdgeInternalKey = "cadence-test-beacon-edge-internal-hmac-key-0123456789"; // pragma: allowlist secret
+
+    /// <summary>Test-only explicit HMAC signing secret for time-bounded participant edge tokens.</summary>
+    public const string BeaconPortalParticipantTokenSecret = "cadence-test-beacon-portal-participant-token-key-56789"; // pragma: allowlist secret
+
     /// <summary>
     /// The tenant code test identities carry, as a sign-in token names one. There is no fallback tenant (#5038), so a
     /// test of a caller without a tenant says so with <c>identity with { TenantId = null }</c>.
@@ -346,7 +352,7 @@ public static class SignedClientExtensions
     /// <summary>Supplies the isolated test keys required by <c>Cadence.Beacon.Portal</c> startup validation.</summary>
     public static IWebHostBuilder UseTestBeaconPortalKeys(this IWebHostBuilder builder) =>
         builder
-            .UseTestBiometricLivenessKey()
-            .UseTestBeaconComprehensionKey()
-            .UseSetting("BEACON_PORTAL_SIGNATURE_SECRET", TestSecurityContext.BeaconPortalSignatureSecret);
+            .UseSetting("BEACON_PORTAL_SIGNATURE_SECRET", TestSecurityContext.BeaconPortalSignatureSecret)
+            .UseSetting("BEACON_EDGE_INTERNAL_KEY", TestSecurityContext.BeaconEdgeInternalKey)
+            .UseSetting("BeaconPortal:ParticipantTokenSecret", TestSecurityContext.BeaconPortalParticipantTokenSecret);
 }

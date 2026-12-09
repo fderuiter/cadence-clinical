@@ -317,6 +317,17 @@ public sealed class QualityGateRegistryTests : IDisposable
             Git("commit", "-q", "-am", "regenerate the RTM");
             return Context();
         },
+        ["msw-parity"] = () =>
+        {
+            Write("docs/openapi/kernel_openapi.json", "{\"paths\":{\"/api/v1/kernel/studies\":{\"get\":{}}}}\n");
+            Write("docs/SDLC/Signature_Token_Cryptographic_Contract.md", "| `POST /api/v1/kernel/locks` | Lock |\n");
+            Write("packages/ui/mockGateway.js", "export const SIGNED_ENDPOINT_CONTRACTS = [];\n");
+            Write("apps/web/src/mocks/demo-only-routes.json", "{\"routes\":[]}\n");
+            Write("apps/web/src/mocks/handlers.js", "export const handlers = [];\n");
+            Write("apps/web/src/mocks/handlers/shared.js", "export function decodeReasonHeader() { return \"Recorded in demo session\"; }\n");
+            Write("apps/subject-portal/src/mocks/handlers.js", "export const handlers = [];\n");
+            return Context();
+        },
         ["baseline-ratchet"] = () =>
         {
             Write("tests/Arch/rules.baseline.txt", "# may only shrink\nK-XS-1|App|A\n");
@@ -385,7 +396,7 @@ public sealed class QualityGateRegistryTests : IDisposable
     [Fact]
     public void EveryGate_HasAFailingFixture()
     {
-        QualityGates.All.Should().HaveCount(46);
+        QualityGates.All.Should().HaveCount(47);
         Fixtures().Keys.Should().BeEquivalentTo(QualityGates.All.Select(g => g.Name));
         FailsClosedOnly.Keys.Should().BeSubsetOf(QualityGates.All.Select(g => g.Name));
     }

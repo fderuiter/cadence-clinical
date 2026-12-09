@@ -15,6 +15,7 @@ using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Assure.Contracts;
+using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Assure.Quality;
 using Cadence.Products.Folio;
 using Cadence.Products.Folio.Contracts;
@@ -30,6 +31,7 @@ using Cadence.Testing;
 
 using FluentAssertions;
 
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,19 +47,72 @@ namespace Cadence.UnitTests.Folio;
 /// </summary>
 public sealed class FolioModuleUnitTests
 {
+    private sealed class EnrollmentAwareKernelLockClient(IGxPEnrollmentService enrollments) : IGxPKernelLockClient, IGxPClinicalWriteLock
+    {
+        public async Task<GxPKernelLockReadiness> GetLockReadinessAsync(
+            ClinicalTenantId tenantKey,
+            ClinicalStudyId studyKey,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<GxPEnrollmentRecord> all = await enrollments
+                .ListByStudyAsync(tenantKey, studyKey, cancellationToken)
+                .ConfigureAwait(false);
+            int screening = all.Count(static e => e.Status == GxPEnrollmentStatus.Screening);
+            return new GxPKernelLockReadiness(
+                IsAvailable: true,
+                ReadyForLock: screening == 0,
+                OpenQueryCount: 0,
+                UnsignedFormCount: 0,
+                UnverifiedValueCount: 0,
+                UnopenedVisitCount: 0,
+                MissingRequiredItemCount: 0,
+                OpenErrorFindingCount: 0,
+                ScreeningEnrollmentCount: screening);
+        }
+
+        public Task<GxPKernelApplyLockResult> ApplyStudyLockAsync(
+            ClinicalTenantId tenantKey,
+            ClinicalStudyId studyKey,
+            string reasonForChange,
+            string idempotencyKey,
+            string? sigToken,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new GxPKernelApplyLockResult(true, false, "assertion:test", "attestation:test", "cert:test", DateTimeOffset.UnixEpoch, null, null));
+
+        public Task<bool> IsWritableAsync(
+            string studyCode,
+            string? siteCode,
+            string? subjectCode,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(true);
+    }
+
     private static ServiceProvider CreateServiceProvider(FakeGxPClock? clock = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IGxPClock>(clock ?? new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero)));
         services.AddCadenceCoreGxP();
+        var sqlite = new SqliteConnection("DataSource=:memory:");
+        sqlite.Open();
+        services.AddSingleton(sqlite);
+        services.AddDbContext<AssureDbContext>(opts => opts.UseSqlite(sqlite));
+        services.AddSingleton<EnrollmentAwareKernelLockClient>();
+        services.AddSingleton<IGxPKernelLockClient>(sp => sp.GetRequiredService<EnrollmentAwareKernelLockClient>());
+        services.AddSingleton<IGxPClinicalWriteLock>(sp => sp.GetRequiredService<EnrollmentAwareKernelLockClient>());
         services.AddSingleton<IFolioFormService, FolioFormService>();
         services.AddSingleton<IFolioEditCheckService, FolioEditCheckService>();
         services.AddSingleton<IFolioQueryService, FolioQueryService>();
         services.AddSingleton<IFolioSdvService, FolioSdvService>();
         services.AddSingleton<IFolioESourceService, FolioESourceService>();
         services.AddSingleton<IFolioEnrollmentSyncService, FolioEnrollmentSyncService>();
-        services.AddSingleton<IAssureQualityService, AssureQualityService>();
-        return services.BuildServiceProvider();
+        services.AddScoped<IAssureCtqCapaService, AssureCtqCapaService>();
+        services.AddScoped<IAssureLockGovernanceService, AssureLockGovernanceService>();
+        services.AddScoped<IAssureInspectionBinderService, AssureInspectionBinderService>();
+        services.AddScoped<IAssureQualityService, AssureQualityService>();
+        ServiceProvider sp = services.BuildServiceProvider();
+        using IServiceScope scope = sp.CreateScope();
+        scope.ServiceProvider.GetRequiredService<AssureDbContext>().Database.EnsureCreated();
+        return sp;
     }
 
     private static GxPCallerContext SiteCoordinatorCaller(ClinicalTenantId tenantKey, string actorId = "crc-site-01") =>
@@ -255,7 +310,7 @@ public sealed class FolioModuleUnitTests
 
         LockReadinessSnapshot blocked = await assure.EvaluateLockReadinessAsync(
             caller,
-            new LockReadinessRequest(tenantKey, studyKey, 0, 0, 0, "Pre-lock readiness check"),
+            new LockReadinessRequest(tenantKey, studyKey, "Pre-lock readiness check"),
             ct);
         blocked.IsLockReady.Should().BeFalse();
         blocked.Blockers.Should().ContainSingle(b => b.BlockerCode == "ASSURE.SCREENING_ENROLLMENTS" && b.Count == 1);
@@ -270,7 +325,7 @@ public sealed class FolioModuleUnitTests
 
         LockReadinessSnapshot ready = await assure.EvaluateLockReadinessAsync(
             caller,
-            new LockReadinessRequest(tenantKey, studyKey, 0, 0, 0, "Post-sync readiness check"),
+            new LockReadinessRequest(tenantKey, studyKey, "Post-sync readiness check"),
             ct);
         ready.IsLockReady.Should().BeTrue();
         ready.ReadinessScorePercent.Should().Be(100);

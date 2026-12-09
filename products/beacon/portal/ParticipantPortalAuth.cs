@@ -1,16 +1,22 @@
 using System;
 using System.Collections.Generic;
+using System.IdentityModel.Tokens.Jwt;
+using System.Linq;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
-using Cadence.Core.GxP.Identity;
-using Cadence.Core.GxP.Security;
-using Cadence.Security.Authentication;
+using Cadence.Beacon.Edge.Contracts;
+using Cadence.Kernel.Time;
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
 
 namespace Cadence.Beacon.Portal;
 
@@ -27,50 +33,117 @@ public sealed class BeaconPortalEntryPoint
 }
 
 /// <summary>
+/// Validated participant caller identity resolved exclusively on <c>Cadence.Beacon.Portal</c>.
+/// </summary>
+public sealed record ParticipantCallerIdentity(
+    string ActorId,
+    EdgeTenantId TenantId,
+    IReadOnlySet<string> Roles,
+    IReadOnlySet<string> AssignedStudies,
+    string ParticipantSubject,
+    string DisplayName);
+
+/// <summary>
+/// Authentication options for <c>Cadence.Beacon.Portal</c> participant OIDC and signed edge tokens.
+/// </summary>
+public sealed class BeaconPortalAuthOptions
+{
+    /// <summary>Default expected OIDC audience for participant tokens.</summary>
+    public const string DefaultOidcAudience = "cadence-beacon-portal";
+
+    /// <summary>Staff OIDC client identifier explicitly rejected at the participant edge.</summary>
+    public const string ForbiddenStaffClientId = "cadence-web";
+
+    /// <summary>Staff OIDC audience explicitly rejected at the participant edge.</summary>
+    public const string ForbiddenStaffAudience = "cadence-api";
+
+    /// <summary>Minimum length for an explicit HMAC participant token secret.</summary>
+    public const int MinimumSecretLength = 32;
+
+    /// <summary>OIDC issuer/authority URL (e.g. <c>http://localhost:8080/realms/cadence</c>).</summary>
+    public string? OidcAuthority { get; set; }
+
+    /// <summary>Expected OIDC audience (defaults to <c>cadence-beacon-portal</c>).</summary>
+    public string OidcAudience { get; set; } = DefaultOidcAudience;
+
+    /// <summary>Whether OIDC metadata retrieval requires HTTPS.</summary>
+    public bool RequireHttpsMetadata { get; set; } = true;
+
+    /// <summary>Optional explicit issuer signing key for deterministic offline/integration OIDC tests.</summary>
+    public SecurityKey? OidcSigningKey { get; set; }
+
+    /// <summary>Optional explicit valid issuer override for deterministic offline/integration OIDC tests.</summary>
+    public string? OidcValidIssuer { get; set; }
+
+    /// <summary>Optional explicit HMAC signing secret for time-bounded <c>pt.*</c> tokens.</summary>
+    public string? ParticipantTokenSecret { get; set; }
+}
+
+/// <summary>
 /// Validates dedicated participant-edge bearer credentials independently of staff gateway authentication.
 /// </summary>
 public interface IParticipantTokenValidator
 {
     /// <summary>
-    /// Validates a participant token and returns a participant-scoped <see cref="GxPCallerContext"/>, or null if invalid or non-participant.
+    /// Validates a participant token and returns a participant-scoped <see cref="ParticipantCallerIdentity"/>, or null if invalid or non-participant.
     /// </summary>
-    GxPCallerContext? Validate(string rawToken);
+    ValueTask<ParticipantCallerIdentity?> ValidateAsync(string rawToken, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
-/// HMAC-SHA256 participant token issuer and validator dedicated to <c>Cadence.Beacon.Portal</c>.
+/// HMAC-SHA256 participant token issuer and validator dedicated to <c>Cadence.Beacon.Portal</c>
+/// with mandatory <c>exp</c> validation against <see cref="IClock"/>.
 /// </summary>
-public sealed class HmacParticipantTokenValidator(string secret) : IParticipantTokenValidator
+public sealed class HmacParticipantTokenValidator(
+    string secret,
+    IClock clock,
+    TimeSpan? defaultLifetime = null) : IParticipantTokenValidator
 {
+    private static readonly TimeSpan DefaultTokenLifetime = TimeSpan.FromMinutes(15);
+
     private readonly byte[] _secretBytes = Encoding.UTF8.GetBytes(
-        string.IsNullOrWhiteSpace(secret)
-            ? throw new ArgumentException("Participant token secret must be non-empty.", nameof(secret))
-            : secret);
+        string.IsNullOrWhiteSpace(secret) || secret.Trim().Length < BeaconPortalAuthOptions.MinimumSecretLength
+            ? throw new ArgumentException($"Participant token secret must be at least {BeaconPortalAuthOptions.MinimumSecretLength} characters.", nameof(secret))
+            : secret.Trim());
+
+    private readonly IClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+    private readonly TimeSpan _defaultLifetime = defaultLifetime ?? DefaultTokenLifetime;
 
     private sealed record ParticipantTokenPayload(
         string typ,
         string sub,
         Guid tid,
         string[] studies,
+        long exp,
         string? name = null);
 
     public string IssueParticipantToken(
-        ClinicalTenantId tenantKey,
-        ClinicalParticipantId participantKey,
+        EdgeTenantId tenantKey,
+        EdgeParticipantId participantKey,
         params string[] assignedStudies) =>
-        IssueParticipantToken(tenantKey, participantKey, displayName: null, assignedStudies);
+        IssueParticipantToken(tenantKey, participantKey, displayName: null, expiresAtUtc: null, assignedStudies);
 
     public string IssueParticipantToken(
-        ClinicalTenantId tenantKey,
-        ClinicalParticipantId participantKey,
+        EdgeTenantId tenantKey,
+        EdgeParticipantId participantKey,
         string? displayName,
+        params string[] assignedStudies) =>
+        IssueParticipantToken(tenantKey, participantKey, displayName, expiresAtUtc: null, assignedStudies);
+
+    public string IssueParticipantToken(
+        EdgeTenantId tenantKey,
+        EdgeParticipantId participantKey,
+        string? displayName,
+        DateTimeOffset? expiresAtUtc,
         params string[] assignedStudies)
     {
+        DateTimeOffset expiry = expiresAtUtc ?? _clock.UtcNow.Add(_defaultLifetime);
         var payload = new ParticipantTokenPayload(
             "participant",
             participantKey.ToString(),
             tenantKey.Value,
             assignedStudies is { Length: > 0 } ? assignedStudies : ["*"],
+            expiry.ToUnixTimeSeconds(),
             string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim());
         string payloadJson = JsonSerializer.Serialize(payload);
         string encodedPayload = Convert.ToBase64String(Encoding.UTF8.GetBytes(payloadJson));
@@ -78,7 +151,10 @@ public sealed class HmacParticipantTokenValidator(string secret) : IParticipantT
         return $"pt.{encodedPayload}.{sig}";
     }
 
-    public GxPCallerContext? Validate(string rawToken)
+    public ValueTask<ParticipantCallerIdentity?> ValidateAsync(string rawToken, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(Validate(rawToken));
+
+    public ParticipantCallerIdentity? Validate(string rawToken)
     {
         if (string.IsNullOrWhiteSpace(rawToken))
         {
@@ -107,6 +183,8 @@ public sealed class HmacParticipantTokenValidator(string secret) : IParticipantT
             if (payload is null
                 || !string.Equals(payload.typ, "participant", StringComparison.Ordinal)
                 || payload.tid == Guid.Empty
+                || payload.exp <= 0
+                || payload.exp <= _clock.UtcNow.ToUnixTimeSeconds()
                 || !Guid.TryParse(payload.sub, out Guid participantGuid)
                 || participantGuid == Guid.Empty)
             {
@@ -115,13 +193,11 @@ public sealed class HmacParticipantTokenValidator(string secret) : IParticipantT
 
             string subjectId = participantGuid.ToString("D");
             string verifiedDisplayName = string.IsNullOrWhiteSpace(payload.name) ? subjectId : payload.name.Trim();
-            return new GxPCallerContext(
+            return new ParticipantCallerIdentity(
                 ActorId: subjectId,
-                TenantId: new ClinicalTenantId(payload.tid),
+                TenantId: new EdgeTenantId(payload.tid),
                 Roles: new HashSet<string>(["participant"], StringComparer.OrdinalIgnoreCase),
-                AssignedSites: new HashSet<string>(StringComparer.OrdinalIgnoreCase),
                 AssignedStudies: new HashSet<string>(payload.studies ?? [], StringComparer.OrdinalIgnoreCase),
-                IsParticipant: true,
                 ParticipantSubject: subjectId,
                 DisplayName: verifiedDisplayName);
         }
@@ -142,146 +218,243 @@ public sealed class HmacParticipantTokenValidator(string secret) : IParticipantT
     }
 }
 
-internal sealed class ParticipantPortalScopeGuard : IGxPScopeGuard
+/// <summary>
+/// Validates participant OIDC JWT bearer tokens issued for <c>cadence-participant</c> using <see cref="IClock"/>,
+/// rejecting staff <c>cadence-web</c> tokens and any non-participant roles.
+/// </summary>
+public sealed class OidcParticipantTokenValidator : IParticipantTokenValidator
 {
-    internal const string CallerItemKey = "BeaconPortal.ValidatedParticipantCaller";
-    private static readonly HashSet<string> EmptySet = new(StringComparer.OrdinalIgnoreCase);
-
-    public GxPCallerContext ResolveCaller(HttpContext httpContext)
+    private static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(5);
+    private static readonly HashSet<string> AllowedParticipantRoles = new(StringComparer.OrdinalIgnoreCase)
     {
-        ArgumentNullException.ThrowIfNull(httpContext);
-        if (httpContext.Items.TryGetValue(CallerItemKey, out object? raw)
-            && raw is GxPCallerContext caller
-            && caller.IsParticipant)
-        {
-            return caller;
-        }
+        "participant",
+        "subject",
+    };
 
-        return new GxPCallerContext(
-            string.Empty,
-            new ClinicalTenantId(Guid.Empty),
-            EmptySet,
-            EmptySet,
-            EmptySet,
-            false,
-            null);
+    private readonly IOptions<BeaconPortalAuthOptions> _options;
+    private readonly IClock _clock;
+    private readonly JwtSecurityTokenHandler _tokenHandler = new() { MapInboundClaims = false };
+    private readonly ConfigurationManager<OpenIdConnectConfiguration>? _configManager;
+
+    public OidcParticipantTokenValidator(IOptions<BeaconPortalAuthOptions> options, IClock clock)
+    {
+        _options = options ?? throw new ArgumentNullException(nameof(options));
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+
+        string? authority = _options.Value.OidcAuthority;
+        if (!string.IsNullOrWhiteSpace(authority) && _options.Value.OidcSigningKey is null)
+        {
+            string metadataAddress = authority.TrimEnd('/') + "/.well-known/openid-configuration";
+            var retriever = new HttpDocumentRetriever { RequireHttps = _options.Value.RequireHttpsMetadata };
+            _configManager = new ConfigurationManager<OpenIdConnectConfiguration>(
+                metadataAddress,
+                new OpenIdConnectConfigurationRetriever(),
+                retriever);
+        }
     }
 
-    public bool CanAccessStudy(GxPCallerContext caller, string studyCode) =>
-        caller.IsParticipant
-        && !caller.TenantId.IsEmpty
-        && (caller.AssignedStudies.Contains("*") || caller.AssignedStudies.Contains(studyCode));
-
-    public bool CanAccessSite(GxPCallerContext caller, string siteCode) => false;
-
-    public bool CanAccessParticipant(GxPCallerContext caller, string participantSubject) =>
-        caller.IsParticipant
-        && !caller.TenantId.IsEmpty
-        && string.Equals(caller.ParticipantSubject, participantSubject, StringComparison.OrdinalIgnoreCase);
-}
-
-internal sealed class ParticipantPortalPerimeterMiddleware(
-    RequestDelegate next,
-    IParticipantTokenValidator tokenValidator)
-{
-    private static readonly string[] ForbiddenStaffPrefixes =
-    [
-        "/api/v1/beacon",
-        "/api/v1/core",
-        "/api/v1/allocate",
-        "/api/v1/atlas",
-        "/api/v1/folio",
-        "/api/v1/blueprint",
-        "/api/v1/assure",
-    ];
-
-    public async Task InvokeAsync(HttpContext context)
+    public async ValueTask<ParticipantCallerIdentity?> ValidateAsync(string rawToken, CancellationToken cancellationToken = default)
     {
-        string path = context.Request.Path.Value ?? string.Empty;
-
-        if (path.Equals("/healthz/live", StringComparison.OrdinalIgnoreCase)
-            || path.Equals("/healthz/ready", StringComparison.OrdinalIgnoreCase)
-            || path.Equals("/status", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(rawToken)
+            || rawToken.StartsWith("pt.", StringComparison.Ordinal))
         {
-            await next(context).ConfigureAwait(false);
-            return;
+            return null;
         }
 
-        foreach (string staffPrefix in ForbiddenStaffPrefixes)
+        BeaconPortalAuthOptions opts = _options.Value;
+        string? validIssuer = !string.IsNullOrWhiteSpace(opts.OidcValidIssuer)
+            ? opts.OidcValidIssuer.TrimEnd('/')
+            : opts.OidcAuthority?.TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(validIssuer))
         {
-            if (path.StartsWith(staffPrefix, StringComparison.OrdinalIgnoreCase))
+            return null;
+        }
+
+        ICollection<SecurityKey> signingKeys;
+        if (opts.OidcSigningKey is not null)
+        {
+            signingKeys = [opts.OidcSigningKey];
+        }
+        else if (_configManager is not null)
+        {
+            try
             {
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                await context.Response.WriteAsJsonAsync(new
-                {
-                    title = "Forbidden",
-                    status = StatusCodes.Status403Forbidden,
-                    detail = "Staff and blinding routes are physically isolated from Cadence.Beacon.Portal.",
-                }).ConfigureAwait(false);
-                return;
+                OpenIdConnectConfiguration oidcConfig = await _configManager
+                    .GetConfigurationAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                signingKeys = oidcConfig.SigningKeys;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+        else
+        {
+            return null;
+        }
+
+        string expectedAudience = string.IsNullOrWhiteSpace(opts.OidcAudience)
+            ? BeaconPortalAuthOptions.DefaultOidcAudience
+            : opts.OidcAudience.Trim();
+
+        var validationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = validIssuer,
+            ValidateAudience = true,
+            ValidAudience = expectedAudience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKeys = signingKeys,
+            ValidateLifetime = true,
+            RequireExpirationTime = true,
+            ClockSkew = ClockSkew,
+            LifetimeValidator = (notBefore, expires, _, _) => ValidateLifetime(notBefore, expires, _clock.UtcNow),
+        };
+
+        try
+        {
+            ClaimsPrincipal principal = _tokenHandler.ValidateToken(rawToken.Trim(), validationParameters, out SecurityToken validatedToken);
+            if (validatedToken is not JwtSecurityToken jwt)
+            {
+                return null;
+            }
+
+            // Explicitly reject tokens issued for staff client cadence-web or staff audience cadence-api.
+            string? azp = principal.FindFirst("azp")?.Value ?? principal.FindFirst("client_id")?.Value;
+            if (string.Equals(azp, BeaconPortalAuthOptions.ForbiddenStaffClientId, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            if (jwt.Audiences.Any(a => string.Equals(a, BeaconPortalAuthOptions.ForbiddenStaffAudience, StringComparison.OrdinalIgnoreCase)))
+            {
+                return null;
+            }
+
+            HashSet<string> roles = ExtractRoles(principal, jwt);
+            if (roles.Count == 0 || !roles.All(AllowedParticipantRoles.Contains))
+            {
+                return null;
+            }
+
+            string? sub = principal.FindFirst("sub")?.Value;
+            string? tid = principal.FindFirst("tenant_id")?.Value;
+            if (!Guid.TryParse(sub, out Guid participantGuid) || participantGuid == Guid.Empty
+                || !Guid.TryParse(tid, out Guid tenantGuid) || tenantGuid == Guid.Empty)
+            {
+                return null;
+            }
+
+            string[] studies = principal.FindAll("study_ids")
+                .Select(static c => c.Value)
+                .Where(static v => !string.IsNullOrWhiteSpace(v))
+                .ToArray();
+            if (studies.Length == 0)
+            {
+                studies = ["*"];
+            }
+
+            string subjectId = participantGuid.ToString("D");
+            string displayName = principal.FindFirst("preferred_username")?.Value
+                ?? principal.FindFirst("name")?.Value
+                ?? subjectId;
+
+            return new ParticipantCallerIdentity(
+                ActorId: subjectId,
+                TenantId: new EdgeTenantId(tenantGuid),
+                Roles: new HashSet<string>(["participant"], StringComparer.OrdinalIgnoreCase),
+                AssignedStudies: new HashSet<string>(studies, StringComparer.OrdinalIgnoreCase),
+                ParticipantSubject: subjectId,
+                DisplayName: displayName.Trim());
+        }
+        catch (SecurityTokenException)
+        {
+            return null;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static bool ValidateLifetime(DateTime? notBefore, DateTime? expires, DateTimeOffset nowUtc)
+    {
+        if (!expires.HasValue)
+        {
+            return false;
+        }
+
+        DateTimeOffset exp = new(DateTime.SpecifyKind(expires.Value, DateTimeKind.Utc));
+        if (exp + ClockSkew <= nowUtc)
+        {
+            return false;
+        }
+
+        if (notBefore.HasValue)
+        {
+            DateTimeOffset nbf = new(DateTime.SpecifyKind(notBefore.Value, DateTimeKind.Utc));
+            if (nbf - ClockSkew > nowUtc)
+            {
+                return false;
             }
         }
 
-        if (!path.StartsWith("/api/v1/participant", StringComparison.OrdinalIgnoreCase))
-        {
-            context.Response.StatusCode = StatusCodes.Status404NotFound;
-            return;
-        }
+        return true;
+    }
 
-        string? token = ExtractBearerToken(context.Request);
-        if (string.IsNullOrWhiteSpace(token))
+    private static HashSet<string> ExtractRoles(ClaimsPrincipal principal, JwtSecurityToken jwt)
+    {
+        var roles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Claim claim in principal.Claims)
         {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return;
-        }
-
-        GxPCallerContext? validated = tokenValidator.Validate(token);
-        if (validated is null || !validated.IsParticipant)
-        {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsJsonAsync(new
+            if (claim.Type is "role" or "roles" or ClaimTypes.Role && !string.IsNullOrWhiteSpace(claim.Value))
             {
-                title = "Forbidden",
-                status = StatusCodes.Status403Forbidden,
-                detail = "A valid participant-scoped credential is required on Cadence.Beacon.Portal.",
-            }).ConfigureAwait(false);
-            return;
+                roles.Add(claim.Value.Trim());
+            }
         }
 
-        context.Items[ParticipantPortalScopeGuard.CallerItemKey] = validated;
-        context.User = BuildParticipantPrincipal(validated);
-        await next(context).ConfigureAwait(false);
+        if (jwt.Payload.TryGetValue("realm_access", out object? realmAccess)
+            && realmAccess is JsonElement realmElement
+            && realmElement.TryGetProperty("roles", out JsonElement rolesArray)
+            && rolesArray.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement item in rolesArray.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()))
+                {
+                    roles.Add(item.GetString()!.Trim());
+                }
+            }
+        }
+
+        return roles;
     }
+}
 
-    private static ClaimsPrincipal BuildParticipantPrincipal(GxPCallerContext caller)
+/// <summary>
+/// Dispatches participant bearer validation between OIDC JWT validation and explicit signed <c>pt.*</c> tokens.
+/// </summary>
+public sealed class CompositeParticipantTokenValidator(
+    OidcParticipantTokenValidator oidcValidator,
+    HmacParticipantTokenValidator? hmacValidator = null) : IParticipantTokenValidator
+{
+    public HmacParticipantTokenValidator? HmacValidator => hmacValidator;
+
+    public ValueTask<ParticipantCallerIdentity?> ValidateAsync(string rawToken, CancellationToken cancellationToken = default)
     {
-        string displayName = string.IsNullOrWhiteSpace(caller.DisplayName) ? caller.ActorId : caller.DisplayName.Trim();
-        var claims = new List<Claim>
+        if (string.IsNullOrWhiteSpace(rawToken))
         {
-            new(CadenceClaimTypes.Subject, caller.ActorId),
-            new(ClaimTypes.NameIdentifier, caller.ActorId),
-            new(CadenceClaimTypes.TenantId, caller.TenantId.Value.ToString("D")),
-            new(ClaimTypes.Name, displayName),
-            new(SigTokenClaims.Username, displayName),
-        };
-        foreach (string role in caller.Roles)
-        {
-            claims.Add(new Claim(ClaimTypes.Role, role));
+            return ValueTask.FromResult<ParticipantCallerIdentity?>(null);
         }
 
-        var identity = new ClaimsIdentity(claims, "BeaconParticipantBearer", CadenceClaimTypes.Subject, ClaimTypes.Role);
-        return new ClaimsPrincipal(identity);
-    }
-
-    private static string? ExtractBearerToken(HttpRequest request)
-    {
-        string authHeader = request.Headers.Authorization.ToString();
-        if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        if (rawToken.Trim().StartsWith("pt.", StringComparison.Ordinal))
         {
-            return authHeader["Bearer ".Length..].Trim();
+            return hmacValidator is not null
+                ? hmacValidator.ValidateAsync(rawToken, cancellationToken)
+                : ValueTask.FromResult<ParticipantCallerIdentity?>(null);
         }
 
-        string headerToken = request.Headers["X-Participant-Token"].ToString();
-        return string.IsNullOrWhiteSpace(headerToken) ? null : headerToken.Trim();
+        return oidcValidator.ValidateAsync(rawToken, cancellationToken);
     }
 }

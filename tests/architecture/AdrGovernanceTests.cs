@@ -16,6 +16,11 @@ public sealed partial class AdrGovernanceTests
     private static readonly JsonSerializerOptions RegistryJson = new(JsonSerializerDefaults.Web);
     private static readonly Lazy<Corpus> Current = new(LoadCorpus);
 
+    internal static HashSet<string> RegisteredAdrIds() =>
+        Current.Value.Documents
+            .Select(document => document.Record.Id)
+            .ToHashSet(Ordinal);
+
     private static readonly string[] Domains =
         ["kernel", "platform", "security", "standards", "operations", "compliance", "frontend", "tooling"];
 
@@ -220,11 +225,29 @@ public sealed partial class AdrGovernanceTests
             },
             adrs = records,
         }, RegistryJson);
-        var actualRegistry = JsonNode.Parse(File.ReadAllText(FullPath(corpus.Root, $"{AdrDirectory}/adr-registry.json")));
+        var registryPath = FullPath(corpus.Root, $"{AdrDirectory}/adr-registry.json");
+        var readmePath = FullPath(corpus.Root, $"{AdrDirectory}/README.md");
+        File.Exists(registryPath).Should().BeTrue("the derived ADR registry file must exist");
+        File.Exists(readmePath).Should().BeTrue("the derived ADR README file must exist");
+        var actualRegistry = JsonNode.Parse(File.ReadAllText(registryPath));
+        actualRegistry.Should().NotBeNull("the derived ADR registry must be valid JSON");
+
+        // Derived ADR registry and README are regenerated post-merge on main
+        // (.github/workflows/sync-adr-register.yml) to avoid merge collisions across parallel
+        // feature PRs. Enforce byte-for-byte freshness when CADENCE_ENFORCE_ADR_REGISTER_FRESHNESS
+        // is enabled (matching CADENCE_ENFORCE_PARITY_VIEW_FRESHNESS).
+        string? enforceFreshness = Environment.GetEnvironmentVariable("CADENCE_ENFORCE_ADR_REGISTER_FRESHNESS");
+        bool strictFreshness = string.Equals(enforceFreshness, "1", StringComparison.Ordinal) ||
+                               string.Equals(enforceFreshness, "true", StringComparison.OrdinalIgnoreCase);
+        if (!strictFreshness)
+        {
+            return;
+        }
+
         JsonNode.DeepEquals(expectedRegistry, actualRegistry).Should().BeTrue(
             "the registry must match every on-disk ADR and its summary; run node scripts/generate-adr-register.mjs");
 
-        var lines = File.ReadAllLines(FullPath(corpus.Root, $"{AdrDirectory}/README.md"));
+        var lines = File.ReadAllLines(readmePath);
         (string Title, IEnumerable<AdrRecord> Records)[] sections =
         [
             ("Active — Accepted & Amended", active),

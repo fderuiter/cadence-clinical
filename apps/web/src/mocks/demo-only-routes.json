@@ -1,0 +1,569 @@
+{
+  "description": "Quarantined demo-only and gateway-infra MSW routes not present in docs/openapi/*_openapi.json. Enforced by cadence check msw-parity.",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/v1/allocate/rtsm/sites/:siteId/inventory",
+      "screen": "devices",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/signature-verification",
+      "screen": "gateway-infra",
+      "category": "gateway-infra"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/core/health",
+      "screen": "gateway-infra",
+      "category": "gateway-infra"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ctms/cra-allocations/workload",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ctms/cra-allocations",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ctms/financials/adjustments/:id/approve",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ctms/financials/adjustments",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ctms/financials/adjustments",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ctms/financials/exchange-rates",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ctms/financials/grants/:grantId/:action",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ctms/financials/grants/:grantId/amendments",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ctms/financials/grants/:grantId/calculate-visit",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ctms/financials/procedure-grids",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ctms/financials/procedure-grids",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ctms/financials/templates",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ctms/financials/templates",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ctms/grants",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ctms/recruitment",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ctms/recruitment",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/ctms/site-milestones/:id",
+      "screen": "ctms",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/econsent/clauses",
+      "screen": "econsent-authoring",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/econsent/reconsent/complete/:requirementId",
+      "screen": "econsent-authoring",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/econsent/reconsent/pending/:studyId",
+      "screen": "econsent-authoring",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/econsent/templates/:templateId/approved-content",
+      "screen": "econsent-authoring",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/econsent/templates/:templateId/versions/:version/comprehension-checks",
+      "screen": "econsent-authoring",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/econsent/templates/:templateId/versions/:version/submit-answers",
+      "screen": "econsent-authoring",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/econsent/templates",
+      "screen": "econsent-authoring",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/econsent/translations",
+      "screen": "econsent-authoring",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/etmf/audit-logs",
+      "screen": "etmf",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/etmf/completeness",
+      "screen": "etmf",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/etmf/documents/:documentId/sign-off",
+      "screen": "etmf",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/etmf/documents/:documentId/watermark",
+      "screen": "etmf",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/execution/locks/:action",
+      "screen": "data-lock",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/execution/locks",
+      "screen": "data-lock",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/fileshare/audit/playback",
+      "screen": "documents",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fileshare/demo-stream/master.m3u8",
+      "screen": "documents",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fileshare/demo-stream/prog_index.m3u8",
+      "screen": "documents",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fileshare/demo-stream/seg0.ts",
+      "screen": "documents",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fileshare/files/:fileId/activity",
+      "screen": "documents",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fileshare/files/:fileId/audit-logs",
+      "screen": "documents",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fileshare/files/:fileId/grants",
+      "screen": "documents",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fileshare/files/:fileId/guest-links",
+      "screen": "documents",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fileshare/files/:fileId/stream-url",
+      "screen": "documents",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fileshare/files",
+      "screen": "documents",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/folio/coding/assignments",
+      "screen": "coding",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/assignments/subject/:subjectId",
+      "screen": "participant-portal",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/dct/dtp/shipments",
+      "screen": "dct",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/dct/econsent/pediatric-assent",
+      "screen": "econsent-authoring",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/dct/home-health/visits",
+      "screen": "dct",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/dct/metrics/:studyId",
+      "screen": "dct",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/dct/telehealth/sessions",
+      "screen": "dct",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/interop/epro/submit",
+      "screen": "participant-portal",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/interop/epro/sync",
+      "screen": "participant-portal",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/instruments/:id",
+      "screen": "participant-portal",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/interop/notifications/:notificationId/acknowledge",
+      "screen": "participant-portal",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/sensors/daily-summaries",
+      "screen": "sensors",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/sensors/devices",
+      "screen": "sensors",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/sensors/metrics/:studyId",
+      "screen": "sensors",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/sensors/safety-alerts",
+      "screen": "sensors",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/subjects/:subjectId/compliance",
+      "screen": "participant-portal",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/subjects/:subjectId/instruments",
+      "screen": "participant-portal",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/interop/subjects/:subjectId/notifications",
+      "screen": "participant-portal",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kernel/authorization/can-i",
+      "screen": "study",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/kernel/capabilities/can-i",
+      "screen": "study",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kernel/capabilities/can-i",
+      "screen": "study",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/kernel/health",
+      "screen": "gateway-infra",
+      "category": "gateway-infra"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/knowledge/articles",
+      "screen": "knowledge",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/knowledge/categories",
+      "screen": "knowledge",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/lens/labs/certifications",
+      "screen": "labs",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/mdr/concepts",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/notifications",
+      "screen": "notifications",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/payments/lay-summaries",
+      "screen": "lay-summaries",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/studies/:studyId/ct-validation",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/studies/:studyId/rules/:ruleId",
+      "screen": "rules",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/studies/:studyId/rules/:ruleId",
+      "screen": "rules",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/studies/:studyId/rules/preview",
+      "screen": "rules",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/studies/:studyId/rules/validate",
+      "screen": "rules",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/studies/:studyId/rules",
+      "screen": "rules",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/studies/:studyId/rules",
+      "screen": "rules",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/studies/:studyId/terminology-validation",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/studies/:studyId/versions/:versionId/arms/:armId",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/studies/:studyId/versions/:versionId/arms",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/studies/:studyId/versions/:versionId/epochs/:epochId",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/studies/:studyId/versions/:versionId/epochs",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/studies/:studyId/versions/:versionId/links/:linkType",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/studies/:studyId/versions/:versionId/procedures/:procedureId",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/studies/:studyId/versions/:versionId/procedures",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/studies/:studyId/versions/:versionId/soa-projection",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/studies/:studyId/versions/:versionId/visits/:visitId",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/studies/:studyId/versions/:versionId/visits",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/studies/:studyId",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/terminology/search",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/terminology/validate/:code",
+      "screen": "mdr",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/training/gating-status",
+      "screen": "training",
+      "category": "demo-only-screen"
+    }
+  ]
+}

@@ -123,12 +123,16 @@ function isActivatedInsideModalTrap(event?: MouseEvent): boolean {
   return !topModal || !targetEl || topModal.contains(targetEl);
 }
 
-function onButtonClick() {
+function onButtonClick(event?: MouseEvent) {
   emit("select", summary.value.ref);
   if (summary.value.ref) {
     openEntityPeekDrawer({
       nodeRef: summary.value.ref,
       label: displayText.value,
+      triggerEl:
+        event?.currentTarget instanceof HTMLElement
+          ? event.currentTarget
+          : null,
     });
   }
 }
@@ -152,6 +156,10 @@ function onSelectClick(event?: MouseEvent) {
     openEntityPeekDrawer({
       nodeRef: summary.value.ref,
       label: displayText.value,
+      triggerEl:
+        event?.currentTarget instanceof HTMLElement
+          ? event.currentTarget
+          : null,
     });
     return;
   }
