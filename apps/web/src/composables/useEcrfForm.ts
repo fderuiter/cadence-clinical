@@ -37,6 +37,11 @@ import {
 import { MINIMUM_CHANGE_REASON_LENGTH, registerDraftSource } from "ui";
 import { canSignForms } from "../canvas/authority";
 import { useAuthStore } from "../stores/auth.js";
+import {
+  getWorkspaceScopeEpoch,
+  getWorkspaceScopeSignal,
+  isScopeEpochCurrent,
+} from "../stores/workspaceScope";
 import { scopedKey, storageScopeOf } from "../utils/userScopedStorage.js";
 
 /** The reason recorded when the screen opens a form; the kernel requires one on every command. */
@@ -89,6 +94,13 @@ export interface EcrfHydratedSave {
 /** What the screen tells the user after a save. */
 export type EcrfSaveOutcome =
   | { kind: "saved"; version: number; changed: number }
+  | {
+      kind: "uncertain";
+      message: string;
+      attemptedAt: string;
+      timezone: string;
+      reconnected?: boolean;
+    }
   | { kind: "stale"; message: string }
   | { kind: "invalid"; message: string }
   | { kind: "locked"; message: string; unsaved: EcrfUnsavedItem[] }
@@ -160,6 +172,67 @@ function newKey(): string {
   return globalThis.crypto.randomUUID();
 }
 
+function resolveSiteTimezone(form?: EcrfForm | null): string {
+  const formTz = (
+    form as (EcrfForm & { site_timezone?: string; timezone?: string }) | null
+  )?.site_timezone ??
+    (form as (EcrfForm & { site_timezone?: string; timezone?: string }) | null)
+      ?.timezone;
+  if (typeof formTz === "string" && formTz.trim().length > 0) {
+    return formTz.trim();
+  }
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
+function formatAttemptTime(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone,
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(11, 16);
+  }
+}
+
+interface PendingEcrfSave {
+  request: string;
+  key: string;
+  formId: string;
+  reason: string;
+  values: EcrfFormValue[];
+  baseVersion: number;
+  attemptedAt: string;
+  timezone: string;
+}
+
+function itemMatchesSubmittedValue(
+  item: EcrfFormItem | undefined,
+  submitted: EcrfFormValue
+): boolean {
+  if (!item) return false;
+  if (Number(item.revision) <= Number(submitted.expected_revision)) {
+    return false;
+  }
+  const actual = item.value;
+  const expected = submitted.value as KernelObservationValue | null | undefined;
+  if (!actual || !expected) return false;
+  if (expected.type === "missing") {
+    return (
+      actual.type === "missing" &&
+      actual.reason === expected.reason &&
+      (actual.detail ?? "") === (expected.detail ?? "")
+    );
+  }
+  return formatObservationValue(actual) === formatObservationValue(expected);
+}
+
 function browserStorage(): Storage | null {
   try {
     return typeof window !== "undefined" ? window.localStorage || null : null;
@@ -188,6 +261,7 @@ export function useEcrfForm(
   const opening = ref(false);
   const openError = ref<string | null>(null);
   const saving = ref(false);
+  const reconciling = ref(false);
   const outcome = ref<EcrfSaveOutcome | null>(null);
   const lastHydratedSave = ref<EcrfHydratedSave | null>(null);
   const entries = reactive<Record<string, EcrfEntry>>({});
@@ -201,7 +275,8 @@ export function useEcrfForm(
   let previewSeq = 0;
   let pendingOpen: { request: string; formId: string; key: string } | null =
     null;
-  let pendingSave: { request: string; key: string } | null = null;
+  let pendingSave: PendingEcrfSave | null = null;
+  let onlineListenerAttached = false;
   const signing = ref(false);
   const signOutcome = ref<EcrfSignOutcome | null>(null);
   let pendingSign: {
@@ -819,13 +894,49 @@ export function useEcrfForm(
     { deep: true }
   );
 
+  function handleOnlineReconnect() {
+    if (outcome.value?.kind === "uncertain" && pendingSave) {
+      void reconcilePendingSave({ fromReconnect: true });
+    }
+  }
+
+  function detachOnlineListener() {
+    if (onlineListenerAttached && typeof window !== "undefined") {
+      window.removeEventListener("online", handleOnlineReconnect);
+      onlineListenerAttached = false;
+    }
+  }
+
+  function syncOnlineListener(isUncertain: boolean) {
+    if (typeof window === "undefined") return;
+    if (isUncertain && !onlineListenerAttached) {
+      window.addEventListener("online", handleOnlineReconnect);
+      onlineListenerAttached = true;
+    } else if (!isUncertain && onlineListenerAttached) {
+      detachOnlineListener();
+    }
+  }
+
+  watch(
+    () => outcome.value?.kind === "uncertain",
+    (isUncertain) => {
+      syncOnlineListener(isUncertain);
+    }
+  );
+
   const unregisterDraftSource = registerDraftSource({
     flush: flushDraft,
-    hasDrafts: () => Boolean(form.value && !inputLocked.value && dirty.value),
+    hasDrafts: () =>
+      Boolean(
+        form.value &&
+          !inputLocked.value &&
+          (dirty.value || outcome.value?.kind === "uncertain")
+      ),
   });
 
   if (getCurrentInstance()) {
     onUnmounted(() => {
+      detachOnlineListener();
       cancelPreview();
       flushDraft();
       unregisterDraftSource();
@@ -867,11 +978,25 @@ export function useEcrfForm(
     cancelPreview();
     lastRequestedFormId = formId;
     const request = ++loadRequest;
+    const scopeEpoch = getWorkspaceScopeEpoch();
+    const scopeSignal = getWorkspaceScopeSignal();
+    const onScopeAbort = () => {
+      if (request === loadRequest) {
+        loading.value = false;
+      }
+    };
+    scopeSignal.addEventListener("abort", onScopeAbort, { once: true });
     loading.value = true;
     loadError.value = null;
     try {
       const loaded = await ecrfFormsApi.getForm(formId);
-      if (request !== loadRequest) return;
+      if (
+        request !== loadRequest ||
+        scopeSignal.aborted ||
+        !isScopeEpochCurrent(scopeEpoch)
+      ) {
+        return;
+      }
       loadedScopeKey = scopedKey(currentScope(), ECRF_FORM_DRAFT_NAMESPACE);
       draftCleared = false;
       lastHydratedSave.value = null;
@@ -885,7 +1010,13 @@ export function useEcrfForm(
         restoreDraft(loaded);
       }
     } catch (error) {
-      if (request !== loadRequest) return;
+      if (
+        request !== loadRequest ||
+        scopeSignal.aborted ||
+        !isScopeEpochCurrent(scopeEpoch)
+      ) {
+        return;
+      }
       loadedScopeKey = null;
       restoredDraftItemIds.value = [];
       comparingBaseline.value = false;
@@ -897,6 +1028,7 @@ export function useEcrfForm(
       clearRecord(previewWarnings);
       loadError.value = messageOf(error);
     } finally {
+      scopeSignal.removeEventListener("abort", onScopeAbort);
       if (request === loadRequest) {
         loading.value = false;
       }
@@ -1139,8 +1271,25 @@ export function useEcrfForm(
       values,
       reason: trimmedReason,
     });
+    const timezone = resolveSiteTimezone(current);
+    const attemptedAt = formatAttemptTime(new Date(), timezone);
     if (pendingSave?.request !== sent) {
-      pendingSave = { request: sent, key: newKey() };
+      pendingSave = {
+        request: sent,
+        key: newKey(),
+        formId: current.form_id,
+        reason: trimmedReason,
+        values,
+        baseVersion: Number(current.version),
+        attemptedAt,
+        timezone,
+      };
+    } else {
+      pendingSave = {
+        ...pendingSave,
+        attemptedAt,
+        timezone,
+      };
     }
     saving.value = true;
     try {
@@ -1188,7 +1337,14 @@ export function useEcrfForm(
     } catch (error) {
       const status = error instanceof ApiError ? error.status : null;
       if (status !== null) pendingSave = null;
-      if (status === 409 || formErrorCode(error) === REVISION_STALE) {
+      if (status === null && pendingSave) {
+        outcome.value = {
+          kind: "uncertain",
+          message: "Connection dropped before server confirmation",
+          attemptedAt: pendingSave.attemptedAt,
+          timezone: pendingSave.timezone,
+        };
+      } else if (status === 409 || formErrorCode(error) === REVISION_STALE) {
         Object.assign(itemErrors, formFieldErrors(error));
         outcome.value = {
           kind: "stale",
@@ -1239,6 +1395,103 @@ export function useEcrfForm(
     } finally {
       saving.value = false;
     }
+  }
+
+  function applyReconciledServerForm(
+    latest: EcrfForm,
+    pending: PendingEcrfSave
+  ) {
+    pendingSave = null;
+    staleDraftItems.value = [];
+    clearDraft(pending.formId);
+    loadRequest++;
+    loadedScopeKey = scopedKey(currentScope(), ECRF_FORM_DRAFT_NAMESPACE);
+    draftCleared = false;
+    lastHydratedSave.value = null;
+    form.value = latest;
+    cancelPreview();
+    clearRecord(previewWarnings);
+    resetEntries();
+    outcome.value = {
+      kind: "saved",
+      version: Number(latest.version),
+      changed: pending.values.length,
+    };
+  }
+
+  function handleReconcileError(error: unknown) {
+    const status = error instanceof ApiError ? error.status : null;
+    if (status === 401 || status === 403) {
+      pendingSave = null;
+      outcome.value = { kind: "failed", message: messageOf(error) };
+      return;
+    }
+    if (pendingSave) {
+      outcome.value = {
+        kind: "uncertain",
+        message: "Unable to confirm save status — connection still unavailable",
+        attemptedAt: pendingSave.attemptedAt,
+        timezone: pendingSave.timezone,
+      };
+    }
+  }
+
+  function isPendingSaveCommitted(
+    latest: EcrfForm,
+    pending: PendingEcrfSave
+  ): boolean {
+    if (Number(latest.version) <= pending.baseVersion) return false;
+    const byId = new Map(latest.items.map((item) => [item.item_id, item]));
+    return pending.values.every((submitted) =>
+      itemMatchesSubmittedValue(byId.get(submitted.item_id), submitted)
+    );
+  }
+
+  /**
+   * Reconciles an unconfirmed save against authoritative server form state (WORK-FEAT-715).
+   * Read-only verification: transitions to `saved` only when the server confirms the pending
+   * revision and values; never auto-replays or confirms on reconnect alone.
+   */
+  async function reconcilePendingSave(options?: {
+    fromReconnect?: boolean;
+  }): Promise<EcrfSaveOutcome | null> {
+    const pending = pendingSave;
+    if (!pending || reconciling.value || saving.value) {
+      return outcome.value;
+    }
+    const scopeEpoch = getWorkspaceScopeEpoch();
+    reconciling.value = true;
+    try {
+      const latest = await ecrfFormsApi.getForm(pending.formId);
+      if (!isScopeEpochCurrent(scopeEpoch) || pendingSave?.key !== pending.key) {
+        return outcome.value;
+      }
+      if (isPendingSaveCommitted(latest, pending)) {
+        applyReconciledServerForm(latest, pending);
+      } else {
+        const fromReconnect = Boolean(options?.fromReconnect);
+        outcome.value = {
+          kind: "uncertain",
+          message: fromReconnect
+            ? "Connection restored — server has not confirmed this save. Verify status or retry save."
+            : "Server has not confirmed this save yet. Retry save to submit again without duplicates.",
+          attemptedAt: pending.attemptedAt,
+          timezone: pending.timezone,
+          reconnected: fromReconnect,
+        };
+      }
+    } catch (error) {
+      handleReconcileError(error);
+    } finally {
+      reconciling.value = false;
+    }
+    return outcome.value;
+  }
+
+  /** Safely replays an unconfirmed save reusing its retained idempotency key. */
+  async function retryPendingSave(): Promise<void> {
+    if (!pendingSave || saving.value || reconciling.value) return;
+    await save(pendingSave.reason);
   }
 
   /**
@@ -1325,6 +1578,7 @@ export function useEcrfForm(
   }
 
   function resetState() {
+    detachOnlineListener();
     loadRequest++;
     loadedScopeKey = null;
     lastHydratedSave.value = null;
@@ -1335,6 +1589,7 @@ export function useEcrfForm(
     form.value = null;
     loading.value = false;
     loadError.value = null;
+    reconciling.value = false;
     outcome.value = null;
     signOutcome.value = null;
     pendingSign = null;
@@ -1372,6 +1627,7 @@ export function useEcrfForm(
     opening,
     openError,
     saving,
+    reconciling,
     outcome,
     lastHydratedSave,
     signing,
@@ -1408,6 +1664,8 @@ export function useEcrfForm(
     reload,
     open,
     save,
+    reconcilePendingSave,
+    retryPendingSave,
     sign,
     dismiss,
     close,

@@ -35,6 +35,60 @@ import {
 
 export { type PersonaScopeGrantContext };
 
+interface WorkspaceScopeEpochState {
+  epoch: number;
+  controller: AbortController;
+}
+
+const epochStateByPinia = new WeakMap<Pinia, WorkspaceScopeEpochState>();
+let fallbackEpochState: WorkspaceScopeEpochState = {
+  epoch: 1,
+  controller: new AbortController(),
+};
+
+function getOrCreateEpochState(pinia?: Pinia): WorkspaceScopeEpochState {
+  const active = pinia ?? getActivePinia();
+  if (!active) {
+    return fallbackEpochState;
+  }
+  let state = epochStateByPinia.get(active);
+  if (!state) {
+    state = { epoch: 1, controller: new AbortController() };
+    epochStateByPinia.set(active, state);
+  }
+  return state;
+}
+
+/** Monotonic scope epoch incremented on every study, site, or subject scope transition. */
+export function getWorkspaceScopeEpoch(pinia?: Pinia): number {
+  return getOrCreateEpochState(pinia).epoch;
+}
+
+/** AbortSignal tied to the current workspace scope epoch; aborted immediately on scope switch or clear. */
+export function getWorkspaceScopeSignal(pinia?: Pinia): AbortSignal {
+  return getOrCreateEpochState(pinia).controller.signal;
+}
+
+/** Returns true iff the captured epoch is still the active workspace scope epoch. */
+export function isScopeEpochCurrent(epoch: number, pinia?: Pinia): boolean {
+  return getOrCreateEpochState(pinia).epoch === epoch;
+}
+
+/** Advances the scope epoch and aborts any in-flight requests bound to the superseded scope. */
+export function advanceWorkspaceScopeEpoch(pinia?: Pinia): {
+  epoch: number;
+  signal: AbortSignal;
+} {
+  const state = getOrCreateEpochState(pinia);
+  const previousController = state.controller;
+  state.epoch += 1;
+  state.controller = new AbortController();
+  if (!previousController.signal.aborted) {
+    previousController.abort("workspace-scope-changed");
+  }
+  return { epoch: state.epoch, signal: state.controller.signal };
+}
+
 function cleanScopeString(value: unknown): string {
   const candidate = Array.isArray(value) ? value[0] : value;
   return typeof candidate === "string" ? candidate.trim() : "";
@@ -59,34 +113,160 @@ export interface SyncWorkspaceScopeOptions {
   lockStudyParam?: boolean;
 }
 
-/**
- * Synchronizes active study and site scope across `studyCanvas`, `clinicalScope`
- * (plus any mounted `clinical` or `etmf` Pinia stores), and optionally updates the
- * active route's `studyId` / `siteId` query parameters without fabricating synthetic IDs.
- */
-export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
+export interface ActivateWorkspaceScopeResult {
+  committed: boolean;
+  rolledBack: boolean;
+  epoch: number;
   studyId: string;
   siteId: string;
+}
+
+type PiniaWithRegistry = Pinia & {
+  _s?: Map<
+    string,
+    {
+      currentStudyId?: string;
+      currentSiteId?: string;
+      selectedStudyId?: string;
+      selectedSiteId?: string;
+      activeStudyId?: string;
+      activeSiteId?: string;
+      activeSubjectId?: string;
+    }
+  >;
+};
+
+interface WorkspaceScopeSnapshot {
+  clinicalScope: {
+    activeStudyId: string;
+    activeSiteId: string;
+    activeSubjectId: string;
+  };
+  clinical: {
+    activeStudyId: string;
+    activeSiteId: string;
+    activeSubjectId: string;
+  } | null;
+  studyCanvasCode: string;
+  etmf: {
+    currentStudyId: string;
+    currentSiteId: string;
+  } | null;
+  bridgedStudy: string;
+  explicitFlags: ExplicitWorkspaceScopeFlags | null;
+}
+
+/**
+ * Vue Router 4 returns a NavigationFailure (bitmask: aborted=4, cancelled=8, duplicated=16)
+ * instead of rejecting when a navigation guard blocks a transition.
+ */
+function isRouteNavigationCancelled(result: unknown): boolean {
+  if (result === false) return true;
+  if (!result || typeof result !== "object") return false;
+  const failure = result as { type?: unknown; to?: unknown; from?: unknown };
+  if (typeof failure.type === "number") {
+    const ABORTED = 4;
+    const CANCELLED = 8;
+    return Boolean(failure.type & (ABORTED | CANCELLED));
+  }
+  return "cancelled" in failure && Boolean((failure as { cancelled?: unknown }).cancelled);
+}
+
+function captureWorkspaceScopeSnapshot(
+  pinia: PiniaWithRegistry | undefined
+): WorkspaceScopeSnapshot {
+  const scopeStore = useClinicalScopeStore(pinia);
+  const canvasStore = useStudyCanvasStore(pinia);
+  const etmfInstance = pinia?._s?.get("etmf");
+  const clinicalInstance = pinia?._s?.get("clinical");
+  const flags = getExplicitWorkspaceScopeFlags(pinia);
+  return {
+    clinicalScope: {
+      activeStudyId: cleanScopeString(scopeStore.activeStudyId),
+      activeSiteId: cleanScopeString(scopeStore.activeSiteId),
+      activeSubjectId: cleanScopeString(scopeStore.activeSubjectId),
+    },
+    clinical: clinicalInstance
+      ? {
+          activeStudyId: cleanScopeString(clinicalInstance.activeStudyId),
+          activeSiteId: cleanScopeString(clinicalInstance.activeSiteId),
+          activeSubjectId: cleanScopeString(clinicalInstance.activeSubjectId),
+        }
+      : null,
+    studyCanvasCode: cleanScopeString(canvasStore.studyCode),
+    etmf: etmfInstance
+      ? {
+          currentStudyId: cleanScopeString(etmfInstance.currentStudyId),
+          currentSiteId: cleanScopeString(etmfInstance.currentSiteId),
+        }
+      : null,
+    bridgedStudy: cleanScopeString(getSyncedStudyScope(pinia)),
+    explicitFlags: flags
+      ? {
+          studyExplicit: flags.studyExplicit,
+          siteExplicit: flags.siteExplicit,
+        }
+      : null,
+  };
+}
+
+function restoreWorkspaceScopeSnapshot(
+  pinia: PiniaWithRegistry | undefined,
+  snapshot: WorkspaceScopeSnapshot
+): void {
+  const scopeStore = useClinicalScopeStore(pinia);
+  const canvasStore = useStudyCanvasStore(pinia);
+  const etmfInstance = pinia?._s?.get("etmf");
+  const clinicalInstance = pinia?._s?.get("clinical");
+  const flags = pinia ? getOrCreateExplicitWorkspaceScopeFlags(pinia) : null;
+
+  advanceWorkspaceScopeEpoch(pinia);
+
+  runWithBridgeSyncLock(() => {
+    scopeStore.activeStudyId = snapshot.clinicalScope.activeStudyId;
+    scopeStore.activeSiteId = snapshot.clinicalScope.activeSiteId;
+    scopeStore.activeSubjectId = snapshot.clinicalScope.activeSubjectId;
+
+    if (clinicalInstance && snapshot.clinical) {
+      clinicalInstance.activeStudyId = snapshot.clinical.activeStudyId;
+      clinicalInstance.activeSiteId = snapshot.clinical.activeSiteId;
+      clinicalInstance.activeSubjectId = snapshot.clinical.activeSubjectId;
+    }
+
+    if (canvasStore.studyCode !== snapshot.studyCanvasCode) {
+      canvasStore.openStudy(snapshot.studyCanvasCode);
+    }
+
+    if (etmfInstance && snapshot.etmf) {
+      etmfInstance.currentStudyId = snapshot.etmf.currentStudyId;
+      etmfInstance.currentSiteId = snapshot.etmf.currentSiteId;
+    }
+
+    const scopeRef = getPiniaStudyScopeRef(pinia);
+    if (scopeRef) {
+      scopeRef.value = snapshot.bridgedStudy;
+    }
+
+    if (flags && snapshot.explicitFlags) {
+      flags.studyExplicit = snapshot.explicitFlags.studyExplicit;
+      flags.siteExplicit = snapshot.explicitFlags.siteExplicit;
+    }
+  });
+}
+
+function applyWorkspaceScopeMutation(options: SyncWorkspaceScopeOptions): {
+  pinia: PiniaWithRegistry | undefined;
+  snapshot: WorkspaceScopeSnapshot;
+  epoch: number;
+  nextStudy: string;
+  nextSite: string;
+  nextQuery: LocationQueryRaw | null;
 } {
-  const pinia = getActivePinia() as
-    | (Pinia & {
-        _s?: Map<
-          string,
-          {
-            currentStudyId?: string;
-            currentSiteId?: string;
-            selectedStudyId?: string;
-            selectedSiteId?: string;
-            activeStudyId?: string;
-            activeSiteId?: string;
-            activeSubjectId?: string;
-          }
-        >;
-      })
-    | undefined;
+  const pinia = getActivePinia() as PiniaWithRegistry | undefined;
   const scopeStore = useClinicalScopeStore(pinia);
   const canvasStore = useStudyCanvasStore(pinia);
   const demoDefaults = shouldUseDemoDefaults(pinia);
+  const snapshot = captureWorkspaceScopeSnapshot(pinia);
   const explicitFlags = pinia
     ? getOrCreateExplicitWorkspaceScopeFlags(pinia)
     : null;
@@ -98,6 +278,7 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
     cleanScopeString(canvasStore.studyCode) ||
     cleanScopeString(getSyncedStudyScope(pinia));
   const prevSite = cleanScopeString(scopeStore.activeSiteId);
+  const prevSubject = cleanScopeString(scopeStore.activeSubjectId);
 
   const hasExplicitStudy = options.studyId !== undefined;
   const hasExplicitSite = options.siteId !== undefined;
@@ -133,8 +314,14 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
   } else if (studyChanged || siteChanged) {
     nextSubject = "";
   } else {
-    nextSubject = cleanScopeString(scopeStore.activeSubjectId);
+    nextSubject = prevSubject;
   }
+  const subjectChanged = nextSubject !== prevSubject;
+
+  const epoch =
+    studyChanged || siteChanged || subjectChanged
+      ? advanceWorkspaceScopeEpoch(pinia).epoch
+      : getWorkspaceScopeEpoch(pinia);
 
   if (hasExplicitStudy && explicitFlags) {
     explicitFlags.studyExplicit = Boolean(nextStudy);
@@ -190,6 +377,7 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
     }
   }
 
+  let nextQuery: LocationQueryRaw | null = null;
   if (options.syncRouteQuery && options.router && options.route) {
     const isCanvasRoute = Boolean(
       options.lockStudyParam ||
@@ -251,50 +439,140 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
       cleanScopeString(currentQuery[siteKey]) !== nextSite ||
       shouldUpdateRouteSubject
     ) {
-      const nextQuery: LocationQueryRaw = {
+      const candidateQuery: LocationQueryRaw = {
         ...(currentQuery as LocationQueryRaw),
       };
       if (isCanvasRoute) {
-        delete nextQuery.studyId;
+        delete candidateQuery.studyId;
       } else if (nextStudy) {
-        nextQuery.studyId = nextStudy;
+        candidateQuery.studyId = nextStudy;
       } else {
-        delete nextQuery.studyId;
+        delete candidateQuery.studyId;
       }
       if (nextSite) {
-        nextQuery[siteKey] = nextSite;
+        candidateQuery[siteKey] = nextSite;
         if (siteKey === "site") {
-          delete nextQuery.siteId;
+          delete candidateQuery.siteId;
         }
       } else {
-        delete nextQuery[siteKey];
-        delete nextQuery.site;
-        delete nextQuery.siteId;
+        delete candidateQuery[siteKey];
+        delete candidateQuery.site;
+        delete candidateQuery.siteId;
       }
       if (shouldClearParticipantAliases) {
-        delete nextQuery.subjectId;
-        delete nextQuery.subject_id;
-        delete nextQuery.subject;
-        delete nextQuery.participant;
-        delete nextQuery.enrollmentId;
+        delete candidateQuery.subjectId;
+        delete candidateQuery.subject_id;
+        delete candidateQuery.subject;
+        delete candidateQuery.participant;
+        delete candidateQuery.enrollmentId;
         if (hasParticipantNodeQuery) {
-          delete nextQuery.node;
+          delete candidateQuery.node;
         }
       } else if (hasExplicitSubject && nextSubject) {
         for (const alias of nonCanonicalSubjectKeys) {
-          delete nextQuery[alias];
+          delete candidateQuery[alias];
         }
-        nextQuery[subjectQueryKey] = nextSubject;
+        candidateQuery[subjectQueryKey] = nextSubject;
       }
-      if (typeof options.router.replace === "function") {
-        try {
-          const result = options.router.replace({ query: nextQuery });
-          if (result && typeof result.catch === "function") {
-            result.catch(() => {});
-          }
-        } catch {
-          // Ignore router errors in isolated component mounts.
+      nextQuery = candidateQuery;
+    }
+  }
+
+  return { pinia, snapshot, epoch, nextStudy, nextSite, nextQuery };
+}
+
+/**
+ * Atomically activates a new workspace scope (WORK-ADR-701): snapshots synchronized stores,
+ * advances the monotonic scope epoch & aborts superseded in-flight requests, awaits route
+ * commitment, and atomically rolls back all stores if a dirty guard or navigation failure
+ * cancels the transition.
+ */
+export async function activateWorkspaceScope(
+  options: SyncWorkspaceScopeOptions
+): Promise<ActivateWorkspaceScopeResult> {
+  const { pinia, snapshot, epoch, nextStudy, nextSite, nextQuery } =
+    applyWorkspaceScopeMutation(options);
+
+  if (nextQuery && typeof options.router?.replace === "function") {
+    try {
+      const navResult = await options.router.replace({ query: nextQuery });
+      if (isRouteNavigationCancelled(navResult)) {
+        if (isScopeEpochCurrent(epoch, pinia)) {
+          restoreWorkspaceScopeSnapshot(pinia, snapshot);
         }
+        return {
+          committed: false,
+          rolledBack: true,
+          epoch: getWorkspaceScopeEpoch(pinia),
+          studyId: snapshot.clinicalScope.activeStudyId,
+          siteId: snapshot.clinicalScope.activeSiteId,
+        };
+      }
+    } catch {
+      if (isScopeEpochCurrent(epoch, pinia)) {
+        restoreWorkspaceScopeSnapshot(pinia, snapshot);
+      }
+      return {
+        committed: false,
+        rolledBack: true,
+        epoch: getWorkspaceScopeEpoch(pinia),
+        studyId: snapshot.clinicalScope.activeStudyId,
+        siteId: snapshot.clinicalScope.activeSiteId,
+      };
+    }
+  }
+
+  return {
+    committed: true,
+    rolledBack: false,
+    epoch,
+    studyId: nextStudy,
+    siteId: nextSite,
+  };
+}
+
+/**
+ * Synchronizes active study and site scope across `studyCanvas`, `clinicalScope`
+ * (plus any mounted `clinical` or `etmf` Pinia stores), and optionally updates the
+ * active route's `studyId` / `siteId` query parameters without fabricating synthetic IDs.
+ * Delegates to the same snapshot, epoch-cancellation, and atomic rollback engine as
+ * `activateWorkspaceScope`.
+ */
+export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
+  studyId: string;
+  siteId: string;
+} {
+  const { pinia, snapshot, epoch, nextStudy, nextSite, nextQuery } =
+    applyWorkspaceScopeMutation(options);
+
+  if (nextQuery && typeof options.router?.replace === "function") {
+    try {
+      const result = options.router.replace({ query: nextQuery });
+      if (result && typeof result.then === "function") {
+        void result.then(
+          (navResult) => {
+            if (
+              isRouteNavigationCancelled(navResult) &&
+              isScopeEpochCurrent(epoch, pinia)
+            ) {
+              restoreWorkspaceScopeSnapshot(pinia, snapshot);
+            }
+          },
+          () => {
+            if (isScopeEpochCurrent(epoch, pinia)) {
+              restoreWorkspaceScopeSnapshot(pinia, snapshot);
+            }
+          }
+        );
+      } else if (
+        isRouteNavigationCancelled(result) &&
+        isScopeEpochCurrent(epoch, pinia)
+      ) {
+        restoreWorkspaceScopeSnapshot(pinia, snapshot);
+      }
+    } catch {
+      if (isScopeEpochCurrent(epoch, pinia)) {
+        restoreWorkspaceScopeSnapshot(pinia, snapshot);
       }
     }
   }
@@ -613,6 +891,7 @@ export function clearSynchronizedWorkspaceScope(): void {
       })
     | undefined;
   if (!pinia) return;
+  advanceWorkspaceScopeEpoch(pinia);
   const flags = getExplicitWorkspaceScopeFlags(pinia);
   if (flags) {
     flags.studyExplicit = false;
