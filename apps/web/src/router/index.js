@@ -18,6 +18,7 @@ import {
   getActiveStickyChromeHeightPx,
 } from "../utils/stickyChromeOffset";
 import { AVAILABLE_SCREENS, isScreenAvailable } from "./availability";
+import { resolveProductFromRoute } from "./productShell";
 
 /**
  * Seeding Gap Documentation Resolved:
@@ -69,6 +70,99 @@ function primaryFallbackScreens() {
   return isDemoBuild()
     ? new Set(["ecrf", "ctms", "ssu"])
     : new Set(["study", "ctms", "ssu"]);
+}
+
+const DESIGNER_ADMIN_ROLES = [
+  "sponsor_designer",
+  "data_manager",
+  "sponsor_admin",
+];
+const AUDIT_ROLES = ["auditor", "tmf_auditor", "sponsor_admin"];
+const ECRF_ROUTE_ROLES = [
+  "site_investigator",
+  "crc",
+  "data_manager",
+  "sponsor_admin",
+  "cra",
+  "monitor",
+];
+const OBSERVATION_ROUTE_ROLES = [
+  ...ECRF_ROUTE_ROLES,
+  "sponsor_mm",
+  "medical_monitor",
+  "safety_reviewer",
+  "safety_officer",
+  "auditor",
+  "tmf_auditor",
+];
+const CTMS_ROUTE_ROLES = [
+  "cra",
+  "monitor",
+  "data_manager",
+  "sponsor_admin",
+  "unblinded_statistician",
+  "pharmacist",
+  "trial_coordinator",
+];
+const SSU_ROUTE_ROLES = [
+  ...CTMS_ROUTE_ROLES,
+  "site_investigator",
+  "crc",
+];
+const EXPORT_ROUTE_ROLES = [
+  "data_manager",
+  "sponsor_designer",
+  "sponsor_admin",
+  "super_admin",
+  "auditor",
+  "tmf_auditor",
+];
+const QUALITY_ROLES = [
+  ...EXPORT_ROUTE_ROLES,
+  "cra",
+  "monitor",
+  "site_investigator",
+  "crc",
+];
+const ETMF_ROUTE_ROLES = [
+  "cra",
+  "monitor",
+  "data_manager",
+  "site_investigator",
+  "crc",
+  "auditor",
+  "tmf_auditor",
+  "sponsor_admin",
+];
+const EMPTY_REDIRECT_VIEW = { render: () => null };
+
+function legacyRedirectRoute(
+  path,
+  name,
+  targetPath,
+  product,
+  requiresRole,
+  extraMeta
+) {
+  return {
+    path,
+    name,
+    component: EMPTY_REDIRECT_VIEW,
+    beforeEnter: forwardScopeRedirect(targetPath),
+    meta: {
+      requiresAuth: true,
+      product,
+      ...(requiresRole ? { requiresRole } : {}),
+      ...(extraMeta || {}),
+    },
+  };
+}
+
+function forwardScopeRedirect(targetPath) {
+  return (to) => ({
+    path: targetPath,
+    query: { ...(to.query || {}) },
+  });
 }
 
 function redirectToCanvasSection(stage, section) {
@@ -239,47 +333,282 @@ const routes = [
   {
     // The Clinical Canvas (docs/ux/CLINICAL_CANVAS.md): one study, lifecycle navigation, three panes.
     path: "/studies/:studyCode?",
+    alias: ["/blueprint/studies/:studyCode?"],
     name: "study",
     component: () => import("../views/StudyCanvasView.vue"),
-    meta: { requiresAuth: true, layout: "canvas" },
+    meta: { requiresAuth: true, layout: "canvas", product: "blueprint" },
+  },
+  // Canonical 2+8 Tier 1 & Tier 2 staff product namespaces
+  {
+    path: "/blueprint",
+    name: "blueprint-root",
+    redirect: (to) => ({ path: "/blueprint/studies", query: { ...to.query } }),
+    meta: { requiresAuth: true, product: "blueprint" },
   },
   {
-    path: "/mdr",
-    name: "mdr",
+    path: "/blueprint/mdr",
+    name: "blueprint-mdr",
     component: () => import("../views/MdrView.vue"),
     meta: {
       requiresAuth: true,
+      product: "blueprint",
       requiresRole: ["sponsor_designer", "data_manager", "sponsor_admin"],
     },
   },
   {
-    path: "/digitization",
-    name: "digitization",
+    path: "/blueprint/digitization",
+    name: "blueprint-digitization",
     component: () => import("../views/ProtocolDigitizationView.vue"),
     meta: {
       requiresAuth: true,
+      product: "blueprint",
       requiresRole: ["sponsor_designer", "data_manager", "sponsor_admin"],
     },
   },
   {
-    path: "/icf-builder",
-    name: "icf-builder",
-    component: () => import("../views/ICFBuilderView.vue"),
+    path: "/blueprint/amendments",
+    name: "blueprint-amendments",
+    component: () => import("../views/AmendmentDiffView.vue"),
+    beforeEnter: redirectToCanvasSection("design", "protocol-versions"),
     meta: {
       requiresAuth: true,
-      requiresI18n: true,
+      product: "blueprint",
+      requiresRole: CLINICAL_OPERATIONS_ROLES,
     },
   },
   {
-    path: "/econsent-authoring",
-    name: "econsent-authoring",
+    path: "/folio",
+    name: "folio-root",
+    redirect: (to) => ({ path: "/folio/ecrf", query: { ...to.query } }),
+    meta: { requiresAuth: true, product: "folio" },
+  },
+  {
+    path: "/folio/ecrf",
+    name: "folio-ecrf",
+    component: () => import("../views/EcrfView.vue"),
+    meta: {
+      requiresAuth: true,
+      requiresI18n: true,
+      product: "folio",
+      requiresRole: ECRF_ROUTE_ROLES,
+    },
+  },
+  {
+    path: "/folio/observations/:observationRef",
+    name: "folio-observation",
+    component: () => import("../views/ObservationView.vue"),
+    props: true,
+    meta: {
+      requiresAuth: true,
+      product: "folio",
+      requiresRole: OBSERVATION_ROUTE_ROLES,
+    },
+  },
+  {
+    path: "/folio/rules",
+    name: "folio-rules",
+    component: () => import("../views/RulesView.vue"),
+    meta: {
+      requiresAuth: true,
+      product: "folio",
+      requiresRole: DESIGNER_ADMIN_ROLES,
+    },
+  },
+  {
+    path: "/folio/coding",
+    name: "folio-coding",
+    component: () => import("../views/MedicalCodingView.vue"),
+    meta: {
+      requiresAuth: true,
+      product: "folio",
+      requiresRole: DATA_GOVERNANCE_ROLES,
+    },
+  },
+  {
+    path: "/folio/data-lock",
+    name: "folio-data-lock",
+    component: EMPTY_REDIRECT_VIEW,
+    beforeEnter: redirectToCanvasSection("data", "locks"),
+    meta: {
+      requiresAuth: true,
+      product: "folio",
+      requiresRole: STUDY_CLOSEOUT_READ_ROLES,
+    },
+  },
+  {
+    path: "/atlas",
+    name: "atlas-root",
+    redirect: (to) => ({ path: "/atlas/ctms", query: { ...to.query } }),
+    meta: { requiresAuth: true, product: "atlas" },
+  },
+  {
+    path: "/atlas/ctms",
+    name: "atlas-ctms",
+    component: () => import("../views/CtmsView.vue"),
+    meta: {
+      requiresAuth: true,
+      product: "atlas",
+      requiresRole: CTMS_ROUTE_ROLES,
+    },
+  },
+  {
+    path: "/atlas/ssu",
+    name: "atlas-ssu",
+    component: () => import("../views/CtmsView.vue"),
+    meta: {
+      requiresAuth: true,
+      product: "atlas",
+      requiresRole: SSU_ROUTE_ROLES,
+    },
+  },
+  {
+    path: "/atlas/etmf",
+    name: "atlas-etmf",
+    component: () => import("../views/DocumentManagerView.vue"),
+    meta: {
+      requiresAuth: true,
+      product: "atlas",
+      requiresRole: ETMF_ROUTE_ROLES,
+    },
+  },
+  {
+    path: "/atlas/tickets",
+    name: "atlas-tickets",
+    component: () => import("../views/TicketsView.vue"),
+    meta: { requiresAuth: true, product: "atlas" },
+  },
+  {
+    path: "/atlas/training",
+    name: "atlas-training",
+    component: () => import("../views/StudyTrainingView.vue"),
+    meta: { requiresAuth: true, product: "atlas" },
+  },
+  {
+    path: "/beacon-admin",
+    name: "beacon-root",
+    redirect: (to) => ({
+      path: "/beacon-admin/icf-builder",
+      query: { ...to.query },
+    }),
+    meta: { requiresAuth: true, product: "beacon" },
+  },
+  {
+    path: "/beacon-admin/icf-builder",
+    name: "beacon-icf-builder",
+    component: () => import("../views/ICFBuilderView.vue"),
+    meta: { requiresAuth: true, requiresI18n: true, product: "beacon" },
+  },
+  {
+    path: "/beacon-admin/econsent-authoring",
+    name: "beacon-econsent-authoring",
     component: () => import("../views/ConsentAuthoringView.vue"),
     meta: {
       requiresAuth: true,
       requiresI18n: true,
-      requiresRole: ["sponsor_designer", "data_manager", "sponsor_admin"],
+      product: "beacon",
+      requiresRole: DESIGNER_ADMIN_ROLES,
     },
   },
+  {
+    path: "/beacon-admin/dct",
+    name: "beacon-dct",
+    component: () => import("../views/TelehealthDtpView.vue"),
+    meta: {
+      requiresAuth: true,
+      product: "beacon",
+      requiresRole: CLINICAL_OPERATIONS_ROLES,
+    },
+  },
+  {
+    path: "/beacon-admin/lay-summaries",
+    name: "beacon-lay-summaries",
+    component: () => import("../views/LaySummaryPortal.vue"),
+    meta: { requiresAuth: true, product: "beacon" },
+  },
+  {
+    path: "/assure",
+    name: "assure-root",
+    redirect: (to) => ({ path: "/assure/quality", query: { ...to.query } }),
+    meta: { requiresAuth: true, product: "assure" },
+  },
+  {
+    path: "/assure/quality",
+    name: "assure-quality",
+    component: () => import("../views/QualityCockpitView.vue"),
+    meta: {
+      requiresAuth: true,
+      product: "assure",
+      requiresRole: QUALITY_ROLES,
+    },
+  },
+  {
+    path: "/assure/knowledge",
+    name: "assure-knowledge",
+    component: () => import("../views/KnowledgeView.vue"),
+    meta: { requiresAuth: true, product: "assure" },
+  },
+  {
+    path: "/assure/audit",
+    name: "assure-audit",
+    component: () => import("../views/AuditView.vue"),
+    meta: {
+      requiresAuth: true,
+      product: "assure",
+      requiresRole: AUDIT_ROLES,
+    },
+  },
+  {
+    path: "/assure/auditor",
+    name: "assure-auditor",
+    component: () => import("../views/AuditorView.vue"),
+    meta: {
+      requiresAuth: true,
+      product: "assure",
+      requiresRole: AUDIT_ROLES,
+    },
+  },
+  {
+    path: "/assure/exports",
+    name: "assure-exports",
+    component: EMPTY_REDIRECT_VIEW,
+    beforeEnter: redirectToCanvasSection("submit", "exports"),
+    meta: {
+      requiresAuth: true,
+      product: "assure",
+      requiresRole: EXPORT_ROUTE_ROLES,
+    },
+  },
+  // Legacy compatibility redirects forwarding study, site, and participant scope into canonical 2+8 destinations
+  legacyRedirectRoute(
+    "/mdr",
+    "mdr",
+    "/blueprint/mdr",
+    "blueprint",
+    DESIGNER_ADMIN_ROLES
+  ),
+  legacyRedirectRoute(
+    "/digitization",
+    "digitization",
+    "/blueprint/digitization",
+    "blueprint",
+    DESIGNER_ADMIN_ROLES
+  ),
+  legacyRedirectRoute(
+    "/icf-builder",
+    "icf-builder",
+    "/beacon-admin/icf-builder",
+    "beacon",
+    null,
+    { requiresI18n: true }
+  ),
+  legacyRedirectRoute(
+    "/econsent-authoring",
+    "econsent-authoring",
+    "/beacon-admin/econsent-authoring",
+    "beacon",
+    DESIGNER_ADMIN_ROLES,
+    { requiresI18n: true }
+  ),
   {
     path: "/amendment-diff",
     name: "amendment-diff",
@@ -299,20 +628,7 @@ const routes = [
     props: true,
     meta: {
       requiresAuth: true,
-      requiresRole: [
-        "site_investigator",
-        "crc",
-        "data_manager",
-        "cra",
-        "monitor",
-        "sponsor_mm",
-        "medical_monitor",
-        "safety_reviewer",
-        "safety_officer",
-        "auditor",
-        "tmf_auditor",
-        "sponsor_admin",
-      ],
+      requiresRole: OBSERVATION_ROUTE_ROLES,
     },
   },
   {
@@ -325,19 +641,13 @@ const routes = [
           await import("../canvas/ecrfRedirect");
         return buildCanvasLocationFromEcrfQuery(to.query);
       }
-      return true;
+      return { path: "/folio/ecrf", query: { ...to.query }, hash: to.hash };
     },
     meta: {
       requiresAuth: true,
       requiresI18n: true,
-      requiresRole: [
-        "site_investigator",
-        "crc",
-        "data_manager",
-        "sponsor_admin",
-        "cra",
-        "monitor",
-      ],
+      product: "folio",
+      requiresRole: ECRF_ROUTE_ROLES,
     },
   },
   {
@@ -397,74 +707,48 @@ const routes = [
     path: "/ctms",
     name: "ctms",
     component: () => import("../views/CtmsView.vue"),
+    beforeEnter: forwardScopeRedirect("/atlas/ctms"),
     meta: {
       requiresAuth: true,
-      requiresRole: [
-        "cra",
-        "monitor",
-        "data_manager",
-        "sponsor_admin",
-        "unblinded_statistician",
-        "pharmacist",
-        "trial_coordinator",
-      ],
+      product: "atlas",
+      requiresRole: CTMS_ROUTE_ROLES,
     },
   },
-  {
-    path: "/ssu",
-    name: "ssu",
-    component: () => import("../views/CtmsView.vue"),
-    meta: {
-      requiresAuth: true,
-      requiresRole: [
-        "cra",
-        "monitor",
-        "data_manager",
-        "sponsor_admin",
-        "site_investigator",
-        "crc",
-        "trial_coordinator",
-        "unblinded_statistician",
-        "pharmacist",
-      ],
-    },
-  },
-  {
-    path: "/audit",
-    name: "audit",
-    component: () => import("../views/AuditView.vue"),
-    meta: {
-      requiresAuth: true,
-      requiresRole: ["auditor", "tmf_auditor", "sponsor_admin"],
-    },
-  },
-  {
-    path: "/auditor",
-    name: "auditor",
-    component: () => import("../views/AuditorView.vue"),
-    meta: {
-      requiresAuth: true,
-      requiresRole: ["auditor", "tmf_auditor", "sponsor_admin"],
-    },
-  },
-  {
-    path: "/rules",
-    name: "rules",
-    component: () => import("../views/RulesView.vue"),
-    meta: {
-      requiresAuth: true,
-      requiresRole: ["sponsor_designer", "data_manager", "sponsor_admin"],
-    },
-  },
-  {
-    path: "/coding",
-    name: "coding",
-    component: () => import("../views/MedicalCodingView.vue"),
-    meta: {
-      requiresAuth: true,
-      requiresRole: DATA_GOVERNANCE_ROLES,
-    },
-  },
+  legacyRedirectRoute(
+    "/ssu",
+    "ssu",
+    "/atlas/ssu",
+    "atlas",
+    SSU_ROUTE_ROLES
+  ),
+  legacyRedirectRoute(
+    "/audit",
+    "audit",
+    "/assure/audit",
+    "assure",
+    AUDIT_ROLES
+  ),
+  legacyRedirectRoute(
+    "/auditor",
+    "auditor",
+    "/assure/auditor",
+    "assure",
+    AUDIT_ROLES
+  ),
+  legacyRedirectRoute(
+    "/rules",
+    "rules",
+    "/folio/rules",
+    "folio",
+    DESIGNER_ADMIN_ROLES
+  ),
+  legacyRedirectRoute(
+    "/coding",
+    "coding",
+    "/folio/coding",
+    "folio",
+    DATA_GOVERNANCE_ROLES
+  ),
   {
     path: "/data-lock",
     name: "data-lock",
@@ -509,15 +793,13 @@ const routes = [
       requiresRole: CLINICAL_OPERATIONS_ROLES,
     },
   },
-  {
-    path: "/dct",
-    name: "dct",
-    component: () => import("../views/TelehealthDtpView.vue"),
-    meta: {
-      requiresAuth: true,
-      requiresRole: CLINICAL_OPERATIONS_ROLES,
-    },
-  },
+  legacyRedirectRoute(
+    "/dct",
+    "dct",
+    "/beacon-admin/dct",
+    "beacon",
+    CLINICAL_OPERATIONS_ROLES
+  ),
   {
     path: "/safety",
     name: "safety",
@@ -546,110 +828,59 @@ const routes = [
     beforeEnter: redirectToCanvasSection("submit", "exports"),
     meta: {
       requiresAuth: true,
-      requiresRole: [
-        "data_manager",
-        "sponsor_designer",
-        "sponsor_admin",
-        "super_admin",
-        "auditor",
-        "tmf_auditor",
-      ],
+      requiresRole: EXPORT_ROUTE_ROLES,
     },
   },
-  {
-    path: "/etmf",
-    name: "etmf",
-    component: () => import("../views/DocumentManagerView.vue"),
-    meta: {
-      requiresAuth: true,
-      requiresRole: [
-        "cra",
-        "monitor",
-        "data_manager",
-        "site_investigator",
-        "crc",
-        "auditor",
-        "tmf_auditor",
-        "sponsor_admin",
-      ],
-    },
-  },
-  {
-    path: "/quality",
-    name: "quality",
-    component: () => import("../views/QualityCockpitView.vue"),
-    meta: {
-      requiresAuth: true,
-      requiresRole: [
-        "sponsor_designer",
-        "data_manager",
-        "sponsor_admin",
-        "super_admin",
-        "cra",
-        "monitor",
-        "site_investigator",
-        "crc",
-        "auditor",
-        "tmf_auditor",
-      ],
-    },
-  },
+  legacyRedirectRoute(
+    "/etmf",
+    "etmf",
+    "/atlas/etmf",
+    "atlas",
+    ETMF_ROUTE_ROLES
+  ),
+  legacyRedirectRoute(
+    "/quality",
+    "quality",
+    "/assure/quality",
+    "assure",
+    QUALITY_ROLES
+  ),
   {
     path: "/notifications",
     name: "notifications",
     component: () => import("../views/NotificationsView.vue"),
     meta: {
       requiresAuth: true,
+      product: "core",
     },
   },
-  {
-    path: "/tickets",
-    name: "tickets",
-    component: () => import("../views/TicketsView.vue"),
-    meta: {
-      requiresAuth: true,
-    },
-  },
+  legacyRedirectRoute("/tickets", "tickets", "/atlas/tickets", "atlas"),
   {
     path: "/documents",
     name: "documents",
     component: () => import("../views/DocumentsHubView.vue"),
     meta: {
       requiresAuth: true,
+      product: "atlas",
     },
   },
-  {
-    path: "/knowledge",
-    name: "knowledge",
-    component: () => import("../views/KnowledgeView.vue"),
-    meta: {
-      requiresAuth: true,
-    },
-  },
-  {
-    path: "/training",
-    name: "training",
-    component: () => import("../views/StudyTrainingView.vue"),
-    meta: {
-      requiresAuth: true,
-    },
-  },
+  legacyRedirectRoute("/knowledge", "knowledge", "/assure/knowledge", "assure"),
+  legacyRedirectRoute("/training", "training", "/atlas/training", "atlas"),
   {
     path: "/participant-wallet",
     name: "participant-wallet",
     component: () => import("../views/ParticipantWalletView.vue"),
     meta: {
       requiresAuth: true,
+      product: "atlas",
     },
   },
-  {
-    path: "/lay-summaries",
-    name: "lay-summaries",
-    component: () => import("../views/LaySummaryPortal.vue"),
-    meta: {
-      requiresAuth: true,
-    },
-  },
+  legacyRedirectRoute(
+    "/lay-summaries",
+    "lay-summaries",
+    "/beacon-admin/lay-summaries",
+    "beacon"
+  ),
 ];
 
 export function createAppHistory(
@@ -769,6 +1000,13 @@ router.beforeEach(async (to) => {
     }
   }
 
+  if (to.matched.length === 0) {
+    return {
+      name: "unavailable",
+      query: { screen: "unknown" },
+    };
+  }
+
   if (to.name && !isScreenAvailable(to.name)) {
     const q = to.query || {};
     const studyId =
@@ -798,5 +1036,12 @@ router.beforeEach(async (to) => {
       typeof to.query?.lang === "string" ? to.query.lang.trim() : undefined;
     const { ensureI18nInstalled } = await import("../i18n/index.js");
     await ensureI18nInstalled(getRegisteredI18nApp(), requestedLocale);
+  }
+});
+
+router.afterEach((to) => {
+  if (typeof document !== "undefined") {
+    document.documentElement.dataset.cadenceProduct =
+      resolveProductFromRoute(to);
   }
 });

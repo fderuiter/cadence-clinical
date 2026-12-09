@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 609,
-    "active": 387,
+    "total": 610,
+    "active": 388,
     "byStatus": {
-      "Accepted": 129,
+      "Accepted": 130,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 275,
+    "activeWithConcreteEnforcement": 276,
     "activeWithScheduledEnforcement": 100,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 71.06
+    "enforcementCoveragePercent": 71.13
   },
   "adrs": [
     {
@@ -14514,6 +14514,37 @@
         "apps/web/tests/cold_boot_bundle.spec.ts",
         "apps/subject-portal/tests/cold_boot_bundle.spec.js",
         "tools/frontend-checks/bundle-budget.mjs"
+      ]
+    },
+    {
+      "id": "ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety",
+      "title": "Atomic Workspace Scope Activation, Branch-Wide Dirty Guards, and Uncertain Write Reconciliation",
+      "category": "frontend",
+      "path": "docs/adr/frontend/2026-12-09-atomic-workspace-scope-activation-and-state-safety.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Workspace"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2651",
+        "ADR-2671",
+        "ADR-FRONTEND-20261201-vue-frontend-constitution"
+      ],
+      "enforcedBy": [
+        "apps/web/tests/stores/workspaceScopeAtomic.spec.ts",
+        "apps/web/tests/unsaved_navigation_guard_branch.spec.ts",
+        "apps/web/tests/ecrf_uncertain_write_reconcile.spec.ts",
+        "packages/ui/tests/clinical-workflows.test.ts",
+        "packages/ui/tests/clinical-primitives.test.ts"
       ]
     },
     {

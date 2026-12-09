@@ -627,6 +627,7 @@ import {
   replaceRouteQueryParams,
   resolveRouteAndRouter,
 } from "../composables/useRouteScopeSync";
+import { useUnsavedNavigationGuard } from "../composables/useUnsavedNavigationGuard";
 import { useAuthStore } from "../stores/auth.js";
 import { useClinicalScopeStore } from "../stores/clinicalScope";
 import {
@@ -804,6 +805,30 @@ const selectedTicket = ref({});
 const selectedTicketComments = ref([]);
 const selectedTicketAttachments = ref([]);
 const selectedTicketAuditLogs = ref([]);
+
+const hasUnsavedTicketWork = computed(
+  () =>
+    isCreateModalOpen.value ||
+    Boolean(batchStatus.value || batchSeverity.value)
+);
+
+useUnsavedNavigationGuard({
+  contextLabel: "Clinical issues workspace",
+  isDirty: hasUnsavedTicketWork,
+  shouldPromptOnUpdate: () => false,
+  dialogCopy: {
+    title: "Unsaved Clinical Issue Changes",
+    message:
+      "You have an open issue draft or staged batch triage changes. Leave without saving?",
+    confirmLabel: "Leave Without Saving",
+    cancelLabel: "Stay on Issues",
+  },
+  onConfirmedDiscard: () => {
+    isCreateModalOpen.value = false;
+    batchStatus.value = "";
+    batchSeverity.value = "";
+  },
+});
 
 const defaultCreateStudyId = computed(
   () =>

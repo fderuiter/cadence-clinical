@@ -30,27 +30,22 @@
 import {
   computed,
   defineAsyncComponent,
-  onMounted,
-  onUnmounted,
   ref,
   watch,
 } from "vue";
-import * as VueRouter from "vue-router";
 import EcrfLiveWorkspace from "./EcrfLiveWorkspace.vue";
 import {
   readRouteScopeQuery,
   replaceRouteQueryParams,
   resolveRouteAndRouter,
-  shouldSuppressUnsavedNavigationGuard,
 } from "../composables/useRouteScopeSync";
+import { useUnsavedNavigationGuard } from "../composables/useUnsavedNavigationGuard";
 import { useClinicalScopeStore } from "../stores/clinicalScope";
-import { useAuthStore } from "../stores/auth";
 import {
   resolveHydratedWorkspaceScope,
   syncWorkspaceScope,
   watchStandaloneScopeStore,
 } from "../stores/workspaceScope";
-import { confirmDialog } from "../composables/useConfirmDialog.js";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
 import {
   allowUnbackedAction,
@@ -61,14 +56,7 @@ const EcrfDemoWorkspace = defineAsyncComponent(
   () => import("./demo/EcrfDemoWorkspace.vue")
 );
 
-const { onBeforeRouteLeave } = VueRouter;
-const onBeforeRouteUpdate =
-  "onBeforeRouteUpdate" in VueRouter
-    ? VueRouter.onBeforeRouteUpdate
-    : undefined;
-
 const scopeStore = useClinicalScopeStore();
-const authStore = useAuthStore();
 const { route, router } = resolveRouteAndRouter();
 const { activeStudyCode, setActiveStudyCode } = useActiveStudyScope();
 const demoBuild = unbackedActionsEnabled();
@@ -229,60 +217,28 @@ function onFormPanelClosed() {
   }
 }
 
-function shouldSuppressUnsavedGuard(to) {
-  return shouldSuppressUnsavedNavigationGuard(authStore, to);
-}
-
-function handleBeforeUnload(event) {
-  if (workspaceDirty.value && !shouldSuppressUnsavedGuard()) {
-    event.preventDefault();
-    event.returnValue = "";
-    return "";
-  }
-}
-
-function confirmLeaveDirtyDraft() {
-  return confirmDialog({
+useUnsavedNavigationGuard({
+  contextLabel: "eCRF form",
+  isDirty: workspaceDirty,
+  dialogCopy: {
     title: "Unsaved eCRF Changes",
     message:
       "You have unsaved eCRF draft changes. Are you sure you want to leave?",
     confirmLabel: "Leave Without Saving",
     cancelLabel: "Stay on Form",
-    variant: "warning",
-  });
-}
-
-onMounted(() => {
-  window.addEventListener("beforeunload", handleBeforeUnload);
-});
-
-onUnmounted(() => {
-  window.removeEventListener("beforeunload", handleBeforeUnload);
-});
-
-if (typeof onBeforeRouteLeave === "function") {
-  onBeforeRouteLeave((to) => {
-    if (workspaceDirty.value && !shouldSuppressUnsavedGuard(to)) {
-      return confirmLeaveDirtyDraft().then((confirmLeave) =>
-        confirmLeave ? undefined : false
-      );
-    }
-  });
-}
-
-if (typeof onBeforeRouteUpdate === "function") {
-  onBeforeRouteUpdate((to, from) => {
-    if (!formPanelDirty.value || shouldSuppressUnsavedGuard(to)) return;
+  },
+  shouldPromptOnUpdate: (to, from) => {
+    if (!formPanelDirty.value) return false;
     const nextFormId = routeQuery("formId", to);
     const currentFormId =
       loadedFormId.value ?? routeQuery("formId", from ?? route);
-    if (nextFormId !== currentFormId) {
-      return confirmLeaveDirtyDraft().then((confirmSwitch) =>
-        confirmSwitch ? undefined : false
-      );
-    }
-  });
-}
+    return nextFormId !== currentFormId;
+  },
+  onConfirmedDiscard: () => {
+    formPanelDirty.value = false;
+    workspaceDirty.value = false;
+  },
+});
 
 // Forwarded bindings and unbacked-action guards when demo workspace is absent (ADR-2622, #4827)
 const screeningResult = computed(

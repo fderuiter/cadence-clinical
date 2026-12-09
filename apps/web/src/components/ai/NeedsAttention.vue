@@ -386,12 +386,17 @@ function sdvAlertLocation(
 
 function when(value: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
+  if (Number.isNaN(date.getTime())) return value;
+  const formatted = date.toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  const timeZone =
+    typeof Intl !== "undefined" &&
+    typeof Intl.DateTimeFormat === "function"
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+      : "UTC";
+  return `${formatted} (${timeZone})`;
 }
 
 function maskWords(mask: string | null | undefined): string {
