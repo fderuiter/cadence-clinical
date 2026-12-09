@@ -287,7 +287,7 @@
   --semantic-radius-sm: var(--radius-sm);
   --semantic-radius-md: var(--radius-md);
   --semantic-radius-lg: var(--radius-lg);
-  --semantic-border-radius-sm: var(--radius-xs);
+  --semantic-border-radius-sm: var(--radius-sm);
   --semantic-border-radius-md: var(--radius-md);
   --semantic-border-radius-lg: var(--radius-lg);
   --semantic-shadow-sm: var(--shadow-sm);
@@ -370,6 +370,83 @@
   --focus-ring-offset: 2px;
   --focus-ring-color: var(--semantic-color-accent);
   --focus-ring-halo-color: var(--semantic-color-text-on-solid);
+
+  /* Active Product Accent Defaults (DESIGN.md Core Charcoal & 2+8 Semantic Accents) */
+  --cadence-product-accent: var(--color-cadence-blueprint);
+  --cadence-product-accent-hover: #3730a3;
+  --cadence-product-accent-surface: #eef2ff;
+  --cadence-product-accent-indicator: #818cf8;
+}
+
+/* Route-Scoped Product Accent Binding (DESIGN.md: light mode >= 4.5:1 on white text) */
+[data-cadence-product="blueprint"] {
+  --cadence-product-accent: var(--color-cadence-blueprint);
+  --cadence-product-accent-hover: #3730a3;
+  --cadence-product-accent-surface: #eef2ff;
+  --cadence-product-accent-indicator: #818cf8;
+  --semantic-color-primary: var(--color-cadence-blueprint);
+  --semantic-color-primary-dark: #3730a3;
+  --semantic-color-interactive-primary: var(--color-cadence-blueprint);
+  --semantic-color-interactive-primary-hover: #3730a3;
+  --primary: var(--color-cadence-blueprint);
+  --primary-dark: #3730a3;
+  --semantic-color-text-on-primary: var(--semantic-color-cadence-action-text);
+}
+
+[data-cadence-product="folio"] {
+  --cadence-product-accent: var(--color-cadence-folio);
+  --cadence-product-accent-hover: #1e40af;
+  --cadence-product-accent-surface: #eff6ff;
+  --cadence-product-accent-indicator: #60a5fa;
+  --semantic-color-primary: var(--color-cadence-folio);
+  --semantic-color-primary-dark: #1e40af;
+  --semantic-color-interactive-primary: var(--color-cadence-folio);
+  --semantic-color-interactive-primary-hover: #1e40af;
+  --primary: var(--color-cadence-folio);
+  --primary-dark: #1e40af;
+  --semantic-color-text-on-primary: var(--semantic-color-cadence-action-text);
+}
+
+[data-cadence-product="atlas"] {
+  --cadence-product-accent: var(--color-cadence-atlas);
+  --cadence-product-accent-hover: #115e59;
+  --cadence-product-accent-surface: #f0fdfa;
+  --cadence-product-accent-indicator: #2dd4bf;
+  --semantic-color-primary: var(--color-cadence-atlas);
+  --semantic-color-primary-dark: #115e59;
+  --semantic-color-interactive-primary: var(--color-cadence-atlas);
+  --semantic-color-interactive-primary-hover: #115e59;
+  --primary: var(--color-cadence-atlas);
+  --primary-dark: #115e59;
+  --semantic-color-text-on-primary: var(--semantic-color-cadence-action-text);
+}
+
+[data-cadence-product="beacon"] {
+  --cadence-product-accent: var(--color-cadence-beacon);
+  --cadence-product-accent-hover: #065f46;
+  --cadence-product-accent-surface: #ecfdf5;
+  --cadence-product-accent-indicator: #34d399;
+  --semantic-color-primary: var(--color-cadence-beacon);
+  --semantic-color-primary-dark: #065f46;
+  --semantic-color-interactive-primary: var(--color-cadence-beacon);
+  --semantic-color-interactive-primary-hover: #065f46;
+  --primary: var(--color-cadence-beacon);
+  --primary-dark: #065f46;
+  --semantic-color-text-on-primary: var(--semantic-color-cadence-action-text);
+}
+
+[data-cadence-product="assure"] {
+  --cadence-product-accent: var(--color-cadence-assure);
+  --cadence-product-accent-hover: #713f12;
+  --cadence-product-accent-surface: #fefce8;
+  --cadence-product-accent-indicator: #facc15;
+  --semantic-color-primary: var(--color-cadence-assure);
+  --semantic-color-primary-dark: #713f12;
+  --semantic-color-interactive-primary: var(--color-cadence-assure);
+  --semantic-color-interactive-primary-hover: #713f12;
+  --primary: var(--color-cadence-assure);
+  --primary-dark: #713f12;
+  --semantic-color-text-on-primary: var(--semantic-color-cadence-action-text);
 }
 
 /* Paired Dark Theme Semantic Token Contract (CLINICAL_CANVAS.md §2.13, WCAG 2.1 AA >= 4.5:1) */
@@ -603,6 +680,10 @@
   --focus-ring-offset: 2px;
   --focus-ring-color: var(--semantic-color-accent);
   --focus-ring-halo-color: var(--semantic-color-text-on-solid);
+  --cadence-product-accent: #818cf8;
+  --cadence-product-accent-hover: #a5b4fc;
+  --cadence-product-accent-surface: #1e1b4b;
+  --cadence-product-accent-indicator: #818cf8;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -818,6 +899,10 @@
     --focus-ring-offset: 2px;
     --focus-ring-color: var(--semantic-color-accent);
     --focus-ring-halo-color: var(--semantic-color-text-on-solid);
+    --cadence-product-accent: #818cf8;
+    --cadence-product-accent-hover: #a5b4fc;
+    --cadence-product-accent-surface: #1e1b4b;
+    --cadence-product-accent-indicator: #818cf8;
   }
 }
 
@@ -1033,7 +1118,7 @@ td select,
 .clinical-radio-grid legend {
   display: block;
   font-weight: 600;
-  font-size: var(--semantic-font-size-base, 15px);
+  font-size: var(--semantic-font-size-xs, 13px);
   margin-bottom: var(--semantic-spacing-xs, 8px);
   color: var(--semantic-color-text-muted);
   overflow-wrap: anywhere;

@@ -82,7 +82,7 @@
           </select>
           <span class="field-hint">
             Every trial workspace includes <strong>Blueprint</strong> +
-            <strong>Capture</strong> plus Cadence Core audit, electronic
+            <strong>Folio</strong> plus Cadence Core audit, electronic
             signatures, and clinical authorization.
           </span>
         </div>

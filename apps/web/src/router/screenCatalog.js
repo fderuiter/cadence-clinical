@@ -36,19 +36,19 @@ export const SCREEN_CATALOG = /* @__PURE__ */ Object.freeze({
   },
   "icf-builder": {
     title: "eConsent & ICF Builder",
-    family: "Engage",
+    family: "Beacon",
     minimumTier: "Select",
     isBaselineCapability: false,
-    roadmapStage: "Pre-release Engage module roadmap",
+    roadmapStage: "Active in Beacon (/beacon-admin/icf-builder)",
     summary:
       "Informed consent form authoring, IRB version tracking, and participant comprehension checks.",
   },
   "econsent-authoring": {
     title: "eConsent authoring",
-    family: "Engage",
+    family: "Beacon",
     minimumTier: "Select",
     isBaselineCapability: false,
-    roadmapStage: "Pre-release Engage module roadmap",
+    roadmapStage: "Active in Beacon (/beacon-admin/econsent-authoring)",
     summary:
       "Structured consent document templates and multi-language site localization.",
   },
@@ -128,27 +128,25 @@ export const SCREEN_CATALOG = /* @__PURE__ */ Object.freeze({
   },
   rules: {
     title: "Study Rules & Queries",
-    family: "Capture",
+    family: "Folio",
     minimumTier: "Individual",
     isBaselineCapability: false,
-    roadmapStage:
-      "Rule packs, edit-check previews, validation findings, and inline queries active in Study Workspace; standalone rule studio in pre-release",
+    roadmapStage: "Active in Folio (/folio/rules)",
     summary:
       "Edit-check specification, discrepancy query triage, and cross-visit validation rules.",
   },
   coding: {
     title: "Medical Coding",
-    family: "Capture",
+    family: "Folio",
     minimumTier: "Individual",
     isBaselineCapability: false,
-    roadmapStage:
-      "Kernel terminology registry active; MedDRA / WHODrug coding workbench in pre-release",
+    roadmapStage: "Active in Folio (/folio/coding)",
     summary:
       "Governed concept mapping and medical dictionary coding with versioned terminology audit trails.",
   },
   "data-lock": {
     title: "Data Lock Console",
-    family: "Capture",
+    family: "Folio",
     minimumTier: "Individual",
     isBaselineCapability: true,
     roadmapStage: "Active in Clinical Canvas (Data → Locks)",
@@ -184,10 +182,10 @@ export const SCREEN_CATALOG = /* @__PURE__ */ Object.freeze({
   },
   dct: {
     title: "Telehealth & Direct-to-Patient",
-    family: "Engage",
+    family: "Beacon",
     minimumTier: "Select",
     isBaselineCapability: false,
-    roadmapStage: "Pre-release Engage module roadmap",
+    roadmapStage: "Active in Beacon (/beacon-admin/dct)",
     summary:
       "Decentralized visit scheduling, video consultations, and remote coordinator workflows.",
   },
@@ -211,11 +209,10 @@ export const SCREEN_CATALOG = /* @__PURE__ */ Object.freeze({
   },
   etmf: {
     title: "eTMF Document Vault",
-    family: "Orbit",
+    family: "Atlas",
     minimumTier: "Select",
     isBaselineCapability: false,
-    roadmapStage:
-      "Site readiness indicators active; full DIA Reference Model vault in pre-release",
+    roadmapStage: "Active in Atlas (/atlas/etmf)",
     summary:
       "Essential regulatory document lifecycle, completeness tracking, and inspection readiness.",
   },
@@ -240,20 +237,19 @@ export const SCREEN_CATALOG = /* @__PURE__ */ Object.freeze({
   },
   tickets: {
     title: "Clinical Issues & Tickets",
-    family: "Orbit",
+    family: "Atlas",
     minimumTier: "Select",
     isBaselineCapability: false,
-    roadmapStage:
-      "Operational issue queue, SLA timers, dual-visibility notes, Part 11 sign-off, and audit trail active; binary evidence storage in pre-release",
+    roadmapStage: "Active in Atlas (/atlas/tickets)",
     summary:
       "Operational site issue tracking, monitoring action items, and escalation workflows.",
   },
   documents: {
     title: "Documents Hub",
-    family: "Orbit",
+    family: "Atlas",
     minimumTier: "Select",
     isBaselineCapability: false,
-    roadmapStage: "Pre-release Orbit module roadmap",
+    roadmapStage: "Pre-release Atlas module roadmap",
     summary:
       "Controlled clinical document versions, investigator brochures, and site distribution.",
   },
@@ -279,19 +275,19 @@ export const SCREEN_CATALOG = /* @__PURE__ */ Object.freeze({
   },
   "participant-wallet": {
     title: "Participant Financial Wallet",
-    family: "Orbit",
+    family: "Atlas",
     minimumTier: "Select",
     isBaselineCapability: false,
-    roadmapStage: "Pre-release Orbit payments roadmap",
+    roadmapStage: "Pre-release Atlas payments roadmap",
     summary:
       "Participant stipend disbursements and visit reimbursement tracking.",
   },
   "lay-summaries": {
     title: "EU CTR Lay Summaries",
-    family: "Engage",
+    family: "Beacon",
     minimumTier: "Select",
     isBaselineCapability: false,
-    roadmapStage: "Pre-release Engage module roadmap",
+    roadmapStage: "Active in Beacon (/beacon-admin/lay-summaries)",
     summary:
       "Plain-language trial results authoring for participants and public registries.",
   },

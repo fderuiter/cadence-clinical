@@ -12,29 +12,58 @@ import { isDemoBuild } from "../utils/demoMode";
 
 /** Route names whose screens call endpoints the .NET services serve. */
 export const AVAILABLE_SCREENS = new Set([
-  // Clinical Canvas: participants, protocol versions, site activation, startup readiness, documents,
-  // training, milestones, delegation logs, monitoring visits, investigational supply, and queries.
+  // Clinical Canvas & Blueprint: protocol versions, MDR designer, digitization, and amendments.
   "study",
-  // Execution: subjects, forms, observations, SDV, queries (#4828).
-  "ecrf",
-  // Kernel: one observation and its correction (ADR-2620).
-  "observation",
-  // CTMS & Execution: site activation, startup greenlight, milestones, monitoring visits & compiled letters, DoA logs, and RTSM supply;
-  // unbacked financials, CRA allocation, recruitment edits, and adaptive dose escalation stay gated to demo builds (#4829).
-  "ctms",
-  "ssu",
-  // eTMF: DIA TMF Reference Model binder, intelligence staging, clinical QC review, and binder exports (#4829).
-  "etmf",
-  // Knowledge: protocol training curricula, assignments, and Part 11 delegation sign-off (#4829).
-  "training",
-  // Orbit: operational issue queue, SLA timers, dual-visibility notes, Part 11 sign-off, and audit trail.
-  "tickets",
-  // Assure: published SOP repository, contextual guidance, immutable version snapshots, and Part 11 audit ledger.
-  "knowledge",
-  // Consolidated into Clinical Canvas: protocol amendments (stage=design&section=protocol-versions), scoped locks (stage=data&section=locks), and regulated exports (stage=submit&section=exports).
+  "mdr",
+  "blueprint-mdr",
+  "digitization",
+  "blueprint-digitization",
   "amendment-diff",
+  "blueprint-amendments",
+  // Folio: subjects, forms, observations, SDV, queries, rules, coding, and data locks.
+  "ecrf",
+  "folio-ecrf",
+  "observation",
+  "folio-observation",
+  "rules",
+  "folio-rules",
+  "coding",
+  "folio-coding",
   "data-lock",
+  "folio-data-lock",
+  // Atlas: site activation, startup greenlight, milestones, monitoring, eTMF, training, and tickets.
+  "ctms",
+  "atlas-ctms",
+  "ssu",
+  "atlas-ssu",
+  "etmf",
+  "atlas-etmf",
+  "training",
+  "atlas-training",
+  "tickets",
+  "atlas-tickets",
+  // Beacon: consent authoring, ICF builder, decentralized visits, and lay summaries.
+  "icf-builder",
+  "beacon-icf-builder",
+  "econsent-authoring",
+  "beacon-econsent-authoring",
+  "dct",
+  "beacon-dct",
+  "lay-summaries",
+  "beacon-lay-summaries",
+  // Assure: quality management, CAPA, published SOP repository, audit ledger, inspection portal, and exports.
+  "quality",
+  "assure-quality",
+  "knowledge",
+  "assure-knowledge",
+  "audit",
+  "assure-audit",
+  "auditor",
+  "assure-auditor",
   "exports",
+  "assure-exports",
+  // Cadence Core: actionable staff notifications.
+  "notifications",
 ]);
 
 const IS_PRODUCTION_LIVE_BUILD =
@@ -106,12 +135,9 @@ export const DEMO_PRODUCT_FAMILY_ORDER = IS_PRODUCTION_LIVE_BUILD
   ? /* @__PURE__ */ Object.freeze([])
   : /* @__PURE__ */ Object.freeze([
       "Blueprint",
-      "Capture",
-      "Orbit",
-      "Engage",
-      "Allocate",
-      "Lens",
-      "Vigil",
+      "Folio",
+      "Atlas",
+      "Beacon",
       "Assure",
       "Cadence Core",
     ]);
@@ -137,7 +163,7 @@ export const DEMO_MODULE_CATALOG = IS_PRODUCTION_LIVE_BUILD
       },
       mdr: {
         routeName: "mdr",
-        defaultPath: "/mdr",
+        defaultPath: "/blueprint/mdr",
         title: "Protocol & schedule designer",
         family: "Blueprint",
         summary:
@@ -146,7 +172,7 @@ export const DEMO_MODULE_CATALOG = IS_PRODUCTION_LIVE_BUILD
       },
       digitization: {
         routeName: "digitization",
-        defaultPath: "/digitization",
+        defaultPath: "/blueprint/digitization",
         title: "Protocol digitization",
         family: "Blueprint",
         summary:
@@ -155,7 +181,7 @@ export const DEMO_MODULE_CATALOG = IS_PRODUCTION_LIVE_BUILD
       },
       "amendment-diff": {
         routeName: "amendment-diff",
-        defaultPath: "/amendment-diff",
+        defaultPath: "/blueprint/amendments",
         title: "Protocol amendments",
         family: "Blueprint",
         summary:
@@ -173,11 +199,11 @@ export const DEMO_MODULE_CATALOG = IS_PRODUCTION_LIVE_BUILD
       },
       ecrf: {
         routeName: "ecrf",
-        defaultPath: "/ecrf",
+        defaultPath: "/folio/ecrf",
         title: "Data collection",
-        family: "Capture",
+        family: "Folio",
         summary:
-          "Capture clinical visit observations, validate case report forms, and complete source data verification.",
+          "Record clinical visit observations, validate case report forms, and complete source data verification.",
         requiresRole: [
           "site_investigator",
           "crc",
@@ -192,7 +218,7 @@ export const DEMO_MODULE_CATALOG = IS_PRODUCTION_LIVE_BUILD
         defaultPath:
           "/observations/observation:00000000-0000-0000-0000-000000000001", // deid-ignore
         title: "Observation record",
-        family: "Capture",
+        family: "Folio",
         summary:
           "Inspect an individual clinical observation, revision history, audit chain, and governed corrections.",
         requiresRole: [
@@ -208,18 +234,18 @@ export const DEMO_MODULE_CATALOG = IS_PRODUCTION_LIVE_BUILD
       },
       rules: {
         routeName: "rules",
-        defaultPath: "/rules",
+        defaultPath: "/folio/rules",
         title: "Validation rules",
-        family: "Capture",
+        family: "Folio",
         summary:
           "Configure edit-check specifications, cross-visit validation logic, and discrepancy triage.",
         requiresRole: ["sponsor_designer", "data_manager", "sponsor_admin"],
       },
       coding: {
         routeName: "coding",
-        defaultPath: "/coding",
+        defaultPath: "/folio/coding",
         title: "Medical coding",
-        family: "Capture",
+        family: "Folio",
         summary:
           "Map verbatim clinical terms to governed medical dictionaries with versioned audit trails.",
         requiresRole: [
@@ -231,9 +257,9 @@ export const DEMO_MODULE_CATALOG = IS_PRODUCTION_LIVE_BUILD
       },
       "data-lock": {
         routeName: "data-lock",
-        defaultPath: "/data-lock",
+        defaultPath: "/folio/data-lock",
         title: "Data locks",
-        family: "Capture",
+        family: "Folio",
         summary:
           "Coordinate study, site, participant, and form lock readiness with electronic attestations.",
         requiresRole: [
@@ -245,9 +271,9 @@ export const DEMO_MODULE_CATALOG = IS_PRODUCTION_LIVE_BUILD
       },
       ctms: {
         routeName: "ctms",
-        defaultPath: "/ctms",
+        defaultPath: "/atlas/ctms",
         title: "Site readiness",
-        family: "Orbit",
+        family: "Atlas",
         summary:
           "Track site activation checklists, monitoring visits, delegation logs, and operational milestones.",
         requiresRole: [
@@ -262,9 +288,9 @@ export const DEMO_MODULE_CATALOG = IS_PRODUCTION_LIVE_BUILD
       },
       ssu: {
         routeName: "ssu",
-        defaultPath: "/ssu",
+        defaultPath: "/atlas/ssu",
         title: "Site startup",
-        family: "Orbit",
+        family: "Atlas",
         summary:
           "Coordinate regulatory greenlight prerequisites, country readiness matrices, and site activation.",
         requiresRole: [
@@ -281,9 +307,9 @@ export const DEMO_MODULE_CATALOG = IS_PRODUCTION_LIVE_BUILD
       },
       etmf: {
         routeName: "etmf",
-        defaultPath: "/etmf",
+        defaultPath: "/atlas/etmf",
         title: "Trial documents",
-        family: "Orbit",
+        family: "Atlas",
         summary:
           "Manage essential regulatory binder artifacts, completeness checks, and inspection readiness.",
         requiresRole: [
@@ -299,18 +325,18 @@ export const DEMO_MODULE_CATALOG = IS_PRODUCTION_LIVE_BUILD
       },
       documents: {
         routeName: "documents",
-        defaultPath: "/documents",
+        defaultPath: "/atlas/documents",
         title: "Controlled documents",
-        family: "Orbit",
+        family: "Atlas",
         summary:
           "Distribute controlled clinical documents, investigator brochures, and site acknowledgements.",
         requiresRole: [],
       },
       tickets: {
         routeName: "tickets",
-        defaultPath: "/tickets",
+        defaultPath: "/atlas/tickets",
         title: "Support tickets",
-        family: "Orbit",
+        family: "Atlas",
         summary:
           "Track operational site issues, monitoring action items, service targets, and escalations.",
         requiresRole: [],
@@ -319,34 +345,34 @@ export const DEMO_MODULE_CATALOG = IS_PRODUCTION_LIVE_BUILD
         routeName: "participant-wallet",
         defaultPath: "/participant-wallet",
         title: "Participant reimbursements",
-        family: "Orbit",
+        family: "Atlas",
         summary:
           "Administer participant visit stipends, travel expense claims, and disbursement approvals.",
         requiresRole: [],
       },
       "icf-builder": {
         routeName: "icf-builder",
-        defaultPath: "/icf-builder",
+        defaultPath: "/beacon-admin/icf-builder",
         title: "Informed consent builder",
-        family: "Engage",
+        family: "Beacon",
         summary:
           "Author informed consent forms, ethics version tracking, and participant comprehension checks.",
         requiresRole: [],
       },
       "econsent-authoring": {
         routeName: "econsent-authoring",
-        defaultPath: "/econsent-authoring",
+        defaultPath: "/beacon-admin/econsent-authoring",
         title: "Consent authoring",
-        family: "Engage",
+        family: "Beacon",
         summary:
           "Prepare structured consent templates and multi-language site localization packages.",
         requiresRole: ["sponsor_designer", "data_manager", "sponsor_admin"],
       },
       dct: {
         routeName: "dct",
-        defaultPath: "/dct",
+        defaultPath: "/beacon-admin/dct",
         title: "Decentralized visits",
-        family: "Engage",
+        family: "Beacon",
         summary:
           "Coordinate remote visit scheduling, telehealth consultations, and home nursing workflows.",
         requiresRole: [
@@ -362,9 +388,9 @@ export const DEMO_MODULE_CATALOG = IS_PRODUCTION_LIVE_BUILD
       },
       "lay-summaries": {
         routeName: "lay-summaries",
-        defaultPath: "/lay-summaries",
+        defaultPath: "/beacon-admin/lay-summaries",
         title: "Plain-language summaries",
-        family: "Engage",
+        family: "Beacon",
         summary:
           "Author plain-language trial results summaries for participants and public registries.",
         requiresRole: [],
