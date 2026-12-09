@@ -473,8 +473,9 @@
     />
 
     <SignatureCaptureModal
-      v-if="canManageSchemes && Boolean(approvingScheme)"
+      v-if="canManageSchemes && Boolean(approvingScheme) && schemeAttestation"
       :is-open="Boolean(approvingScheme)"
+      :attestation="schemeAttestation"
       fallback-focus="#btn-toggle-draft-scheme"
       :username="authStore.user?.username || ''"
       :signer-name="signerFullName"
@@ -535,6 +536,10 @@ import {
   useScopedWorkspaceSection,
 } from "../../composables/useScopedWorkspaceSection";
 import {
+  buildWorkspaceAttestation,
+  formatShortRevisionLabel,
+} from "../../features/signatures/attestation";
+import {
   formatScopeForbiddenGuidance,
   isForbiddenScopeError,
 } from "../../utils/callerScope";
@@ -553,6 +558,26 @@ const workspace = useScopedWorkspaceSection(props, {
   fallbackErrorMessage: "Investigational supply status could not be loaded.",
 });
 const { authStore, toasts, isStudyLocked, syncActiveScope, saving } = workspace;
+
+const schemeAttestation = computed(() => {
+  const scheme = approvingScheme.value as {
+    name?: string;
+    code?: string;
+    version?: string | number;
+  } | null;
+  if (!scheme) return null;
+  return buildWorkspaceAttestation({
+    authStore,
+    username: authStore.user?.username || "",
+    signerName: signerFullName.value,
+    verifiedRole: "Unblinded Statistician",
+    recordTitle: scheme.name || scheme.code || "Randomization Scheme",
+    recordType: "Randomization Scheme",
+    recordVersion: formatShortRevisionLabel(scheme.version ?? 1),
+    recordScope: studyInput.value.trim() || undefined,
+    reasons: SCHEME_APPROVAL_REASONS,
+  });
+});
 const {
   assignedStudies,
   assignedSites,

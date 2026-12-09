@@ -211,6 +211,7 @@
     <!-- Signature Capture Modal -->
     <SignatureCaptureModal
       :is-open="showSignatureModal"
+      :attestation="icfPreviewAttestation"
       username="participant.cadence101"
       signer-name="Participant Jane Doe"
       signer-role="Subject"
@@ -272,6 +273,7 @@ import {
   econsentCaptureAction,
 } from "../api/econsent";
 import { useEconsentStore } from "../stores/econsent.js";
+import { buildWorkspaceAttestation } from "../features/signatures/attestation";
 import IcfSectionEditor from "../components/econsent/IcfSectionEditor.vue";
 import ComprehensionQuizBuilder from "../components/econsent/ComprehensionQuizBuilder.vue";
 import LanguageTranslationTabs from "../components/econsent/LanguageTranslationTabs.vue";
@@ -300,6 +302,24 @@ const captureConsentActionUrl = computed(() => {
   const versionIndex = versionMatch ? Number.parseInt(versionMatch[1], 10) : 1;
   return econsentCaptureAction(templateId, versionIndex);
 });
+
+const icfPreviewAttestation = computed(() =>
+  buildWorkspaceAttestation({
+    username: "participant.cadence101",
+    signerName: "Participant Jane Doe",
+    verifiedRole: "Subject",
+    allowRoleSelection: true,
+    recordTitle:
+      econsentStore.currentIcf?.title || "Informed Consent Form (Preview)",
+    recordType: "eConsent Preview",
+    recordVersion: String(econsentStore.currentIcf?.version || "v1.0"),
+    reasons: [
+      "I have read, understood, and agree to participate in this research study",
+      "I agree to participate",
+      "Investigator Certification",
+    ],
+  })
+);
 
 onMounted(() => {
   econsentStore.loadIcf();

@@ -2177,9 +2177,10 @@
     "status": "Needs-New-ADR",
     "linked_adr_ids": [
       "ADR-2515",
-      "ADR-2449"
+      "ADR-2449",
+      "ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract"
     ],
-    "rationale": "Version-bound signing and atomic evidence exist. Applicability and retention across admitted record classes remain open."
+    "rationale": "Version-bound signing, atomic evidence, and compile-time-enforced frontend Part 11 attestation & OIDC role-binding (ClinicalSignatureModal) exist. Backend statutory-scope retention and historical export across admitted record classes remain open."
   },
   {
     "id": "WORK-AMB-706",
