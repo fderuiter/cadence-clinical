@@ -31,6 +31,7 @@ const EXPECTED_SHARED_COMPONENTS = [
   "ClinicalQueryPanel",
   "ClinicalRadioGroup",
   "ClinicalRecordCard",
+  "ClinicalSignatureModal",
   "ClinicalTabs",
   "ClinicalThemeToggle",
   "ClinicalToastHost",
@@ -239,7 +240,7 @@ describe("Design System Harmony, Exports, Token Resolution & WCAG AA Contrast", 
       expect(discoveredVueNames).toEqual(
         [...EXPECTED_SHARED_COMPONENTS].sort()
       );
-      expect(EXPECTED_SHARED_COMPONENTS).toHaveLength(29);
+      expect(EXPECTED_SHARED_COMPONENTS).toHaveLength(30);
       for (const name of EXPECTED_SHARED_COMPONENTS) {
         expect(rootUi[name], `root index.js missing ${name}`).toBeDefined();
       }
@@ -1900,8 +1901,10 @@ const thresholdAmount = ref(600);
         const fullPath = path.join(webSrcDir, relPath);
         const content = fs.readFileSync(fullPath, "utf-8");
         expect(
-          /\b(?:ClinicalModal|ClinicalDrawer)\b/.test(content),
-          `${relPath} must use ClinicalModal or ClinicalDrawer from packages/ui`
+          /\b(?:ClinicalModal|ClinicalDrawer|ClinicalSignatureModal)\b/.test(
+            content
+          ),
+          `${relPath} must use ClinicalModal, ClinicalDrawer, or ClinicalSignatureModal from packages/ui`
         ).toBe(true);
         const templateOnly =
           content.match(/<template\b[^>]*>([\s\S]*?)<\/template>/i)?.[1] || "";

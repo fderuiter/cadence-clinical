@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 631,
-    "active": 409,
+    "total": 632,
+    "active": 410,
     "byStatus": {
-      "Accepted": 151,
+      "Accepted": 152,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 279,
+    "activeWithConcreteEnforcement": 280,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 68.22
+    "enforcementCoveragePercent": 68.29
   },
   "adrs": [
     {
@@ -14641,6 +14641,38 @@
         "apps/web/tests/ecrf_uncertain_write_reconcile.spec.ts",
         "packages/ui/tests/clinical-workflows.test.ts",
         "packages/ui/tests/clinical-primitives.test.ts"
+      ]
+    },
+    {
+      "id": "ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract",
+      "title": "Compile-Time-Enforced ClinicalSignatureModal and Part 11 Attestation Contract",
+      "category": "frontend",
+      "path": "docs/adr/frontend/2026-12-09-clinical-signature-modal-part11-attestation-contract.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Workspace",
+        "Beacon"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2449",
+        "ADR-2515",
+        "ADR-2653",
+        "ADR-FRONTEND-20261201-vue-frontend-constitution"
+      ],
+      "enforcedBy": [
+        "packages/ui/tests/clinical_signature_modal.spec.ts",
+        "packages/ui/tests/signing.test.js",
+        "apps/web/tests/signature_capture.test.js",
+        "apps/web/tests/session_logout_signature_primitives.spec.ts"
       ]
     },
     {
