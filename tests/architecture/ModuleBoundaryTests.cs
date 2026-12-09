@@ -82,6 +82,22 @@ public sealed class ModuleBoundaryTests
         }
     }
 
+    [Fact]
+    public void PlatformHostProgramHasZeroDirectProductModuleReferences()
+    {
+        string programPath = Path.Combine(
+            ArchitectureInputs.RepositoryRoot(),
+            "platform",
+            "host",
+            "Cadence.Platform.Host",
+            "Program.cs");
+        string source = File.ReadAllText(programPath);
+
+        source.Should().NotContain(
+            ProductPrefix,
+            "Cadence.Platform.Host/Program.cs must compose product modules via AddCadenceProductModules/ConfigureCadenceProductModules/MapCadenceProductModules without per-product references");
+    }
+
     private sealed class AllowedAssemblyDependencies(string owner) : ICustomRule
     {
         public bool MeetsRule(TypeDefinition type) =>
