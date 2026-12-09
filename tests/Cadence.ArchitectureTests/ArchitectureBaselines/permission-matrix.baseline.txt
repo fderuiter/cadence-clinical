@@ -90,7 +90,6 @@ admin|imaging_adjudication|read
 admin|imaging_adjudication|submit
 admin|imaging_study|read
 admin|imaging_study|upload
-admin|ip_kit_inventory|seed
 admin|knowledge|read
 admin|lab_range_import|commit
 admin|lab_range_import|preview
@@ -124,7 +123,6 @@ admin|quality_event|delete
 admin|quality_event|investigate
 admin|quality_event|read
 admin|quality_event|update
-admin|randomization_scheme|read
 admin|regulatory_form|create
 admin|regulatory_form|read
 admin|regulatory_form|sign
@@ -192,7 +190,6 @@ auditor|payments_stipend_rule|read
 auditor|payments_wallet|read
 auditor|quality_audit_logs|read
 auditor|quality_event|read
-auditor|randomization_scheme|read
 auditor|regulatory_form|read
 auditor|site_compliance|read
 auditor|soa|read
@@ -771,6 +768,7 @@ pharmacist|device_accountability|quarantine
 pharmacist|device_accountability|read
 pharmacist|device_accountability|register
 pharmacist|device_accountability|report_deficiency
+pharmacist|ip_kit_inventory|seed
 pharmacist|knowledge|read
 pharmacist|rtsm_supply|read
 pharmacist|rtsm_supply|write
@@ -1031,7 +1029,6 @@ sponsor_dm|imaging_adjudication|read
 sponsor_dm|imaging_adjudication|submit
 sponsor_dm|imaging_study|read
 sponsor_dm|imaging_study|upload
-sponsor_dm|ip_kit_inventory|seed
 sponsor_dm|knowledge|read
 sponsor_dm|lab_range_import|commit
 sponsor_dm|lab_range_import|preview
@@ -1065,7 +1062,6 @@ sponsor_dm|quality_event|delete
 sponsor_dm|quality_event|investigate
 sponsor_dm|quality_event|read
 sponsor_dm|quality_event|update
-sponsor_dm|randomization_scheme|read
 sponsor_dm|regulatory_form|create
 sponsor_dm|regulatory_form|read
 sponsor_dm|regulatory_form|sign
@@ -1247,7 +1243,6 @@ sysadmin|global_library|instantiate
 sysadmin|global_library|read
 sysadmin|global_library|transition
 sysadmin|global_library|update
-sysadmin|ip_kit_inventory|seed
 sysadmin|knowledge|read
 sysadmin|lab_range_import|commit
 sysadmin|lab_range_import|preview
