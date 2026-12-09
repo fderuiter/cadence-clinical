@@ -34,4 +34,68 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | CORE-FEAT-745 | P0 | 27 | Partial | Version-bound attestations and signed exports exist. Qualify independently readable linkage through amendment, export and restore. | Unassessed |
 | CORE-FEAT-746 | P0 | 27 | Partial | Committed outbox events dispatch and failed writes do not publish. Qualify subscription matching against exact versions and current grants. Verified: Correction_FailingAtAnyCommitStage_ChangesNothing demonstrates a rolled-back write leaves no success event. | Unassessed |
 
-[Foundation audit and evidence](01-foundation-parity-rtm.md) · [Protection ledger](protection-ledger.md)
+## Next-Up Build Queue by Stitch Track
+
+### Loop 1 (`ZAGKkzqYXfU`) — Clinical OS Shell, Workspace Parity & Universal Drawers
+
+**Unassessed audit backlog:** 0 (all IDs audited).
+
+| ID | Product | Priority | Score | Spec | Gap |
+| --- | --- | --- | --- | --- | --- |
+| WORK-FEAT-709 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-02-clinical-tasks.md` | Dirty navigation confirmation and draft retention exist. Branch-wide detection and exactly-once closure need evidence. |
+| WORK-FEAT-710 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-02-clinical-tasks.md` | Scope reconciliation clears incompatible state. Delayed patient and visit responses require an authoritative scope check and stale-field te… |
+| WORK-FEAT-711 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-03-session-presentation.md` | OIDC gates protected routes. Distinct initialization, challenge, unavailable and recheck outcomes need joint proof. |
+| WORK-FEAT-714 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-03-session-presentation.md` | Session cleanup clears synchronized scope. Individual contribution withdrawal and cross-tab successor isolation need proof. |
+| WORK-FEAT-715 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-03-session-presentation.md` | Form drafts and save feedback exist. Lost acknowledgement remains unreconciled against authoritative status on reconnect. |
+| WORK-FEAT-720 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-04-form-design.md` | Demo USDM text applies explicitly. Live replacement, pending edits surviving older refresh and structural validation need proof. |
+| WORK-FEAT-726 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | The renderer evaluates visibility. Unresolved-target findings and retained declarations for the same live revision need proof. |
+| WORK-FEAT-727 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | No persisted conditional question editability in the live form definition was found. |
+| WORK-FEAT-728 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | Validation and previews exist. Prove impossible bounds are rejected on apply with the previous candidate unchanged. |
+| WORK-FEAT-729 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | The evaluator tracks references and demo cycles. Live calculations, unresolved dependencies and fail-closed behavior need qualification. |
+| WORK-FEAT-732 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | Validation distinguishes invalid and degraded outcomes. Prove exact question diagnostics and blocked certification on lookup failures. |
+| WORK-FEAT-735 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-06-form-lifecycle.md` | Governed forks exist. Prove exact form revision and atomic visibility after conflict or interruption. |
+| WORK-FEAT-736 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-06-form-lifecycle.md` | Signed approval publishes a governed snapshot. Prove form selection uses only the current revision and stale approvals preserve it. |
+| WORK-FEAT-737 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-06-form-lifecycle.md` | No form-version retirement and restore-to-inactive flow with active-release rejection was found. |
+| WORK-FEAT-739 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-07-patient-identity-and-stewardship.md` | Trial screening retains a scoped subject code. General patient demographics and a required identifier type lack one authorized registration… |
+
+### Loop 2 (`BwjThACQ-1M`) — Tier 1 Golden Path: Blueprint, Folio & Atlas Workflows
+
+**Unassessed audit backlog:** `BLUE` 111, `FOLI` 88, `ATLA` 92 (specs under `docs/clean-room-baseline/02-cadence-specs/`).
+
+No audited P0/P1 candidates yet — run a focused 1-product parity-audit PR or a spec-grounded M-sized implementation PR from `docs/clean-room-baseline/02-cadence-specs/`.
+
+### Loop 3 (`DmZfRd1i97U`) — Participant Edge: Mobile/Tablet eConsent, Portal & eCOA
+
+**Unassessed audit backlog:** `BEAC` 73 (specs under `docs/clean-room-baseline/02-cadence-specs/`).
+
+No audited P0/P1 candidates yet — run a focused 1-product parity-audit PR or a spec-grounded M-sized implementation PR from `docs/clean-room-baseline/02-cadence-specs/`.
+
+### Loop 4 (`TYeXNq6Vffo`) — Inspection Readiness, Lock Score & Auditor Trust
+
+**Unassessed audit backlog:** `ASSU` 84 (specs under `docs/clean-room-baseline/02-cadence-specs/`).
+
+No audited P0/P1 candidates yet — run a focused 1-product parity-audit PR or a spec-grounded M-sized implementation PR from `docs/clean-room-baseline/02-cadence-specs/`.
+
+### Loop 5 (`C_AK0GZgpwc`) — Clean-Room Foundation Parity, Interop & Real-Stack Assurance
+
+**Unassessed audit backlog:** `ALLO` 47, `VIGI` 39, `LENS` 68 (specs under `docs/clean-room-baseline/02-cadence-specs/`).
+
+| ID | Product | Priority | Score | Spec | Gap |
+| --- | --- | --- | --- | --- | --- |
+| PLAT-FEAT-704 | platform | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/00-platform-contracts/features/bc-04-blinding.md` | The database role barrier exists. The registered emergency operation does not verify single-use attestation or enforce the durable notifica… |
+| CORE-FEAT-706 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-01-study-definition-and-review.md` | Signed protocol withdrawal lacks evidence for study-wide retirement across discovery and retention of authorized revisions under legal hold. |
+| CORE-FEAT-713 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-02-conformance-and-terminology.md` | Import and approval have gates. Verify exact candidate-bound outcomes and fail-closed unavailability at every write. |
+| CORE-FEAT-728 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-04-access-bindings.md` | Bitemporal grant and blinding enforcement exists. Qualify consent and emergency precedence plus revoked authority across native and exchang… |
+| CORE-FEAT-729 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-04-access-bindings.md` | Parent grants restrict delegation. Explicitly admitted cross-tenant linked operations and absence of privilege spillover need proof. |
+| CORE-FEAT-730 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-04-access-bindings.md` | Native blinded export and masking have tests. Qualify nested and reference projections in every authorized representation. |
+| CORE-FEAT-742 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-06-evidence-and-delivery-bindings.md` | Mutation, audit and outbox commit together. Qualify delegated client, event and record times and replay of the original receipt. Verified: … |
+| CORE-FEAT-743 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-06-evidence-and-delivery-bindings.md` | Activity scopes by entity, tenant and time. Prove complete record evidence and retention beyond query windows. |
+| CORE-FEAT-745 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-06-evidence-and-delivery-bindings.md` | Version-bound attestations and signed exports exist. Qualify independently readable linkage through amendment, export and restore. |
+| CORE-FEAT-746 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-06-evidence-and-delivery-bindings.md` | Committed outbox events dispatch and failed writes do not publish. Qualify subscription matching against exact versions and current grants.… |
+| CORE-FEAT-752 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-07-runtime-and-recovery.md` | Persistence and activity rebuild exist. Qualify process replacement and destructive disposition controls. |
+| CORE-FEAT-753 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-07-runtime-and-recovery.md` | No consistent backup package covering authoritative data, audit and integrity was located. |
+| CORE-FEAT-754 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-07-runtime-and-recovery.md` | No isolated restore reconciliation against every acknowledged revision and audit transition was located. |
+| CORE-FEAT-755 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-07-runtime-and-recovery.md` | No recovery promotion gate that fences old write authority and verifies the candidate was located. |
+| CORE-FEAT-785 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-06-evidence-and-delivery-bindings.md` | Participant consent and command audit exist. Prove disclosure decision audit and authorized masked retrieval. |
+
+[Foundation audit and evidence](01-foundation-parity-rtm.md) · [Tier 1 wedge parity](02-tier1-wedge-parity-rtm.md) · [Tier 2 & 3 parity](03-tier2-3-parity-rtm.md) · [Protection ledger](protection-ledger.md)

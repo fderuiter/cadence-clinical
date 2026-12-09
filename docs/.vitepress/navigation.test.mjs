@@ -858,16 +858,16 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     ).toBeGreaterThan(catalog.getSearchBoostMultiplier("CI.md"));
   });
 
-  it("parses and compiles all 42 Mermaid diagrams across 21 portal pages cleanly and preserves inline code v-pre", async () => {
+  it("parses and compiles all 44 Mermaid diagrams across 22 portal pages cleanly and preserves inline code v-pre", async () => {
     const result = await validatePortalMermaidDiagrams(docsDir, {
       repoRoot,
       includeUnstagedRootDocs: true,
       silent: true,
     });
 
-    // Includes the ADR supersession graph in docs/adr/README.md (generate-adr-register.mjs, #6391).
-    expect(result.pagesWithMermaid).toBe(21);
-    expect(result.diagramCount).toBe(42);
+    // Includes the ADR supersession graph in docs/adr/README.md (generate-adr-register.mjs, #6391) and README.md diagrams.
+    expect(result.pagesWithMermaid).toBe(22);
+    expect(result.diagramCount).toBe(44);
 
     const dataLifecycleMd = fs.readFileSync(
       path.join(docsDir, "DATA_LIFECYCLE.md"),

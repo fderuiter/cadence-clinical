@@ -1,7 +1,20 @@
-# Cadence Clinical Research Software
+![Cadence Clinical — Clinical Trial Operating System](docs/assets/cadence-social-preview.jpeg)
 
-> An operating system for clinical research: one platform for the whole lifecycle of developing
-> evidence about an intervention, from protocol design to submission.
+<div align="center">
+  <h1>Cadence Clinical</h1>
+
+  <p><strong>The Clinical Trial Operating System.</strong></p>
+  <p>Unifying protocol design, electronic data capture, site operations, eTMF, participant eConsent/eCOA, and inspection readiness on one immutable, 21 CFR Part 11-native clinical kernel.</p>
+
+  <p>
+    <a href="#mission">Mission</a> &middot;
+    <a href="#platform-suite">Platform Suite</a> &middot;
+    <a href="#architecture">Architecture</a> &middot;
+    <a href="#gxp--security">GxP &amp; Security</a> &middot;
+    <a href="#quick-start">Quick Start</a> &middot;
+    <a href="#documentation">Documentation</a>
+  </p>
+</div>
 
 [![.NET 11](docs/badges/dotnet-11.svg)](https://dotnet.microsoft.com/)
 [![C# 15](docs/badges/csharp-15.svg)](https://learn.microsoft.com/en-us/dotnet/csharp/)
@@ -9,169 +22,201 @@
 [![License: Proprietary](docs/badges/license-proprietary.svg)](LICENSE)
 
 > [!IMPORTANT]
-> **Pre-release.** Cadence is in active initial development and is not validated for use on
-> real clinical trials. Local containers, Keycloak realms and seed data are synthetic and for
-> evaluation only. Explore the [documentation portal](https://fderuiter.github.io/cadence-clinical/),
-> [interactive staff demo](https://fderuiter.github.io/cadence-clinical/demo/), and
-> [participant portal demo](https://fderuiter.github.io/cadence-clinical/subject-portal/) directly in
-> your browser with synthetic data, or see [SUPPORT.md](SUPPORT.md) for pilots and commercial enquiries.
+> **Pre-release evaluation platform.** Cadence Clinical is in active development and is not yet validated for live patient trials. Local containers, identity realms, and seed data are synthetic. Explore the [documentation portal](https://fderuiter.github.io/cadence-clinical/), [interactive staff demo](https://fderuiter.github.io/cadence-clinical/demo/), and [participant portal demo](https://fderuiter.github.io/cadence-clinical/subject-portal/) directly in your browser, or see [SUPPORT.md](SUPPORT.md) for pilot and commercial inquiries.
 
 ---
 
-## What Cadence is
+<a id="mission"></a>
 
-Most eClinical stacks are a bundle of products (EDC, CTMS, eTMF, safety, a conformance validator),
-each owning its own copy of the study, the site and the participant. Cadence inverts that: a single
-**clinical kernel** holds the body of clinical truth, and every product is an application built on it.
+## Mission
 
-- **Six engines** over one kernel: Knowledge, Execution, Evidence, Trust, Quality and Intelligence.
-- **Founding invariant (K-TRUTH-1):** no product owns clinical truth, and no representation
-  (SDTM, ADaM, FHIR, the protocol PDF) is clinical truth. They are projections.
-- **Executable protocol:** the protocol is a versioned model (CDISC USDM); the PDF is a rendering.
-- **Standards are native:** CDISC/FDA/PMDA conformance rules are versioned data evaluated
-  continuously, from design time onward.
-- **Authority is computed from evidence** (training, delegation, qualification), not from role strings.
+Clinical trials still stall because sponsors and CROs wire together six to ten disconnected legacy vendors — separate EDC, CTMS, eTMF, eConsent, RTSM, and safety silos — bridged by manual reconciliation, brittle CSV exports, and months-long study builds. Cadence Clinical replaces that patchwork with one unified clinical operating system where regulatory compliance is enforced by the runtime rather than assembled in spreadsheets before an FDA inspection.
 
-The normative design is the
-[Clinical Research OS kernel specification v0.2](docs/kernel/CLINICAL_KERNEL_SPECIFICATION.md),
-with its decisions recorded in ADR-2244 to ADR-2255 (see the [ADR index](docs/adr/index.md)).
+### Platform Design Targets
 
-## Where the code is today
+| Clinical Workflow                    | Legacy Fragmented Stack                                   | Cadence Clinical Target                                                         |
+| ------------------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| **New Study Build**                  | Weeks of manual form, visit, and edit-check configuration | **`< 15 minutes`** compiled directly from canonical CDISC USDM protocol models  |
+| **Protocol Amendments**              | Manual cross-system impact reviews across vendor silos    | **`< 60 seconds`** deterministic blast-radius and edit-check regression dry-run |
+| **Site Delegation (DoA) Revocation** | Delayed support tickets across separate portals           | **`< 1 second`** real-time authority revocation across the entire platform      |
+| **Participant Onboarding**           | Multi-login paper or static PDF consent friction          | **`< 4 minutes`** offline-resilient, comprehension-gated mobile/tablet eConsent |
+| **Site Staff Experience**            | Five or more logins and disjointed browser tabs           | **`1` login**, **`1` universal Subject / Site / Protocol slide-over drawer**    |
+| **Regulatory Inspection**            | Weeks reconciling audit trails and binder exports         | **One-click** signed, hash-chained CSA PDF/A Inspection Evidence Binder         |
 
-The platform was ported from Python to .NET 10 / C# 14 (September 2026), runs on **.NET 11 / C# 15**
-(December 2026) and is now being re-founded on the kernel. Both of these are true at once:
+### The Unified Clinical Lifecycle
 
-| Today (running code)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Target (kernel spec §2, §12)                                                                                                                                                                                                                                                                                         |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 17 ASP.NET Core 10 product services and the kernel API host under `apps/`, each with its own schema, behind a YARP gateway                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | One modular monolith: kernel + engines in a single PostgreSQL schema, products as application modules ([ADR-2244](docs/adr/2026-09-29-clinical-kernel-modular-monolith-architecture.md))                                                                                                                             |
-| `apps/execution` (EDC) is the most complete service                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Execution is the first product brought onto the kernel ([reference workflow](docs/PROJECT_PLAN.md#delivery-sequence))                                                                                                                                                                                                |
-| `packages/kernel` holds the kernel projects with typed IDs, `IClock`, forced row-level security, bitemporal tables, the command pipeline with a per-tenant audit chain and outbox relay, the Concept Registry, the Standards Registry with its governed library, attested protocol versions holding a typed protocol design document whose elements are lineage nodes, with bitemporal effectivity, study-site activation and an expected schedule computed from the design, public `NodeRef`s with kernel-computed zoom paths, one `Explanation` type for every decision, declared command capabilities with dry-run authorization, tenant-scoped search, participants with a bitemporal enrollment lifecycle, rule packs evaluated through `IRuleEvaluator` with validation runs and findings, Study Pulse indicators, evidence artifacts, grants, roles and delegations as bitemporal authority with grant-backed visibility, qualifications that gate capabilities on current training, capability-keyed work queues, and an IdentityVault that seals direct identifiers behind audited reveals | Kernel phases 0–5 in [spec §15](docs/kernel/CLINICAL_KERNEL_SPECIFICATION.md#15-roadmap), tracked in epic [#4719](https://github.com/fderuiter/cadence-clinical/issues/4719)                                                                                                                                         |
-| Neo4j is gone from the code, the CLI, the setup scripts and the dev container                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Neo4j retired; protocol versions stored in PostgreSQL ([ADR-2245](docs/adr/2026-09-29-native-postgresql-protocolversion-snapshots-and-neo4j-retirement.md), [#4790](https://github.com/fderuiter/cadence-clinical/issues/4790))                                                                                      |
-| Zero Python files remain in `apps/` or `packages/`; CLI path-pattern and ratchet gates prevent reintroduction                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Python reference retirement completed and archived in [docs/PYTHON_REFERENCE_INVENTORY.md](docs/PYTHON_REFERENCE_INVENTORY.md) ([ADR-2492](docs/adr/2026-09-30-retire-python-reference-sources-once-ports-are-tested.md), [ADR-2509](docs/adr/2026-11-24-retire-remaining-python-references-and-scanner-residue.md)) |
+Every clinical workflow operates over a single bitemporal clinical spine (**K-TRUTH-1**): products own their operational workflows while `Cadence Core` owns canonical clinical truth, authority, and provenance.
 
-[ARCHITECTURE.md](ARCHITECTURE.md) describes both views in detail.
+```mermaid
+flowchart LR
+  BP["Cadence Blueprint<br/>USDM Protocol &amp; Amendments"]
+  AT["Cadence Atlas<br/>Site Greenlight, DoA &amp; eTMF"]
+  BC["Cadence Beacon<br/>Participant eConsent &amp; eCOA"]
+  FO["Cadence Folio<br/>eCRF Entry, Queries &amp; SDV"]
+  AS["Cadence Assure<br/>Lock Readiness &amp; Binder"]
+  CO["Cadence Core<br/>Bitemporal USDM, Authority &amp; Part 11 Merkle Audit Spine"]
 
-## Repository layout
-
-| Path                                | Contents                                                                                                              |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `apps/<service>/`                   | ASP.NET Core 10 services (`src/Cadence.Apps.*.csproj`); each has a README                                             |
-| `apps/gateway/`                     | YARP gateway: validates the OIDC token and forwards signed caller identity                                            |
-| `apps/apphost/`                     | .NET Aspire AppHost for local orchestration                                                                           |
-| `apps/web/`, `apps/subject-portal/` | Vue 3 web client and participant PWA                                                                                  |
-| `packages/kernel/`                  | Clinical kernel projects                                                                                              |
-| `packages/*`                        | Shared libraries: security, database, telemetry, templating, contracts, DDF compiler, de-identification, testing, CLI |
-| `tests/`                            | `Cadence.UnitTests`, `Cadence.IntegrationTests`, `Cadence.ArchitectureTests`, `Cadence.E2ETests` (one folder each)    |
-| `docs/`                             | Specifications, ADRs, SDLC/GxP documents ([index](docs/DOCUMENTATION_INDEX.md))                                       |
-| `docker/`                           | Compose stack, Dockerfile, Keycloak realm                                                                             |
-
-## Quickstart
-
-See the [local development guide](docs/LOCAL_DEV_ENVIRONMENT.md#1-prerequisites) for the .NET SDK,
-Node.js, pinned pnpm, and Docker requirements. On a new machine, follow the setup wizard instructions
-in that guide.
-
-```bash
-git clone https://github.com/fderuiter/cadence-clinical.git
-cd cadence-clinical
-
-dotnet build Cadence.sln                        # warnings are errors
-dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj      # unit tests
-dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj
-pnpm install --frozen-lockfile                  # frontend workspace (apps resolve packages/ui from source)
+  BP --> AT --> BC --> FO --> AS
+  BP -.-> CO
+  AT -.-> CO
+  BC -.-> CO
+  FO -.-> CO
+  AS -.-> CO
 ```
+
+---
+
+<a id="platform-suite"></a>
+
+## The 2+8 Product Suite
+
+Cadence Clinical is structured around two shared foundation layers and eight modular clinical products (defined normatively in [docs/product-matrix.md](docs/product-matrix.md)).
+
+### Platform Foundation (Always Included)
+
+- **Cadence Core** — Canonical CDISC USDM protocol graph, study/site/participant registry, bitemporal history, forced tenant and site Row-Level Security, 21 CFR Part 11 e-signatures, and SHA-256 hash-chained Merkle audit trail.
+- **Cadence Workspace** — Unified clinical staff SPA (`Vue 3 + Vite`), universal `Cmd+K` navigation, shared clinical tables, universal Subject/Site/Protocol slide-over drawers, and human-in-the-loop governed AI proposal review.
+
+### Commercial Product Suite
+
+| Product               | Pillar                                | Tier                              | Clinical Scope                                                                                                      | Charter                                     |
+| --------------------- | ------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| **Cadence Blueprint** | Protocol &amp; Study Design           | Flagship Wedge                    | Executable USDM/DDF study compiler, amendment blast-radius simulation, edit-check regression                        | [PRODUCT.md](products/blueprint/PRODUCT.md) |
+| **Cadence Folio**     | Site Operations &amp; Trial Conduct   | Flagship Wedge                    | Electronic data capture (eCRF), query resolution, SDV/SDR workflows, eSource intake                                 | [PRODUCT.md](products/folio/PRODUCT.md)     |
+| **Cadence Atlas**     | Site Operations &amp; Trial Conduct   | Flagship Wedge                    | Site greenlight gates, live `< 1s` DoA-to-RBAC authority, risk-based monitoring, eTMF/eISF                          | [PRODUCT.md](products/atlas/PRODUCT.md)     |
+| **Cadence Beacon**    | Participant Engagement &amp; Evidence | Flagship Wedge                    | Multilingual eConsent, comprehension checks, biometric liveness, offline mobile/tablet eCOA/ePRO, re-consent        | [PRODUCT.md](products/beacon/PRODUCT.md)    |
+| **Cadence Assure**    | Quality &amp; Inspection Readiness    | Inspection &amp; Quality          | ICH E6(R3) critical-to-quality dashboards, CAPA, live database lock-readiness, CSA PDF/A + Merkle Inspection Binder | [PRODUCT.md](products/assure/PRODUCT.md)    |
+| **Cadence Allocate**  | Site Operations &amp; Trial Conduct   | Specialized Extension (API-First) | Randomization, investigational supply custody, and PostgreSQL role-isolated unblinding                              | [PRODUCT.md](products/allocate/PRODUCT.md)  |
+| **Cadence Vigil**     | Participant Engagement &amp; Evidence | Specialized Extension (API-First) | Safety case intake, SAE reconciliation, E2B(R3) reporting, and clinical event committees                            | [PRODUCT.md](products/vigil/PRODUCT.md)     |
+| **Cadence Lens**      | Participant Engagement &amp; Evidence | Specialized Extension (API-First) | Central labs, reference ranges, medical imaging de-identification, and scientific device evidence                   | [PRODUCT.md](products/lens/PRODUCT.md)      |
+
+> Specialized Extensions (`Allocate`, `Vigil`, `Lens`) run as hard-isolated, API-first backend modules with dedicated database schemas and strict blinding boundaries.
+
+---
+
+<a id="architecture"></a>
+
+## Architecture &amp; Zero-Trust Isolation
+
+Cadence Clinical runs as a modular monolith orchestrated by **.NET Aspire** across three isolated runtime hosts, keeping operational complexity low while enforcing strict perimeter boundaries between staff operations, regulated persistence, and public participant traffic.
+
+```mermaid
+flowchart TB
+  subgraph Clients["Web &amp; Mobile Clients"]
+    WEB["Cadence.Workspace.Web<br/>Staff SPA (Vue 3 + Vite)"]
+    PORTAL_UI["Participant PWA<br/>Mobile / Tablet eConsent &amp; eCOA"]
+  end
+
+  subgraph Edge["Isolated Public Participant Edge"]
+    BEACON_EDGE["Cadence.Beacon.Portal<br/>Physically Isolated, DB-Free Edge<br/>Dedicated Auth &amp; Rate-Limit Perimeter"]
+  end
+
+  subgraph Platform["Core Platform Host (.NET 11 Modular Monolith)"]
+    HOST["Cadence.Platform.Host<br/>Signed Gateway Identity &amp; CallerScope"]
+    CORE["Cadence Core<br/>Kernel Command Pipeline, Authority &amp; Merkle Audit"]
+    MODS["Product Vertical Slices<br/>Blueprint | Folio | Atlas | Beacon | Assure | Allocate | Vigil | Lens"]
+    HOST --> CORE
+    HOST --> MODS
+    MODS --> CORE
+  end
+
+  subgraph Data["PostgreSQL 18 — Schema-per-Product &amp; Forced Tenant RLS"]
+    PG_CORE[("core schema<br/>Bitemporal Truth &amp; Audit")]
+    PG_PROD[("product schemas<br/>Zero Cross-Schema Joins")]
+    PG_ALLOC[("allocate schema<br/>RESTRICTIVE Blinding Role Barrier")]
+  end
+
+  WEB --> HOST
+  PORTAL_UI --> BEACON_EDGE
+  BEACON_EDGE -->|"Narrow Scoped Contract"| HOST
+  CORE --> PG_CORE
+  MODS --> PG_PROD
+  MODS -.->|"Dedicated Role Only"| PG_ALLOC
+```
+
+---
+
+<a id="gxp--security"></a>
+
+## Compliance &amp; Engineering Moat
+
+| Pillar                                           | Architectural Guarantee                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **21 CFR Part 11 &amp; ALCOA+ by Construction**  | Atomic hash-chained Merkle audit logs commit inside the same transaction as regulated clinical writes. Single-use, replay-proof e-signatures bind verified signer identity, intent, and `IClock` timestamp to exact record revisions. Living GxP specifications live in [docs/SDLC/](docs/SDLC/SDLC_Documentation_Suite.md).                            |
+| **Cryptographic &amp; Database-Level Isolation** | Forced PostgreSQL 18 tenant Row-Level Security applies to every domain and audit table under the runtime role. Cross-schema SQL joins are prohibited, `Allocate` treatment arms sit behind a `RESTRICTIVE` non-bypass PostgreSQL role barrier, and `Cadence.Beacon.Portal` deploys as a DB-free public edge with zero shared staff auth or sessions.    |
+| **Executable Architecture Governance**           | Solution-wide architecture test suites enforce module boundaries, zero-regression authority and persistence ratchets, banned wall-clock time APIs (`IClock` only), a machine-verified Architecture Decision Register ([docs/adr/README.md](docs/adr/README.md)), and strict frontend design-system and bundle-budget policies ([DESIGN.md](DESIGN.md)). |
+| **Governed, Human-in-the-Loop AI**               | The clinical AI runtime runs scoped workflows with server-attested evaluations, clickable source citations, and zero silent clinical mutations. Every proposed clinical record change requires explicit human review and Part 11 electronic sign-off before execution.                                                                                  |
+
+---
+
+<a id="quick-start"></a>
+
+## 60-Second Quick Start
+
+### Prerequisites
+
+- **.NET 11 SDK** (pinned in [`global.json`](global.json))
+- **Node.js 22+ &amp; pnpm** (pinned in [`package.json`](package.json))
+- **Docker** (for local PostgreSQL 18 and Keycloak containers)
+
+See [docs/LOCAL_DEV_ENVIRONMENT.md](docs/LOCAL_DEV_ENVIRONMENT.md) for machine bootstrap details or run `make setup` to provision the full local toolchain non-interactively.
 
 ### Running the services
 
-Services fail closed at startup without their required configuration (there are no built-in credential or database
-fallbacks in any environment; [ADR-2256](docs/adr/2026-09-29-fail-closed-gateway-identity-and-signed-caller-authentication.md),
-[ADR-2260](docs/adr/2026-09-29-no-default-credentials-and-fail-closed-secret-resolution.md)):
-
-- Every service requires `GATEWAY_SECRET` (at least 32 characters), and the gateway requires `OIDC_AUTHORITY`.
-- Every database-backed service requires `ConnectionStrings__cadence` (or `POSTGRES_CONNECTION_STRING`) and
-  `AUDIT_LOG_SECRET_KEY`.
-- Domain services require their cryptographic keys at startup (for example `DemographicsEncryption__KeyBase64` and
-  `RANDOMIZATION_ALLOCATION_KEY` on `execution`; `FIELD_ENCRYPTION_KEY` on `econsent` and `payments`;
-  `FIELD_LOOKUP_HASH_KEY` and `CADENCE_SCE_SIGNING_KEY` on `interop`; `CADENCE_IMAGING_DEID_SIGNING_KEY` and
-  `CADENCE_IMAGING_DEID_PSEUDONYMIZATION_KEY` on `imaging`). Local-development templates live in
-  [`.env.example`](.env.example).
-
-Every non-health request must come through the gateway with a Keycloak token, so the web client
-has to sign in; its token-less demo mode can no longer reach the API.
-
-The compose stack sets local values for both and boots PostgreSQL, Keycloak, the gateway and every
-service unprofiled by default. Each service applies its own migrations on start:
-
 ```bash
-docker compose -f docker/docker-compose.yml up -d --build
+# 1. Install workspace dependencies and restore the .NET 11 solution
+pnpm install --frozen-lockfile && dotnet restore Cadence.sln
+
+# 2. Boot the local platform (PostgreSQL 18, Keycloak, Aspire hosts, and web clients)
+pnpm cadence dev
+
+# 3. Verify solution build and architecture invariants
+dotnet build Cadence.sln && dotnet test tests/architecture/Cadence.Architecture.Tests.csproj
 ```
 
-Optional storage services (MinIO and ClamAV) require `--profile storage`:
+Services fail closed at startup without configured secrets (`GATEWAY_SECRET`, `OIDC_AUTHORITY`, `ConnectionStrings__cadence`, and `AUDIT_LOG_SECRET_KEY`). Local development templates live in [`.env.example`](.env.example), and full configuration references live in [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md). To run via Docker Compose instead of `.NET Aspire`, use `docker compose -f docker/docker-compose.yml up -d --build`.
 
-```bash
-docker compose -f docker/docker-compose.yml --profile storage up -d --build
-```
+<details>
+<summary><strong>Developer &amp; Verification Commands</strong></summary>
 
-Each service exposes `/healthz/live` (process up) and `/healthz/ready` (database reachable).
-Ports, tokens and other ways to run the platform are in
-[docs/LOCAL_DEV_ENVIRONMENT.md](docs/LOCAL_DEV_ENVIRONMENT.md), and every setting in
-[docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md).
+| Task                                                   | Command                                                                        |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Full .NET solution build (warnings as errors)          | `dotnet build Cadence.sln`                                                     |
+| Module architecture &amp; ADR governance tests         | `dotnet test tests/architecture/Cadence.Architecture.Tests.csproj`             |
+| Solution architecture sentinels                        | `dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj` |
+| .NET unit test suite                                   | `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj`                 |
+| Frontend typecheck, policy ratchet &amp; bundle budget | `pnpm -r typecheck && pnpm frontend:policy && pnpm frontend:bundle`            |
+| Frontend unit test suite                               | `pnpm test`                                                                    |
+| All Cadence CLI quality gates                          | `pnpm cadence check`                                                           |
+| OpenAPI contract sync                                  | `pnpm cadence sync-openapi-spec`                                               |
+| ADR register regeneration &amp; validation             | `node scripts/generate-adr-register.mjs && pnpm cadence check adrs`            |
+| Requirement traceability check &amp; GxP preview       | `pnpm cadence check rtm && pnpm cadence gxp sync`                              |
+| Local VitePress documentation portal                   | `pnpm docs:dev`                                                                |
 
-## Developer CLI
+Full CLI command reference: [docs/cli.md](docs/cli.md).
 
-The Cadence CLI lives in `packages/cli`. It is not installed as a `dotnet` tool; `pnpm cadence` runs
-`scripts/run-cli.js`, which builds a local `Debug` binary (`./bin/cadence`) on demand and executes it
-(or run from source directly with `dotnet run`):
+</details>
 
-```bash
-pnpm cadence <command>
-# or directly: dotnet run --project packages/cli/src/Cadence.Cli.csproj -- <command>
-```
+---
 
-| Task                                          | Command                                                 |
-| --------------------------------------------- | ------------------------------------------------------- |
-| All pre-commit quality gates                  | `pnpm cadence check`                                    |
-| One gate (e.g. `adrs`, `markdown`, `readmes`) | `pnpm cadence check <gate>`                             |
-| Auto-fix formatting, schemas, ADR index       | `pnpm cadence fix`                                      |
-| Environment diagnostics                       | `pnpm cadence doctor --auto-fix`                        |
-| Validate requirement tags and test results    | `pnpm cadence gxp sync` (writes a preview only)         |
-| New ADR                                       | `pnpm cadence scaffold adr --domain <domain> "<title>"` |
-| New engineering blog post                     | `pnpm cadence scaffold post "<title>"`                  |
-
-The full, generated command reference is [docs/cli.md](docs/cli.md).
-
-## Contributing
-
-The [issue workflow](docs/ISSUE_MANAGEMENT.md) defines backlog scope, priorities, readiness, and triage.
-
-Development is maintainer-led for now. Please hold off on opening code pull requests.
-
-Feedback, feature ideas, and suggestions for improving clinical workflows are welcome in
-[GitHub Discussions](https://github.com/fderuiter/cadence-clinical/discussions). Join an existing thread
-or start a new one. Tell me what you’re trying to do, where you get stuck, and what would help.
-
-Use synthetic examples and keep patient data and confidential study details out of public posts.
-For security concerns, follow the [security policy](SECURITY.md). The maintainer workflow is in
-[CONTRIBUTING.md](CONTRIBUTING.md).
+<a id="documentation"></a>
 
 ## Documentation
 
-Start at the [documentation index](docs/DOCUMENTATION_INDEX.md). Key entry points:
+| Audience                                   | Starting Points                                                                                                                                                                                                            |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Clinical &amp; Product Leaders**         | [Product Matrix](docs/product-matrix.md) &middot; [Clinical Kernel Specification v0.2](docs/kernel/CLINICAL_KERNEL_SPECIFICATION.md) &middot; [Documentation Index](docs/DOCUMENTATION_INDEX.md)                           |
+| **Platform &amp; Product Engineers**       | [Contributor &amp; Agent Guide](AGENTS.md) &middot; [Contributing Workflow](CONTRIBUTING.md) &middot; [Architecture Decision Register](docs/adr/README.md) &middot; [Local Dev Environment](docs/LOCAL_DEV_ENVIRONMENT.md) |
+| **QA, Security &amp; Regulatory Auditors** | [SDLC &amp; GxP Validation Suite](docs/SDLC/SDLC_Documentation_Suite.md) &middot; [Security Policy](SECURITY.md) &middot; [Environment Variables](docs/ENVIRONMENT_VARIABLES.md)                                           |
+| **UI &amp; Design System**                 | [Visual Contract (`DESIGN.md`)](DESIGN.md) &middot; [Frontend Constitution](docs/architecture/frontend-constitution.md) &middot; [Workspace IA Charter](docs/architecture/workspace-ia.md)                                 |
 
-- [Kernel specification v0.2](docs/kernel/CLINICAL_KERNEL_SPECIFICATION.md) and its [roadmap](docs/kernel/CLINICAL_KERNEL_SPECIFICATION.md#15-roadmap)
-- [Architecture](ARCHITECTURE.md) and [domain glossary](CONTEXT.md)
-- [Architecture decision records](docs/adr/index.md)
-- [Engineering blog](docs/blog/index.md)
-- [SDLC and GxP validation documents](docs/SDLC/SDLC_Documentation_Suite.md)
-- [Security policy](SECURITY.md) and [support](SUPPORT.md)
+---
 
-## Project direction
+## Contributing
 
-Cadence is developed and integrated in this repository as a modular monolith. The [project plan](docs/PROJECT_PLAN.md) covers module ownership, engineering practices, and the sequence from a synthetic study to a verified database lock. [Goals and priorities](docs/GOALS_AND_PRIORITIES.md) lists the outcomes to work toward next. [ADR-2603](docs/adr/2026-11-19-keep-cadence-in-one-repository.md) records the source layout decision.
+Development is currently maintainer-led. Share workflow feedback, clinical requirements, and product ideas in [GitHub Discussions](https://github.com/fderuiter/cadence-clinical/discussions) using synthetic examples only — never post real patient data or confidential study details.
 
-- [Proposed commercial product catalog](docs/strategy/PRODUCT_CATALOG.md)
-- [Market validation hypotheses](docs/strategy/MARKET_HYPOTHESES.md)
-
-## License
-
-Proprietary. All rights reserved. See [LICENSE](LICENSE).
+- **Workflow &amp; Standards:** [CONTRIBUTING.md](CONTRIBUTING.md) &middot; [AGENTS.md](AGENTS.md)
+- **Security Disclosures:** [SECURITY.md](SECURITY.md)
+- **Pilots &amp; Commercial Inquiries:** [SUPPORT.md](SUPPORT.md)
+- **License:** Proprietary — All rights reserved. See [LICENSE](LICENSE).

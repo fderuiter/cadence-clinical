@@ -5,9 +5,11 @@ import path from "node:path";
 
 import {
   STREAMS,
+  assertAllowedStandingPath,
   collectAdrGovernance,
   collectDocumentBundle,
   findExistingContextId,
+  findMatchingStandingContextIds,
   parseArgs,
   planSyncActions,
   runSync,
@@ -376,12 +378,117 @@ describe("scripts/stitch-sync", () => {
     }
   });
 
-  it("exposes all four Steer governance and architecture streams", () => {
+  it("exposes all four distilled Steer governance and parity streams", () => {
     expect(STREAMS.map((stream) => stream.id)).toEqual([
       "adr-governance",
       "steer-foundation-docs",
-      "steer-domain-charters",
+      "steer-parity-queue",
       "steer-product-charters",
     ]);
+  });
+
+  it("blocks legacy, baseline, SDLC, scratch, and individual ADR paths from standing sync", () => {
+    for (const forbidden of [
+      "CONTEXT.md",
+      "ARCHITECTURE.md",
+      "docs/clean-room-baseline/03-master-spec/02-master-feature-catalog.json",
+      "docs/sdlc/01_Product_Requirements_Document_PRD.md",
+      ".stitch/cache.json",
+      "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md",
+    ]) {
+      expect(() => assertAllowedStandingPath(forbidden)).toThrow(/forbidden/i);
+    }
+    expect(assertAllowedStandingPath("docs/parity/README.md")).toBe(
+      "docs/parity/README.md"
+    );
+    expect(assertAllowedStandingPath("docs/adr/README.md")).toBe(
+      "docs/adr/README.md"
+    );
+  });
+
+  it("replaces matching standing file contexts in-place without leaving duplicates", () => {
+    const repoRoot = createTempRepo();
+    fs.mkdirSync(path.join(repoRoot, "docs", "parity"), { recursive: true });
+    for (const file of [
+      "DESIGN.md",
+      "docs/product-matrix.md",
+      "docs/adr/README.md",
+      "docs/parity/README.md",
+      "docs/parity/protection-ledger.md",
+      "docs/parity/01-foundation-parity-rtm.md",
+      "docs/parity/02-tier1-wedge-parity-rtm.md",
+      "docs/parity/03-tier2-3-parity-rtm.md",
+    ]) {
+      fs.writeFileSync(path.join(repoRoot, file), `# ${file}\n`, "utf8");
+    }
+
+    const existing = [
+      {
+        id: "old-readme-1",
+        description:
+          "Cadence Clinical Phase 6B v2 Steer: docs/parity/README.md — old",
+      },
+      {
+        id: "old-readme-2",
+        description:
+          "Cadence Clinical Phase 6B v2 Steer: docs/parity/README.md — duplicate",
+      },
+    ];
+    expect(
+      findMatchingStandingContextIds(existing, "docs/parity/README.md")
+    ).toEqual(["old-readme-1", "old-readme-2"]);
+
+    const execStitch = vi.fn((args) => {
+      if (args[0] === "find" && args[1] === "contexts") {
+        return { success: true, data: { items: existing } };
+      }
+      if (args[0] === "upload" && args[1] === "file") {
+        return { success: true, data: { id: "new-ctx-id" } };
+      }
+      if (args[0] === "delete" && args[1] === "context") {
+        return { success: true, data: { deleted: true } };
+      }
+      return { success: true, data: {} };
+    });
+
+    try {
+      const report = runSync(
+        {
+          repoRoot,
+          dryRun: false,
+          standingFiles: true,
+          workspace: "5d34a130-b5fd-4cdc-be20-246a7a98fa84",
+        },
+        {
+          execStitch,
+          getGitMeta: () => ({
+            gitSha: "deadbee",
+            branch: "main",
+            collectedAt: "2026-12-09T16:30:00.000Z",
+          }),
+        }
+      );
+
+      expect(report.mode).toBe("standing-files");
+      const parityReadme = report.results.find(
+        (item) => item.file === "docs/parity/README.md"
+      );
+      expect(parityReadme).toMatchObject({
+        verb: "replace",
+        contextId: "new-ctx-id",
+        supersededIds: ["old-readme-1", "old-readme-2"],
+        status: "synced",
+      });
+
+      const deleteCalls = execStitch.mock.calls.filter(
+        ([args]) => args[0] === "delete" && args[1] === "context"
+      );
+      expect(deleteCalls.map(([args]) => args[3])).toEqual([
+        "old-readme-1",
+        "old-readme-2",
+      ]);
+    } finally {
+      fs.rmSync(repoRoot, { recursive: true, force: true });
+    }
   });
 });
