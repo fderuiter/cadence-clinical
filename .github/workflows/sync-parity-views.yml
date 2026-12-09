@@ -1,0 +1,79 @@
+name: Sync Parity Views
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "docs/parity/parity-ledger.json"
+      - "docs/parity/protection-ledger.json"
+      - "docs/parity/amb-disposition-register.json"
+      - "scripts/generate-parity-views.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-parity-views-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync-parity-views:
+    name: Regenerate and sync parity markdown views
+    # Restrict manual dispatches to main and prevent recursive bot/sync loops on push.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'push' &&
+          github.actor != 'github-actions[bot]' &&
+          !startsWith(github.event.head_commit.message, 'chore(parity): sync generated parity views')
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+
+      - name: Regenerate parity markdown views
+        run: |
+          node scripts/generate-parity-views.mjs
+          node scripts/generate-parity-views.mjs --check
+
+      - name: Commit and push updated parity views
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          GENERATED_VIEWS=(
+            "docs/parity/README.md"
+            "docs/parity/protection-ledger.md"
+            "docs/parity/01-foundation-parity-rtm.md"
+            "docs/parity/02-tier1-tier2-parity-rtm.md"
+            "docs/parity/03-tier3-backend-parity-rtm.md"
+          )
+
+          if git diff --quiet -- "${GENERATED_VIEWS[@]}" && [ -z "$(git ls-files --others --exclude-standard -- "${GENERATED_VIEWS[@]}")" ]; then
+            echo "Parity markdown views are already up to date."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "${GENERATED_VIEWS[@]}"
+          git commit --no-verify -m "chore(parity): sync generated parity views [skip ci]"
+
+          AUTH_HEADER="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w 0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" push origin HEAD:refs/heads/main

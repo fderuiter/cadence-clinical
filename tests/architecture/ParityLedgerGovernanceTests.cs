@@ -211,6 +211,13 @@ public sealed partial class ParityLedgerGovernanceTests
             Assert.True(File.Exists(Path.Combine(Root, viewPath)), $"Missing generated parity view: {viewPath}");
         }
 
+        // Derived markdown views are regenerated post-merge on main (.github/workflows/sync-parity-views.yml)
+        // to avoid merge collisions across parallel feature PRs. Validate that the JSON ledgers render cleanly
+        // by default, and enforce byte-for-byte on-disk freshness when CADENCE_ENFORCE_PARITY_VIEW_FRESHNESS is enabled.
+        string? enforceFreshness = Environment.GetEnvironmentVariable("CADENCE_ENFORCE_PARITY_VIEW_FRESHNESS");
+        bool strictFreshness = string.Equals(enforceFreshness, "1", StringComparison.Ordinal) ||
+                               string.Equals(enforceFreshness, "true", StringComparison.OrdinalIgnoreCase);
+
         var start = new ProcessStartInfo("node")
         {
             WorkingDirectory = Root,
@@ -219,7 +226,7 @@ public sealed partial class ParityLedgerGovernanceTests
             UseShellExecute = false,
         };
         start.ArgumentList.Add("scripts/generate-parity-views.mjs");
-        start.ArgumentList.Add("--check");
+        start.ArgumentList.Add(strictFreshness ? "--check" : "--dry-run");
         using Process process = Process.Start(start) ?? throw new InvalidOperationException("Could not start Node.js.");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
