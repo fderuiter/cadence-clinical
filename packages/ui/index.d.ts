@@ -1732,3 +1732,97 @@ export function parseContentDispositionFilename(
   dispositionHeader: string | null | undefined,
   fallbackFilename: string
 ): string;
+
+export type CanonicalSignerRole =
+  | "Subject"
+  | "PI"
+  | "Site CRC"
+  | "Investigator"
+  | "Sponsor Admin"
+  | "Trial Data Manager"
+  | "Sponsor Designer"
+  | "Study Designer"
+  | "Clinical Research Associate"
+  | "Unblinded Statistician"
+  | "Pharmacist"
+  | "Data Manager"
+  | "Auditor";
+
+export const CANONICAL_SIGNER_ROLES: readonly CanonicalSignerRole[];
+
+export interface Part11SigningMeaning {
+  code: string;
+  label: string;
+  statement?: string;
+}
+
+export const DEFAULT_PART11_SIGNING_MEANINGS: readonly Part11SigningMeaning[];
+
+export function formatSigningMeaningLabel(
+  code: string | null | undefined
+): string;
+
+export function normalizeSigningMeanings(
+  meanings?: ReadonlyArray<string | Part11SigningMeaning> | null
+): Part11SigningMeaning[];
+
+export function formatAttestationTimestamp(
+  dateInput?: Date | string | number,
+  siteTimezone?: string | null
+): string;
+
+export type Part11SigningAvailability =
+  { canSign: true } | { canSign: false; reason: string; actionLabel?: string };
+
+export interface Part11AttestationContext {
+  recordTitle: string;
+  recordType?: string;
+  recordVersion: string;
+  recordScope?: string;
+  siteTimezone?: string;
+  authenticatedSigner: { fullName: string; username: string };
+  verifiedRole: CanonicalSignerRole;
+  meaningOptions: ReadonlyArray<Part11SigningMeaning>;
+  allowRoleSelection?: boolean;
+  availability?: Part11SigningAvailability;
+}
+
+export interface ClinicalSignatureSubmitPayload {
+  username: string;
+  password: string;
+  totp: string | null;
+  signerName: string;
+  signerRole: string;
+  meaningCode: string;
+  meaningLabel: string;
+}
+
+export const ClinicalSignatureModal: DefineComponent<
+  {
+    isOpen: boolean;
+    attestation: Part11AttestationContext;
+    id?: string;
+    title?: string;
+    closeLabel?: string;
+    busy?: boolean;
+    error?: string | Error | null;
+    teleport?: boolean | string;
+    fallbackFocus?:
+      | import("vue").Ref<HTMLElement | null>
+      | (() => HTMLElement | null)
+      | string
+      | null;
+    showTotp?: boolean;
+    attestationTimestamp?: Date | string | number;
+    allowLegacyIdentityEdit?: boolean;
+    showLegacyUsername?: boolean;
+    showLegacyRoleSelect?: boolean;
+    onSubmit?: (payload: ClinicalSignatureSubmitPayload) => void;
+    onCancel?: () => void;
+    onRetry?: () => void;
+    "onDismiss-error"?: () => void;
+    "onUnavailable-action"?: () => void;
+  },
+  {},
+  any
+>;

@@ -5,6 +5,7 @@
     @cancel="$emit('cancel', $event)"
     @success="$emit('success', $event)"
     @error="$emit('error', $event)"
+    @unavailable-action="$emit('unavailable-action', $event)"
   />
 </template>
 
@@ -40,7 +41,7 @@ provide("signatureService", {
 
 const innerRef = ref(null);
 
-defineEmits(["cancel", "success", "error"]);
+defineEmits(["cancel", "success", "error", "unavailable-action"]);
 
 // Proxy exposed properties for testing backward compatibility
 const password = computed({
