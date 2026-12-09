@@ -167,7 +167,10 @@ import {
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ClinicalAnchorLink, handoffFocus } from "ui";
-import { resolveProductFromRoute } from "../router/productShell";
+import {
+  resolveProductFromRoute,
+  workspaceDestinationRegistry,
+} from "../router/destinationRegistry";
 import { useAuthStore } from "../stores/auth";
 import {
   readPassiveOnboardingSummary,
@@ -271,6 +274,42 @@ const {
   isOnboardingTourActive,
   showOnboardingTour,
 });
+
+watch(
+  () => [
+    authStore.isAuthenticated,
+    authStore.identity?.tenantId,
+    activeProduct.value,
+    activeStudyCode.value,
+    workspaceScope.value.siteId,
+    workspaceScope.value.subjectCode,
+    normalizedRoles.value.join(","),
+  ],
+  ([authenticated]) => {
+    if (!authenticated) return;
+    const nextContext = {
+      tenantId: authStore.identity?.tenantId || "default",
+      department: activeProduct.value,
+      siteId: workspaceScope.value.siteId || "*",
+      studyCode: activeStudyCode.value || "",
+      subjectCode: workspaceScope.value.subjectCode || "",
+      roles: normalizedRoles.value,
+    };
+    workspaceDestinationRegistry.setActiveContext(nextContext);
+    if (workspaceDestinationRegistry.isScopeRevoked(nextContext)) {
+      const recoveryPath =
+        workspaceDestinationRegistry.findAuthorizedRecoveryPath(
+          normalizedRoles.value
+        );
+      statusAnnouncement.value =
+        "Access grant changed for the active workspace scope; redirecting to an authorized destination.";
+      if (route?.path !== recoveryPath) {
+        void router?.replace?.(recoveryPath);
+      }
+    }
+  },
+  { immediate: true }
+);
 
 function handleExpiredUpgradeLinkClick() {
   if (route?.path === "/plans" && route?.hash === "#scoped-upgrade-intake") {

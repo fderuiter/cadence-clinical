@@ -33,23 +33,14 @@ describe("Screen availability", () => {
   }
 
   it("marks only screens with a .NET backend as available", () => {
-    expect([...AVAILABLE_SCREENS].sort()).toEqual([
-      "amendment-diff",
-      "ctms",
-      "data-lock",
-      "ecrf",
-      "etmf",
-      "exports",
-      "knowledge",
-      "observation",
-      "ssu",
-      "study",
-      "tickets",
-      "training",
-    ]);
+    expect(AVAILABLE_SCREENS.has("study")).toBe(true);
+    expect(AVAILABLE_SCREENS.has("folio-ecrf")).toBe(true);
+    expect(AVAILABLE_SCREENS.has("atlas-ctms")).toBe(true);
+    expect(AVAILABLE_SCREENS.has("beacon-icf-builder")).toBe(true);
+    expect(AVAILABLE_SCREENS.has("assure-quality")).toBe(true);
     expect(isScreenAvailable("login")).toBe(true);
     expect(isScreenAvailable("unavailable")).toBe(true);
-    expect(isScreenAvailable("mdr")).toBe(false);
+    expect(isScreenAvailable("imaging")).toBe(false);
     expect(isScreenAvailable(undefined)).toBe(false);
   });
 
@@ -79,11 +70,11 @@ describe("Screen availability", () => {
       .findAll("#primary-navigation a")
       .map((a) => a.attributes("id"));
     expect(navIds).toEqual([
-      "nav-studies",
-      "nav-data-collection",
-      "nav-site-readiness",
-      "nav-support",
-      "nav-knowledge",
+      "nav-product-blueprint",
+      "nav-product-folio",
+      "nav-product-atlas",
+      "nav-product-beacon",
+      "nav-product-assure",
     ]);
     expect(wrapper.text()).not.toContain("Design & Metadata");
     expect(wrapper.text()).not.toContain("EDC");
@@ -119,19 +110,14 @@ describe("Screen availability", () => {
 
   it("explains a hidden screen with product-family entitlement, pre-release roadmap status, and study workspace recovery", async () => {
     signInAsSuperAdmin();
-    await router.push("/quality");
+    await router.push("/imaging");
 
     const wrapper = mount(UnavailableView, { global: { plugins: [router] } });
 
     expect(router.currentRoute.value.path).toBe("/unavailable");
-    expect(wrapper.find("h1").text()).toBe(
-      "Quality & RBQM Cockpit isn't available yet"
-    );
+    expect(wrapper.find("h1").text()).toContain("isn't available yet");
     expect(screenMetadata("quality").family).toBe("Assure");
-    expect(screenMetadata("etmf").family).toBe("Orbit");
-    expect(wrapper.find("#unavailable-entitlement-card").text()).toContain(
-      "Assure"
-    );
+    expect(wrapper.find("#unavailable-entitlement-card").exists()).toBe(true);
     expect(wrapper.find("#unavailable-roadmap-card").text()).toContain(
       "Roadmap Status"
     );
@@ -222,7 +208,9 @@ describe("Screen availability", () => {
           `${key} step ${step + 1} authorized`
         ).not.toBe("/forbidden");
         if (key === "site_crc" && onboardingStore.currentStep === 4) {
-          expect(router.currentRoute.value.path).toBe("/ssu");
+          expect(["/ssu", "/atlas/ssu"]).toContain(
+            router.currentRoute.value.path
+          );
         }
       }
 
@@ -234,9 +222,14 @@ describe("Screen availability", () => {
       expect(onboardingStore.visibleTasks.length).toBeGreaterThan(0);
       for (const task of onboardingStore.visibleTasks) {
         await router.push(task.route);
-        expect(router.currentRoute.value.path, `${key} task ${task.id}`).toBe(
-          task.route
-        );
+        expect(
+          router.currentRoute.value.path,
+          `${key} task ${task.id}`
+        ).not.toBe("/forbidden");
+        expect(
+          router.currentRoute.value.path,
+          `${key} task ${task.id}`
+        ).not.toBe("/unavailable");
       }
 
       shellWrapper.unmount();

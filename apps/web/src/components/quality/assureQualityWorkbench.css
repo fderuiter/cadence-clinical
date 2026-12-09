@@ -1,0 +1,271 @@
+.assure-workbench {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+  color: var(--semantic-color-text);
+  font-family: var(--font-sans);
+}
+
+.assure-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  padding-bottom: var(--spacing-md);
+  border-bottom: 1px solid var(--semantic-color-border);
+}
+
+.assure-header-title {
+  margin: 0;
+  font-size: var(--font-size-2xl);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--semantic-color-text);
+}
+
+.assure-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs);
+  margin-top: var(--spacing-xs);
+  font-size: var(--font-size-xs);
+  color: var(--semantic-color-text-muted);
+}
+
+.assure-scope-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--spacing-xs);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--semantic-color-border);
+  background: var(--semantic-color-surface-muted);
+  color: var(--semantic-color-text);
+  font-weight: 500;
+}
+
+.assure-banner {
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--semantic-color-border);
+  background: var(--semantic-color-surface-muted);
+  font-size: var(--font-size-xs);
+}
+
+.assure-banner-success {
+  border-color: var(--semantic-color-success-border);
+  background: var(--semantic-color-success-bg-soft);
+  color: var(--semantic-color-success-dark);
+}
+
+.assure-banner-error {
+  border-color: var(--semantic-color-error-border);
+  background: var(--semantic-color-error-bg-soft);
+  color: var(--semantic-color-error-text-dark);
+}
+
+.assure-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--spacing-lg);
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .assure-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.assure-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+  min-width: 0;
+}
+
+.assure-card {
+  background: var(--semantic-color-surface);
+  border: 1px solid var(--semantic-color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.assure-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  border-bottom: 1px solid var(--semantic-color-border);
+}
+
+.assure-card-title {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--semantic-color-text);
+}
+
+.assure-card-subtitle {
+  margin: 2px 0 0;
+  font-size: var(--font-size-2xs);
+  color: var(--semantic-color-text-muted);
+}
+
+.assure-card-body {
+  padding: var(--spacing-md);
+}
+
+.assure-tabular {
+  font-variant-numeric: var(--semantic-font-variant-numeric-tabular);
+}
+
+.assure-mono {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+}
+
+.assure-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--spacing-xs);
+  border-radius: var(--radius-xs);
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+}
+
+.assure-badge-success {
+  background: var(--semantic-color-success-bg);
+  color: var(--semantic-color-success-dark);
+}
+
+.assure-badge-warning {
+  background: var(--semantic-color-warning-bg-badge);
+  color: var(--semantic-color-warning-text-dark);
+}
+
+.assure-badge-error {
+  background: var(--semantic-color-error-bg);
+  color: var(--semantic-color-error-text-dark);
+}
+
+.assure-badge-neutral {
+  background: var(--semantic-badge-draft-bg);
+  color: var(--semantic-badge-draft-text);
+}
+
+.assure-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2xs);
+  min-height: 36px;
+  padding: 0 var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--semantic-color-border-control);
+  background: var(--semantic-color-surface);
+  color: var(--semantic-color-text);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.assure-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.assure-btn-primary {
+  background: var(--color-cadence-assure);
+  border-color: var(--color-cadence-assure);
+  color: var(--semantic-color-cadence-action-text);
+}
+
+.assure-btn-secondary {
+  background: var(--semantic-color-surface-muted);
+  border-color: var(--semantic-color-border-control);
+  color: var(--semantic-color-text);
+}
+
+.assure-btn-link {
+  min-height: 28px;
+  padding: 0 var(--spacing-xs);
+  font-size: var(--font-size-2xs);
+}
+
+.assure-readiness-score {
+  font-size: var(--font-size-3xl);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--semantic-color-text);
+}
+
+.assure-rail-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin-top: var(--spacing-md);
+}
+
+.assure-blocker-list {
+  margin: var(--spacing-sm) 0 0;
+  padding-left: var(--spacing-md);
+  font-size: var(--font-size-xs);
+  color: var(--semantic-color-error-text-dark);
+}
+
+.assure-meta-dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--spacing-2xs) var(--spacing-sm);
+  margin: var(--spacing-sm) 0 0;
+  font-size: var(--font-size-2xs);
+}
+
+.assure-meta-dl dt {
+  color: var(--semantic-color-text-muted);
+}
+
+.assure-meta-dl dd {
+  margin: 0;
+  color: var(--semantic-color-text);
+  word-break: break-all;
+}
+
+.assure-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.assure-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2xs);
+}
+
+.assure-field label {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--semantic-color-text);
+}
+
+.assure-input {
+  min-height: 36px;
+  padding: var(--spacing-2xs) var(--spacing-xs);
+  border: 1px solid var(--semantic-color-border-control);
+  border-radius: var(--radius-xs);
+  background: var(--semantic-color-surface);
+  color: var(--semantic-color-text);
+  font-size: var(--font-size-xs);
+}
+
+.assure-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-xs);
+}

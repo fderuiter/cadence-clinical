@@ -11,7 +11,8 @@ import {
 import {
   STAFF_PRODUCT_DEFINITIONS,
   buildProductSwitcherItems,
-} from "../router/productShell";
+  workspaceDestinationRegistry,
+} from "../router/destinationRegistry";
 import { isDemoBuild } from "../utils/demoMode.js";
 import {
   openEntityPeekDrawer,
@@ -68,6 +69,7 @@ export function buildWorkspacePaletteItems(options: {
       participantRef: options.activeParticipantRef,
     },
     activeProduct: "core",
+    registry: workspaceDestinationRegistry,
   });
   for (const productItem of productItems) {
     const def = STAFF_PRODUCT_DEFINITIONS.find(
