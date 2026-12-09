@@ -124,8 +124,8 @@ Use the [parity audit skill](.agents/skills/cadence-parity-audit/SKILL.md) for S
 - Preserve source and comment evidence before consolidation. Record the
   executed revision, environment and tests for a closure. Keep raw ideas in
   Discussions and unresolved dependency gates visible.
-- Keep Stitch Loop suggestions in `CREATE_SUGGESTIONS`, preserve the five calibrated
-  v2 loops, and leave local Stitch scratch files outside this repository.
+- Keep Stitch suggestions in `CREATE_SUGGESTIONS`, preserve the five calibrated
+  v2 tracks, and leave local Stitch scratch files outside this repository.
 - Cloud-VM Pre-PR Checklist: work from the Loop-Mapped Next-Up Queue in
   `docs/parity/README.md`, run `dotnet build Cadence.sln`, architecture tests,
   `node scripts/generate-parity-views.mjs --check`, `pnpm -r typecheck`,

@@ -41,7 +41,7 @@ const classifications = [
 const foundation = new Set(
   scopes.filter((s) => s.tier === "foundation").map((s) => s.product)
 );
-const stitchLoops = [
+const stitchTracks = [
   {
     number: 1,
     id: "ZAGKkzqYXfU",
@@ -362,7 +362,7 @@ function oneLine(text, maxLength = 140) {
 
 function loopQueueSection(all) {
   const scopeByProduct = new Map(scopes.map((s) => [s.product, s]));
-  const blocks = stitchLoops.map((loop) => {
+  const blocks = stitchTracks.map((loop) => {
     const productSet = new Set(loop.products);
     const scoped = all.filter((row) => productSet.has(row.product));
     const unassessedCounts = loop.products
@@ -523,7 +523,7 @@ function render() {
       "Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirements against all canonical IDs, including unassessed IDs. Cadence-Unique protections are outside that denominator.",
       scorecard(all, protectedRows),
       section("Top P0 and P1 candidates", queue(all, 10)),
-      section("Next-Up Build Queue by Stitch Loop", loopQueueSection(all)),
+      section("Next-Up Build Queue by Stitch Track", loopQueueSection(all)),
       "[Foundation audit and evidence](01-foundation-parity-rtm.md) · [Tier 1 wedge parity](02-tier1-wedge-parity-rtm.md) · [Tier 2 & 3 parity](03-tier2-3-parity-rtm.md) · [Protection ledger](protection-ledger.md)"
     ),
     "protection-ledger.md": view(

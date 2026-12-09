@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Repeatable Stitch Loop Steer Governance & Architecture sync workflow.
+ * Repeatable Stitch Steer Governance & Architecture sync workflow.
  *
  * Collects canonical Cadence Clinical governance and architecture records and
  * refreshes rolling snapshots in place via `stitch edit context` (or creates
@@ -875,11 +875,11 @@ export function runSync(options, deps = {}) {
 }
 
 function printHelp() {
-  console.log(`Cadence Clinical — Stitch Loop Steer Sync
+  console.log(`Cadence Clinical — Stitch Steer Sync
 
 Usage:
   pnpm stitch:sync:dry-run                  Validate payloads and preview create/edit calls
-  pnpm stitch:sync                          Refresh rolling Steer snapshots in Stitch Loop
+  pnpm stitch:sync                          Refresh rolling Steer snapshots in Stitch
   node scripts/stitch-sync.mjs [options]
 
 Options:
@@ -906,8 +906,8 @@ function printReport(report) {
 
   if (report.mode === "standing-files") {
     const header = report.dryRun
-      ? "Stitch Loop Standing Files Sync (DRY RUN)"
-      : "Stitch Loop Standing Files Sync";
+      ? "Stitch Standing Files Sync (DRY RUN)"
+      : "Stitch Standing Files Sync";
     console.log(header);
     console.log("=".repeat(header.length));
     if (report.lookupWarning) {
@@ -927,8 +927,8 @@ function printReport(report) {
   }
 
   const header = report.dryRun
-    ? "Stitch Loop Steer Sync (DRY RUN)"
-    : "Stitch Loop Steer Sync";
+    ? "Stitch Steer Sync (DRY RUN)"
+    : "Stitch Steer Sync";
   console.log(header);
   console.log("=".repeat(header.length));
   if (report.lookupWarning) {

@@ -1,4 +1,4 @@
-name: Stitch Loop Steer Sync
+name: Stitch Steer Sync
 
 on:
   push:
@@ -82,7 +82,7 @@ jobs:
             echo "::notice::STITCH_API_KEY secret is not configured; falling back to --dry-run schema validation."
           fi
 
-      - name: Validate and sync Stitch Loop contexts
+      - name: Validate and sync Stitch contexts
         env:
           STITCH_API_KEY: ${{ secrets.STITCH_API_KEY }}
           STITCH_WORKSPACE: ${{ vars.STITCH_WORKSPACE || '5d34a130-b5fd-4cdc-be20-246a7a98fa84' }}

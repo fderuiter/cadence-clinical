@@ -34,7 +34,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | CORE-FEAT-745 | P0 | 27 | Partial | Version-bound attestations and signed exports exist. Qualify independently readable linkage through amendment, export and restore. | Unassessed |
 | CORE-FEAT-746 | P0 | 27 | Partial | Committed outbox events dispatch and failed writes do not publish. Qualify subscription matching against exact versions and current grants. Verified: Correction_FailingAtAnyCommitStage_ChangesNothing demonstrates a rolled-back write leaves no success event. | Unassessed |
 
-## Next-Up Build Queue by Stitch Loop
+## Next-Up Build Queue by Stitch Track
 
 ### Loop 1 (`ZAGKkzqYXfU`) — Clinical OS Shell, Workspace Parity & Universal Drawers
 
