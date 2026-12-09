@@ -10,6 +10,8 @@
     <Version>10.0.0</Version>
     <IsAotCompatible>true</IsAotCompatible>
     <PublishAot Condition="'$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' != ''">true</PublishAot>
+    <!-- Use the same servicing patch as KnownILCompilerPack for fresh Native AOT publishes. -->
+    <RuntimeFrameworkVersion Condition="'$(PublishAot)' == 'true' and '$(RuntimeFrameworkVersion)' == ''">$(DotNetServicingVersion)</RuntimeFrameworkVersion>
     <RuntimeIdentifiers>linux-x64;linux-arm64;osx-x64;osx-arm64;win-x64;win-arm64</RuntimeIdentifiers>
     <OptimizationPreference>Speed</OptimizationPreference>
     <StackTraceSupport>true</StackTraceSupport>
