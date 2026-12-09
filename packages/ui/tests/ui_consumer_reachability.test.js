@@ -13,10 +13,7 @@ const portalSrcDir = path.join(repoRoot, "apps/subject-portal/src");
  * Once adopted in apps/web/src or apps/subject-portal/src, entries must graduate out
  * of this allowlist so future regressions are caught automatically.
  */
-export const STAGED_UI_PRIMITIVES = new Set([
-  "ClinicalExplanation",
-  "ClinicalGatedAction",
-]);
+export const STAGED_UI_PRIMITIVES = new Set(["ClinicalExplanation"]);
 
 function walkFiles(dir, extensions, ignoreDirs = new Set()) {
   const results = [];
@@ -390,10 +387,7 @@ describe("Shared UI Consumer Reachability Guard (ADR-2677)", () => {
   const builderEntries = parseExportedBuilderBodies(buildersSource);
 
   it("rejects any non-staged packages/ui component, composable, or HTML builder with zero callers in apps/web/src or apps/subject-portal/src", () => {
-    expect([...STAGED_UI_PRIMITIVES].sort()).toEqual([
-      "ClinicalExplanation",
-      "ClinicalGatedAction",
-    ]);
+    expect([...STAGED_UI_PRIMITIVES].sort()).toEqual(["ClinicalExplanation"]);
     for (const stagedName of STAGED_UI_PRIMITIVES) {
       expect(
         rootUi[stagedName],
