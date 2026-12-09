@@ -150,13 +150,15 @@ public interface IActivityStream
 /// <param name="From">Only activity recorded at or after this time.</param>
 /// <param name="Before">Continue after this entry (the previous page's <see cref="ActivityPage.Next"/>).</param>
 /// <param name="Limit">Page size, from 1 to <see cref="MaxLimit"/>.</param>
+/// <param name="To">Only activity recorded at or before this time (inclusive upper bound; never shortens retention).</param>
 public sealed record ActivityQuery(
     NodeRef? Scope = null,
     IReadOnlyCollection<EventFamily>? Families = null,
     string? ActorId = null,
     DateTimeOffset? From = null,
     ActivityCursor? Before = null,
-    int Limit = 50)
+    int Limit = 50,
+    DateTimeOffset? To = null)
 {
     public const int MaxLimit = 200;
 }

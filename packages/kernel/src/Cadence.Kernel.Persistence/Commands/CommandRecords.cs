@@ -18,12 +18,22 @@ internal sealed class ProvenanceActivityRecord
     /// <summary>The person an automation agent acted for (K-AI-6); null for any other actor.</summary>
     public string? RequestedBy { get; init; }
 
+    /// <summary>Optional delegated OAuth/SMART client identity acting on the caller's behalf (CORE-FEAT-742).</summary>
+    public string? DelegatedClientId { get; init; }
+
+    /// <summary>Optional clinical event time when distinct from <see cref="RecordedAt"/> (CORE-FEAT-742).</summary>
+    public DateTimeOffset? OccurredValid { get; init; }
+
     public DateTimeOffset RecordedAt { get; init; }
     public string ReasonForChange { get; init; } = string.Empty;
     public string IdempotencyKey { get; init; } = string.Empty;
     public string Outcome { get; init; } = string.Empty;
     public string? AggregateType { get; init; }
     public string? AggregateId { get; init; }
+
+    /// <summary>Exact aggregate version produced by the command, when applicable (CORE-FEAT-742).</summary>
+    public long? AggregateVersion { get; init; }
+
     public Guid CorrelationId { get; init; }
     public Guid? CausationId { get; init; }
 
@@ -60,8 +70,20 @@ internal sealed class AuditEntryRecord
     public TenantId TenantId { get; init; }
     public long Sequence { get; init; }
     public DateTimeOffset RecordedAt { get; init; }
+
+    /// <summary>Optional clinical event time when distinct from <see cref="RecordedAt"/> (CORE-FEAT-742).</summary>
+    public DateTimeOffset? OccurredValid { get; init; }
+
     public string ActorId { get; init; } = string.Empty;
+
+    /// <summary>Optional delegated OAuth/SMART client identity acting on the caller's behalf (CORE-FEAT-742).</summary>
+    public string? DelegatedClientId { get; init; }
+
     public string Action { get; init; } = string.Empty;
+
+    /// <summary>Command outcome (<c>Committed</c>, <c>Denied</c>, <c>Refused</c>) bound into the v2 audit hash.</summary>
+    public string Outcome { get; init; } = "Committed";
+
     public string? AggregateType { get; init; }
     public string? AggregateId { get; init; }
     public long? AggregateVersion { get; init; }
@@ -69,6 +91,9 @@ internal sealed class AuditEntryRecord
     public Guid ActivityId { get; init; }
     public string Changes { get; init; } = "{}";
     public string PredecessorHash { get; init; } = string.Empty;
+
+    /// <summary>Canonical hash envelope version (<c>cadence.kernel.audit/v1</c> or <c>cadence.kernel.audit/v2</c>).</summary>
+    public string HashVersion { get; init; } = KernelAuditHash.EnvelopeV1;
 
     /// <summary>Set once, from <see cref="KernelAuditHash.Compute"/>, before the row is inserted.</summary>
     public string Hash { get; set; } = string.Empty;

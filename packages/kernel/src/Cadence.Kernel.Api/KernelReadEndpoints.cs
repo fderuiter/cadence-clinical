@@ -162,6 +162,8 @@ public static class KernelReadEndpoints
 
         KernelLineageEndpoints.Map(reads);
         KernelActivityEndpoints.Map(reads);
+        KernelEvidenceAuditEndpoints.Map(reads);
+        KernelNotificationSubscriptionEndpoints.Map(reads);
         KernelSimulationEndpoints.MapSimulationEndpoints(reads);
         KernelExportEndpoints.Map(reads);
         return kernel;

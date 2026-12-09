@@ -1,3 +1,4 @@
+using Cadence.Kernel.Notifications;
 using Cadence.Kernel.Persistence.Standards;
 using Cadence.Kernel.Persistence.Validation;
 using Cadence.Kernel.Standards;
@@ -49,6 +50,7 @@ public static class KernelModelConfigurationBuilderExtensions
         configurationBuilder.Properties<ProposalId>().HaveConversion<ProposalIdValueConverter, EntityIdValueComparer<ProposalId>>();
         configurationBuilder.Properties<SubscriptionId>().HaveConversion<SubscriptionIdValueConverter, EntityIdValueComparer<SubscriptionId>>();
         configurationBuilder.Properties<ProductEntitlementId>().HaveConversion<ProductEntitlementIdValueConverter, EntityIdValueComparer<ProductEntitlementId>>();
+        configurationBuilder.Properties<ClinicalNotificationSubscriptionId>().HaveConversion<ClinicalNotificationSubscriptionIdValueConverter, EntityIdValueComparer<ClinicalNotificationSubscriptionId>>();
 
         return configurationBuilder;
     }

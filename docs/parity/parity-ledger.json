@@ -3790,7 +3790,7 @@
     "assertions_passed": 0,
     "assertions_total": 0,
     "critical_failure": false,
-    "disposition": "Partial-Pending-DR-Exercise",
+    "disposition": "In-Progress",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
@@ -13367,27 +13367,33 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 1,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs"
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/IKernelCommandSender.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/CommandRecords.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditHash.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Bc06EvidenceAndSignatureTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-KERNEL-20261209-bounded-audit-evidence-retrieval-and-retention"
+    ],
     "amb_refs": [],
-    "gap_summary": "Mutation, audit and outbox commit together. Qualify delegated client, event and record times and replay of the original receipt. Verified: Correction_FailingAtAnyCommitStage_ChangesNothing exercises interruption without an acknowledged durable outcome.",
+    "gap_summary": "Closed: audit hash envelope v2 cryptographically binds DelegatedClientId, OccurredValid, AggregateVersion, and Outcome while preserving backward-compatible v1 verification.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -13401,11 +13407,11 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
@@ -13413,17 +13419,25 @@
     "code_evidence": [
       "packages/kernel/src/Cadence.Kernel.Api/KernelActivityEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs"
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Activity/ActivityStream.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Activity/ActivityProjection.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Evidence/IAuditEvidenceReader.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Evidence/KernelAuditEvidenceReader.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelEvidenceAuditEndpoints.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelActivityPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Bc06EvidenceAndSignatureTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-KERNEL-20261209-bounded-audit-evidence-retrieval-and-retention"
+    ],
     "amb_refs": ["CORE-AMB-708"],
-    "gap_summary": "Activity scopes by entity, tenant and time. Prove complete record evidence and retention beyond query windows.",
+    "gap_summary": "Closed: bounded [From, To] read-only audit evidence and activity retrieval enforces live INodeVisibility without mutating retained records.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -13472,11 +13486,11 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
@@ -13485,18 +13499,25 @@
       "packages/kernel/src/Cadence.Kernel.Api/KernelExportEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelExportStreamer.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelProtocolGovernanceEndpoints.cs",
-      "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs"
+      "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Trust/AttestationTarget.cs",
+      "packages/kernel/src/Cadence.Kernel.Domain/Entities/Attestation.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Evidence/IKernelExportReader.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Evidence/KernelExportReader.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelLockAndExportHostPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelProtocolVersionPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelUnifiedVisibilityAndExportGatePostgresTests.cs",
-      "tests/Cadence.UnitTests/Core/CoreGxPTests.cs"
+      "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Bc06EvidenceAndSignatureTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-KERNEL-20261209-version-bound-signature-linkage-and-export-manifestation"
+    ],
     "amb_refs": ["CORE-AMB-712"],
-    "gap_summary": "Version-bound attestations and signed exports exist. Qualify independently readable linkage through amendment, export and restore.",
+    "gap_summary": "Closed: Attestation persists TargetVersion, enforces version match on verification, preserves historical version signatures across amendments, and manifests versioned TargetRef (@<version>) in Casebook and ODM XML exports.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -13510,11 +13531,11 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 1,
+    "parity_status": "Implemented",
+    "assertions_passed": 5,
     "assertions_total": 5,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
@@ -13522,17 +13543,26 @@
     "code_evidence": [
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Outbox/KernelOutboxRelay.cs"
+      "packages/kernel/src/Cadence.Kernel.Persistence/Outbox/KernelOutboxRelay.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Notifications/ClinicalNotificationContracts.cs",
+      "packages/kernel/src/Cadence.Kernel.Domain/Entities/ClinicalNotificationSubscription.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Notifications/ClinicalNotificationMatcher.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Events/InProcessKernelEventPublisher.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Notifications/KernelNotificationStores.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelNotificationSubscriptionEndpoints.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelEventDeliveryPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Bc06ClinicalNotificationSubscriptionTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-KERNEL-20261209-clinical-notification-subscription-profiles-and-matching"
+    ],
     "amb_refs": ["CORE-AMB-715"],
-    "gap_summary": "Committed outbox events dispatch and failed writes do not publish. Qualify subscription matching against exact versions and current grants. Verified: Correction_FailingAtAnyCommitStage_ChangesNothing demonstrates a rolled-back write leaves no success event.",
+    "gap_summary": "Closed: ClinicalNotificationMatcher matches committed versioned events once per logical version, ignores uncommitted/unversioned events, and re-evaluates live INodeVisibility grants and blinding per subscriber.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -14783,26 +14813,34 @@
     "csa_risk": "Medium",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Missing",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P2",
     "priority_score": 21,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Persistence/Outbox/KernelOutboxRelay.cs"
+      "packages/kernel/src/Cadence.Kernel.Persistence/Outbox/KernelOutboxRelay.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Notifications/ClinicalNotificationContracts.cs",
+      "packages/kernel/src/Cadence.Kernel.Domain/Entities/ClinicalNotificationSubscription.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Notifications/ClinicalNotificationMatcher.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelNotificationSubscriptionEndpoints.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelEventDeliveryPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Bc06ClinicalNotificationSubscriptionTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-KERNEL-20261209-clinical-notification-subscription-profiles-and-matching",
+      "ADR-PLATFORM-20261209-consent-disclosure-audit-and-subscription-activation-governance"
+    ],
     "amb_refs": ["CORE-AMB-731"],
-    "gap_summary": "Static consumers lack governed clinical channel activation and disabled-channel denial.",
+    "gap_summary": "Closed: ClinicalNotificationSubscription validates criteria, endpoint scheme, and channel enablement against INotificationChannelProfileProvider; disabled channels stay Inactive with zero deliveries.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -14850,11 +14888,11 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
@@ -14868,18 +14906,23 @@
       "products/beacon/Cadence.Products.Beacon/Consent/ConsentComprehensionTokenService.cs",
       "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconEndpoints.cs",
       "products/beacon/portal/ParticipantSignatureVerification.cs",
-      "products/beacon/portal/MediatedSigTokenUseStore.cs"
+      "products/beacon/portal/MediatedSigTokenUseStore.cs",
+      "platform/core/Cadence.Core.GxP/Audit/ConsentDisclosureAudit.cs",
+      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconDisclosureAuditEndpoints.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs"
+      "tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs",
+      "tests/Cadence.UnitTests/Beacon/Bc06ConsentDisclosureAuditTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261209-consent-disclosure-audit-and-subscription-activation-governance"
+    ],
     "amb_refs": ["CORE-AMB-731"],
-    "gap_summary": "Participant consent and command audit exist. Prove disclosure decision audit and authorized masked retrieval.",
+    "gap_summary": "Closed: IConsentDisclosureAuditService records both permitted and policy-denied disclosure decisions in the Merkle audit chain with permitted policy context and zero-leak masked retrieval for unauthorized callers.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -20330,6 +20373,9 @@
       "packages/database/src/Signatures/PostgresSigTokenUseStore.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Audit/KernelAuditChainSealer.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditHash.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelExportStreamer.cs",
       "platform/core/Cadence.Core.GxP/Audit/Rfc6962MerkleTree.cs",
       "platform/core/Cadence.Core.GxP/Audit/GxPDurableAuditVerification.cs",
       "packages/kernel/src/Cadence.Kernel.Abstractions/Documents/PdfA2bDocumentBuilder.cs",
@@ -20342,12 +20388,18 @@
       "tests/Cadence.IntegrationTests/Database/SignatureTokenSingleUsePostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Bc06EvidenceAndSignatureTests.cs",
       "tests/Cadence.UnitTests/Assure/AssureInspectionBinderAndMerkleTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": ["ADR-2449", "ADR-2664"],
+    "adr_refs": [
+      "ADR-2449",
+      "ADR-2664",
+      "ADR-KERNEL-20261209-bounded-audit-evidence-retrieval-and-retention",
+      "ADR-KERNEL-20261209-version-bound-signature-linkage-and-export-manifestation"
+    ],
     "amb_refs": [],
-    "gap_summary": "Verified: End-to-end PostgreSQL Merkle chain verification (Kernel seals + Assure ledger with zero cross-schema joins), empty-chain non-verification guard, RFC 6962 inclusion proofs, deterministic PDF/A-2b archival export, and 1-byte tamper detection across both audit entries and persisted PDF binders.",
+    "gap_summary": "Closed & Verified: End-to-end entry, amendment, signature, export, and restore audit chain reconstruction with v2 hash envelope, version-bound export manifestations, PostgreSQL Merkle chain verification (Kernel seals + Assure ledger with zero cross-schema joins), empty-chain non-verification guard, RFC 6962 inclusion proofs, deterministic PDF/A-2b archival export, and 1-byte tamper detection across audit entries and persisted PDF binders.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

@@ -62,7 +62,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Verifies cryptographic integrity of the caller's tenant Merkle audit chain. */
+    /** Verifies cryptographic integrity of the caller's durable PostgreSQL Merkle audit chain. */
     get: operations["VerifyCoreAuditChain"];
     put?: never;
     post?: never;
@@ -79,7 +79,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Verifies cryptographic integrity of the caller's tenant Merkle audit ledger. */
+    /** Verifies cryptographic integrity of the caller's durable PostgreSQL audit ledger and Kernel seals. */
     get: operations["GetCoreAuditIntegrity"];
     put?: never;
     post?: never;
@@ -789,6 +789,70 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations["AssureAssembleInspectionBinder"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/inspection-binders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureListInspectionBinders"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/inspection-binders/{binderId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureGetInspectionBinder"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/inspection-binders/{binderId}/download": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureDownloadInspectionBinder"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/inspection-binders/{binderId}/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureVerifyInspectionBinder"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2092,6 +2156,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/beacon/studies/{studyKey}/consent-disclosures/evaluate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["BeaconEvaluateConsentDisclosure"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/beacon/studies/{studyKey}/consent-disclosures/audit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["BeaconQueryConsentDisclosureAudit"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/blueprint/compilations": {
     parameters: {
       query?: never;
@@ -3161,6 +3257,38 @@ export interface components {
       activated_at?: null | string;
       activated_by?: null | string;
     };
+    Platform_ConsentDisclosureAuditRecord: {
+      /** Format: uuid */
+      decision_id: string;
+      /** Format: uuid */
+      audit_entry_id: string;
+      tenant_id: components["schemas"]["Platform_ClinicalTenantId"];
+      /** Format: uuid */
+      study_key: string;
+      /** Format: uuid */
+      site_key: null | string;
+      /** Format: uuid */
+      participant_key: string;
+      actor_id: string;
+      delegated_client_id: null | string;
+      recipient_id: string;
+      outcome: components["schemas"]["Platform_ConsentDisclosureOutcome"];
+      policy_context: components["schemas"]["Platform_ConsentDisclosurePolicyContext"];
+      reason_for_change: string;
+      /** Format: date-time */
+      evaluated_at_utc: string;
+      predecessor_hash: string;
+      block_hash: string;
+    };
+    Platform_ConsentDisclosureOutcome: number;
+    Platform_ConsentDisclosurePolicyContext: {
+      policy_id: string;
+      policy_version: string;
+      purpose_of_use: string;
+      consent_directive_id?: null | string;
+      data_categories?: null | string[];
+      denial_code?: null | string;
+    };
     Platform_ConsentTemplateSummary: {
       template_code: string;
       consent_revision: string;
@@ -3178,9 +3306,22 @@ export interface components {
     };
     Platform_CoreAuditIntegrityResponse: {
       verified: boolean;
+      status: string;
       message: string;
-      /** Format: int32 */
+      /** Format: int64 */
       verified_count: number | string;
+      /** Format: int64 */
+      latest_seal_sequence: number | string;
+      merkle_root_sha256: string;
+      /** Format: date-time */
+      verified_at_utc: string;
+      /** Format: int64 */
+      broken_at_sequence: null | number | string;
+      failure_reason: null | string;
+      /** Format: int64 */
+      kernel_entries_verified: number | string;
+      /** Format: int64 */
+      assure_entries_verified: number | string;
     };
     Platform_CoreAuthorityCheckResponse: {
       actor_id: string;
@@ -3316,6 +3457,9 @@ export interface components {
       /** @default Authorized medical device quarantine release */
       reason_for_change: string;
     };
+    Platform_DisclosureAuditResponse: {
+      items: components["schemas"]["Platform_ConsentDisclosureAuditRecord"][];
+    };
     Platform_DoaAssignmentRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
@@ -3403,6 +3547,22 @@ export interface components {
     };
     Platform_EtmfCompletenessBatchWebhookPayload: unknown;
     Platform_EtmfCompletenessWebhookPayload: unknown;
+    Platform_EvaluateConsentDisclosureRequest: {
+      /** Format: uuid */
+      participant_key: string;
+      /** Format: uuid */
+      site_key: null | string;
+      recipient_id: string;
+      outcome: components["schemas"]["Platform_ConsentDisclosureOutcome"];
+      policy_id: string;
+      policy_version: string;
+      purpose_of_use: string;
+      reason_for_change: string;
+      consent_directive_id?: null | string;
+      data_categories?: null | string[];
+      denial_code?: null | string;
+      delegated_client_id?: null | string;
+    };
     Platform_FileEssentialDocumentBody: {
       /** Format: uuid */
       study_key: string;
@@ -3464,11 +3624,30 @@ export interface components {
       /** Format: date-time */
       effective_at_utc?: null | string;
     };
-    Platform_GxPAuditVerificationResult: {
-      is_valid: boolean;
-      /** Format: int32 */
+    Platform_GxPDurableAuditVerificationResult: {
+      verified: boolean;
+      status: string;
+      message: string;
+      /** Format: int64 */
       verified_count: number | string;
-      failure_reason: null | string;
+      /** Format: int64 */
+      latest_seal_sequence: number | string;
+      merkle_root_sha256: string;
+      /** Format: date-time */
+      verified_at_utc: string;
+      /** Format: int64 */
+      broken_at_sequence?: null | number | string;
+      failure_reason?: null | string;
+      /**
+       * Format: int64
+       * @default 0
+       */
+      kernel_entries_verified: number | string;
+      /**
+       * Format: int64
+       * @default 0
+       */
+      assure_entries_verified: number | string;
     };
     Platform_GxPEnrollmentRecord: {
       /** Format: uuid */
@@ -3596,17 +3775,47 @@ export interface components {
       sponsor_study_number?: null | string;
       study_name?: null | string;
     };
+    Platform_InspectionBinderDetail: {
+      summary: components["schemas"]["Platform_InspectionBinderSummary"];
+      lock_certificate_ref: null | string;
+      casebook_digests: string[];
+      csa_manifest_json: string;
+      merkle_proofs: components["schemas"]["Platform_InspectionBinderMerkleProof"][];
+      reason_for_change: string;
+    };
+    Platform_InspectionBinderListPage: {
+      items: components["schemas"]["Platform_InspectionBinderSummary"][];
+      /** Format: int32 */
+      total_count: number | string;
+      /** Format: int32 */
+      page: number | string;
+      /** Format: int32 */
+      page_size: number | string;
+    };
+    Platform_InspectionBinderMerkleProof: {
+      /** Format: int32 */
+      leaf_index: number | string;
+      /** Format: int32 */
+      tree_size: number | string;
+      leaf_hash: string;
+      root_hash: string;
+      audit_path: string[];
+    };
     Platform_InspectionBinderRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
       signer_display_name: null | string;
       reason_for_change: string;
+      study_code?: null | string;
     };
-    Platform_InspectionEvidenceBinder: {
+    Platform_InspectionBinderSummary: {
       /** Format: uuid */
       binder_id: string;
+      binder_code: string;
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      study_code: string;
+      format: string;
       /** Format: int32 */
       ctq_factor_count: number | string;
       /** Format: int32 */
@@ -3615,13 +3824,36 @@ export interface components {
       open_capa_count: number | string;
       is_study_locked: boolean;
       merkle_chain_valid: boolean;
-      /** Format: int32 */
+      /** Format: int64 */
       verified_audit_entries: number | string;
+      /** Format: int64 */
+      latest_kernel_seal_sequence: number | string;
+      merkle_root_sha256: string;
       binder_digest_sha256: string;
+      signer_display_name: string;
       signature_receipt_id: string;
       signature_hash: string;
       /** Format: date-time */
       assembled_at_utc: string;
+    };
+    Platform_InspectionBinderVerificationResult: {
+      verified: boolean;
+      /** Format: uuid */
+      binder_id: string;
+      binder_code: string;
+      pdf_sha256_valid: boolean;
+      signature_receipt_valid: boolean;
+      merkle_proofs_valid: boolean;
+      kernel_seal_anchor_valid: boolean;
+      csa_manifest_valid: boolean;
+      expected_sha256: string;
+      actual_sha256: string;
+      /** Format: int64 */
+      latest_kernel_seal_sequence: number | string;
+      signer_display_name: string;
+      /** Format: date-time */
+      verified_at_utc: string;
+      failure_reason: null | string;
     };
     Platform_IpKitBatchReconciliationRequest: {
       study_code: string;
@@ -4623,7 +4855,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Platform_GxPAuditVerificationResult"];
+          "application/json": components["schemas"]["Platform_GxPDurableAuditVerificationResult"];
         };
       };
     };
@@ -6660,7 +6892,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Platform_InspectionEvidenceBinder"];
+          "application/json": components["schemas"]["Platform_InspectionBinderSummary"];
         };
       };
       /** @description Bad Request */
@@ -6683,6 +6915,193 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureListInspectionBinders: {
+    parameters: {
+      query: {
+        studyKey: string;
+        page?: number | string;
+        pageSize?: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_InspectionBinderListPage"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureGetInspectionBinder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        binderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_InspectionBinderDetail"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureDownloadInspectionBinder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        binderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureVerifyInspectionBinder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        binderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_InspectionBinderVerificationResult"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -7692,6 +8111,105 @@ export interface operations {
       };
     };
     responses: {
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BeaconEvaluateConsentDisclosure: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        studyKey: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_EvaluateConsentDisclosureRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_ConsentDisclosureAuditRecord"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BeaconQueryConsentDisclosureAudit: {
+    parameters: {
+      query?: {
+        siteKey?: string;
+        participantKey?: string;
+        from?: string;
+        to?: string;
+        limit?: number | string;
+      };
+      header?: never;
+      path: {
+        studyKey: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_DisclosureAuditResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
       /** @description Unauthorized */
       401: {
         headers: {
