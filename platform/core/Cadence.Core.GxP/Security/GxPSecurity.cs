@@ -29,6 +29,7 @@ namespace Cadence.Core.GxP.Security;
 /// <param name="AssignedStudies">Study codes assigned to the caller (may contain <c>*</c>).</param>
 /// <param name="IsParticipant">True when the caller is a clinical trial participant.</param>
 /// <param name="ParticipantSubject">Optional participant subject identifier when <paramref name="IsParticipant"/> is true.</param>
+/// <param name="DisplayName">Optional verified display name derived from authenticated identity or step-up signature claims.</param>
 public sealed record GxPCallerContext(
     string ActorId,
     ClinicalTenantId TenantId,
@@ -36,7 +37,8 @@ public sealed record GxPCallerContext(
     IReadOnlySet<string> AssignedSites,
     IReadOnlySet<string> AssignedStudies,
     bool IsParticipant,
-    string? ParticipantSubject);
+    string? ParticipantSubject,
+    string? DisplayName = null);
 
 /// <summary>Fail-closed caller resolution and study/site/participant scope guard (K-SCOPE-1).</summary>
 public interface IGxPScopeGuard

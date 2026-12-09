@@ -17,16 +17,37 @@ namespace Cadence.Security.Authentication;
 public sealed class SigTokenUseStoreStartupCheck(
     IServiceProvider services,
     ISigTokenUseStore store,
-    IHostEnvironment environment) : IHostedService
+    IHostEnvironment environment) : IHostedLifecycleService
 {
     /// <inheritdoc />
+    public Task StartingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <inheritdoc />
     public Task StartAsync(CancellationToken cancellationToken)
+    {
+        Validate();
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task StartedAsync(CancellationToken cancellationToken) => StartAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <inheritdoc />
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <inheritdoc />
+    public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    private void Validate()
     {
         // A host without routing maps no routes at all.
         if (environment.IsDevelopment() || store is IDurableSigTokenUseStore
             || services.GetService(typeof(EndpointDataSource)) is not EndpointDataSource endpoints)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         var signed = endpoints.Endpoints
@@ -39,10 +60,5 @@ public sealed class SigTokenUseStoreStartupCheck(
                 $"This host maps e-signature routes ({string.Join(", ", signed)}) but registers {store.GetType().Name}, " +
                 "which keeps token uses in process memory. Call AddCadenceDurableSigTokenStore<TContext>() (ADR-2515).");
         }
-
-        return Task.CompletedTask;
     }
-
-    /// <inheritdoc />
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

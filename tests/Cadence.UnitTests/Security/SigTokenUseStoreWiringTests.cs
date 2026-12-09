@@ -66,6 +66,7 @@ public sealed class SigTokenUseStoreWiringTests
         using var host = new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder => builder
             .UseTestGatewaySecret()
             .UseTestDemographicsKey().UseTestRandomizationKey().UseTestCgtBarcodeKey()
+            .UseTestBiometricLivenessKey().UseTestBeaconComprehensionKey()
             .UseTestPostgresConnectionString()
             .ConfigureTestServices(services => services.RemoveBackgroundHostedServices()));
 

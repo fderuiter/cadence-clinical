@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -7,6 +8,7 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
+using Cadence.Security.Authentication;
 
 using Microsoft.AspNetCore.Http;
 
@@ -49,18 +51,27 @@ public sealed class HmacParticipantTokenValidator(string secret) : IParticipantT
         string typ,
         string sub,
         Guid tid,
-        string[] studies);
+        string[] studies,
+        string? name = null);
 
     public string IssueParticipantToken(
         ClinicalTenantId tenantKey,
         ClinicalParticipantId participantKey,
+        params string[] assignedStudies) =>
+        IssueParticipantToken(tenantKey, participantKey, displayName: null, assignedStudies);
+
+    public string IssueParticipantToken(
+        ClinicalTenantId tenantKey,
+        ClinicalParticipantId participantKey,
+        string? displayName,
         params string[] assignedStudies)
     {
         var payload = new ParticipantTokenPayload(
             "participant",
             participantKey.ToString(),
             tenantKey.Value,
-            assignedStudies is { Length: > 0 } ? assignedStudies : ["*"]);
+            assignedStudies is { Length: > 0 } ? assignedStudies : ["*"],
+            string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim());
         string payloadJson = JsonSerializer.Serialize(payload);
         string encodedPayload = Convert.ToBase64String(Encoding.UTF8.GetBytes(payloadJson));
         string sig = ComputeSignature(encodedPayload);
@@ -102,14 +113,17 @@ public sealed class HmacParticipantTokenValidator(string secret) : IParticipantT
                 return null;
             }
 
+            string subjectId = participantGuid.ToString("D");
+            string verifiedDisplayName = string.IsNullOrWhiteSpace(payload.name) ? subjectId : payload.name.Trim();
             return new GxPCallerContext(
-                ActorId: participantGuid.ToString("D"),
+                ActorId: subjectId,
                 TenantId: new ClinicalTenantId(payload.tid),
                 Roles: new HashSet<string>(["participant"], StringComparer.OrdinalIgnoreCase),
                 AssignedSites: new HashSet<string>(StringComparer.OrdinalIgnoreCase),
                 AssignedStudies: new HashSet<string>(payload.studies ?? [], StringComparer.OrdinalIgnoreCase),
                 IsParticipant: true,
-                ParticipantSubject: participantGuid.ToString("D"));
+                ParticipantSubject: subjectId,
+                DisplayName: verifiedDisplayName);
         }
         catch (FormatException)
         {
@@ -235,7 +249,28 @@ internal sealed class ParticipantPortalPerimeterMiddleware(
         }
 
         context.Items[ParticipantPortalScopeGuard.CallerItemKey] = validated;
+        context.User = BuildParticipantPrincipal(validated);
         await next(context).ConfigureAwait(false);
+    }
+
+    private static ClaimsPrincipal BuildParticipantPrincipal(GxPCallerContext caller)
+    {
+        string displayName = string.IsNullOrWhiteSpace(caller.DisplayName) ? caller.ActorId : caller.DisplayName.Trim();
+        var claims = new List<Claim>
+        {
+            new(CadenceClaimTypes.Subject, caller.ActorId),
+            new(ClaimTypes.NameIdentifier, caller.ActorId),
+            new(CadenceClaimTypes.TenantId, caller.TenantId.Value.ToString("D")),
+            new(ClaimTypes.Name, displayName),
+            new(SigTokenClaims.Username, displayName),
+        };
+        foreach (string role in caller.Roles)
+        {
+            claims.Add(new Claim(ClaimTypes.Role, role));
+        }
+
+        var identity = new ClaimsIdentity(claims, "BeaconParticipantBearer", CadenceClaimTypes.Subject, ClaimTypes.Role);
+        return new ClaimsPrincipal(identity);
     }
 
     private static string? ExtractBearerToken(HttpRequest request)
