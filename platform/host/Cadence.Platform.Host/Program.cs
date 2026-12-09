@@ -5,8 +5,6 @@ using System.Text.Json;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Database;
-using Cadence.Kernel.Application.Authorization;
-using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Time;
 using Cadence.Platform.Host;
 using Cadence.Security.DependencyInjection;
@@ -24,6 +22,7 @@ builder.Services.AddCadenceSecurity();
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddCadenceCoreGxP();
 builder.Services.AddCoreGxPDurableSignatureTokens(builder.Configuration);
+builder.Services.AddPlatformHostDdfServices();
 builder.Services.AddCadenceProductModules(builder.Configuration);
 
 if (Uri.TryCreate(builder.Configuration["KERNEL_SERVICE_URL"], UriKind.Absolute, out Uri? kernelAddress)
@@ -51,8 +50,7 @@ if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionSt
 {
     builder.Services.AddCadencePostgresOptions(builder.Configuration, builder.Environment);
     string connectionString = CadenceDatabaseExtensions.ResolvePostgresConnectionString(builder.Configuration, builder.Environment);
-    builder.Services.AddKernelPersistence(connectionString);
-    builder.Services.AddKernelGrantVisibility();
+    builder.Services.AddPlatformHostKernelRuntime(connectionString);
 }
 
 builder.Services.AddMassTransit(bus =>
