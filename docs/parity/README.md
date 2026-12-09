@@ -8,7 +8,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Platform | 16 | 16 | 1 | 0 | 10 | 3 | 2 | 0 | 0 | 6.3% | 6 |
 | Core | 102 | 102 | 0 | 0 | 62 | 40 | 0 | 0 | 0 | 0.0% | 0 |
-| Workspace | 94 | 94 | 16 | 0 | 64 | 14 | 0 | 0 | 0 | 17.0% | 0 |
+| Workspace | 94 | 94 | 19 | 0 | 61 | 14 | 0 | 0 | 0 | 20.2% | 0 |
 | Blueprint | 111 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 111 | 0.0% | 0 |
 | Folio | 88 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 0.0% | 0 |
 | Atlas | 92 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 92 | 0.0% | 0 |
@@ -17,7 +17,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | Allocate | 47 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 47 | 0.0% | 0 |
 | Vigil | 39 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 39 | 0.0% | 0 |
 | Lens | 68 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 68 | 0.0% | 0 |
-| Total | 814 | 212 | 17 | 0 | 136 | 57 | 2 | 0 | 602 | 2.1% | 6 |
+| Total | 814 | 212 | 20 | 0 | 133 | 57 | 2 | 0 | 602 | 2.5% | 6 |
 
 ## Top P0 and P1 candidates
 
@@ -42,11 +42,9 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 
 | ID | Product | Priority | Score | Spec | Gap |
 | --- | --- | --- | --- | --- | --- |
-| WORK-FEAT-709 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-02-clinical-tasks.md` | Dirty navigation confirmation and draft retention exist. Branch-wide detection and exactly-once closure need evidence. |
 | WORK-FEAT-710 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-02-clinical-tasks.md` | Scope reconciliation clears incompatible state. Delayed patient and visit responses require an authoritative scope check and stale-field te… |
 | WORK-FEAT-711 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-03-session-presentation.md` | OIDC gates protected routes. Distinct initialization, challenge, unavailable and recheck outcomes need joint proof. |
 | WORK-FEAT-714 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-03-session-presentation.md` | Session cleanup clears synchronized scope. Individual contribution withdrawal and cross-tab successor isolation need proof. |
-| WORK-FEAT-715 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-03-session-presentation.md` | Form drafts and save feedback exist. Lost acknowledgement remains unreconciled against authoritative status on reconnect. |
 | WORK-FEAT-720 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-04-form-design.md` | Demo USDM text applies explicitly. Live replacement, pending edits surviving older refresh and structural validation need proof. |
 | WORK-FEAT-726 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | The renderer evaluates visibility. Unresolved-target findings and retained declarations for the same live revision need proof. |
 | WORK-FEAT-728 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | Validation and previews exist. Prove impossible bounds are rejected on apply with the previous candidate unchanged. |
@@ -57,6 +55,8 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | WORK-FEAT-739 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-07-patient-identity-and-stewardship.md` | Trial screening retains a scoped subject code. General patient demographics and a required identifier type lack one authorized registration… |
 | WORK-FEAT-740 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-07-patient-identity-and-stewardship.md` | Screening validates canonical subject codes. Configurable identifier rules and active lookup exclusions need evidence. |
 | WORK-FEAT-741 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-07-patient-identity-and-stewardship.md` | Study screening rejects duplicate codes. Configurable reuse by identifier type and matching scope is absent. |
+| WORK-FEAT-743 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-07-patient-identity-and-stewardship.md` | Scoped participant search exists. General patient-name and identifier queries with retired-identity filtering and deduplicated counts lack … |
+| WORK-FEAT-753 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-09-observations-and-corrections.md` | Typed values round trip. Prove missing required concept datatype rejects capture on every admitted path. |
 
 ### Loop 2 (`BwjThACQ-1M`) — Tier 1 Golden Path: Blueprint, Folio & Atlas Workflows
 

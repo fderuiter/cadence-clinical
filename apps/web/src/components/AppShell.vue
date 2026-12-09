@@ -169,12 +169,14 @@ import { isDemoBuild } from "../utils/demoMode.js";
 import AppShellHeader from "./shell/AppShellHeader.vue";
 import { useAppShellWorkspaceNavigation } from "./shell/appShellScope.js";
 import { useAppShellChromeAndSession } from "./shell/useAppShellChromeAndSession.js";
+import { provideDirtyBranchBoundary } from "../composables/useUnsavedNavigationGuard";
 
 const ClinicalThemeToggle = defineAsyncComponent(
   () => import("./ShellThemeToggle.vue")
 );
 
 provide("inAppShell", true);
+provideDirtyBranchBoundary("Cadence Workspace");
 
 const authStore = useAuthStore();
 const pinia = resolveStorePinia(authStore);
