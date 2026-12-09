@@ -25,38 +25,49 @@ internal static class CoreEndpoints
             .WithSummary("Lists active Cadence product modules registered in the platform host.")
             .RequireGxPCapability("core.modules.read");
 
-        group.MapGet("/audit/verify", (
+        group.MapGet("/audit/verify", async (
                 HttpContext httpContext,
                 IGxPScopeGuard scopeGuard,
-                IGxPMerkleAuditService auditService,
-                string? entityName) =>
+                IGxPDurableAuditVerifier auditVerifier,
+                string? entityName,
+                CancellationToken cancellationToken) =>
             {
                 GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-                GxPAuditVerificationResult result = auditService.VerifyChain(caller.TenantId, entityName);
+                GxPDurableAuditVerificationResult result = await auditVerifier
+                    .VerifyAsync(caller.TenantId, entityName, cancellationToken)
+                    .ConfigureAwait(false);
                 return TypedResults.Ok(result);
             })
             .WithName("VerifyCoreAuditChain")
-            .WithSummary("Verifies cryptographic integrity of the caller's tenant Merkle audit chain.")
+            .WithSummary("Verifies cryptographic integrity of the caller's durable PostgreSQL Merkle audit chain.")
             .RequireGxPCapability("core.audit.verify");
 
-        group.MapGet("/audit/integrity", (
+        group.MapGet("/audit/integrity", async (
                 HttpContext httpContext,
                 IGxPScopeGuard scopeGuard,
-                IGxPMerkleAuditService auditService,
-                string? entityName) =>
+                IGxPDurableAuditVerifier auditVerifier,
+                string? entityName,
+                CancellationToken cancellationToken) =>
             {
                 GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-                GxPAuditVerificationResult result = auditService.VerifyChain(caller.TenantId, entityName);
-                string message = result.IsValid
-                    ? $"Verified {result.VerifiedCount} Merkle audit entries with intact sequential chaining."
-                    : result.FailureReason ?? "Audit integrity check failed.";
+                GxPDurableAuditVerificationResult result = await auditVerifier
+                    .VerifyAsync(caller.TenantId, entityName, cancellationToken)
+                    .ConfigureAwait(false);
                 return TypedResults.Ok(new CoreAuditIntegrityResponse(
-                    result.IsValid,
-                    message,
-                    result.VerifiedCount));
+                    result.Verified,
+                    result.Status,
+                    result.Message,
+                    result.VerifiedCount,
+                    result.LatestSealSequence,
+                    result.MerkleRootSha256,
+                    result.VerifiedAtUtc,
+                    result.BrokenAtSequence,
+                    result.FailureReason,
+                    result.KernelEntriesVerified,
+                    result.AssureEntriesVerified));
             })
             .WithName("GetCoreAuditIntegrity")
-            .WithSummary("Verifies cryptographic integrity of the caller's tenant Merkle audit ledger.")
+            .WithSummary("Verifies cryptographic integrity of the caller's durable PostgreSQL audit ledger and Kernel seals.")
             .RequireGxPCapability("core.audit.verify");
 
         group.MapGet("/authority/check", async (
@@ -91,8 +102,16 @@ internal static class CoreEndpoints
 
     private sealed record CoreAuditIntegrityResponse(
         bool Verified,
+        string Status,
         string Message,
-        int VerifiedCount);
+        long VerifiedCount,
+        long LatestSealSequence,
+        string MerkleRootSha256,
+        System.DateTimeOffset VerifiedAtUtc,
+        long? BrokenAtSequence,
+        string? FailureReason,
+        long KernelEntriesVerified,
+        long AssureEntriesVerified);
 
     private sealed record CoreAuthorityCheckResponse(
         string ActorId,

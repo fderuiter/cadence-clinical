@@ -37,12 +37,15 @@ public sealed class AssureDbContext(DbContextOptions<AssureDbContext> options)
 
     public DbSet<AssureReleaseDisposition> ReleaseDispositions => Set<AssureReleaseDisposition>();
 
+    public DbSet<AssureInspectionBinder> InspectionBinders => Set<AssureInspectionBinder>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
 
         ConfigureQualityEntities(modelBuilder);
         ConfigureKriAndDispositionEntities(modelBuilder);
+        ConfigureInspectionBinderEntity(modelBuilder);
         modelBuilder.ConfigureGxPProductSignatureTokens();
 
         base.OnModelCreating(modelBuilder);
@@ -232,6 +235,38 @@ public sealed class AssureDbContext(DbContextOptions<AssureDbContext> options)
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
             entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.UseRevision, e.DecidedAtUtc });
+        });
+    }
+
+    private static void ConfigureInspectionBinderEntity(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AssureInspectionBinder>(entity =>
+        {
+            entity.ToTable("inspection_binders", AssureSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
+            entity.Property(e => e.BinderCode).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.StudyCode).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.Format).HasMaxLength(32).IsRequired();
+            entity.Property(e => e.MerkleRootSha256).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.BinderDigestSha256).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.PdfContentBytes).IsRequired();
+            entity.Property(e => e.MerkleProofsJson).IsRequired();
+            entity.Property(e => e.LockCertificateRef).HasMaxLength(256);
+            entity.Property(e => e.CasebookDigestsJson).IsRequired();
+            entity.Property(e => e.CsaManifestJson).IsRequired();
+            entity.Property(e => e.SignerActorId).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.SignerDisplayName).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.SignatureReceiptId).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.SignatureHash).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.SignatureTokenId).HasMaxLength(128);
+            entity.Property(e => e.AuditBlockHash).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.BinderCode }).IsUnique();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.AssembledAtUtc });
         });
     }
 }
