@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel;
+using Cadence.Kernel.Commands;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
@@ -173,17 +174,18 @@ public sealed class HttpKnowledgeKernelTrustClient(
             throw new InvalidOperationException("Kernel artifact registration returned no artifact version reference.");
         }
 
+        bool isProtocolTraining = !string.IsNullOrWhiteSpace(trimmedStudy) && protocolVersionNumber > 0;
         using var qualReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/kernel/qualifications")
         {
             Content = JsonContent.Create(new
             {
                 holderId,
                 holderKind = "Person",
-                kind = "Training",
+                kind = isProtocolTraining ? nameof(QualificationKind.ProtocolTraining) : nameof(QualificationKind.Training),
                 code = string.IsNullOrWhiteSpace(qualificationCode) ? "protocol_training" : qualificationCode.Trim(),
                 evidenceRef = artifactVersionRef,
-                studyCode = trimmedStudy,
-                protocolVersionNumber = protocolVersionNumber > 0 ? protocolVersionNumber : 1,
+                studyCode = isProtocolTraining ? trimmedStudy : null,
+                protocolVersionNumber = isProtocolTraining ? protocolVersionNumber : (int?)null,
                 validFrom = completedAt,
             }, options: SnakeJson),
         };
@@ -192,6 +194,14 @@ public sealed class HttpKnowledgeKernelTrustClient(
         qualRes.EnsureSuccessStatusCode();
         var qual = await qualRes.Content.ReadFromJsonAsync<WireQualificationResponse>(SnakeJson, ct).ConfigureAwait(false)
             ?? throw new InvalidOperationException("Kernel qualification recording returned an empty payload.");
+        if (isProtocolTraining
+            && string.IsNullOrWhiteSpace(qual.ProtocolVersionRef)
+            && (qual.ProtocolVersionId is null || qual.ProtocolVersionId == Guid.Empty))
+        {
+            throw new InvalidOperationException(
+                "Kernel qualification recording returned no protocol version reference for a ProtocolTraining qualification.");
+        }
+
         string qualificationRef = !string.IsNullOrWhiteSpace(qual.Ref)
             ? qual.Ref!
             : $"qualification:{qual.QualificationId:D}";
@@ -281,7 +291,9 @@ public sealed class HttpKnowledgeKernelTrustClient(
 
     private sealed record WireQualificationResponse(
         string? Ref,
-        Guid QualificationId);
+        Guid QualificationId,
+        string? ProtocolVersionRef,
+        Guid? ProtocolVersionId);
 }
 
 public sealed class InMemoryKnowledgeKernelTrustClient : IKnowledgeKernelTrustClient
