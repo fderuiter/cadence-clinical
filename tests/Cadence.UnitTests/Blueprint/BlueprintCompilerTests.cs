@@ -412,15 +412,29 @@ public sealed class BlueprintCompilerTests
             tenantKey,
             studyKey,
             "v1.0-bad-odm",
-            "<ODM><Study><Broken",
+            "not-xml-odm-payload",
             [],
             [],
             "Malformed ODM payload",
             PayloadFormat: "odm_xml");
 
-        Func<Task> act = () => compiler.CompileProtocolAsync(caller, badOdm, ct);
-        (await act.Should().ThrowAsync<BlueprintCompilationException>())
-            .Which.Problems.Should().NotBeEmpty();
+        Func<Task> badOdmAct = () => compiler.CompileProtocolAsync(caller, badOdm, ct);
+        (await badOdmAct.Should().ThrowAsync<BlueprintCompilationException>())
+            .Which.ErrorCode.Should().Be("BLUEPRINT.INVALID_ODM_XML");
+
+        var badUsdm = new BlueprintCompilationRequest(
+            tenantKey,
+            studyKey,
+            "v1.0-bad-usdm",
+            """{"notAUsdmDocument": true}""",
+            [],
+            [],
+            "Malformed USDM payload",
+            PayloadFormat: "usdm_json");
+
+        Func<Task> badUsdmAct = () => compiler.CompileProtocolAsync(caller, badUsdm, ct);
+        (await badUsdmAct.Should().ThrowAsync<BlueprintCompilationException>())
+            .Which.ErrorCode.Should().Be("BLUEPRINT.INVALID_USDM_DESIGN");
     }
 
     [Fact]

@@ -177,12 +177,12 @@ internal static class BlueprintDesignCompilationPipeline
         if (!string.IsNullOrWhiteSpace(payloadFormat))
         {
             string normalized = payloadFormat.Trim().ToLowerInvariant();
-            if (normalized is "odm" or "odm-xml" or "odmxml" or "xml")
+            if (normalized is "odm" or "odm-xml" or "odm_xml" or "odmxml" or "xml")
             {
                 return ProtocolImportFormat.OdmXml;
             }
 
-            if (normalized is "usdm" or "usdm-json" or "usdmjson" or "json")
+            if (normalized is "usdm" or "usdm-json" or "usdm_json" or "usdmjson" or "json")
             {
                 return ProtocolImportFormat.UsdmJson;
             }
@@ -200,7 +200,7 @@ internal static class BlueprintDesignCompilationPipeline
     private static bool IsStructuredUsdmPayload(string trimmedPayload, string? explicitFormat)
     {
         if (!string.IsNullOrWhiteSpace(explicitFormat)
-            && explicitFormat.Trim().Equals("usdm", StringComparison.OrdinalIgnoreCase))
+            && explicitFormat.Trim().ToLowerInvariant() is "usdm" or "usdm-json" or "usdm_json" or "usdmjson")
         {
             return true;
         }
