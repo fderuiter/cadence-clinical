@@ -10,6 +10,9 @@ namespace Cadence.ToolingCore.Services;
 
 public static partial class DocIndexSyncService
 {
+    // The Stage C integrity sentinel verifies this immutable export independently.
+    private const string CleanRoomBaselineDirectory = "clean-room-baseline";
+
     private static readonly HashSet<string> ExcludedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
         "node_modules",
@@ -346,7 +349,7 @@ public static partial class DocIndexSyncService
         foreach (string subDir in Directory.GetDirectories(docsDir))
         {
             string subName = Path.GetFileName(subDir);
-            if (ExcludedDirectories.Contains(subName))
+            if (ExcludedDirectories.Contains(subName) || subName == CleanRoomBaselineDirectory)
             {
                 continue;
             }
@@ -407,7 +410,8 @@ public static partial class DocIndexSyncService
         foreach (var subDir in Directory.GetDirectories(currentDir))
         {
             string subName = Path.GetFileName(subDir);
-            if (!ExcludedDirectories.Contains(subName))
+            if (!ExcludedDirectories.Contains(subName) &&
+                !(currentDir == docsDir && subName == CleanRoomBaselineDirectory))
             {
                 ScanDirRecursive(subDir, docsDir, result);
             }

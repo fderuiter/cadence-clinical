@@ -27,6 +27,7 @@ When you add or rename a non-ADR document under `docs/`, run `pnpm cadence gener
 | [Clinical Kernel & roadmap index](kernel/INDEX.md) | Normative | Clinical Kernel v0.2 specification, rule packs, indicators, mapping specs, and clock migration (`docs/kernel/`) |
 | [Python-to-.NET port archive index](migration/DOC_INDEX.md) | Historical | Completed Phase 0 audits and bounded-context migration slice records (`docs/migration/`) |
 | [OpenAPI specifications index](openapi/INDEX.md) | Generated | Exported `.NET` OpenAPI specification guide (`docs/openapi/`) |
+| [parity documentation index](parity/INDEX.md) | Current | Documentation shard for `docs/parity/` |
 | [Root & cross-cutting guides index](ROOT_INDEX.md) | Current | Onboarding, architecture, local dev, testing, CI, CLI, and root policies (`docs/*.md` and repo root) |
 | [Database schema reference index](schema/INDEX.md) | Generated | Per-module EF Core database schema pages (`docs/schema/`) |
 | [SDLC, validation & GxP index](SDLC/INDEX.md) | Current | GxP qualification snapshots, signature token contract, and pre-kernel SDLC baselines (`docs/SDLC/`) |
