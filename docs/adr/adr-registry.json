@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 631,
-    "active": 409,
+    "total": 635,
+    "active": 413,
     "byStatus": {
-      "Accepted": 151,
+      "Accepted": 155,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 279,
+    "activeWithConcreteEnforcement": 283,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 68.22
+    "enforcementCoveragePercent": 68.52
   },
   "adrs": [
     {
@@ -14903,6 +14903,60 @@
       ]
     },
     {
+      "id": "ADR-KERNEL-20261209-bounded-audit-evidence-retrieval-and-retention",
+      "title": "Bounded Audit Evidence Retrieval, Envelope v2, and Retention Invariance",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-09-bounded-audit-evidence-retrieval-and-retention.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Core"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2449",
+        "ADR-2485",
+        "ADR-2664"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Kernel/Bc06EvidenceAndSignatureTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-KERNEL-20261209-clinical-notification-subscription-profiles-and-matching",
+      "title": "Clinical Notification Subscription Profiles and Grant-Checked Matching",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-09-clinical-notification-subscription-profiles-and-matching.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Core"
+      ],
+      "gxpImpact": [
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2485",
+        "ADR-2664"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Kernel/Bc06ClinicalNotificationSubscriptionTests.cs"
+      ]
+    },
+    {
       "id": "ADR-KERNEL-20261209-context-bound-fail-closed-protocol-conformance-gate",
       "title": "Context-Bound Fail-Closed Protocol Conformance Gate",
       "category": "kernel",
@@ -14953,6 +15007,32 @@
       ],
       "enforcedBy": [
         "tests/Cadence.UnitTests/Kernel/ObservationParityTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-KERNEL-20261209-version-bound-signature-linkage-and-export-manifestation",
+      "title": "Version-Bound Electronic Signature Linkage and Export Manifestation",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-09-version-bound-signature-linkage-and-export-manifestation.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Core"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2481",
+        "ADR-2664"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Kernel/Bc06EvidenceAndSignatureTests.cs"
       ]
     },
     {
@@ -15269,6 +15349,34 @@
       ],
       "enforcedBy": [
         "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261209-consent-disclosure-audit-and-subscription-activation-governance",
+      "title": "Consent Disclosure Decision Auditing and Subscription Activation Governance",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-09-consent-disclosure-audit-and-subscription-activation-governance.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-KERNEL-20261209-clinical-notification-subscription-profiles-and-matching",
+        "ADR-2664"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Beacon/Bc06ConsentDisclosureAuditTests.cs",
+        "tests/Cadence.UnitTests/Kernel/Bc06ClinicalNotificationSubscriptionTests.cs"
       ]
     },
     {

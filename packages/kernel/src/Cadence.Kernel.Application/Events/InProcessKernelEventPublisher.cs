@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Modules;
+using Cadence.Kernel.Notifications;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -18,6 +19,8 @@ namespace Cadence.Kernel.Application.Events;
 /// commands it sends are attributed and authorized as <c>svc:&lt;name&gt;</c> (K-TX-5). Every consumer that handles the
 /// event is called even when an earlier one fails; any failure is rethrown so the relay retries the event, and the
 /// consumers that already succeeded replay their stored command outcome on the retry.
+/// Also invokes <see cref="IClinicalNotificationMatcher"/> when registered so active clinical notification
+/// subscriptions match committed record versions with live grant re-evaluation (CORE-FEAT-746).
 /// </summary>
 internal sealed class InProcessKernelEventPublisher(
     IServiceScopeFactory scopes,
@@ -29,6 +32,23 @@ internal sealed class InProcessKernelEventPublisher(
     {
         ArgumentNullException.ThrowIfNull(envelope);
         List<Exception> failures = [];
+
+        // Match committed event versions against active clinical notification subscriptions (CORE-FEAT-746).
+        await using (var matchScope = scopes.CreateAsyncScope())
+        {
+            if (matchScope.ServiceProvider.GetService<IClinicalNotificationMatcher>() is { } matcher)
+            {
+                try
+                {
+                    await matcher.MatchCommittedEventAsync(envelope, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    failures.Add(new InvalidOperationException($"Clinical notification matcher failed on {envelope.Type} {envelope.EventId}.", ex));
+                }
+            }
+        }
+
         foreach (var registration in _consumers)
         {
             await using var scope = scopes.CreateAsyncScope();

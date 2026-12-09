@@ -88,6 +88,7 @@ internal sealed class AttestationConfiguration : IEntityTypeConfiguration<Attest
         builder.Property(x => x.Meaning).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(x => x.TargetKind).HasMaxLength(64).IsRequired();
         builder.Property(x => x.TargetId).IsRequired();
+        builder.Property(x => x.TargetVersion);
         builder.Property(x => x.TargetContentHash).HasMaxLength(ContentHash.Length).IsRequired();
         builder.Ignore(x => x.Target);
         builder.Property(x => x.AuthenticatedAt).IsRequired();
@@ -95,6 +96,7 @@ internal sealed class AttestationConfiguration : IEntityTypeConfiguration<Attest
         builder.Property(x => x.RecordedAt).IsRequired();
         builder.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
         builder.HasIndex(x => new { x.TenantId, x.TargetKind, x.TargetId });
+        builder.HasIndex(x => new { x.TenantId, x.TargetKind, x.TargetId, x.TargetVersion });
         builder.HasAlternateKey(x => new { x.TenantId, x.Id });
         builder.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         AuditColumns.Configure(builder);

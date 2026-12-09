@@ -1241,11 +1241,12 @@
     "product": "core",
     "kind": "AMB",
     "summary": "Audit history views and retention serve different purposes. Time boundaries, prior timestamps and field visibility need confirmation. · Records governance · Verify cutoff, date-only interpretation, timezone, historical authority and export completeness under CORE-FEAT-743.",
-    "status": "Needs-New-ADR",
+    "status": "Resolved-By-Existing-ADR",
     "linked_adr_ids": [
-      "ADR-2449"
+      "ADR-2449",
+      "ADR-KERNEL-20261209-bounded-audit-evidence-retrieval-and-retention"
     ],
-    "rationale": "Activity projection leaves export cutoffs, timezone and historical authority undecided."
+    "rationale": "Resolved by ADR-KERNEL-20261209-bounded-audit-evidence-retrieval-and-retention: audit hash envelope v2 binds DelegatedClientId, OccurredValid, and Outcome while preserving v1 compatibility; bounded [From, To] read-only retrieval via IAuditEvidenceReader and ActivityQuery enforces INodeVisibility without mutating retained records."
   },
   {
     "id": "CORE-AMB-709",
@@ -1287,12 +1288,13 @@
     "product": "core",
     "kind": "AMB",
     "summary": "Platform signature delta. Publication or approval state and signature linkage have no established end-to-end binding. Existing records require a decision on coverage and migration. · Platform signatures and quality · Demonstrate version-bound manifestation and readable export across amendment and restore under CORE-FEAT-745.",
-    "status": "Needs-New-ADR",
+    "status": "Resolved-By-Existing-ADR",
     "linked_adr_ids": [
       "ADR-2452",
-      "ADR-2259"
+      "ADR-2259",
+      "ADR-KERNEL-20261209-version-bound-signature-linkage-and-export-manifestation"
     ],
-    "rationale": "Exact native signatures are approved. Migrated publication signatures and readable restored manifestations need a decision."
+    "rationale": "Resolved by ADR-KERNEL-20261209-version-bound-signature-linkage-and-export-manifestation: Attestation persists TargetVersion, rejects version mismatches, preserves historical signatures across amendments, and manifests versioned TargetRef (@<version>) and cadence:TargetVersion across Casebook and CDISC ODM XML exports."
   },
   {
     "id": "CORE-AMB-713",
@@ -1323,12 +1325,13 @@
     "product": "core",
     "kind": "AMB",
     "summary": "Platform notification delta. Retry interval, order, delivery windows, terminal retention and deduplication are unresolved. Webhook, socket and automation consumers may require distinct profiles. · Platform notifications and operations · Test acknowledgment loss, exhaustion, replay, entitlement loss and consumer deduplication under CORE-FEAT-746 through CORE-FEAT-748.",
-    "status": "Needs-New-ADR",
+    "status": "Resolved-By-Existing-ADR",
     "linked_adr_ids": [
       "ADR-2334",
-      "ADR-2449"
+      "ADR-2449",
+      "ADR-KERNEL-20261209-clinical-notification-subscription-profiles-and-matching"
     ],
-    "rationale": "Retry and outbox are decided. Per-channel order, windows, retention and deduplication remain open."
+    "rationale": "Resolved by ADR-KERNEL-20261209-clinical-notification-subscription-profiles-and-matching: ClinicalNotificationSubscription enforces per-channel profile validation, committed-version matching, unique (SubscriptionId, Subject, AggregateVersion) deduplication, and live INodeVisibility re-evaluation."
   },
   {
     "id": "CORE-AMB-716",
@@ -1509,13 +1512,14 @@
     "product": "core",
     "kind": "AMB",
     "summary": "Platform audit and notifications deltas. Consent audit scope, subscription activation, export guide, output expiry and delayed delivery authority need ownership decisions. · Platform audit, platform notifications and operations · Open. Exercise consent denial evidence, disabled channels, cancellation races and revoked polling or retrieval. CORE-FEAT-783 through CORE-FEAT-785.",
-    "status": "Needs-New-ADR",
+    "status": "Resolved-By-Existing-ADR",
     "linked_adr_ids": [
       "ADR-2334",
       "ADR-2217",
-      "ADR-2449"
+      "ADR-2449",
+      "ADR-PLATFORM-20261209-consent-disclosure-audit-and-subscription-activation-governance"
     ],
-    "rationale": "Consent and notification decisions leave disclosure audit, deferred authority and export expiry open."
+    "rationale": "Resolved by ADR-PLATFORM-20261209-consent-disclosure-audit-and-subscription-activation-governance: IConsentDisclosureAuditService records both permitted and policy-denied disclosures in the Merkle chain with zero-leak masked retrieval, and subscription activation requires profile validation keeping disabled channels inactive."
   },
   {
     "id": "FOLI-ADR-701",

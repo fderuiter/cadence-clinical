@@ -237,8 +237,13 @@ internal static class KernelExportStreamer
             .ToList();
 
         var attestationsByTarget = visibleAttestations
-            .GroupBy(a => a.TargetId)
-            .ToDictionary(g => g.Key, g => g.ToList());
+            .GroupBy(a => (a.TargetId, a.TargetVersion))
+            .OrderBy(g => g.Key.TargetId)
+            .ThenBy(g => g.Key.TargetVersion ?? 0L)
+            .GroupBy(g => g.Key.TargetId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.SelectMany(vg => vg).ToList());
 
         foreach (var enrollmentGroup in visibleRowsByEnrollment)
         {
@@ -598,7 +603,7 @@ internal static class KernelExportStreamer
 
                 return new KernelCasebookAttestationView(
                     NodeRef.For(a.AttestationId).ToString(),
-                    new NodeRef(a.TargetKind, a.TargetId).ToString(),
+                    new NodeRef(a.TargetKind, a.TargetId, a.TargetVersion).ToString(),
                     a.Meaning.ToString(),
                     isBlindedForm ? "masked" : a.ActorId,
                     a.AuthenticatedAt,
@@ -1923,6 +1928,7 @@ internal static class KernelExportStreamer
         string siteCode)
     {
         await xml.WriteStartElementAsync(null, "Signature", OdmNamespace).ConfigureAwait(false);
+        await xml.WriteAttributeStringAsync("cadence", "TargetRef", CadenceNamespace, att.TargetRef).ConfigureAwait(false);
         await xml.WriteStartElementAsync(null, "UserRef", OdmNamespace).ConfigureAwait(false);
         await xml.WriteAttributeStringAsync(null, "UserOID", null, att.SignerId).ConfigureAwait(false);
         await xml.WriteEndElementAsync().ConfigureAwait(false);
@@ -2140,6 +2146,20 @@ internal static class KernelExportStreamer
         bool blindedSignature)
     {
         await xml.WriteStartElementAsync(null, "Signature", OdmNamespace).ConfigureAwait(false);
+        await xml.WriteAttributeStringAsync(
+            "cadence",
+            "TargetRef",
+            CadenceNamespace,
+            blindedSignature ? "masked" : new NodeRef(att.TargetKind, att.TargetId, att.TargetVersion).ToString()).ConfigureAwait(false);
+        if (!blindedSignature && att.TargetVersion is { } targetVersion)
+        {
+            await xml.WriteAttributeStringAsync(
+                "cadence",
+                "TargetVersion",
+                CadenceNamespace,
+                targetVersion.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        }
+
         await xml.WriteStartElementAsync(null, "UserRef", OdmNamespace).ConfigureAwait(false);
         await xml.WriteAttributeStringAsync(null, "UserOID", null, blindedSignature ? "masked" : att.ActorId).ConfigureAwait(false);
         await xml.WriteEndElementAsync().ConfigureAwait(false);

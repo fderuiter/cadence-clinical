@@ -6,12 +6,12 @@ Stage C-2 parity ledger view for Tier 1 (Blueprint, Folio, Atlas, Beacon) and Ti
 
 | Scope | Total | Audited | Implemented | Exceeds-Benchmark | Partial | Missing | Divergent | Cadence-Unique | Unassessed | Benchmark coverage | Protected |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Blueprint | 111 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 111 | 0.0% | 0 |
+| Blueprint | 111 | 15 | 15 | 0 | 0 | 0 | 0 | 0 | 96 | 13.5% | 0 |
 | Folio | 88 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 0.0% | 0 |
 | Atlas | 92 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 92 | 0.0% | 0 |
 | Beacon | 73 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 73 | 0.0% | 0 |
 | Assure | 84 | 30 | 30 | 0 | 0 | 0 | 0 | 0 | 54 | 35.7% | 0 |
-| Total | 448 | 30 | 30 | 0 | 0 | 0 | 0 | 0 | 418 | 6.7% | 0 |
+| Total | 448 | 45 | 45 | 0 | 0 | 0 | 0 | 0 | 403 | 10.0% | 0 |
 
 ## Requirement assessments
 
@@ -278,11 +278,11 @@ Stage C-2 parity ledger view for Tier 1 (Blueprint, Folio, Atlas, Beacon) and Ti
 | BLUE-FEAT-710 | Specify interventions | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-711 | Associate objectives and endpoints | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-712 | Specify eligibility criteria | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-714 | Create a minor review snapshot | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-715 | Lock a major publication snapshot | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-716 | Reopen for amendment | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-717 | Read an explicit historical version | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-718 | Release a study bundle | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
+| BLUE-FEAT-714 | Create a minor review snapshot | Implemented | 2/2 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintAmendmentSimulationPipeline.cs`, `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.cs`, `platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs`, `tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs` | — | — |
+| BLUE-FEAT-715 | Lock a major publication snapshot | Implemented | 2/2 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintAmendmentSimulationPipeline.cs`, `products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs`, `tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs` | — | — |
+| BLUE-FEAT-716 | Reopen for amendment | Implemented | 1/1 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintAmendmentSimulationPipeline.cs`, `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs` | — | — |
+| BLUE-FEAT-717 | Read an explicit historical version | Implemented | 1/1 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintAmendmentSimulationPipeline.cs`, `platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs` | — | — |
+| BLUE-FEAT-718 | Release a study bundle | Implemented | 1/1 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintAmendmentSimulationPipeline.cs`, `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs` | — | — |
 | BLUE-FEAT-719 | Inspect change history | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-721 | Check release authority | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-722 | Browse terminology catalogues | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
@@ -318,9 +318,9 @@ Stage C-2 parity ledger view for Tier 1 (Blueprint, Folio, Atlas, Beacon) and Ti
 | BLUE-FEAT-752 | Group schedule rows | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-753 | Annotate the schedule | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-754 | Preview protocol schedule | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-756 | Retrieve a structured USDM design | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-757 | Export ODM form metadata | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-758 | Import ODM form metadata | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
+| BLUE-FEAT-756 | Retrieve a structured USDM design | Implemented | 2/2 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs`, `platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs`, `tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs` | — | — |
+| BLUE-FEAT-757 | Export ODM form metadata | Implemented | 2/2 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs`, `platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs`, `tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs` | — | — |
+| BLUE-FEAT-758 | Import ODM form metadata | Implemented | 2/2 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs`, `platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs`, `tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs` | — | — |
 | BLUE-FEAT-759 | Browse CDASH implementation guidance | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-760 | Hand off protocol design content | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-761 | Export a study transfer package | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
@@ -328,16 +328,16 @@ Stage C-2 parity ledger view for Tier 1 (Blueprint, Folio, Atlas, Beacon) and Ti
 | BLUE-FEAT-763 | Prevalidate a template | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-764 | Report item errors for batch edits | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-765 | Resolve biomedical concept references | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-766 | Resolve form inputs | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-767 | Project capture items and response codes | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
+| BLUE-FEAT-766 | Resolve form inputs | Implemented | 1/1 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs`, `platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs` | `tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs` | — | — |
+| BLUE-FEAT-767 | Project capture items and response codes | Implemented | 2/2 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs`, `platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs`, `tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs` | — | — |
 | BLUE-FEAT-768 | Export structured and annotated forms | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-769 | Project trial design definitions | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-770 | Produce variable metadata and dataset shells | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-771 | Apply supported capture-to-tabulation mappings | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-772 | Link outputs to source revisions | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-773 | Report mapping and semantic loss | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-774 | Distinguish structural and rule results | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-FEAT-775 | Review revision impact | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
+| BLUE-FEAT-772 | Link outputs to source revisions | Implemented | 2/2 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.cs`, `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs`, `tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs` | — | — |
+| BLUE-FEAT-773 | Report mapping and semantic loss | Implemented | 2/2 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs`, `tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs` | — | — |
+| BLUE-FEAT-774 | Distinguish structural and rule results | Implemented | 2/2 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs`, `products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs`, `tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs` | — | — |
+| BLUE-FEAT-775 | Review revision impact | Implemented | 2/2 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintAmendmentSimulationPipeline.cs`, `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.cs`, `products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs`, `tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs` | — | — |
 | BLUE-FEAT-776 | Search vocabulary | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-777 | Select concepts | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-FEAT-778 | Mark explicit exclusions | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
@@ -367,7 +367,7 @@ Stage C-2 parity ledger view for Tier 1 (Blueprint, Folio, Atlas, Beacon) and Ti
 | BLUE-NFR-703 | Privacy owner — The data owner shall account for every personal field with purpose, legal basis, authorized access, retention and disposition. | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-NFR-704 | Records owner — The records service shall preserve a reconstructable timestamped audit chain for every sampled applicable transition through its approved retention period. | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-NFR-705 | Signing owner — The signing service shall bind the signer, signing time and meaning to the exact record version in all readable manifestations. | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
-| BLUE-NFR-706 | Continuity owner — The service shall recover every acknowledged record and audit transition in design-basis failures with RPO zero. | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
+| BLUE-NFR-706 | Continuity owner — The service shall recover every acknowledged record and audit transition in design-basis failures with RPO zero. | Implemented | 2/2 | No | Verified-Complete | `products/blueprint/Cadence.Products.Blueprint/BlueprintModule.cs`, `products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.cs`, `products/blueprint/Cadence.Products.Blueprint/Persistence/BlueprintDbContext.cs`, `products/blueprint/Cadence.Products.Blueprint/Persistence/Migrations/20261209000000_AlignBlueprintAuditLogAndMetadata.cs` | `tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs`, `tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs` | — | — |
 | BLUE-NFR-707 | Operations owner — The service shall restore eligible critical interactions within 60 minutes of service loss. | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-NFR-708 | Release engineering owner — The service shall complete the upgrade with zero deployment-caused failed critical requests within the supported overlap. | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
 | BLUE-NFR-709 | Observability owner — The service shall correlate every sampled critical transaction across its service and transfer boundaries. | Unassessed | 0/0 | No | Unassessed | — | — | — | — |
