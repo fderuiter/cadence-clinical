@@ -40,6 +40,8 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
 
         services.AddGxPProductPostgres<BeaconDbContext>(configuration, SchemaName);
         services.AddGxPProductSignatureTokens<BeaconDbContext>();
+        services.AddGxPBiometricLiveness();
+        services.AddBeaconComprehensionAttestation();
 
         services.Configure<DemographicsEncryptionOptions>(options =>
         {

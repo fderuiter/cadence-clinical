@@ -16,6 +16,7 @@ namespace Cadence.Products.Beacon.Contracts;
 /// <param name="MinimumComprehensionScore">Minimum required comprehension score between 0 and 100.</param>
 /// <param name="RequiresReconsent">Indicates whether this revision gates clinical workflows pending re-consent.</param>
 /// <param name="PublishedAtUtc">UTC timestamp when this revision was published.</param>
+/// <param name="ComprehensionAnswerKey">Optional server-held comprehension quiz answer key (question ID to expected answer).</param>
 public sealed record ConsentTemplateSummary(
     string TemplateCode,
     string ConsentRevision,
@@ -24,10 +25,53 @@ public sealed record ConsentTemplateSummary(
     string DocumentDigestSha256,
     int MinimumComprehensionScore,
     bool RequiresReconsent,
-    DateTimeOffset PublishedAtUtc);
+    DateTimeOffset PublishedAtUtc,
+    IReadOnlyDictionary<string, string>? ComprehensionAnswerKey = null);
 
 /// <summary>
-/// Request payload for participant electronic consent submission with comprehension and biometric liveness checks.
+/// Request payload for server-graded participant consent comprehension quiz attempts.
+/// </summary>
+/// <param name="TenantKey">Typed tenant identifier.</param>
+/// <param name="StudyKey">Typed study identifier.</param>
+/// <param name="ParticipantKey">Typed participant identifier.</param>
+/// <param name="TemplateCode">Pinned template code.</param>
+/// <param name="ConsentRevision">Pinned consent revision.</param>
+/// <param name="Locale">BCP-47 locale tag presented to the participant.</param>
+/// <param name="DocumentDigestSha256">SHA-256 digest of the exact consent document presented.</param>
+/// <param name="Answers">Submitted comprehension answers keyed by question identifier.</param>
+public sealed record ParticipantComprehensionAttemptRequest(
+    ClinicalTenantId TenantKey,
+    ClinicalStudyId StudyKey,
+    ClinicalParticipantId ParticipantKey,
+    string TemplateCode,
+    string ConsentRevision,
+    string Locale,
+    string DocumentDigestSha256,
+    IReadOnlyDictionary<string, string> Answers);
+
+/// <summary>
+/// Server-graded comprehension attempt result carrying a signed attestation token when the threshold is met.
+/// </summary>
+/// <param name="Passed">True when the server-computed score met or exceeded the template minimum.</param>
+/// <param name="Score">Server-computed comprehension score between 0 and 100.</param>
+/// <param name="MinimumRequiredScore">Minimum score required by the pinned consent template.</param>
+/// <param name="AttestationToken">Short-lived single-use HMAC-SHA256 comprehension attestation token when <paramref name="Passed"/> is true.</param>
+/// <param name="ExpiresAtUtc">UTC expiry timestamp of <paramref name="AttestationToken"/> when issued.</param>
+/// <param name="FailureCode">Machine-readable failure code when rejected.</param>
+/// <param name="FailureDetail">Human-readable remediation detail when rejected.</param>
+/// <param name="RemediationRequired">True when the participant can remediate and retry the comprehension quiz.</param>
+public sealed record ParticipantComprehensionAttemptOutcome(
+    bool Passed,
+    int Score,
+    int MinimumRequiredScore,
+    string? AttestationToken,
+    DateTimeOffset? ExpiresAtUtc,
+    string? FailureCode,
+    string? FailureDetail,
+    bool RemediationRequired);
+
+/// <summary>
+/// Request payload for participant electronic consent submission with server-signed comprehension and biometric liveness attestations.
 /// </summary>
 /// <param name="TenantKey">Typed tenant identifier.</param>
 /// <param name="StudyKey">Typed study identifier.</param>
@@ -36,10 +80,8 @@ public sealed record ConsentTemplateSummary(
 /// <param name="TemplateCode">Pinned template code.</param>
 /// <param name="ConsentRevision">Pinned consent revision.</param>
 /// <param name="Locale">BCP-47 locale tag signed by the participant.</param>
-/// <param name="ComprehensionScore">Achieved comprehension score between 0 and 100.</param>
-/// <param name="LivenessAttestationToken">Single-use biometric liveness attestation token.</param>
-/// <param name="LivenessScore">Anti-spoof liveness confidence score between 0 and 1.</param>
-/// <param name="SignerDisplayName">Full legal or verified display name of the signer.</param>
+/// <param name="ComprehensionAttestationToken">Single-use server-signed comprehension attestation token.</param>
+/// <param name="LivenessAttestationToken">Single-use HMAC-SHA256 biometric liveness attestation token.</param>
 /// <param name="SigningIntent">Explicit 21 CFR Part 11 signing meaning.</param>
 /// <param name="DocumentDigestSha256">SHA-256 digest of the exact consent document presented.</param>
 public sealed record ParticipantConsentSubmissionRequest(
@@ -50,10 +92,8 @@ public sealed record ParticipantConsentSubmissionRequest(
     string TemplateCode,
     string ConsentRevision,
     string Locale,
-    int ComprehensionScore,
+    string ComprehensionAttestationToken,
     string LivenessAttestationToken,
-    decimal LivenessScore,
-    string SignerDisplayName,
     string SigningIntent,
     string DocumentDigestSha256);
 

@@ -1,0 +1,155 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Security.Authentication;
+using Cadence.Security.DependencyInjection;
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
+namespace Cadence.Core.GxP.Security;
+
+/// <summary>Shared security configuration constants exposed to GxP product modules without direct <c>Cadence.Security</c> coupling.</summary>
+public static class GxPAttestationConstants
+{
+    /// <summary>Configuration key for the staff gateway signing secret.</summary>
+    public const string GatewaySecretConfigurationKey = CadenceSecurityServiceCollectionExtensions.GatewaySecretConfigurationKey;
+
+    /// <summary>Prefix prepended when recording single-use biometric liveness token IDs in the replay store.</summary>
+    public const string LivenessUseStoreKeyPrefix = BiometricLivenessTokenService.UseStoreKeyPrefix;
+
+    /// <summary>Minimum anti-spoof confidence score required for biometric liveness acceptance.</summary>
+    public const decimal MinimumLivenessAntiSpoofScore = BiometricLivenessTokenService.MinimumAntiSpoofScore;
+
+    /// <summary>Allowed clock skew for single-use attestation tokens.</summary>
+    public static readonly TimeSpan ClockSkew = SigTokenVerifier.ClockSkew;
+
+    /// <summary>Allowed clock skew for biometric liveness tokens.</summary>
+    public static readonly TimeSpan LivenessClockSkew = BiometricLivenessTokenService.ClockSkew;
+}
+
+/// <summary>Durable single-use token replay-prevention store abstraction for GxP product modules.</summary>
+public interface IGxPSingleUseTokenStore
+{
+    /// <summary>Records the first use of <paramref name="tokenId"/> until <paramref name="retainUntil"/>; returns false on replay.</summary>
+    Task<bool> TryRecordFirstUseAsync(
+        string tokenId,
+        DateTimeOffset retainUntil,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>Verified biometric liveness token claims returned to GxP product modules.</summary>
+public sealed record GxPBiometricLivenessClaims(
+    string SubjectPseudonym,
+    decimal AntiSpoofScore,
+    string TenantScope,
+    string? StudyScope,
+    string? SiteScope,
+    string Jti,
+    long ExpiresAtUnix);
+
+/// <summary>Verifies HMAC-SHA256 signed biometric liveness tokens for GxP product modules.</summary>
+public interface IGxPBiometricLivenessVerifier
+{
+    /// <summary>
+    /// Verifies <paramref name="token"/> against the configured biometric liveness HMAC secret and expected participant/tenant/study/site scopes.
+    /// </summary>
+    bool TryVerify(
+        string token,
+        string expectedSubject,
+        string expectedTenant,
+        string expectedStudy,
+        string expectedSite,
+        DateTimeOffset now,
+        out GxPBiometricLivenessClaims? claims,
+        out string? error);
+}
+
+/// <summary>Adapter delegating <see cref="IGxPSingleUseTokenStore"/> to <see cref="ISigTokenUseStore"/>.</summary>
+public sealed class SigTokenUseStoreGxPAdapter(ISigTokenUseStore inner) : IGxPSingleUseTokenStore
+{
+    private readonly ISigTokenUseStore _inner = inner ?? throw new ArgumentNullException(nameof(inner));
+
+    /// <inheritdoc />
+    public Task<bool> TryRecordFirstUseAsync(
+        string tokenId,
+        DateTimeOffset retainUntil,
+        CancellationToken cancellationToken = default) =>
+        _inner.TryRecordFirstUseAsync(tokenId, retainUntil, cancellationToken);
+}
+
+/// <summary>Adapter delegating <see cref="IGxPBiometricLivenessVerifier"/> to <see cref="BiometricLivenessTokenService"/>.</summary>
+public sealed class BiometricLivenessGxPVerifier(IOptions<BiometricLivenessOptions> options) : IGxPBiometricLivenessVerifier
+{
+    private readonly IOptions<BiometricLivenessOptions> _options = options ?? throw new ArgumentNullException(nameof(options));
+
+    /// <inheritdoc />
+    public bool TryVerify(
+        string token,
+        string expectedSubject,
+        string expectedTenant,
+        string expectedStudy,
+        string expectedSite,
+        DateTimeOffset now,
+        out GxPBiometricLivenessClaims? claims,
+        out string? error)
+    {
+        claims = null;
+        byte[] secret = _options.Value.DecodeKey();
+        if (secret.Length == 0)
+        {
+            error = "Biometric liveness signing key is not configured.";
+            return false;
+        }
+
+        if (!BiometricLivenessTokenService.VerifyToken(
+            token,
+            expectedSubject,
+            out BiometricLivenessTokenData? data,
+            secret,
+            now,
+            expectedTenantId: expectedTenant,
+            expectedStudyId: expectedStudy,
+            expectedSiteId: expectedSite) || data is null)
+        {
+            error = "Biometric liveness token failed verification.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(data.StudyScope)
+            || !string.Equals(data.StudyScope, expectedStudy, StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(data.SiteScope)
+            || !string.Equals(data.SiteScope, expectedSite, StringComparison.OrdinalIgnoreCase))
+        {
+            error = "Biometric liveness token is missing required study or site scope binding.";
+            return false;
+        }
+
+        claims = new GxPBiometricLivenessClaims(
+            data.SubjectPseudonym,
+            data.AntiSpoofScore,
+            data.TenantScope,
+            data.StudyScope,
+            data.SiteScope,
+            data.Jti,
+            data.ExpiresAtUnix);
+        error = null;
+        return true;
+    }
+}
+
+/// <summary>Dependency injection registration for GxP attestation primitives.</summary>
+public static class GxPAttestationServiceCollectionExtensions
+{
+    /// <summary>Registers <see cref="IGxPBiometricLivenessVerifier"/> and <see cref="IGxPSingleUseTokenStore"/> backed by <c>Cadence.Security</c>.</summary>
+    public static IServiceCollection AddGxPBiometricLiveness(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddCadenceBiometricLiveness();
+        services.TryAddSingleton<IGxPBiometricLivenessVerifier, BiometricLivenessGxPVerifier>();
+        services.TryAddSingleton<IGxPSingleUseTokenStore, SigTokenUseStoreGxPAdapter>();
+        return services;
+    }
+}
