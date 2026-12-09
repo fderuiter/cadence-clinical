@@ -43,25 +43,40 @@ Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-ap
 | `POST` | `/api/v1/allocate/supply/receive` | AllocateReceiveSupplyKit |  |
 | `POST` | `/api/v1/allocate/supply/{kitId}/reconcile` | AllocateReconcileSupplyKit |  |
 | `POST` | `/api/v1/allocate/unblinding/emergency` | AllocateEmergencyUnblinding |  |
+| `GET` | `/api/v1/allocate/unblinding/evidence/{unblindingEventId}` | AllocateGetRestrictedUnblindingEvidence |  |
 | `GET` | `/api/v1/assure/capas` | AssureListCapas |  |
 | `POST` | `/api/v1/assure/capas` | AssureOpenCapa |  |
+| `POST` | `/api/v1/assure/capas/{capaId}/close` | AssureCloseCapa |  |
 | `GET` | `/api/v1/assure/ctq` | AssureListCtq |  |
 | `POST` | `/api/v1/assure/ctq` | AssureRegisterCtq |  |
 | `POST` | `/api/v1/assure/inspection-binder` | AssureAssembleInspectionBinder |  |
+| `GET` | `/api/v1/assure/kri/evaluations` | AssureListKriSignalEvaluations |  |
+| `POST` | `/api/v1/assure/kri/evaluations` | AssureEvaluateKriSignals |  |
+| `GET` | `/api/v1/assure/kri/evaluations/{evaluationId}/reviews` | AssureListKriSignalReviews |  |
+| `POST` | `/api/v1/assure/kri/evaluations/{evaluationId}/reviews` | AssureRecordKriSignalReview |  |
+| `GET` | `/api/v1/assure/kri/mappings` | AssureListKriMeasureMappings |  |
+| `POST` | `/api/v1/assure/kri/mappings` | AssureCreateKriMeasureMapping |  |
+| `GET` | `/api/v1/assure/kri/policies` | AssureListKriPolicies |  |
+| `POST` | `/api/v1/assure/kri/policies` | AssureCreateKriPolicy |  |
 | `POST` | `/api/v1/assure/lock` | AssureLockStudy |  |
 | `POST` | `/api/v1/assure/lock-readiness` | AssureEvaluateLockReadiness |  |
+| `GET` | `/api/v1/assure/release-dispositions` | AssureListReleaseDispositions |  |
+| `POST` | `/api/v1/assure/release-dispositions` | AssureRecordReleaseDisposition |  |
 | `POST` | `/api/v1/atlas/delegation/grant` |  |  |
 | `POST` | `/api/v1/atlas/delegation/revoke` |  |  |
 | `GET` | `/api/v1/atlas/delegation/studies/{studyKey}/sites/{siteKey}` |  |  |
 | `POST` | `/api/v1/atlas/documents` |  |  |
 | `GET` | `/api/v1/atlas/documents/studies/{studyKey}` |  |  |
+| `GET` | `/api/v1/atlas/documents/studies/{studyKey}/completeness` | AtlasGetDocumentCompleteness |  |
 | `GET` | `/api/v1/atlas/documents/{documentId}` |  |  |
+| `GET` | `/api/v1/atlas/documents/{documentId}/signature-evidence` | AtlasGetDocumentSignatureEvidence |  |
 | `GET` | `/api/v1/atlas/monitoring/studies/{studyKey}/visits` |  |  |
 | `POST` | `/api/v1/atlas/monitoring/visits` |  |  |
 | `POST` | `/api/v1/atlas/monitoring/visits/{visitId}/report` |  |  |
 | `POST` | `/api/v1/atlas/sites/{siteId}/activate` | AtlasActivateSite |  |
 | `GET` | `/api/v1/atlas/sites/{siteId}/compliance-status` | AtlasGetSiteComplianceStatus |  |
-| `POST` | `/api/v1/atlas/startup/greenlight` |  |  |
+| `POST` | `/api/v1/atlas/startup/greenlight` | AtlasEvaluateSiteGreenlight |  |
+| `POST` | `/api/v1/atlas/startup/greenlight/certify` | AtlasCertifySiteGreenlight |  |
 | `GET` | `/api/v1/atlas/startup/studies/{studyKey}/sites/{siteKey}/greenlight` |  |  |
 | `POST` | `/api/v1/atlas/webhooks/etmf` | AtlasEtmfCompletenessWebhook |  |
 | `POST` | `/api/v1/atlas/webhooks/etmf/batch` | AtlasEtmfCompletenessBatchWebhook |  |
@@ -84,6 +99,7 @@ Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-ap
 | `DELETE` | `/api/v1/beacon/subjects/{subjectId}/demographics` | BeaconDeleteDemographics |  |
 | `PATCH` | `/api/v1/beacon/subjects/{subjectId}/site` | BeaconAssignSubjectSite |  |
 | `PATCH` | `/api/v1/beacon/subjects/{subjectId}/state` | BeaconUpdateSubjectState |  |
+| `GET` | `/api/v1/blueprint/amendments/impact` | BlueprintListAmendmentImpacts |  |
 | `POST` | `/api/v1/blueprint/amendments/impact` | BlueprintAnalyzeAmendmentImpact |  |
 | `GET` | `/api/v1/blueprint/compilations` | BlueprintListCompilations |  |
 | `POST` | `/api/v1/blueprint/compilations` | BlueprintCompileProtocol |  |

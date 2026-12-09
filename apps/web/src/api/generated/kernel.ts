@@ -178,6 +178,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/search/authorized": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Finds kernel objects with pre-pagination visibility filtering, returning exact authorized totals and facets (PLAT-FEAT-702).
+     * @description Applies effective scope, blinding, and finding visibility to candidates before pagination and returns the page with exact authorized total and facet counts.
+     */
+    get: operations["KernelSearchAuthorized"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/enrollments/lookup": {
     parameters: {
       query?: never;
@@ -1788,6 +1808,14 @@ export interface components {
       asserted_at: string;
       asserted_by: string;
     };
+    Kernel_KernelAuthorizedSearchResponse: {
+      items: components["schemas"]["Kernel_KernelSearchHitResponse"][];
+      /** Format: int32 */
+      total: number | string;
+      facets: {
+        [key: string]: number | string;
+      };
+    };
     Kernel_KernelBatchNodesResponse: {
       nodes: {
         [key: string]: components["schemas"]["Kernel_KernelNodeResponse"];
@@ -2892,7 +2920,7 @@ export interface components {
       /** Format: date-time */
       observed_at: string;
     };
-    Kernel_KernelRecordQualificationRequest: {
+    Kernel_KernelRecordQualificationContract: {
       holder_id: null | string;
       holder_kind?: null | string;
       kind?: null | string;
@@ -2957,7 +2985,7 @@ export interface components {
       /** Format: date-time */
       effective_at?: null | string;
     };
-    Kernel_KernelRevokeQualificationRequest: {
+    Kernel_KernelRevokeQualificationContract: {
       /** Format: date-time */
       effective_at?: null | string;
     };
@@ -4025,6 +4053,57 @@ export interface operations {
       };
     };
   };
+  KernelSearchAuthorized: {
+    parameters: {
+      query: {
+        q: string;
+        kind?: string[];
+        limit?: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelAuthorizedSearchResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
   KernelLookupEnrollment: {
     parameters: {
       query?: {
@@ -4382,6 +4461,7 @@ export interface operations {
         edge_kind?: string[];
         valid_at?: string;
         known_at?: string;
+        authorized_only?: boolean;
       };
       header?: never;
       path: {
@@ -5378,7 +5458,7 @@ export interface operations {
       content: {
         "application/json":
           | null
-          | components["schemas"]["Kernel_KernelRecordQualificationRequest"];
+          | components["schemas"]["Kernel_KernelRecordQualificationContract"];
       };
     };
     responses: {
@@ -5460,7 +5540,7 @@ export interface operations {
       content: {
         "application/json":
           | null
-          | components["schemas"]["Kernel_KernelRevokeQualificationRequest"];
+          | components["schemas"]["Kernel_KernelRevokeQualificationContract"];
       };
     };
     responses: {
