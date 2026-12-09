@@ -959,8 +959,9 @@
     />
 
     <SignatureCaptureModal
-      v-if="approvingVersion && approvingVersion.ref"
+      v-if="approvingVersion && approvingVersion.ref && approvingAttestation"
       :is-open="Boolean(approvingVersion)"
+      :attestation="approvingAttestation"
       :username="signerUsername"
       :signer-name="signerFullName"
       signer-role="Sponsor Designer"
@@ -973,8 +974,11 @@
     />
 
     <SignatureCaptureModal
-      v-if="withdrawingVersion && withdrawingVersion.ref"
+      v-if="
+        withdrawingVersion && withdrawingVersion.ref && withdrawingAttestation
+      "
       :is-open="Boolean(withdrawingVersion)"
+      :attestation="withdrawingAttestation"
       :username="signerUsername"
       :signer-name="signerFullName"
       signer-role="Sponsor Designer"
@@ -1033,6 +1037,10 @@ import { pickDefaultProtocolVersionRef } from "../../canvas/protocolVersionDefau
 import { useKernelStudyRef } from "../../composables/useKernelStudyRef";
 import { useScopedNavigation } from "../../composables/useScopedNavigation";
 import { useAuthStore } from "../../stores/auth";
+import {
+  buildWorkspaceAttestation,
+  formatShortRevisionLabel,
+} from "../../features/signatures/attestation";
 import {
   useStudyCanvasStore,
   type InspectorVerbRequest,
@@ -1099,6 +1107,40 @@ const governanceErrorMessage = ref("");
 const lifecycleReason = ref("");
 const approvingVersion = ref<KernelProtocolVersion | null>(null);
 const withdrawingVersion = ref<KernelProtocolVersion | null>(null);
+
+const approvingAttestation = computed(() =>
+  approvingVersion.value
+    ? buildWorkspaceAttestation({
+        authStore,
+        verifiedRole: "Sponsor Designer",
+        recordTitle: `Protocol ${props.studyCode} · Version ${approvingVersion.value.number}`,
+        recordType: "Protocol Version",
+        recordVersion: formatShortRevisionLabel(
+          approvingVersion.value.number,
+          approvingVersion.value.content_hash
+        ),
+        recordScope: props.studyCode,
+        reasons: PROTOCOL_APPROVE_REASONS,
+      })
+    : null
+);
+
+const withdrawingAttestation = computed(() =>
+  withdrawingVersion.value
+    ? buildWorkspaceAttestation({
+        authStore,
+        verifiedRole: "Sponsor Designer",
+        recordTitle: `Protocol ${props.studyCode} · Version ${withdrawingVersion.value.number}`,
+        recordType: "Protocol Withdrawal",
+        recordVersion: formatShortRevisionLabel(
+          withdrawingVersion.value.number,
+          withdrawingVersion.value.content_hash
+        ),
+        recordScope: props.studyCode,
+        reasons: PROTOCOL_WITHDRAW_REASONS,
+      })
+    : null
+);
 
 const forkFormOpen = ref(false);
 const forkErrorMessage = ref("");

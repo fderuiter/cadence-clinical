@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 631,
-    "active": 409,
+    "total": 633,
+    "active": 411,
     "byStatus": {
-      "Accepted": 151,
+      "Accepted": 153,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 279,
+    "activeWithConcreteEnforcement": 281,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 68.22
+    "enforcementCoveragePercent": 68.37
   },
   "adrs": [
     {
@@ -14644,6 +14644,38 @@
       ]
     },
     {
+      "id": "ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract",
+      "title": "Compile-Time-Enforced ClinicalSignatureModal and Part 11 Attestation Contract",
+      "category": "frontend",
+      "path": "docs/adr/frontend/2026-12-09-clinical-signature-modal-part11-attestation-contract.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Workspace",
+        "Beacon"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2449",
+        "ADR-2515",
+        "ADR-2653",
+        "ADR-FRONTEND-20261201-vue-frontend-constitution"
+      ],
+      "enforcedBy": [
+        "packages/ui/tests/clinical_signature_modal.spec.ts",
+        "packages/ui/tests/signing.test.js",
+        "apps/web/tests/signature_capture.test.js",
+        "apps/web/tests/session_logout_signature_primitives.spec.ts"
+      ]
+    },
+    {
       "id": "ADR-KERNEL-20261128-consolidate-delegation-of-authority-onto-kernel-grants-and-unify-protocol-training-in-knowledge",
       "title": "Consolidate Delegation of Authority onto Kernel Grants and Unify Protocol Training in Knowledge",
       "category": "kernel",
@@ -15297,6 +15329,42 @@
       "enforcedBy": [
         "tests/Cadence.UnitTests/Kernel/CrossTenantDelegationTests.cs",
         "tests/Cadence.UnitTests/Kernel/KernelTenantIsolationEnforcementTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "title": "Canonical Folio EDC Surface and Retirement of In-Memory `/api/v1/folio/*` Core EDC Stubs",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-09-folio-ecrf-canonical-edc-surface.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Folio"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity",
+        "Blinding/RLS"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary",
+        "ADR-PLATFORM-20261202-gxp-product-audited-write-transaction",
+        "ADR-2600",
+        "ADR-2601",
+        "ADR-2621",
+        "ADR-2622",
+        "ADR-2515"
+      ],
+      "enforcedBy": [
+        "tests/architecture/ModuleBoundaryTests.cs",
+        "tests/architecture/GxpComplianceTests.cs",
+        "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs",
+        "tests/Cadence.IntegrationTests/Folio/FolioESourcePostgresTests.cs"
       ]
     },
     {

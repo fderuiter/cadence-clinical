@@ -1,14 +1,7 @@
 <template>
   <div id="section-audit" class="dashboard-section active">
-    <!-- View Header -->
-    <div class="section-header">
-      <h1>Regulatory Auditor &amp; Inspection Portal</h1>
-      <p>
-        Unified compliance dashboard. Inspect immutable eTMF audit logs, verify
-        real-time cryptographic execution ledger integrity, download watermarked
-        evidence, and export validated regulatory binders.
-      </p>
-    </div>
+    <!-- Regulatory Auditor & Inspection Portal (PostgreSQL Merkle Chain + PDF/A-2b Inspection Binders) -->
+    <InspectionBinderPortalSection />
 
     <!-- Alert Banner for errors -->
     <div
@@ -957,15 +950,34 @@
                 <div class="sha256-hash audit-sha256-box">
                   <div class="audit-sha256-meta">
                     <span style="font-size: 14px"
-                      ><ClinicalIcon name="shield-check" :size="16"
+                      ><ClinicalIcon
+                        :name="getSha256Hash(log) ? 'shield-check' : 'alert-triangle'"
+                        :size="16"
                     /></span>
                     <span><strong>Cryptographic SHA-256 Digest:</strong></span>
-                    <code class="hash-code">{{ getSha256Hash(log) }}</code>
+                    <code v-if="getSha256Hash(log)" class="hash-code">{{
+                      getSha256Hash(log)
+                    }}</code>
+                    <span
+                      v-else
+                      class="hash-code"
+                      style="color: var(--semantic-color-error); font-weight: 600"
+                      role="alert"
+                    >
+                      Unsealed — Missing Cryptographic Hash
+                    </span>
                   </div>
                   <span
+                    v-if="getSha256Hash(log)"
                     class="badge status-approved"
                     style="font-size: var(--font-size-2xs)"
                     >SEAL VERIFIED</span
+                  >
+                  <span
+                    v-else
+                    class="badge status-rejected"
+                    style="font-size: var(--font-size-2xs)"
+                    >UNSEALED</span
                   >
                 </div>
               </div>
@@ -1281,6 +1293,7 @@
     <!-- Signature Capture Modal Dialog -->
     <SignatureCaptureModal
       :is-open="showSignModal"
+      :attestation="auditSignAttestation"
       :username="currentUserId"
       :action-url="signActionUrl"
       @cancel="handleSignCancel"
@@ -1290,12 +1303,21 @@
 </template>
 
 <script setup>
-import { ClinicalDataTable, ClinicalIcon } from "ui";
+import {
+  ClinicalDataTable,
+  ClinicalIcon,
+  DEFAULT_PART11_SIGNING_MEANINGS,
+} from "ui";
 import { ref, reactive, computed, onMounted } from "vue";
 import { useAuthStore } from "../stores/auth";
+import {
+  buildWorkspaceAttestation,
+  formatShortRevisionLabel,
+} from "../features/signatures/attestation";
 import { auditorService } from "../api/auditor";
 import { requestGatewayResponse, requestGatewayStream } from "../api/client";
 import { etmfService } from "../api/etmf";
+import InspectionBinderPortalSection from "../components/auditor/InspectionBinderPortalSection.vue";
 import SignatureCaptureModal from "../components/SignatureCaptureModal.vue";
 import { useToastStore } from "../stores/toasts.js";
 import {
@@ -1318,6 +1340,25 @@ const signActionUrl = computed(() => {
     ? `/api/v1/etmf/documents/${docToSign.value.id}/sign-off`
     : "";
 });
+
+const auditSignAttestation = computed(() =>
+  buildWorkspaceAttestation({
+    authStore,
+    username: currentUserId.value,
+    fallbackRole: "Auditor",
+    recordTitle:
+      docToSign.value?.title ||
+      docToSign.value?.filename ||
+      "eTMF Regulatory Document",
+    recordType: "eTMF Document",
+    recordVersion: formatShortRevisionLabel(
+      docToSign.value?.version || "1.0",
+      docToSign.value?.sha256_hash
+    ),
+    recordScope: docToSign.value?.study_id || undefined,
+    reasons: DEFAULT_PART11_SIGNING_MEANINGS,
+  })
+);
 
 function openSignModal(doc) {
   docToSign.value = doc;
@@ -1891,14 +1932,7 @@ function getSha256Hash(log) {
   if (log.merkle_hash) return log.merkle_hash;
   if (log.cryptographic_seal) return log.cryptographic_seal;
   if (log.signature_hash) return log.signature_hash;
-  const key = `${log.id || ""}-${log.timestamp || ""}-${log.user_id || ""}-${log.action || ""}`;
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) {
-    hash = (hash << 5) - hash + key.charCodeAt(i);
-    hash |= 0;
-  }
-  const hex = Math.abs(hash).toString(16).padStart(8, "0");
-  return `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b78${hex}`;
+  return null;
 }
 
 async function fetchAuditLogs() {

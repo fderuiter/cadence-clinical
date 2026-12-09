@@ -111,6 +111,7 @@
     <SignatureCaptureModal
       v-if="signingReview && activeArtifactVersionRef"
       :is-open="signingReview"
+      :attestation="simulationAttestation"
       :username="signerUsername"
       :signer-name="signerFullName"
       signer-role="Sponsor Designer"
@@ -142,6 +143,10 @@ import { canGovernProtocols } from "../../canvas/authority";
 import { seedNodeSummary } from "../../canvas/nodeResolver";
 import { useKernelStudyRef } from "../../composables/useKernelStudyRef";
 import { useAuthStore } from "../../stores/auth";
+import {
+  buildWorkspaceAttestation,
+  formatShortRevisionLabel,
+} from "../../features/signatures/attestation";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
 import SignatureCaptureModal from "../SignatureCaptureModal.vue";
 import NodeRefChip from "./NodeRefChip.vue";
@@ -216,6 +221,23 @@ const activeArtifactContentHash = computed(
     savedArtifact.value?.content_hash ??
     existingArtifactContentHash.value ??
     undefined
+);
+
+const simulationAttestation = computed(() =>
+  buildWorkspaceAttestation({
+    authStore,
+    username: signerUsername.value,
+    signerName: signerFullName.value,
+    verifiedRole: "Sponsor Designer",
+    recordTitle: `Protocol ${props.studyCode} · Simulation Impact Report`,
+    recordType: "Simulation Report",
+    recordVersion: formatShortRevisionLabel(
+      props.protocolVersion?.number,
+      activeArtifactContentHash.value ?? props.protocolVersion?.content_hash
+    ),
+    recordScope: props.studyCode,
+    reasons: SIMULATION_REVIEW_REASONS,
+  })
 );
 
 const canSaveReport = computed(

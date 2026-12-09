@@ -21,6 +21,7 @@ using Cadence.Database.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Products.Allocate.Contracts;
 using Cadence.Products.Allocate.Persistence;
+using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Products.Beacon.Contracts;
@@ -1364,6 +1365,14 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             builder.ConfigureTestServices(services =>
             {
                 TestSupport.TestEfServiceProviders.RemoveBackgroundHostedServices(services);
+                services.RemoveAll<DbContextOptions<AssureDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<AssureDbContext>>();
+                services.AddDbContext<AssureDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase($"{atlasDbName}-assure");
+                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
+                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                });
                 services.RemoveAll<DbContextOptions<AtlasDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<AtlasDbContext>>();
                 services.AddDbContext<AtlasDbContext>(options =>

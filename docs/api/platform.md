@@ -50,6 +50,10 @@ Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-ap
 | `GET` | `/api/v1/assure/ctq` | AssureListCtq |  |
 | `POST` | `/api/v1/assure/ctq` | AssureRegisterCtq |  |
 | `POST` | `/api/v1/assure/inspection-binder` | AssureAssembleInspectionBinder |  |
+| `GET` | `/api/v1/assure/inspection-binders` | AssureListInspectionBinders |  |
+| `GET` | `/api/v1/assure/inspection-binders/{binderId}` | AssureGetInspectionBinder |  |
+| `GET` | `/api/v1/assure/inspection-binders/{binderId}/download` | AssureDownloadInspectionBinder |  |
+| `GET` | `/api/v1/assure/inspection-binders/{binderId}/verify` | AssureVerifyInspectionBinder |  |
 | `GET` | `/api/v1/assure/kri/evaluations` | AssureListKriSignalEvaluations |  |
 | `POST` | `/api/v1/assure/kri/evaluations` | AssureEvaluateKriSignals |  |
 | `GET` | `/api/v1/assure/kri/evaluations/{evaluationId}/reviews` | AssureListKriSignalReviews |  |
@@ -103,8 +107,8 @@ Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-ap
 | `POST` | `/api/v1/blueprint/amendments/impact` | BlueprintAnalyzeAmendmentImpact |  |
 | `GET` | `/api/v1/blueprint/compilations` | BlueprintListCompilations |  |
 | `POST` | `/api/v1/blueprint/compilations` | BlueprintCompileProtocol |  |
-| `GET` | `/api/v1/core/audit/integrity` | GetCoreAuditIntegrity | Verifies cryptographic integrity of the caller's tenant Merkle audit ledger. |
-| `GET` | `/api/v1/core/audit/verify` | VerifyCoreAuditChain | Verifies cryptographic integrity of the caller's tenant Merkle audit chain. |
+| `GET` | `/api/v1/core/audit/integrity` | GetCoreAuditIntegrity | Verifies cryptographic integrity of the caller's durable PostgreSQL audit ledger and Kernel seals. |
+| `GET` | `/api/v1/core/audit/verify` | VerifyCoreAuditChain | Verifies cryptographic integrity of the caller's durable PostgreSQL Merkle audit chain. |
 | `GET` | `/api/v1/core/authority/check` | CheckCoreAuthority | Evaluates whether the caller holds the specified GxP capability. |
 | `POST` | `/api/v1/core/enrollments/{enrollmentId}/status` | CoreChangeEnrollmentStatus | Transitions a Core enrollment lifecycle status with gap-free enrollment numbering on Enrolled. |
 | `GET` | `/api/v1/core/modules` | ListPlatformModules | Lists active Cadence product modules registered in the platform host. |
@@ -113,20 +117,8 @@ Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-ap
 | `GET` | `/api/v1/folio/coding/synonyms/jobs` | FolioGetSynonymImportJobs |  |
 | `POST` | `/api/v1/folio/coding/synonyms/validate` | FolioValidateSynonyms |  |
 | `DELETE` | `/api/v1/folio/coding/synonyms/{id}` | FolioDeactivateSynonym |  |
-| `GET` | `/api/v1/folio/edit-checks` | FolioListEditChecks |  |
-| `POST` | `/api/v1/folio/edit-checks` | FolioEvaluateEditCheck |  |
 | `GET` | `/api/v1/folio/esource` | FolioListESource |  |
 | `POST` | `/api/v1/folio/esource` | FolioAttestESource |  |
-| `GET` | `/api/v1/folio/forms` | FolioListForms |  |
-| `POST` | `/api/v1/folio/forms` | FolioOpenForm |  |
-| `POST` | `/api/v1/folio/forms/observations` | FolioRecordObservation |  |
-| `POST` | `/api/v1/folio/forms/sign` | FolioSignForm |  |
-| `GET` | `/api/v1/folio/queries` | FolioListQueries |  |
-| `POST` | `/api/v1/folio/queries` | FolioRaiseQuery |  |
-| `POST` | `/api/v1/folio/queries/answer` | FolioAnswerQuery |  |
-| `POST` | `/api/v1/folio/queries/close` | FolioCloseQuery |  |
-| `GET` | `/api/v1/folio/sdv` | FolioListSdv |  |
-| `POST` | `/api/v1/folio/sdv` | FolioRecordSdv |  |
 | `GET` | `/api/v1/folio/subjects` | FolioListEnrollments |  |
 | `POST` | `/api/v1/folio/subjects/screen` | FolioScreenSubject |  |
 | `POST` | `/api/v1/folio/subjects/status` | FolioTransitionSubjectStatus |  |

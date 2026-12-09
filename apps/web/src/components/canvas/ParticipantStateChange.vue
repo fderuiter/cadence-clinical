@@ -193,6 +193,7 @@
     <SignatureCaptureModal
       v-if="hasStepUpCapableAction && activeSignatureFlow !== null"
       :is-open="activeSignatureFlow !== null"
+      :attestation="participantAttestation"
       :fallback-focus="signatureModalFallbackFocus"
       :username="authStore.user?.username || ''"
       :signer-name="signerFullName"
@@ -234,6 +235,7 @@ import {
   subjectStateAction,
 } from "../../canvas/participantSignatures";
 import { useAuthStore } from "../../stores/auth.js";
+import { buildWorkspaceAttestation } from "../../features/signatures/attestation";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
 import {
   changeParticipantStateMutation,
@@ -276,6 +278,34 @@ const UNBLIND_SIGNING_REASONS = [
 ];
 
 const authStore = useAuthStore();
+const participantAttestation = computed(() => {
+  const flowLabel =
+    activeSignatureFlow.value === "unblind"
+      ? "Emergency Unblinding"
+      : activeSignatureFlow.value === "withdraw"
+        ? "Participant Withdrawal"
+        : "Participant Randomization";
+  const participantRecord = props.participant as {
+    subject_code?: string;
+    code?: string;
+    site_code?: string;
+  };
+  const subjectLabel =
+    participantRecord.subject_code ||
+    participantRecord.code ||
+    "Study Participant";
+  return buildWorkspaceAttestation({
+    authStore,
+    username: authStore.user?.username || "",
+    signerName: signerFullName.value,
+    verifiedRole: signatureModalSignerRole.value,
+    recordTitle: `${flowLabel} · ${subjectLabel}`,
+    recordType: "Participant Lifecycle",
+    recordVersion: `Current State: ${participantStateLabel(props.participant.status)}`,
+    recordScope: participantRecord.site_code || undefined,
+    reasons: signatureModalReasons.value,
+  });
+});
 const signerFullName = computed(() => {
   const identity = authStore.user;
   if (!identity) return "";

@@ -7,6 +7,7 @@ using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Folio.Contracts;
+using Cadence.Products.Folio.ESource;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -17,31 +18,28 @@ namespace Cadence.Products.Folio.Endpoints;
 
 public static partial class FolioEndpoints
 {
+    /// <summary>The semantic action bound to step-up <c>X-Sig-Token</c> headers on eSource attestation writes.</summary>
+    public const string ESourceAttestSignatureAction = "folio.esource.attest";
+
     private static void MapReviewAndSyncEndpoints(RouteGroupBuilder group)
     {
-        group.MapPost("/sdv", RecordSdvAsync)
-            .WithName("FolioRecordSdv")
-            .RequireGxPCapability("folio.sdv.write")
-            .Produces<FolioSdvSummary>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status404NotFound);
-
-        group.MapGet("/sdv", ListSdvAsync)
-            .WithName("FolioListSdv")
-            .RequireGxPCapability("folio.sdv.read")
-            .Produces<IReadOnlyList<FolioSdvSummary>>(StatusCodes.Status200OK);
-
         group.MapPost("/esource", AttestESourceAsync)
             .WithName("FolioAttestESource")
             .RequireGxPCapability("folio.esource.attest")
+            .RequireGxPProductSignature(ESourceAttestSignatureAction, static http => http.Request.Path.Value ?? "/api/v1/folio/esource")
             .Produces<FolioESourceSummary>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         group.MapGet("/esource", ListESourceAsync)
             .WithName("FolioListESource")
             .RequireGxPCapability("folio.esource.read")
-            .Produces<IReadOnlyList<FolioESourceSummary>>(StatusCodes.Status200OK);
+            .Produces<IReadOnlyList<FolioESourceSummary>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
 
         group.MapPost("/subjects/screen", ScreenSubjectAsync)
             .WithName("FolioScreenSubject")
@@ -64,44 +62,6 @@ public static partial class FolioEndpoints
             .Produces<IReadOnlyList<GxPEnrollmentRecord>>(StatusCodes.Status200OK);
     }
 
-    private static async Task<IResult> RecordSdvAsync(
-        [FromBody] FolioRecordSdvRequest request,
-        [FromServices] IFolioSdvService sdvService,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        if (request.TenantKey != caller.TenantId)
-        {
-            return TenantMismatchProblem();
-        }
-
-        try
-        {
-            return TypedResults.Ok(await sdvService.RecordVerificationAsync(caller, request, cancellationToken).ConfigureAwait(false));
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFoundProblem("FOLIO.FORM_NOT_FOUND", ex.Message);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequestProblem("FOLIO.INVALID_SDV_REQUEST", ex.Message);
-        }
-    }
-
-    private static async Task<IResult> ListSdvAsync(
-        [FromQuery] Guid studyKey,
-        [FromServices] IFolioSdvService sdvService,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        return TypedResults.Ok(await sdvService.ListVerificationsAsync(caller.TenantId, new ClinicalStudyId(studyKey), cancellationToken).ConfigureAwait(false));
-    }
-
     private static async Task<IResult> AttestESourceAsync(
         [FromBody] FolioESourceAttestationRequest request,
         [FromServices] IFolioESourceService eSourceService,
@@ -115,13 +75,29 @@ public static partial class FolioEndpoints
             return TenantMismatchProblem();
         }
 
+        if (!scopeGuard.CanAccessStudy(caller, request.StudyKey.ToString()))
+        {
+            return ForbiddenProblem("FOLIO.STUDY_SCOPE_DENIED", $"Caller is not authorized for study '{request.StudyKey}'.");
+        }
+
+        string verifiedSigner = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
+        FolioESourceAttestationRequest attestedRequest = request with { SignerDisplayName = verifiedSigner };
+
         try
         {
-            return TypedResults.Ok(await eSourceService.AttestSourceAsync(caller, request, cancellationToken).ConfigureAwait(false));
+            return TypedResults.Ok(await eSourceService.AttestSourceAsync(caller, attestedRequest, cancellationToken).ConfigureAwait(false));
         }
-        catch (KeyNotFoundException ex)
+        catch (FolioClinicalScopeLockedException ex)
         {
-            return NotFoundProblem("FOLIO.FORM_NOT_FOUND", ex.Message);
+            return LockedProblem("FOLIO.SCOPE_LOCKED", ex.Message);
+        }
+        catch (FolioESourceDuplicateException ex)
+        {
+            return ConflictProblem("FOLIO.ESOURCE_DUPLICATE", ex.Message);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ForbiddenProblem("FOLIO.STUDY_SCOPE_DENIED", ex.Message);
         }
         catch (ArgumentException ex)
         {
@@ -137,7 +113,13 @@ public static partial class FolioEndpoints
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        return TypedResults.Ok(await eSourceService.ListAttestationsAsync(caller.TenantId, new ClinicalStudyId(studyKey), cancellationToken).ConfigureAwait(false));
+        var study = new ClinicalStudyId(studyKey);
+        if (!study.IsEmpty && !scopeGuard.CanAccessStudy(caller, study.ToString()))
+        {
+            return ForbiddenProblem("FOLIO.STUDY_SCOPE_DENIED", $"Caller is not authorized for study '{study}'.");
+        }
+
+        return TypedResults.Ok(await eSourceService.ListAttestationsAsync(caller.TenantId, study, cancellationToken).ConfigureAwait(false));
     }
 
     private static async Task<IResult> ScreenSubjectAsync(

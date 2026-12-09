@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Database.Tenancy;
+using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Security.Authentication;
@@ -73,6 +74,14 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IDisposable
             builder.ConfigureTestServices(services =>
             {
                 TestSupport.TestEfServiceProviders.RemoveBackgroundHostedServices(services);
+                services.RemoveAll<DbContextOptions<AssureDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<AssureDbContext>>();
+                services.AddDbContext<AssureDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase($"{atlasDbName}-assure");
+                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
+                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                });
                 services.RemoveAll<DbContextOptions<AtlasDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<AtlasDbContext>>();
                 services.AddDbContext<AtlasDbContext>(options =>

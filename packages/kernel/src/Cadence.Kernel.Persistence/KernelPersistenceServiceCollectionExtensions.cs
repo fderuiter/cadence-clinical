@@ -78,6 +78,7 @@ public static class KernelPersistenceServiceCollectionExtensions
         services.TryAddSingleton<KernelUnitOfWorkFactory>();
         services.TryAddSingleton<IKernelUnitOfWorkFactory>(sp => sp.GetRequiredService<KernelUnitOfWorkFactory>());
         services.TryAddSingleton<KernelAuditChainVerifier>();
+        services.TryAddSingleton<IKernelAuditChainInspectionService, KernelAuditChainInspectionService>();
         services.TryAddSingleton<IAttestationVerifier, KernelAttestationVerifier>();
         services.TryAddSingleton<IKernelTrustReader, KernelTrustReader>();
         services.TryAddSingleton<IEnrollmentDirectory, KernelEnrollmentDirectory>();

@@ -147,7 +147,7 @@ public sealed class FolioSdvVerification : IGxPAuditable
     public long VersionIndex { get; set; } = 1;
 }
 
-/// <summary>Persisted 21 CFR Part 11 eSource attestation linked to a <see cref="FolioFormRecord"/> in schema <c>folio</c>.</summary>
+/// <summary>Persisted 21 CFR Part 11 eSource attestation linked to a canonical Folio.Ecrf form identifier in schema <c>folio</c>.</summary>
 public sealed class FolioESourceAttestation : IGxPAuditable
 {
     public Guid Id { get; init; }
@@ -157,8 +157,6 @@ public sealed class FolioESourceAttestation : IGxPAuditable
     public ClinicalStudyId StudyKey { get; init; }
 
     public Guid FormId { get; init; }
-
-    public FolioFormRecord? Form { get; init; }
 
     public string SourceSystem { get; init; } = string.Empty;
 

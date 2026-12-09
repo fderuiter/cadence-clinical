@@ -139,8 +139,17 @@ partial class FolioDbContextModelSnapshot : ModelSnapshot
             entity.Property<string>("SourceSystem").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
             entity.Property<Guid>("StudyKey").HasColumnType("uuid").HasColumnName("study_key");
             entity.Property<long>("VersionIndex").IsConcurrencyToken().HasColumnType("bigint");
-            entity.HasIndex("FormId");
             entity.HasIndex("TenantId", "StudyKey", "SourceSystem", "ExternalRecordId").IsUnique();
+        });
+
+        modelBuilder.Entity("Cadence.Database.Signatures.ConsumedSignatureToken", entity =>
+        {
+            entity.Property<string>("TokenId").HasMaxLength(128).HasColumnType("character varying(128)");
+            entity.Property<DateTimeOffset>("ConsumedAt").HasColumnType("timestamp with time zone");
+            entity.Property<DateTimeOffset>("RetainUntil").HasColumnType("timestamp with time zone");
+            entity.HasKey("TokenId");
+            entity.HasIndex("RetainUntil");
+            entity.ToTable("consumed_signature_tokens", "folio");
         });
 
         modelBuilder.Entity("Cadence.Products.Folio.Coding.BulkSynonymImportJob", entity =>
@@ -194,10 +203,6 @@ partial class FolioDbContextModelSnapshot : ModelSnapshot
             entity.HasOne("Cadence.Products.Folio.Persistence.FolioFormRecord", "Form").WithMany().HasForeignKey("FormId").OnDelete(DeleteBehavior.Restrict).IsRequired();
         });
         modelBuilder.Entity("Cadence.Products.Folio.Persistence.FolioSdvVerification", entity =>
-        {
-            entity.HasOne("Cadence.Products.Folio.Persistence.FolioFormRecord", "Form").WithMany().HasForeignKey("FormId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-        });
-        modelBuilder.Entity("Cadence.Products.Folio.Persistence.FolioESourceAttestation", entity =>
         {
             entity.HasOne("Cadence.Products.Folio.Persistence.FolioFormRecord", "Form").WithMany().HasForeignKey("FormId").OnDelete(DeleteBehavior.Restrict).IsRequired();
         });

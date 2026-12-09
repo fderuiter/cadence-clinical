@@ -2994,164 +2994,31 @@ internal static class KernelExportStreamer
         KernelCasebookResponse casebook,
         IReadOnlyList<IReadOnlyList<PdfStyledLine>> pages)
     {
-        // Object layout:
-        // 1: Catalog
-        // 2: Pages
-        // 3: Font F1 (Helvetica)
-        // 4: Font F2 (Helvetica-Bold)
-        // 5: Font F3 (Courier)
-        // 6: Info dictionary
-        // 7 + 2*p: Page object
-        // 8 + 2*p: Content stream object
-        var totalObjects = 6 + (pages.Count * 2);
-        var offsets = new long[totalObjects + 1];
+        var metadata = new Cadence.Kernel.Abstractions.Documents.PdfA2BDocumentMetadata(
+            Title: $"Participant Casebook - {casebook.SubjectCode}",
+            Subject: $"Study {casebook.StudyCode} | SHA-256 {casebook.CasebookDigestSha256}",
+            Author: "Cadence Clinical Kernel",
+            Creator: "Cadence Clinical Kernel",
+            Producer: casebook.Producer,
+            CreatedAtUtc: casebook.GeneratedAt,
+            FooterTemplate: $"Page {{page}} of {{total}} | Study: {casebook.StudyCode} | Subject: {casebook.SubjectCode} | SHA-256: {casebook.CasebookDigestSha256}");
 
-        using var output = new MemoryStream(8192);
-        WriteAscii(output, "%PDF-1.7\n");
-        output.Write([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]);
+        IReadOnlyList<IReadOnlyList<Cadence.Kernel.Abstractions.Documents.PdfA2BStyledLine>> mappedPages = pages
+            .Select(static page => (IReadOnlyList<Cadence.Kernel.Abstractions.Documents.PdfA2BStyledLine>)page
+                .Select(static line => new Cadence.Kernel.Abstractions.Documents.PdfA2BStyledLine(
+                    line.Font switch
+                    {
+                        PdfFontKind.Heading => Cadence.Kernel.Abstractions.Documents.PdfA2BFontRole.Heading,
+                        PdfFontKind.Subheading => Cadence.Kernel.Abstractions.Documents.PdfA2BFontRole.Subheading,
+                        PdfFontKind.Mono => Cadence.Kernel.Abstractions.Documents.PdfA2BFontRole.Mono,
+                        _ => Cadence.Kernel.Abstractions.Documents.PdfA2BFontRole.Body,
+                    },
+                    line.FontSize,
+                    line.Text))
+                .ToArray())
+            .ToArray();
 
-        offsets[1] = output.Position;
-        WriteAscii(output, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-
-        var kidsRefs = string.Join(' ', Enumerable.Range(0, pages.Count)
-            .Select(p => $"{(7 + (p * 2)).ToString(CultureInfo.InvariantCulture)} 0 R"));
-        offsets[2] = output.Position;
-        WriteAscii(output, $"2 0 obj\n<< /Type /Pages /Kids [{kidsRefs}] /Count {pages.Count.ToString(CultureInfo.InvariantCulture)} >>\nendobj\n");
-
-        offsets[3] = output.Position;
-        WriteAscii(output, "3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n");
-
-        offsets[4] = output.Position;
-        WriteAscii(output, "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n");
-
-        offsets[5] = output.Position;
-        WriteAscii(output, "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n");
-
-        var pdfCreationDate = $"D:{casebook.GeneratedAt.ToUniversalTime():yyyyMMddHHmmss}Z";
-        offsets[6] = output.Position;
-        WriteAscii(
-            output,
-            $"6 0 obj\n<< /Title ({EscapePdfLiteral($"Participant Casebook - {casebook.SubjectCode}")}) /Producer ({EscapePdfLiteral(casebook.Producer)}) /Creator (Cadence Clinical Kernel) /Subject ({EscapePdfLiteral($"Study {casebook.StudyCode} | SHA-256 {casebook.CasebookDigestSha256}")}) /CreationDate ({EscapePdfLiteral(pdfCreationDate)}) >>\nendobj\n");
-
-        for (var p = 0; p < pages.Count; p++)
-        {
-            var pageObjId = 7 + (p * 2);
-            var streamObjId = 8 + (p * 2);
-            var contentBytes = BuildPdfPageContentBytes(casebook, pages[p], p + 1, pages.Count);
-
-            offsets[pageObjId] = output.Position;
-            WriteAscii(
-                output,
-                $"{pageObjId.ToString(CultureInfo.InvariantCulture)} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents {streamObjId.ToString(CultureInfo.InvariantCulture)} 0 R >>\nendobj\n");
-
-            offsets[streamObjId] = output.Position;
-            WriteAscii(output, $"{streamObjId.ToString(CultureInfo.InvariantCulture)} 0 obj\n<< /Length {contentBytes.Length.ToString(CultureInfo.InvariantCulture)} >>\nstream\n");
-            output.Write(contentBytes);
-            WriteAscii(output, "\nendstream\nendobj\n");
-        }
-
-        var xrefOffset = output.Position;
-        WriteAscii(output, $"xref\n0 {(totalObjects + 1).ToString(CultureInfo.InvariantCulture)}\n");
-        WriteAscii(output, "0000000000 65535 f \n");
-        for (var objId = 1; objId <= totalObjects; objId++)
-        {
-            WriteAscii(output, $"{offsets[objId].ToString("D10", CultureInfo.InvariantCulture)} 00000 n \n");
-        }
-
-        WriteAscii(
-            output,
-            $"trailer\n<< /Size {(totalObjects + 1).ToString(CultureInfo.InvariantCulture)} /Root 1 0 R /Info 6 0 R >>\nstartxref\n{xrefOffset.ToString(CultureInfo.InvariantCulture)}\n%%EOF\n");
-
-        return output.ToArray();
-    }
-
-    private static byte[] BuildPdfPageContentBytes(
-        KernelCasebookResponse casebook,
-        IReadOnlyList<PdfStyledLine> lines,
-        int pageNumber,
-        int totalPages)
-    {
-        var sb = new StringBuilder(2048);
-        sb.Append("0.82 0.86 0.91 RG 0.75 w 48 730 m 564 730 l S\n");
-
-        var cursorY = 744;
-        foreach (var line in lines)
-        {
-            if (!string.IsNullOrEmpty(line.Text))
-            {
-                var fontAlias = line.Font switch
-                {
-                    PdfFontKind.Heading or PdfFontKind.Subheading => "/F2",
-                    PdfFontKind.Mono => "/F3",
-                    _ => "/F1",
-                };
-
-                sb.Append("BT ");
-                sb.Append(fontAlias);
-                sb.Append(' ');
-                sb.Append(line.FontSize.ToString(CultureInfo.InvariantCulture));
-                sb.Append(" Tf 48 ");
-                sb.Append(cursorY.ToString(CultureInfo.InvariantCulture));
-                sb.Append(" Td (");
-                sb.Append(EscapePdfLiteral(line.Text));
-                sb.Append(") Tj ET\n");
-            }
-
-            cursorY -= line.Font switch
-            {
-                PdfFontKind.Heading => 20,
-                PdfFontKind.Subheading => 16,
-                _ => 14,
-            };
-        }
-
-        sb.Append("0.82 0.86 0.91 RG 0.75 w 48 44 m 564 44 l S\n");
-        var footer = $"Page {pageNumber.ToString(CultureInfo.InvariantCulture)} of {totalPages.ToString(CultureInfo.InvariantCulture)} | Study: {casebook.StudyCode} | Subject: {casebook.SubjectCode} | SHA-256: {casebook.CasebookDigestSha256}";
-        sb.Append("BT /F3 7 Tf 48 32 Td (");
-        sb.Append(EscapePdfLiteral(footer));
-        sb.Append(") Tj ET");
-        return Encoding.ASCII.GetBytes(sb.ToString());
-    }
-
-    private static void WriteAscii(Stream stream, string text)
-    {
-        var bytes = Encoding.ASCII.GetBytes(text);
-        stream.Write(bytes);
-    }
-
-    private static string EscapePdfLiteral(string raw)
-    {
-        if (string.IsNullOrEmpty(raw))
-        {
-            return string.Empty;
-        }
-
-        var sb = new StringBuilder(raw.Length + 8);
-        foreach (var ch in raw)
-        {
-            switch (ch)
-            {
-                case '\\':
-                    sb.Append(@"\\");
-                    break;
-                case '(':
-                    sb.Append(@"\(");
-                    break;
-                case ')':
-                    sb.Append(@"\)");
-                    break;
-                case '\r':
-                case '\n':
-                case '\t':
-                    sb.Append(' ');
-                    break;
-                default:
-                    sb.Append(ch is >= ' ' and <= '~' ? ch : '?');
-                    break;
-            }
-        }
-
-        return sb.ToString();
+        return Cadence.Kernel.Abstractions.Documents.PdfA2BDocumentBuilder.BuildFromPages(metadata, mappedPages);
     }
 
     private static string SanitizeIdentifierToken(string raw)

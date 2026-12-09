@@ -2768,21 +2768,40 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
+    "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "platform/core/Cadence.Core.GxP/Audit/Rfc6962MerkleTree.cs",
+      "platform/core/Cadence.Core.GxP/Audit/GxPDurableAuditVerification.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Documents/PdfA2bDocumentBuilder.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Documents/PdfA2bSrgbProfile.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Audit/KernelAuditChainInspectionService.cs",
+      "platform/host/Cadence.Platform.Host/PlatformDurableAuditVerifier.cs",
+      "platform/host/Cadence.Platform.Host/CoreEndpoints.cs",
+      "products/assure/Cadence.Products.Assure.Contracts/AssureInspectionBinderContracts.cs",
+      "products/assure/Cadence.Products.Assure/Persistence/AssureInspectionBinderEntity.cs",
+      "products/assure/Cadence.Products.Assure/Quality/AssureInspectionBinderService.cs",
+      "products/assure/Cadence.Products.Assure/Quality/AssureBinderPdfRenderer.cs",
+      "products/assure/Cadence.Products.Assure/Endpoints/AssureBinderEndpoints.cs",
+      "apps/web/src/composables/useAuditorQueries.ts",
+      "apps/web/src/components/auditor/InspectionBinderPortalSection.vue",
+      "apps/web/src/components/auditor/BinderVerificationDrawer.vue"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Assure/AssureQualityAndLockTests.cs",
+      "tests/Cadence.UnitTests/Assure/AssureInspectionBinderAndMerkleTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": null,
+    "gap_summary": "Verified: 21 CFR Part 11 single-use X-Sig-Token signed archival PDF/A-2b inspection binder assembly, PostgreSQL persistence with forced tenant RLS, RFC 6962 Merkle inclusion proofs, 1-byte tamper verification endpoint, and Auditor Inspection Portal UI.",
     "pr_ref": null,
     "last_verified_sha": null
   },
@@ -3594,14 +3613,29 @@
       "products/assure/Cadence.Products.Assure.Contracts/AssureDispositionContracts.cs",
       "products/assure/Cadence.Products.Assure/Persistence/AssureKriAndDispositionEntities.cs",
       "products/assure/Cadence.Products.Assure/Disposition/AssureReleaseDispositionService.cs",
-      "products/assure/Cadence.Products.Assure/Endpoints/AssureDispositionEndpoints.cs"
+      "products/assure/Cadence.Products.Assure/Endpoints/AssureDispositionEndpoints.cs",
+      "platform/core/Cadence.Core.GxP/Audit/Rfc6962MerkleTree.cs",
+      "platform/core/Cadence.Core.GxP/Audit/GxPDurableAuditVerification.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Documents/PdfA2bDocumentBuilder.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Documents/PdfA2bSrgbProfile.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Audit/KernelAuditChainInspectionService.cs",
+      "platform/host/Cadence.Platform.Host/PlatformDurableAuditVerifier.cs",
+      "platform/host/Cadence.Platform.Host/CoreEndpoints.cs",
+      "products/assure/Cadence.Products.Assure.Contracts/AssureInspectionBinderContracts.cs",
+      "products/assure/Cadence.Products.Assure/Persistence/AssureInspectionBinderEntity.cs",
+      "products/assure/Cadence.Products.Assure/Quality/AssureBinderPdfRenderer.cs",
+      "products/assure/Cadence.Products.Assure/Endpoints/AssureBinderEndpoints.cs",
+      "apps/web/src/composables/useAuditorQueries.ts",
+      "apps/web/src/components/auditor/InspectionBinderPortalSection.vue",
+      "apps/web/src/components/auditor/BinderVerificationDrawer.vue"
     ],
     "test_evidence": [
       "tests/Cadence.UnitTests/Assure/AssureQualityAndLockTests.cs",
       "tests/Cadence.UnitTests/Assure/KernelLockClientTests.cs",
       "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
       "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs",
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs"
+      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
+      "tests/Cadence.UnitTests/Assure/AssureInspectionBinderAndMerkleTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -3752,21 +3786,28 @@
     "csa_risk": "High",
     "surface": "ops",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
+    "parity_status": "Partial",
     "assertions_passed": 0,
     "assertions_total": 0,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Partial-Pending-DR-Exercise",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "platform/core/Cadence.Core.GxP/Audit/GxPDurableAuditVerification.cs",
+      "platform/host/Cadence.Platform.Host/PlatformDurableAuditVerifier.cs",
+      "products/assure/Cadence.Products.Assure/Persistence/AssureInspectionBinderEntity.cs",
+      "products/assure/Cadence.Products.Assure/Persistence/Migrations/20261210000000_AddAssureInspectionBinders.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Assure/AssureInspectionBinderAndMerkleTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": null,
+    "gap_summary": "Durable PostgreSQL Merkle audit chain and persisted inspection binders survive restarts with RPO-zero audit recovery; quarterly 60-minute operational DR restoration drill and 99.9% monthly SLO sampling remain ops-governed.",
     "pr_ref": null,
     "last_verified_sha": null
   },
@@ -3946,14 +3987,29 @@
       "products/assure/Cadence.Products.Assure.Contracts/AssureDispositionContracts.cs",
       "products/assure/Cadence.Products.Assure/Persistence/AssureKriAndDispositionEntities.cs",
       "products/assure/Cadence.Products.Assure/Disposition/AssureReleaseDispositionService.cs",
-      "products/assure/Cadence.Products.Assure/Endpoints/AssureDispositionEndpoints.cs"
+      "products/assure/Cadence.Products.Assure/Endpoints/AssureDispositionEndpoints.cs",
+      "platform/core/Cadence.Core.GxP/Audit/Rfc6962MerkleTree.cs",
+      "platform/core/Cadence.Core.GxP/Audit/GxPDurableAuditVerification.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Documents/PdfA2bDocumentBuilder.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Documents/PdfA2bSrgbProfile.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Audit/KernelAuditChainInspectionService.cs",
+      "platform/host/Cadence.Platform.Host/PlatformDurableAuditVerifier.cs",
+      "platform/host/Cadence.Platform.Host/CoreEndpoints.cs",
+      "products/assure/Cadence.Products.Assure.Contracts/AssureInspectionBinderContracts.cs",
+      "products/assure/Cadence.Products.Assure/Persistence/AssureInspectionBinderEntity.cs",
+      "products/assure/Cadence.Products.Assure/Quality/AssureBinderPdfRenderer.cs",
+      "products/assure/Cadence.Products.Assure/Endpoints/AssureBinderEndpoints.cs",
+      "apps/web/src/composables/useAuditorQueries.ts",
+      "apps/web/src/components/auditor/InspectionBinderPortalSection.vue",
+      "apps/web/src/components/auditor/BinderVerificationDrawer.vue"
     ],
     "test_evidence": [
       "tests/Cadence.UnitTests/Assure/AssureQualityAndLockTests.cs",
       "tests/Cadence.UnitTests/Assure/KernelLockClientTests.cs",
       "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
       "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs",
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs"
+      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
+      "tests/Cadence.UnitTests/Assure/AssureInspectionBinderAndMerkleTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -16301,23 +16357,34 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
+    "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.Save.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormHostPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Folio/FolioModuleIntegrationTests.cs"
+    ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": null,
+    "adr_refs": [
+      "ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary",
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2622",
+      "ADR-2621"
+    ],
+    "amb_refs": ["FOLI-AMB-703"],
+    "gap_summary": "Verified: Canonical eCRF form open and response entry consolidated onto Cadence.Products.Folio.Ecrf (/api/v1/execution/forms/*); volatile /api/v1/folio/forms stubs retired.",
     "pr_ref": null,
-    "last_verified_sha": null
+    "last_verified_sha": "10a666368bb9"
   },
   {
     "id": "FOLI-FEAT-731",
@@ -16329,23 +16396,32 @@
     "csa_risk": "Medium",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
+    "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.Save.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormResponses.Form.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormHostPostgresTests.cs"
+    ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": null,
+    "adr_refs": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2622",
+      "ADR-2623"
+    ],
+    "amb_refs": ["FOLI-AMB-703"],
+    "gap_summary": "Verified: Partial/incomplete form saves persist typed observations with optimistic concurrency and missing-required tracking on Cadence.Products.Folio.Ecrf.",
     "pr_ref": null,
-    "last_verified_sha": null
+    "last_verified_sha": "10a666368bb9"
   },
   {
     "id": "FOLI-FEAT-732",
@@ -16357,23 +16433,34 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
+    "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEditCheckEndpoints.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Application/EvaluateEditChecksOnCollectionChanged.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormHostPostgresTests.cs"
+    ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": null,
+    "adr_refs": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2622",
+      "ADR-2623"
+    ],
+    "amb_refs": ["FOLI-AMB-705"],
+    "gap_summary": "Verified: Draft preview, post-commit edit-check evaluation, and explicit POST /api/v1/execution/forms/{formId}/edit-checks/run reconcile System discrepancy queries via ICollectionValidationService.",
     "pr_ref": null,
-    "last_verified_sha": null
+    "last_verified_sha": "10a666368bb9"
   },
   {
     "id": "FOLI-FEAT-733",
@@ -16385,23 +16472,31 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
+    "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.Save.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormResponses.Items.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormHostPostgresTests.cs"
+    ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": null,
+    "adr_refs": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2623"
+    ],
+    "amb_refs": ["FOLI-AMB-703", "FOLI-AMB-705"],
+    "gap_summary": "Verified: Reasoned missing values (null flavors) and typed observation exceptions persist durably via RecordCollectedValues on Cadence.Products.Folio.Ecrf.",
     "pr_ref": null,
-    "last_verified_sha": null
+    "last_verified_sha": "10a666368bb9"
   },
   {
     "id": "FOLI-FEAT-734",
@@ -16413,23 +16508,32 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
+    "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.Save.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormSignatureEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormHostPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs"
+    ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": null,
+    "adr_refs": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2622"
+    ],
+    "amb_refs": ["FOLI-AMB-703"],
+    "gap_summary": "Verified: Atomic page save and completeness/readiness validation for form submission execute through Cadence.Products.Folio.Ecrf.",
     "pr_ref": null,
-    "last_verified_sha": null
+    "last_verified_sha": "10a666368bb9"
   },
   {
     "id": "FOLI-FEAT-735",
@@ -16665,23 +16769,32 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
+    "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormQueryEndpoints.Commands.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Application/FormQueryHandlers.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormQueryHostPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs"
+    ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": null,
+    "adr_refs": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2621"
+    ],
+    "amb_refs": ["FOLI-AMB-706"],
+    "gap_summary": "Verified: Discrepancy query lifecycle (raise, answer, close, cancel, reopen) executes through Cadence.Products.Folio.Ecrf with kernel assertion mirroring; in-memory /api/v1/folio/queries stubs retired.",
     "pr_ref": null,
-    "last_verified_sha": null
+    "last_verified_sha": "10a666368bb9"
   },
   {
     "id": "FOLI-FEAT-744",
@@ -16693,23 +16806,33 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
+    "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.Save.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Application/EvaluateEditChecksOnCollectionChanged.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs"
+    ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": null,
+    "adr_refs": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2621",
+      "ADR-2622"
+    ],
+    "amb_refs": ["FOLI-AMB-706", "FOLI-AMB-715"],
+    "gap_summary": "Verified: Controlled post-entry corrections require expected revision and verbatim change reason, increment observation revision, auto-answer open manual queries, and supersede prior signatures/verifications.",
     "pr_ref": null,
-    "last_verified_sha": null
+    "last_verified_sha": "10a666368bb9"
   },
   {
     "id": "FOLI-FEAT-745",
@@ -16721,23 +16844,31 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
+    "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormReviewEndpoints.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormSdvAlertEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs"
+    ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": null,
+    "adr_refs": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2621"
+    ],
+    "amb_refs": ["FOLI-AMB-706", "FOLI-AMB-713"],
+    "gap_summary": "Verified: Form-level SDV via POST /api/v1/execution/forms/{formId}/verifications dispatches kernel VerifyObservation with revision, open-query (409), blinding, and lock (423) enforcement; in-memory /api/v1/folio/sdv stub retired.",
     "pr_ref": null,
-    "last_verified_sha": null
+    "last_verified_sha": "10a666368bb9"
   },
   {
     "id": "FOLI-FEAT-746",
@@ -16749,23 +16880,30 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
+    "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormReviewEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs"
+    ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": null,
+    "adr_refs": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2621"
+    ],
+    "amb_refs": ["FOLI-AMB-706", "FOLI-AMB-713"],
+    "gap_summary": "Verified: Form-level medical/data review (SDR) via POST /api/v1/execution/forms/{formId}/reviews dispatches kernel ReviewObservation with revision, open-query (409), blinding, and lock (423) enforcement.",
     "pr_ref": null,
-    "last_verified_sha": null
+    "last_verified_sha": "10a666368bb9"
   },
   {
     "id": "FOLI-FEAT-747",
@@ -16777,23 +16915,33 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
+    "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormReviewEndpoints.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEditCheckEndpoints.cs",
+      "products/folio/Cadence.Products.Folio/ESource/FolioESourceService.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Folio/FolioESourcePostgresTests.cs"
+    ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": null,
+    "adr_refs": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2621"
+    ],
+    "amb_refs": ["FOLI-AMB-707"],
+    "gap_summary": "Verified: Hard locks enforce 423 Locked fail-closed across Folio.Ecrf forms/verifications/reviews/edit-checks/signatures and durable Folio eSource attestations via IGxPClinicalWriteLock.",
     "pr_ref": null,
-    "last_verified_sha": null
+    "last_verified_sha": "10a666368bb9"
   },
   {
     "id": "FOLI-FEAT-748",
@@ -16805,23 +16953,34 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
+    "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormSignatureEndpoints.cs",
+      "products/folio/Cadence.Products.Folio/ESource/FolioESourceService.cs",
+      "products/folio/Cadence.Products.Folio/Endpoints/FolioReviewAndSyncEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Folio/FolioESourcePostgresTests.cs"
+    ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": null,
+    "adr_refs": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2515",
+      "ADR-2621"
+    ],
+    "amb_refs": ["FOLI-AMB-713", "FOLI-AMB-715"],
+    "gap_summary": "Verified: Investigator form attestation binds exact observation revisions and content hash with single-use X-Sig-Token on Folio.Ecrf; eSource attestation persists durably to PostgreSQL with RLS, Part 11 signatures, and replay protection.",
     "pr_ref": null,
-    "last_verified_sha": null
+    "last_verified_sha": "10a666368bb9"
   },
   {
     "id": "FOLI-FEAT-749",
@@ -20212,11 +20371,11 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 9,
     "assertions_total": 9,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
@@ -20224,17 +20383,25 @@
     "code_evidence": [
       "packages/database/src/Signatures/PostgresSigTokenUseStore.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Audit/KernelAuditChainSealer.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs"
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
+      "platform/core/Cadence.Core.GxP/Audit/Rfc6962MerkleTree.cs",
+      "platform/core/Cadence.Core.GxP/Audit/GxPDurableAuditVerification.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Documents/PdfA2bDocumentBuilder.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Audit/KernelAuditChainInspectionService.cs",
+      "platform/host/Cadence.Platform.Host/PlatformDurableAuditVerifier.cs",
+      "platform/host/Cadence.Platform.Host/CoreEndpoints.cs",
+      "products/assure/Cadence.Products.Assure/Quality/AssureInspectionBinderService.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Database/SignatureTokenSingleUsePostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
-      "tests/Cadence.UnitTests/Core/CoreGxPTests.cs"
+      "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
+      "tests/Cadence.UnitTests/Assure/AssureInspectionBinderAndMerkleTests.cs"
     ],
     "req_ids": [],
     "adr_refs": ["ADR-2449", "ADR-2664"],
     "amb_refs": [],
-    "gap_summary": "Reconstruct entry, amendment, signature, export and restore, exercise one-byte modification and map applicable regulatory controls.",
+    "gap_summary": "Verified: End-to-end PostgreSQL Merkle chain verification (Kernel seals + Assure ledger with zero cross-schema joins), empty-chain non-verification guard, RFC 6962 inclusion proofs, deterministic PDF/A-2b archival export, and 1-byte tamper detection across both audit entries and persisted PDF binders.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -21948,11 +22115,11 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Verified",
+    "parity_status": "Implemented",
     "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Verified",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
@@ -22061,11 +22228,11 @@
     "csa_risk": "Medium",
     "surface": "ui",
     "ui_allowed": true,
-    "parity_status": "Verified",
+    "parity_status": "Implemented",
     "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Verified",
+    "disposition": "Verified-Complete",
     "priority": "P1",
     "priority_score": 23,
     "target_phase": "Stage D candidate",
@@ -24389,15 +24556,24 @@
       "apps/gateway/src/Signatures/KeycloakCredentialVerifier.cs",
       "apps/web/src/components/canvas/ProtocolVersionsSection.vue",
       "apps/web/src/composables/useEcrfSignatures.ts",
-      "packages/kernel/src/Cadence.Kernel.Application/Protocol/ProtocolCommandHandlers.cs"
+      "apps/web/src/features/signatures/attestation.ts",
+      "apps/web/src/features/signatures/components/SignatureCaptureModal.vue",
+      "packages/kernel/src/Cadence.Kernel.Application/Protocol/ProtocolCommandHandlers.cs",
+      "packages/ui/signing.js",
+      "packages/ui/src/components/clinical/ClinicalSignatureModal.vue"
     ],
     "test_evidence": [
       "apps/web/tests/session_logout_signature_primitives.spec.ts",
+      "apps/web/tests/signature_capture.test.js",
       "apps/web/tests/views/StudyCanvasProtocolVersions.spec.js",
+      "packages/ui/tests/clinical_signature_modal.spec.ts",
+      "packages/ui/tests/signing.test.js",
       "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract"
+    ],
     "amb_refs": ["WORK-AMB-705"],
     "gap_summary": "Exact-revision signing exists. Verify named and unique signer, time, meaning, durable linkage and readable export for all applicable records.",
     "pr_ref": null,
