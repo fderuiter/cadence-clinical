@@ -1,1 +1,95 @@
-[]
+[
+  {
+    "id": "PLAT-UNIQUE-001",
+    "title": "Forced tenant row-level security",
+    "classification": "Cadence-Unique",
+    "product": "platform",
+    "invariant_summary": "Migration and model sentinels require forced tenant isolation for newly owned tables and detect later policy removal.",
+    "code_evidence": [
+      "packages/database/src/Tenancy/StandaloneTenantIsolationSql.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Tenancy/TenantIsolationSql.cs"
+    ],
+    "test_evidence": [
+      "tests/architecture/GxpComplianceTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelTenantIsolationPostgresTests.cs"
+    ],
+    "adr_refs": ["ADR-2250", "ADR-2548"],
+    "regression_guard": "NewPersistenceModelsEnforceGxpControls and KernelModuleControlsBiteWhenALaterMigrationRevokesThem, plus the runtime tenant isolation tests."
+  },
+  {
+    "id": "PLAT-UNIQUE-002",
+    "title": "Restrictive Allocate blinding barrier",
+    "classification": "Cadence-Unique",
+    "product": "platform",
+    "invariant_summary": "The database role restriction denies non-Allocate product identities directly and immutable allocation history survives the same migration.",
+    "code_evidence": [
+      "products/allocate/Cadence.Products.Allocate/Persistence/AllocateBlindingIsolationSql.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Allocate/AllocateBlindingAndCustodyUnitTests.cs",
+      "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs"
+    ],
+    "adr_refs": ["ADR-2640", "ADR-2831"],
+    "regression_guard": "AllocateSchema_EnforcesDedicatedBlindingRole_RestrictiveRls_AndImmutabilityTriggers_InPostgres."
+  },
+  {
+    "id": "PLAT-UNIQUE-003",
+    "title": "DB-free Beacon public host composition",
+    "classification": "Cadence-Unique",
+    "product": "platform",
+    "invariant_summary": "The participant host exposes the mediated participant contract and never composes the staff or Allocate modules. [Deployment boundary](../adr/platform/2026-12-01-product-taxonomy-and-branding.md)",
+    "code_evidence": [
+      "products/beacon/portal/Program.cs",
+      "products/beacon/portal/Cadence.Beacon.Portal.csproj"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs"
+    ],
+    "adr_refs": [],
+    "regression_guard": "BeaconPortalAssembly_HasZeroReferencesToStaffOrAllocateAssemblies and StaffAndBlindingRoutes_ArePhysicallyBlockedEvenWithValidParticipantToken."
+  },
+  {
+    "id": "PLAT-UNIQUE-004",
+    "title": "Zero direct-call legacy budgets",
+    "classification": "Cadence-Unique",
+    "product": "platform",
+    "invariant_summary": "Production source trees keep direct permission bindings, SaveChanges and CommitAsync call budgets at zero.",
+    "code_evidence": [
+      "BannedSymbols.txt",
+      "tests/architecture/LegacyRatchetTests.cs"
+    ],
+    "test_evidence": ["tests/architecture/LegacyRatchetTests.cs"],
+    "adr_refs": ["ADR-2832"],
+    "regression_guard": "DirectPermissionAndPersistenceCallsStayWithinBudget for apps, platform and products."
+  },
+  {
+    "id": "PLAT-UNIQUE-005",
+    "title": "Executable governance for 608 ADRs",
+    "classification": "Cadence-Unique",
+    "product": "platform",
+    "invariant_summary": "The 608-record registry is generated from ADRs. Tests enforce identity, graph relationships, generated freshness and existing enforcement references.",
+    "code_evidence": [
+      "scripts/generate-adr-register.mjs",
+      "docs/adr/adr-registry.json"
+    ],
+    "test_evidence": ["tests/architecture/AdrGovernanceTests.cs"],
+    "adr_refs": [],
+    "regression_guard": "Run the complete AdrGovernanceTests suite, including registry parity, relationship validation and enforcement reference checks."
+  },
+  {
+    "id": "PLAT-UNIQUE-006",
+    "title": "PR RTM ancestry guard",
+    "classification": "Cadence-Unique",
+    "product": "platform",
+    "invariant_summary": "A PR or merge-group snapshot must name a tested revision on the origin/main history when snapshot owner mode applies.",
+    "code_evidence": [
+      "packages/cli/src/Services/GxpSnapshotGuardService.cs",
+      ".github/workflows/ci.yml"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Packages/GxpSnapshotPolicyTests.cs"
+    ],
+    "adr_refs": ["ADR-2532"],
+    "regression_guard": "Snapshot policy tests reject branch-only and orphan revisions and accept an origin/main ancestor."
+  }
+]

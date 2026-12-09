@@ -58,8 +58,8 @@ Sort each priority band by descending composite score
 Use High 3, Medium 2 and Low 1 for CSA risk. Use Foundation or Tier 1 weight 3,
 Tier 2 weight 2, Tier 3 backend weight 1 and Tier 3 UI weight 0. Use Direct 2,
 Supporting 1 and None 0 for scorecard contribution. Use 2 for dependencies in
-two or more products, 1 for one product and 0 for a leaf. Record the rationale
-and break remaining ties by canonical ID.
+two or more products, 1 for one product and 0 for a leaf. Record the rationale.
+Prefer a demonstrated critical failure at equal scores, then sort by canonical ID.
 
 ## Evidence and Stage D
 

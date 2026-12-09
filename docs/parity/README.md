@@ -6,9 +6,9 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 
 | Scope | Total | Audited | Implemented | Exceeds-Benchmark | Partial | Missing | Divergent | Cadence-Unique | Unassessed | Benchmark coverage | Protected |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Platform | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 16 | 0.0% | 0 |
-| Core | 102 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 102 | 0.0% | 0 |
-| Workspace | 94 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 94 | 0.0% | 0 |
+| Platform | 16 | 16 | 0 | 0 | 10 | 3 | 3 | 0 | 0 | 0.0% | 6 |
+| Core | 102 | 102 | 0 | 0 | 62 | 40 | 0 | 0 | 0 | 0.0% | 0 |
+| Workspace | 94 | 94 | 0 | 0 | 64 | 29 | 1 | 0 | 0 | 0.0% | 0 |
 | Blueprint | 111 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 111 | 0.0% | 0 |
 | Folio | 88 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 0.0% | 0 |
 | Atlas | 92 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 92 | 0.0% | 0 |
@@ -17,10 +17,21 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | Allocate | 47 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 47 | 0.0% | 0 |
 | Vigil | 39 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 39 | 0.0% | 0 |
 | Lens | 68 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 68 | 0.0% | 0 |
-| Total | 814 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 814 | 0.0% | 0 |
+| Total | 814 | 212 | 0 | 0 | 136 | 72 | 4 | 0 | 602 | 0.0% | 6 |
 
 ## Top P0 and P1 candidates
 
-No ranked candidates.
+| ID | Priority | Score | Status | Gap | Decision |
+| --- | --- | --- | --- | --- | --- |
+| PLAT-FEAT-704 | P0 | 27 | Divergent | The database role barrier exists. The registered emergency operation does not verify single-use attestation or enforce the durable notification duty. Verified: AllocateSchema_EnforcesDedicatedBlindingRole_RestrictiveRls_AndImmutabilityTriggers_InPostgres verifies prohibited direct reads for ordinary product roles. | Unassessed |
+| CORE-FEAT-706 | P0 | 27 | Partial | Signed protocol withdrawal lacks evidence for study-wide retirement across discovery and retention of authorized revisions under legal hold. | Unassessed |
+| CORE-FEAT-713 | P0 | 27 | Partial | Import and approval have gates. Verify exact candidate-bound outcomes and fail-closed unavailability at every write. | Unassessed |
+| CORE-FEAT-728 | P0 | 27 | Partial | Bitemporal grant and blinding enforcement exists. Qualify consent and emergency precedence plus revoked authority across native and exchange operations. | Unassessed |
+| CORE-FEAT-729 | P0 | 27 | Partial | Parent grants restrict delegation. Explicitly admitted cross-tenant linked operations and absence of privilege spillover need proof. | Unassessed |
+| CORE-FEAT-730 | P0 | 27 | Partial | Native blinded export and masking have tests. Qualify nested and reference projections in every authorized representation. | Unassessed |
+| CORE-FEAT-742 | P0 | 27 | Partial | Mutation, audit and outbox commit together. Qualify delegated client, event and record times and replay of the original receipt. Verified: Correction_FailingAtAnyCommitStage_ChangesNothing exercises interruption without an acknowledged durable outcome. | Unassessed |
+| CORE-FEAT-743 | P0 | 27 | Partial | Activity scopes by entity, tenant and time. Prove complete record evidence and retention beyond query windows. | Unassessed |
+| CORE-FEAT-745 | P0 | 27 | Partial | Version-bound attestations and signed exports exist. Qualify independently readable linkage through amendment, export and restore. | Unassessed |
+| CORE-FEAT-746 | P0 | 27 | Partial | Committed outbox events dispatch and failed writes do not publish. Qualify subscription matching against exact versions and current grants. Verified: Correction_FailingAtAnyCommitStage_ChangesNothing demonstrates a rolled-back write leaves no success event. | Unassessed |
 
 [Foundation audit and evidence](01-foundation-parity-rtm.md) · [Protection ledger](protection-ledger.md)

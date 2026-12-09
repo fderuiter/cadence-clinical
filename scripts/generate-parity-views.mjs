@@ -298,7 +298,9 @@ function queue(entries, limit = entries.length) {
         ? -1
         : a.priority > b.priority
           ? 1
-          : b.priority_score - a.priority_score || byId(a, b)
+          : b.priority_score - a.priority_score ||
+            Number(b.critical_failure) - Number(a.critical_failure) ||
+            byId(a, b)
     )
     .slice(0, limit);
   return gaps.length === 0
@@ -407,6 +409,7 @@ function render() {
     ),
     "01-foundation-parity-rtm.md": view(
       "Foundation parity evidence",
+      "The audit uses the reviewed candidate from the parity ledger. Each count covers named acceptance outcomes or independently testable NFR measures. A passing component test contributes only when its setup and observed outcome match an acceptance assertion. Missing deployment qualification stays visible even when implementation and component tests exist.",
       scorecard(
         assessed,
         foundationProtections,
