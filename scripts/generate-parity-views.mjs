@@ -593,21 +593,30 @@ function render() {
 const args = process.argv.slice(2);
 if (
   args.length > 1 ||
-  (args.length && !["--seed", "--check"].includes(args[0]))
+  (args.length && !["--seed", "--check", "--dry-run"].includes(args[0]))
 ) {
   throw new Error(
-    "Usage: node scripts/generate-parity-views.mjs [--seed|--check]"
+    "Usage: node scripts/generate-parity-views.mjs [--seed|--check|--dry-run]"
   );
 }
 if (args[0] === "--seed") seedLedgers();
-for (const [name, content] of Object.entries(render())) {
-  const file = `${parity}/${name}`;
-  if (args[0] === "--check") {
-    if (!existsSync(new URL(file, root)) || read(file) !== content) {
-      console.error(`Stale parity view: ${file}`);
-      process.exitCode = 1;
+const rendered = render();
+if (args[0] === "--dry-run") {
+  for (const [name, content] of Object.entries(rendered)) {
+    if (typeof content !== "string" || content.trim().length === 0) {
+      throw new Error(`Empty rendered parity view: ${parity}/${name}`);
     }
-  } else {
-    write(file, content);
+  }
+} else {
+  for (const [name, content] of Object.entries(rendered)) {
+    const file = `${parity}/${name}`;
+    if (args[0] === "--check") {
+      if (!existsSync(new URL(file, root)) || read(file) !== content) {
+        console.error(`Stale parity view: ${file}`);
+        process.exitCode = 1;
+      }
+    } else {
+      write(file, content);
+    }
   }
 }
