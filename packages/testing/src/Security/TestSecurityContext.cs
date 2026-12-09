@@ -106,6 +106,12 @@ public static class TestSecurityContext
     public static IOptions<BiometricLivenessOptions> BiometricLivenessOptions { get; } =
         Options.Create(new BiometricLivenessOptions { KeyBase64 = BiometricLivenessKeyBase64 });
 
+    /// <summary>Test-only Beacon comprehension attestation HMAC key (base64 of 32 ASCII bytes), distinct from gateway and liveness keys.</summary>
+    public const string BeaconComprehensionKeyBase64 = "Y2FkZW5jZS10ZXN0LWJlYWNvbi1jb21wLWtleS0wMDE="; // pragma: allowlist secret
+
+    /// <summary>Test-only isolated participant-edge step-up signing secret for Cadence.Beacon.Portal (distinct from <see cref="GatewaySecret"/>).</summary>
+    public const string BeaconPortalSignatureSecret = "cadence-test-beacon-portal-signature-secret-9876543210"; // pragma: allowlist secret
+
     /// <summary>
     /// The tenant code test identities carry, as a sign-in token names one. There is no fallback tenant (#5038), so a
     /// test of a caller without a tenant says so with <c>identity with { TenantId = null }</c>.
@@ -332,4 +338,15 @@ public static class SignedClientExtensions
     /// <summary>Supplies the test biometric liveness key (<c>CADENCE_BIOMETRIC_LIVENESS_KEY</c>) so kernel and econsent startup validation passes.</summary>
     public static IWebHostBuilder UseTestBiometricLivenessKey(this IWebHostBuilder builder) =>
         builder.UseSetting(BiometricLivenessOptions.ConfigurationKey, TestSecurityContext.BiometricLivenessKeyBase64);
+
+    /// <summary>Supplies the test Beacon comprehension attestation key (<c>BEACON_COMPREHENSION_TOKEN_KEY</c>) so Beacon startup validation passes.</summary>
+    public static IWebHostBuilder UseTestBeaconComprehensionKey(this IWebHostBuilder builder) =>
+        builder.UseSetting("BEACON_COMPREHENSION_TOKEN_KEY", TestSecurityContext.BeaconComprehensionKeyBase64);
+
+    /// <summary>Supplies the isolated test keys required by <c>Cadence.Beacon.Portal</c> startup validation.</summary>
+    public static IWebHostBuilder UseTestBeaconPortalKeys(this IWebHostBuilder builder) =>
+        builder
+            .UseTestBiometricLivenessKey()
+            .UseTestBeaconComprehensionKey()
+            .UseSetting("BEACON_PORTAL_SIGNATURE_SECRET", TestSecurityContext.BeaconPortalSignatureSecret);
 }

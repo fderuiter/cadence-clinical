@@ -52890,6 +52890,15 @@
           "published_at_utc": {
             "type": "string",
             "format": "date-time"
+          },
+          "comprehension_answer_key": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
@@ -55016,7 +55025,10 @@
             "$ref": "#/components/schemas/Platform_ClinicalStudyId"
           },
           "signer_display_name": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "reason_for_change": {
             "type": "string"
@@ -57512,7 +57524,10 @@
             "$ref": "#/components/schemas/Platform_ClinicalStudyId"
           },
           "signer_display_name": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "reason_for_change": {
             "type": "string"

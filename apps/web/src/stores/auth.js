@@ -188,11 +188,11 @@ const ADMIN_ROLE_ALIASES = [
   "tmf_auditor",
 ];
 
-const INDIVIDUAL_FAMILIES = ["Blueprint", "Capture"];
+const INDIVIDUAL_FAMILIES = ["Blueprint", "Folio"];
 const COMPLETE_FAMILIES = [
   ...INDIVIDUAL_FAMILIES,
-  "Orbit",
-  "Engage",
+  "Atlas",
+  "Beacon",
   "Allocate",
   "Vigil",
   "Lens",

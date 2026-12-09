@@ -41,8 +41,11 @@ string dataProtectionKeysPath = builder.Configuration["DataProtection:KeysDirect
 var demographicsEncryptionKey = builder.AddParameter("demographics-encryption-key", secret: true);
 var randomizationAllocationKey = builder.AddParameter("randomization-allocation-key", secret: true);
 var cgtBarcodeHmacKey = builder.AddParameter("cgt-barcode-hmac-key", secret: true);
-// Kernel (biometric liveness issuance) and eConsent (consent verification) share a 32-byte base64 HMAC key (ADR-2660).
+// Kernel (biometric liveness issuance) and eConsent/Beacon (consent verification) share a 32-byte base64 HMAC key (ADR-2660).
 var biometricLivenessKey = builder.AddParameter("biometric-liveness-key", secret: true);
+// Beacon comprehension attestation HMAC key (32-byte base64) and isolated participant-edge step-up signing secret.
+var beaconComprehensionTokenKey = builder.AddParameter("beacon-comprehension-token-key", secret: true);
+var beaconPortalSignatureSecret = builder.AddParameter("beacon-portal-signature-secret", secret: true);
 
 // Clinical Kernel Modular Monolith: single relational database with schema partitioning (ADR-2244, ADR-2247).
 // When a cadence connection string is configured, the services use that existing PostgreSQL database and no
@@ -185,7 +188,9 @@ IResourceBuilder<ProjectResource> Service(IResourceBuilder<ProjectResource> proj
 var platformHost = Service(Project<Projects.Cadence_Platform_Host>("platform-host"))
     .WithEnvironment("DemographicsEncryption__KeyBase64", demographicsEncryptionKey)
     .WithEnvironment("RANDOMIZATION_ALLOCATION_KEY", randomizationAllocationKey)
-    .WithEnvironment("CGT_BARCODE_HMAC_KEY", cgtBarcodeHmacKey);
+    .WithEnvironment("CGT_BARCODE_HMAC_KEY", cgtBarcodeHmacKey)
+    .WithEnvironment("CADENCE_BIOMETRIC_LIVENESS_KEY", biometricLivenessKey)
+    .WithEnvironment("BEACON_COMPREHENSION_TOKEN_KEY", beaconComprehensionTokenKey);
 string etmfStorageRoot = builder.Configuration["Storage:RootPath"]
     ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cadence-etmf-storage");
 var etmf = Service(Project<Projects.Cadence_Apps_Etmf>("etmf"))
@@ -321,6 +326,9 @@ Project<Projects.Cadence_Beacon_Portal>("beacon-portal")
     .WithHttpEndpoint(port: 8021, name: "http")
     .WithHttpHealthCheck("/healthz/ready")
     .WithEnvironment("GATEWAY_SECRET", gatewaySecret)
+    .WithEnvironment("BEACON_PORTAL_SIGNATURE_SECRET", beaconPortalSignatureSecret)
+    .WithEnvironment("CADENCE_BIOMETRIC_LIVENESS_KEY", biometricLivenessKey)
+    .WithEnvironment("BEACON_COMPREHENSION_TOKEN_KEY", beaconComprehensionTokenKey)
     .WithEnvironment("AUDIT_LOG_SECRET_KEY", auditLogSecretKey)
     .WithEnvironment("CADENCE_DATA_PROTECTION_KEY", dataProtectionKey)
     .WithEnvironment("CADENCE_DATA_PROTECTION_KEYS_PATH", dataProtectionKeysPath)

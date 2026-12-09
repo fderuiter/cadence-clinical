@@ -32,6 +32,12 @@ export type EcrfState<Draft> =
       readonly message: string;
     })
   | (FormSession<Draft> & {
+      readonly status: "uncertain";
+      readonly message: string;
+      readonly attemptedAt?: string;
+      readonly timezone?: string;
+    })
+  | (FormSession<Draft> & {
       readonly status: "conflict";
       readonly current: FormSnapshot<Draft>;
     })
@@ -48,7 +54,17 @@ type ValidationEvent =
 type SaveResult<Draft> =
   | { readonly type: "saved"; readonly snapshot: FormSnapshot<Draft> }
   | { readonly type: "save-failed"; readonly message: string }
+  | {
+      readonly type: "save-uncertain";
+      readonly message: string;
+      readonly attemptedAt?: string;
+      readonly timezone?: string;
+    }
   | { readonly type: "conflict"; readonly current: FormSnapshot<Draft> };
+
+type ReconcileEvent<Draft> =
+  | { readonly type: "reconciled"; readonly snapshot: FormSnapshot<Draft> }
+  | { readonly type: "reconcile-failed"; readonly message: string };
 
 export type EcrfEvent<Draft> =
   | {
@@ -70,6 +86,7 @@ export type EcrfEvent<Draft> =
   | { readonly type: "validate"; readonly operation: number }
   | ValidationEvent
   | (SaveResult<Draft> & { readonly operation: number })
+  | ReconcileEvent<Draft>
   | { readonly type: "resolve"; readonly draft: Draft }
   | { readonly type: "use-current" };
 
@@ -113,6 +130,7 @@ function canReload<Draft>(
     case "editing":
       return !state.dirty || discardDraft;
     case "failed":
+    case "uncertain":
     case "conflict":
       return discardDraft;
     default:
@@ -129,6 +147,7 @@ function editTransition<Draft>(
       return editing(draft, state.snapshot, true);
     case "editing":
     case "failed":
+    case "uncertain":
       return editing(draft, state.base, true);
     default:
       return state;
@@ -158,9 +177,55 @@ function saveTransition<Draft>(
       return { status: "saved", snapshot: event.snapshot };
     case "save-failed":
       return { status: "failed", draft, base, message: event.message };
+    case "save-uncertain":
+      return {
+        status: "uncertain",
+        draft,
+        base,
+        message: event.message,
+        ...(event.attemptedAt ? { attemptedAt: event.attemptedAt } : {}),
+        ...(event.timezone ? { timezone: event.timezone } : {}),
+      };
     case "conflict":
       return { status: "conflict", draft, base, current: event.current };
   }
+}
+
+function reconcileTransition<Draft>(
+  state: EcrfState<Draft>,
+  event: ReconcileEvent<Draft>
+): EcrfState<Draft> {
+  if (state.status !== "uncertain") return state;
+  if (event.type === "reconciled") {
+    return { status: "saved", snapshot: event.snapshot };
+  }
+  return {
+    status: "failed",
+    draft: state.draft,
+    base: state.base,
+    message: event.message,
+  };
+}
+
+function saveOrReconcileTransition<Draft>(
+  state: EcrfState<Draft>,
+  event: Extract<
+    EcrfEvent<Draft>,
+    {
+      type:
+        | "saved"
+        | "save-failed"
+        | "save-uncertain"
+        | "conflict"
+        | "reconciled"
+        | "reconcile-failed";
+    }
+  >
+): EcrfState<Draft> {
+  if (event.type === "reconciled" || event.type === "reconcile-failed") {
+    return reconcileTransition(state, event);
+  }
+  return saveTransition(state, event);
 }
 
 /** Keep operation numbers unique within the session and pass server-issued revisions through unchanged. */
@@ -168,32 +233,33 @@ export function transitionEcrf<Draft>(
   state: EcrfState<Draft>,
   event: EcrfEvent<Draft>
 ): EcrfState<Draft> {
-  switch (event.type) {
-    case "reload":
-    case "loaded":
-    case "load-failed":
-      return loadTransition(state, event);
-    case "edit":
-      return editTransition(state, event.draft);
-    case "validate":
-      return startValidation(state, event.operation);
-    case "validated":
-    case "invalid":
-      return validationTransition(state, event);
-    case "saved":
-    case "save-failed":
-    case "conflict":
-      return saveTransition(state, event);
-    default:
-      return resolveConflict(state, event);
+  if (
+    event.type === "reload" ||
+    event.type === "loaded" ||
+    event.type === "load-failed"
+  ) {
+    return loadTransition(state, event);
   }
+  if (event.type === "edit") return editTransition(state, event.draft);
+  if (event.type === "validate") return startValidation(state, event.operation);
+  if (event.type === "validated" || event.type === "invalid") {
+    return validationTransition(state, event);
+  }
+  if (event.type === "resolve" || event.type === "use-current") {
+    return resolveConflict(state, event);
+  }
+  return saveOrReconcileTransition(state, event);
 }
 
 function startValidation<Draft>(
   state: EcrfState<Draft>,
   operation: number
 ): EcrfState<Draft> {
-  if (state.status !== "failed" && !(state.status === "editing" && state.dirty))
+  if (
+    state.status !== "failed" &&
+    state.status !== "uncertain" &&
+    !(state.status === "editing" && state.dirty)
+  )
     return state;
   return {
     status: "validating",

@@ -352,6 +352,7 @@
 <script setup>
 import { ref, computed, watch } from "vue";
 import { ClinicalDrawer } from "ui";
+import { useUnsavedNavigationGuard } from "../../composables/useUnsavedNavigationGuard";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -499,7 +500,31 @@ const acceptFinding = (item) => {
   item.isResolved = true;
 };
 
-const closeDrawer = () => {
+const isDrawerDirty = computed(
+  () =>
+    props.isOpen &&
+    (resolvedCount.value > 0 || signerUsername.value.trim().length > 0)
+);
+
+const { confirmDrawerClose } = useUnsavedNavigationGuard({
+  contextLabel: "USDM concept staging drawer",
+  isDirty: isDrawerDirty,
+  guardNavigation: () => props.isOpen,
+  dialogCopy: {
+    title: "Unsaved USDM Concept Mappings",
+    message:
+      "You have staged USDM concept resolutions that have not been applied. Discard and close?",
+    confirmLabel: "Discard and close",
+    cancelLabel: "Stay in drawer",
+  },
+  onConfirmedDiscard: () => {
+    signerUsername.value = "";
+  },
+});
+
+const closeDrawer = async () => {
+  const allowClose = await confirmDrawerClose();
+  if (!allowClose) return;
   emit("update:isOpen", false);
   emit("close");
 };
