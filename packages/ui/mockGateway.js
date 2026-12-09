@@ -160,6 +160,26 @@ export const SIGNED_ENDPOINT_CONTRACTS = Object.freeze([
     path: "/api/v1/safety/periodic-reports/{id}/approve",
   }),
   Object.freeze({ method: "POST", path: "/api/v1/tickets/{ticket_id}/sign" }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/allocate/rtsm/kits/seed-inventory",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/allocate/unblinding/emergency",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/atlas/startup/greenlight/certify",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/participant/studies/{studyKey}/consent",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/participant/studies/{studyKey}/consent/withdraw",
+  }),
 ]);
 
 const COMPILED_SIGNED_ENDPOINT_CONTRACTS = SIGNED_ENDPOINT_CONTRACTS.map(

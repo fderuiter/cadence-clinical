@@ -250,5 +250,34 @@ describe("Web App MSW Mock Gateway Interceptor Integration Tests", () => {
         ).toBe(422);
       }
     });
+
+    it("enforces X-Sig-Token on newly merged Allocate, Atlas, and Beacon signed product endpoints", async () => {
+      const productSignedEndpoints = [
+        "/api/v1/allocate/rtsm/kits/seed-inventory",
+        "/api/v1/allocate/unblinding/emergency",
+        "/api/v1/atlas/startup/greenlight/certify",
+        "/api/v1/participant/studies/00000000-0000-0000-0000-000000000001/consent",
+        "/api/v1/participant/studies/00000000-0000-0000-0000-000000000001/consent/withdraw",
+      ];
+
+      for (const path of productSignedEndpoints) {
+        const res = await runDemoHandler(
+          `http://localhost:8000${path}`,
+          "POST",
+          {
+            "X-User-Roles": "PI,Sponsor Admin,Data Manager",
+            "X-User-Id": "usr-pi",
+            "X-Change-Reason": "Valid reason exceeding ten characters",
+          },
+          {}
+        );
+        expect(
+          res?.status,
+          `Missing X-Sig-Token should fail closed with 401 on POST ${path}`
+        ).toBe(401);
+        const body = await res.json();
+        expect(body.error).toBe("REAUTHENTICATION_REQUIRED");
+      }
+    });
   });
 });
