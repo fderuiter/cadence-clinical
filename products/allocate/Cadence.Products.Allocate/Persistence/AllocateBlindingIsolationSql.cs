@@ -121,6 +121,7 @@ public static class AllocateBlindingIsolationSql
     [
         "allocate_randomization_allocations",
         "allocate_unblinding_events",
+        "allocate_unblinding_attempts",
     ];
 
     /// <summary>
@@ -176,6 +177,7 @@ public static class AllocateBlindingIsolationSql
         {
             "allocate_randomization_allocations" => "trg_allocate_allocations_immutable",
             "allocate_unblinding_events" => "trg_allocate_unblinding_events_immutable",
+            "allocate_unblinding_attempts" => "trg_allocate_unblinding_attempts_immutable",
             _ => $"trg_{table}_immutable",
         };
 }

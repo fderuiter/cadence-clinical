@@ -1,114 +1,59 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 
 namespace Cadence.Products.Allocate.Contracts;
 
 /// <summary>
-/// Blinded-safe randomization scheme and participant allocation service contract for Cadence Allocate.
+/// Dedicated emergency unblinding vault contract enforcing explicit <c>allocate.unblind.emergency</c> authority,
+/// single-use Part 11 attestation, fail-closed append-only attempt evidence, atomic 60-second opaque safety
+/// notification commitment prior to disclosure, and authority-rechecked restricted evidence inspection.
 /// </summary>
-public interface IAllocateRandomizationService
+public interface IAllocateUnblindingVault
 {
-    /// <summary>Registers a randomization scheme for a study.</summary>
-    /// <param name="caller">Authenticated, tenant-scoped caller context.</param>
-    /// <param name="request">Randomization scheme registration request.</param>
-    /// <param name="cancellationToken">Request cancellation token.</param>
-    /// <returns>Blinded-safe summary of the registered scheme.</returns>
-    Task<RandomizationSchemeSummary> RegisterSchemeAsync(
-        GxPCallerContext caller,
-        RandomizationSchemeRegistration request,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>Assigns a participant to a blinded randomization slot and returns an opaque receipt.</summary>
-    /// <param name="caller">Authenticated, tenant-scoped caller context.</param>
-    /// <param name="request">Randomization assignment request.</param>
-    /// <param name="cancellationToken">Request cancellation token.</param>
-    /// <returns>Blinded-safe randomization receipt exposing zero treatment arm information.</returns>
-    Task<RandomizationReceipt> AssignParticipantAsync(
-        GxPCallerContext caller,
-        RandomizationAssignmentRequest request,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>Lists blinded-safe allocation summaries for a study without disclosing treatment arms.</summary>
-    /// <param name="tenantKey">Tenant scope identifier.</param>
-    /// <param name="studyKey">Clinical study identifier.</param>
-    /// <param name="cancellationToken">Request cancellation token.</param>
-    /// <returns>Ordered list of blinded allocation summaries.</returns>
-    Task<IReadOnlyList<BlindedAllocationSummary>> ListBlindedAllocationsAsync(
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        CancellationToken cancellationToken = default);
-}
-
-/// <summary>
-/// Governed emergency unblinding service contract requiring explicit <c>allocate.unblind.emergency</c> authority,
-/// step-up verification, clinical justification, 21 CFR Part 11 e-signature, and Merkle audit logging.
-/// </summary>
-public interface IAllocateUnblindingService
-{
-    /// <summary>Executes an audited, e-signed emergency unblinding for a randomization allocation.</summary>
-    /// <param name="caller">Authenticated, tenant-scoped caller context.</param>
-    /// <param name="request">Emergency unblinding request containing step-up token, justification, and reason.</param>
+    /// <summary>
+    /// Executes an audited, e-signed emergency unblinding against the unified governed allocation store.
+    /// Commits immutable disclosure evidence and opaque safety notification duties prior to decrypting the treatment arm.
+    /// </summary>
+    /// <param name="caller">Authenticated, tenant-scoped human clinician context.</param>
+    /// <param name="request">Emergency unblinding request containing attestation token, justification, and reason.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
     /// <returns>Signed and Merkle-audited emergency unblinding receipt.</returns>
     Task<EmergencyUnblindingReceipt> ExecuteEmergencyUnblindingAsync(
         GxPCallerContext caller,
         EmergencyUnblindingRequest request,
         CancellationToken cancellationToken = default);
-}
 
-/// <summary>
-/// Clinical supply kit custody lifecycle service contract for Cadence Allocate.
-/// </summary>
-public interface IAllocateSupplyCustodyService
-{
-    /// <summary>Records receipt of a clinical supply kit at a site.</summary>
-    /// <param name="caller">Authenticated, tenant-scoped caller context.</param>
-    /// <param name="request">Supply kit receipt request.</param>
+    /// <summary>
+    /// Records a failed, denied, or replayed emergency unblinding attempt into the append-only restricted evidence store.
+    /// </summary>
+    /// <param name="caller">Authenticated caller context (or anonymous fallback metadata when unavailable).</param>
+    /// <param name="studyCode">Target study code when known.</param>
+    /// <param name="allocationId">Target allocation identifier when known.</param>
+    /// <param name="decision">Restricted attempt decision token (e.g. <c>DENIED_REPLAY</c>, <c>DENIED_AUTHORITY</c>).</param>
+    /// <param name="failureReason">Sanitized failure reason containing zero treatment information.</param>
+    /// <param name="attestationTokenId">Optional raw token identifier (hashed with SHA-256 before persistence).</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
-    /// <returns>Updated kit custody summary.</returns>
-    Task<SupplyKitCustodySummary> ReceiveKitAsync(
+    Task RecordFailedAttemptAsync(
         GxPCallerContext caller,
-        SupplyKitReceiptRequest request,
+        string? studyCode,
+        Guid? allocationId,
+        string decision,
+        string failureReason,
+        string? attestationTokenId = null,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Dispenses an available clinical supply kit to a participant.</summary>
-    /// <param name="caller">Authenticated, tenant-scoped caller context.</param>
-    /// <param name="request">Supply kit dispense request.</param>
+    /// <summary>
+    /// Retrieves restricted unblinding evidence for an oversight recipient after re-evaluating current study and oversight authority.
+    /// </summary>
+    /// <param name="caller">Authenticated oversight caller context.</param>
+    /// <param name="unblindingEventId">Target unblinding event identifier.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
-    /// <returns>Updated kit custody summary.</returns>
-    Task<SupplyKitCustodySummary> DispenseKitAsync(
+    /// <returns>Restricted evidence projection containing zero treatment arm data, or null if not found.</returns>
+    Task<RestrictedUnblindingEvidence?> GetRestrictedEvidenceAsync(
         GxPCallerContext caller,
-        SupplyKitDispenseRequest request,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>Reconciles a dispensed clinical supply kit with a mandatory reason for change.</summary>
-    /// <param name="caller">Authenticated, tenant-scoped caller context.</param>
-    /// <param name="tenantKey">Tenant scope identifier.</param>
-    /// <param name="studyKey">Clinical study identifier.</param>
-    /// <param name="kitId">Supply kit identifier.</param>
-    /// <param name="reasonForChange">Mandatory 21 CFR Part 11 reconciliation reason.</param>
-    /// <param name="cancellationToken">Request cancellation token.</param>
-    /// <returns>Reconciled kit custody summary.</returns>
-    Task<SupplyKitCustodySummary> ReconcileKitAsync(
-        GxPCallerContext caller,
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        Guid kitId,
-        string reasonForChange,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>Lists clinical supply kit custody summaries for a study.</summary>
-    /// <param name="tenantKey">Tenant scope identifier.</param>
-    /// <param name="studyKey">Clinical study identifier.</param>
-    /// <param name="cancellationToken">Request cancellation token.</param>
-    /// <returns>Ordered list of supply kit custody summaries.</returns>
-    Task<IReadOnlyList<SupplyKitCustodySummary>> ListKitsAsync(
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
+        Guid unblindingEventId,
         CancellationToken cancellationToken = default);
 }

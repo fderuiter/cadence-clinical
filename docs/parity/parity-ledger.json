@@ -19558,16 +19558,20 @@
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "packages/security/src/Rbac/PermissionMatrix.Execution.cs",
       "platform/core/Cadence.Core.GxP/Persistence/CoreSignatureTokenDbContext.cs",
       "platform/core/Cadence.Core.GxP/Security/GxPCapabilityScopeResolver.cs",
       "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.cs",
       "platform/core/Cadence.Core.GxP/Security/GxPSecurity.cs",
       "products/allocate/Cadence.Products.Allocate/Endpoints/AllocateEndpoints.cs",
+      "products/allocate/Cadence.Products.Allocate/Endpoints/AllocateIpKitEndpoints.cs",
       "products/allocate/Cadence.Products.Allocate/Persistence/AllocateBlindingIsolationSql.cs",
+      "products/allocate/Cadence.Products.Allocate/Persistence/AllocateUnblindingAttemptEntity.cs",
       "products/allocate/Cadence.Products.Allocate/Persistence/AllocateUnblindingNotificationEntity.cs",
-      "products/allocate/Cadence.Products.Allocate/Randomization/AllocateRandomizationService.cs",
+      "products/allocate/Cadence.Products.Allocate/Randomization/AllocateSchemeGovernanceService.Randomize.cs",
+      "products/allocate/Cadence.Products.Allocate/SupplyCustody/AllocateIpKitService.cs",
       "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingNotificationDispatcher.cs",
-      "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingService.cs",
+      "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingVault.cs",
       "products/assure/Cadence.Products.Assure/Endpoints/AssureEndpoints.cs"
     ],
     "test_evidence": [
@@ -19576,6 +19580,8 @@
       "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
       "tests/Cadence.IntegrationTests/Core/PlatformHostIntegrationTests.cs",
       "tests/Cadence.UnitTests/Allocate/AllocateBlindingAndCustodyUnitTests.cs",
+      "tests/Cadence.UnitTests/Allocate/AllocateIpKitServiceTests.cs",
+      "tests/Cadence.UnitTests/Allocate/AllocateSchemeGovernanceTests.cs",
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
       "tests/Cadence.UnitTests/Kernel/Api/TreatmentBlindingHostRegressionTests.cs",
       "tests/Cadence.UnitTests/Security/SigTokenUseStoreWiringTests.cs"
@@ -19587,7 +19593,7 @@
       "ADR-2664"
     ],
     "amb_refs": [],
-    "gap_summary": "Verified: Core fail-closed Kernel Trust DoA and study/site scope forwarding, single Core-owned durable X-Sig-Token store across modules, Assure lock/binder X-Sig-Token attestation with server-derived signer identity, Allocate AES-256-GCM encrypted persistence (RAM store retired), atomic immutable unblinding event + opaque 60s-SLA notification outbox before disclosure, and database role barrier covering all non-Allocate runtime roles including Blueprint, Vigil, and Lens.",
+    "gap_summary": "Verified: Unified Allocate governance engine (retired legacy modulo AllocateRandomizationService and AllocateSupplyCustodyService), dedicated AllocateUnblindingVault over AllocateSubjectAllocation with post-commit decryption, append-only allocate_unblinding_attempts logging, single-use X-Sig-Token replay protection, authority-rechecked oversight evidence read, ordinary product service identity blocking, least-privilege RBAC ratcheting, redacted scheme responses, encrypted IP kit TreatmentArm at rest with signed inventory seeding, atomic 60s-SLA opaque notification outbox, and PostgreSQL role barrier + forced RLS + immutability triggers.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

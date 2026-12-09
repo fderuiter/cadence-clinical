@@ -37,6 +37,7 @@ public sealed class AllocateBlindingIsolationPostgresTests(ThrowawayPostgresData
         "allocate_treatment_arms",
         "allocate_randomization_allocations",
         "allocate_unblinding_events",
+        "allocate_unblinding_attempts",
         "allocate_unblinding_notifications",
         "allocate_supply_kits",
     ];
@@ -46,6 +47,7 @@ public sealed class AllocateBlindingIsolationPostgresTests(ThrowawayPostgresData
         "allocate_treatment_arms",
         "allocate_randomization_allocations",
         "allocate_unblinding_events",
+        "allocate_unblinding_attempts",
         "allocate_unblinding_notifications",
     ];
 
@@ -241,6 +243,32 @@ public sealed class AllocateBlindingIsolationPostgresTests(ThrowawayPostgresData
                     ct);
                 PostgresException deleteEx = (await deleteAct.Should().ThrowAsync<PostgresException>()).Which;
                 deleteEx.SqlState.Should().Be("23000");
+
+                // Insert an append-only unblinding attempt and verify UPDATE/DELETE are rejected with 23000.
+                Guid attemptId = Guid.CreateVersion7();
+                await ExecuteNonQueryAsync(
+                    allocConn,
+                    $"""
+                    INSERT INTO "allocate"."allocate_unblinding_attempts"
+                        ("Id", tenant_id, study_code, allocation_id, subject_code, actor_id, decision, failure_reason, attestation_token_hash, clinical_justification, policy_version, attempted_at_utc, "CreatedAt", "CreatedBy", "ReasonForChange", "VersionIndex")
+                    VALUES
+                        ('{attemptId:D}', '{tenantA:D}', 'STUDY-PG-01', '{allocationId:D}', 'SUBJ-PG-01', 'med-monitor-1', 'DENIED_AUTHORITY', 'No grant', NULL, NULL, 'v1', NOW(), NOW(), 'med-monitor-1', 'Attempt test', 1);
+                    """,
+                    ct);
+
+                Func<Task> attemptUpdateAct = () => ExecuteNonQueryAsync(
+                    allocConn,
+                    $"UPDATE \"allocate\".\"allocate_unblinding_attempts\" SET decision = 'GRANTED' WHERE \"Id\" = '{attemptId:D}';",
+                    ct);
+                PostgresException attemptUpdateEx = (await attemptUpdateAct.Should().ThrowAsync<PostgresException>()).Which;
+                attemptUpdateEx.SqlState.Should().Be("23000");
+
+                Func<Task> attemptDeleteAct = () => ExecuteNonQueryAsync(
+                    allocConn,
+                    $"DELETE FROM \"allocate\".\"allocate_unblinding_attempts\" WHERE \"Id\" = '{attemptId:D}';",
+                    ct);
+                PostgresException attemptDeleteEx = (await attemptDeleteAct.Should().ThrowAsync<PostgresException>()).Which;
+                attemptDeleteEx.SqlState.Should().Be("23000");
             }
         }
         finally

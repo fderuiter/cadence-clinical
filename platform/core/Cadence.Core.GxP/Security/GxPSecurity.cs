@@ -262,6 +262,41 @@ internal sealed class DefaultGxPAuthorityEvaluator(
     private readonly IGxPClock? _clock = clock;
     private readonly IKernelTrustReader? _trustReader = trustReader;
 
+    private static readonly string[] OrdinaryProductServicePrefixes =
+    [
+        "svc-folio",
+        "svc-atlas",
+        "svc-workspace",
+        "svc-beacon",
+        "svc-vigil",
+        "svc-lens",
+        "svc-assure",
+        "svc-blueprint",
+        "service:folio",
+        "service:atlas",
+        "service:workspace",
+        "service:beacon",
+        "service:vigil",
+        "service:lens",
+        "service:assure",
+        "service:blueprint",
+        "system:",
+    ];
+
+    private static readonly string[] OrdinaryProductServiceRoles =
+    [
+        "folio_service",
+        "atlas_service",
+        "workspace_service",
+        "beacon_service",
+        "vigil_service",
+        "lens_service",
+        "assure_service",
+        "blueprint_service",
+        "service_identity",
+        "service_account",
+    ];
+
     public async Task<bool> IsAuthorizedAsync(
         GxPCallerContext caller,
         string capability,
@@ -272,6 +307,11 @@ internal sealed class DefaultGxPAuthorityEvaluator(
         if (string.IsNullOrWhiteSpace(caller.ActorId)
             || caller.TenantId.IsEmpty
             || string.IsNullOrWhiteSpace(capability))
+        {
+            return false;
+        }
+
+        if (IsRestrictedBlindingCapability(capability) && IsBlockedFromRestrictedBlinding(caller))
         {
             return false;
         }
@@ -345,6 +385,42 @@ internal sealed class DefaultGxPAuthorityEvaluator(
     private static bool MatchesScopeToken(string? candidate, string expected) =>
         !string.IsNullOrWhiteSpace(candidate)
         && string.Equals(candidate.Trim(), expected, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsRestrictedBlindingCapability(string capability) =>
+        capability.StartsWith("allocate.unblind.", StringComparison.OrdinalIgnoreCase)
+        || capability.StartsWith("allocate.treatment_arm.", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsBlockedFromRestrictedBlinding(GxPCallerContext caller)
+    {
+        if (caller.IsParticipant)
+        {
+            return true;
+        }
+
+        string actor = caller.ActorId.Trim();
+        if (string.Equals(actor, "system", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (string prefix in OrdinaryProductServicePrefixes)
+        {
+            if (actor.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        foreach (string serviceRole in OrdinaryProductServiceRoles)
+        {
+            if (caller.Roles.Contains(serviceRole))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
 
 /// <summary>Endpoint metadata recording the GxP capability enforced by <c>RequireGxPCapability</c> (K-AUTH-1).</summary>

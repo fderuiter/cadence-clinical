@@ -13,6 +13,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Allocate.Contracts;
 using Cadence.Products.Allocate.Persistence;
+using Cadence.Products.Allocate.SupplyCustody;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -169,17 +170,23 @@ internal sealed partial class AllocateSchemeGovernanceService
                     return DomainError.Validation("ALLOCATE.SITE_REQUIRED", "SiteCode is required when scheme requires kit dispensation.");
                 }
 
-                AllocateIpKitItem? kit = await db.IpKitInventoryItems
+                List<AllocateIpKitItem> candidateKits = await db.IpKitInventoryItems
                     .Where(k => k.TenantId == caller.TenantId
                         && k.StudyCode == studyCode
                         && k.SiteCode == siteCode
                         && k.Status == "AVAILABLE"
-                        && k.ExpirationDate > nowOffset
-                        && (k.TreatmentArm == null || k.TreatmentArm == assignedArm))
+                        && k.ExpirationDate > nowOffset)
                     .OrderBy(k => k.ExpirationDate)
                     .ThenBy(k => k.KitNumber)
-                    .FirstOrDefaultAsync(ct)
+                    .ToListAsync(ct)
                     .ConfigureAwait(false);
+
+                AllocateIpKitItem? kit = candidateKits.FirstOrDefault(k =>
+                    string.IsNullOrWhiteSpace(k.TreatmentArm)
+                    || string.Equals(
+                        protector.Reveal(k.TreatmentArm, AllocateIpKitService.KitArmPurpose(studyCode, siteCode, k.KitNumber)),
+                        assignedArm,
+                        StringComparison.Ordinal));
 
                 if (kit is null)
                 {
@@ -430,7 +437,7 @@ internal sealed partial class AllocateSchemeGovernanceService
     private static string SlotPurpose(Guid schemeId, string stratumKey, int sequence) =>
         $"allocate:slot:{schemeId}:{stratumKey}:{sequence}";
 
-    private static string SubjectPurpose(string studyCode, string subjectCode) =>
+    internal static string SubjectPurpose(string studyCode, string subjectCode) =>
         $"allocate:subject:{studyCode}:{subjectCode}";
 
     private static string ComputeConfigHash(
@@ -460,7 +467,7 @@ internal sealed partial class AllocateSchemeGovernanceService
             Version: scheme.Version,
             Method: scheme.Method == AllocateSchemeMethod.PermutedBlock ? "permuted_block" : "minimization",
             Status: scheme.Status.ToString().ToUpperInvariant(),
-            Arms: arms,
+            CohortCount: arms.Count,
             StratificationFactors: factors,
             BlockSizes: blockSizes,
             SlotsPerStratum: scheme.SlotsPerStratum,

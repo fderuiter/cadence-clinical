@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 using Cadence.Products.Allocate.Contracts;
@@ -9,6 +10,8 @@ using Cadence.Testing;
 using Cadence.Testing.Time;
 
 using FluentAssertions;
+
+using Microsoft.EntityFrameworkCore;
 
 using Xunit;
 
@@ -22,7 +25,7 @@ public sealed class AllocateIpKitServiceTests
     {
         var clock = new TestGxPClock();
         await using AllocateDbContext db = AllocateTestHelper.CreateInMemoryDb(clock.Inner);
-        var service = new AllocateIpKitService(db, new PermissiveScopeGuard(), clock, new AllowAllWriteLock());
+        var service = new AllocateIpKitService(db, AllocateTestHelper.CreateProtector(), new PermissiveScopeGuard(), clock, new AllowAllWriteLock());
         var caller = AllocateTestHelper.Caller("pharmacist-01");
 
         await service.SeedSiteInventoryAsync(
@@ -76,7 +79,7 @@ public sealed class AllocateIpKitServiceTests
     {
         var clock = new TestGxPClock();
         await using AllocateDbContext db = AllocateTestHelper.CreateInMemoryDb(clock.Inner);
-        var service = new AllocateIpKitService(db, new PermissiveScopeGuard(), clock, new AllowAllWriteLock());
+        var service = new AllocateIpKitService(db, AllocateTestHelper.CreateProtector(), new PermissiveScopeGuard(), clock, new AllowAllWriteLock());
         var caller = AllocateTestHelper.Caller("supply-mgr-01");
 
         IReadOnlyList<IpKitInventoryResponse> seeded = await service.SeedSiteInventoryAsync(
@@ -88,6 +91,13 @@ public sealed class AllocateIpKitServiceTests
             TestContext.Current.CancellationToken);
 
         seeded.Should().ContainSingle(k => k.KitNumber == "KIT-2001" && k.Status == "AVAILABLE");
+
+        AllocateIpKitItem persisted = await db.IpKitInventoryItems
+            .AsNoTracking()
+            .SingleAsync(k => k.KitNumber == "KIT-2001", TestContext.Current.CancellationToken);
+        persisted.TreatmentArm.Should().NotBeNull();
+        persisted.TreatmentArm!.Should().StartWith("enc:v1:");
+        persisted.TreatmentArm.Should().NotContain("Active");
 
         IReadOnlyList<string> sites = await service.GetExistingKitSitesAsync(
             caller, "STUDY-KIT-02", ["KIT-2001"], TestContext.Current.CancellationToken);

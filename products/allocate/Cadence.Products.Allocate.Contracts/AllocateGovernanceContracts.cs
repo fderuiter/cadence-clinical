@@ -28,14 +28,14 @@ public sealed record RandomizeSubjectRequest(
     [property: JsonPropertyName("reason_for_change")] string? ReasonForChange = null,
     [property: JsonPropertyName("study_code")] string? StudyCode = null);
 
-/// <summary>Blinded-safe summary of a versioned randomization scheme without its allocation list.</summary>
+/// <summary>Blinded-safe summary of a versioned randomization scheme without its allocation list or treatment arm ratios.</summary>
 public sealed record RandomizationSchemeResponse(
     [property: JsonPropertyName("id")] Guid Id,
     [property: JsonPropertyName("study_code")] string StudyCode,
     [property: JsonPropertyName("version")] int Version,
     [property: JsonPropertyName("method")] string Method,
     [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("arms")] IReadOnlyDictionary<string, int> Arms,
+    [property: JsonPropertyName("cohort_count")] int CohortCount,
     [property: JsonPropertyName("stratification_factors")] IReadOnlyDictionary<string, IReadOnlyList<string>> StratificationFactors,
     [property: JsonPropertyName("block_sizes")] IReadOnlyList<int> BlockSizes,
     [property: JsonPropertyName("slots_per_stratum")] int SlotsPerStratum,

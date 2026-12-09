@@ -36,7 +36,8 @@ namespace Cadence.IntegrationTests.Allocate;
 /// <summary>
 /// Integration tests for <see cref="AllocateModule"/> hosted in <c>Cadence.Platform.Host</c>,
 /// verifying fail-closed 401/403 authorization for anonymous and non-Allocate roles,
-/// blinded randomization responses exposing zero treatment arm fields, and governed emergency unblinding.
+/// governed randomization scheme redaction, encrypted kit seeding signature enforcement,
+/// and dedicated emergency unblinding vault + oversight evidence retrieval.
 /// </summary>
 [Trait("Category", "Integration")]
 public sealed class AllocateModuleIntegrationTests
@@ -54,11 +55,11 @@ public sealed class AllocateModuleIntegrationTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using var factory = CreateFactory();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
-        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        const string studyCode = "STUDY-IT-FAILCLOSED";
 
         var unblindRequest = new EmergencyUnblindingRequest(
             tenantKey,
-            studyKey,
+            studyCode,
             Guid.CreateVersion7(),
             "Dr. Unauthorized",
             "Attempt without authority",
@@ -82,9 +83,9 @@ public sealed class AllocateModuleIntegrationTests
                 "/api/v1/allocate/unblinding/emergency", unblindRequest, SnakeCaseJson, ct);
             unblindResponse.StatusCode.Should().Be(HttpStatusCode.Forbidden, "role {0} must never unblind", role);
 
-            HttpResponseMessage listResponse = await roleClient.GetAsync(
-                $"/api/v1/allocate/allocations?studyKey={studyKey.Value:D}", ct);
-            listResponse.StatusCode.Should().Be(HttpStatusCode.Forbidden, "role {0} must not access Allocate without capability", role);
+            HttpResponseMessage schemeResponse = await roleClient.GetAsync(
+                $"/api/v1/allocate/randomization/schemes?studyCode={studyCode}", ct);
+            schemeResponse.StatusCode.Should().Be(HttpStatusCode.Forbidden, "role {0} must not read randomization schemes", role);
         }
     }
 
@@ -92,135 +93,199 @@ public sealed class AllocateModuleIntegrationTests
     [KernelRule("K-AUTH-4")]
     [KernelRule("K-PROV-1")]
     [KernelRule("K-TRUTH-1")]
-    public async Task AllocateEndpoints_BlindedRandomizationReturnsZeroArmDetails_AndEmergencyUnblindingRequiresSignatureAndReason()
+    public async Task AllocateEndpoints_GovernedRandomizationRedactsArms_KitSeedingRequiresSignature_AndVaultEnforcesAttestationAndOversight()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using var factory = CreateFactory();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
-        ClinicalStudyId studyKey = ClinicalStudyId.New();
-        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+        const string studyCode = "STUDY-IT-01";
+        const string subjectCode = "SUBJ-IT-001";
 
-        var admin = TestSecurityContext.Identity("allocate-admin-01", "sysadmin") with { TenantId = tenantKey.ToString() };
-        using HttpClient adminClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(admin));
+        var drafter = TestSecurityContext.Identity("allocate-drafter-01", "sysadmin") with { TenantId = tenantKey.ToString() };
+        var approver = TestSecurityContext.Identity("allocate-approver-02", "clinical_lead") with { TenantId = tenantKey.ToString() };
+        var monitor = TestSecurityContext.Identity("allocate-monitor-03", "medical_monitor") with { TenantId = tenantKey.ToString() };
+
+        using HttpClient drafterClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(drafter));
+        using HttpClient approverClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(approver));
+        using HttpClient monitorClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(monitor));
 
         // Fail-closed: static sysadmin without explicit DoA grant is denied (403).
-        HttpResponseMessage ungrantedScheme = await adminClient.PostAsJsonAsync(
-            "/api/v1/allocate/schemes",
-            new RandomizationSchemeRegistration(
-                tenantKey,
-                studyKey,
-                "SCHEME-UNGRANTED",
-                4,
-                [new TreatmentArmDefinition("ARM-1", "Drug 1", 1)],
-                "Should fail without grant"),
+        HttpResponseMessage ungrantedDraft = await drafterClient.PostAsJsonAsync(
+            "/api/v1/allocate/randomization/schemes",
+            new RandomizationSchemeDraftRequest(
+                studyCode,
+                "permuted_block",
+                new Dictionary<string, int> { ["ARM-SECRET-DRUG"] = 1, ["ARM-SECRET-PLACEBO"] = 1 },
+                BlockSizes: [2],
+                SlotsPerStratum: 4),
             SnakeCaseJson,
             ct);
-        ungrantedScheme.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        ungrantedDraft.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         // Grant explicit study-scoped DoA capabilities.
         IGxPAuthorityStore authorityStore = factory.Services.GetRequiredService<IGxPAuthorityStore>();
-        authorityStore.Grant(tenantKey, admin.UserId, "allocate.randomization.write", studyKey.ToString());
-        authorityStore.Grant(tenantKey, admin.UserId, "allocate.randomization.read", studyKey.ToString());
-        authorityStore.Grant(tenantKey, admin.UserId, AllocateUnblindingService.EmergencyUnblindCapability, studyKey.ToString());
+        authorityStore.Grant(tenantKey, drafter.UserId, "allocate.randomization.write", studyCode);
+        authorityStore.Grant(tenantKey, drafter.UserId, "allocate.supply.write", studyCode);
+        authorityStore.Grant(tenantKey, approver.UserId, "allocate.randomization.approve", studyCode);
+        authorityStore.Grant(tenantKey, approver.UserId, "allocate.randomization.write", studyCode);
+        authorityStore.Grant(tenantKey, monitor.UserId, AllocateUnblindingVault.EmergencyUnblindCapability, studyCode);
 
-        // 1. Register randomization scheme.
-        HttpResponseMessage schemeResponse = await adminClient.PostAsJsonAsync(
-            "/api/v1/allocate/schemes",
-            new RandomizationSchemeRegistration(
-                tenantKey,
-                studyKey,
-                "SCHEME-IT-01",
-                4,
-                [
-                    new TreatmentArmDefinition("ARM-SECRET-DRUG", "Secret Drug 250mg", 1),
-                    new TreatmentArmDefinition("ARM-SECRET-PLACEBO", "Secret Placebo", 1),
-                ],
-                "Integration test scheme registration"),
-            SnakeCaseJson,
-            ct);
-        schemeResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        RandomizationSchemeSummary? scheme = await schemeResponse.Content.ReadFromJsonAsync<RandomizationSchemeSummary>(SnakeCaseJson, ct);
-        scheme.Should().NotBeNull();
+        // 1. Draft governed scheme and verify response redacts plaintext arm names/ratios.
+        using (var draftReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/allocate/randomization/schemes")
+        {
+            Content = JsonContent.Create(
+                new RandomizationSchemeDraftRequest(
+                    studyCode,
+                    "permuted_block",
+                    new Dictionary<string, int> { ["ARM-SECRET-DRUG"] = 1, ["ARM-SECRET-PLACEBO"] = 1 },
+                    BlockSizes: [2],
+                    SlotsPerStratum: 4,
+                    RequiresKit: true),
+                options: SnakeCaseJson),
+        })
+        {
+            draftReq.Headers.Add("X-Change-Reason", "Integration test scheme draft");
+            HttpResponseMessage draftResp = await drafterClient.SendAsync(draftReq, ct);
+            draftResp.StatusCode.Should().Be(HttpStatusCode.Created);
+            string rawSchemeJson = await draftResp.Content.ReadAsStringAsync(ct);
+            rawSchemeJson.Should().NotContain("ARM-SECRET-DRUG");
+            rawSchemeJson.Should().NotContain("ARM-SECRET-PLACEBO");
+            RandomizationSchemeResponse? scheme = JsonSerializer.Deserialize<RandomizationSchemeResponse>(rawSchemeJson, SnakeCaseJson);
+            scheme.Should().NotBeNull();
+            scheme!.CohortCount.Should().Be(2);
 
-        // 2. Randomize participant and assert raw JSON contains zero arm codes or labels.
-        HttpResponseMessage randResponse = await adminClient.PostAsJsonAsync(
-            "/api/v1/allocate/randomizations",
-            new RandomizationAssignmentRequest(
-                tenantKey,
-                studyKey,
-                scheme!.SchemeId,
-                participantKey,
-                "STRATUM-01",
-                "KIT-IT-9001",
-                "Baseline visit randomization"),
-            SnakeCaseJson,
-            ct);
-        randResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        string rawRandJson = await randResponse.Content.ReadAsStringAsync(ct);
-        rawRandJson.Should().NotContain("ARM-SECRET-DRUG");
-        rawRandJson.Should().NotContain("Secret Drug 250mg");
-        rawRandJson.Should().NotContain("treatment_arm");
+            // 2. Dual-control approve scheme with second actor and X-Sig-Token.
+            string approvePath = $"/api/v1/allocate/randomization/schemes/{scheme.Id:D}/approve";
+            using var approveReq = new HttpRequestMessage(HttpMethod.Post, $"{approvePath}?studyCode={studyCode}");
+            approveReq.Headers.Add("X-Change-Reason", "QA approved scheme v1");
+            approveReq.Headers.Add(
+                GatewayHeaders.SigToken,
+                TestSecurityContext.CreateSigToken(approver.UserId, approvePath, "allocate.randomization.approve"));
+            HttpResponseMessage approveResp = await approverClient.SendAsync(approveReq, ct);
+            approveResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
 
-        RandomizationReceipt? receipt = JsonSerializer.Deserialize<RandomizationReceipt>(rawRandJson, SnakeCaseJson);
+        // 3. Kit inventory seeding requires X-Sig-Token (allocate.rtsm.seed_inventory).
+        var kitExpiry = new DateTimeOffset(2028, 6, 1, 0, 0, 0, TimeSpan.Zero);
+        var seedPayload = new SeedInventoryRequest(
+            studyCode,
+            "SITE-01",
+            [
+                new IpKitSeedItem("KIT-IT-A1", "LOT-A1", kitExpiry, "AVAILABLE", null, null, "ARM-SECRET-DRUG"),
+                new IpKitSeedItem("KIT-IT-P1", "LOT-P1", kitExpiry, "AVAILABLE", null, null, "ARM-SECRET-PLACEBO"),
+            ]);
+
+        HttpResponseMessage unsignedSeed = await drafterClient.PostAsJsonAsync(
+            "/api/v1/allocate/rtsm/kits/seed-inventory", seedPayload, SnakeCaseJson, ct);
+        unsignedSeed.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        using (var signedSeedReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/allocate/rtsm/kits/seed-inventory")
+        {
+            Content = JsonContent.Create(seedPayload, options: SnakeCaseJson),
+        })
+        {
+            signedSeedReq.Headers.Add(
+                GatewayHeaders.SigToken,
+                TestSecurityContext.CreateSigToken(drafter.UserId, "/api/v1/allocate/rtsm/kits/seed-inventory", "allocate.rtsm.seed_inventory"));
+            HttpResponseMessage signedSeedResp = await drafterClient.SendAsync(signedSeedReq, ct);
+            signedSeedResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        // 4. Randomize subject with X-Sig-Token and assert raw JSON contains zero arm details.
+        RandomizationResponse? receipt;
+        string randomizePath = $"/api/v1/allocate/subjects/{subjectCode}/randomize";
+        using (var randReq = new HttpRequestMessage(HttpMethod.Post, randomizePath)
+        {
+            Content = JsonContent.Create(new RandomizeSubjectRequest(SiteCode: "SITE-01", StudyCode: studyCode), options: SnakeCaseJson),
+        })
+        {
+            randReq.Headers.Add("X-Change-Reason", "Baseline visit randomization");
+            randReq.Headers.Add(
+                GatewayHeaders.SigToken,
+                TestSecurityContext.CreateSigToken(approver.UserId, randomizePath, "allocate.randomization.subject"));
+            HttpResponseMessage randResp = await approverClient.SendAsync(randReq, ct);
+            randResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            string rawRandJson = await randResp.Content.ReadAsStringAsync(ct);
+            rawRandJson.Should().NotContain("ARM-SECRET-DRUG");
+            rawRandJson.Should().NotContain("ARM-SECRET-PLACEBO");
+            rawRandJson.Should().NotContain("treatment_arm");
+            receipt = JsonSerializer.Deserialize<RandomizationResponse>(rawRandJson, SnakeCaseJson);
+        }
+
         receipt.Should().NotBeNull();
-        receipt!.KitReference.Should().Be("KIT-IT-9001");
+        receipt!.KitNumber.Should().BeOneOf("KIT-IT-A1", "KIT-IT-P1");
 
-        // 3. Emergency unblinding without X-Sig-Token returns 401 Unauthorized.
-        HttpResponseMessage unsignedUnblind = await adminClient.PostAsJsonAsync(
+        // 5. Emergency unblinding without X-Sig-Token returns 401 Unauthorized.
+        HttpResponseMessage unsignedUnblind = await monitorClient.PostAsJsonAsync(
             "/api/v1/allocate/unblinding/emergency",
             new EmergencyUnblindingRequest(
-                tenantKey, studyKey, receipt.AllocationId, "Spoofed Signer", "SAE emergency", "client-token", "Emergency"),
+                tenantKey, studyCode, receipt.RandomizationId, "Spoofed Signer", "SAE emergency", "client-token", "Emergency"),
             SnakeCaseJson,
             ct);
         unsignedUnblind.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
-        // 4. Emergency unblinding missing reason with valid X-Sig-Token returns 400 Bad Request.
+        // 6. Emergency unblinding missing reason with valid X-Sig-Token returns 400 Bad Request.
         using (var invalidReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/allocate/unblinding/emergency")
         {
             Content = JsonContent.Create(
-                new EmergencyUnblindingRequest(tenantKey, studyKey, receipt.AllocationId, "Spoofed Signer", "SAE emergency", "", ""),
+                new EmergencyUnblindingRequest(tenantKey, studyCode, receipt.RandomizationId, "Spoofed Signer", "SAE emergency", "", ""),
                 options: SnakeCaseJson),
         })
         {
             invalidReq.Headers.Add(
                 GatewayHeaders.SigToken,
-                TestSecurityContext.CreateSigToken(admin.UserId, "/api/v1/allocate/unblinding/emergency", "EMERGENCY_UNBLIND"));
-            HttpResponseMessage invalidUnblind = await adminClient.SendAsync(invalidReq, ct);
+                TestSecurityContext.CreateSigToken(monitor.UserId, "/api/v1/allocate/unblinding/emergency", AllocateUnblindingVault.EmergencyUnblindCapability));
+            HttpResponseMessage invalidUnblind = await monitorClient.SendAsync(invalidReq, ct);
             invalidUnblind.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         }
 
-        // 5. Valid authorized emergency unblinding with single-use X-Sig-Token succeeds, persists opaque notification,
+        // 7. Valid authorized emergency unblinding with single-use X-Sig-Token succeeds, persists opaque notification,
         //    and derives signer identity from the verified token (ignoring spoofed body SignerDisplayName).
         string unblindSigToken = TestSecurityContext.CreateSigToken(
-            admin.UserId,
+            monitor.UserId,
             "/api/v1/allocate/unblinding/emergency",
-            "EMERGENCY_UNBLIND");
+            AllocateUnblindingVault.EmergencyUnblindCapability);
         EmergencyUnblindingReceipt? unblinded;
         using (var validReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/allocate/unblinding/emergency")
         {
             Content = JsonContent.Create(
                 new EmergencyUnblindingRequest(
                     tenantKey,
-                    studyKey,
-                    receipt.AllocationId,
+                    studyCode,
+                    receipt.RandomizationId,
                     "Spoofed Body Signer",
                     "Life-threatening SAE requires immediate arm disclosure",
                     "spoofed-client-token",
-                    "21 CFR Part 11 emergency unblinding"),
+                    "21 CFR Part 11 emergency unblinding",
+                    "policy-v2"),
                 options: SnakeCaseJson),
         })
         {
             validReq.Headers.Add(GatewayHeaders.SigToken, unblindSigToken);
-            HttpResponseMessage validUnblind = await adminClient.SendAsync(validReq, ct);
+            HttpResponseMessage validUnblind = await monitorClient.SendAsync(validReq, ct);
             validUnblind.StatusCode.Should().Be(HttpStatusCode.OK);
             unblinded = await validUnblind.Content.ReadFromJsonAsync<EmergencyUnblindingReceipt>(SnakeCaseJson, ct);
         }
 
         unblinded.Should().NotBeNull();
-        unblinded!.TreatmentArmCode.Should().Be("ARM-SECRET-DRUG");
+        unblinded!.TreatmentArm.Should().BeOneOf("ARM-SECRET-DRUG", "ARM-SECRET-PLACEBO");
         unblinded.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
         unblinded.SignatureHash.Should().HaveLength(64);
         unblinded.AuditBlockHash.Should().HaveLength(64);
+
+        // 8. Replaying the same X-Sig-Token returns 401 Unauthorized and logs DENIED_REPLAY attempt.
+        using (var replayReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/allocate/unblinding/emergency")
+        {
+            Content = JsonContent.Create(
+                new EmergencyUnblindingRequest(
+                    tenantKey, studyCode, receipt.RandomizationId, "Spoofed Signer", "Replay", "spoofed", "Replay"),
+                options: SnakeCaseJson),
+        })
+        {
+            replayReq.Headers.Add(GatewayHeaders.SigToken, unblindSigToken);
+            HttpResponseMessage replayResp = await monitorClient.SendAsync(replayReq, ct);
+            replayResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
 
         using (IServiceScope scope = factory.Services.CreateScope())
         {
@@ -228,42 +293,46 @@ public sealed class AllocateModuleIntegrationTests
             AllocateUnblindingEvent persistedEvent = await db.UnblindingEvents
                 .AsNoTracking()
                 .SingleAsync(e => e.Id == unblinded.UnblindingEventId, ct);
-            persistedEvent.SignerDisplayName.Should().Be(admin.UserId, "signer identity must come from verified X-Sig-Token, not body");
+            persistedEvent.SignerDisplayName.Should().Be(monitor.UserId, "signer identity must come from verified X-Sig-Token, not body");
 
             AllocateUnblindingNotification persistedNotification = await db.UnblindingNotifications
                 .AsNoTracking()
                 .SingleAsync(n => n.UnblindingEventId == unblinded.UnblindingEventId, ct);
             persistedNotification.OpaqueReference.Should().NotContain("ARM-SECRET-DRUG");
+            persistedNotification.OpaqueReference.Should().NotContain("ARM-SECRET-PLACEBO");
             persistedNotification.DueByUtc.Should().Be(persistedNotification.CommittedAtUtc.AddSeconds(60));
+
+            (await db.UnblindingAttempts.AsNoTracking()
+                .CountAsync(a => a.Decision == AllocateUnblindingAttempt.DecisionDeniedReplay, ct))
+                .Should().BeGreaterThanOrEqualTo(1);
         }
 
-        // 6. Replaying the same X-Sig-Token returns 401 Unauthorized.
-        using (var replayReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/allocate/unblinding/emergency")
-        {
-            Content = JsonContent.Create(
-                new EmergencyUnblindingRequest(
-                    tenantKey, studyKey, receipt.AllocationId, "Spoofed Signer", "Replay", "spoofed", "Replay"),
-                options: SnakeCaseJson),
-        })
-        {
-            replayReq.Headers.Add(GatewayHeaders.SigToken, unblindSigToken);
-            HttpResponseMessage replayResp = await adminClient.SendAsync(replayReq, ct);
-            replayResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        }
+        // 9. Oversight evidence endpoint requires explicit allocate.unblind.oversight grant and re-evaluates on revocation.
+        HttpResponseMessage ungrantedEvidence = await monitorClient.GetAsync(
+            $"/api/v1/allocate/unblinding/evidence/{unblinded.UnblindingEventId:D}?studyCode={studyCode}", ct);
+        ungrantedEvidence.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
-        // 7. Revoking study-scoped DoA authority causes immediate 403 Forbidden.
-        authorityStore.Revoke(tenantKey, admin.UserId, AllocateUnblindingService.EmergencyUnblindCapability, studyKey.ToString());
+        authorityStore.Grant(tenantKey, monitor.UserId, AllocateUnblindingVault.OversightEvidenceCapability, studyCode);
+        HttpResponseMessage grantedEvidence = await monitorClient.GetAsync(
+            $"/api/v1/allocate/unblinding/evidence/{unblinded.UnblindingEventId:D}?studyCode={studyCode}", ct);
+        grantedEvidence.StatusCode.Should().Be(HttpStatusCode.OK);
+        string rawEvidenceJson = await grantedEvidence.Content.ReadAsStringAsync(ct);
+        rawEvidenceJson.Should().NotContain("ARM-SECRET-DRUG");
+        rawEvidenceJson.Should().NotContain("ARM-SECRET-PLACEBO");
+
+        // 10. Revoking study-scoped DoA authority causes immediate 403 Forbidden.
+        authorityStore.Revoke(tenantKey, monitor.UserId, AllocateUnblindingVault.EmergencyUnblindCapability, studyCode);
         using var revokedReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/allocate/unblinding/emergency")
         {
             Content = JsonContent.Create(
                 new EmergencyUnblindingRequest(
-                    tenantKey, studyKey, receipt.AllocationId, "Dr. Safety", "Post-revocation attempt", "tok", "Attempt"),
+                    tenantKey, studyCode, receipt.RandomizationId, "Dr. Safety", "Post-revocation attempt", "tok", "Attempt"),
                 options: SnakeCaseJson),
         };
         revokedReq.Headers.Add(
             GatewayHeaders.SigToken,
-            TestSecurityContext.CreateSigToken(admin.UserId, "/api/v1/allocate/unblinding/emergency", "EMERGENCY_UNBLIND"));
-        HttpResponseMessage revokedResp = await adminClient.SendAsync(revokedReq, ct);
+            TestSecurityContext.CreateSigToken(monitor.UserId, "/api/v1/allocate/unblinding/emergency", AllocateUnblindingVault.EmergencyUnblindCapability));
+        HttpResponseMessage revokedResp = await monitorClient.SendAsync(revokedReq, ct);
         revokedResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
@@ -292,7 +361,14 @@ public sealed class AllocateModuleIntegrationTests
                 services.RemoveAll<AllocateDbContext>();
                 services.AddDbContext<AllocateDbContext>(options => options.UseInMemoryDatabase(dbName));
                 services.Replace(ServiceDescriptor.Singleton<ISigTokenUseStore, ReplayCache>());
+                services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, AllowAllIntegrationWriteLock>());
             });
         });
+    }
+
+    private sealed class AllowAllIntegrationWriteLock : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, CancellationToken cancellationToken) =>
+            Task.FromResult(true);
     }
 }

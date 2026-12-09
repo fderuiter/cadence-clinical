@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 using Cadence.Core.Domain;
@@ -50,7 +51,12 @@ public sealed class AllocateSchemeGovernanceTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.Version.Should().Be(1);
         result.Value.Status.Should().Be("DRAFT");
+        result.Value.CohortCount.Should().Be(2);
         result.Value.ListSize.Should().Be(32); // 4 strata * 8 slots
+
+        string serializedScheme = JsonSerializer.Serialize(result.Value);
+        serializedScheme.Should().NotContain("Active");
+        serializedScheme.Should().NotContain("Placebo");
 
         List<string> strata = await db.ListSlots.AsNoTracking()
             .Where(s => s.SchemeId == result.Value.Id)

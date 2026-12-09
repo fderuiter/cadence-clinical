@@ -142,11 +142,14 @@ internal sealed partial class AllocateDbContextModelSnapshot : ModelSnapshot
             b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone");
             b.Property<string>("CreatedBy").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
             b.Property<Guid>("ParticipantKey").HasColumnType("uuid").HasColumnName("participant_key");
+            b.Property<string>("PolicyVersion").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
             b.Property<string>("ReasonForChange").IsRequired().HasMaxLength(512).HasColumnType("character varying(512)");
             b.Property<string>("SignatureHash").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
             b.Property<string>("SignatureReceiptId").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
             b.Property<string>("SignerDisplayName").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            b.Property<string>("StudyCode").IsRequired().HasMaxLength(255).HasColumnType("character varying(255)");
             b.Property<Guid>("StudyKey").HasColumnType("uuid").HasColumnName("study_key");
+            b.Property<string>("SubjectCode").IsRequired().HasMaxLength(255).HasColumnType("character varying(255)");
             b.Property<Guid>("TenantId").HasColumnType("uuid").HasColumnName("tenant_id");
             b.Property<DateTimeOffset>("UnblindedAtUtc").HasColumnType("timestamp with time zone");
             b.Property<long>("VersionIndex").IsConcurrencyToken().HasColumnType("bigint");
@@ -154,11 +157,35 @@ internal sealed partial class AllocateDbContextModelSnapshot : ModelSnapshot
             b.HasIndex("AllocationId");
             b.HasIndex("TenantId", "AllocationId", "UnblindedAtUtc");
             b.ToTable("allocate_unblinding_events", "allocate");
-            b.HasOne("Cadence.Products.Allocate.Persistence.AllocateRandomizationAllocation", "Allocation")
+            b.HasOne("Cadence.Products.Allocate.Persistence.AllocateSubjectAllocation", "Allocation")
                 .WithMany()
                 .HasForeignKey("AllocationId")
                 .OnDelete(DeleteBehavior.Restrict)
                 .IsRequired();
+        });
+
+        modelBuilder.Entity("Cadence.Products.Allocate.Persistence.AllocateUnblindingAttempt", b =>
+        {
+            b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+            b.Property<string>("ActorId").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            b.Property<Guid?>("AllocationId").HasColumnType("uuid").HasColumnName("allocation_id");
+            b.Property<DateTimeOffset>("AttemptedAtUtc").HasColumnType("timestamp with time zone");
+            b.Property<string>("AttestationTokenHash").HasMaxLength(128).HasColumnType("character varying(128)");
+            b.Property<string>("ClinicalJustification").HasMaxLength(1024).HasColumnType("character varying(1024)");
+            b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone");
+            b.Property<string>("CreatedBy").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            b.Property<string>("Decision").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+            b.Property<string>("FailureReason").HasMaxLength(512).HasColumnType("character varying(512)");
+            b.Property<string>("PolicyVersion").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+            b.Property<string>("ReasonForChange").IsRequired().HasMaxLength(512).HasColumnType("character varying(512)");
+            b.Property<string>("StudyCode").IsRequired().HasMaxLength(255).HasColumnType("character varying(255)");
+            b.Property<string>("SubjectCode").HasMaxLength(255).HasColumnType("character varying(255)");
+            b.Property<Guid>("TenantId").HasColumnType("uuid").HasColumnName("tenant_id");
+            b.Property<long>("VersionIndex").IsConcurrencyToken().HasColumnType("bigint");
+            b.HasKey("Id");
+            b.HasIndex("TenantId", "AttestationTokenHash");
+            b.HasIndex("TenantId", "StudyCode", "AttemptedAtUtc");
+            b.ToTable("allocate_unblinding_attempts", "allocate");
         });
 
         modelBuilder.Entity("Cadence.Products.Allocate.Persistence.AllocateUnblindingNotification", b =>

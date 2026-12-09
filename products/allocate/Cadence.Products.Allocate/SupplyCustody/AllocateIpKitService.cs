@@ -12,6 +12,7 @@ using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Allocate.Contracts;
 using Cadence.Products.Allocate.Persistence;
+using Cadence.Products.Allocate.Security;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -22,11 +23,15 @@ namespace Cadence.Products.Allocate.SupplyCustody;
 /// </summary>
 internal sealed class AllocateIpKitService(
     AllocateDbContext db,
+    IAllocationProtector protector,
     IGxPScopeGuard scope,
     IGxPClock clock,
     IGxPClinicalWriteLock writeLock) : IAllocateIpKitService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    internal static string KitArmPurpose(string studyCode, string siteCode, string kitNumber) =>
+        $"allocate:kit:{studyCode}:{siteCode}:{kitNumber}";
 
     public async Task<IpKitScanValidateResponse> ValidateScannedBarcodeAsync(
         GxPCallerContext caller,
@@ -347,6 +352,10 @@ internal sealed class AllocateIpKitService(
                         txCt)
                     .ConfigureAwait(false);
 
+                string? protectedArm = string.IsNullOrWhiteSpace(item.TreatmentArm)
+                    ? null
+                    : protector.Protect(item.TreatmentArm.Trim(), KitArmPurpose(studyCode, siteCode, kitNum));
+
                 if (existing is not null)
                 {
                     existing.LotNumber = item.LotNumber.Trim();
@@ -354,7 +363,7 @@ internal sealed class AllocateIpKitService(
                     existing.Status = string.IsNullOrWhiteSpace(item.Status) ? existing.Status : item.Status.Trim().ToUpperInvariant();
                     existing.ResidualVolumeMl = item.ResidualVolumeMl;
                     existing.ResidualVolumePercentage = item.ResidualVolumePercentage;
-                    existing.TreatmentArm = item.TreatmentArm;
+                    existing.TreatmentArm = protectedArm;
                     existing.ReasonForChange = reason;
                     created.Add(existing);
                 }
@@ -372,7 +381,7 @@ internal sealed class AllocateIpKitService(
                         Status = string.IsNullOrWhiteSpace(item.Status) ? "AVAILABLE" : item.Status.Trim().ToUpperInvariant(),
                         ResidualVolumeMl = item.ResidualVolumeMl,
                         ResidualVolumePercentage = item.ResidualVolumePercentage,
-                        TreatmentArm = item.TreatmentArm,
+                        TreatmentArm = protectedArm,
                         CreatedAt = nowUtc,
                         CreatedBy = caller.ActorId,
                         ReasonForChange = reason,
