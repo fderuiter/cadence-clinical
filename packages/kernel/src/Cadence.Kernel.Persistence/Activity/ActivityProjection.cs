@@ -328,6 +328,11 @@ internal sealed class KernelActivityStore(KernelTenantDbContextFactory contexts)
             rows = rows.Where(a => a.Recorded >= from);
         }
 
+        if (query.To is { } to)
+        {
+            rows = rows.Where(a => a.Recorded <= to);
+        }
+
         if (query.Before is { } before)
         {
             rows = rows.Where(a => a.Recorded < before.Recorded || (a.Recorded == before.Recorded && a.EventId.CompareTo(before.EventId) < 0));

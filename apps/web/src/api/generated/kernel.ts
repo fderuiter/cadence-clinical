@@ -178,6 +178,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/search/authorized": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Finds kernel objects with pre-pagination visibility filtering, returning exact authorized totals and facets (PLAT-FEAT-702).
+     * @description Applies effective scope, blinding, and finding visibility to candidates before pagination and returns the page with exact authorized total and facet counts.
+     */
+    get: operations["KernelSearchAuthorized"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/enrollments/lookup": {
     parameters: {
       query?: never;
@@ -341,9 +361,64 @@ export interface paths {
     };
     /**
      * What happened in a scope, newest first.
-     * @description scope is any NodeRef or study code (the whole tenant when absent); family repeats (Knowledge, Execution, Evidence, Trust, Quality, Intelligence); actor filters by who did it; from is the earliest recorded time; before is the previous page's next cursor; limit 1 to 200 (default 50); include_nodes=true embeds resolved summaries for unmasked entry subjects. Entries about objects you may not see are masked in place.
+     * @description scope is any NodeRef or study code (the whole tenant when absent); family repeats (Knowledge, Execution, Evidence, Trust, Quality, Intelligence); actor filters by who did it; from is the earliest recorded time; to is the latest recorded time (inclusive upper bound; never shortens retention); before is the previous page's next cursor; limit 1 to 200 (default 50); include_nodes=true embeds resolved summaries for unmasked entry subjects. Entries about objects you may not see are masked in place.
      */
     get: operations["KernelActivity"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/evidence/audit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Reads hash-chained change evidence within an authorized scope and time window.
+     * @description Returns readable change evidence (actor, delegated client, event/recording times, aggregate version, changes, reason for change, outcome, and audit-chain hashes) within [from, to]. Out-of-scope or blinded objects reveal zero restricted identifiers, fields, or counts, and query windows never shorten retention.
+     */
+    get: operations["KernelAuditEvidence"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/notifications/subscriptions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lists clinical notification subscriptions owned by the current caller. */
+    get: operations["KernelListClinicalNotificationSubscriptions"];
+    put?: never;
+    /** Creates and activates a clinical notification subscription against the effective channel profile. */
+    post: operations["KernelCreateClinicalNotificationSubscription"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/notifications/subscriptions/{subscriptionId}/eligible-deliveries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lists committed event versions eligible for delivery on a subscription owned by the caller. */
+    get: operations["KernelListEligibleNotificationDeliveries"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1609,6 +1684,14 @@ export interface components {
       submission_value?: null | string;
     };
     Kernel_CodeSystemVersionId: string;
+    Kernel_CreateClinicalNotificationSubscriptionRequest: {
+      resource_type: string;
+      channel_kind: string;
+      endpoint: string;
+      event_type?: null | string;
+      scope?: null | string;
+      filter_expression?: null | string;
+    };
     /** @enum {unknown} */
     Kernel_DateTimePrecision:
       "Year" | "Month" | "Day" | "Minute" | "Second" | null;
@@ -1788,6 +1871,44 @@ export interface components {
       asserted_at: string;
       asserted_by: string;
     };
+    Kernel_KernelAuditEvidenceEntryResponse: {
+      /** Format: uuid */
+      id: string;
+      /** Format: int64 */
+      sequence: number | string;
+      /** Format: date-time */
+      recorded_at: string;
+      /** Format: date-time */
+      occurred_valid: null | string;
+      actor_id: string;
+      delegated_client_id: null | string;
+      action: string;
+      outcome: string;
+      aggregate_type: null | string;
+      aggregate_id: null | string;
+      /** Format: int64 */
+      aggregate_version: null | number | string;
+      reason_for_change: string;
+      /** Format: uuid */
+      activity_id: string;
+      changes: string;
+      predecessor_hash: string;
+      hash: string;
+      hash_version: string;
+    };
+    Kernel_KernelAuditEvidencePageResponse: {
+      entries: components["schemas"]["Kernel_KernelAuditEvidenceEntryResponse"][];
+      /** Format: int64 */
+      next_sequence: null | number | string;
+    };
+    Kernel_KernelAuthorizedSearchResponse: {
+      items: components["schemas"]["Kernel_KernelSearchHitResponse"][];
+      /** Format: int32 */
+      total: number | string;
+      facets: {
+        [key: string]: number | string;
+      };
+    };
     Kernel_KernelBatchNodesResponse: {
       nodes: {
         [key: string]: components["schemas"]["Kernel_KernelNodeResponse"];
@@ -1955,6 +2076,21 @@ export interface components {
     };
     Kernel_KernelClassifyFindingRequest: {
       classification: string;
+    };
+    Kernel_KernelClinicalNotificationSubscriptionResponse: {
+      /** Format: uuid */
+      id: string;
+      subscriber_actor_id: string;
+      resource_type: string;
+      event_type: null | string;
+      scope: null | string;
+      channel_kind: string;
+      endpoint: string;
+      status: string;
+      profile_version: null | string;
+      /** Format: date-time */
+      activated_at: null | string;
+      last_status_reason: null | string;
     };
     Kernel_KernelCommandResponse: {
       command: string;
@@ -2141,6 +2277,23 @@ export interface components {
       change: string;
       properties: string[];
       protocol_element?: null | string;
+    };
+    Kernel_KernelEligibleNotificationDeliveryResponse: {
+      /** Format: uuid */
+      delivery_id: string;
+      /** Format: uuid */
+      subscription_id: string;
+      /** Format: uuid */
+      event_id: string;
+      event_type: string;
+      subject_ref: string;
+      /** Format: int64 */
+      aggregate_version: number | string;
+      channel_kind: string;
+      endpoint: string;
+      /** Format: date-time */
+      eligible_at: string;
+      deduplication_key: string;
     };
     Kernel_KernelEngineVersionResponse: {
       name: string;
@@ -2892,7 +3045,7 @@ export interface components {
       /** Format: date-time */
       observed_at: string;
     };
-    Kernel_KernelRecordQualificationRequest: {
+    Kernel_KernelRecordQualificationContract: {
       holder_id: null | string;
       holder_kind?: null | string;
       kind?: null | string;
@@ -2957,7 +3110,7 @@ export interface components {
       /** Format: date-time */
       effective_at?: null | string;
     };
-    Kernel_KernelRevokeQualificationRequest: {
+    Kernel_KernelRevokeQualificationContract: {
       /** Format: date-time */
       effective_at?: null | string;
     };
@@ -4025,6 +4178,57 @@ export interface operations {
       };
     };
   };
+  KernelSearchAuthorized: {
+    parameters: {
+      query: {
+        q: string;
+        kind?: string[];
+        limit?: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelAuthorizedSearchResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
   KernelLookupEnrollment: {
     parameters: {
       query?: {
@@ -4382,6 +4586,7 @@ export interface operations {
         edge_kind?: string[];
         valid_at?: string;
         known_at?: string;
+        authorized_only?: boolean;
       };
       header?: never;
       path: {
@@ -4498,6 +4703,7 @@ export interface operations {
         family?: string[];
         actor?: string;
         from?: string;
+        to?: string;
         before?: string;
         limit?: number | string;
         include_nodes?: boolean;
@@ -4546,6 +4752,191 @@ export interface operations {
       };
       /** @description Service Unavailable */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelAuditEvidence: {
+    parameters: {
+      query?: {
+        scope?: string;
+        actor?: string;
+        delegated_client?: string;
+        outcome?: string;
+        from?: string;
+        to?: string;
+        after_sequence?: number | string;
+        limit?: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelAuditEvidencePageResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelListClinicalNotificationSubscriptions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelClinicalNotificationSubscriptionResponse"][];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelCreateClinicalNotificationSubscription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Kernel_CreateClinicalNotificationSubscriptionRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelClinicalNotificationSubscriptionResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelListEligibleNotificationDeliveries: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        subscriptionId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelEligibleNotificationDeliveryResponse"][];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -5378,7 +5769,7 @@ export interface operations {
       content: {
         "application/json":
           | null
-          | components["schemas"]["Kernel_KernelRecordQualificationRequest"];
+          | components["schemas"]["Kernel_KernelRecordQualificationContract"];
       };
     };
     responses: {
@@ -5460,7 +5851,7 @@ export interface operations {
       content: {
         "application/json":
           | null
-          | components["schemas"]["Kernel_KernelRevokeQualificationRequest"];
+          | components["schemas"]["Kernel_KernelRevokeQualificationContract"];
       };
     };
     responses: {

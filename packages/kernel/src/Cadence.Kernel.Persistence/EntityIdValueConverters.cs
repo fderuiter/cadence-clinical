@@ -164,3 +164,8 @@ public class ProductEntitlementIdValueConverter() : ValueConverter<ProductEntitl
     id => id.Value,
     guid => new ProductEntitlementId(guid)
 );
+
+public class ClinicalNotificationSubscriptionIdValueConverter() : ValueConverter<Cadence.Kernel.Notifications.ClinicalNotificationSubscriptionId, Guid>(
+    id => id.Value,
+    guid => new Cadence.Kernel.Notifications.ClinicalNotificationSubscriptionId(guid)
+);

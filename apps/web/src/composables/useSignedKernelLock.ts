@@ -1,4 +1,5 @@
 import { deriveSignerRoleFromClaims } from "ui";
+import { buildWorkspaceAttestation } from "../features/signatures/attestation";
 import { computed, ref, watch } from "vue";
 import { MINIMUM_CHANGE_REASON_LENGTH } from "../api/changeReason";
 import {
@@ -893,17 +894,37 @@ export function useSignedKernelLock(options: UseSignedKernelLockOptions) {
     return derived === "Data Manager" ? "Trial Data Manager" : derived;
   });
 
-  const signatureModalProps = computed(() => ({
-    isOpen: Boolean(modalOp.value),
-    username: signerUsername.value,
-    signerName: signerFullName.value,
-    signerRole: verifiedSignerRole.value,
-    ...(hasVerifiedOidcRole.value ? { lockSignerRole: true } : {}),
-    reasons: LOCK_SIGNING_REASONS,
-    actionUrl: modalActionUrl.value,
-    semanticAction: modalSemanticAction.value,
-    onSign: executeSign,
-  }));
+  const signatureModalProps = computed(() => {
+    const op = modalOp.value;
+    const isRelease = op?.mode === "release";
+    const resolvedTarget = resolveLabel(op?.targetLabel);
+    const scopeText = resolvedTarget || "Clinical Scope";
+    const lockKindLabel = op?.lockKind || "Lock";
+    return {
+      isOpen: Boolean(op),
+      attestation: buildWorkspaceAttestation({
+        authStore,
+        username: signerUsername.value,
+        signerName: signerFullName.value,
+        verifiedRole: verifiedSignerRole.value,
+        recordTitle: isRelease
+          ? `Release ${lockKindLabel} Lock · ${scopeText}`
+          : `Apply ${lockKindLabel} Lock · ${scopeText}`,
+        recordType: isRelease ? "Data Lock Release" : "Data Lock",
+        recordVersion: `${lockKindLabel} Lock · Active Revision`,
+        recordScope: resolvedTarget || undefined,
+        reasons: LOCK_SIGNING_REASONS,
+      }),
+      username: signerUsername.value,
+      signerName: signerFullName.value,
+      signerRole: verifiedSignerRole.value,
+      ...(hasVerifiedOidcRole.value ? { lockSignerRole: true } : {}),
+      reasons: LOCK_SIGNING_REASONS,
+      actionUrl: modalActionUrl.value,
+      semanticAction: modalSemanticAction.value,
+      onSign: executeSign,
+    };
+  });
 
   return {
     LOCK_SIGNING_REASONS,

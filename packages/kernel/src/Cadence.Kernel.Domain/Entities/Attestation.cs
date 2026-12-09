@@ -39,6 +39,7 @@ public class Attestation : AggregateRoot<AttestationId>
         Meaning = meaning;
         TargetKind = target.Kind;
         TargetId = target.Id;
+        TargetVersion = target.Version;
         TargetContentHash = target.ContentHash;
         AuthenticatedAt = authenticatedAt;
         Method = method;
@@ -59,11 +60,14 @@ public class Attestation : AggregateRoot<AttestationId>
     /// <summary>The id of the signed record.</summary>
     public Guid TargetId { get; private set; }
 
+    /// <summary>The exact aggregate version index signed, when version-bound (CORE-FEAT-745).</summary>
+    public long? TargetVersion { get; private set; }
+
     /// <summary>The hash of the signed content.</summary>
     public string TargetContentHash { get; private set; } = string.Empty;
 
     /// <summary>The exact record and content this attestation signs.</summary>
-    public AttestationTarget Target => new(TargetKind, TargetId, TargetContentHash);
+    public AttestationTarget Target => new(TargetKind, TargetId, TargetContentHash, TargetVersion);
 
     /// <summary>When the signer last authenticated before signing.</summary>
     public DateTimeOffset AuthenticatedAt { get; private set; }
@@ -146,6 +150,11 @@ public class Attestation : AggregateRoot<AttestationId>
         if (!string.Equals(TargetKind, target.Kind, StringComparison.Ordinal) || TargetId != target.Id)
         {
             return "The attestation signs a different record.";
+        }
+
+        if (TargetVersion is { } signedVersion && target.Version is { } requestedVersion && signedVersion != requestedVersion)
+        {
+            return $"The attestation signs version {signedVersion}, not version {requestedVersion}.";
         }
 
         return string.Equals(TargetContentHash, target.ContentHash, StringComparison.Ordinal)

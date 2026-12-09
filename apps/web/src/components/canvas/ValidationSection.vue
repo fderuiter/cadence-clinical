@@ -487,8 +487,9 @@
     </template>
 
     <SignatureCaptureModal
-      v-if="approvingPack"
+      v-if="approvingPack && approvingPackAttestation"
       :is-open="Boolean(approvingPack)"
+      :attestation="approvingPackAttestation"
       :username="signerUsername"
       :signer-name="signerFullName"
       signer-role="Study Designer"
@@ -501,8 +502,9 @@
     />
 
     <SignatureCaptureModal
-      v-if="signingFindingOp"
+      v-if="signingFindingOp && signingFindingAttestation"
       :is-open="Boolean(signingFindingOp)"
+      :attestation="signingFindingAttestation"
       :username="signerUsername"
       :signer-name="signerFullName"
       :signer-role="
@@ -558,6 +560,10 @@ import {
   parseNodeRef,
 } from "../../canvas/nodeRef";
 import { useAuthStore } from "../../stores/auth";
+import {
+  buildWorkspaceAttestation,
+  formatShortRevisionLabel,
+} from "../../features/signatures/attestation";
 import SignatureCaptureModal from "../SignatureCaptureModal.vue";
 
 type FindingActionMode =
@@ -652,6 +658,48 @@ const EXPLAIN_FINDING_REASONS = [
   "Approved",
   "Monitor verified source explanation",
 ];
+
+const approvingPackAttestation = computed(() =>
+  approvingPack.value
+    ? buildWorkspaceAttestation({
+        authStore,
+        verifiedRole: "Study Designer",
+        recordTitle:
+          approvingPack.value.title ||
+          approvingPack.value.key ||
+          "Validation Rule Pack",
+        recordType: "Validation Rule Pack",
+        recordVersion: formatShortRevisionLabel(
+          approvingPack.value.version,
+          approvingPack.value.content_hash
+        ),
+        recordScope: props.studyCode,
+        reasons: APPROVE_REASONS,
+      })
+    : null
+);
+
+const signingFindingAttestation = computed(() => {
+  const op = signingFindingOp.value;
+  if (!op) return null;
+  const isAccept = op.mode === "accept";
+  return buildWorkspaceAttestation({
+    authStore,
+    verifiedRole: isAccept ? "Data Manager" : "Clinical Research Associate",
+    recordTitle:
+      op.finding.message ||
+      op.finding.rule_id ||
+      "Validation Finding Disposition",
+    recordType: isAccept ? "Finding Acceptance" : "Finding Explanation",
+    recordVersion: formatShortRevisionLabel(
+      op.finding.status,
+      undefined,
+      "Current Finding"
+    ),
+    recordScope: props.studyCode,
+    reasons: isAccept ? ACCEPT_FINDING_REASONS : EXPLAIN_FINDING_REASONS,
+  });
+});
 
 const signerUsername = computed(
   () =>

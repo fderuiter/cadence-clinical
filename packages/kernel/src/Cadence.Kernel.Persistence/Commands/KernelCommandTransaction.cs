@@ -512,7 +512,7 @@ internal sealed class KernelCommandTransaction(
             },
             KernelCommandPipelineJson.Options);
         AddEvent(DecisionDeniedEvent, 1, payload, occurredValid: null);
-        var deniedAudit = await AppendAuditAsync("Denied", aggregate: null, cancellationToken, changes: payload.GetRawText()).ConfigureAwait(false);
+        var deniedAudit = await AppendAuditAsync("Denied", aggregate: null, cancellationToken, changes: payload.GetRawText(), outcome: "Denied").ConfigureAwait(false);
         await StageBiostatExportAuditAsync(
             outcome: "Denied",
             auditEntryHash: deniedAudit.Hash,
@@ -552,7 +552,7 @@ internal sealed class KernelCommandTransaction(
                 conditions = refusal.Explanation?.Conditions.Select(c => new { c.Code, c.Description, c.Met, evidence = c.Evidence.Select(e => e.ToString()) }),
             },
             KernelCommandPipelineJson.Options);
-        var refusedAudit = await AppendAuditAsync("Refused", aggregate: null, cancellationToken, changes: payload.GetRawText()).ConfigureAwait(false);
+        var refusedAudit = await AppendAuditAsync("Refused", aggregate: null, cancellationToken, changes: payload.GetRawText(), outcome: "Refused").ConfigureAwait(false);
         await StageBiostatExportAuditAsync(
             outcome: "Refused",
             auditEntryHash: refusedAudit.Hash,
@@ -978,12 +978,15 @@ internal sealed class KernelCommandTransaction(
             ActorId = execution.Actor.Id,
             ActorKind = execution.Actor.Kind,
             RequestedBy = execution.Actor.RequestedBy?.Id,
+            DelegatedClientId = execution.Metadata.DelegatedClientId,
+            OccurredValid = ResolveOccurredValid(),
             RecordedAt = execution.RecordedAt,
             ReasonForChange = Command.ReasonForChange,
             IdempotencyKey = Command.IdempotencyKey,
             Outcome = outcome,
             AggregateType = aggregate?.Type,
             AggregateId = aggregate?.Id,
+            AggregateVersion = aggregate?.Version,
             CorrelationId = execution.Metadata.CorrelationId,
             CausationId = execution.Metadata.CausationId,
             ProposalId = outcome == "Committed" ? _proposal?.Id : null,
@@ -993,6 +996,24 @@ internal sealed class KernelCommandTransaction(
                     new { permitted = decision.Permitted, reason = decision.Reason, conditions = Conditions(decision) },
                     KernelCommandPipelineJson.Options),
         });
+
+    private DateTimeOffset? ResolveOccurredValid()
+    {
+        if (execution.Metadata.OccurredValid is { } explicitOccurred)
+        {
+            return Cadence.Kernel.Time.KernelTimestamps.ToStoredPrecision(explicitOccurred);
+        }
+
+        foreach (var (_, occurred) in _events)
+        {
+            if (occurred is { } eventOccurred)
+            {
+                return Cadence.Kernel.Time.KernelTimestamps.ToStoredPrecision(eventOccurred);
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Stages lineage nodes and edges for every aggregate the command wrote, verifying that every declared input and
@@ -1203,7 +1224,12 @@ internal sealed class KernelCommandTransaction(
     /// Appends one link to the tenant's chain. The head row is created if missing and locked <c>FOR UPDATE</c>, so
     /// concurrent commands for one tenant serialise here and the chain never forks.
     /// </summary>
-    private async Task<AuditEntryRecord> AppendAuditAsync(string action, ChangedAggregate? aggregate, CancellationToken cancellationToken, string? changes = null)
+    private async Task<AuditEntryRecord> AppendAuditAsync(
+        string action,
+        ChangedAggregate? aggregate,
+        CancellationToken cancellationToken,
+        string? changes = null,
+        string outcome = "Committed")
     {
         var tenant = Command.TenantId.Value;
         await db.Database.ExecuteSqlAsync(
@@ -1219,8 +1245,11 @@ internal sealed class KernelCommandTransaction(
             TenantId = Command.TenantId,
             Sequence = head.LastSequence + 1,
             RecordedAt = execution.RecordedAt,
+            OccurredValid = ResolveOccurredValid(),
             ActorId = execution.Actor.Id,
+            DelegatedClientId = execution.Metadata.DelegatedClientId,
             Action = action,
+            Outcome = outcome,
             AggregateType = aggregate?.Type,
             AggregateId = aggregate?.Id,
             AggregateVersion = aggregate?.Version,
@@ -1228,6 +1257,7 @@ internal sealed class KernelCommandTransaction(
             ActivityId = execution.ActivityId,
             Changes = changes ?? aggregate?.Changes ?? "{}",
             PredecessorHash = head.LastHash,
+            HashVersion = KernelAuditHash.EnvelopeV2,
         };
         link.Hash = KernelAuditHash.Compute(link);
 

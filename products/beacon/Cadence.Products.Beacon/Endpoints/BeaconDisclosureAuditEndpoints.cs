@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+using Cadence.Core.GxP.Audit;
+using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Security;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+
+namespace Cadence.Products.Beacon.Endpoints;
+
+/// <summary>
+/// Staff endpoints for consent-governed disclosure decision auditing and masked retrieval
+/// under <c>/api/v1/beacon</c> (CORE-FEAT-785, CORE-AMB-731).
+/// </summary>
+internal static class BeaconDisclosureAuditEndpoints
+{
+    public sealed record EvaluateConsentDisclosureRequest(
+        Guid ParticipantKey,
+        Guid? SiteKey,
+        string RecipientId,
+        ConsentDisclosureOutcome Outcome,
+        string PolicyId,
+        string PolicyVersion,
+        string PurposeOfUse,
+        string ReasonForChange,
+        string? ConsentDirectiveId = null,
+        IReadOnlyList<string>? DataCategories = null,
+        string? DenialCode = null,
+        string? DelegatedClientId = null);
+
+    public sealed record DisclosureAuditResponse(
+        IReadOnlyList<ConsentDisclosureAuditRecord> Items);
+
+    internal static void MapBeaconDisclosureAuditRoutes(this RouteGroupBuilder staff)
+    {
+        staff.MapPost("/studies/{studyKey:guid}/consent-disclosures/evaluate", EvaluateDisclosureAsync)
+            .WithName("BeaconEvaluateConsentDisclosure")
+            .RequireGxPCapability("beacon.consent.read")
+            .Produces<ConsentDisclosureAuditRecord>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        staff.MapGet("/studies/{studyKey:guid}/consent-disclosures/audit", QueryDisclosureAuditAsync)
+            .WithName("BeaconQueryConsentDisclosureAudit")
+            .RequireGxPCapability("beacon.consent.read")
+            .Produces<DisclosureAuditResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
+    }
+
+    private static readonly HashSet<string> GovernanceAuditRoles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ComplianceAuditor",
+        "QualityAssurance",
+        "PrivacyOfficer",
+        "TenantAdmin"
+    };
+
+    private static IResult EvaluateDisclosureAsync(
+        Guid studyKey,
+        [FromBody] EvaluateConsentDisclosureRequest request,
+        [FromServices] IConsentDisclosureAuditService auditService,
+        [FromServices] IGxPScopeGuard scopeGuard,
+        HttpContext httpContext)
+    {
+        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        if (caller.TenantId.IsEmpty || string.IsNullOrWhiteSpace(caller.ActorId) || caller.IsParticipant)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "BEACON.UNAUTHENTICATED",
+                detail: "Authenticated clinical staff identity is required.");
+        }
+
+        if (studyKey == Guid.Empty || request.ParticipantKey == Guid.Empty)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "BEACON.INVALID_DISCLOSURE_SCOPE",
+                detail: "StudyKey and ParticipantKey must be non-empty.");
+        }
+
+        if (!scopeGuard.CanAccessStudy(caller, studyKey.ToString("D"))
+            || (request.SiteKey is { } siteKey && !scopeGuard.CanAccessSite(caller, siteKey.ToString("D"))))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "BEACON.SCOPE_DENIED",
+                detail: "Caller lacks study or site scope for consent disclosure evaluation.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.RecipientId)
+            || string.IsNullOrWhiteSpace(request.PolicyId)
+            || string.IsNullOrWhiteSpace(request.PolicyVersion)
+            || string.IsNullOrWhiteSpace(request.PurposeOfUse)
+            || string.IsNullOrWhiteSpace(request.ReasonForChange))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "BEACON.INVALID_DISCLOSURE_REQUEST",
+                detail: "RecipientId, PolicyId, PolicyVersion, PurposeOfUse, and ReasonForChange are required.");
+        }
+
+        var record = auditService.RecordDecision(new ConsentDisclosureEvaluationRequest(
+            TenantId: caller.TenantId,
+            StudyKey: studyKey,
+            SiteKey: request.SiteKey,
+            ParticipantKey: request.ParticipantKey,
+            ActorId: caller.ActorId,
+            RecipientId: request.RecipientId,
+            Outcome: request.Outcome,
+            PolicyContext: new ConsentDisclosurePolicyContext(
+                PolicyId: request.PolicyId,
+                PolicyVersion: request.PolicyVersion,
+                PurposeOfUse: request.PurposeOfUse,
+                ConsentDirectiveId: request.ConsentDirectiveId,
+                DataCategories: request.DataCategories,
+                DenialCode: request.DenialCode),
+            ReasonForChange: request.ReasonForChange,
+            DelegatedClientId: request.DelegatedClientId));
+
+        return TypedResults.Ok(record);
+    }
+
+    private static IResult QueryDisclosureAuditAsync(
+        Guid studyKey,
+        [FromQuery] Guid? siteKey,
+        [FromQuery] Guid? participantKey,
+        [FromQuery] DateTimeOffset? from,
+        [FromQuery] DateTimeOffset? to,
+        [FromQuery] int? limit,
+        [FromServices] IConsentDisclosureAuditService auditService,
+        [FromServices] IGxPScopeGuard scopeGuard,
+        HttpContext httpContext)
+    {
+        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        if (caller.TenantId.IsEmpty || string.IsNullOrWhiteSpace(caller.ActorId) || caller.IsParticipant)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "BEACON.UNAUTHENTICATED",
+                detail: "Authenticated clinical staff identity is required.");
+        }
+
+        if (from is { } fromUtc && to is { } toUtc && fromUtc > toUtc)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "BEACON.INVALID_TIME_RANGE",
+                detail: "Query parameter 'from' must be less than or equal to 'to'.");
+        }
+
+        // Zero-leak masking: unauthorized or out-of-scope callers receive an empty list
+        // without revealing whether protected disclosure decisions exist.
+        bool hasStudyAccess = scopeGuard.CanAccessStudy(caller, studyKey.ToString("D"));
+        bool hasSiteAccess = siteKey is null || scopeGuard.CanAccessSite(caller, siteKey.Value.ToString("D"));
+        bool hasGovernancePrivilege = caller.Roles.Any(GovernanceAuditRoles.Contains);
+
+        if (!hasGovernancePrivilege && (!hasStudyAccess || !hasSiteAccess))
+        {
+            return TypedResults.Ok(new DisclosureAuditResponse([]));
+        }
+
+        HashSet<Guid>? authorizedStudies = hasStudyAccess ? [studyKey] : [];
+        HashSet<Guid>? authorizedSites = siteKey is { } sk && hasSiteAccess ? [sk] : null;
+
+        ConsentDisclosureAuditQueryResult result = auditService.QueryDecisions(new ConsentDisclosureAuditQuery(
+            TenantId: caller.TenantId,
+            CallerActorId: caller.ActorId,
+            HasGovernanceAuditPrivilege: hasGovernancePrivilege,
+            StudyKey: studyKey,
+            SiteKey: siteKey,
+            ParticipantKey: participantKey,
+            AuthorizedStudyKeys: authorizedStudies,
+            AuthorizedSiteKeys: authorizedSites,
+            FromUtc: from,
+            ToUtc: to,
+            Limit: limit ?? 100));
+
+        return TypedResults.Ok(new DisclosureAuditResponse(result.Items));
+    }
+}

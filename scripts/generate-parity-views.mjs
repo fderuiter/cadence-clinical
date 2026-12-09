@@ -511,10 +511,36 @@ function scorecard(all, protectedRows, selected = scopes) {
   );
 }
 
+const validClassifications = new Set(classifications);
+const validDispositions = new Set([
+  "Unassessed",
+  "Verified-Complete",
+  "Triaged-OutOfScope",
+  "Triaged-Defer-PostV1",
+  "Triaged-IntentionalDiverge",
+  "Triaged-Accept",
+  "Planned-ADR",
+  "In-Progress",
+  "Verified-CI",
+  "Closed-RTM",
+]);
+
 function render() {
   const [all, protectedRows, ambiguities] = ledgerNames.map((file) =>
     json(`${parity}/${file}`).sort(byId)
   );
+  for (const row of all) {
+    if (!validClassifications.has(row.parity_status)) {
+      throw new Error(
+        `Invalid parity_status "${row.parity_status}" on ${row.id} in ${parity}/parity-ledger.json`
+      );
+    }
+    if (!validDispositions.has(row.disposition)) {
+      throw new Error(
+        `Invalid disposition "${row.disposition}" on ${row.id} in ${parity}/parity-ledger.json`
+      );
+    }
+  }
   const foundationScopes = scopes.filter(
     (scope) => scope.tier === "foundation"
   );

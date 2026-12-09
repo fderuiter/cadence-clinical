@@ -60,6 +60,7 @@
     <SignatureCaptureModal
       v-if="signing && proposal.ref"
       :is-open="signing"
+      :attestation="proposalAttestation"
       :username="signerUsername"
       :signer-name="signerFullName"
       :reasons="APPROVAL_MEANINGS"
@@ -81,6 +82,10 @@ import {
   useProposalApproval,
   type KernelProposal,
 } from "../../composables/useProposalApproval";
+import {
+  buildWorkspaceAttestation,
+  formatShortRevisionLabel,
+} from "../../features/signatures/attestation";
 import { useAuthStore } from "../../stores/auth.js";
 import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import SupportDetails from "../canvas/SupportDetails.vue";
@@ -134,6 +139,26 @@ const signerFullName = computed(() => {
     .join(" ")
     .trim();
 });
+
+const proposalAttestation = computed(() =>
+  buildWorkspaceAttestation({
+    authStore,
+    username: signerUsername.value,
+    signerName: signerFullName.value,
+    recordTitle:
+      props.proposal.plan?.title ||
+      props.proposal.intent ||
+      "Governed AI Clinical Proposal",
+    recordType: "AI Proposal",
+    recordVersion: formatShortRevisionLabel(
+      undefined,
+      props.proposal.content_hash,
+      "Pending Approval"
+    ),
+    recordScope: props.riskClass ? `Risk Class ${props.riskClass}` : undefined,
+    reasons: APPROVAL_MEANINGS,
+  })
+);
 
 function onSigned() {
   signing.value = false;

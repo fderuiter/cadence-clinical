@@ -705,6 +705,7 @@
     <SignatureCaptureModal
       v-if="showEconsentModal"
       :is-open="showEconsentModal"
+      :attestation="econsentAttestation"
       :username="econsentSignerName || selectedSubjectId"
       :signer-name="econsentSignerName || selectedSubjectId"
       signer-role="Subject"
@@ -808,11 +809,30 @@ import { ClinicalFormField, ClinicalModal, ClinicalIcon } from "ui";
 import { useScopedNavigation } from "../../composables/useScopedNavigation";
 import { isScreenAvailable } from "../../router/availability.js";
 import { useClinicalStore } from "../../stores/clinical";
+import { buildWorkspaceAttestation } from "../../features/signatures/attestation";
 import SignatureCaptureModal from "../SignatureCaptureModal.vue";
 
 const clinicalStore = useClinicalStore();
 const { workspaceScope, scopedWorkflowPath } = useScopedNavigation();
 const trainingAvailable = computed(() => isScreenAvailable("training"));
+
+const econsentAttestation = computed(() =>
+  buildWorkspaceAttestation({
+    username: props.econsentSignerName || props.selectedSubjectId,
+    signerName: props.econsentSignerName || props.selectedSubjectId,
+    verifiedRole: "Subject",
+    recordTitle: "Informed Consent Form · Re-consent",
+    recordType: "eConsent",
+    recordVersion: "Version 2.0",
+    recordScope: props.selectedSubjectId
+      ? `Participant ${props.selectedSubjectId}`
+      : undefined,
+    reasons: [
+      "I have read, understood, and agree to participate in this research study",
+      "I agree to participate",
+    ],
+  })
+);
 
 const props = defineProps({
   store: { type: Object, required: true },

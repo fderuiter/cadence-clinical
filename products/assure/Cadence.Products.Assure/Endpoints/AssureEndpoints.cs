@@ -34,7 +34,8 @@ public static class AssureEndpoints
         ClinicalTenantId TenantKey,
         ClinicalStudyId StudyKey,
         string? SignerDisplayName,
-        string ReasonForChange);
+        string ReasonForChange,
+        string? StudyCode = null);
 
     public sealed record CloseCapaRequest(
         ClinicalTenantId TenantKey,
@@ -116,11 +117,12 @@ public static class AssureEndpoints
             .WithName("AssureAssembleInspectionBinder")
             .RequireGxPCapability("assure.inspection.export")
             .RequireGxPProductSignature("ATTEST_INSPECTION_BINDER", static http => http.Request.Path.Value ?? "/api/v1/assure/inspection-binder")
-            .Produces<InspectionEvidenceBinder>(StatusCodes.Status200OK)
+            .Produces<InspectionBinderSummary>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        group.MapAssureBinderEndpoints();
         group.MapAssureKriEndpoints();
         group.MapAssureDispositionEndpoints();
 
@@ -385,7 +387,7 @@ public static class AssureEndpoints
 
     private static async Task<IResult> AssembleInspectionBinderAsync(
         [FromBody] InspectionBinderRequest request,
-        [FromServices] IAssureQualityService qualityService,
+        [FromServices] IAssureInspectionBinderService binderService,
         [FromServices] AssureDbContext db,
         [FromServices] IGxPClock clock,
         [FromServices] IGxPScopeGuard scopeGuard,
@@ -409,11 +411,20 @@ public static class AssureEndpoints
         }
 
         string verifiedSignerDisplayName = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
+        string? signatureTokenId = GxPProductSignatures.ResolveVerifiedSignatureTokenId(httpContext);
         try
         {
             return await AssureEndpointGuards.ExecuteIdempotentAsync(
                 db, clock, caller, request.StudyKey, "POST:/inspection-binder", idempotencyKey, changeReason,
-                ct => qualityService.AssembleInspectionBinderAsync(caller, request.TenantKey, request.StudyKey, verifiedSignerDisplayName, changeReason, ct),
+                ct => binderService.AssemblePersistedBinderAsync(
+                    caller,
+                    request.TenantKey,
+                    request.StudyKey,
+                    request.StudyCode,
+                    verifiedSignerDisplayName,
+                    changeReason,
+                    signatureTokenId,
+                    ct),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (ArgumentException ex)

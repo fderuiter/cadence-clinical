@@ -261,6 +261,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/execution/forms/{formId}/verifications": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Records source data verification (SDV) for one or more observations on a form via kernel VerifyObservation (observation.verify). */
+    post: operations["ExecutionVerifyFormObservations"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/execution/forms/{formId}/reviews": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Records medical or source data review (SDR) for one or more observations on a form via kernel ReviewObservation (observation.review). */
+    post: operations["ExecutionReviewFormObservations"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/execution/forms/{formId}/edit-checks/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Evaluates pinned study collection edit checks for the form and reconciles automated System discrepancy queries (K-RULE-3). */
+    post: operations["ExecutionRunFormEditChecks"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -293,6 +344,16 @@ export interface components {
       reason: string;
       /** Format: date-time */
       retracted_at: null | string;
+    };
+    ExecutionForms_FormEditCheckFindingResponse: {
+      /** Format: uuid */
+      finding_id: string;
+      pack_key: string;
+      rule_id: string;
+      severity: string;
+      status: string;
+      variable: null | string;
+      message: string;
     };
     ExecutionForms_FormItemResponse: {
       item_id: string;
@@ -327,6 +388,41 @@ export interface components {
       locked_at: string;
       locked_by: string;
       reason: string;
+    };
+    ExecutionForms_FormObservationAssertionItemResponse: {
+      /** Format: uuid */
+      assertion_id: string;
+      /** Format: uuid */
+      observation_id: string;
+      item_id: string;
+      /** Format: int32 */
+      revision: number | string;
+      kind: string;
+      asserted_by: string;
+      /** Format: date-time */
+      asserted_at: string;
+    };
+    ExecutionForms_FormObservationAssertionRequest: {
+      items?:
+        | null
+        | components["schemas"]["ExecutionForms_FormObservationAssertionTarget"][];
+    };
+    ExecutionForms_FormObservationAssertionsResponse: {
+      /** Format: uuid */
+      form_id: string;
+      /** Format: uuid */
+      enrollment_id: string;
+      kind: string;
+      assertions: components["schemas"]["ExecutionForms_FormObservationAssertionItemResponse"][];
+    };
+    ExecutionForms_FormObservationAssertionTarget: {
+      /** Format: uuid */
+      observation_id?: null | string;
+      item_id?: null | string;
+      /** Format: int32 */
+      revision?: null | number | string;
+      /** Format: uuid */
+      assertion_id?: null | string;
     };
     ExecutionForms_FormPreviewResponse: {
       /** Format: uuid */
@@ -918,6 +1014,19 @@ export interface components {
       assignee: null | string;
       owner_role?: null | string;
       text?: null | string;
+    };
+    ExecutionForms_RunFormEditChecksResponse: {
+      /** Format: uuid */
+      form_id: string;
+      /** Format: uuid */
+      study_id: string;
+      /** Format: uuid */
+      run_id: null | string;
+      /** Format: int32 */
+      total_findings: number | string;
+      /** Format: int32 */
+      open_system_query_count: number | string;
+      findings: components["schemas"]["ExecutionForms_FormEditCheckFindingResponse"][];
     };
     ExecutionForms_SaveFormValuesRequest: {
       values: components["schemas"]["ExecutionForms_FormValueRequest"][];
@@ -2135,6 +2244,246 @@ export interface operations {
       };
       /** @description Unprocessable Entity. Kernel errors: `K.Collection.SignatureMeaningInvalid`, `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Trust.MethodRequired`. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Locked. Kernel errors: `K.Assertion.Locked`. */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+    };
+  };
+  ExecutionVerifyFormObservations: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        formId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["ExecutionForms_FormObservationAssertionRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExecutionForms_FormObservationAssertionsResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.Aggregate.NotFound`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Assertion.AlreadyVerified`, `K.Assertion.QueryOpen`, `K.Assertion.RevisionStale`, `K.Command.IdempotencyConflict`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Locked. Kernel errors: `K.Assertion.Locked`. */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+    };
+  };
+  ExecutionReviewFormObservations: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        formId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["ExecutionForms_FormObservationAssertionRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExecutionForms_FormObservationAssertionsResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.Aggregate.NotFound`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Assertion.AlreadyReviewed`, `K.Assertion.QueryOpen`, `K.Assertion.RevisionStale`, `K.Command.IdempotencyConflict`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Locked. Kernel errors: `K.Assertion.Locked`. */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+    };
+  };
+  ExecutionRunFormEditChecks: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        formId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExecutionForms_RunFormEditChecksResponse"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.Aggregate.NotFound`. */
+      404: {
         headers: {
           [name: string]: unknown;
         };

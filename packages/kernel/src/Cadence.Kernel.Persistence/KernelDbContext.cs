@@ -10,6 +10,7 @@ using Cadence.Kernel.Domain.Knowledge;
 using Cadence.Kernel.Persistence.Bitemporal;
 using Cadence.Kernel.Persistence.Commands;
 using Cadence.Kernel.Persistence.Lineage;
+using Cadence.Kernel.Persistence.Notifications;
 using Cadence.Kernel.Persistence.Tenancy;
 
 using Microsoft.EntityFrameworkCore;
@@ -127,6 +128,10 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
     public DbSet<LineageNodeRecord> LineageNodes => Set<LineageNodeRecord>();
 
     public DbSet<LineageEdgeRecord> LineageEdges => Set<LineageEdgeRecord>();
+
+    public DbSet<ClinicalNotificationSubscription> ClinicalNotificationSubscriptions => Set<ClinicalNotificationSubscription>();
+
+    internal DbSet<EligibleNotificationDeliveryRecord> EligibleNotificationDeliveries => Set<EligibleNotificationDeliveryRecord>();
 
     private int _permittedWriters;
     private bool _leaseEnabled;

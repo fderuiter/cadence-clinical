@@ -66,6 +66,7 @@ public static class BeaconEndpoints
 
         staff.MapBeaconSubjectRoutes();
         staff.MapBeaconStaffEproRoutes();
+        staff.MapBeaconDisclosureAuditRoutes();
 
         return endpoints;
     }

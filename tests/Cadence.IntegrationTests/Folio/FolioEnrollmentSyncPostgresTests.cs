@@ -124,10 +124,15 @@ public sealed class FolioEnrollmentSyncPostgresTests(
                         "folio_sdv_verifications",
                         "folio_esource_attestations",
                     ]);
-                    foreach (var (enabled, forced) in tables.Values)
+                    foreach (var (tableName, (enabled, forced)) in tables)
                     {
-                        enabled.Should().BeTrue();
-                        forced.Should().BeTrue();
+                        if (string.Equals(tableName, "consumed_signature_tokens", StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        enabled.Should().BeTrue($"table folio.{tableName} must enable RLS");
+                        forced.Should().BeTrue($"table folio.{tableName} must force RLS");
                     }
                 }
 

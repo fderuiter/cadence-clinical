@@ -62,7 +62,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Verifies cryptographic integrity of the caller's tenant Merkle audit chain. */
+    /** Verifies cryptographic integrity of the caller's durable PostgreSQL Merkle audit chain. */
     get: operations["VerifyCoreAuditChain"];
     put?: never;
     post?: never;
@@ -79,7 +79,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Verifies cryptographic integrity of the caller's tenant Merkle audit ledger. */
+    /** Verifies cryptographic integrity of the caller's durable PostgreSQL audit ledger and Kernel seals. */
     get: operations["GetCoreAuditIntegrity"];
     put?: never;
     post?: never;
@@ -123,23 +123,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/blueprint/compilations": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["BlueprintListCompilations"];
-    put?: never;
-    post: operations["BlueprintCompileProtocol"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/blueprint/amendments/impact": {
+  "/api/v1/allocate/schemes": {
     parameters: {
       query?: never;
       header?: never;
@@ -148,30 +132,14 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations["BlueprintAnalyzeAmendmentImpact"];
+    post: operations["AllocateRegisterScheme"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/api/v1/folio/forms": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["FolioListForms"];
-    put?: never;
-    post: operations["FolioOpenForm"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/folio/forms/observations": {
+  "/api/v1/allocate/randomizations": {
     parameters: {
       query?: never;
       header?: never;
@@ -180,165 +148,21 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations["FolioRecordObservation"];
+    post: operations["AllocateAssignParticipant"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/api/v1/folio/forms/sign": {
+  "/api/v1/allocate/allocations": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["FolioSignForm"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/folio/edit-checks": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["FolioListEditChecks"];
-    put?: never;
-    post: operations["FolioEvaluateEditCheck"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/folio/queries": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["FolioListQueries"];
-    put?: never;
-    post: operations["FolioRaiseQuery"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/folio/queries/answer": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["FolioAnswerQuery"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/folio/queries/close": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["FolioCloseQuery"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/folio/sdv": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["FolioListSdv"];
-    put?: never;
-    post: operations["FolioRecordSdv"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/folio/esource": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["FolioListESource"];
-    put?: never;
-    post: operations["FolioAttestESource"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/folio/subjects/screen": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["FolioScreenSubject"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/folio/subjects/status": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["FolioTransitionSubjectStatus"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/folio/subjects": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["FolioListEnrollments"];
+    get: operations["AllocateListBlindedAllocations"];
     put?: never;
     post?: never;
     delete?: never;
@@ -347,7 +171,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/folio/coding/synonyms/validate": {
+  "/api/v1/allocate/unblinding/emergency": {
     parameters: {
       query?: never;
       header?: never;
@@ -356,14 +180,30 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations["FolioValidateSynonyms"];
+    post: operations["AllocateEmergencyUnblinding"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/api/v1/folio/coding/synonyms/import": {
+  "/api/v1/allocate/unblinding/evidence/{unblindingEventId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AllocateGetRestrictedUnblindingEvidence"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/supply/receive": {
     parameters: {
       query?: never;
       header?: never;
@@ -372,46 +212,14 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations["FolioImportSynonyms"];
+    post: operations["AllocateReceiveSupplyKit"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/api/v1/folio/coding/synonyms": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["FolioGetActiveSynonyms"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/folio/coding/synonyms/jobs": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["FolioGetSynonymImportJobs"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/folio/coding/synonyms/{id}": {
+  "/api/v1/allocate/supply/dispense": {
     parameters: {
       query?: never;
       header?: never;
@@ -420,8 +228,712 @@ export interface paths {
     };
     get?: never;
     put?: never;
+    post: operations["AllocateDispenseSupplyKit"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/supply/{kitId}/reconcile": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateReconcileSupplyKit"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/supply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AllocateListSupplyKits"];
+    put?: never;
     post?: never;
-    delete: operations["FolioDeactivateSynonym"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/subjects/{subjectId}/randomize": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateRandomizeSubject"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/randomization/schemes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AllocateListRandomizationSchemes"];
+    put?: never;
+    post: operations["AllocateDraftRandomizationScheme"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/randomization/schemes/{schemeId}/approve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateApproveRandomizationScheme"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/kits/validate-scan": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateValidateIpKitScan"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/kits/reconcile-batch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateReconcileIpKitBatch"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/kits/seed-inventory": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateSeedIpKitInventory"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/kits/certificates/{certificateId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AllocateGetIpKitCertificate"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/kits/inventory/{studyId}/{siteId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AllocateGetIpKitSiteInventory"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/cgt/apheresis": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateCgtApheresis"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/cgt/milestone": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateCgtMilestone"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/cgt/manufacturing-bind": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateCgtManufacturingBind"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/cgt/bedside-verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateCgtBedsideVerify"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/cgt/infuse": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateCgtInfuse"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/cgt/returns": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateCgtReturns"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/cgt/destruction-certificate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateCgtDestructionCertificate"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/cgt/verify-barcode": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateCgtVerifyBarcode"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/cgt/chain-of-custody/{studyId}/{subjectId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AllocateCgtGetChainOfCustody"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/cgt/certificates/{studyId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AllocateCgtListCertificates"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/rtsm/cgt/reconciliations/{studyId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AllocateCgtListReconciliations"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/devices/parse-udi": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateParseDeviceUdi"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/devices/inventory": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AllocateListDeviceInventory"];
+    put?: never;
+    post: operations["AllocateRegisterDeviceInventory"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/devices/dispense": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateDispenseDevice"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/devices/deficiencies": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AllocateListDeviceDeficiencies"];
+    put?: never;
+    post: operations["AllocateLogDeviceDeficiency"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/devices/deficiencies/{deficiency_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AllocateGetDeviceDeficiency"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/devices/quarantine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AllocateListDeviceQuarantines"];
+    put?: never;
+    post: operations["AllocateInitiateDeviceQuarantine"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/devices/quarantine/release": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AllocateReleaseDeviceQuarantine"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/allocate/devices/investigation-summary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AllocateGetDeviceInvestigationSummary"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/ctq": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureListCtq"];
+    put?: never;
+    post: operations["AssureRegisterCtq"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/capas": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureListCapas"];
+    put?: never;
+    post: operations["AssureOpenCapa"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/capas/{capaId}/close": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AssureCloseCapa"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/lock-readiness": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AssureEvaluateLockReadiness"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/lock": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AssureLockStudy"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/inspection-binder": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["AssureAssembleInspectionBinder"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/inspection-binders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureListInspectionBinders"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/inspection-binders/{binderId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureGetInspectionBinder"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/inspection-binders/{binderId}/download": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureDownloadInspectionBinder"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/inspection-binders/{binderId}/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureVerifyInspectionBinder"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/release-dispositions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureListReleaseDispositions"];
+    put?: never;
+    post: operations["AssureRecordReleaseDisposition"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/kri/policies": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureListKriPolicies"];
+    put?: never;
+    post: operations["AssureCreateKriPolicy"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/kri/mappings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureListKriMeasureMappings"];
+    put?: never;
+    post: operations["AssureCreateKriMeasureMapping"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/kri/evaluations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureListKriSignalEvaluations"];
+    put?: never;
+    post: operations["AssureEvaluateKriSignals"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/kri/evaluations/{evaluationId}/reviews": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureListKriSignalReviews"];
+    put?: never;
+    post: operations["AssureRecordKriSignalReview"];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -436,48 +948,23 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["Platform_SiteGreenlightRequest"];
-        };
-      };
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["Platform_SiteGreenlightStatus"];
-          };
-        };
-        /** @description Unauthorized */
-        401: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-          };
-        };
-        /** @description Forbidden */
-        403: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-          };
-        };
-      };
+    post: operations["AtlasEvaluateSiteGreenlight"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/atlas/startup/greenlight/certify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
+    get?: never;
+    put?: never;
+    post: operations["AtlasCertifySiteGreenlight"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1669,39 +2156,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/assure/ctq": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AssureListCtq"];
-    put?: never;
-    post: operations["AssureRegisterCtq"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/assure/capas": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AssureListCapas"];
-    put?: never;
-    post: operations["AssureOpenCapa"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/assure/lock-readiness": {
+  "/api/v1/beacon/studies/{studyKey}/consent-disclosures/evaluate": {
     parameters: {
       query?: never;
       header?: never;
@@ -1710,85 +2165,21 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations["AssureEvaluateLockReadiness"];
+    post: operations["BeaconEvaluateConsentDisclosure"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/api/v1/assure/lock": {
+  "/api/v1/beacon/studies/{studyKey}/consent-disclosures/audit": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["AssureLockStudy"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/assure/inspection-binder": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AssureAssembleInspectionBinder"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/schemes": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateRegisterScheme"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/randomizations": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateAssignParticipant"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/allocations": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AllocateListBlindedAllocations"];
+    get: operations["BeaconQueryConsentDisclosureAudit"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1797,7 +2188,55 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/allocate/unblinding/emergency": {
+  "/api/v1/blueprint/compilations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["BlueprintListCompilations"];
+    put?: never;
+    post: operations["BlueprintCompileProtocol"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/blueprint/amendments/impact": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["BlueprintListAmendmentImpacts"];
+    put?: never;
+    post: operations["BlueprintAnalyzeAmendmentImpact"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/folio/esource": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["FolioListESource"];
+    put?: never;
+    post: operations["FolioAttestESource"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/folio/subjects/screen": {
     parameters: {
       query?: never;
       header?: never;
@@ -1806,14 +2245,14 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations["AllocateEmergencyUnblinding"];
+    post: operations["FolioScreenSubject"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/api/v1/allocate/supply/receive": {
+  "/api/v1/folio/subjects/status": {
     parameters: {
       query?: never;
       header?: never;
@@ -1822,53 +2261,21 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations["AllocateReceiveSupplyKit"];
+    post: operations["FolioTransitionSubjectStatus"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/api/v1/allocate/supply/dispense": {
+  "/api/v1/folio/subjects": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["AllocateDispenseSupplyKit"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/supply/{kitId}/reconcile": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateReconcileSupplyKit"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/supply": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AllocateListSupplyKits"];
+    get: operations["FolioListEnrollments"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1877,7 +2284,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/allocate/subjects/{subjectId}/randomize": {
+  "/api/v1/folio/coding/synonyms/validate": {
     parameters: {
       query?: never;
       header?: never;
@@ -1886,30 +2293,14 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations["AllocateRandomizeSubject"];
+    post: operations["FolioValidateSynonyms"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/api/v1/allocate/randomization/schemes": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AllocateListRandomizationSchemes"];
-    put?: never;
-    post: operations["AllocateDraftRandomizationScheme"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/randomization/schemes/{schemeId}/approve": {
+  "/api/v1/folio/coding/synonyms/import": {
     parameters: {
       query?: never;
       header?: never;
@@ -1918,69 +2309,21 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations["AllocateApproveRandomizationScheme"];
+    post: operations["FolioImportSynonyms"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/api/v1/allocate/rtsm/kits/validate-scan": {
+  "/api/v1/folio/coding/synonyms": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["AllocateValidateIpKitScan"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/rtsm/kits/reconcile-batch": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateReconcileIpKitBatch"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/rtsm/kits/seed-inventory": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateSeedIpKitInventory"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/rtsm/kits/certificates/{certificateId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AllocateGetIpKitCertificate"];
+    get: operations["FolioGetActiveSynonyms"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1989,14 +2332,14 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/allocate/rtsm/kits/inventory/{studyId}/{siteId}": {
+  "/api/v1/folio/coding/synonyms/jobs": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    get: operations["AllocateGetIpKitSiteInventory"];
+    get: operations["FolioGetSynonymImportJobs"];
     put?: never;
     post?: never;
     delete?: never;
@@ -2005,7 +2348,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/allocate/rtsm/cgt/apheresis": {
+  "/api/v1/folio/coding/synonyms/{id}": {
     parameters: {
       query?: never;
       header?: never;
@@ -2013,441 +2356,9 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    put?: never;
-    post: operations["AllocateCgtApheresis"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/rtsm/cgt/milestone": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateCgtMilestone"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/rtsm/cgt/manufacturing-bind": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateCgtManufacturingBind"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/rtsm/cgt/bedside-verify": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateCgtBedsideVerify"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/rtsm/cgt/infuse": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateCgtInfuse"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/rtsm/cgt/returns": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateCgtReturns"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/rtsm/cgt/destruction-certificate": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateCgtDestructionCertificate"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/rtsm/cgt/verify-barcode": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateCgtVerifyBarcode"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/rtsm/cgt/chain-of-custody/{studyId}/{subjectId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AllocateCgtGetChainOfCustody"];
     put?: never;
     post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/rtsm/cgt/certificates/{studyId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AllocateCgtListCertificates"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/rtsm/cgt/reconciliations/{studyId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AllocateCgtListReconciliations"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/devices/parse-udi": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateParseDeviceUdi"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/devices/inventory": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AllocateListDeviceInventory"];
-    put?: never;
-    post: operations["AllocateRegisterDeviceInventory"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/devices/dispense": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateDispenseDevice"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/devices/deficiencies": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AllocateListDeviceDeficiencies"];
-    put?: never;
-    post: operations["AllocateLogDeviceDeficiency"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/devices/deficiencies/{deficiency_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AllocateGetDeviceDeficiency"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/devices/quarantine": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AllocateListDeviceQuarantines"];
-    put?: never;
-    post: operations["AllocateInitiateDeviceQuarantine"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/devices/quarantine/release": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["AllocateReleaseDeviceQuarantine"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/allocate/devices/investigation-summary": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["AllocateGetDeviceInvestigationSummary"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/safety-cases": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["VigilRegisterSafetyCase"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/safety-cases/{caseId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["VigilGetSafetyCase"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/safety-cases/{caseId}/reconciliation": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["VigilReconcileSae"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/cec/dossiers": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["VigilRegisterCecDossier"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/cec/dossiers/{dossierId}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["VigilGetCecDossier"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/cec/dossiers/{dossierId}/chair-adjudicate": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["VigilChairAdjudicateDossier"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/vigil/cec/dossiers/{id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["VigilGetCecDossierDirect"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/vigil/cec/dossiers/{id}/chair-adjudicate": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["VigilChairAdjudicateDossierDirect"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/vigil/icsr/render": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["VigilRenderIcsrReport"];
-    delete?: never;
+    delete: operations["FolioDeactivateSynonym"];
     options?: never;
     head?: never;
     patch?: never;
@@ -2693,6 +2604,150 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/safety-cases": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["VigilRegisterSafetyCase"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/safety-cases/{caseId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["VigilGetSafetyCase"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/safety-cases/{caseId}/reconciliation": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["VigilReconcileSae"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/cec/dossiers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["VigilRegisterCecDossier"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/cec/dossiers/{dossierId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["VigilGetCecDossier"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/cec/dossiers/{dossierId}/chair-adjudicate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["VigilChairAdjudicateDossier"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/vigil/cec/dossiers/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["VigilGetCecDossierDirect"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/vigil/cec/dossiers/{id}/chair-adjudicate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["VigilChairAdjudicateDossierDirect"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/vigil/icsr/render": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["VigilRenderIcsrReport"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2712,6 +2767,19 @@ export interface components {
       audit_block_hash: string;
       /** Format: date-time */
       evaluated_at_utc: string;
+      /** Format: uuid */
+      simulation_report_artifact_id?: null | string;
+      /** Format: uuid */
+      simulation_report_artifact_version_id?: null | string;
+      simulation_result_hash?: null | string;
+      /** Format: int32 */
+      masked_dependents_count?: null | number | string;
+      /** Format: int32 */
+      structural_diff_count?: null | number | string;
+      /** Format: int32 */
+      affected_participant_count?: null | number | string;
+      /** Format: int32 */
+      reconsent_participant_count?: null | number | string;
     };
     Platform_AmendmentImpactRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
@@ -2726,6 +2794,15 @@ export interface components {
       target_edit_checks: string[];
       regression_cases: components["schemas"]["Platform_EditCheckRegressionCase"][];
       reason_for_change: string;
+      /** Format: uuid */
+      kernel_protocol_version_id?: null | string;
+      /** Format: date-time */
+      valid_at?: null | string;
+      /** Format: date-time */
+      known_at?: null | string;
+      /** @default false */
+      save_simulation_report: boolean;
+      idempotency_key?: null | string;
     };
     Platform_AnonymousTypeOfstringAndstring: {
       status: null | string;
@@ -2836,6 +2913,12 @@ export interface components {
       audit_block_hash: string;
       /** Format: date-time */
       compiled_at_utc: string;
+      compiled_form_id?: null | string;
+      compiled_form_hash?: null | string;
+      open_rosa_xml?: null | string;
+      ddf_ir_json?: null | string;
+      odm_xml?: null | string;
+      import_notes?: null | string[];
     };
     Platform_BlueprintCompilationRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
@@ -2845,6 +2928,8 @@ export interface components {
       schedule_of_activities: string[];
       edit_check_rule_ids: string[];
       reason_for_change: string;
+      payload_format?: null | string;
+      file_name?: null | string;
     };
     Platform_BulkLabRangeDryRunRequest: {
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
@@ -3155,6 +3240,11 @@ export interface components {
       value?: string;
       is_empty?: boolean;
     };
+    Platform_CloseCapaRequest: {
+      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
+      study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      resolution_reason: null | string;
+    };
     Platform_ComplianceStatusResponse: {
       study_key: components["schemas"]["Platform_AtlasStudyCode"];
       site_key: null | components["schemas"]["Platform_AtlasSiteCode"];
@@ -3167,6 +3257,38 @@ export interface components {
       activated_at?: null | string;
       activated_by?: null | string;
     };
+    Platform_ConsentDisclosureAuditRecord: {
+      /** Format: uuid */
+      decision_id: string;
+      /** Format: uuid */
+      audit_entry_id: string;
+      tenant_id: components["schemas"]["Platform_ClinicalTenantId"];
+      /** Format: uuid */
+      study_key: string;
+      /** Format: uuid */
+      site_key: null | string;
+      /** Format: uuid */
+      participant_key: string;
+      actor_id: string;
+      delegated_client_id: null | string;
+      recipient_id: string;
+      outcome: components["schemas"]["Platform_ConsentDisclosureOutcome"];
+      policy_context: components["schemas"]["Platform_ConsentDisclosurePolicyContext"];
+      reason_for_change: string;
+      /** Format: date-time */
+      evaluated_at_utc: string;
+      predecessor_hash: string;
+      block_hash: string;
+    };
+    Platform_ConsentDisclosureOutcome: number;
+    Platform_ConsentDisclosurePolicyContext: {
+      policy_id: string;
+      policy_version: string;
+      purpose_of_use: string;
+      consent_directive_id?: null | string;
+      data_categories?: null | string[];
+      denial_code?: null | string;
+    };
     Platform_ConsentTemplateSummary: {
       template_code: string;
       consent_revision: string;
@@ -3178,12 +3300,28 @@ export interface components {
       requires_reconsent: boolean;
       /** Format: date-time */
       published_at_utc: string;
+      comprehension_answer_key?: null | {
+        [key: string]: string;
+      };
     };
     Platform_CoreAuditIntegrityResponse: {
       verified: boolean;
+      status: string;
       message: string;
-      /** Format: int32 */
+      /** Format: int64 */
       verified_count: number | string;
+      /** Format: int64 */
+      latest_seal_sequence: number | string;
+      merkle_root_sha256: string;
+      /** Format: date-time */
+      verified_at_utc: string;
+      /** Format: int64 */
+      broken_at_sequence: null | number | string;
+      failure_reason: null | string;
+      /** Format: int64 */
+      kernel_entries_verified: number | string;
+      /** Format: int64 */
+      assure_entries_verified: number | string;
     };
     Platform_CoreAuthorityCheckResponse: {
       actor_id: string;
@@ -3319,6 +3457,9 @@ export interface components {
       /** @default Authorized medical device quarantine release */
       reason_for_change: string;
     };
+    Platform_DisclosureAuditResponse: {
+      items: components["schemas"]["Platform_ConsentDisclosureAuditRecord"][];
+    };
     Platform_DoaAssignmentRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
@@ -3406,6 +3547,22 @@ export interface components {
     };
     Platform_EtmfCompletenessBatchWebhookPayload: unknown;
     Platform_EtmfCompletenessWebhookPayload: unknown;
+    Platform_EvaluateConsentDisclosureRequest: {
+      /** Format: uuid */
+      participant_key: string;
+      /** Format: uuid */
+      site_key: null | string;
+      recipient_id: string;
+      outcome: components["schemas"]["Platform_ConsentDisclosureOutcome"];
+      policy_id: string;
+      policy_version: string;
+      purpose_of_use: string;
+      reason_for_change: string;
+      consent_directive_id?: null | string;
+      data_categories?: null | string[];
+      denial_code?: null | string;
+      delegated_client_id?: null | string;
+    };
     Platform_FileEssentialDocumentBody: {
       /** Format: uuid */
       study_key: string;
@@ -3421,36 +3578,6 @@ export interface components {
     Platform_FileMonitoringReportRequest: {
       findings: string[];
       reason_for_change: string;
-    };
-    Platform_FolioAnswerQueryRequest: {
-      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
-      /** Format: uuid */
-      query_id: string;
-      response_text: string;
-      reason_for_change: string;
-    };
-    Platform_FolioCloseQueryRequest: {
-      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
-      /** Format: uuid */
-      query_id: string;
-      resolution_note: string;
-      reason_for_change: string;
-    };
-    Platform_FolioEditCheckSummary: {
-      /** Format: uuid */
-      check_result_id: string;
-      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
-      study_key: components["schemas"]["Platform_ClinicalStudyId"];
-      /** Format: uuid */
-      form_id: string;
-      rule_code: string;
-      field_code: string;
-      passed: boolean;
-      severity: string;
-      message: string;
-      audit_block_hash: string;
-      /** Format: date-time */
-      evaluated_at_utc: string;
     };
     Platform_FolioESourceAttestationRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
@@ -3478,95 +3605,6 @@ export interface components {
       /** Format: date-time */
       attested_at_utc: string;
     };
-    Platform_FolioEvaluateEditCheckRequest: {
-      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
-      study_key: components["schemas"]["Platform_ClinicalStudyId"];
-      /** Format: uuid */
-      form_id: string;
-      rule_code: string;
-      field_code: string;
-      /** Format: double */
-      min_numeric_value: null | number | string;
-      /** Format: double */
-      max_numeric_value: null | number | string;
-      require_non_empty: boolean;
-      reason_for_change: string;
-    };
-    Platform_FolioFormSummary: {
-      /** Format: uuid */
-      form_id: string;
-      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
-      study_key: components["schemas"]["Platform_ClinicalStudyId"];
-      site_key: components["schemas"]["Platform_ClinicalSiteId"];
-      participant_key: components["schemas"]["Platform_ClinicalParticipantId"];
-      visit_code: string;
-      form_code: string;
-      status: string;
-      observations: {
-        [key: string]: string;
-      };
-      signature_receipt_id: null | string;
-      audit_block_hash: string;
-      /** Format: int64 */
-      version_index: number | string;
-      /** Format: date-time */
-      updated_at_utc: string;
-    };
-    Platform_FolioOpenFormRequest: {
-      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
-      study_key: components["schemas"]["Platform_ClinicalStudyId"];
-      site_key: components["schemas"]["Platform_ClinicalSiteId"];
-      participant_key: components["schemas"]["Platform_ClinicalParticipantId"];
-      visit_code: string;
-      form_code: string;
-      reason_for_change: string;
-    };
-    Platform_FolioQuerySummary: {
-      /** Format: uuid */
-      query_id: string;
-      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
-      study_key: components["schemas"]["Platform_ClinicalStudyId"];
-      /** Format: uuid */
-      form_id: string;
-      field_code: string;
-      status: string;
-      question_text: string;
-      response_text: null | string;
-      resolution_note: null | string;
-      audit_block_hash: string;
-      /** Format: int64 */
-      version_index: number | string;
-      /** Format: date-time */
-      updated_at_utc: string;
-    };
-    Platform_FolioRaiseQueryRequest: {
-      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
-      study_key: components["schemas"]["Platform_ClinicalStudyId"];
-      /** Format: uuid */
-      form_id: string;
-      field_code: string;
-      question_text: string;
-      reason_for_change: string;
-    };
-    Platform_FolioRecordObservationRequest: {
-      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
-      /** Format: uuid */
-      form_id: string;
-      field_code: string;
-      field_value: string;
-      /** Format: int64 */
-      expected_version_index: number | string;
-      reason_for_change: string;
-    };
-    Platform_FolioRecordSdvRequest: {
-      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
-      study_key: components["schemas"]["Platform_ClinicalStudyId"];
-      /** Format: uuid */
-      form_id: string;
-      source_reference: string;
-      verification_outcome: string;
-      reason_for_change: string;
-    };
     Platform_FolioScreenSubjectRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
@@ -3577,29 +3615,6 @@ export interface components {
       /** Format: date-time */
       screened_at_utc?: null | string;
     };
-    Platform_FolioSdvSummary: {
-      /** Format: uuid */
-      verification_id: string;
-      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
-      study_key: components["schemas"]["Platform_ClinicalStudyId"];
-      /** Format: uuid */
-      form_id: string;
-      /** Format: int64 */
-      form_version_index: number | string;
-      source_reference: string;
-      verification_outcome: string;
-      verified_by: string;
-      audit_block_hash: string;
-      /** Format: date-time */
-      verified_at_utc: string;
-    };
-    Platform_FolioSignFormRequest: {
-      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
-      /** Format: uuid */
-      form_id: string;
-      signer_display_name: string;
-      reason_for_change: string;
-    };
     Platform_FolioTransitionSubjectStatusRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       /** Format: uuid */
@@ -3609,11 +3624,30 @@ export interface components {
       /** Format: date-time */
       effective_at_utc?: null | string;
     };
-    Platform_GxPAuditVerificationResult: {
-      is_valid: boolean;
-      /** Format: int32 */
+    Platform_GxPDurableAuditVerificationResult: {
+      verified: boolean;
+      status: string;
+      message: string;
+      /** Format: int64 */
       verified_count: number | string;
-      failure_reason: null | string;
+      /** Format: int64 */
+      latest_seal_sequence: number | string;
+      merkle_root_sha256: string;
+      /** Format: date-time */
+      verified_at_utc: string;
+      /** Format: int64 */
+      broken_at_sequence?: null | number | string;
+      failure_reason?: null | string;
+      /**
+       * Format: int64
+       * @default 0
+       */
+      kernel_entries_verified: number | string;
+      /**
+       * Format: int64
+       * @default 0
+       */
+      assure_entries_verified: number | string;
     };
     Platform_GxPEnrollmentRecord: {
       /** Format: uuid */
@@ -3741,17 +3775,47 @@ export interface components {
       sponsor_study_number?: null | string;
       study_name?: null | string;
     };
+    Platform_InspectionBinderDetail: {
+      summary: components["schemas"]["Platform_InspectionBinderSummary"];
+      lock_certificate_ref: null | string;
+      casebook_digests: string[];
+      csa_manifest_json: string;
+      merkle_proofs: components["schemas"]["Platform_InspectionBinderMerkleProof"][];
+      reason_for_change: string;
+    };
+    Platform_InspectionBinderListPage: {
+      items: components["schemas"]["Platform_InspectionBinderSummary"][];
+      /** Format: int32 */
+      total_count: number | string;
+      /** Format: int32 */
+      page: number | string;
+      /** Format: int32 */
+      page_size: number | string;
+    };
+    Platform_InspectionBinderMerkleProof: {
+      /** Format: int32 */
+      leaf_index: number | string;
+      /** Format: int32 */
+      tree_size: number | string;
+      leaf_hash: string;
+      root_hash: string;
+      audit_path: string[];
+    };
     Platform_InspectionBinderRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
-      signer_display_name: string;
+      signer_display_name: null | string;
       reason_for_change: string;
+      study_code?: null | string;
     };
-    Platform_InspectionEvidenceBinder: {
+    Platform_InspectionBinderSummary: {
       /** Format: uuid */
       binder_id: string;
+      binder_code: string;
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      study_code: string;
+      format: string;
       /** Format: int32 */
       ctq_factor_count: number | string;
       /** Format: int32 */
@@ -3760,13 +3824,36 @@ export interface components {
       open_capa_count: number | string;
       is_study_locked: boolean;
       merkle_chain_valid: boolean;
-      /** Format: int32 */
+      /** Format: int64 */
       verified_audit_entries: number | string;
+      /** Format: int64 */
+      latest_kernel_seal_sequence: number | string;
+      merkle_root_sha256: string;
       binder_digest_sha256: string;
+      signer_display_name: string;
       signature_receipt_id: string;
       signature_hash: string;
       /** Format: date-time */
       assembled_at_utc: string;
+    };
+    Platform_InspectionBinderVerificationResult: {
+      verified: boolean;
+      /** Format: uuid */
+      binder_id: string;
+      binder_code: string;
+      pdf_sha256_valid: boolean;
+      signature_receipt_valid: boolean;
+      merkle_proofs_valid: boolean;
+      kernel_seal_anchor_valid: boolean;
+      csa_manifest_valid: boolean;
+      expected_sha256: string;
+      actual_sha256: string;
+      /** Format: int64 */
+      latest_kernel_seal_sequence: number | string;
+      signer_display_name: string;
+      /** Format: date-time */
+      verified_at_utc: string;
+      failure_reason: null | string;
     };
     Platform_IpKitBatchReconciliationRequest: {
       study_code: string;
@@ -3868,6 +3955,170 @@ export interface components {
       /** Format: double */
       residual_volume_percentage?: null | number | string;
       treatment_arm?: null | string;
+    };
+    Platform_KriGroupSignalResult: {
+      group_code: string;
+      /** Format: int32 */
+      eligible_participant_count: number | string;
+      /** Format: double */
+      numerator: number | string;
+      /** Format: double */
+      denominator: number | string;
+      /** Format: double */
+      rate: number | string;
+      /** Format: double */
+      comparison_score: number | string;
+      risk_classification: string;
+      meets_minimum_accrual: boolean;
+      /** Format: double */
+      weighted_contribution: number | string;
+      evidence_cohort_participants: string[];
+    };
+    Platform_KriMeasureMappingRequest: {
+      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
+      study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      /** Format: uuid */
+      policy_id: string;
+      mapping_code: string;
+      input_domain: string;
+      participant_id_field: string;
+      group_field: string;
+      numerator_expression: string;
+      denominator_expression: string;
+      field_transformations_json: string;
+      reason_for_change: string;
+    };
+    Platform_KriMeasureMappingSummary: {
+      /** Format: uuid */
+      mapping_id: string;
+      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
+      study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      /** Format: uuid */
+      policy_id: string;
+      mapping_code: string;
+      input_domain: string;
+      participant_id_field: string;
+      group_field: string;
+      numerator_expression: string;
+      denominator_expression: string;
+      field_transformations_json: string;
+      audit_block_hash: string;
+      /** Format: date-time */
+      created_at_utc: string;
+    };
+    Platform_KriObservationInput: {
+      participant_key: string;
+      group_code: string;
+      qualifies: boolean;
+      /** Format: double */
+      numerator_contribution: number | string;
+      /** Format: double */
+      denominator_contribution: number | string;
+    };
+    Platform_KriPolicyRequest: {
+      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
+      study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      policy_code: string;
+      title: string;
+      measure_type: string;
+      denominator_unit: string;
+      grouping_level: string;
+      comparison_method: string;
+      /** Format: double */
+      warning_threshold: number | string;
+      /** Format: double */
+      severe_threshold: number | string;
+      /** Format: double */
+      minimum_accrual_support: number | string;
+      /** Format: double */
+      weight: number | string;
+      reason_for_change: string;
+    };
+    Platform_KriPolicySummary: {
+      /** Format: uuid */
+      policy_id: string;
+      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
+      study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      policy_code: string;
+      title: string;
+      measure_type: string;
+      denominator_unit: string;
+      grouping_level: string;
+      comparison_method: string;
+      /** Format: double */
+      warning_threshold: number | string;
+      /** Format: double */
+      severe_threshold: number | string;
+      /** Format: double */
+      minimum_accrual_support: number | string;
+      /** Format: double */
+      weight: number | string;
+      audit_block_hash: string;
+      /** Format: date-time */
+      created_at_utc: string;
+    };
+    Platform_KriSignalEvaluationRequest: {
+      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
+      study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      /** Format: uuid */
+      policy_id: string;
+      snapshot_label: string;
+      observations: components["schemas"]["Platform_KriObservationInput"][];
+      reason_for_change: string;
+    };
+    Platform_KriSignalEvaluationSummary: {
+      /** Format: uuid */
+      evaluation_id: string;
+      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
+      study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      /** Format: uuid */
+      policy_id: string;
+      snapshot_label: string;
+      /** Format: double */
+      study_mean_rate: number | string;
+      /** Format: double */
+      composite_risk_score: number | string;
+      /** Format: int32 */
+      warning_group_count: number | string;
+      /** Format: int32 */
+      severe_group_count: number | string;
+      /** Format: int32 */
+      insufficient_accrual_group_count: number | string;
+      /** Format: double */
+      delta_from_prior_composite_score: null | number | string;
+      group_results: components["schemas"]["Platform_KriGroupSignalResult"][];
+      audit_block_hash: string;
+      /** Format: date-time */
+      evaluated_at_utc: string;
+    };
+    Platform_KriSignalReviewRequest: {
+      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
+      study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      /** Format: uuid */
+      evaluation_id: string;
+      group_code: string;
+      decision: string;
+      rationale: string;
+      /** Format: uuid */
+      linked_capa_id: null | string;
+      reason_for_change: string;
+    };
+    Platform_KriSignalReviewSummary: {
+      /** Format: uuid */
+      review_id: string;
+      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
+      study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      /** Format: uuid */
+      evaluation_id: string;
+      group_code: string;
+      decision: string;
+      rationale: string;
+      /** Format: uuid */
+      linked_capa_id: null | string;
+      reviewed_by: string;
+      audit_block_hash: string;
+      /** Format: date-time */
+      reviewed_at_utc: string;
     };
     Platform_LabToxicityEvaluateRequest: {
       test_code: string;
@@ -4015,12 +4266,6 @@ export interface components {
     Platform_LockReadinessRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
-      /** Format: int32 */
-      open_queries_count: number | string;
-      /** Format: int32 */
-      unsigned_crfs_count: number | string;
-      /** Format: int32 */
-      pending_sdv_items_count: number | string;
       reason_for_change: string;
     };
     Platform_LockReadinessSnapshot: {
@@ -4188,6 +4433,11 @@ export interface components {
       approved_at: null | string;
       /** Format: date-time */
       retired_at: null | string;
+      /**
+       * Format: int32
+       * @default 0
+       */
+      arm_count: number | string;
     };
     Platform_RandomizationSchemeSummary: {
       /** Format: uuid */
@@ -4244,10 +4494,60 @@ export interface components {
       is_serious: boolean;
       reason: string;
     };
+    Platform_ReleaseDispositionRequest: {
+      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
+      study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      use_revision: string;
+      risk_level: string;
+      control_evidence_summary: null | string;
+      residual_risk_rationale: string;
+      required_activities_satisfied: boolean;
+      linked_capa_ids: null | string[];
+      linked_kri_evaluation_ids: null | string[];
+      reason_for_change: string;
+    };
+    Platform_ReleaseDispositionSummary: {
+      /** Format: uuid */
+      disposition_id: string;
+      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
+      study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      use_revision: string;
+      risk_level: string;
+      disposition_status: string;
+      release_approved: boolean;
+      /** Format: int32 */
+      open_blocking_capa_count: number | string;
+      /** Format: int32 */
+      unresolved_severe_kri_count: number | string;
+      control_evidence_summary: null | string;
+      residual_risk_rationale: string;
+      hold_or_pending_basis: null | string;
+      approver_display_name: string;
+      signature_receipt_id: null | string;
+      audit_block_hash: string;
+      /** Format: date-time */
+      decided_at_utc: string;
+    };
     Platform_RequireReconsentRequest: {
       template_code: string;
       required_revision: string;
       reason: string;
+    };
+    Platform_RestrictedUnblindingEvidenceSummary: {
+      /** Format: uuid */
+      unblinding_event_id: string;
+      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
+      study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      /** Format: uuid */
+      allocation_id: string;
+      participant_key: components["schemas"]["Platform_ClinicalParticipantId"];
+      signer_display_name: string;
+      clinical_justification: string;
+      signature_receipt_id: string;
+      signature_hash: string;
+      audit_block_hash: string;
+      /** Format: date-time */
+      unblinded_at_utc: string;
     };
     Platform_SaeDiscrepancy: {
       field: string;
@@ -4291,6 +4591,11 @@ export interface components {
       training_complete: boolean;
       supply_ready: boolean;
       reason_for_change: string;
+      study_code?: null | string;
+      site_code?: null | string;
+      /** @default false */
+      is_overridden: boolean;
+      override_justification?: null | string;
     };
     Platform_SiteGreenlightStatus: {
       /** Format: uuid */
@@ -4306,6 +4611,16 @@ export interface components {
       audit_block_hash: string;
       /** Format: date-time */
       evaluated_at_utc: string;
+      study_code?: null | string;
+      site_code?: null | string;
+      greenlight_token?: null | string;
+      certified_by?: null | string;
+      /** Format: date-time */
+      certified_at_utc?: null | string;
+      signature_receipt_id?: null | string;
+      /** @default false */
+      is_overridden: boolean;
+      unfulfilled_facets?: null | string[];
     };
     Platform_StagedAdverseEventActionRequest: {
       action: string;
@@ -4365,7 +4680,7 @@ export interface components {
     Platform_StudyLockRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
-      signer_display_name: string;
+      signer_display_name: null | string;
       reason_for_change: string;
     };
     Platform_SubjectConsentRequest: {
@@ -4540,7 +4855,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Platform_GxPAuditVerificationResult"];
+          "application/json": components["schemas"]["Platform_GxPDurableAuditVerificationResult"];
         };
       };
     };
@@ -4652,1686 +4967,6 @@ export interface operations {
       };
       /** @description Conflict */
       409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  BlueprintListCompilations: {
-    parameters: {
-      query: {
-        studyKey: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_BlueprintCompilationArtifact"][];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  BlueprintCompileProtocol: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_BlueprintCompilationRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_BlueprintCompilationArtifact"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  BlueprintAnalyzeAmendmentImpact: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_AmendmentImpactRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_AmendmentBlastRadiusReport"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  FolioListForms: {
-    parameters: {
-      query: {
-        studyKey: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioFormSummary"][];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  FolioOpenForm: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_FolioOpenFormRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioFormSummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  FolioRecordObservation: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_FolioRecordObservationRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioFormSummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  FolioSignForm: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_FolioSignFormRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioFormSummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  FolioListEditChecks: {
-    parameters: {
-      query: {
-        studyKey: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioEditCheckSummary"][];
-        };
-      };
-    };
-  };
-  FolioEvaluateEditCheck: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_FolioEvaluateEditCheckRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioEditCheckSummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  FolioListQueries: {
-    parameters: {
-      query: {
-        studyKey: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioQuerySummary"][];
-        };
-      };
-    };
-  };
-  FolioRaiseQuery: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_FolioRaiseQueryRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioQuerySummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  FolioAnswerQuery: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_FolioAnswerQueryRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioQuerySummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  FolioCloseQuery: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_FolioCloseQueryRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioQuerySummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  FolioListSdv: {
-    parameters: {
-      query: {
-        studyKey: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioSdvSummary"][];
-        };
-      };
-    };
-  };
-  FolioRecordSdv: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_FolioRecordSdvRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioSdvSummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  FolioListESource: {
-    parameters: {
-      query: {
-        studyKey: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioESourceSummary"][];
-        };
-      };
-    };
-  };
-  FolioAttestESource: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_FolioESourceAttestationRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_FolioESourceSummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  FolioScreenSubject: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_FolioScreenSubjectRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_GxPEnrollmentRecord"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  FolioTransitionSubjectStatus: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_FolioTransitionSubjectStatusRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_GxPEnrollmentRecord"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  FolioListEnrollments: {
-    parameters: {
-      query: {
-        studyKey: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_GxPEnrollmentRecord"][];
-        };
-      };
-    };
-  };
-  FolioValidateSynonyms: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  FolioImportSynonyms: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  FolioGetActiveSynonyms: {
-    parameters: {
-      query?: {
-        study_id?: string;
-        study_key?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  FolioGetSynonymImportJobs: {
-    parameters: {
-      query?: {
-        study_id?: string;
-        study_key?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  FolioDeactivateSynonym: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  AtlasEtmfCompletenessWebhook: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_EtmfCompletenessWebhookPayload"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_AtlasOperationEnvelopeResponse"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_HttpValidationProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  AtlasEtmfCompletenessBatchWebhook: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_EtmfCompletenessBatchWebhookPayload"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_AtlasOperationEnvelopeResponse"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_HttpValidationProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  AtlasActivateSite: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        siteId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_SiteActivationRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_AtlasOperationEnvelopeResponse"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  AtlasGetSiteComplianceStatus: {
-    parameters: {
-      query?: {
-        study_id?: string;
-        study_key?: string;
-        milestone?: string;
-        valid_at?: string;
-        known_at?: string;
-      };
-      header?: never;
-      path: {
-        siteId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_ComplianceStatusResponse"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  BeaconListSubjects: {
-    parameters: {
-      query?: {
-        study_id?: string;
-        study_key?: string;
-        site_id?: string;
-        site_key?: string;
-        status?: string;
-        limit?: number | string;
-        offset?: number | string;
-        q?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  BeaconCreateSubject: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_SubjectCreateRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  BeaconRecordConsentLegacy: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        subjectId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_SubjectConsentRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  BeaconRecordConsent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        subjectId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_SubjectConsentRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  BeaconUpdateSubjectState: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        subjectId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_SubjectStateUpdateRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  BeaconAssignSubjectSite: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        subjectId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_SubjectSiteAssignmentRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  BeaconGetSubjectCounts: {
-    parameters: {
-      query?: {
-        study_id?: string;
-        study_key?: string;
-        site_id?: string;
-        site_key?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  BeaconGetSubjectDetail: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        subjectId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  BeaconUpdateDemographics: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        subjectId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_SubjectDemographicsUpdateRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  BeaconDeleteDemographics: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        subjectId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  BeaconAmendmentReconsent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_SubjectReconsentRequest"];
-      };
-    };
-    responses: {
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  AssureListCtq: {
-    parameters: {
-      query: {
-        studyKey: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_CtqFactorSummary"][];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  AssureRegisterCtq: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_CtqFactorRegistration"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_CtqFactorSummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  AssureListCapas: {
-    parameters: {
-      query: {
-        studyKey: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_AssureCapaSummary"][];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  AssureOpenCapa: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_AssureCapaRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_AssureCapaSummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  AssureEvaluateLockReadiness: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_LockReadinessRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_LockReadinessSnapshot"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  AssureLockStudy: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_StudyLockRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_StudyLockEnforcementResult"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  AssureAssembleInspectionBinder: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_InspectionBinderRequest"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_InspectionEvidenceBinder"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -6530,6 +5165,66 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Platform_EmergencyUnblindingReceipt"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AllocateGetRestrictedUnblindingEvidence: {
+    parameters: {
+      query: {
+        studyKey: string;
+      };
+      header?: never;
+      path: {
+        unblindingEventId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_RestrictedUnblindingEvidenceSummary"];
         };
       };
       /** @description Bad Request */
@@ -7796,56 +6491,13 @@ export interface operations {
       };
     };
   };
-  VigilRegisterSafetyCase: {
+  AssureListCtq: {
     parameters: {
-      query?: never;
-      header?: never;
-      path: {
+      query: {
         studyKey: string;
-        siteKey: string;
       };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_RegisterSafetyCase"];
-      };
-    };
-    responses: {
-      /** @description Created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_SafetyCaseSummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  VigilGetSafetyCase: {
-    parameters: {
-      query?: never;
       header?: never;
-      path: {
-        studyKey: string;
-        siteKey: string;
-        caseId: string;
-      };
+      path?: never;
       cookie?: never;
     };
     requestBody?: never;
@@ -7856,279 +6508,8 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Platform_SafetyCaseSummary"];
+          "application/json": components["schemas"]["Platform_CtqFactorSummary"][];
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  VigilReconcileSae: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        studyKey: string;
-        siteKey: string;
-        caseId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_ReconcileSae"];
-      };
-    };
-    responses: {
-      /** @description Created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_SaeReconciliationSummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  VigilRegisterCecDossier: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        studyKey: string;
-        siteKey: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_RegisterCecDossier"];
-      };
-    };
-    responses: {
-      /** @description Created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_CecDossierSummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  VigilGetCecDossier: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        studyKey: string;
-        siteKey: string;
-        dossierId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_CecDossierSummary"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  VigilChairAdjudicateDossier: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        studyKey: string;
-        siteKey: string;
-        dossierId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_ChairAdjudication"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_CecDossierSummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Locked */
-      423: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
-        };
-      };
-    };
-  };
-  VigilGetCecDossierDirect: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_CecDossierSummary"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  VigilChairAdjudicateDossierDirect: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["Platform_ChairAdjudication"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Platform_CecDossierSummary"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
       };
       /** @description Unauthorized */
       401: {
@@ -8144,34 +6525,13 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Locked */
-      423: {
-        headers: {
-          [name: string]: unknown;
-        };
         content: {
           "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
         };
       };
     };
   };
-  VigilRenderIcsrReport: {
+  AssureRegisterCtq: {
     parameters: {
       query?: never;
       header?: never;
@@ -8180,7 +6540,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["Platform_IcsrReport"];
+        "application/json": components["schemas"]["Platform_CtqFactorRegistration"];
       };
     };
     responses: {
@@ -8190,7 +6550,1159 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/xml": string;
+          "application/json": components["schemas"]["Platform_CtqFactorSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureListCapas: {
+    parameters: {
+      query: {
+        studyKey: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_AssureCapaSummary"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureOpenCapa: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_AssureCapaRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_AssureCapaSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureCloseCapa: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        capaId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_CloseCapaRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_AssureCapaSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureEvaluateLockReadiness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_LockReadinessRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_LockReadinessSnapshot"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureLockStudy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_StudyLockRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_StudyLockEnforcementResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureAssembleInspectionBinder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_InspectionBinderRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_InspectionBinderSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureListInspectionBinders: {
+    parameters: {
+      query: {
+        studyKey: string;
+        page?: number | string;
+        pageSize?: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_InspectionBinderListPage"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureGetInspectionBinder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        binderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_InspectionBinderDetail"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureDownloadInspectionBinder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        binderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureVerifyInspectionBinder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        binderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_InspectionBinderVerificationResult"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureListReleaseDispositions: {
+    parameters: {
+      query: {
+        studyKey: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_ReleaseDispositionSummary"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureRecordReleaseDisposition: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_ReleaseDispositionRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_ReleaseDispositionSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureListKriPolicies: {
+    parameters: {
+      query: {
+        studyKey: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_KriPolicySummary"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureCreateKriPolicy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_KriPolicyRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_KriPolicySummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureListKriMeasureMappings: {
+    parameters: {
+      query: {
+        studyKey: string;
+        policyId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_KriMeasureMappingSummary"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureCreateKriMeasureMapping: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_KriMeasureMappingRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_KriMeasureMappingSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureListKriSignalEvaluations: {
+    parameters: {
+      query: {
+        studyKey: string;
+        policyId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_KriSignalEvaluationSummary"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureEvaluateKriSignals: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_KriSignalEvaluationRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_KriSignalEvaluationSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureListKriSignalReviews: {
+    parameters: {
+      query: {
+        studyKey: string;
+      };
+      header?: never;
+      path: {
+        evaluationId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_KriSignalReviewSummary"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureRecordKriSignalReview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        evaluationId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_KriSignalReviewRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_KriSignalReviewSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AtlasEvaluateSiteGreenlight: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_SiteGreenlightRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_SiteGreenlightStatus"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AtlasCertifySiteGreenlight: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_SiteGreenlightRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_SiteGreenlightStatus"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AtlasEtmfCompletenessWebhook: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_EtmfCompletenessWebhookPayload"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_AtlasOperationEnvelopeResponse"];
         };
       };
       /** @description Bad Request */
@@ -8211,14 +7723,1024 @@ export interface operations {
           "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
         };
       };
-      /** @description Internal Server Error */
-      500: {
+    };
+  };
+  AtlasEtmfCompletenessBatchWebhook: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_EtmfCompletenessBatchWebhookPayload"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_AtlasOperationEnvelopeResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_HttpValidationProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };
         content: {
           "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
         };
+      };
+    };
+  };
+  AtlasActivateSite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_SiteActivationRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_AtlasOperationEnvelopeResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AtlasGetSiteComplianceStatus: {
+    parameters: {
+      query?: {
+        study_id?: string;
+        study_key?: string;
+        milestone?: string;
+        valid_at?: string;
+        known_at?: string;
+      };
+      header?: never;
+      path: {
+        siteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_ComplianceStatusResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BeaconListSubjects: {
+    parameters: {
+      query?: {
+        study_id?: string;
+        study_key?: string;
+        site_id?: string;
+        site_key?: string;
+        status?: string;
+        limit?: number | string;
+        offset?: number | string;
+        q?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BeaconCreateSubject: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_SubjectCreateRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BeaconRecordConsentLegacy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        subjectId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_SubjectConsentRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BeaconRecordConsent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        subjectId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_SubjectConsentRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BeaconUpdateSubjectState: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        subjectId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_SubjectStateUpdateRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BeaconAssignSubjectSite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        subjectId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_SubjectSiteAssignmentRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BeaconGetSubjectCounts: {
+    parameters: {
+      query?: {
+        study_id?: string;
+        study_key?: string;
+        site_id?: string;
+        site_key?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BeaconGetSubjectDetail: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        subjectId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BeaconUpdateDemographics: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        subjectId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_SubjectDemographicsUpdateRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BeaconDeleteDemographics: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        subjectId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BeaconAmendmentReconsent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_SubjectReconsentRequest"];
+      };
+    };
+    responses: {
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BeaconEvaluateConsentDisclosure: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        studyKey: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_EvaluateConsentDisclosureRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_ConsentDisclosureAuditRecord"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BeaconQueryConsentDisclosureAudit: {
+    parameters: {
+      query?: {
+        siteKey?: string;
+        participantKey?: string;
+        from?: string;
+        to?: string;
+        limit?: number | string;
+      };
+      header?: never;
+      path: {
+        studyKey: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_DisclosureAuditResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BlueprintListCompilations: {
+    parameters: {
+      query: {
+        studyKey: string;
+        protocolVersion?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_BlueprintCompilationArtifact"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BlueprintCompileProtocol: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_BlueprintCompilationRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_BlueprintCompilationArtifact"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Payload Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BlueprintListAmendmentImpacts: {
+    parameters: {
+      query: {
+        studyKey: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_AmendmentBlastRadiusReport"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BlueprintAnalyzeAmendmentImpact: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_AmendmentImpactRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_AmendmentBlastRadiusReport"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  FolioListESource: {
+    parameters: {
+      query: {
+        studyKey: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_FolioESourceSummary"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  FolioAttestESource: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_FolioESourceAttestationRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_FolioESourceSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Locked */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  FolioScreenSubject: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_FolioScreenSubjectRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_GxPEnrollmentRecord"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  FolioTransitionSubjectStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_FolioTransitionSubjectStatusRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_GxPEnrollmentRecord"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  FolioListEnrollments: {
+    parameters: {
+      query: {
+        studyKey: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_GxPEnrollmentRecord"][];
+        };
+      };
+    };
+  };
+  FolioValidateSynonyms: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  FolioImportSynonyms: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  FolioGetActiveSynonyms: {
+    parameters: {
+      query?: {
+        study_id?: string;
+        study_key?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  FolioGetSynonymImportJobs: {
+    parameters: {
+      query?: {
+        study_id?: string;
+        study_key?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  FolioDeactivateSynonym: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
@@ -9464,6 +9986,432 @@ export interface operations {
       };
       /** @description Conflict */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  VigilRegisterSafetyCase: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        studyKey: string;
+        siteKey: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_RegisterSafetyCase"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_SafetyCaseSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  VigilGetSafetyCase: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        studyKey: string;
+        siteKey: string;
+        caseId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_SafetyCaseSummary"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  VigilReconcileSae: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        studyKey: string;
+        siteKey: string;
+        caseId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_ReconcileSae"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_SaeReconciliationSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  VigilRegisterCecDossier: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        studyKey: string;
+        siteKey: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_RegisterCecDossier"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_CecDossierSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  VigilGetCecDossier: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        studyKey: string;
+        siteKey: string;
+        dossierId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_CecDossierSummary"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  VigilChairAdjudicateDossier: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        studyKey: string;
+        siteKey: string;
+        dossierId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_ChairAdjudication"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_CecDossierSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Locked */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  VigilGetCecDossierDirect: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_CecDossierSummary"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  VigilChairAdjudicateDossierDirect: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_ChairAdjudication"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_CecDossierSummary"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Locked */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  VigilRenderIcsrReport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_IcsrReport"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/xml": string;
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_HttpValidationProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
         headers: {
           [name: string]: unknown;
         };
