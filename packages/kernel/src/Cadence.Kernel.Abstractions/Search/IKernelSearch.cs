@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.References;
+using Cadence.Kernel.Validation;
 
 namespace Cadence.Kernel.Search;
 
@@ -38,6 +40,34 @@ public sealed record SearchRequest(string Text, IReadOnlyCollection<string>? Kin
 /// <param name="ExactCode">True when the code equals the search text.</param>
 /// <param name="Rank">Text relevance; higher is better.</param>
 public sealed record SearchHit(NodeRef Ref, string Title, string? Code, string? Detail, bool ExactCode, double Rank);
+
+/// <summary>
+/// Pre-pagination authorized search result (PLAT-FEAT-702): <see cref="Items"/> contains up to the requested page limit
+/// of authorized matches, while <see cref="Total"/> and <see cref="Facets"/> reflect the exact authorized population
+/// computed before pagination.
+/// </summary>
+/// <param name="Items">Authorized hits for the requested page.</param>
+/// <param name="Total">Total number of authorized matches before pagination.</param>
+/// <param name="Facets">Authorized match counts grouped by <see cref="NodeRef.Kind"/> before pagination.</param>
+public sealed record AuthorizedSearchResult(
+    IReadOnlyList<SearchHit> Items,
+    int Total,
+    IReadOnlyDictionary<string, int> Facets);
+
+/// <summary>
+/// Executes search queries with visibility, blinding, and finding-visibility filtering applied to the candidate
+/// population before pagination, returning full pages with exact authorized totals and facets (PLAT-FEAT-702).
+/// </summary>
+public interface IAuthorizedKernelSearch
+{
+    /// <summary>Searches <paramref name="tenant"/> for <paramref name="reader"/> and computes authorized page, total, and facets.</summary>
+    Task<AuthorizedSearchResult> SearchAuthorizedAsync(
+        TenantId tenant,
+        Commands.Actor reader,
+        SearchRequest request,
+        Func<IReadOnlyList<ValidationFindingId>, CancellationToken, Task<IReadOnlySet<ValidationFindingId>>>? filterVisibleFindings = null,
+        CancellationToken cancellationToken = default);
+}
 
 /// <summary>
 /// Metadata describing a module-owned derived source searched via <see cref="IKernelSearchContributor"/> (ADR-2484 §4.2).
