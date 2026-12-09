@@ -78,7 +78,7 @@
         "tags": [
           "Core Platform"
         ],
-        "summary": "Verifies cryptographic integrity of the caller\u0027s tenant Merkle audit chain.",
+        "summary": "Verifies cryptographic integrity of the caller\u0027s durable PostgreSQL Merkle audit chain.",
         "operationId": "VerifyCoreAuditChain",
         "parameters": [
           {
@@ -95,7 +95,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Platform_GxPAuditVerificationResult"
+                  "$ref": "#/components/schemas/Platform_GxPDurableAuditVerificationResult"
                 }
               }
             }
@@ -108,7 +108,7 @@
         "tags": [
           "Core Platform"
         ],
-        "summary": "Verifies cryptographic integrity of the caller\u0027s tenant Merkle audit ledger.",
+        "summary": "Verifies cryptographic integrity of the caller\u0027s durable PostgreSQL audit ledger and Kernel seals.",
         "operationId": "GetCoreAuditIntegrity",
         "parameters": [
           {
@@ -2664,7 +2664,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Platform_InspectionEvidenceBinder"
+                  "$ref": "#/components/schemas/Platform_InspectionBinderSummary"
                 }
               }
             }
@@ -2691,6 +2691,257 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assure/inspection-binders": {
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureListInspectionBinders",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_InspectionBinderListPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assure/inspection-binders/{binderId}": {
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureGetInspectionBinder",
+        "parameters": [
+          {
+            "name": "binderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_InspectionBinderDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assure/inspection-binders/{binderId}/download": {
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureDownloadInspectionBinder",
+        "parameters": [
+          {
+            "name": "binderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assure/inspection-binders/{binderId}/verify": {
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureVerifyInspectionBinder",
+        "parameters": [
+          {
+            "name": "binderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_InspectionBinderVerificationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -5059,6 +5310,172 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/beacon/studies/{studyKey}/consent-disclosures/evaluate": {
+      "post": {
+        "tags": [
+          "Beacon Staff"
+        ],
+        "operationId": "BeaconEvaluateConsentDisclosure",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_EvaluateConsentDisclosureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ConsentDisclosureAuditRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/beacon/studies/{studyKey}/consent-disclosures/audit": {
+      "get": {
+        "tags": [
+          "Beacon Staff"
+        ],
+        "operationId": "BeaconQueryConsentDisclosureAudit",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "participantKey",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_DisclosureAuditResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -9811,6 +10228,128 @@
           }
         }
       },
+      "Platform_ConsentDisclosureAuditRecord": {
+        "required": [
+          "decision_id",
+          "audit_entry_id",
+          "tenant_id",
+          "study_key",
+          "site_key",
+          "participant_key",
+          "actor_id",
+          "delegated_client_id",
+          "recipient_id",
+          "outcome",
+          "policy_context",
+          "reason_for_change",
+          "evaluated_at_utc",
+          "predecessor_hash",
+          "block_hash"
+        ],
+        "type": "object",
+        "properties": {
+          "decision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "audit_entry_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "site_key": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "participant_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_id": {
+            "type": "string"
+          },
+          "delegated_client_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recipient_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Platform_ConsentDisclosureOutcome"
+          },
+          "policy_context": {
+            "$ref": "#/components/schemas/Platform_ConsentDisclosurePolicyContext"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "evaluated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "predecessor_hash": {
+            "type": "string"
+          },
+          "block_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_ConsentDisclosureOutcome": {
+        "type": "integer"
+      },
+      "Platform_ConsentDisclosurePolicyContext": {
+        "required": [
+          "policy_id",
+          "policy_version",
+          "purpose_of_use"
+        ],
+        "type": "object",
+        "properties": {
+          "policy_id": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "purpose_of_use": {
+            "type": "string"
+          },
+          "consent_directive_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "data_categories": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "denial_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Platform_ConsentTemplateSummary": {
         "required": [
           "template_code",
@@ -9868,13 +10407,24 @@
       "Platform_CoreAuditIntegrityResponse": {
         "required": [
           "verified",
+          "status",
           "message",
-          "verified_count"
+          "verified_count",
+          "latest_seal_sequence",
+          "merkle_root_sha256",
+          "verified_at_utc",
+          "broken_at_sequence",
+          "failure_reason",
+          "kernel_entries_verified",
+          "assure_entries_verified"
         ],
         "type": "object",
         "properties": {
           "verified": {
             "type": "boolean"
+          },
+          "status": {
+            "type": "string"
           },
           "message": {
             "type": "string"
@@ -9885,7 +10435,53 @@
               "integer",
               "string"
             ],
-            "format": "int32"
+            "format": "int64"
+          },
+          "latest_seal_sequence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "merkle_root_sha256": {
+            "type": "string"
+          },
+          "verified_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "broken_at_sequence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "failure_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kernel_entries_verified": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "assure_entries_verified": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -10374,6 +10970,20 @@
           }
         }
       },
+      "Platform_DisclosureAuditResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_ConsentDisclosureAuditRecord"
+            }
+          }
+        }
+      },
       "Platform_DoaAssignmentRequest": {
         "required": [
           "tenant_key",
@@ -10696,6 +11306,77 @@
       },
       "Platform_EtmfCompletenessBatchWebhookPayload": {},
       "Platform_EtmfCompletenessWebhookPayload": {},
+      "Platform_EvaluateConsentDisclosureRequest": {
+        "required": [
+          "participant_key",
+          "site_key",
+          "recipient_id",
+          "outcome",
+          "policy_id",
+          "policy_version",
+          "purpose_of_use",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "participant_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "site_key": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "recipient_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Platform_ConsentDisclosureOutcome"
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "purpose_of_use": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "consent_directive_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "data_categories": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "denial_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "delegated_client_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Platform_FileEssentialDocumentBody": {
         "required": [
           "study_key",
@@ -10914,16 +11595,26 @@
           }
         }
       },
-      "Platform_GxPAuditVerificationResult": {
+      "Platform_GxPDurableAuditVerificationResult": {
         "required": [
-          "is_valid",
+          "verified",
+          "status",
+          "message",
           "verified_count",
-          "failure_reason"
+          "latest_seal_sequence",
+          "merkle_root_sha256",
+          "verified_at_utc"
         ],
         "type": "object",
         "properties": {
-          "is_valid": {
+          "verified": {
             "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
           },
           "verified_count": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -10931,13 +11622,55 @@
               "integer",
               "string"
             ],
-            "format": "int32"
+            "format": "int64"
+          },
+          "latest_seal_sequence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "merkle_root_sha256": {
+            "type": "string"
+          },
+          "verified_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "broken_at_sequence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           },
           "failure_reason": {
             "type": [
               "null",
               "string"
             ]
+          },
+          "kernel_entries_verified": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64",
+            "default": 0
+          },
+          "assure_entries_verified": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64",
+            "default": 0
           }
         }
       },
@@ -11458,6 +12191,127 @@
           }
         }
       },
+      "Platform_InspectionBinderDetail": {
+        "required": [
+          "summary",
+          "lock_certificate_ref",
+          "casebook_digests",
+          "csa_manifest_json",
+          "merkle_proofs",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/Platform_InspectionBinderSummary"
+          },
+          "lock_certificate_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "casebook_digests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "csa_manifest_json": {
+            "type": "string"
+          },
+          "merkle_proofs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_InspectionBinderMerkleProof"
+            }
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_InspectionBinderListPage": {
+        "required": [
+          "items",
+          "total_count",
+          "page",
+          "page_size"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_InspectionBinderSummary"
+            }
+          },
+          "total_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "page_size": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "Platform_InspectionBinderMerkleProof": {
+        "required": [
+          "leaf_index",
+          "tree_size",
+          "leaf_hash",
+          "root_hash",
+          "audit_path"
+        ],
+        "type": "object",
+        "properties": {
+          "leaf_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "tree_size": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "leaf_hash": {
+            "type": "string"
+          },
+          "root_hash": {
+            "type": "string"
+          },
+          "audit_path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Platform_InspectionBinderRequest": {
         "required": [
           "tenant_key",
@@ -11481,21 +12335,33 @@
           },
           "reason_for_change": {
             "type": "string"
+          },
+          "study_code": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
-      "Platform_InspectionEvidenceBinder": {
+      "Platform_InspectionBinderSummary": {
         "required": [
           "binder_id",
+          "binder_code",
           "tenant_key",
           "study_key",
+          "study_code",
+          "format",
           "ctq_factor_count",
           "capa_count",
           "open_capa_count",
           "is_study_locked",
           "merkle_chain_valid",
           "verified_audit_entries",
+          "latest_kernel_seal_sequence",
+          "merkle_root_sha256",
           "binder_digest_sha256",
+          "signer_display_name",
           "signature_receipt_id",
           "signature_hash",
           "assembled_at_utc"
@@ -11506,11 +12372,20 @@
             "type": "string",
             "format": "uuid"
           },
+          "binder_code": {
+            "type": "string"
+          },
           "tenant_key": {
             "$ref": "#/components/schemas/Platform_ClinicalTenantId"
           },
           "study_key": {
             "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "study_code": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
           },
           "ctq_factor_count": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -11548,9 +12423,23 @@
               "integer",
               "string"
             ],
-            "format": "int32"
+            "format": "int64"
+          },
+          "latest_kernel_seal_sequence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "merkle_root_sha256": {
+            "type": "string"
           },
           "binder_digest_sha256": {
+            "type": "string"
+          },
+          "signer_display_name": {
             "type": "string"
           },
           "signature_receipt_id": {
@@ -11562,6 +12451,79 @@
           "assembled_at_utc": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "Platform_InspectionBinderVerificationResult": {
+        "required": [
+          "verified",
+          "binder_id",
+          "binder_code",
+          "pdf_sha256_valid",
+          "signature_receipt_valid",
+          "merkle_proofs_valid",
+          "kernel_seal_anchor_valid",
+          "csa_manifest_valid",
+          "expected_sha256",
+          "actual_sha256",
+          "latest_kernel_seal_sequence",
+          "signer_display_name",
+          "verified_at_utc",
+          "failure_reason"
+        ],
+        "type": "object",
+        "properties": {
+          "verified": {
+            "type": "boolean"
+          },
+          "binder_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "binder_code": {
+            "type": "string"
+          },
+          "pdf_sha256_valid": {
+            "type": "boolean"
+          },
+          "signature_receipt_valid": {
+            "type": "boolean"
+          },
+          "merkle_proofs_valid": {
+            "type": "boolean"
+          },
+          "kernel_seal_anchor_valid": {
+            "type": "boolean"
+          },
+          "csa_manifest_valid": {
+            "type": "boolean"
+          },
+          "expected_sha256": {
+            "type": "string"
+          },
+          "actual_sha256": {
+            "type": "string"
+          },
+          "latest_kernel_seal_sequence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "signer_display_name": {
+            "type": "string"
+          },
+          "verified_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failure_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
