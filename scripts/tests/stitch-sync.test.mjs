@@ -416,8 +416,8 @@ describe("scripts/stitch-sync", () => {
       "docs/parity/README.md",
       "docs/parity/protection-ledger.md",
       "docs/parity/01-foundation-parity-rtm.md",
-      "docs/parity/02-tier1-wedge-parity-rtm.md",
-      "docs/parity/03-tier2-3-parity-rtm.md",
+      "docs/parity/02-tier1-tier2-parity-rtm.md",
+      "docs/parity/03-tier3-backend-parity-rtm.md",
     ]) {
       fs.writeFileSync(path.join(repoRoot, file), `# ${file}\n`, "utf8");
     }

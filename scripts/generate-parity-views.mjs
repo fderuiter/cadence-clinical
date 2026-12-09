@@ -98,7 +98,7 @@ function seedRequirement(scope, fields) {
     spec_path: fields.spec_path,
     csa_risk: fields.csa_risk,
     surface: fields.surface,
-    ui_allowed: scope.tier !== "tier-3" || fields.surface !== "ui",
+    ui_allowed: scope.tier !== "tier-3",
     parity_status: "Unassessed",
     assertions_passed: 0,
     assertions_total: 0,
@@ -109,7 +109,7 @@ function seedRequirement(scope, fields) {
     target_phase:
       scope.tier === "foundation"
         ? "Stage C-1"
-        : scope.tier === "tier-1"
+        : scope.tier === "tier-1" || scope.tier === "tier-2"
           ? "Stage C-2"
           : "Stage C-3",
     scorecard_link: null,
@@ -401,10 +401,13 @@ function renderWaveRtm(
   all,
   protectedRows,
   ambiguities,
-  includeMasterAdrs = false
+  { includeMasterAdrs = false, backendOnlyQueue = false } = {}
 ) {
   const waveProducts = new Set(waveScopes.map((scope) => scope.product));
   const waveRows = all.filter((row) => waveProducts.has(row.product));
+  const queueRows = backendOnlyQueue
+    ? waveRows.filter((row) => row.surface !== "ui")
+    : waveRows;
   const waveProtections = protectedRows.filter((row) =>
     waveProducts.has(row.product)
   );
@@ -459,7 +462,12 @@ function renderWaveRtm(
           )
         : "No open ambiguities or pending decisions in this wave."
     ),
-    section("P0 and P1 candidate triage", queue(waveRows))
+    section(
+      backendOnlyQueue
+        ? "P0 and P1 backend-only candidate triage"
+        : "P0 and P1 candidate triage",
+      queue(queueRows)
+    )
   );
 }
 
@@ -510,10 +518,10 @@ function render() {
   const foundationScopes = scopes.filter(
     (scope) => scope.tier === "foundation"
   );
-  const tier1Scopes = scopes.filter((scope) => scope.tier === "tier-1");
-  const tier23Scopes = scopes.filter(
-    (scope) => scope.tier === "tier-2" || scope.tier === "tier-3"
+  const tier12Scopes = scopes.filter(
+    (scope) => scope.tier === "tier-1" || scope.tier === "tier-2"
   );
+  const tier3Scopes = scopes.filter((scope) => scope.tier === "tier-3");
   return {
     "README.md": view(
       "Cadence parity scorecard",
@@ -521,7 +529,7 @@ function render() {
       scorecard(all, protectedRows),
       section("Top P0 and P1 candidates", queue(all, 10)),
       section("Next-Up Build Queue by Stitch Track", loopQueueSection(all)),
-      "[Foundation audit and evidence](01-foundation-parity-rtm.md) · [Tier 1 wedge parity](02-tier1-wedge-parity-rtm.md) · [Tier 2 & 3 parity](03-tier2-3-parity-rtm.md) · [Protection ledger](protection-ledger.md)"
+      "[Foundation audit and evidence](01-foundation-parity-rtm.md) · [Tier 1 & 2 parity](02-tier1-tier2-parity-rtm.md) · [Tier 3 backend parity](03-tier3-backend-parity-rtm.md) · [Protection ledger](protection-ledger.md)"
     ),
     "protection-ledger.md": view(
       "Cadence protection ledger",
@@ -560,25 +568,24 @@ function render() {
       all,
       protectedRows,
       ambiguities,
-      true
+      { includeMasterAdrs: true }
     ),
-    "02-tier1-wedge-parity-rtm.md": renderWaveRtm(
-      "Tier 1 wedge parity evidence",
-      "Stage C-2 parity ledger view for Tier 1 flagship wedge products (Blueprint, Folio, Atlas, Beacon). Unassessed rows stay explicitly visible until audited against code and test evidence.",
-      tier1Scopes,
+    "02-tier1-tier2-parity-rtm.md": renderWaveRtm(
+      "Tier 1 and Tier 2 parity evidence",
+      "Stage C-2 parity ledger view for Tier 1 (Blueprint, Folio, Atlas, Beacon) and Tier 2 (Assure). Unassessed rows stay explicitly visible until audited against code and test evidence.",
+      tier12Scopes,
+      all,
+      protectedRows,
+      ambiguities
+    ),
+    "03-tier3-backend-parity-rtm.md": renderWaveRtm(
+      "Tier 3 backend parity evidence",
+      '> **Tier 3 UI Freeze (0% UI capacity):** Per `ADR-PLATFORM-20261201-product-taxonomy-and-branding`, all 154 Tier 3 requirements (Allocate, Vigil, Lens) enforce `ui_allowed = false` until Tier 1 achieves external pilot readiness. Only backend-eligible (`surface != "ui"`) requirements may enter the P0/P1 triage queue.\n\nStage C-3 backend-only parity ledger view for Tier 3 products (Allocate, Vigil, Lens). Unassessed rows stay explicitly visible until audited against code and test evidence.',
+      tier3Scopes,
       all,
       protectedRows,
       ambiguities,
-      false
-    ),
-    "03-tier2-3-parity-rtm.md": renderWaveRtm(
-      "Tier 2 and Tier 3 parity evidence",
-      "Stage C-3 parity ledger view for Tier 2 (Assure) and Tier 3 (Allocate, Vigil, Lens). Tier 3 UI surfaces remain frozen (ui_allowed = false) until Tier 1 achieves external pilot readiness.",
-      tier23Scopes,
-      all,
-      protectedRows,
-      ambiguities,
-      false
+      { backendOnlyQueue: true }
     ),
   };
 }
