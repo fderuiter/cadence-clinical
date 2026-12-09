@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 631,
-    "active": 409,
+    "total": 632,
+    "active": 410,
     "byStatus": {
-      "Accepted": 151,
+      "Accepted": 152,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 279,
+    "activeWithConcreteEnforcement": 280,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 68.22
+    "enforcementCoveragePercent": 68.29
   },
   "adrs": [
     {
