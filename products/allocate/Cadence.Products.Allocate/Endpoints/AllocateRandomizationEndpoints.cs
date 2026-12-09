@@ -52,6 +52,14 @@ public static partial class AllocateEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        group.MapGet("/randomization/allocations", ListGovernedBlindedAllocationsAsync)
+            .WithName("AllocateListBlindedAllocations")
+            .RequireGxPCapability("allocate.randomization.read")
+            .Produces<IReadOnlyList<RandomizationResponse>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
         group.MapPost("/subjects/{subjectId}/randomize", RandomizeSubjectV2Async)
             .WithName("AllocateRandomizeSubject")
             .RequireGxPCapability("allocate.randomization.write")
@@ -116,6 +124,23 @@ public static partial class AllocateEndpoints
         string? effectiveStudy = string.IsNullOrWhiteSpace(studyCode) ? studyId : studyCode;
         Result<IReadOnlyList<RandomizationSchemeResponse>> result = await service
             .ListSchemesAsync(caller, effectiveStudy, cancellationToken)
+            .ConfigureAwait(false);
+
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : ToGovernanceProblem(result.Error!);
+    }
+
+    private static async Task<IResult> ListGovernedBlindedAllocationsAsync(
+        [FromQuery(Name = "study_code")] string? studyCode,
+        [FromQuery(Name = "study_id")] string? studyId,
+        IAllocateSchemeGovernanceService service,
+        IGxPScopeGuard scope,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        GxPCallerContext caller = scope.ResolveCaller(context);
+        string effectiveStudy = string.IsNullOrWhiteSpace(studyCode) ? (studyId ?? string.Empty) : studyCode;
+        Result<IReadOnlyList<RandomizationResponse>> result = await service
+            .ListBlindedAllocationsAsync(caller, effectiveStudy, cancellationToken)
             .ConfigureAwait(false);
 
         return result.IsSuccess ? TypedResults.Ok(result.Value) : ToGovernanceProblem(result.Error!);

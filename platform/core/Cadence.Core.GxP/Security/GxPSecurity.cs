@@ -276,6 +276,11 @@ internal sealed class DefaultGxPAuthorityEvaluator(
             return false;
         }
 
+        if (IsRestrictedBlindingCapability(capability) && IsProductServiceIdentity(caller))
+        {
+            return false;
+        }
+
         if (_store.IsRevoked(caller.TenantId, caller.ActorId, capability, scopeKey))
         {
             return false;
@@ -345,6 +350,34 @@ internal sealed class DefaultGxPAuthorityEvaluator(
     private static bool MatchesScopeToken(string? candidate, string expected) =>
         !string.IsNullOrWhiteSpace(candidate)
         && string.Equals(candidate.Trim(), expected, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsRestrictedBlindingCapability(string capability) =>
+        capability.StartsWith("allocate.unblind", StringComparison.OrdinalIgnoreCase)
+        || capability.StartsWith("allocate.treatment_arm", StringComparison.OrdinalIgnoreCase)
+        || capability.StartsWith("allocate.blinding", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsProductServiceIdentity(GxPCallerContext caller)
+    {
+        if (caller.ActorId.StartsWith("svc:", StringComparison.OrdinalIgnoreCase)
+            || caller.ActorId.StartsWith("service:", StringComparison.OrdinalIgnoreCase)
+            || caller.ActorId.StartsWith("service-", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (string role in caller.Roles)
+        {
+            string normalized = role.Trim();
+            if (string.Equals(normalized, "service", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalized, "service_identity", StringComparison.OrdinalIgnoreCase)
+                || normalized.EndsWith("_service", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
 
 /// <summary>Endpoint metadata recording the GxP capability enforced by <c>RequireGxPCapability</c> (K-AUTH-1).</summary>

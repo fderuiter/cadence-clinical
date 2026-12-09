@@ -1,33 +1,32 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Allocate.Contracts;
+using Cadence.Products.Allocate.Persistence;
 using Cadence.Products.Allocate.Unblinding;
+using Cadence.Security.Authentication;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadence.Products.Allocate.Endpoints;
 
 /// <summary>
 /// Minimal API route registrations for Cadence Allocate under <c>/api/v1/allocate</c>
-/// guarded by <c>RequireAuthorization</c> and <c>RequireGxPCapability</c>.
+/// guarded by <c>RequireAuthorization</c>, <c>RequireGxPCapability</c>, and <c>RequireGxPProductSignature</c>.
 /// </summary>
 public static partial class AllocateEndpoints
 {
-    public sealed record ReconcileKitRequest(
-        ClinicalTenantId TenantKey,
-        ClinicalStudyId StudyKey,
-        string ReasonForChange);
-
     /// <summary>
-    /// Maps blinded randomization, supply custody, and emergency unblinding routes under <c>/api/v1/allocate</c>.
+    /// Maps governed randomization, RTSM IP kit custody, CGT, device, and dedicated emergency unblinding vault
+    /// routes under <c>/api/v1/allocate</c>.
     /// </summary>
     public static IEndpointRouteBuilder MapAllocateEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -36,77 +35,26 @@ public static partial class AllocateEndpoints
         RouteGroupBuilder group = endpoints.MapGroup("/api/v1/allocate")
             .WithTags("Allocate");
 
-        group.MapPost("/schemes", RegisterSchemeAsync)
-            .WithName("AllocateRegisterScheme")
-            .RequireGxPCapability("allocate.randomization.write")
-            .Produces<RandomizationSchemeSummary>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status409Conflict);
-
-        group.MapPost("/randomizations", AssignParticipantAsync)
-            .WithName("AllocateAssignParticipant")
-            .RequireGxPCapability("allocate.randomization.write")
-            .Produces<RandomizationReceipt>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
-
-        group.MapGet("/allocations", ListBlindedAllocationsAsync)
-            .WithName("AllocateListBlindedAllocations")
-            .RequireGxPCapability("allocate.randomization.read")
-            .Produces<IReadOnlyList<BlindedAllocationSummary>>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
-
         group.MapPost("/unblinding/emergency", ExecuteEmergencyUnblindingAsync)
             .WithName("AllocateEmergencyUnblinding")
-            .RequireGxPCapability(AllocateUnblindingService.EmergencyUnblindCapability)
-            .RequireGxPProductSignature("EMERGENCY_UNBLIND", static http => http.Request.Path.Value ?? "/api/v1/allocate/unblinding/emergency")
+            .RequireGxPCapability(AllocateUnblindingVault.EmergencyUnblindCapability)
+            .AddEndpointFilter(new UnblindingAttemptAuditFilter())
+            .RequireGxPProductSignature(
+                AllocateUnblindingVault.EmergencyUnblindCapability,
+                static http => http.Request.Path.Value ?? "/api/v1/allocate/unblinding/emergency")
             .Produces<EmergencyUnblindingReceipt>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        group.MapPost("/supply/receive", ReceiveKitAsync)
-            .WithName("AllocateReceiveSupplyKit")
-            .RequireGxPCapability("allocate.supply.write")
-            .Produces<SupplyKitCustodySummary>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
+        group.MapGet("/unblinding/evidence/{unblindingEventId:guid}", GetRestrictedUnblindingEvidenceAsync)
+            .WithName("AllocateGetRestrictedUnblindingEvidence")
+            .RequireGxPCapability(AllocateUnblindingVault.UnblindingOversightReadCapability)
+            .Produces<RestrictedUnblindingEvidence>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status409Conflict);
-
-        group.MapPost("/supply/dispense", DispenseKitAsync)
-            .WithName("AllocateDispenseSupplyKit")
-            .RequireGxPCapability("allocate.supply.write")
-            .Produces<SupplyKitCustodySummary>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
-
-        group.MapPost("/supply/{kitId:guid}/reconcile", ReconcileKitAsync)
-            .WithName("AllocateReconcileSupplyKit")
-            .RequireGxPCapability("allocate.supply.write")
-            .Produces<SupplyKitCustodySummary>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
-
-        group.MapGet("/supply", ListKitsAsync)
-            .WithName("AllocateListSupplyKits")
-            .RequireGxPCapability("allocate.supply.read")
-            .Produces<IReadOnlyList<SupplyKitCustodySummary>>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         MapRandomizationEndpoints(group);
         MapIpKitEndpoints(group);
@@ -116,81 +64,9 @@ public static partial class AllocateEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> RegisterSchemeAsync(
-        [FromBody] RandomizationSchemeRegistration request,
-        [FromServices] IAllocateRandomizationService service,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        if (request.TenantKey != caller.TenantId)
-        {
-            return TenantMismatchProblem();
-        }
-
-        try
-        {
-            return TypedResults.Ok(await service.RegisterSchemeAsync(caller, request, cancellationToken).ConfigureAwait(false));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return ProblemResponse(StatusCodes.Status409Conflict, "ALLOCATE.SCHEME_CONFLICT", ex.Message);
-        }
-        catch (ArgumentException ex)
-        {
-            return ProblemResponse(StatusCodes.Status400BadRequest, "ALLOCATE.INVALID_REQUEST", ex.Message);
-        }
-    }
-
-    private static async Task<IResult> AssignParticipantAsync(
-        [FromBody] RandomizationAssignmentRequest request,
-        [FromServices] IAllocateRandomizationService service,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        if (request.TenantKey != caller.TenantId)
-        {
-            return TenantMismatchProblem();
-        }
-
-        try
-        {
-            return TypedResults.Ok(await service.AssignParticipantAsync(caller, request, cancellationToken).ConfigureAwait(false));
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return ProblemResponse(StatusCodes.Status404NotFound, "ALLOCATE.SCHEME_NOT_FOUND", ex.Message);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return ProblemResponse(StatusCodes.Status409Conflict, "ALLOCATE.DUPLICATE_PARTICIPANT", ex.Message);
-        }
-        catch (ArgumentException ex)
-        {
-            return ProblemResponse(StatusCodes.Status400BadRequest, "ALLOCATE.INVALID_REQUEST", ex.Message);
-        }
-    }
-
-    private static async Task<IResult> ListBlindedAllocationsAsync(
-        [FromQuery] Guid studyKey,
-        [FromServices] IAllocateRandomizationService service,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        IReadOnlyList<BlindedAllocationSummary> allocations = await service
-            .ListBlindedAllocationsAsync(caller.TenantId, new ClinicalStudyId(studyKey), cancellationToken)
-            .ConfigureAwait(false);
-        return TypedResults.Ok(allocations);
-    }
-
     private static async Task<IResult> ExecuteEmergencyUnblindingAsync(
         [FromBody] EmergencyUnblindingRequest request,
-        [FromServices] IAllocateUnblindingService service,
+        [FromServices] IAllocateUnblindingVault vault,
         [FromServices] IGxPScopeGuard scopeGuard,
         HttpContext httpContext,
         CancellationToken cancellationToken)
@@ -219,7 +95,7 @@ public static partial class AllocateEndpoints
 
         try
         {
-            return TypedResults.Ok(await service.ExecuteEmergencyUnblindingAsync(caller, verifiedRequest, cancellationToken).ConfigureAwait(false));
+            return TypedResults.Ok(await vault.ExecuteEmergencyUnblindingAsync(caller, verifiedRequest, cancellationToken).ConfigureAwait(false));
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -235,110 +111,27 @@ public static partial class AllocateEndpoints
         }
     }
 
-    private static async Task<IResult> ReceiveKitAsync(
-        [FromBody] SupplyKitReceiptRequest request,
-        [FromServices] IAllocateSupplyCustodyService service,
+    private static async Task<IResult> GetRestrictedUnblindingEvidenceAsync(
+        [FromRoute] Guid unblindingEventId,
+        [FromServices] IAllocateUnblindingVault vault,
         [FromServices] IGxPScopeGuard scopeGuard,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        if (request.TenantKey != caller.TenantId)
-        {
-            return TenantMismatchProblem();
-        }
-
         try
         {
-            return TypedResults.Ok(await service.ReceiveKitAsync(caller, request, cancellationToken).ConfigureAwait(false));
+            RestrictedUnblindingEvidence? evidence = await vault
+                .GetRestrictedEvidenceAsync(caller, unblindingEventId, cancellationToken)
+                .ConfigureAwait(false);
+            return evidence is null
+                ? ProblemResponse(StatusCodes.Status404NotFound, "ALLOCATE.EVIDENCE_NOT_FOUND", $"Restricted unblinding evidence '{unblindingEventId:D}' was not found.")
+                : TypedResults.Ok(evidence);
         }
-        catch (InvalidOperationException ex)
+        catch (UnauthorizedAccessException ex)
         {
-            return ProblemResponse(StatusCodes.Status409Conflict, "ALLOCATE.KIT_CONFLICT", ex.Message);
+            return ProblemResponse(StatusCodes.Status403Forbidden, "ALLOCATE.EVIDENCE_FORBIDDEN", ex.Message);
         }
-        catch (ArgumentException ex)
-        {
-            return ProblemResponse(StatusCodes.Status400BadRequest, "ALLOCATE.INVALID_REQUEST", ex.Message);
-        }
-    }
-
-    private static async Task<IResult> DispenseKitAsync(
-        [FromBody] SupplyKitDispenseRequest request,
-        [FromServices] IAllocateSupplyCustodyService service,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        if (request.TenantKey != caller.TenantId)
-        {
-            return TenantMismatchProblem();
-        }
-
-        try
-        {
-            return TypedResults.Ok(await service.DispenseKitAsync(caller, request, cancellationToken).ConfigureAwait(false));
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return ProblemResponse(StatusCodes.Status404NotFound, "ALLOCATE.KIT_NOT_FOUND", ex.Message);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return ProblemResponse(StatusCodes.Status409Conflict, "ALLOCATE.KIT_STATE_INVALID", ex.Message);
-        }
-        catch (ArgumentException ex)
-        {
-            return ProblemResponse(StatusCodes.Status400BadRequest, "ALLOCATE.INVALID_REQUEST", ex.Message);
-        }
-    }
-
-    private static async Task<IResult> ReconcileKitAsync(
-        Guid kitId,
-        [FromBody] ReconcileKitRequest request,
-        [FromServices] IAllocateSupplyCustodyService service,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        if (request.TenantKey != caller.TenantId)
-        {
-            return TenantMismatchProblem();
-        }
-
-        try
-        {
-            return TypedResults.Ok(await service
-                .ReconcileKitAsync(caller, request.TenantKey, request.StudyKey, kitId, request.ReasonForChange, cancellationToken)
-                .ConfigureAwait(false));
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return ProblemResponse(StatusCodes.Status404NotFound, "ALLOCATE.KIT_NOT_FOUND", ex.Message);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return ProblemResponse(StatusCodes.Status409Conflict, "ALLOCATE.KIT_STATE_INVALID", ex.Message);
-        }
-        catch (ArgumentException ex)
-        {
-            return ProblemResponse(StatusCodes.Status400BadRequest, "ALLOCATE.INVALID_REQUEST", ex.Message);
-        }
-    }
-
-    private static async Task<IResult> ListKitsAsync(
-        [FromQuery] Guid studyKey,
-        [FromServices] IAllocateSupplyCustodyService service,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        IReadOnlyList<SupplyKitCustodySummary> kits = await service
-            .ListKitsAsync(caller.TenantId, new ClinicalStudyId(studyKey), cancellationToken)
-            .ConfigureAwait(false);
-        return TypedResults.Ok(kits);
     }
 
     private static IResult TenantMismatchProblem() =>
@@ -349,4 +142,53 @@ public static partial class AllocateEndpoints
 
     private static IResult ProblemResponse(int statusCode, string title, string detail) =>
         TypedResults.Problem(statusCode: statusCode, title: title, detail: detail);
+
+    /// <summary>
+    /// Captures failed or replayed single-use <c>X-Sig-Token</c> attestation attempts rejected by
+    /// <see cref="ElectronicSignatureEndpointFilter"/> into append-only restricted attempt evidence
+    /// with zero treatment disclosure (bc-04 Scenario 3).
+    /// </summary>
+    private sealed class UnblindingAttemptAuditFilter : IEndpointFilter
+    {
+        public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+        {
+            object? result = await next(context).ConfigureAwait(false);
+            if (result is IStatusCodeHttpResult { StatusCode: StatusCodes.Status401Unauthorized })
+            {
+                EmergencyUnblindingRequest? request = context.Arguments.OfType<EmergencyUnblindingRequest>().FirstOrDefault();
+                if (request is not null)
+                {
+                    IGxPScopeGuard scopeGuard = context.HttpContext.RequestServices.GetRequiredService<IGxPScopeGuard>();
+                    IAllocateUnblindingVault vault = context.HttpContext.RequestServices.GetRequiredService<IAllocateUnblindingVault>();
+                    GxPCallerContext caller = scopeGuard.ResolveCaller(context.HttpContext);
+                    string presentedToken = context.HttpContext.Request.Headers[GatewayHeaders.SigToken].ToString();
+                    string outcome = string.IsNullOrWhiteSpace(presentedToken)
+                        ? AllocateUnblindingAttempt.OutcomeMissingAttestation
+                        : AllocateUnblindingAttempt.OutcomeReplayedAttestation;
+
+                    try
+                    {
+                        await vault.RecordFailedAttemptAsync(
+                            caller,
+                            request.TenantKey,
+                            request.StudyKey,
+                            request.AllocationId,
+                            outcome,
+                            SigTokenVerifier.ReauthenticationRequired,
+                            presentedToken,
+                            request.ClinicalJustification,
+                            request.PolicyVersion,
+                            context.HttpContext.RequestAborted).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _ = ex;
+                        // Fail closed: preserve 401 with zero disclosure even when restricted evidence store is unavailable.
+                    }
+                }
+            }
+
+            return result;
+        }
+    }
 }

@@ -189,6 +189,8 @@ public sealed record SupplyKitCustodySummary(
 /// <param name="ClinicalJustification">Clinical emergency justification for breaking the blind.</param>
 /// <param name="StepUpVerificationToken">Non-empty step-up MFA verification token.</param>
 /// <param name="ReasonForChange">Mandatory 21 CFR Part 11 reason for change.</param>
+/// <param name="PolicyVersion">Optional blinding/unblinding policy version identifier recorded in restricted evidence.</param>
+/// <param name="ApprovalsSummary">Optional summary of dual/oversight approvals recorded in restricted evidence.</param>
 public sealed record EmergencyUnblindingRequest(
     ClinicalTenantId TenantKey,
     ClinicalStudyId StudyKey,
@@ -196,7 +198,9 @@ public sealed record EmergencyUnblindingRequest(
     string SignerDisplayName,
     string ClinicalJustification,
     string StepUpVerificationToken,
-    string ReasonForChange);
+    string ReasonForChange,
+    string? PolicyVersion = null,
+    string? ApprovalsSummary = null);
 
 /// <summary>
 /// Audited receipt returned exclusively for authorized emergency unblinding under <c>allocate.unblind.emergency</c>.
@@ -210,6 +214,7 @@ public sealed record EmergencyUnblindingRequest(
 /// <param name="SignatureHash">Cryptographic signature binding hash.</param>
 /// <param name="AuditBlockHash">Merkle audit block hash for the unblinding event.</param>
 /// <param name="UnblindedAtUtc">UTC timestamp when emergency unblinding occurred.</param>
+/// <param name="SubjectCode">Optional study subject code associated with the governed allocation.</param>
 public sealed record EmergencyUnblindingReceipt(
     Guid UnblindingEventId,
     Guid AllocationId,
@@ -219,4 +224,28 @@ public sealed record EmergencyUnblindingReceipt(
     string SignatureReceiptId,
     string SignatureHash,
     string AuditBlockHash,
-    DateTimeOffset UnblindedAtUtc);
+    DateTimeOffset UnblindedAtUtc,
+    string? SubjectCode = null);
+
+/// <summary>
+/// Restricted oversight evidence record for an emergency unblinding event, returned only after
+/// re-evaluating current study and oversight authority (bc-04 #5).
+/// </summary>
+public sealed record RestrictedUnblindingEvidence(
+    Guid UnblindingEventId,
+    ClinicalTenantId TenantKey,
+    ClinicalStudyId StudyKey,
+    Guid AllocationId,
+    string SubjectCode,
+    string ActorId,
+    string SignerDisplayName,
+    string ClinicalJustification,
+    string PolicyVersion,
+    string ApprovalsSummary,
+    string SignatureReceiptId,
+    string SignatureHash,
+    string AuditBlockHash,
+    DateTimeOffset UnblindedAtUtc,
+    string NotificationStatus,
+    string NotificationOpaqueReference,
+    DateTimeOffset NotificationDueByUtc);

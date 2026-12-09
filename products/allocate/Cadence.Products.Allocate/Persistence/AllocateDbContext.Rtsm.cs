@@ -95,7 +95,7 @@ public sealed partial class AllocateDbContext
             entity.Property(e => e.SiteCode).HasMaxLength(255).IsRequired();
             entity.Property(e => e.LotNumber).HasMaxLength(255).IsRequired();
             entity.Property(e => e.Status).HasMaxLength(100).IsRequired();
-            entity.Property(e => e.TreatmentArm).HasMaxLength(255);
+            entity.Property(e => e.TreatmentArm).HasMaxLength(2048);
             entity.Property(e => e.DispositionReason).HasMaxLength(255);
             entity.Property(e => e.LastReconciledBatchId).HasMaxLength(255);
             entity.Property(e => e.LastReconciledBy).HasMaxLength(255);

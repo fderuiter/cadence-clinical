@@ -121,13 +121,17 @@ public sealed class AllocateUnblindingEvent : IGxPAuditable
 
     public Guid AllocationId { get; init; }
 
-    public AllocateRandomizationAllocation? Allocation { get; init; }
-
     public ClinicalParticipantId ParticipantKey { get; init; }
+
+    public string SubjectCode { get; init; } = string.Empty;
 
     public string SignerDisplayName { get; init; } = string.Empty;
 
     public string ClinicalJustification { get; init; } = string.Empty;
+
+    public string PolicyVersion { get; init; } = string.Empty;
+
+    public string ApprovalsSummary { get; init; } = string.Empty;
 
     public string SignatureReceiptId { get; init; } = string.Empty;
 

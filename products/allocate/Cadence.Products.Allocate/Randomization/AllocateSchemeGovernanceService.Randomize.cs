@@ -13,6 +13,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Allocate.Contracts;
 using Cadence.Products.Allocate.Persistence;
+using Cadence.Products.Allocate.SupplyCustody;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -169,17 +170,28 @@ internal sealed partial class AllocateSchemeGovernanceService
                     return DomainError.Validation("ALLOCATE.SITE_REQUIRED", "SiteCode is required when scheme requires kit dispensation.");
                 }
 
-                AllocateIpKitItem? kit = await db.IpKitInventoryItems
+                List<AllocateIpKitItem> candidateKits = await db.IpKitInventoryItems
                     .Where(k => k.TenantId == caller.TenantId
                         && k.StudyCode == studyCode
                         && k.SiteCode == siteCode
                         && k.Status == "AVAILABLE"
-                        && k.ExpirationDate > nowOffset
-                        && (k.TreatmentArm == null || k.TreatmentArm == assignedArm))
+                        && k.ExpirationDate > nowOffset)
                     .OrderBy(k => k.ExpirationDate)
                     .ThenBy(k => k.KitNumber)
-                    .FirstOrDefaultAsync(ct)
+                    .ToListAsync(ct)
                     .ConfigureAwait(false);
+
+                AllocateIpKitItem? kit = candidateKits.FirstOrDefault(k =>
+                {
+                    if (string.IsNullOrWhiteSpace(k.TreatmentArm))
+                    {
+                        return true;
+                    }
+
+                    string kitArmPurpose = AllocateIpKitService.BuildKitArmPurpose(caller.TenantId, studyCode, siteCode, k.KitNumber);
+                    string decryptedKitArm = protector.Reveal(k.TreatmentArm, kitArmPurpose);
+                    return string.Equals(decryptedKitArm, assignedArm, StringComparison.Ordinal);
+                });
 
                 if (kit is null)
                 {
@@ -237,6 +249,48 @@ internal sealed partial class AllocateSchemeGovernanceService
                 Status: "RANDOMIZED",
                 RandomizedAt: allocation.AllocatedAt));
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<IReadOnlyList<RandomizationResponse>>> ListBlindedAllocationsAsync(
+        GxPCallerContext caller,
+        string studyCode,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        if (caller.TenantId.IsEmpty || string.IsNullOrWhiteSpace(caller.ActorId))
+        {
+            return DomainError.Forbidden("ALLOCATE.OUTSIDE_SCOPE", "Authenticated tenant-scoped caller is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(studyCode))
+        {
+            return DomainError.Validation("ALLOCATE.STUDY_REQUIRED", "StudyCode is required.");
+        }
+
+        string trimmedStudy = studyCode.Trim();
+        if (!scope.CanAccessStudy(caller, trimmedStudy))
+        {
+            return DomainError.Forbidden("ALLOCATE.OUTSIDE_SCOPE", "Caller does not have access to this study.");
+        }
+
+        // Blinded projection: never selects ArmCiphertext.
+        List<RandomizationResponse> rows = await db.SubjectAllocations
+            .AsNoTracking()
+            .Where(a => a.TenantId == caller.TenantId && a.StudyCode == trimmedStudy)
+            .OrderBy(a => a.Sequence)
+            .Select(a => new RandomizationResponse(
+                a.Id,
+                a.SubjectCode,
+                a.StudyCode,
+                a.SchemeVersion,
+                a.StratumKey,
+                a.KitNumber,
+                "RANDOMIZED",
+                a.AllocatedAt))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return Result<IReadOnlyList<RandomizationResponse>>.Success(rows);
     }
 
     public async Task<RevealedAllocation?> RevealAsync(
@@ -430,7 +484,7 @@ internal sealed partial class AllocateSchemeGovernanceService
     private static string SlotPurpose(Guid schemeId, string stratumKey, int sequence) =>
         $"allocate:slot:{schemeId}:{stratumKey}:{sequence}";
 
-    private static string SubjectPurpose(string studyCode, string subjectCode) =>
+    internal static string SubjectPurpose(string studyCode, string subjectCode) =>
         $"allocate:subject:{studyCode}:{subjectCode}";
 
     private static string ComputeConfigHash(
@@ -460,7 +514,7 @@ internal sealed partial class AllocateSchemeGovernanceService
             Version: scheme.Version,
             Method: scheme.Method == AllocateSchemeMethod.PermutedBlock ? "permuted_block" : "minimization",
             Status: scheme.Status.ToString().ToUpperInvariant(),
-            Arms: arms,
+            ArmCount: arms.Count,
             StratificationFactors: factors,
             BlockSizes: blockSizes,
             SlotsPerStratum: scheme.SlotsPerStratum,

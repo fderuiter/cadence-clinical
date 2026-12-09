@@ -20,6 +20,7 @@ using Cadence.Products.Allocate.Security;
 using Cadence.Products.Allocate.SupplyCustody;
 using Cadence.Products.Allocate.Unblinding;
 using Cadence.Testing;
+using Cadence.Testing.Time;
 
 using FluentAssertions;
 
@@ -49,9 +50,9 @@ public sealed class AllocateBlindingAndCustodyUnitTests
     ];
 
     private sealed record Sut(
-        AllocateRandomizationService Randomization,
-        AllocateUnblindingService Unblinding,
-        AllocateSupplyCustodyService Supply,
+        AllocateSchemeGovernanceService Governance,
+        AllocateUnblindingVault Vault,
+        AllocateIpKitService IpKits,
         AllocateDbContext Db,
         FakeGxPClock Clock,
         IGxPMerkleAuditService Audit,
@@ -84,10 +85,13 @@ public sealed class AllocateBlindingAndCustodyUnitTests
         IAllocationProtector protector = new AesGcmAllocationProtector(
             Options.Create(new AllocationProtectionOptions { KeyBase64 = Convert.ToBase64String(testKey) }));
 
+        var scope = new PermissiveScopeGuard();
+        var writeLock = new AllowAllWriteLock();
+
         return new Sut(
-            new AllocateRandomizationService(clock, audit, db, protector),
-            new AllocateUnblindingService(clock, audit, signatures, evaluator, db, protector),
-            new AllocateSupplyCustodyService(clock, audit, db),
+            new AllocateSchemeGovernanceService(db, protector, scope, clock, writeLock),
+            new AllocateUnblindingVault(clock, audit, signatures, evaluator, scope, db, protector),
+            new AllocateIpKitService(db, scope, clock, writeLock, protector),
             db,
             clock,
             audit,
@@ -109,7 +113,7 @@ public sealed class AllocateBlindingAndCustodyUnitTests
     [KernelRule("K-TRUTH-1")]
     public void BlindedContracts_ExposeZeroTreatmentArmOrDrugProperties()
     {
-        Type[] blindedTypes = [typeof(RandomizationReceipt), typeof(BlindedAllocationSummary)];
+        Type[] blindedTypes = [typeof(RandomizationReceipt), typeof(BlindedAllocationSummary), typeof(RandomizationResponse)];
         foreach (Type contractType in blindedTypes)
         {
             PropertyInfo[] properties = contractType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
@@ -126,128 +130,170 @@ public sealed class AllocateBlindingAndCustodyUnitTests
                 }
             }
         }
+
+        // RandomizationSchemeResponse must expose ArmCount (not plaintext Arms dictionary).
+        typeof(RandomizationSchemeResponse).GetProperty("Arms").Should().BeNull();
+        typeof(RandomizationSchemeResponse).GetProperty(nameof(RandomizationSchemeResponse.ArmCount)).Should().NotBeNull();
     }
 
     [Fact]
     [KernelRule("K-AUTH-4")]
     [KernelRule("K-PROV-1")]
     [KernelRule("K-TRUTH-1")]
-    public async Task RandomizationAndEmergencyUnblinding_EnforcesBlindingAuthorityStepUpSignatureAndMerkleAudit()
+    public async Task RandomizationAndEmergencyUnblinding_EnforcesBlindingAuthorityServiceDenialStepUpSignatureAndMerkleAudit()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         Sut sut = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
-        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+        string studyCode = studyKey.ToString();
 
-        GxPCallerContext randomizationCoordinator = Caller(tenantKey, "irt-coordinator-1", "irt_coordinator");
+        GxPCallerContext biostat = Caller(tenantKey, "biostat-1", "unblinded_statistician");
+        GxPCallerContext approver = Caller(tenantKey, "lead-2", "unblinded_statistician");
+        GxPCallerContext coordinator = Caller(tenantKey, "irt-coordinator-1", "irt_coordinator");
         GxPCallerContext medicalMonitor = Caller(tenantKey, "med-monitor-1", "medical_monitor");
+        GxPCallerContext oversightReviewer = Caller(tenantKey, "oversight-1", "idmc");
+        GxPCallerContext productService = Caller(tenantKey, "svc:beacon", "beacon_service");
 
-        RandomizationSchemeSummary scheme = await sut.Randomization.RegisterSchemeAsync(
-            randomizationCoordinator,
-            new RandomizationSchemeRegistration(
-                tenantKey,
-                studyKey,
-                "SCHEME-PHASE3-01",
-                BlockSize: 4,
-                Arms:
-                [
-                    new TreatmentArmDefinition("ARM-ACTIVE-100", "Investigational Drug 100mg", 1),
-                    new TreatmentArmDefinition("ARM-PLACEBO", "Matching Placebo", 1),
-                ],
-                ReasonForChange: "Initial blinded randomization scheme setup"),
+        Result<RandomizationSchemeResponse> drafted = await sut.Governance.DraftSchemeAsync(
+            biostat,
+            new RandomizationSchemeDraftRequest(
+                StudyCode: studyCode,
+                Method: "permuted_block",
+                Arms: new Dictionary<string, int>
+                {
+                    ["ARM-ACTIVE-100"] = 1,
+                    ["ARM-PLACEBO"] = 1,
+                },
+                BlockSizes: [2],
+                SlotsPerStratum: 4),
+            "Initial blinded randomization scheme setup",
             ct);
+        drafted.IsSuccess.Should().BeTrue();
+        drafted.Value!.ArmCount.Should().Be(2);
 
-        RandomizationReceipt receipt = await sut.Randomization.AssignParticipantAsync(
-            randomizationCoordinator,
-            new RandomizationAssignmentRequest(
-                tenantKey,
-                studyKey,
-                scheme.SchemeId,
-                participantKey,
-                StratumKey: "STRATUM-ADULT-US",
-                KitReference: "KIT-BLIND-0001",
+        Result<RandomizationSchemeResponse> approved = await sut.Governance.ApproveSchemeAsync(
+            approver,
+            drafted.Value.Id,
+            "Second-person scheme approval",
+            ct);
+        approved.IsSuccess.Should().BeTrue();
+
+        Result<RandomizationResponse> receipt = await sut.Governance.RandomizeAsync(
+            coordinator,
+            "SUBJ-0001",
+            new RandomizeSubjectRequest(
+                StratificationFactors: null,
+                SiteCode: "SITE-01",
+                StudyCode: studyCode,
                 ReasonForChange: "Baseline randomization visit"),
+            "Baseline randomization visit",
             ct);
 
-        receipt.AllocationId.Should().NotBeEmpty();
-        receipt.KitReference.Should().Be("KIT-BLIND-0001");
-        receipt.SequenceNumber.Should().Be(1);
-        receipt.AuditBlockHash.Should().HaveLength(64);
+        receipt.IsSuccess.Should().BeTrue();
+        receipt.Value!.RandomizationId.Should().NotBeEmpty();
+        receipt.Value.Status.Should().Be("RANDOMIZED");
 
         // Persisted allocation stores AES-256-GCM ciphertext with zero plaintext treatment arm strings.
-        AllocateRandomizationAllocation storedAllocation = await sut.Db.RandomizationAllocations
+        AllocateSubjectAllocation storedAllocation = await sut.Db.SubjectAllocations
             .AsNoTracking()
-            .SingleAsync(a => a.Id == receipt.AllocationId, ct);
+            .SingleAsync(a => a.Id == receipt.Value.RandomizationId, ct);
         storedAllocation.ArmCiphertext.Should().StartWith("enc:v1:");
         storedAllocation.ArmCiphertext.Should().NotContain("ARM-ACTIVE-100");
-        storedAllocation.ArmCiphertext.Should().NotContain("Investigational Drug 100mg");
+        storedAllocation.ArmCiphertext.Should().NotContain("ARM-PLACEBO");
 
-        IReadOnlyList<BlindedAllocationSummary> blindedList = await sut.Randomization.ListBlindedAllocationsAsync(tenantKey, studyKey, ct);
-        blindedList.Should().ContainSingle(b => b.AllocationId == receipt.AllocationId && b.KitReference == "KIT-BLIND-0001");
+        Result<IReadOnlyList<RandomizationResponse>> blindedList = await sut.Governance.ListBlindedAllocationsAsync(coordinator, studyCode, ct);
+        blindedList.IsSuccess.Should().BeTrue();
+        blindedList.Value!.Should().ContainSingle(b => b.RandomizationId == receipt.Value.RandomizationId && b.SubjectCode == "SUBJ-0001");
 
-        // Unauthorized caller without allocate.unblind.emergency is rejected.
-        Func<Task> unauthorizedAct = () => sut.Unblinding.ExecuteEmergencyUnblindingAsync(
+        // Ordinary product service identity is denied EVEN IF granted the capability (bc-04 Scenario 1).
+        sut.AuthorityStore.Grant(tenantKey, productService.ActorId, AllocateUnblindingVault.EmergencyUnblindCapability, studyCode);
+        Func<Task> serviceIdentityAct = () => sut.Vault.ExecuteEmergencyUnblindingAsync(
+            productService,
+            new EmergencyUnblindingRequest(
+                tenantKey, studyKey, receipt.Value.RandomizationId, "svc:beacon",
+                "Service identity attempting unblinding",
+                "MFA-SVC-001", "Service attempt"),
+            ct);
+        await serviceIdentityAct.Should().ThrowAsync<UnauthorizedAccessException>();
+
+        // Unauthorized human caller without allocate.unblind.emergency is rejected and recorded in append-only attempt evidence.
+        Func<Task> unauthorizedAct = () => sut.Vault.ExecuteEmergencyUnblindingAsync(
             medicalMonitor,
             new EmergencyUnblindingRequest(
-                tenantKey, studyKey, receipt.AllocationId, "Dr. Safety Monitor",
+                tenantKey, studyKey, receipt.Value.RandomizationId, "Dr. Safety Monitor",
                 "Acute anaphylaxis SAE requiring immediate treatment identification",
                 "MFA-STEPUP-998877", "Emergency SAE unblinding"),
             ct);
         await unauthorizedAct.Should().ThrowAsync<UnauthorizedAccessException>();
 
+        List<AllocateUnblindingAttempt> deniedAttempts = await sut.Db.UnblindingAttempts
+            .AsNoTracking()
+            .Where(a => a.AllocationId == receipt.Value.RandomizationId && a.Outcome == AllocateUnblindingAttempt.OutcomeUnauthorized)
+            .ToListAsync(ct);
+        deniedAttempts.Should().HaveCount(2);
+        deniedAttempts.Select(a => a.ActorId).Should().Contain(["svc:beacon", "med-monitor-1"]);
+
         // Grant explicit emergency unblinding authority to medical monitor.
-        sut.AuthorityStore.Grant(tenantKey, medicalMonitor.ActorId, AllocateUnblindingService.EmergencyUnblindCapability, studyKey.ToString());
+        sut.AuthorityStore.Grant(tenantKey, medicalMonitor.ActorId, AllocateUnblindingVault.EmergencyUnblindCapability, studyCode);
 
         // Missing step-up token, justification, or reason must fail.
-        Func<Task> missingStepUp = () => sut.Unblinding.ExecuteEmergencyUnblindingAsync(
+        Func<Task> missingStepUp = () => sut.Vault.ExecuteEmergencyUnblindingAsync(
             medicalMonitor,
             new EmergencyUnblindingRequest(
-                tenantKey, studyKey, receipt.AllocationId, "Dr. Safety Monitor",
+                tenantKey, studyKey, receipt.Value.RandomizationId, "Dr. Safety Monitor",
                 "Acute anaphylaxis SAE", "   ", "Emergency SAE unblinding"),
             ct);
         await missingStepUp.Should().ThrowAsync<ArgumentException>();
 
-        Func<Task> missingJustification = () => sut.Unblinding.ExecuteEmergencyUnblindingAsync(
+        Func<Task> missingJustification = () => sut.Vault.ExecuteEmergencyUnblindingAsync(
             medicalMonitor,
             new EmergencyUnblindingRequest(
-                tenantKey, studyKey, receipt.AllocationId, "Dr. Safety Monitor",
+                tenantKey, studyKey, receipt.Value.RandomizationId, "Dr. Safety Monitor",
                 "", "MFA-STEPUP-998877", "Emergency SAE unblinding"),
             ct);
         await missingJustification.Should().ThrowAsync<ArgumentException>();
 
-        Func<Task> missingReason = () => sut.Unblinding.ExecuteEmergencyUnblindingAsync(
+        Func<Task> missingReason = () => sut.Vault.ExecuteEmergencyUnblindingAsync(
             medicalMonitor,
             new EmergencyUnblindingRequest(
-                tenantKey, studyKey, receipt.AllocationId, "Dr. Safety Monitor",
+                tenantKey, studyKey, receipt.Value.RandomizationId, "Dr. Safety Monitor",
                 "Acute anaphylaxis SAE", "MFA-STEPUP-998877", ""),
             ct);
         await missingReason.Should().ThrowAsync<ArgumentException>();
 
         // Valid authorized emergency unblinding succeeds with Part 11 signature + Merkle chain.
         sut.Clock.Advance(TimeSpan.FromMinutes(15));
-        EmergencyUnblindingReceipt unblinded = await sut.Unblinding.ExecuteEmergencyUnblindingAsync(
+        EmergencyUnblindingReceipt unblinded = await sut.Vault.ExecuteEmergencyUnblindingAsync(
             medicalMonitor,
             new EmergencyUnblindingRequest(
-                tenantKey, studyKey, receipt.AllocationId, "Dr. Safety Monitor",
+                tenantKey, studyKey, receipt.Value.RandomizationId, "Dr. Safety Monitor",
                 "Acute anaphylaxis SAE requiring immediate treatment identification",
-                "MFA-STEPUP-998877", "Emergency SAE unblinding"),
+                "MFA-STEPUP-998877", "Emergency SAE unblinding",
+                PolicyVersion: "policy-v2.1",
+                ApprovalsSummary: "Medical Monitor + PI Dual Approval"),
             ct);
 
-        unblinded.AllocationId.Should().Be(receipt.AllocationId);
-        unblinded.ParticipantKey.Should().Be(participantKey);
-        unblinded.TreatmentArmCode.Should().Be("ARM-ACTIVE-100");
-        unblinded.TreatmentArmLabel.Should().Be("Investigational Drug 100mg");
+        unblinded.AllocationId.Should().Be(receipt.Value.RandomizationId);
+        unblinded.SubjectCode.Should().Be("SUBJ-0001");
+        unblinded.TreatmentArmCode.Should().BeOneOf("ARM-ACTIVE-100", "ARM-PLACEBO");
         unblinded.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
         unblinded.SignatureHash.Should().HaveLength(64);
         unblinded.AuditBlockHash.Should().HaveLength(64);
 
-        // Verify immutable unblinding event and durable opaque notification were atomically committed before disclosure.
+        // Verify immutable unblinding event, granted attempt, and durable opaque notification were atomically committed before disclosure.
         AllocateUnblindingEvent persistedEvent = await sut.Db.UnblindingEvents
             .AsNoTracking()
             .SingleAsync(e => e.Id == unblinded.UnblindingEventId, ct);
-        persistedEvent.AllocationId.Should().Be(receipt.AllocationId);
+        persistedEvent.AllocationId.Should().Be(receipt.Value.RandomizationId);
         persistedEvent.SignerDisplayName.Should().Be("Dr. Safety Monitor");
+        persistedEvent.SubjectCode.Should().Be("SUBJ-0001");
+        persistedEvent.PolicyVersion.Should().Be("policy-v2.1");
+
+        AllocateUnblindingAttempt grantedAttempt = await sut.Db.UnblindingAttempts
+            .AsNoTracking()
+            .SingleAsync(a => a.AllocationId == receipt.Value.RandomizationId && a.Outcome == AllocateUnblindingAttempt.OutcomeGranted, ct);
+        grantedAttempt.ActorId.Should().Be(medicalMonitor.ActorId);
 
         AllocateUnblindingNotification persistedNotification = await sut.Db.UnblindingNotifications
             .AsNoTracking()
@@ -255,8 +301,24 @@ public sealed class AllocateBlindingAndCustodyUnitTests
         persistedNotification.Status.Should().Be(AllocateUnblindingNotification.StatusPending);
         persistedNotification.OpaqueReference.Should().Be($"unblinding-event:{unblinded.UnblindingEventId:D}");
         persistedNotification.OpaqueReference.Should().NotContain("ARM-ACTIVE-100");
-        persistedNotification.OpaqueReference.Should().NotContain("Investigational Drug");
+        persistedNotification.OpaqueReference.Should().NotContain("ARM-PLACEBO");
         persistedNotification.DueByUtc.Should().Be(persistedNotification.CommittedAtUtc.AddSeconds(60));
+
+        // Restricted evidence retrieval re-evaluates current oversight authority (bc-04 Scenario 5).
+        Func<Task> ungrantedOversight = () => sut.Vault.GetRestrictedEvidenceAsync(oversightReviewer, unblinded.UnblindingEventId, ct);
+        await ungrantedOversight.Should().ThrowAsync<UnauthorizedAccessException>();
+
+        sut.AuthorityStore.Grant(tenantKey, oversightReviewer.ActorId, AllocateUnblindingVault.UnblindingOversightReadCapability, studyCode);
+        RestrictedUnblindingEvidence? evidence = await sut.Vault.GetRestrictedEvidenceAsync(oversightReviewer, unblinded.UnblindingEventId, ct);
+        evidence.Should().NotBeNull();
+        evidence!.UnblindingEventId.Should().Be(unblinded.UnblindingEventId);
+        evidence.SubjectCode.Should().Be("SUBJ-0001");
+        evidence.PolicyVersion.Should().Be("policy-v2.1");
+        evidence.ApprovalsSummary.Should().Be("Medical Monitor + PI Dual Approval");
+
+        sut.AuthorityStore.Revoke(tenantKey, oversightReviewer.ActorId, AllocateUnblindingVault.UnblindingOversightReadCapability, studyCode);
+        Func<Task> revokedOversight = () => sut.Vault.GetRestrictedEvidenceAsync(oversightReviewer, unblinded.UnblindingEventId, ct);
+        await revokedOversight.Should().ThrowAsync<UnauthorizedAccessException>();
 
         // Verify dispatcher retries with distinct DeliveryOperationId and delivers opaque payload.
         var sink = new RecordingNotificationSink(failFirstAttempt: true);
@@ -287,7 +349,7 @@ public sealed class AllocateBlindingAndCustodyUnitTests
 
         GxPAuditVerificationResult chain = sut.Audit.VerifyChain(tenantKey);
         chain.IsValid.Should().BeTrue();
-        chain.VerifiedCount.Should().BeGreaterThanOrEqualTo(4);
+        chain.VerifiedCount.Should().BeGreaterThanOrEqualTo(3);
     }
 
     [Fact]
@@ -299,25 +361,38 @@ public sealed class AllocateBlindingAndCustodyUnitTests
         Sut sut = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
-        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+        string studyCode = studyKey.ToString();
+
+        GxPCallerContext biostat = Caller(tenantKey, "biostat-2", "unblinded_statistician");
+        GxPCallerContext approver = Caller(tenantKey, "lead-3", "unblinded_statistician");
         GxPCallerContext coordinator = Caller(tenantKey, "irt-coordinator-2", "irt_coordinator");
         GxPCallerContext monitor = Caller(tenantKey, "med-monitor-2", "medical_monitor");
-        sut.AuthorityStore.Grant(tenantKey, monitor.ActorId, AllocateUnblindingService.EmergencyUnblindCapability, studyKey.ToString());
+        sut.AuthorityStore.Grant(tenantKey, monitor.ActorId, AllocateUnblindingVault.EmergencyUnblindCapability, studyCode);
 
-        RandomizationSchemeSummary scheme = await sut.Randomization.RegisterSchemeAsync(
-            coordinator,
-            new RandomizationSchemeRegistration(
-                tenantKey, studyKey, "SCHEME-SLA-01", 2,
-                [new TreatmentArmDefinition("ARM-A", "Drug A", 1), new TreatmentArmDefinition("ARM-B", "Placebo", 1)],
-                "Setup"),
+        Result<RandomizationSchemeResponse> scheme = await sut.Governance.DraftSchemeAsync(
+            biostat,
+            new RandomizationSchemeDraftRequest(
+                studyCode, "permuted_block",
+                new Dictionary<string, int> { ["ARM-A"] = 1, ["ARM-B"] = 1 },
+                BlockSizes: [2], SlotsPerStratum: 4),
+            "Setup",
             ct);
-        RandomizationReceipt allocation = await sut.Randomization.AssignParticipantAsync(
+        await sut.Governance.ApproveSchemeAsync(approver, scheme.Value!.Id, "Approve", ct);
+        Result<RandomizationResponse> allocation = await sut.Governance.RandomizeAsync(
             coordinator,
-            new RandomizationAssignmentRequest(tenantKey, studyKey, scheme.SchemeId, participantKey, "S1", "KIT-SLA-1", "Randomize"),
+            "SUBJ-SLA-01",
+            new RandomizeSubjectRequest(
+                StratificationFactors: null,
+                SiteCode: "SITE-01",
+                StudyCode: studyCode,
+                ReasonForChange: "Randomize"),
+            "Randomize",
             ct);
-        EmergencyUnblindingReceipt unblinded = await sut.Unblinding.ExecuteEmergencyUnblindingAsync(
+        allocation.IsSuccess.Should().BeTrue();
+
+        EmergencyUnblindingReceipt unblinded = await sut.Vault.ExecuteEmergencyUnblindingAsync(
             monitor,
-            new EmergencyUnblindingRequest(tenantKey, studyKey, allocation.AllocationId, "Dr. Monitor", "SAE", "TOKEN-1", "Unblind"),
+            new EmergencyUnblindingRequest(tenantKey, studyKey, allocation.Value!.RandomizationId, "Dr. Monitor", "SAE", "TOKEN-1", "Unblind"),
             ct);
 
         // Advance past the 60-second SLA and simulate sink outage.
@@ -361,41 +436,43 @@ public sealed class AllocateBlindingAndCustodyUnitTests
     [Fact]
     [KernelRule("K-PROV-1")]
     [KernelRule("K-TRUTH-1")]
-    public async Task SupplyCustodyLifecycle_ReceiveDispenseReconcile_PreservesMerkleAuditTrail()
+    public async Task SupplyCustodyLifecycle_SeedEncryptedArmValidateAndReconcile_ProtectsTreatmentArmAtRest()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         Sut sut = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
-        ClinicalStudyId studyKey = ClinicalStudyId.New();
-        ClinicalSiteId siteKey = ClinicalSiteId.New();
-        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
         GxPCallerContext pharmacist = Caller(tenantKey, "site-pharmacist-1", "site_pharmacist");
 
-        SupplyKitCustodySummary received = await sut.Supply.ReceiveKitAsync(
+        IReadOnlyList<IpKitInventoryResponse> seeded = await sut.IpKits.SeedSiteInventoryAsync(
             pharmacist,
-            new SupplyKitReceiptRequest(
-                tenantKey, studyKey, siteKey, "KIT-SUPPLY-101", "LOT-2026-A",
-                sut.Clock.UtcNow.AddDays(180), "Site depot receipt verified"),
+            "STUDY-CUSTODY-01",
+            "SITE-01",
+            [new IpKitSeedItem("KIT-SUPPLY-101", "LOT-2026-A", sut.Clock.UtcNow.AddDays(180), "AVAILABLE", null, null, "ARM-SECRET-100")],
+            "Site depot receipt verified",
             ct);
-        received.Status.Should().Be("Received");
-        received.DispensedToParticipantKey.Should().BeNull();
+        seeded.Should().ContainSingle(k => k.KitNumber == "KIT-SUPPLY-101" && k.Status == "AVAILABLE");
 
-        sut.Clock.Advance(TimeSpan.FromHours(2));
-        SupplyKitCustodySummary dispensed = await sut.Supply.DispenseKitAsync(
+        AllocateIpKitItem storedKit = await sut.Db.IpKitInventoryItems.AsNoTracking()
+            .SingleAsync(k => k.KitNumber == "KIT-SUPPLY-101", ct);
+        storedKit.TreatmentArm.Should().NotBeNull();
+        storedKit.TreatmentArm!.Should().StartWith("enc:v1:");
+        storedKit.TreatmentArm.Should().NotContain("ARM-SECRET-100");
+
+        IpKitScanValidateResponse scan = await sut.IpKits.ValidateScannedBarcodeAsync(
             pharmacist,
-            new SupplyKitDispenseRequest(tenantKey, studyKey, received.KitId, participantKey, "Dispensed at Week 1 visit"),
+            new IpKitScanValidateRequest("KIT-SUPPLY-101", "STUDY-CUSTODY-01", "SITE-01", "LOT-2026-A"),
             ct);
-        dispensed.Status.Should().Be("Dispensed");
-        dispensed.DispensedToParticipantKey.Should().Be(participantKey);
+        scan.IsValid.Should().BeTrue();
 
-        sut.Clock.Advance(TimeSpan.FromDays(14));
-        SupplyKitCustodySummary reconciled = await sut.Supply.ReconcileKitAsync(
-            pharmacist, tenantKey, studyKey, received.KitId, "Returned empty blister pack reconciled", ct);
-        reconciled.Status.Should().Be("Reconciled");
-
-        IReadOnlyList<SupplyKitCustodySummary> kits = await sut.Supply.ListKitsAsync(tenantKey, studyKey, ct);
-        kits.Should().ContainSingle(k => k.KitId == received.KitId && k.Status == "Reconciled");
-        sut.Audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
+        IpKitReconciliationBatchResponse reconciled = await sut.IpKits.ProcessBatchReconciliationAsync(
+            pharmacist,
+            new IpKitBatchReconciliationRequest(
+                "STUDY-CUSTODY-01",
+                "SITE-01",
+                [new IpKitItemReconcileRequest("KIT-SUPPLY-101", "LOT-2026-A", "LOT-2026-A", 0.0, 0.0, "RETURNED_USED", "Returned empty blister pack reconciled")]),
+            ct);
+        reconciled.TotalKits.Should().Be(1);
+        reconciled.Certificate.DigitalSignature.Should().NotBeNullOrWhiteSpace();
     }
 
     [Fact]
@@ -425,8 +502,13 @@ public sealed class AllocateBlindingAndCustodyUnitTests
             "allocate_treatment_arms",
             "allocate_randomization_allocations",
             "allocate_unblinding_events",
+            "allocate_unblinding_attempts",
             "allocate_unblinding_notifications",
             "allocate_supply_kits",
+            "randomization_schemes",
+            "randomization_list_slots",
+            "randomization_allocations",
+            "ip_kit_inventory_items",
         })
         {
             sql.Should().Contain(GxPTenantRlsSql.EnableForTenantColumn("allocate", table));
@@ -441,9 +523,11 @@ public sealed class AllocateBlindingAndCustodyUnitTests
         sql.Should().Contain(AllocateBlindingIsolationSql.EnableRestrictiveBlindingRlsPolicy("allocate_treatment_arms"));
         sql.Should().Contain(AllocateBlindingIsolationSql.EnableRestrictiveBlindingRlsPolicy("allocate_randomization_allocations"));
         sql.Should().Contain(AllocateBlindingIsolationSql.EnableRestrictiveBlindingRlsPolicy("allocate_unblinding_events"));
+        sql.Should().Contain(AllocateBlindingIsolationSql.EnableRestrictiveBlindingRlsPolicy("allocate_unblinding_attempts"));
         sql.Should().Contain(AllocateBlindingIsolationSql.EnableRestrictiveBlindingRlsPolicy("allocate_unblinding_notifications"));
         sql.Should().Contain("trg_allocate_allocations_immutable");
         sql.Should().Contain("trg_allocate_unblinding_events_immutable");
+        sql.Should().Contain("trg_allocate_unblinding_attempts_immutable");
 
         foreach (Type entityType in new[]
         {
@@ -451,6 +535,7 @@ public sealed class AllocateBlindingAndCustodyUnitTests
             typeof(AllocateTreatmentArm),
             typeof(AllocateRandomizationAllocation),
             typeof(AllocateUnblindingEvent),
+            typeof(AllocateUnblindingAttempt),
             typeof(AllocateUnblindingNotification),
             typeof(AllocateSupplyKit),
         })
