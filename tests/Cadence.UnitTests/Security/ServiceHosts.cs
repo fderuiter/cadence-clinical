@@ -63,7 +63,8 @@ internal static class ServiceHosts
                 .UseTestFieldProtectionKeys()
                 .UseTestSceSigningKey()
                 .UseTestImagingDeidentificationKeys()
-                .UseTestBiometricLivenessKey();
+                .UseTestBiometricLivenessKey()
+                .UseTestBeaconComprehensionKey();
             host.ConfigureTestServices(services =>
             {
                 foreach (var descriptor in services

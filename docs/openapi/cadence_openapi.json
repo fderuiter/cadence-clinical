@@ -53082,6 +53082,15 @@
           "published_at_utc": {
             "type": "string",
             "format": "date-time"
+          },
+          "comprehension_answer_key": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
