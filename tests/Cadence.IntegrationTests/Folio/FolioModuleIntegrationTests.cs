@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -11,6 +12,8 @@ using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
+using Cadence.IntegrationTests.Assure;
+using Cadence.IntegrationTests.Database;
 using Cadence.Products.Assure;
 using Cadence.Products.Assure.Contracts;
 using Cadence.Products.Assure.Endpoints;
@@ -40,8 +43,9 @@ namespace Cadence.IntegrationTests.Folio;
 /// <c>ASSURE.SCREENING_ENROLLMENTS</c> (1f920117).
 /// </summary>
 [Trait("Category", "Integration")]
-public sealed class FolioModuleIntegrationTests
+public sealed class FolioModuleIntegrationTests(ThrowawayPostgresDatabase database) : IClassFixture<ThrowawayPostgresDatabase>
 {
+    private const string NonLiveConnection = "Host=localhost;Port=5432;Database=cadence_test;Username=cadence_test";
     private static readonly JsonSerializerOptions SnakeCaseJson = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
@@ -52,7 +56,7 @@ public sealed class FolioModuleIntegrationTests
     public async Task FolioEndpoints_FailClosedForAnonymousAndUnauthorizedCallers()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using var factory = CreateFactory();
+        await using var factory = CreateFactory(NonLiveConnection);
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
@@ -76,9 +80,13 @@ public sealed class FolioModuleIntegrationTests
     [KernelRule("K-PROV-1")]
     public async Task FolioVerticalSlicesAndCoreAssureLockReadiness_EndToEnd()
     {
+        database.SkipIfUnavailable();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using var factory = CreateFactory();
+        string adminConn = database.AdminDatabaseConnectionString!;
+        await AssureModuleIntegrationTests.MigrateAsync(adminConn, ct);
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        await AssureModuleIntegrationTests.RegisterCanonicalTenantAsync(adminConn, tenantKey, ct);
+        await using var factory = CreateFactory(adminConn);
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
         ClinicalParticipantId participantKey = ClinicalParticipantId.New();
@@ -180,15 +188,19 @@ public sealed class FolioModuleIntegrationTests
         GxPEnrollmentRecord? screened = await screenRes.Content.ReadFromJsonAsync<GxPEnrollmentRecord>(SnakeCaseJson, ct);
         screened.Should().NotBeNull();
 
-        HttpResponseMessage blockedReadinessRes = await client.PostAsJsonAsync(
-            "/api/v1/assure/lock-readiness",
-            new LockReadinessRequest(tenantKey, studyKey, 0, 0, 0, "Pre-sync readiness"),
-            SnakeCaseJson,
-            ct);
-        blockedReadinessRes.StatusCode.Should().Be(HttpStatusCode.OK);
-        LockReadinessSnapshot? blocked = await blockedReadinessRes.Content.ReadFromJsonAsync<LockReadinessSnapshot>(SnakeCaseJson, ct);
-        blocked!.IsLockReady.Should().BeFalse();
-        blocked.Blockers.Should().Contain(b => b.BlockerCode == "ASSURE.SCREENING_ENROLLMENTS");
+        using (var blockedReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/assure/lock-readiness")
+        {
+            Content = JsonContent.Create(new LockReadinessRequest(tenantKey, studyKey, "Pre-sync readiness"), options: SnakeCaseJson),
+        })
+        {
+            blockedReq.Headers.Add("X-Change-Reason", "Pre-sync readiness");
+            blockedReq.Headers.Add("Idempotency-Key", "folio-readiness-blocked-1");
+            HttpResponseMessage blockedReadinessRes = await client.SendAsync(blockedReq, ct);
+            blockedReadinessRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            LockReadinessSnapshot? blocked = await blockedReadinessRes.Content.ReadFromJsonAsync<LockReadinessSnapshot>(SnakeCaseJson, ct);
+            blocked!.IsLockReady.Should().BeFalse();
+            blocked.Blockers.Should().Contain(b => b.BlockerCode == "ASSURE.SCREENING_ENROLLMENTS");
+        }
 
         // 4. Transition enrollment via /api/v1/core/enrollments/{id}/status -> clears ASSURE.SCREENING_ENROLLMENTS -> Assure lock succeeds.
         HttpResponseMessage coreStatusRes = await client.PostAsJsonAsync(
@@ -201,15 +213,19 @@ public sealed class FolioModuleIntegrationTests
         enrolled!.Status.Should().Be(GxPEnrollmentStatus.Enrolled);
         enrolled.EnrollmentNumber.Should().Be(1);
 
-        HttpResponseMessage readyRes = await client.PostAsJsonAsync(
-            "/api/v1/assure/lock-readiness",
-            new LockReadinessRequest(tenantKey, studyKey, 0, 0, 0, "Post-sync readiness"),
-            SnakeCaseJson,
-            ct);
-        readyRes.StatusCode.Should().Be(HttpStatusCode.OK);
-        LockReadinessSnapshot? ready = await readyRes.Content.ReadFromJsonAsync<LockReadinessSnapshot>(SnakeCaseJson, ct);
-        ready!.IsLockReady.Should().BeTrue();
-        ready.ReadinessScorePercent.Should().Be(100);
+        using (var readyReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/assure/lock-readiness")
+        {
+            Content = JsonContent.Create(new LockReadinessRequest(tenantKey, studyKey, "Post-sync readiness"), options: SnakeCaseJson),
+        })
+        {
+            readyReq.Headers.Add("X-Change-Reason", "Post-sync readiness");
+            readyReq.Headers.Add("Idempotency-Key", "folio-readiness-ready-1");
+            HttpResponseMessage readyRes = await client.SendAsync(readyReq, ct);
+            readyRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            LockReadinessSnapshot? ready = await readyRes.Content.ReadFromJsonAsync<LockReadinessSnapshot>(SnakeCaseJson, ct);
+            ready!.IsLockReady.Should().BeTrue();
+            ready.ReadinessScorePercent.Should().Be(100);
+        }
 
         using var lockHttpRequest = new HttpRequestMessage(HttpMethod.Post, "/api/v1/assure/lock")
         {
@@ -217,6 +233,8 @@ public sealed class FolioModuleIntegrationTests
                 new AssureEndpoints.StudyLockRequest(tenantKey, studyKey, "QA Director", "Final study database lock"),
                 options: SnakeCaseJson),
         };
+        lockHttpRequest.Headers.Add("X-Change-Reason", "Final study database lock");
+        lockHttpRequest.Headers.Add("Idempotency-Key", "folio-lock-1");
         lockHttpRequest.Headers.Add(
             GatewayHeaders.SigToken,
             TestSecurityContext.CreateSigToken(admin.UserId, "/api/v1/assure/lock", "LOCK_STUDY_DATABASE"));
@@ -227,25 +245,69 @@ public sealed class FolioModuleIntegrationTests
         lockResult!.IsLocked.Should().BeTrue();
     }
 
-    private static WebApplicationFactory<Cadence.Platform.Host.Program> CreateFactory() =>
+    private sealed class EnrollmentAwareKernelLockClient(IGxPEnrollmentService enrollments) : IGxPKernelLockClient, IGxPClinicalWriteLock
+    {
+        public async Task<GxPKernelLockReadiness> GetLockReadinessAsync(
+            ClinicalTenantId tenantKey,
+            ClinicalStudyId studyKey,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<GxPEnrollmentRecord> all = await enrollments
+                .ListByStudyAsync(tenantKey, studyKey, cancellationToken)
+                .ConfigureAwait(false);
+            int screening = all.Count(static e => e.Status == GxPEnrollmentStatus.Screening);
+            return new GxPKernelLockReadiness(
+                IsAvailable: true,
+                ReadyForLock: screening == 0,
+                OpenQueryCount: 0,
+                UnsignedFormCount: 0,
+                UnverifiedValueCount: 0,
+                UnopenedVisitCount: 0,
+                MissingRequiredItemCount: 0,
+                OpenErrorFindingCount: 0,
+                ScreeningEnrollmentCount: screening);
+        }
+
+        public Task<GxPKernelApplyLockResult> ApplyStudyLockAsync(
+            ClinicalTenantId tenantKey,
+            ClinicalStudyId studyKey,
+            string reasonForChange,
+            string idempotencyKey,
+            string? sigToken,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new GxPKernelApplyLockResult(true, false, "assertion:test", "attestation:test", "cert:test", DateTimeOffset.UnixEpoch, null, null));
+
+        public Task<bool> IsWritableAsync(
+            string studyCode,
+            string? siteCode,
+            string? subjectCode,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(true);
+    }
+
+    private static WebApplicationFactory<Cadence.Platform.Host.Program> CreateFactory(string connection) =>
         new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder =>
         {
-            builder.UseEnvironment("Development").UseTestPlatformHostSettings();
+            builder.UseEnvironment("Development")
+                .UseTestGatewaySecret()
+                .UseTestBiometricLivenessKey()
+                .UseTestPlatformHostSettings(connection);
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["PlatformHost:EnableKernelPersistence"] = "false",
-                    ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
-                    ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
+                    ["ConnectionStrings:cadence"] = connection,
                     ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
-                    ["Security:GatewaySecret"] = TestSecurityContext.GatewaySecret,
                     ["Security:AuditLogSecretKey"] = TestSecurityContext.AuditLogSecretKey,
                 });
             });
             builder.ConfigureServices(services =>
             {
                 services.Replace(ServiceDescriptor.Singleton<ISigTokenUseStore, ReplayCache>());
+                services.AddSingleton<EnrollmentAwareKernelLockClient>();
+                services.Replace(ServiceDescriptor.Singleton<IGxPKernelLockClient>(sp => sp.GetRequiredService<EnrollmentAwareKernelLockClient>()));
+                services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock>(sp => sp.GetRequiredService<EnrollmentAwareKernelLockClient>()));
             });
         });
 }
