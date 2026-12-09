@@ -1274,7 +1274,8 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
                     a.AuthenticatedAt,
                     a.Method,
                     a.RecordedAt,
-                    a.Reason));
+                    a.Reason,
+                    a.TargetVersion));
             }
         }
 
@@ -1403,7 +1404,8 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
                 a.AuthenticatedAt,
                 a.Method,
                 a.RecordedAt,
-                a.Reason))
+                a.Reason,
+                a.TargetVersion))
             .ToList();
     }
 

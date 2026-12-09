@@ -33,7 +33,7 @@ internal static class KernelActivityEndpoints
         reads.MapGet("/activity", ReadAsync)
             .WithName("KernelActivity")
             .WithSummary("What happened in a scope, newest first.")
-            .WithDescription("scope is any NodeRef or study code (the whole tenant when absent); family repeats (Knowledge, Execution, Evidence, Trust, Quality, Intelligence); actor filters by who did it; from is the earliest recorded time; before is the previous page's next cursor; limit 1 to 200 (default 50); include_nodes=true embeds resolved summaries for unmasked entry subjects. Entries about objects you may not see are masked in place.")
+            .WithDescription("scope is any NodeRef or study code (the whole tenant when absent); family repeats (Knowledge, Execution, Evidence, Trust, Quality, Intelligence); actor filters by who did it; from is the earliest recorded time; to is the latest recorded time (inclusive upper bound; never shortens retention); before is the previous page's next cursor; limit 1 to 200 (default 50); include_nodes=true embeds resolved summaries for unmasked entry subjects. Entries about objects you may not see are masked in place.")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -45,6 +45,7 @@ internal static class KernelActivityEndpoints
         [FromQuery] string[]? family,
         [FromQuery] string? actor,
         [FromQuery] DateTimeOffset? from,
+        [FromQuery] DateTimeOffset? to,
         [FromQuery] string? before,
         [FromQuery] int? limit,
         [FromQuery(Name = "include_nodes")] bool? includeNodes,
@@ -70,6 +71,11 @@ internal static class KernelActivityEndpoints
             }
 
             families.Add(parsed);
+        }
+
+        if (from is not null && to is not null && from > to)
+        {
+            return KernelProblems.BadRequest("Invalid time window", "from must be earlier than or equal to to.");
         }
 
         var pageSize = limit ?? 50;
@@ -123,7 +129,7 @@ internal static class KernelActivityEndpoints
 
         var page = await activity.ReadAsync(
             tenant,
-            new ActivityQuery(scopeRef, families.Count == 0 ? null : families, actor, from, cursor, pageSize),
+            new ActivityQuery(scopeRef, families.Count == 0 ? null : families, actor, from, cursor, pageSize, to),
             cancellationToken).ConfigureAwait(false);
 
         IReadOnlyDictionary<string, KernelNodeResponse>? nodes = null;

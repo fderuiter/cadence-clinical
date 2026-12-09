@@ -10028,7 +10028,7 @@
           "Kernel"
         ],
         "summary": "What happened in a scope, newest first.",
-        "description": "scope is any NodeRef or study code (the whole tenant when absent); family repeats (Knowledge, Execution, Evidence, Trust, Quality, Intelligence); actor filters by who did it; from is the earliest recorded time; before is the previous page\u0027s next cursor; limit 1 to 200 (default 50); include_nodes=true embeds resolved summaries for unmasked entry subjects. Entries about objects you may not see are masked in place.",
+        "description": "scope is any NodeRef or study code (the whole tenant when absent); family repeats (Knowledge, Execution, Evidence, Trust, Quality, Intelligence); actor filters by who did it; from is the earliest recorded time; to is the latest recorded time (inclusive upper bound; never shortens retention); before is the previous page\u0027s next cursor; limit 1 to 200 (default 50); include_nodes=true embeds resolved summaries for unmasked entry subjects. Entries about objects you may not see are masked in place.",
         "operationId": "KernelActivity",
         "parameters": [
           {
@@ -10057,6 +10057,14 @@
           },
           {
             "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
             "in": "query",
             "schema": {
               "type": "string",
@@ -10133,6 +10141,286 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/evidence/audit": {
+      "get": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Reads hash-chained change evidence within an authorized scope and time window.",
+        "description": "Returns readable change evidence (actor, delegated client, event/recording times, aggregate version, changes, reason for change, outcome, and audit-chain hashes) within [from, to]. Out-of-scope or blinded objects reveal zero restricted identifiers, fields, or counts, and query windows never shorten retention.",
+        "operationId": "KernelAuditEvidence",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "delegated_client",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "after_sequence",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelAuditEvidencePageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/notifications/subscriptions": {
+      "post": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Creates and activates a clinical notification subscription against the effective channel profile.",
+        "operationId": "KernelCreateClinicalNotificationSubscription",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_CreateClinicalNotificationSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelClinicalNotificationSubscriptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Lists clinical notification subscriptions owned by the current caller.",
+        "operationId": "KernelListClinicalNotificationSubscriptions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Kernel_KernelClinicalNotificationSubscriptionResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/notifications/subscriptions/{subscriptionId}/eligible-deliveries": {
+      "get": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Lists committed event versions eligible for delivery on a subscription owned by the caller.",
+        "operationId": "KernelListEligibleNotificationDeliveries",
+        "parameters": [
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Kernel_KernelEligibleNotificationDeliveryResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -27915,6 +28203,172 @@
         }
       }
     },
+    "/api/v1/beacon/studies/{studyKey}/consent-disclosures/evaluate": {
+      "post": {
+        "tags": [
+          "Beacon Staff"
+        ],
+        "operationId": "BeaconEvaluateConsentDisclosure",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_EvaluateConsentDisclosureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ConsentDisclosureAuditRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/beacon/studies/{studyKey}/consent-disclosures/audit": {
+      "get": {
+        "tags": [
+          "Beacon Staff"
+        ],
+        "operationId": "BeaconQueryConsentDisclosureAudit",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "participantKey",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_DisclosureAuditResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/blueprint/compilations": {
       "post": {
         "tags": [
@@ -41916,6 +42370,43 @@
       "Kernel_CodeSystemVersionId": {
         "type": "string"
       },
+      "Kernel_CreateClinicalNotificationSubscriptionRequest": {
+        "required": [
+          "resource_type",
+          "channel_kind",
+          "endpoint"
+        ],
+        "type": "object",
+        "properties": {
+          "resource_type": {
+            "type": "string"
+          },
+          "channel_kind": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scope": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "filter_expression": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Kernel_DateTimePrecision": {
         "enum": [
           "Year",
@@ -42610,6 +43101,132 @@
           },
           "asserted_by": {
             "type": "string"
+          }
+        }
+      },
+      "Kernel_KernelAuditEvidenceEntryResponse": {
+        "required": [
+          "id",
+          "sequence",
+          "recorded_at",
+          "occurred_valid",
+          "actor_id",
+          "delegated_client_id",
+          "action",
+          "outcome",
+          "aggregate_type",
+          "aggregate_id",
+          "aggregate_version",
+          "reason_for_change",
+          "activity_id",
+          "changes",
+          "predecessor_hash",
+          "hash",
+          "hash_version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "occurred_valid": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "actor_id": {
+            "type": "string"
+          },
+          "delegated_client_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "aggregate_type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "aggregate_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "aggregate_version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "activity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "changes": {
+            "type": "string"
+          },
+          "predecessor_hash": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "hash_version": {
+            "type": "string"
+          }
+        }
+      },
+      "Kernel_KernelAuditEvidencePageResponse": {
+        "required": [
+          "entries",
+          "next_sequence"
+        ],
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelAuditEvidenceEntryResponse"
+            }
+          },
+          "next_sequence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -43393,6 +44010,74 @@
         "properties": {
           "classification": {
             "type": "string"
+          }
+        }
+      },
+      "Kernel_KernelClinicalNotificationSubscriptionResponse": {
+        "required": [
+          "id",
+          "subscriber_actor_id",
+          "resource_type",
+          "event_type",
+          "scope",
+          "channel_kind",
+          "endpoint",
+          "status",
+          "profile_version",
+          "activated_at",
+          "last_status_reason"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscriber_actor_id": {
+            "type": "string"
+          },
+          "resource_type": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scope": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "channel_kind": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "profile_version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "activated_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "last_status_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -44232,6 +44917,62 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "Kernel_KernelEligibleNotificationDeliveryResponse": {
+        "required": [
+          "delivery_id",
+          "subscription_id",
+          "event_id",
+          "event_type",
+          "subject_ref",
+          "aggregate_version",
+          "channel_kind",
+          "endpoint",
+          "eligible_at",
+          "deduplication_key"
+        ],
+        "type": "object",
+        "properties": {
+          "delivery_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscription_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "subject_ref": {
+            "type": "string"
+          },
+          "aggregate_version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "channel_kind": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "eligible_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deduplication_key": {
+            "type": "string"
           }
         }
       },
@@ -55172,6 +55913,128 @@
           }
         }
       },
+      "Platform_ConsentDisclosureAuditRecord": {
+        "required": [
+          "decision_id",
+          "audit_entry_id",
+          "tenant_id",
+          "study_key",
+          "site_key",
+          "participant_key",
+          "actor_id",
+          "delegated_client_id",
+          "recipient_id",
+          "outcome",
+          "policy_context",
+          "reason_for_change",
+          "evaluated_at_utc",
+          "predecessor_hash",
+          "block_hash"
+        ],
+        "type": "object",
+        "properties": {
+          "decision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "audit_entry_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "site_key": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "participant_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_id": {
+            "type": "string"
+          },
+          "delegated_client_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recipient_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Platform_ConsentDisclosureOutcome"
+          },
+          "policy_context": {
+            "$ref": "#/components/schemas/Platform_ConsentDisclosurePolicyContext"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "evaluated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "predecessor_hash": {
+            "type": "string"
+          },
+          "block_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_ConsentDisclosureOutcome": {
+        "type": "integer"
+      },
+      "Platform_ConsentDisclosurePolicyContext": {
+        "required": [
+          "policy_id",
+          "policy_version",
+          "purpose_of_use"
+        ],
+        "type": "object",
+        "properties": {
+          "policy_id": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "purpose_of_use": {
+            "type": "string"
+          },
+          "consent_directive_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "data_categories": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "denial_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Platform_ConsentTemplateSummary": {
         "required": [
           "template_code",
@@ -55792,6 +56655,20 @@
           }
         }
       },
+      "Platform_DisclosureAuditResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_ConsentDisclosureAuditRecord"
+            }
+          }
+        }
+      },
       "Platform_DoaAssignmentRequest": {
         "required": [
           "tenant_key",
@@ -56252,6 +57129,77 @@
       },
       "Platform_EtmfCompletenessBatchWebhookPayload": {},
       "Platform_EtmfCompletenessWebhookPayload": {},
+      "Platform_EvaluateConsentDisclosureRequest": {
+        "required": [
+          "participant_key",
+          "site_key",
+          "recipient_id",
+          "outcome",
+          "policy_id",
+          "policy_version",
+          "purpose_of_use",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "participant_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "site_key": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "recipient_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Platform_ConsentDisclosureOutcome"
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "purpose_of_use": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "consent_directive_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "data_categories": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "denial_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "delegated_client_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Platform_FileEssentialDocumentBody": {
         "required": [
           "study_key",

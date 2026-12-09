@@ -2188,6 +2188,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/beacon/studies/{studyKey}/consent-disclosures/evaluate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["BeaconEvaluateConsentDisclosure"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/beacon/studies/{studyKey}/consent-disclosures/audit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["BeaconQueryConsentDisclosureAudit"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/blueprint/compilations": {
     parameters: {
       query?: never;
@@ -3285,6 +3317,38 @@ export interface components {
       activated_at?: null | string;
       activated_by?: null | string;
     };
+    Platform_ConsentDisclosureAuditRecord: {
+      /** Format: uuid */
+      decision_id: string;
+      /** Format: uuid */
+      audit_entry_id: string;
+      tenant_id: components["schemas"]["Platform_ClinicalTenantId"];
+      /** Format: uuid */
+      study_key: string;
+      /** Format: uuid */
+      site_key: null | string;
+      /** Format: uuid */
+      participant_key: string;
+      actor_id: string;
+      delegated_client_id: null | string;
+      recipient_id: string;
+      outcome: components["schemas"]["Platform_ConsentDisclosureOutcome"];
+      policy_context: components["schemas"]["Platform_ConsentDisclosurePolicyContext"];
+      reason_for_change: string;
+      /** Format: date-time */
+      evaluated_at_utc: string;
+      predecessor_hash: string;
+      block_hash: string;
+    };
+    Platform_ConsentDisclosureOutcome: number;
+    Platform_ConsentDisclosurePolicyContext: {
+      policy_id: string;
+      policy_version: string;
+      purpose_of_use: string;
+      consent_directive_id?: null | string;
+      data_categories?: null | string[];
+      denial_code?: null | string;
+    };
     Platform_ConsentTemplateSummary: {
       template_code: string;
       consent_revision: string;
@@ -3453,6 +3517,9 @@ export interface components {
       /** @default Authorized medical device quarantine release */
       reason_for_change: string;
     };
+    Platform_DisclosureAuditResponse: {
+      items: components["schemas"]["Platform_ConsentDisclosureAuditRecord"][];
+    };
     Platform_DoaAssignmentRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
@@ -3575,6 +3642,22 @@ export interface components {
     };
     Platform_EtmfCompletenessBatchWebhookPayload: unknown;
     Platform_EtmfCompletenessWebhookPayload: unknown;
+    Platform_EvaluateConsentDisclosureRequest: {
+      /** Format: uuid */
+      participant_key: string;
+      /** Format: uuid */
+      site_key: null | string;
+      recipient_id: string;
+      outcome: components["schemas"]["Platform_ConsentDisclosureOutcome"];
+      policy_id: string;
+      policy_version: string;
+      purpose_of_use: string;
+      reason_for_change: string;
+      consent_directive_id?: null | string;
+      data_categories?: null | string[];
+      denial_code?: null | string;
+      delegated_client_id?: null | string;
+    };
     Platform_FileEssentialDocumentBody: {
       /** Format: uuid */
       study_key: string;
@@ -8213,6 +8296,105 @@ export interface operations {
       };
     };
     responses: {
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BeaconEvaluateConsentDisclosure: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        studyKey: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_EvaluateConsentDisclosureRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_ConsentDisclosureAuditRecord"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BeaconQueryConsentDisclosureAudit: {
+    parameters: {
+      query?: {
+        siteKey?: string;
+        participantKey?: string;
+        from?: string;
+        to?: string;
+        limit?: number | string;
+      };
+      header?: never;
+      path: {
+        studyKey: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_DisclosureAuditResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
       /** @description Unauthorized */
       401: {
         headers: {

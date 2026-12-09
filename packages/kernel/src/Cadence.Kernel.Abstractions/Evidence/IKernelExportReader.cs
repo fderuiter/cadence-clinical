@@ -165,4 +165,5 @@ public sealed record ExportAttestationSnapshot(
     DateTimeOffset AuthenticatedAt,
     string Method,
     DateTimeOffset RecordedAt,
-    string Reason);
+    string Reason,
+    long? TargetVersion = null);

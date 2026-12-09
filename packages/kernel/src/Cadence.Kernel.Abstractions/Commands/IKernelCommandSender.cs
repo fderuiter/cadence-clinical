@@ -22,5 +22,12 @@ public interface IKernelCommandSender
 /// <see cref="Proposal"/> names the approved proposal this command executes (K-AI-2, ADR-2632): the pipeline then
 /// requires the proposal to be approved, unexpired, approved by the acting person and to request the command's
 /// capability, and links the proposal to the command's provenance activity, lineage and a <c>ProposalExecuted</c> event.
+/// <see cref="DelegatedClientId"/> records the optional OAuth/SMART delegated client identity acting on the caller's
+/// behalf, and <see cref="OccurredValid"/> records the clinical event time when distinct from recording time (CORE-FEAT-742).
 /// </summary>
-public sealed record CommandMetadata(Guid CorrelationId, Guid? CausationId = null, ProposalId? Proposal = null);
+public sealed record CommandMetadata(
+    Guid CorrelationId,
+    Guid? CausationId = null,
+    ProposalId? Proposal = null,
+    string? DelegatedClientId = null,
+    DateTimeOffset? OccurredValid = null);

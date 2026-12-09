@@ -5446,6 +5446,172 @@
         }
       }
     },
+    "/api/v1/beacon/studies/{studyKey}/consent-disclosures/evaluate": {
+      "post": {
+        "tags": [
+          "Beacon Staff"
+        ],
+        "operationId": "BeaconEvaluateConsentDisclosure",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_EvaluateConsentDisclosureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ConsentDisclosureAuditRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/beacon/studies/{studyKey}/consent-disclosures/audit": {
+      "get": {
+        "tags": [
+          "Beacon Staff"
+        ],
+        "operationId": "BeaconQueryConsentDisclosureAudit",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "participantKey",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_DisclosureAuditResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/blueprint/compilations": {
       "post": {
         "tags": [
@@ -10318,6 +10484,128 @@
           }
         }
       },
+      "Platform_ConsentDisclosureAuditRecord": {
+        "required": [
+          "decision_id",
+          "audit_entry_id",
+          "tenant_id",
+          "study_key",
+          "site_key",
+          "participant_key",
+          "actor_id",
+          "delegated_client_id",
+          "recipient_id",
+          "outcome",
+          "policy_context",
+          "reason_for_change",
+          "evaluated_at_utc",
+          "predecessor_hash",
+          "block_hash"
+        ],
+        "type": "object",
+        "properties": {
+          "decision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "audit_entry_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "site_key": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "participant_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_id": {
+            "type": "string"
+          },
+          "delegated_client_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recipient_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Platform_ConsentDisclosureOutcome"
+          },
+          "policy_context": {
+            "$ref": "#/components/schemas/Platform_ConsentDisclosurePolicyContext"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "evaluated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "predecessor_hash": {
+            "type": "string"
+          },
+          "block_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_ConsentDisclosureOutcome": {
+        "type": "integer"
+      },
+      "Platform_ConsentDisclosurePolicyContext": {
+        "required": [
+          "policy_id",
+          "policy_version",
+          "purpose_of_use"
+        ],
+        "type": "object",
+        "properties": {
+          "policy_id": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "purpose_of_use": {
+            "type": "string"
+          },
+          "consent_directive_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "data_categories": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "denial_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Platform_ConsentTemplateSummary": {
         "required": [
           "template_code",
@@ -10938,6 +11226,20 @@
           }
         }
       },
+      "Platform_DisclosureAuditResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_ConsentDisclosureAuditRecord"
+            }
+          }
+        }
+      },
       "Platform_DoaAssignmentRequest": {
         "required": [
           "tenant_key",
@@ -11398,6 +11700,77 @@
       },
       "Platform_EtmfCompletenessBatchWebhookPayload": {},
       "Platform_EtmfCompletenessWebhookPayload": {},
+      "Platform_EvaluateConsentDisclosureRequest": {
+        "required": [
+          "participant_key",
+          "site_key",
+          "recipient_id",
+          "outcome",
+          "policy_id",
+          "policy_version",
+          "purpose_of_use",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "participant_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "site_key": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "recipient_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Platform_ConsentDisclosureOutcome"
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "purpose_of_use": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "consent_directive_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "data_categories": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "denial_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "delegated_client_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Platform_FileEssentialDocumentBody": {
         "required": [
           "study_key",
