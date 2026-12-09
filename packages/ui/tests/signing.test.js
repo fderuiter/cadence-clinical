@@ -397,4 +397,16 @@ describe("deriveSignerRoleFromClaims lock governance roles", () => {
       "Trial Data Manager"
     );
   });
+
+  it("maps study_designer and cra claims to canonical roles", () => {
+    expect(deriveSignerRoleFromClaims(["study_designer"])).toBe(
+      "Study Designer"
+    );
+    expect(deriveSignerRoleFromClaims(["cra"])).toBe(
+      "Clinical Research Associate"
+    );
+    expect(deriveSignerRoleFromClaims(["clinical_research_associate"])).toBe(
+      "Clinical Research Associate"
+    );
+  });
 });

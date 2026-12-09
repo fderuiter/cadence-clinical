@@ -24438,15 +24438,24 @@
       "apps/gateway/src/Signatures/KeycloakCredentialVerifier.cs",
       "apps/web/src/components/canvas/ProtocolVersionsSection.vue",
       "apps/web/src/composables/useEcrfSignatures.ts",
-      "packages/kernel/src/Cadence.Kernel.Application/Protocol/ProtocolCommandHandlers.cs"
+      "apps/web/src/features/signatures/attestation.ts",
+      "apps/web/src/features/signatures/components/SignatureCaptureModal.vue",
+      "packages/kernel/src/Cadence.Kernel.Application/Protocol/ProtocolCommandHandlers.cs",
+      "packages/ui/signing.js",
+      "packages/ui/src/components/clinical/ClinicalSignatureModal.vue"
     ],
     "test_evidence": [
       "apps/web/tests/session_logout_signature_primitives.spec.ts",
+      "apps/web/tests/signature_capture.test.js",
       "apps/web/tests/views/StudyCanvasProtocolVersions.spec.js",
+      "packages/ui/tests/clinical_signature_modal.spec.ts",
+      "packages/ui/tests/signing.test.js",
       "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract"
+    ],
     "amb_refs": ["WORK-AMB-705"],
     "gap_summary": "Exact-revision signing exists. Verify named and unique signer, time, meaning, durable linkage and readable export for all applicable records.",
     "pr_ref": null,
