@@ -78,8 +78,8 @@ internal sealed partial class AllocateDbContextModelSnapshot : ModelSnapshot
         {
             b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
             b.Property<int>("AllocationRatio").HasColumnType("integer");
-            b.Property<string>("ArmCode").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
-            b.Property<string>("ArmLabel").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            b.Property<string>("ArmCode").IsRequired().HasMaxLength(512).HasColumnType("character varying(512)");
+            b.Property<string>("ArmLabel").IsRequired().HasMaxLength(1024).HasColumnType("character varying(1024)");
             b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone");
             b.Property<string>("CreatedBy").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
             b.Property<string>("ReasonForChange").IsRequired().HasMaxLength(512).HasColumnType("character varying(512)");
@@ -162,7 +162,7 @@ internal sealed partial class AllocateDbContextModelSnapshot : ModelSnapshot
         {
             b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
             b.Property<string>("ActorId").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
-            b.Property<Guid>("AllocationId").HasColumnType("uuid").HasColumnName("allocation_id");
+            b.Property<Guid?>("AllocationId").HasColumnType("uuid").HasColumnName("allocation_id");
             b.Property<DateTimeOffset>("AttemptedAtUtc").HasColumnType("timestamp with time zone");
             b.Property<string>("AttestationTokenHash").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
             b.Property<string>("AuditBlockHash").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
@@ -170,14 +170,17 @@ internal sealed partial class AllocateDbContextModelSnapshot : ModelSnapshot
             b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone");
             b.Property<string>("CreatedBy").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
             b.Property<string>("FailureCode").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
+            b.Property<string>("FailureDetail").IsRequired().HasMaxLength(512).HasColumnType("character varying(512)");
             b.Property<string>("Outcome").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
             b.Property<string>("PolicyVersion").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
             b.Property<string>("ReasonForChange").IsRequired().HasMaxLength(512).HasColumnType("character varying(512)");
+            b.Property<string>("StepUpTokenHash").HasMaxLength(128).HasColumnType("character varying(128)");
             b.Property<Guid>("StudyKey").HasColumnType("uuid").HasColumnName("study_key");
             b.Property<Guid>("TenantId").HasColumnType("uuid").HasColumnName("tenant_id");
             b.Property<long>("VersionIndex").IsConcurrencyToken().HasColumnType("bigint");
             b.HasKey("Id");
             b.HasIndex("TenantId", "AllocationId", "AttemptedAtUtc");
+            b.HasIndex("TenantId", "StudyKey", "AttemptedAtUtc");
             b.ToTable("allocate_unblinding_attempts", "allocate");
         });
 

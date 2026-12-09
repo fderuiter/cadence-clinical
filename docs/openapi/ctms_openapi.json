@@ -782,6 +782,7 @@
           "StartupGreenlightEndpoints"
         ],
         "summary": "Evaluates 6-facet greenlight readiness for a single trial site.",
+        "description": "DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight endpoints under /api/v1/atlas/startup/*.",
         "operationId": "EvaluateSiteGreenlight",
         "parameters": [
           {
@@ -848,6 +849,7 @@
           "StartupGreenlightEndpoints"
         ],
         "summary": "Certifies greenlight activation for a single trial site, issuing an HMAC-SHA256 token.",
+        "description": "DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight certification at POST /api/v1/atlas/startup/greenlight/certify and site activation at POST /api/v1/atlas/sites/{siteId}/activate.",
         "operationId": "CertifySiteGreenlight",
         "parameters": [
           {
@@ -941,6 +943,7 @@
           "StartupGreenlightEndpoints"
         ],
         "summary": "Displays country-level matrix showing 6-facet greenlight readiness for all sites in a selected country.",
+        "description": "DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight endpoints under /api/v1/atlas/startup/*.",
         "operationId": "GetCountryGreenlightMatrix",
         "parameters": [
           {
@@ -1003,6 +1006,7 @@
           "StartupGreenlightEndpoints"
         ],
         "summary": "Batch-certifies all selected 100% compliant sites in a target country with a single e-signature.",
+        "description": "DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight certification at POST /api/v1/atlas/startup/greenlight/certify.",
         "operationId": "BatchCertifyCountrySites",
         "parameters": [
           {

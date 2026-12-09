@@ -26,11 +26,15 @@ public sealed class AllocateUnblindingAttempt : IGxPAuditable
 
     public ClinicalStudyId StudyKey { get; init; }
 
-    public Guid AllocationId { get; init; }
+    public Guid? AllocationId { get; init; }
 
     public string ActorId { get; init; } = string.Empty;
 
     public string Outcome { get; init; } = string.Empty;
+
+    public string FailureDetail { get; init; } = string.Empty;
+
+    public string? StepUpTokenHash { get; init; }
 
     public string FailureCode { get; init; } = string.Empty;
 

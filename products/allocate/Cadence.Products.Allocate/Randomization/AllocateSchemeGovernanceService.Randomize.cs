@@ -182,16 +182,11 @@ internal sealed partial class AllocateSchemeGovernanceService
                     .ConfigureAwait(false);
 
                 AllocateIpKitItem? kit = candidateKits.FirstOrDefault(k =>
-                {
-                    if (string.IsNullOrWhiteSpace(k.TreatmentArm))
-                    {
-                        return true;
-                    }
-
-                    string kitArmPurpose = AllocateIpKitService.BuildKitArmPurpose(caller.TenantId, studyCode, siteCode, k.KitNumber);
-                    string decryptedKitArm = protector.Reveal(k.TreatmentArm, kitArmPurpose);
-                    return string.Equals(decryptedKitArm, assignedArm, StringComparison.Ordinal);
-                });
+                    string.IsNullOrWhiteSpace(k.TreatmentArm)
+                    || string.Equals(
+                        AllocateIpKitService.RevealKitArm(protector, caller.TenantId, k.StudyCode, k.SiteCode, k.KitNumber, k.TreatmentArm),
+                        assignedArm,
+                        StringComparison.Ordinal));
 
                 if (kit is null)
                 {
@@ -501,7 +496,7 @@ internal sealed partial class AllocateSchemeGovernanceService
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
-    private static RandomizationSchemeResponse MapScheme(AllocateSchemeVersion scheme, int listSize)
+    private static RandomizationSchemeResponse MapScheme(AllocateSchemeVersion scheme, int listSize, bool includeArmRatios = false)
     {
         Dictionary<string, int> arms = JsonSerializer.Deserialize<Dictionary<string, int>>(scheme.ArmsJson, JsonOptions) ?? new();
         Dictionary<string, IReadOnlyList<string>> factors = (JsonSerializer.Deserialize<Dictionary<string, List<string>>>(scheme.StratificationFactorsJson, JsonOptions) ?? new())
@@ -514,7 +509,7 @@ internal sealed partial class AllocateSchemeGovernanceService
             Version: scheme.Version,
             Method: scheme.Method == AllocateSchemeMethod.PermutedBlock ? "permuted_block" : "minimization",
             Status: scheme.Status.ToString().ToUpperInvariant(),
-            ArmCount: arms.Count,
+            Arms: includeArmRatios ? arms : new Dictionary<string, int>(StringComparer.Ordinal),
             StratificationFactors: factors,
             BlockSizes: blockSizes,
             SlotsPerStratum: scheme.SlotsPerStratum,
@@ -526,6 +521,7 @@ internal sealed partial class AllocateSchemeGovernanceService
             DraftedAt: scheme.DraftedAt,
             ApprovedBy: scheme.ApprovedBy,
             ApprovedAt: scheme.ApprovedAt,
-            RetiredAt: scheme.RetiredAt);
+            RetiredAt: scheme.RetiredAt,
+            ArmCount: arms.Count);
     }
 }

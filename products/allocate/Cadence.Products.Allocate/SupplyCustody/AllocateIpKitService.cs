@@ -24,15 +24,35 @@ namespace Cadence.Products.Allocate.SupplyCustody;
 /// </summary>
 internal sealed class AllocateIpKitService(
     AllocateDbContext db,
+    IAllocationProtector protector,
     IGxPScopeGuard scope,
     IGxPClock clock,
-    IGxPClinicalWriteLock writeLock,
-    IAllocationProtector protector) : IAllocateIpKitService
+    IGxPClinicalWriteLock writeLock) : IAllocateIpKitService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     internal static string BuildKitArmPurpose(ClinicalTenantId tenantId, string studyCode, string siteCode, string kitNumber) =>
         $"allocate:kit-arm:v1:{tenantId.Value:D}:{studyCode}:{siteCode}:{kitNumber}";
+
+    internal static string? ProtectKitArm(
+        IAllocationProtector allocationProtector,
+        ClinicalTenantId tenantId,
+        string studyCode,
+        string siteCode,
+        string kitNumber,
+        string? treatmentArm) =>
+        string.IsNullOrWhiteSpace(treatmentArm)
+            ? null
+            : allocationProtector.Protect(treatmentArm.Trim(), BuildKitArmPurpose(tenantId, studyCode, siteCode, kitNumber));
+
+    internal static string RevealKitArm(
+        IAllocationProtector allocationProtector,
+        ClinicalTenantId tenantId,
+        string studyCode,
+        string siteCode,
+        string kitNumber,
+        string storedTreatmentArm) =>
+        allocationProtector.Reveal(storedTreatmentArm, BuildKitArmPurpose(tenantId, studyCode, siteCode, kitNumber));
 
     public async Task<IpKitScanValidateResponse> ValidateScannedBarcodeAsync(
         GxPCallerContext caller,
@@ -353,9 +373,7 @@ internal sealed class AllocateIpKitService(
                         txCt)
                     .ConfigureAwait(false);
 
-                string? encryptedTreatmentArm = string.IsNullOrWhiteSpace(item.TreatmentArm)
-                    ? null
-                    : protector.Protect(item.TreatmentArm.Trim(), BuildKitArmPurpose(caller.TenantId, studyCode, siteCode, kitNum));
+                string? encryptedTreatmentArm = ProtectKitArm(protector, caller.TenantId, studyCode, siteCode, kitNum, item.TreatmentArm);
 
                 if (existing is not null)
                 {

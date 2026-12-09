@@ -258,6 +258,29 @@ internal sealed class DefaultGxPAuthorityEvaluator(
     IGxPClock? clock = null,
     IKernelTrustReader? trustReader = null) : IGxPAuthorityEvaluator
 {
+    private static readonly HashSet<string> ExplicitHumanStudyGrantOnlyCapabilities = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "allocate.unblind.emergency",
+        "allocate.unblind.evidence.read",
+        "allocate.unblind.oversight.read",
+    };
+
+    private static readonly HashSet<string> ServiceIdentityRoles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "SYSTEM_SERVICE",
+        "etmf_service",
+        "service",
+        "service_identity",
+        "cadence_folio_role",
+        "cadence_atlas_role",
+        "cadence_beacon_role",
+        "cadence_workspace_role",
+        "cadence_assure_role",
+        "cadence_vigil_role",
+        "cadence_blueprint_role",
+        "cadence_lens_role",
+    };
+
     private readonly IGxPAuthorityStore _store = store ?? throw new ArgumentNullException(nameof(store));
     private readonly IGxPClock? _clock = clock;
     private readonly IKernelTrustReader? _trustReader = trustReader;
@@ -276,7 +299,11 @@ internal sealed class DefaultGxPAuthorityEvaluator(
             return false;
         }
 
-        if (IsRestrictedBlindingCapability(capability) && IsProductServiceIdentity(caller))
+        string trimmedCapability = capability.Trim();
+        bool restrictedBlinding = IsRestrictedBlindingCapability(trimmedCapability);
+        bool restrictedHumanOnly = restrictedBlinding
+            || ExplicitHumanStudyGrantOnlyCapabilities.Contains(trimmedCapability);
+        if (restrictedHumanOnly && (caller.IsParticipant || IsServiceIdentity(caller) || string.IsNullOrWhiteSpace(scopeKey)))
         {
             return false;
         }
@@ -308,21 +335,41 @@ internal sealed class DefaultGxPAuthorityEvaluator(
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return grants.Any(grant => MatchesGrant(grant, capability, scopeKey));
+        return grants.Any(grant => MatchesGrant(grant, capability, scopeKey, restrictedHumanOnly));
     }
 
-    private static bool MatchesGrant(KernelGrantReadModel grant, string capability, string? scopeKey)
+    private static bool IsServiceIdentity(GxPCallerContext caller)
+    {
+        string actor = caller.ActorId.Trim();
+        if (actor.StartsWith("svc:", StringComparison.OrdinalIgnoreCase)
+            || actor.StartsWith("service:", StringComparison.OrdinalIgnoreCase)
+            || actor.StartsWith("service-", StringComparison.OrdinalIgnoreCase)
+            || actor.StartsWith("system:", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(actor, "system", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return caller.Roles.Any(r =>
+            ServiceIdentityRoles.Contains(r)
+            || r.EndsWith("_service", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool MatchesGrant(KernelGrantReadModel grant, string capability, string? scopeKey, bool restrictedHumanOnly)
     {
         if (!grant.InEffect || grant.Revoked)
         {
             return false;
         }
 
-        bool capabilityMatches = string.Equals(grant.Capability, capability, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(grant.Capability, "*", StringComparison.Ordinal)
-            || grant.Capabilities.Any(c =>
-                string.Equals(c, capability, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(c, "*", StringComparison.Ordinal));
+        bool capabilityMatches = restrictedHumanOnly
+            ? string.Equals(grant.Capability, capability, StringComparison.OrdinalIgnoreCase)
+                || grant.Capabilities.Any(c => string.Equals(c, capability, StringComparison.OrdinalIgnoreCase))
+            : string.Equals(grant.Capability, capability, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(grant.Capability, "*", StringComparison.Ordinal)
+                || grant.Capabilities.Any(c =>
+                    string.Equals(c, capability, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(c, "*", StringComparison.Ordinal));
         if (!capabilityMatches)
         {
             return false;
@@ -330,7 +377,7 @@ internal sealed class DefaultGxPAuthorityEvaluator(
 
         if (grant.ScopeLevel == ScopeLevel.Tenant)
         {
-            return true;
+            return !restrictedHumanOnly;
         }
 
         if (string.IsNullOrWhiteSpace(scopeKey))
@@ -355,29 +402,6 @@ internal sealed class DefaultGxPAuthorityEvaluator(
         capability.StartsWith("allocate.unblind", StringComparison.OrdinalIgnoreCase)
         || capability.StartsWith("allocate.treatment_arm", StringComparison.OrdinalIgnoreCase)
         || capability.StartsWith("allocate.blinding", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsProductServiceIdentity(GxPCallerContext caller)
-    {
-        if (caller.ActorId.StartsWith("svc:", StringComparison.OrdinalIgnoreCase)
-            || caller.ActorId.StartsWith("service:", StringComparison.OrdinalIgnoreCase)
-            || caller.ActorId.StartsWith("service-", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        foreach (string role in caller.Roles)
-        {
-            string normalized = role.Trim();
-            if (string.Equals(normalized, "service", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(normalized, "service_identity", StringComparison.OrdinalIgnoreCase)
-                || normalized.EndsWith("_service", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 }
 
 /// <summary>Endpoint metadata recording the GxP capability enforced by <c>RequireGxPCapability</c> (K-AUTH-1).</summary>

@@ -314,6 +314,8 @@ public sealed class AllocateModuleIntegrationTests
             replayReq.Headers.Add(GatewayHeaders.SigToken, unblindSigToken);
             HttpResponseMessage replayResp = await drafterClient.SendAsync(replayReq, ct);
             replayResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            string replayBody = await replayResp.Content.ReadAsStringAsync(ct);
+            replayBody.Should().NotContain("ARM-SECRET-DRUG").And.NotContain("ARM-SECRET-PLACEBO");
         }
 
         using (IServiceScope scope = factory.Services.CreateScope())
@@ -338,6 +340,9 @@ public sealed class AllocateModuleIntegrationTests
             attempts.Should().Contain(a => a.Outcome == AllocateUnblindingAttempt.OutcomeMissingAttestation);
             attempts.Should().Contain(a => a.Outcome == AllocateUnblindingAttempt.OutcomeGranted);
             attempts.Should().Contain(a => a.Outcome == AllocateUnblindingAttempt.OutcomeReplayedAttestation);
+            attempts.Should().OnlyContain(a =>
+                !a.FailureCode.Contains("ARM-SECRET-DRUG", StringComparison.Ordinal)
+                && !a.FailureDetail.Contains("ARM-SECRET-DRUG", StringComparison.Ordinal));
 
             List<AllocateIpKitItem> kits = await db.IpKitInventoryItems.AsNoTracking().ToListAsync(ct);
             kits.Should().HaveCount(2);

@@ -91,7 +91,7 @@ public sealed class AllocateBlindingAndCustodyUnitTests
         return new Sut(
             new AllocateSchemeGovernanceService(db, protector, scope, clock, writeLock),
             new AllocateUnblindingVault(clock, audit, signatures, evaluator, scope, db, protector),
-            new AllocateIpKitService(db, scope, clock, writeLock, protector),
+            new AllocateIpKitService(db, protector, scope, clock, writeLock),
             db,
             clock,
             audit,
@@ -131,8 +131,8 @@ public sealed class AllocateBlindingAndCustodyUnitTests
             }
         }
 
-        // RandomizationSchemeResponse must expose ArmCount (not plaintext Arms dictionary).
-        typeof(RandomizationSchemeResponse).GetProperty("Arms").Should().BeNull();
+        // RandomizationSchemeResponse exposes ArmCount for blinded callers while Arms is redacted to empty
+        // for blinded callers (verified by AllocateSchemeGovernanceTests.ListSchemesAsync_RedactsArmsForBlindedCallers_AndRevealsForUnblindedStatistician).
         typeof(RandomizationSchemeResponse).GetProperty(nameof(RandomizationSchemeResponse.ArmCount)).Should().NotBeNull();
     }
 
@@ -233,6 +233,11 @@ public sealed class AllocateBlindingAndCustodyUnitTests
             .ToListAsync(ct);
         deniedAttempts.Should().HaveCount(2);
         deniedAttempts.Select(a => a.ActorId).Should().Contain(["svc:beacon", "med-monitor-1"]);
+        deniedAttempts.Should().OnlyContain(a =>
+            !a.FailureCode.Contains("ARM-ACTIVE-100", StringComparison.Ordinal)
+            && !a.FailureCode.Contains("ARM-PLACEBO", StringComparison.Ordinal)
+            && !a.FailureDetail.Contains("ARM-ACTIVE-100", StringComparison.Ordinal)
+            && !a.FailureDetail.Contains("ARM-PLACEBO", StringComparison.Ordinal));
 
         // Grant explicit emergency unblinding authority to medical monitor.
         sut.AuthorityStore.Grant(tenantKey, medicalMonitor.ActorId, AllocateUnblindingVault.EmergencyUnblindCapability, studyCode);
@@ -350,6 +355,76 @@ public sealed class AllocateBlindingAndCustodyUnitTests
         GxPAuditVerificationResult chain = sut.Audit.VerifyChain(tenantKey);
         chain.IsValid.Should().BeTrue();
         chain.VerifiedCount.Should().BeGreaterThanOrEqualTo(3);
+    }
+
+    [Fact]
+    [KernelRule("K-AUTH-4")]
+    public async Task RandomizeAsync_UsesCsprngPermutedBlockWithExactBalanceAndNonModuloDistribution()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        Sut sut = CreateSut();
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        const string studyCode = "STUDY-CSPRNG-01";
+        GxPCallerContext drafter = Caller(tenantKey, "biostat-drafter", "unblinded_statistician");
+        GxPCallerContext approver = Caller(tenantKey, "biostat-approver", "unblinded_statistician");
+        GxPCallerContext coordinator = Caller(tenantKey, "irt-coord-csprng", "investigator");
+
+        Result<RandomizationSchemeResponse> drafted = await sut.Governance.DraftSchemeAsync(
+            drafter,
+            new RandomizationSchemeDraftRequest(
+                studyCode,
+                "permuted_block",
+                new Dictionary<string, int>(StringComparer.Ordinal) { ["ARM-A"] = 1, ["ARM-B"] = 1 },
+                BlockSizes: [4],
+                SlotsPerStratum: 40),
+            "CSPRNG permuted block balance test",
+            ct);
+        drafted.IsSuccess.Should().BeTrue();
+
+        Result<RandomizationSchemeResponse> approved = await sut.Governance.ApproveSchemeAsync(
+            approver,
+            drafted.Value!.Id,
+            "Approve CSPRNG scheme",
+            ct);
+        approved.IsSuccess.Should().BeTrue();
+
+        var assignedArms = new List<string>(40);
+        for (int i = 1; i <= 40; i++)
+        {
+            string subjectCode = $"SUBJ-CSPRNG-{i:D3}";
+            Result<RandomizationResponse> receipt = await sut.Governance.RandomizeAsync(
+                coordinator,
+                subjectCode,
+                new RandomizeSubjectRequest(StudyCode: studyCode),
+                "Randomize participant",
+                ct);
+            receipt.IsSuccess.Should().BeTrue();
+
+            RevealedAllocation? revealed = await sut.Governance.RevealAsync(approver, subjectCode, ct);
+            revealed.Should().NotBeNull();
+            assignedArms.Add(revealed!.Arm);
+        }
+
+        // Every block of 4 must have exact 2:2 balance.
+        for (int block = 0; block < 10; block++)
+        {
+            List<string> slice = assignedArms.Skip(block * 4).Take(4).ToList();
+            slice.GroupBy(arm => arm).Should().HaveCount(2);
+            slice.GroupBy(arm => arm).Should().OnlyContain(g => g.Count() == 2);
+        }
+
+        // Must not be deterministic strict alternating modulo-2 across all 40 assignments (probability 2 / 6^10 < 1e-7).
+        bool strictlyAlternating = true;
+        for (int i = 1; i < assignedArms.Count; i++)
+        {
+            if (string.Equals(assignedArms[i], assignedArms[i - 1], StringComparison.Ordinal))
+            {
+                strictlyAlternating = false;
+                break;
+            }
+        }
+
+        strictlyAlternating.Should().BeFalse("CSPRNG permuted-block randomization must not collapse to deterministic modulo alternation");
     }
 
     [Fact]

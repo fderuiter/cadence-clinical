@@ -28,14 +28,14 @@ public sealed record RandomizeSubjectRequest(
     [property: JsonPropertyName("reason_for_change")] string? ReasonForChange = null,
     [property: JsonPropertyName("study_code")] string? StudyCode = null);
 
-/// <summary>Blinded-safe summary of a versioned randomization scheme without its allocation list or plaintext arm ratios.</summary>
+/// <summary>Blinded-safe summary of a versioned randomization scheme without its allocation list or plaintext arm ratios for blinded callers.</summary>
 public sealed record RandomizationSchemeResponse(
     [property: JsonPropertyName("id")] Guid Id,
     [property: JsonPropertyName("study_code")] string StudyCode,
     [property: JsonPropertyName("version")] int Version,
     [property: JsonPropertyName("method")] string Method,
     [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("arm_count")] int ArmCount,
+    [property: JsonPropertyName("arms")] IReadOnlyDictionary<string, int> Arms,
     [property: JsonPropertyName("stratification_factors")] IReadOnlyDictionary<string, IReadOnlyList<string>> StratificationFactors,
     [property: JsonPropertyName("block_sizes")] IReadOnlyList<int> BlockSizes,
     [property: JsonPropertyName("slots_per_stratum")] int SlotsPerStratum,
@@ -47,7 +47,8 @@ public sealed record RandomizationSchemeResponse(
     [property: JsonPropertyName("drafted_at")] DateTimeOffset DraftedAt,
     [property: JsonPropertyName("approved_by")] string? ApprovedBy,
     [property: JsonPropertyName("approved_at")] DateTimeOffset? ApprovedAt,
-    [property: JsonPropertyName("retired_at")] DateTimeOffset? RetiredAt);
+    [property: JsonPropertyName("retired_at")] DateTimeOffset? RetiredAt,
+    [property: JsonPropertyName("arm_count")] int ArmCount = 0);
 
 /// <summary>Blinded-safe randomization receipt containing zero treatment arm disclosure.</summary>
 public sealed record RandomizationResponse(

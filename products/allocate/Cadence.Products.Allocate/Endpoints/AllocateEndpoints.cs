@@ -37,8 +37,8 @@ public static partial class AllocateEndpoints
 
         group.MapPost("/unblinding/emergency", ExecuteEmergencyUnblindingAsync)
             .WithName("AllocateEmergencyUnblinding")
-            .RequireGxPCapability(AllocateUnblindingVault.EmergencyUnblindCapability)
             .AddEndpointFilter(new UnblindingAttemptAuditFilter())
+            .RequireGxPCapability(AllocateUnblindingVault.EmergencyUnblindCapability)
             .RequireGxPProductSignature(
                 AllocateUnblindingVault.EmergencyUnblindCapability,
                 static http => http.Request.Path.Value ?? "/api/v1/allocate/unblinding/emergency")
@@ -95,6 +95,7 @@ public static partial class AllocateEndpoints
 
         try
         {
+            httpContext.Items[UnblindingAttemptAuditFilter.VaultHandledItemKey] = true;
             return TypedResults.Ok(await vault.ExecuteEmergencyUnblindingAsync(caller, verifiedRequest, cancellationToken).ConfigureAwait(false));
         }
         catch (UnauthorizedAccessException ex)
@@ -150,21 +151,35 @@ public static partial class AllocateEndpoints
     /// </summary>
     private sealed class UnblindingAttemptAuditFilter : IEndpointFilter
     {
+        internal const string VaultHandledItemKey = "Cadence.Allocate.UnblindingAttemptVaultHandled";
+
         public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
         {
             object? result = await next(context).ConfigureAwait(false);
-            if (result is IStatusCodeHttpResult { StatusCode: StatusCodes.Status401Unauthorized })
+            if (result is IStatusCodeHttpResult { StatusCode: StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden } statusResult
+                && !context.HttpContext.Items.ContainsKey(VaultHandledItemKey))
             {
                 EmergencyUnblindingRequest? request = context.Arguments.OfType<EmergencyUnblindingRequest>().FirstOrDefault();
-                if (request is not null)
+                if (request is not null && context.HttpContext.User.Identity?.IsAuthenticated == true)
                 {
                     IGxPScopeGuard scopeGuard = context.HttpContext.RequestServices.GetRequiredService<IGxPScopeGuard>();
                     IAllocateUnblindingVault vault = context.HttpContext.RequestServices.GetRequiredService<IAllocateUnblindingVault>();
                     GxPCallerContext caller = scopeGuard.ResolveCaller(context.HttpContext);
                     string presentedToken = context.HttpContext.Request.Headers[GatewayHeaders.SigToken].ToString();
-                    string outcome = string.IsNullOrWhiteSpace(presentedToken)
-                        ? AllocateUnblindingAttempt.OutcomeMissingAttestation
-                        : AllocateUnblindingAttempt.OutcomeReplayedAttestation;
+                    string outcome;
+                    string failureCode;
+                    if (statusResult.StatusCode == StatusCodes.Status401Unauthorized)
+                    {
+                        outcome = string.IsNullOrWhiteSpace(presentedToken)
+                            ? AllocateUnblindingAttempt.OutcomeMissingAttestation
+                            : AllocateUnblindingAttempt.OutcomeReplayedAttestation;
+                        failureCode = SigTokenVerifier.ReauthenticationRequired;
+                    }
+                    else
+                    {
+                        outcome = AllocateUnblindingAttempt.OutcomeUnauthorized;
+                        failureCode = "ALLOCATE.UNBLINDING_FORBIDDEN";
+                    }
 
                     try
                     {
@@ -174,7 +189,7 @@ public static partial class AllocateEndpoints
                             request.StudyKey,
                             request.AllocationId,
                             outcome,
-                            SigTokenVerifier.ReauthenticationRequired,
+                            failureCode,
                             presentedToken,
                             request.ClinicalJustification,
                             request.PolicyVersion,
@@ -183,7 +198,7 @@ public static partial class AllocateEndpoints
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         _ = ex;
-                        // Fail closed: preserve 401 with zero disclosure even when restricted evidence store is unavailable.
+                        // Fail closed: preserve 401/403 with zero disclosure even when restricted evidence store is unavailable.
                     }
                 }
             }

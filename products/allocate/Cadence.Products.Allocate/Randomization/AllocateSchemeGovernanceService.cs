@@ -200,7 +200,7 @@ internal sealed partial class AllocateSchemeGovernanceService(
             return (scheme, slotCount);
         }, cancellationToken).ConfigureAwait(false);
 
-        return Result<RandomizationSchemeResponse>.Success(MapScheme(createdScheme, generatedSlotCount));
+        return Result<RandomizationSchemeResponse>.Success(MapScheme(createdScheme, generatedSlotCount, includeArmRatios: IsUnblindedStatistician(caller)));
     }
 
     public async Task<Result<RandomizationSchemeResponse>> ApproveSchemeAsync(
@@ -275,7 +275,7 @@ internal sealed partial class AllocateSchemeGovernanceService(
         }, cancellationToken).ConfigureAwait(false);
 
         int slotCount = await db.ListSlots.CountAsync(s => s.SchemeId == scheme.Id, cancellationToken).ConfigureAwait(false);
-        return Result<RandomizationSchemeResponse>.Success(MapScheme(scheme, slotCount));
+        return Result<RandomizationSchemeResponse>.Success(MapScheme(scheme, slotCount, includeArmRatios: IsUnblindedStatistician(caller)));
     }
 
     public async Task<Result<IReadOnlyList<RandomizationSchemeResponse>>> ListSchemesAsync(
@@ -321,7 +321,11 @@ internal sealed partial class AllocateSchemeGovernanceService(
                 .ToDictionaryAsync(x => x.Key, x => x.Count, cancellationToken)
                 .ConfigureAwait(false);
 
+        bool includeArmRatios = IsUnblindedStatistician(caller);
         return Result<IReadOnlyList<RandomizationSchemeResponse>>.Success(
-            visible.Select(s => MapScheme(s, slotCounts.GetValueOrDefault(s.Id, 0))).ToList());
+            visible.Select(s => MapScheme(s, slotCounts.GetValueOrDefault(s.Id, 0), includeArmRatios)).ToList());
     }
+
+    private static bool IsUnblindedStatistician(GxPCallerContext caller) =>
+        caller.Roles.Any(static r => string.Equals(r.Trim(), "unblinded_statistician", StringComparison.OrdinalIgnoreCase));
 }

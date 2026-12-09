@@ -60,8 +60,8 @@ public sealed partial class AllocateDbContext(DbContextOptions<AllocateDbContext
             entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
             entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
             entity.Property(e => e.SchemeId).HasColumnName("scheme_id").HasColumnType("uuid").IsRequired();
-            entity.Property(e => e.ArmCode).HasMaxLength(128).IsRequired();
-            entity.Property(e => e.ArmLabel).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ArmCode).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.ArmLabel).HasMaxLength(1024).IsRequired();
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
@@ -127,9 +127,11 @@ public sealed partial class AllocateDbContext(DbContextOptions<AllocateDbContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
             entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
-            entity.Property(e => e.AllocationId).HasColumnName("allocation_id").HasColumnType("uuid").IsRequired();
+            entity.Property(e => e.AllocationId).HasColumnName("allocation_id").HasColumnType("uuid");
             entity.Property(e => e.ActorId).HasMaxLength(256).IsRequired();
             entity.Property(e => e.Outcome).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.FailureDetail).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.StepUpTokenHash).HasMaxLength(128);
             entity.Property(e => e.FailureCode).HasMaxLength(128).IsRequired();
             entity.Property(e => e.AttestationTokenHash).HasMaxLength(128).IsRequired();
             entity.Property(e => e.ClinicalJustification).HasMaxLength(1024).IsRequired();
@@ -138,6 +140,7 @@ public sealed partial class AllocateDbContext(DbContextOptions<AllocateDbContext
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.AttemptedAtUtc });
             entity.HasIndex(e => new { e.TenantId, e.AllocationId, e.AttemptedAtUtc });
         });
 
