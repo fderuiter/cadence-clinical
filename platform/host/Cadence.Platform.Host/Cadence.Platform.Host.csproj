@@ -16,6 +16,7 @@
     <ProjectReference Include="..\..\..\products\lens\Cadence.Products.Lens\Cadence.Products.Lens.csproj" />
     <ProjectReference Include="..\..\..\products\vigil\Cadence.Products.Vigil\Cadence.Products.Vigil.csproj" />
     <ProjectReference Include="..\..\..\packages\database\src\Cadence.Database.csproj" />
+    <ProjectReference Include="..\..\..\packages\ddf\src\Cadence.Ddf.csproj" />
     <ProjectReference Include="..\..\..\packages\security\src\Cadence.Security.csproj" />
     <ProjectReference Include="..\..\..\packages\telemetry\src\Cadence.Telemetry.csproj" />
     <ProjectReference Include="..\..\..\packages\kernel\src\Cadence.Kernel.Abstractions\Cadence.Kernel.Abstractions.csproj" />

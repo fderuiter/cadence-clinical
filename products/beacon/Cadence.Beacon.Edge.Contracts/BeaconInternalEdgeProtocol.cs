@@ -1,0 +1,159 @@
+using System;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Cadence.Beacon.Edge.Contracts;
+
+/// <summary>
+/// Wire header names and cryptographic signing helpers for the mediated internal channel
+/// between <c>Cadence.Beacon.Portal</c> and <c>Cadence.Platform.Host</c>.
+/// </summary>
+public static class BeaconInternalEdgeProtocol
+{
+    /// <summary>Environment variable name for the dedicated non-staff mutual HMAC key.</summary>
+    public const string InternalKeyEnvironmentVariable = "BEACON_EDGE_INTERNAL_KEY"; // pragma: allowlist secret
+
+    /// <summary>Hierarchical configuration key for the dedicated non-staff mutual HMAC key.</summary>
+    public const string InternalKeyConfigurationKey = "BeaconPortal:InternalEdgeKey";
+
+    /// <summary>Environment variable name for the internal Beacon backend base URL.</summary>
+    public const string InternalUrlEnvironmentVariable = "BEACON_INTERNAL_URL";
+
+    /// <summary>Hierarchical configuration key for the internal Beacon backend base URL.</summary>
+    public const string InternalUrlConfigurationKey = "BeaconPortal:InternalBackendUrl";
+
+    /// <summary>Route prefix for internal-only participant endpoints on <c>Cadence.Platform.Host</c>.</summary>
+    public const string InternalRoutePrefix = "/internal/v1/beacon/participant";
+
+    /// <summary>Minimum allowed length for <see cref="InternalKeyEnvironmentVariable"/> (256-bit floor).</summary>
+    public const int MinimumKeyLength = 32;
+
+    /// <summary>Maximum permitted clock skew between edge proxy and internal backend.</summary>
+    public static readonly TimeSpan MaxClockSkew = TimeSpan.FromSeconds(60);
+
+    /// <summary>Forwarded participant tenant GUID header.</summary>
+    public const string TenantIdHeader = "X-Participant-Tenant-Id";
+
+    /// <summary>Forwarded participant subject GUID header.</summary>
+    public const string SubjectHeader = "X-Participant-Subject";
+
+    /// <summary>Forwarded comma-separated participant study assignments header.</summary>
+    public const string StudiesHeader = "X-Participant-Studies";
+
+    /// <summary>Forwarded verified participant display name header.</summary>
+    public const string DisplayNameHeader = "X-Participant-Display-Name";
+
+    /// <summary>Optional verified single-use step-up signature token identifier header.</summary>
+    public const string VerifiedSigTokenIdHeader = "X-Verified-Sig-Token-Id";
+
+    /// <summary>UTC Unix timestamp (seconds) header covered by the edge HMAC signature.</summary>
+    public const string TimestampHeader = "X-Beacon-Edge-Timestamp";
+
+    /// <summary>Lowercase hex HMAC-SHA256 signature header computed with <see cref="InternalKeyEnvironmentVariable"/>.</summary>
+    public const string SignatureHeader = "X-Beacon-Edge-Signature";
+
+    /// <summary>
+    /// Computes the lowercase hex HMAC-SHA256 signature over the canonical internal edge request envelope.
+    /// </summary>
+    /// <param name="keyBytes">UTF-8 bytes of the shared internal edge secret.</param>
+    /// <param name="httpMethod">HTTP method (e.g. GET, POST).</param>
+    /// <param name="path">Absolute request path (e.g. <c>/internal/v1/beacon/participant/...</c>).</param>
+    /// <param name="timestampUnixSeconds">UTC Unix timestamp in seconds from <c>IClock</c>.</param>
+    /// <param name="tenantId">Participant tenant GUID string.</param>
+    /// <param name="participantSubject">Participant subject GUID string.</param>
+    /// <param name="studies">Comma-separated assigned studies.</param>
+    /// <param name="displayName">Verified participant display name.</param>
+    /// <param name="verifiedSigTokenId">Optional verified single-use signature token ID.</param>
+    /// <returns>Lowercase hexadecimal HMAC-SHA256 digest.</returns>
+    public static string ComputeSignature(
+        byte[] keyBytes,
+        string httpMethod,
+        string path,
+        long timestampUnixSeconds,
+        string tenantId,
+        string participantSubject,
+        string studies,
+        string displayName,
+        string? verifiedSigTokenId = null)
+    {
+        ArgumentNullException.ThrowIfNull(keyBytes);
+        if (keyBytes.Length == 0)
+        {
+            throw new ArgumentException("Internal edge key must be non-empty.", nameof(keyBytes));
+        }
+
+        string canonical = string.Join(
+            '\n',
+            (httpMethod ?? string.Empty).Trim().ToUpperInvariant(),
+            (path ?? string.Empty).Trim(),
+            timestampUnixSeconds.ToString(CultureInfo.InvariantCulture),
+            (tenantId ?? string.Empty).Trim(),
+            (participantSubject ?? string.Empty).Trim(),
+            (studies ?? string.Empty).Trim(),
+            (displayName ?? string.Empty).Trim(),
+            (verifiedSigTokenId ?? string.Empty).Trim());
+
+        byte[] mac = HMACSHA256.HashData(keyBytes, Encoding.UTF8.GetBytes(canonical));
+        return Convert.ToHexStringLower(mac);
+    }
+
+    /// <summary>
+    /// Performs constant-time verification of an internal edge HMAC-SHA256 signature and timestamp window.
+    /// </summary>
+    /// <param name="keyBytes">UTF-8 bytes of the shared internal edge secret.</param>
+    /// <param name="httpMethod">HTTP method.</param>
+    /// <param name="path">Absolute request path.</param>
+    /// <param name="rawTimestamp">Raw timestamp header value.</param>
+    /// <param name="providedSignature">Raw signature header value.</param>
+    /// <param name="nowUtc">Current UTC time from <c>IClock</c>.</param>
+    /// <param name="tenantId">Forwarded tenant ID.</param>
+    /// <param name="participantSubject">Forwarded participant subject.</param>
+    /// <param name="studies">Forwarded studies.</param>
+    /// <param name="displayName">Forwarded display name.</param>
+    /// <param name="verifiedSigTokenId">Optional forwarded verified signature token ID.</param>
+    /// <returns>True when the timestamp is within <see cref="MaxClockSkew"/> and the HMAC matches.</returns>
+    public static bool VerifySignature(
+        byte[] keyBytes,
+        string httpMethod,
+        string path,
+        string? rawTimestamp,
+        string? providedSignature,
+        DateTimeOffset nowUtc,
+        string tenantId,
+        string participantSubject,
+        string studies,
+        string displayName,
+        string? verifiedSigTokenId = null)
+    {
+        if (keyBytes is null || keyBytes.Length == 0
+            || string.IsNullOrWhiteSpace(rawTimestamp)
+            || string.IsNullOrWhiteSpace(providedSignature)
+            || !long.TryParse(rawTimestamp.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long ts))
+        {
+            return false;
+        }
+
+        long nowSeconds = nowUtc.ToUnixTimeSeconds();
+        if (Math.Abs(nowSeconds - ts) > (long)MaxClockSkew.TotalSeconds)
+        {
+            return false;
+        }
+
+        string expected = ComputeSignature(
+            keyBytes,
+            httpMethod,
+            path,
+            ts,
+            tenantId,
+            participantSubject,
+            studies,
+            displayName,
+            verifiedSigTokenId);
+
+        byte[] expectedBytes = Encoding.UTF8.GetBytes(expected);
+        byte[] actualBytes = Encoding.UTF8.GetBytes(providedSignature.Trim().ToLowerInvariant());
+        return expectedBytes.Length == actualBytes.Length
+            && CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);
+    }
+}

@@ -643,9 +643,9 @@ public static class CiPlan
                 {
                     ["CADENCE_TEST_BROWSER"] = "1",
                     ["CADENCE_TEST_EVIDENCE_DIR"] = RtmGeneratorService.DefaultResultsDir,
-                    ["DEMO_MODE"] = "false",
+                    ["DEMO_MODE"] = "true",
                 },
-                Commands = [Pnpm("--filter", "web", "test:e2e:workflows")],
+                Commands = [Pnpm("--filter", "web", "test:e2e:demo-workflows")],
             },
             new(E2eJob, "Run Browser-to-Database Correction Integration Test")
             {
@@ -660,6 +660,22 @@ public static class CiPlan
                         with
                         {
                             CiText = "dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_browser\"",
+                        },
+                ],
+            },
+            new(E2eJob, "Run Live Postgres SigningProxy E2E Workflow Tests")
+            {
+                NeedsPostgres = true,
+                ScopedDatabaseTest = true,
+                Environment = new Dictionary<string, string> { ["CADENCE_TEST_BROWSER"] = "1" },
+                Commands =
+                [
+                    Dotnet("test", "tests/Cadence.E2ETests/Cadence.E2ETests.csproj", "--configuration", "Release",
+                        "--filter", "FullyQualifiedName~LiveStackBrowserE2ETests",
+                        "--results-directory", RtmGeneratorService.DefaultResultsDir, "--logger", "trx;LogFilePrefix=gxp_live_browser")
+                        with
+                        {
+                            CiText = "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_live_browser\"",
                         },
                 ],
             },

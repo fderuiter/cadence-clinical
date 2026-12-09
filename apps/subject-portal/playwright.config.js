@@ -20,6 +20,10 @@ const chromiumLaunchOptions = buildChromiumLaunchOptions(chromium, {
   ],
 });
 
+const isLiveNonDemo = process.env.DEMO_MODE === "false";
+const liveGatewayUrl =
+  process.env.CADENCE_GATEWAY_URL || "http://localhost:8000";
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
@@ -57,25 +61,28 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command:
-        "VITE_API_BASE_URL=http://127.0.0.1:5174 VITE_KEYCLOAK_URL=http://127.0.0.1:8080/ ./node_modules/.bin/vite build --base=/subject-portal/ --outDir node_modules/.e2e-prod && exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-prod --host 127.0.0.1 --port 5174 --strictPort",
+      command: `VITE_API_BASE_URL=${isLiveNonDemo ? liveGatewayUrl : "http://127.0.0.1:5174"} VITE_KEYCLOAK_URL=http://127.0.0.1:8080/ ./node_modules/.bin/vite build --base=/subject-portal/ --outDir node_modules/.e2e-prod && exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-prod --host 127.0.0.1 --port 5174 --strictPort`,
       url: "http://127.0.0.1:5174/subject-portal/",
       reuseExistingServer: false,
       timeout: 120000,
     },
-    {
-      command:
-        "VITE_API_BASE_URL=http://127.0.0.1:5175 VITE_KEYCLOAK_URL=http://127.0.0.1:8080/ ./node_modules/.bin/vite build --mode demo --base=/subject-portal/ --outDir node_modules/.e2e-demo && exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-demo --host 127.0.0.1 --port 5175 --strictPort",
-      url: "http://127.0.0.1:5175/subject-portal/",
-      reuseExistingServer: false,
-      timeout: 120000,
-    },
-    {
-      command:
-        "VITE_BASE_PATH=/cadence-clinical/subject-portal/ ./node_modules/.bin/vite build --mode demo --outDir node_modules/.e2e-staged-subpath && exec env VITE_BASE_PATH=/cadence-clinical/subject-portal/ ./node_modules/.bin/vite preview --outDir node_modules/.e2e-staged-subpath --host 127.0.0.1 --port 5176 --strictPort",
-      url: "http://127.0.0.1:5176/cadence-clinical/subject-portal/",
-      reuseExistingServer: false,
-      timeout: 120000,
-    },
+    ...(isLiveNonDemo
+      ? []
+      : [
+          {
+            command:
+              "VITE_API_BASE_URL=http://127.0.0.1:5175 VITE_KEYCLOAK_URL=http://127.0.0.1:8080/ ./node_modules/.bin/vite build --mode demo --base=/subject-portal/ --outDir node_modules/.e2e-demo && exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-demo --host 127.0.0.1 --port 5175 --strictPort",
+            url: "http://127.0.0.1:5175/subject-portal/",
+            reuseExistingServer: false,
+            timeout: 120000,
+          },
+          {
+            command:
+              "VITE_BASE_PATH=/cadence-clinical/subject-portal/ ./node_modules/.bin/vite build --mode demo --outDir node_modules/.e2e-staged-subpath && exec env VITE_BASE_PATH=/cadence-clinical/subject-portal/ ./node_modules/.bin/vite preview --outDir node_modules/.e2e-staged-subpath --host 127.0.0.1 --port 5176 --strictPort",
+            url: "http://127.0.0.1:5176/cadence-clinical/subject-portal/",
+            reuseExistingServer: false,
+            timeout: 120000,
+          },
+        ]),
   ],
 });

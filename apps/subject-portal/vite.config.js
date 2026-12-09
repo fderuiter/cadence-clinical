@@ -24,9 +24,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const DEV_PORT = 5174;
-// Where the dev server's /api proxy forwards: the API gateway (the AppHost passes its endpoint; docker compose names
-// the front proxy).
-const GATEWAY_URL = process.env.CADENCE_GATEWAY_URL || "http://localhost:8000";
+// Where the dev server's /api proxy forwards: the isolated DB-free Beacon participant edge (AppHost passes its endpoint;
+// docker compose names beacon-portal).
+const BEACON_PORTAL_URL =
+  process.env.CADENCE_BEACON_PORTAL_URL || "http://localhost:8021";
 
 export { injectHoistedPortalCspMeta, resolvePortalOidcOrigin };
 
@@ -176,7 +177,7 @@ export default defineConfig(({ mode }) => ({
   server: {
     port: DEV_PORT,
     strictPort: true,
-    proxy: createViteGatewayProxy(GATEWAY_URL),
+    proxy: createViteGatewayProxy(BEACON_PORTAL_URL),
   },
   preview: {
     host: "::",

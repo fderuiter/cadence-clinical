@@ -60,7 +60,7 @@ public sealed class AssureCapaRecord : IGxPAuditable
 
     public string Summary { get; init; } = string.Empty;
 
-    public string AuditBlockHash { get; init; } = string.Empty;
+    public string AuditBlockHash { get; set; } = string.Empty;
 
     public DateTimeOffset OpenedAtUtc { get; init; }
 

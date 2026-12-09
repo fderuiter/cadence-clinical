@@ -124,6 +124,10 @@ export interface PaletteTarget {
   nodeKind?: string;
   /** Optional natural code of the hit. */
   nodeCode?: string | null;
+  /** Optional human-readable label for peek drawer presentation. */
+  nodeLabel?: string | null;
+  /** When true (e.g. Shift+Enter), navigate directly to full workspace view instead of opening peek drawer. */
+  directNavigate?: boolean;
   /** A question for the inspector's Assist pane (ADR-2635). */
   ask?: string;
   /** Authorized workflow or orientation route path. */
