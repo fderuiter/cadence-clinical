@@ -2446,15 +2446,15 @@ const FAMILY_CATEGORY_META: Record<
     categoryId: "cat-study-authoring",
     categoryName: "Study Authoring & MDR",
   },
-  Capture: {
+  Folio: {
     categoryId: "cat-data-management",
     categoryName: "Data Management & Coding",
   },
-  Orbit: {
+  Atlas: {
     categoryId: "cat-site-monitoring",
     categoryName: "Site Monitoring & CTMS",
   },
-  Engage: {
+  Beacon: {
     categoryId: "cat-clinical-ops",
     categoryName: "Clinical Operations",
   },

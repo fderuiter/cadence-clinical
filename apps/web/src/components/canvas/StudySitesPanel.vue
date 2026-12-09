@@ -18,7 +18,8 @@
       <router-link
         v-if="compact"
         id="btn-manage-study-sites"
-        class="btn btn-secondary"
+        class="btn"
+        :class="canManageSites ? 'btn-primary' : 'btn-secondary'"
         :to="resolvedManageSitesLocation"
       >
         {{ canManageSites ? "Manage sites" : "View sites" }}
@@ -48,8 +49,11 @@
         <div class="linked-site-main">
           <div class="linked-site-top">
             <strong class="linked-site-code">{{ site.site_code }}</strong>
-            <span class="site-country-badge">{{ site.country }}</span>
-            <span class="site-status-badge">{{ site.status }}</span>
+            <span class="site-meta-inline">
+              <span class="site-country-badge">{{ site.country }}</span>
+              <span aria-hidden="true"> · </span>
+              <span class="site-status-badge">{{ site.status }}</span>
+            </span>
           </div>
           <div class="linked-site-name">{{ site.site_name }}</div>
           <div class="linked-site-inst">
@@ -682,13 +686,16 @@ async function submitRegisterSite() {
   font-family: var(--semantic-font-mono);
 }
 
+.site-meta-inline {
+  font-size: 0.8rem;
+  color: var(--semantic-color-text-muted);
+}
+
 .site-country-badge,
 .site-status-badge {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--accent-bg);
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--semantic-color-text-muted);
 }
 
 .linked-site-name {

@@ -863,9 +863,9 @@ const ALL_LAUNCHERS = [
     title: "Data collection",
     icon: "Clinical",
     description:
-      "Capture clinical visit observations, validate case report forms, and perform source data verification.",
+      "Record clinical visit observations, validate case report forms, and perform source data verification.",
     routeSpec: "ecrf",
-    badgeText: "Capture · Live",
+    badgeText: "Folio · Live",
     badgeClass: "badge-active",
     featured: true,
   },
@@ -876,7 +876,7 @@ const ALL_LAUNCHERS = [
     description:
       "Track site activation requirements, startup milestones, and operational site readiness.",
     routeSpec: "site-readiness",
-    badgeText: "Orbit · Live",
+    badgeText: "Atlas · Live",
     badgeClass: "badge-active",
     featured: true,
   },
