@@ -949,7 +949,7 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
       baseNow.getTime() + 15 * 60 * 1000
     ).toISOString();
     globalThis.fetch = vi.fn(async (url) => {
-      if (String(url).includes("verify-liveness")) {
+      if (String(url).includes("/consent/liveness")) {
         return {
           ok: true,
           status: 200,
@@ -1039,9 +1039,9 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
     expect(signBtn.disabled).toBe(true);
     expect(banner.getAttribute("role")).toBe("alert");
     expect(banner.textContent).toMatch(/expired/i);
-    expect(readinessHint.textContent).toContain("Step 2: Quick Camera Check");
+    expect(readinessHint.textContent).toContain("Step 3: Quick Camera Check");
 
-    // Even if consentLivenessToken was still set when verifyAndSubmitSignature is invoked with an expired timestamp, capture-consent is never called
+    // Even if consentLivenessToken was still set when verifyAndSubmitSignature is invoked with an expired timestamp, participant consent capture is never called
     state.consentLivenessToken = "stale_live_tok";
     state.consentLivenessExpiresAt = new Date(Date.now() - 5000).toISOString();
     document.getElementById("sign-username").value = userId;
@@ -1049,7 +1049,7 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
 
     const captureSpy = vi.fn();
     globalThis.fetch = vi.fn(async (url) => {
-      if (String(url).includes("capture-consent")) {
+      if (String(url).endsWith("/consent")) {
         captureSpy();
       }
       return {

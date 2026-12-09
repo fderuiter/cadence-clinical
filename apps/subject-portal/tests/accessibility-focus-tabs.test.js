@@ -481,14 +481,13 @@ describe("Subject Portal Focus Traps, Closed Drawer Inertness, and 6-Tab Navigat
     await settle();
     state.pinSetup.isOpen = false;
     await settle();
-    expect(document.querySelectorAll('.nav-tabs [role="tab"]')).toHaveLength(1);
+    expect(document.querySelectorAll('.nav-tabs [role="tab"]')).toHaveLength(2);
 
     // Gated views without rendered tabs must use role="region" + aria-label with zero dangling aria-labelledby
     for (const [viewId, expectedLabel] of [
       ["view-tasks", "My Daily Questionnaires"],
       ["view-compliance", "My Compliance Overview"],
       ["view-inbox", "My Notification Inbox"],
-      ["view-consent", "My Informed Consent Review"],
       ["view-lay-summaries", "Plain-Language Clinical Trial Results"],
     ]) {
       const panel = document.getElementById(viewId);
@@ -496,6 +495,12 @@ describe("Subject Portal Focus Traps, Closed Drawer Inertness, and 6-Tab Navigat
       expect(panel.getAttribute("aria-label")).toBe(expectedLabel);
       expect(panel.hasAttribute("aria-labelledby")).toBe(false);
     }
+
+    const consentPanelLive = document.getElementById("view-consent");
+    expect(consentPanelLive.getAttribute("role")).toBe("tabpanel");
+    expect(consentPanelLive.getAttribute("aria-labelledby")).toBe(
+      "btn-tab-btn-consent"
+    );
 
     for (const labelledEl of document.querySelectorAll("[aria-labelledby]")) {
       const refIds = labelledEl

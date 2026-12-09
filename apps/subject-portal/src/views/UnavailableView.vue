@@ -27,7 +27,7 @@
         {{ descriptionText }}
       </p>
       <a
-        v-if="canReturnToTasks || canReturnToWallet"
+        v-if="canReturnToTasks || canReturnToConsent || canReturnToWallet"
         id="btn-unavailable-return-tasks"
         :href="availableAction.href"
         class="btn btn-primary"
@@ -60,13 +60,19 @@ import { computed } from "vue";
 
 import { login } from "../features/auth.js";
 import { showView } from "../features/navigation.js";
-import { isScreenAvailable, screenTitle } from "../router/availability.js";
+import {
+  defaultPortalRouteName,
+  isScreenAvailable,
+  screenTitle,
+} from "../router/availability.js";
 import { ROUTER_BASE } from "../router/index.js";
+import { useConsentStore } from "../stores/consent.js";
 import { useSessionStore } from "../stores/session.js";
 import { useUiStore } from "../stores/ui.js";
 
 const ui = useUiStore();
 const sessionStore = useSessionStore();
+const consentStore = useConsentStore();
 
 const canReturnToTasks = computed(() => {
   void sessionStore.session?.isDemoMode;
@@ -76,12 +82,29 @@ const canReturnToTasks = computed(() => {
   return isScreenAvailable("tasks");
 });
 
+const canReturnToConsent = computed(() => {
+  void sessionStore.session?.isDemoMode;
+  void sessionStore.session?.token;
+  void sessionStore.session?.userId;
+  void sessionStore.session?.isOfflineMode;
+  void consentStore.consentSigned;
+  return (
+    !canReturnToTasks.value &&
+    isScreenAvailable("consent") &&
+    defaultPortalRouteName() === "consent"
+  );
+});
+
 const canReturnToWallet = computed(() => {
   void sessionStore.session?.isDemoMode;
   void sessionStore.session?.token;
   void sessionStore.session?.userId;
   void sessionStore.session?.isOfflineMode;
-  return !canReturnToTasks.value && isScreenAvailable("wallet");
+  return (
+    !canReturnToTasks.value &&
+    !canReturnToConsent.value &&
+    isScreenAvailable("wallet")
+  );
 });
 
 const normalizedBase = computed(() =>
@@ -93,7 +116,11 @@ const heading = computed(() => {
   if (screen) {
     return `${screenTitle(screen)} isn't available yet`;
   }
-  if (!canReturnToTasks.value && !canReturnToWallet.value) {
+  if (
+    !canReturnToTasks.value &&
+    !canReturnToConsent.value &&
+    !canReturnToWallet.value
+  ) {
     return "Sign in to access your participant portal";
   }
   return "This workflow isn't available yet";
@@ -105,6 +132,13 @@ const availableAction = computed(() => {
       viewId: "view-tasks",
       href: `${normalizedBase.value}/`,
       label: "Return to My Tasks",
+    };
+  }
+  if (canReturnToConsent.value) {
+    return {
+      viewId: "view-consent",
+      href: `${normalizedBase.value}/consent`,
+      label: "Go to My Consent",
     };
   }
   if (canReturnToWallet.value) {
@@ -125,12 +159,16 @@ const descriptionText = computed(() => {
   if (
     !ui.unavailableScreen &&
     !canReturnToTasks.value &&
+    !canReturnToConsent.value &&
     !canReturnToWallet.value
   ) {
-    return "Authenticate with your participant credentials to access your financial wallet and study stipends, or contact your study coordinator if you need assistance.";
+    return "Authenticate with your participant credentials to review informed consent or access your financial wallet and study stipends, or contact your study coordinator if you need assistance.";
   }
   if (canReturnToTasks.value) {
     return "This section is not open for your study right now. Nothing was changed or submitted. You can return to your tasks or contact your study coordinator if you have questions.";
+  }
+  if (canReturnToConsent.value) {
+    return "This section is not open for your study right now. Nothing was changed or submitted. You can open My Consent or contact your study coordinator if you have questions.";
   }
   if (canReturnToWallet.value) {
     return "This section is not open for your study right now. Nothing was changed or submitted. You can open My Wallet or contact your study coordinator if you have questions.";

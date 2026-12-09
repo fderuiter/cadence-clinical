@@ -93,6 +93,15 @@ public static class BeaconEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        participant.MapPost("/studies/{studyKey:guid}/consent/comprehension", SubmitParticipantComprehensionAttemptAsync)
+            .Produces<ParticipantComprehensionAttemptOutcome>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        participant.MapBeaconParticipantConsentRoutes();
+
         participant.MapPost("/studies/{studyKey:guid}/consent", SubmitParticipantConsentAsync)
             .RequireGxPProductSignature("beacon.consent.capture", static http => http.Request.Path.Value ?? string.Empty)
             .Produces<ParticipantConsentConfirmation>(StatusCodes.Status200OK)

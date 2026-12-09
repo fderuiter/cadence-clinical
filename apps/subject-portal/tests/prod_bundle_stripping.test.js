@@ -13,13 +13,11 @@ const DEMO_TAB_ICON_MODULES = [
   "clipboard-list",
   "trending-up",
   "mail",
-  "file-signature",
-  "file-pen-line",
   "scroll-text",
 ];
 
 describe("subject-portal non-demo production bundle stripping", () => {
-  it("excludes all six DEMO_AVAILABLE_SCREENS views and five demo tab icons while keeping WalletView and Wallet icon", async () => {
+  it("excludes all five demo-gated views and four demo tab icons while keeping ConsentView, WalletView, and their icons", async () => {
     const previousDemoMode = process.env.VITE_DEMO_MODE;
     delete process.env.VITE_DEMO_MODE;
 

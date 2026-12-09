@@ -690,11 +690,6 @@ export const SUBJECT_PORTAL_NON_DEMO_VIEW_LANDMARKS = Object.freeze({
     ariaLabel: "My Compliance Overview",
     includeSyncStatusLiveRegion: false,
   }),
-  "ConsentView.vue": Object.freeze({
-    id: "view-consent",
-    ariaLabel: "My Informed Consent Review",
-    includeSyncStatusLiveRegion: false,
-  }),
   "InboxView.vue": Object.freeze({
     id: "view-inbox",
     ariaLabel: "My Notification Inbox",

@@ -9,16 +9,19 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-vue-next";
-import { markRaw } from "vue";
+import { defineAsyncComponent, markRaw } from "vue";
 
 import { isDemoBuild } from "../utils/demoMode.js";
 import ComplianceView from "../views/ComplianceView.vue";
-import ConsentView from "../views/ConsentView.vue";
 import InboxView from "../views/InboxView.vue";
 import LaySummariesView from "../views/LaySummariesView.vue";
 import QuestionnaireView from "../views/QuestionnaireView.vue";
 import TasksView from "../views/TasksView.vue";
 import WalletView from "../views/WalletView.vue";
+
+const ConsentView = defineAsyncComponent(
+  () => import("../views/ConsentView.vue")
+);
 
 const includeDemoTabIcons = isDemoBuild() || import.meta.env?.MODE === "test";
 
@@ -80,7 +83,7 @@ export const viewRoutes = [
       tab: {
         id: "consent",
         label: "My Consent",
-        icon: includeDemoTabIcons ? markRaw(FileSignature) : null,
+        icon: markRaw(FileSignature),
       },
     },
   },

@@ -70,6 +70,7 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
         services.TryAddScoped<IBeaconSubjectService, BeaconSubjectService>();
         services.TryAddScoped<EConsentCompletedConsumer>();
         services.TryAddSingleton<BeaconWorkflowStore>();
+        services.TryAddSingleton<IBeaconBiometricLivenessEvaluator>(UnavailableBeaconBiometricLivenessEvaluator.Instance);
         services.TryAddSingleton<IBeaconConsentService, BeaconConsentService>();
         services.TryAddSingleton<IBeaconOfflineReplayService, BeaconOfflineReplayService>();
         services.TryAddScoped<IBeaconEproIngestionService, BeaconEproIngestionService>();

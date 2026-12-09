@@ -59,46 +59,37 @@ export function bindPortalControls() {
     btnModalSign.addEventListener("click", verifyAndSubmitSignature);
 
   // eConsent visual element binding
-  const langSelector = document.getElementById("consent-lang-selector");
-  if (langSelector) {
-    langSelector.addEventListener("change", () => {
-      void loadConsentDetails();
-    });
-  }
+  const bindConsentControl = (id, eventName, handler) => {
+    const el = document.getElementById(id);
+    if (el && !el.dataset.consentBound) {
+      el.dataset.consentBound = "true";
+      el.addEventListener(eventName, handler);
+    }
+  };
 
-  const btnRetryConsent = document.getElementById("btn-retry-consent");
-  if (btnRetryConsent) {
-    btnRetryConsent.addEventListener("click", () => {
-      loadConsentDetails();
-    });
-  }
+  bindConsentControl("consent-lang-selector", "change", () => {
+    void loadConsentDetails();
+  });
 
-  const btnSubmitAnswers = document.getElementById(
-    "btn-submit-consent-answers"
-  );
-  if (btnSubmitAnswers) {
-    btnSubmitAnswers.addEventListener("click", () => {
-      submitConsentAnswers();
-    });
-  }
+  bindConsentControl("btn-retry-consent", "click", () => {
+    void loadConsentDetails();
+  });
 
-  const btnVerifyLiveness = document.getElementById("btn-verify-liveness");
-  if (btnVerifyLiveness) {
-    btnVerifyLiveness.addEventListener("click", () => {
-      verifyBiometricLiveness();
-    });
-  }
+  bindConsentControl("btn-submit-consent-answers", "click", () => {
+    void submitConsentAnswers();
+  });
 
-  const btnTriggerSign = document.getElementById("btn-trigger-consent-sign");
-  if (btnTriggerSign) {
-    btnTriggerSign.addEventListener("click", () => {
-      if (isConsentLivenessExpired()) {
-        ensureConsentLivenessFresh();
-        return;
-      }
-      openSignatureModal("consent");
-    });
-  }
+  bindConsentControl("btn-verify-liveness", "click", () => {
+    void verifyBiometricLiveness();
+  });
+
+  bindConsentControl("btn-trigger-consent-sign", "click", () => {
+    if (isConsentLivenessExpired()) {
+      ensureConsentLivenessFresh();
+      return;
+    }
+    openSignatureModal("consent");
+  });
 
   // Retry Handlers
   const btnRetryTasks = document.getElementById("btn-retry-tasks");

@@ -129,8 +129,14 @@ function resolveRootStudyRoute() {
   if (isScreenAvailable("tasks")) {
     return { viewId: "view-tasks", href: "/" };
   }
+  if (isScreenAvailable("consent") && !consentStore.consentSigned) {
+    return { viewId: "view-consent", href: "/consent" };
+  }
   if (isScreenAvailable("wallet")) {
     return { viewId: "view-wallet", href: "/wallet" };
+  }
+  if (isScreenAvailable("consent")) {
+    return { viewId: "view-consent", href: "/consent" };
   }
   return { viewId: "view-unavailable", href: "/unavailable" };
 }

@@ -1,7 +1,7 @@
 <template>
   <section
     id="view-consent"
-    class="portal-view"
+    class="portal-view consent-shell"
     :class="{ active: ui.currentView === 'view-consent' }"
     :hidden="ui.currentView !== 'view-consent'"
     :inert="ui.currentView !== 'view-consent' || undefined"
@@ -10,57 +10,43 @@
     :aria-label="hasConsentTab ? undefined : 'My Informed Consent Review'"
     tabindex="0"
   >
-    <div class="view-header">
-      <h1 id="consent-view-heading" tabindex="-1">
-        My Informed Consent Review
-      </h1>
-      <p>
-        Please read the study details below, complete the comprehension check,
-        and submit your digital signature.
-      </p>
-    </div>
-
-    <!-- Language selector for approved content -->
-    <div
-      class="card"
-      style="
-        margin-bottom: 16px;
-        padding: 12px 16px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-      "
-    >
-      <div>
-        <label
-          for="consent-lang-selector"
-          style="font-weight: bold; margin-right: 8px"
-          >Select Language:</label
-        >
+    <!-- Compact Header & Persistent Language Selector -->
+    <header class="consent-top-bar">
+      <div class="consent-top-bar-title">
+        <h1 id="consent-view-heading" tabindex="-1">Informed Consent</h1>
+        <p class="consent-subtitle">
+          Review the study information, confirm your understanding, complete a
+          quick camera check, and sign.
+        </p>
+      </div>
+      <div class="consent-lang-control">
+        <label for="consent-lang-selector" class="consent-lang-label">
+          Language
+        </label>
         <select
           id="consent-lang-selector"
           :value="consent.consentLanguage"
-          style="
-            min-height: var(--touch-target-min);
-            padding: var(--spacing-xs) var(--spacing-sm);
-            border-radius: 6px;
-            border: 1px solid var(--semantic-color-border-control);
-            background: var(--semantic-color-surface);
-            color: var(--semantic-color-text);
-            font-size: var(--font-size-md);
-            cursor: pointer;
-          "
+          class="consent-lang-select"
+          style="min-height: var(--touch-target-min)"
         >
-          <option value="en">English (en)</option>
-          <option value="es">Español (es)</option>
-          <option value="nl">Nederlands (nl)</option>
-          <option value="fr">Français (fr)</option>
+          <option
+            v-for="opt in localeOptions"
+            :key="opt.code"
+            :value="opt.code"
+          >
+            {{ opt.label }}
+          </option>
         </select>
       </div>
-      <span id="consent-status-badge" class="status-pill pending"
-        >Pending Check</span
-      >
+    </header>
+
+    <div
+      id="consent-lang-announcement"
+      class="sr-only"
+      role="status"
+      aria-live="polite"
+    >
+      {{ consent.consentLanguageAnnouncement }}
     </div>
 
     <!-- Loading indicator -->
@@ -71,184 +57,184 @@
     <!-- Failure container -->
     <div
       id="consent-failure"
-      class="card error-state"
-      style="
-        display: none;
-        text-align: center;
-        padding: 32px;
-        border: 1px solid var(--danger);
-        margin-bottom: 16px;
-      "
+      class="card consent-error-card"
+      style="display: none"
     >
-      <p style="color: var(--danger); font-weight: bold; font-size: 16px">
-        Failed to load consent form.
-      </p>
-      <p id="consent-error-msg" style="font-size: 14px; margin-bottom: 12px">
-        Unknown error
-      </p>
-      <button id="btn-retry-consent" type="button" class="btn btn-primary">
+      <p class="consent-error-title">Failed to load consent form.</p>
+      <p id="consent-error-msg" class="consent-error-detail">Unknown error</p>
+      <button
+        id="btn-retry-consent"
+        type="button"
+        class="btn consent-btn-emerald"
+      >
         Retry
       </button>
     </div>
 
-    <!-- Consent Document Content & Visual Renderer -->
+    <!-- Guided 4-Step Consent Flow -->
     <div id="consent-content-wrapper" style="display: none">
-      <!-- Metadata and Clauses -->
-      <div class="card" style="margin-bottom: 24px">
-        <h2
-          id="consent-template-title"
-          style="
-            margin-top: 0;
-            font-size: 18px;
-            color: var(--semantic-color-text);
-          "
-        >
-          Informed Consent Form
-        </h2>
-        <div
-          id="consent-metadata-display"
-          style="
-            font-size: 12px;
-            color: var(--text-muted);
-            border-bottom: 1px solid var(--semantic-color-border);
-            padding-bottom: 12px;
-            margin-bottom: 16px;
-          "
-        >
-          <!-- Dynamically populated template metadata -->
+      <!-- Horizontal 4-Step Progress Indicator -->
+      <nav
+        v-show="!consent.consentSigned"
+        aria-label="Consent progress"
+        class="consent-stepper-nav"
+      >
+        <ol class="consent-stepper-list">
+          <li
+            v-for="step in steps"
+            :key="step.number"
+            class="consent-stepper-item"
+            :class="{
+              'is-active': consent.consentActiveStep === step.number,
+              'is-complete': step.completed,
+            }"
+          >
+            <button
+              :id="`consent-step-tab-${step.number}`"
+              type="button"
+              class="consent-stepper-btn"
+              :aria-current="
+                consent.consentActiveStep === step.number ? 'step' : undefined
+              "
+              @click="goToStep(step.number)"
+            >
+              <span class="consent-stepper-num" aria-hidden="true">
+                <ClinicalIcon v-if="step.completed" name="check" :size="14" />
+                <template v-else>{{ step.number }}</template>
+              </span>
+              <span class="consent-stepper-label">{{ step.label }}</span>
+            </button>
+          </li>
+        </ol>
+      </nav>
+
+      <!-- Step 1: Review Informed Consent Document -->
+      <div
+        v-show="!consent.consentSigned && consent.consentActiveStep === 1"
+        id="consent-review-step"
+        class="consent-step-surface"
+      >
+        <div class="consent-doc-header">
+          <h2 id="consent-step-1-heading" tabindex="-1" class="sr-only">
+            Step 1 of 4: Review Informed Consent
+          </h2>
+          <h2 id="consent-template-title" class="consent-doc-title">
+            Informed Consent Form
+          </h2>
+          <div id="consent-metadata-display" class="consent-metadata-row">
+            <!-- Dynamically populated template metadata -->
+          </div>
         </div>
+
         <div
           id="consent-clauses-container"
           tabindex="-1"
-          style="
-            line-height: 1.6;
-            display: flex;
-            flex-direction: column;
-            gap: 16px;
-          "
+          class="consent-clauses-list"
         >
           <!-- Dynamically populated clauses -->
         </div>
-      </div>
 
-      <!-- Comprehension Check Form Section -->
-      <div
-        id="consent-comprehension-card"
-        class="card"
-        tabindex="-1"
-        style="margin-bottom: 24px"
-      >
-        <h2
-          style="
-            margin-top: 0;
-            font-size: 18px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-          "
-        >
-          <ClinicalIcon name="book-open" :size="20" />
-          <span>Step 1: Quick Understanding Check</span>
-        </h2>
-        <p
-          style="font-size: 14px; color: var(--text-muted); margin-bottom: 16px"
-        >
-          Please answer these short questions to confirm the key study details,
-          benefits, and risks.
-        </p>
-
-        <!-- Status Feedback region -->
-        <div
-          id="comprehension-status-banner"
-          style="
-            display: none;
-            padding: 12px;
-            border-radius: 6px;
-            margin-bottom: 16px;
-            font-size: 14px;
-            font-weight: 600;
-          "
-          role="status"
-          aria-live="polite"
-        >
-          <!-- Success / Failure live statuses -->
-        </div>
-
-        <div id="consent-questions-container">
-          <!-- Dynamically rendered questions using radio grids -->
-        </div>
-
-        <div class="form-actions" style="margin-top: 20px">
+        <div class="consent-cta-bar">
           <button
-            id="btn-submit-consent-answers"
+            id="btn-consent-continue-check"
             type="button"
-            class="btn btn-primary"
+            class="btn consent-btn-emerald consent-cta-primary"
+            @click="goToStep(2)"
           >
-            Verify and Submit Answers
+            Continue to Understanding Check
           </button>
         </div>
       </div>
 
-      <!-- Signature Section -->
-      <!-- Camera Identity Check Section -->
+      <!-- Step 2: Understanding Check -->
       <div
-        id="consent-liveness-card"
-        class="card"
+        id="consent-comprehension-card"
+        class="consent-step-surface"
+        :class="{ 'is-step-hidden': consent.consentActiveStep !== 2 }"
         tabindex="-1"
-        style="margin-bottom: 24px"
       >
         <h2
-          style="
-            margin-top: 0;
-            font-size: 18px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-          "
+          id="consent-step-2-heading"
+          tabindex="-1"
+          class="consent-step-heading"
         >
-          <ClinicalIcon name="video" :size="20" />
-          <span>Step 2: Quick Camera Check</span>
+          <ClinicalIcon name="book-open" :size="20" />
+          <span>Understanding Check</span>
         </h2>
-        <p
-          style="font-size: 14px; color: var(--text-muted); margin-bottom: 16px"
-        >
-          Please complete a quick camera check so we can confirm it is really
-          you signing. Your camera preview stays in temporary memory and no
-          photos or videos are saved.
+        <p class="consent-step-intro">
+          Answer these brief questions to confirm the key study details,
+          benefits, and your right to withdraw at any time.
         </p>
 
-        <!-- Status Feedback region -->
         <div
-          id="liveness-status-banner"
-          style="
-            display: none;
-            padding: 12px;
-            border-radius: 6px;
-            margin-bottom: 16px;
-            font-size: 14px;
-            font-weight: 600;
-          "
+          id="comprehension-status-banner"
+          class="consent-status-banner"
+          style="display: none"
           role="status"
           aria-live="polite"
         >
           <!-- Success / Failure live statuses -->
         </div>
 
-        <div
-          id="liveness-camera-simulator"
-          style="
-            border: 2px dashed var(--semantic-color-border-control);
-            border-radius: 8px;
-            padding: 24px;
-            text-align: center;
-            background: var(--semantic-color-surface-muted);
-            margin-bottom: 16px;
-          "
+        <div id="consent-questions-container" class="consent-questions-wrap">
+          <!-- Dynamically rendered questions -->
+        </div>
+
+        <div class="consent-cta-bar">
+          <button
+            id="btn-consent-back-review"
+            type="button"
+            class="btn btn-secondary consent-cta-back"
+            @click="goToStep(1)"
+          >
+            Back to Review
+          </button>
+          <button
+            id="btn-submit-consent-answers"
+            type="button"
+            class="btn consent-btn-emerald consent-cta-primary"
+          >
+            Verify &amp; Continue
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 3: Camera Identity Check -->
+      <div
+        id="consent-liveness-card"
+        class="consent-step-surface"
+        :class="{ 'is-step-hidden': consent.consentActiveStep !== 3 }"
+        tabindex="-1"
+      >
+        <h2
+          id="consent-step-3-heading"
+          tabindex="-1"
+          class="consent-step-heading"
         >
-          <div style="margin-bottom: 8px">
-            <ClinicalIcon name="camera" :size="20" />
+          <ClinicalIcon name="video" :size="20" />
+          <span>Quick Camera Check</span>
+        </h2>
+        <p class="consent-step-intro">
+          Complete a brief camera check to confirm it is really you signing.
+          Your camera preview stays strictly in temporary memory and no photos
+          or videos are saved.
+        </p>
+
+        <div
+          id="liveness-status-banner"
+          class="consent-status-banner"
+          style="display: none"
+          role="status"
+          aria-live="polite"
+        >
+          <!-- Success / Failure live statuses -->
+        </div>
+
+        <div id="liveness-camera-simulator" class="consent-camera-frame">
+          <div class="consent-camera-icon">
+            <ClinicalIcon name="camera" :size="24" />
           </div>
-          <p style="margin: 0; font-size: 14px; font-weight: 500">
+          <p class="consent-camera-title">
             {{
               isDemo
                 ? "Simulated Camera Preview (Demo Mode)"
@@ -257,9 +243,7 @@
                   : "Live Camera Verification Unavailable"
             }}
           </p>
-          <p
-            style="margin: 4px 0 0 0; font-size: 12px; color: var(--text-muted)"
-          >
+          <p class="consent-camera-hint">
             {{
               isDemo
                 ? "Select Complete Camera Check to preview verification in demo mode."
@@ -270,47 +254,51 @@
           </p>
         </div>
 
-        <div
-          class="form-actions"
-          style="display: flex; gap: 12px; flex-wrap: wrap"
-        >
+        <p id="liveness-coordinator-guidance" class="consent-coordinator-note">
+          Need help with your camera? Ask your study coordinator to complete an
+          in-person or video check with you.
+        </p>
+
+        <div class="consent-cta-bar">
+          <button
+            id="btn-consent-back-check"
+            type="button"
+            class="btn btn-secondary consent-cta-back"
+            @click="goToStep(2)"
+          >
+            Back
+          </button>
           <button
             id="btn-verify-liveness"
             type="button"
-            class="btn btn-primary"
+            class="btn consent-btn-emerald consent-cta-primary"
           >
             Complete Camera Check
           </button>
         </div>
-        <p
-          id="liveness-coordinator-guidance"
-          style="margin: 12px 0 0 0; font-size: 13px; color: var(--text-muted)"
-        >
-          Need help with your camera? Ask your study coordinator to complete an
-          in-person or video check with you.
-        </p>
       </div>
 
-      <!-- Signature Section -->
-      <div id="consent-signature-card" class="card" style="margin-bottom: 24px">
+      <!-- Step 4: Electronic Signature -->
+      <div
+        id="consent-signature-card"
+        class="consent-step-surface"
+        :class="{ 'is-step-hidden': consent.consentActiveStep !== 4 }"
+        tabindex="-1"
+      >
         <h2
-          style="
-            margin-top: 0;
-            font-size: 18px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-          "
+          id="consent-step-4-heading"
+          tabindex="-1"
+          class="consent-step-heading"
         >
           <ClinicalIcon name="file-signature" :size="20" />
-          <span>Step 3: Electronic Signature</span>
+          <span>Electronic Signature</span>
         </h2>
-        <p
-          style="font-size: 14px; color: var(--text-muted); margin-bottom: 12px"
-        >
-          By signing this document, you confirm that you have read this informed
-          consent, have passed the verification, and agree to participate.
+        <p class="consent-step-intro">
+          By signing this informed consent, you confirm that you have reviewed
+          the study document, passed the understanding and camera checks, and
+          voluntarily agree to participate.
         </p>
+
         <div
           id="consent-sign-readiness-hint"
           class="consent-readiness-hint"
@@ -322,21 +310,30 @@
             id="link-jump-comprehension"
             href="#consent-comprehension-card"
             class="consent-step-link"
-            >Step 1: Quick Understanding Check</ClinicalAnchorLink
+            >Step 2: Understanding Check</ClinicalAnchorLink
           >
           and
           <ClinicalAnchorLink
             id="link-jump-liveness"
             href="#consent-liveness-card"
             class="consent-step-link"
-            >Step 2: Quick Camera Check</ClinicalAnchorLink
+            >Step 3: Camera Check</ClinicalAnchorLink
           >.
         </div>
-        <div class="form-actions">
+
+        <div class="consent-cta-bar">
+          <button
+            id="btn-consent-back-camera"
+            type="button"
+            class="btn btn-secondary consent-cta-back"
+            @click="goToStep(3)"
+          >
+            Back
+          </button>
           <button
             id="btn-trigger-consent-sign"
             type="button"
-            class="btn btn-primary"
+            class="btn consent-btn-emerald consent-cta-primary"
             aria-describedby="consent-sign-readiness-hint"
             disabled
           >
@@ -345,47 +342,74 @@
         </div>
       </div>
 
-      <!-- Signed Confirmation Card -->
+      <!-- Confirmed Receipt Card -->
       <div
         id="consent-signed-card"
-        class="card"
-        style="
-          display: none;
-          margin-bottom: 24px;
-          background: var(--semantic-color-success-bg);
-          border: 1px solid var(--semantic-color-success);
-        "
+        class="consent-receipt-surface"
+        style="display: none"
       >
         <h2
           id="consent-signed-heading"
           tabindex="-1"
-          style="
-            margin-top: 0;
-            font-size: 18px;
-            color: var(--semantic-color-success);
-            display: flex;
-            align-items: center;
-            gap: 8px;
-          "
+          class="consent-receipt-heading"
         >
-          <ClinicalIcon name="check" :size="16" />
+          <ClinicalIcon name="check" :size="20" />
           <span>Informed Consent Signed &amp; Archived</span>
         </h2>
-        <p
-          style="margin: 0; font-size: 14px; color: var(--semantic-color-text)"
-        >
-          Your electronic signature has been verified and recorded for this
-          study consent version.
+        <p class="consent-receipt-intro">
+          Your electronic signature has been verified and recorded in the study
+          audit log.
         </p>
+        <dl class="consent-receipt-details">
+          <div class="consent-receipt-row">
+            <dt>Document</dt>
+            <dd>
+              {{
+                consent.consentSignedReceipt?.templateTitle ||
+                consent.consentContent?.template_name ||
+                "Main Informed Consent Form"
+              }}
+            </dd>
+          </div>
+          <div class="consent-receipt-row">
+            <dt>Signed Revision</dt>
+            <dd id="consent-signed-revision">
+              {{
+                consent.consentSignedReceipt?.revision ||
+                consent.consentContent?.consent_revision ||
+                "v1.0"
+              }}
+            </dd>
+          </div>
+          <div class="consent-receipt-row">
+            <dt>Signed Timestamp</dt>
+            <dd id="consent-signed-timestamp">
+              {{ signedTimestampDisplay }}
+            </dd>
+          </div>
+        </dl>
       </div>
     </div>
   </section>
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
 import { ClinicalAnchorLink, ClinicalIcon } from "ui";
+import {
+  ensureConsentLivenessFresh,
+  isConsentLivenessExpired,
+  loadConsentDetails,
+  renderConsentUI,
+  submitConsentAnswers,
+  verifyBiometricLiveness,
+} from "../features/consent.js";
+import { openSignatureModal } from "../features/signature.js";
 
+import {
+  formatLocalReceiptTimestamp,
+  setConsentActiveStep,
+} from "../features/consent-edge.js";
 import { isScreenAvailable } from "../router/availability.js";
 import { useConsentStore } from "../stores/consent.js";
 import { useSessionStore } from "../stores/session.js";
@@ -395,6 +419,59 @@ import { isDemoModeActive } from "../utils/demoMode.js";
 const ui = useUiStore();
 const consent = useConsentStore();
 const session = useSessionStore();
+
+const ALL_LOCALE_LABELS = {
+  en: "English (en)",
+  es: "Español (es)",
+  nl: "Nederlands (nl)",
+  fr: "Français (fr)",
+};
+
+const localeOptions = computed(() => {
+  const supported =
+    Array.isArray(consent.consentSupportedLocales) &&
+    consent.consentSupportedLocales.length > 0
+      ? consent.consentSupportedLocales
+      : ["en", "es", "nl", "fr"];
+  return supported.map((code) => ({
+    code,
+    label: ALL_LOCALE_LABELS[code] || code,
+  }));
+});
+
+const steps = computed(() => [
+  {
+    number: 1,
+    label: "Review",
+    completed: consent.consentActiveStep > 1 || consent.consentPassed,
+  },
+  {
+    number: 2,
+    label: "Check",
+    completed: Boolean(consent.consentPassed),
+  },
+  {
+    number: 3,
+    label: "Camera",
+    completed: Boolean(consent.livenessVerified),
+  },
+  {
+    number: 4,
+    label: "Sign",
+    completed: Boolean(consent.consentSigned),
+  },
+]);
+
+const signedTimestampDisplay = computed(() => {
+  if (consent.consentSignedReceipt?.signedAtLocal) {
+    return consent.consentSignedReceipt.signedAtLocal;
+  }
+  return formatLocalReceiptTimestamp().formatted;
+});
+
+function goToStep(stepNumber) {
+  setConsentActiveStep(stepNumber, { focus: true });
+}
 
 const isDemo = computed(() => {
   void session.session?.isDemoMode;
@@ -411,5 +488,37 @@ const hasConsentTab = computed(() => {
   void session.session?.userId;
   void session.session?.isOfflineMode;
   return isDemoModeActive() || isScreenAvailable("consent");
+});
+
+onMounted(() => {
+  const bindOnce = (id, eventName, handler) => {
+    const el = document.getElementById(id);
+    if (el && !el.dataset.consentBound) {
+      el.dataset.consentBound = "true";
+      el.addEventListener(eventName, handler);
+    }
+  };
+  bindOnce("consent-lang-selector", "change", () => {
+    void loadConsentDetails();
+  });
+  bindOnce("btn-retry-consent", "click", () => {
+    void loadConsentDetails();
+  });
+  bindOnce("btn-submit-consent-answers", "click", () => {
+    void submitConsentAnswers();
+  });
+  bindOnce("btn-verify-liveness", "click", () => {
+    void verifyBiometricLiveness(false);
+  });
+  bindOnce("btn-trigger-consent-sign", "click", () => {
+    if (isConsentLivenessExpired()) {
+      ensureConsentLivenessFresh();
+      return;
+    }
+    openSignatureModal("consent");
+  });
+  if (consent.consentContent) {
+    renderConsentUI();
+  }
 });
 </script>

@@ -183,14 +183,14 @@ describe("Portal Availability Guards and PIN Security", () => {
     await router.isReady();
     await settle();
 
-    // Authenticated production mount lands on /wallet and renders ONLY My Wallet
-    expect(router.currentRoute.value.path).toBe("/wallet");
-    expect(state.currentView).toBe("view-wallet");
+    // Authenticated production mount with pending consent lands on /consent and renders My Consent + My Wallet
+    expect(router.currentRoute.value.path).toBe("/consent");
+    expect(state.currentView).toBe("view-consent");
+    expect(document.getElementById("tab-btn-consent")).not.toBeNull();
     expect(document.getElementById("tab-btn-wallet")).not.toBeNull();
     expect(document.getElementById("tab-btn-tasks")).toBeNull();
     expect(document.getElementById("tab-btn-compliance")).toBeNull();
     expect(document.getElementById("tab-btn-inbox")).toBeNull();
-    expect(document.getElementById("tab-btn-consent")).toBeNull();
     expect(document.getElementById("tab-btn-lay-summaries")).toBeNull();
 
     // Zero startup fetches to unmounted /api/v1/interop/* or /api/v1/econsent/*
@@ -202,13 +202,12 @@ describe("Portal Availability Guards and PIN Security", () => {
       )
     ).toEqual([]);
 
-    // Direct navigation to /tasks, /questionnaire, /compliance, /inbox, /consent, and /lay-summaries renders UnavailableView with link to /wallet
+    // Direct navigation to unbacked /tasks, /questionnaire, /compliance, /inbox, and /lay-summaries renders UnavailableView
     for (const [blockedPath, expectedHeading] of [
       ["/tasks", "My Tasks isn't available yet"],
       ["/questionnaire", "Questionnaire isn't available yet"],
       ["/compliance", "My Compliance isn't available yet"],
       ["/inbox", "My Inbox isn't available yet"],
-      ["/consent", "My Consent isn't available yet"],
       [
         "/lay-summaries",
         "Plain-Language Clinical Trial Results isn't available yet",
@@ -230,12 +229,12 @@ describe("Portal Availability Guards and PIN Security", () => {
         "btn-unavailable-return-tasks"
       );
       expect(returnLink).not.toBeNull();
-      expect(returnLink.getAttribute("href")).toContain("/wallet");
-      expect(returnLink.textContent).toContain("Go to My Wallet");
+      expect(returnLink.getAttribute("href")).toContain("/consent");
+      expect(returnLink.textContent).toContain("Go to My Consent");
       returnLink.click();
       await vi.waitFor(() => {
-        expect(router.currentRoute.value.path).toBe("/wallet");
-        expect(state.currentView).toBe("view-wallet");
+        expect(router.currentRoute.value.path).toBe("/consent");
+        expect(state.currentView).toBe("view-consent");
       });
     }
 
@@ -310,11 +309,14 @@ describe("Portal Availability Guards and PIN Security", () => {
     state.session.userId = "subject_guard_01";
     state.session.token = "live_jwt_token"; // pragma: allowlist secret
     state.consentLivenessToken = "live_liveness_token";
+    await settle();
 
     const fetchCalls = [];
     globalThis.fetch = vi.fn().mockImplementation(async (url, opts) => {
       fetchCalls.push({ url: String(url), opts });
-      if (String(url).includes("/api/v1/auth/signature-verification")) {
+      if (
+        String(url).includes("/api/v1/participant/auth/signature-verification")
+      ) {
         return {
           ok: true,
           json: async () => ({ sig_token: "step_up_sig_token_123" }),
@@ -335,10 +337,10 @@ describe("Portal Availability Guards and PIN Security", () => {
 
     expect(fetchCalls.length).toBe(2);
     const stepUpBody = JSON.parse(fetchCalls[0].opts.body);
-    expect(stepUpBody.action).toBe(
-      "/api/v1/econsent/templates/template-icf/versions/1/capture-consent"
+    expect(stepUpBody.action).toMatch(
+      /^\/api\/v1\/participant\/studies\/[^/]+\/consent$/
     );
-    expect(stepUpBody.semantic_action).toBe("econsent.consent.capture");
+    expect(stepUpBody.semantic_action).toBe("beacon.consent.capture");
     expect(state.consentSigned).toBe(false);
     expect(
       document.getElementById("modal-error-banner")?.textContent

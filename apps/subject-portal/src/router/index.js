@@ -61,8 +61,14 @@ export function resolveDefaultPortalRoute() {
   if (isScreenAvailable("tasks")) {
     return { name: "tasks" };
   }
+  if (isScreenAvailable("consent") && !state.consentSigned) {
+    return { name: "consent" };
+  }
   if (isScreenAvailable("wallet")) {
     return { name: "wallet" };
+  }
+  if (isScreenAvailable("consent")) {
+    return { name: "consent" };
   }
   return { name: "unavailable" };
 }
@@ -310,13 +316,21 @@ export async function syncActiveRouteEntities(
     }
   } else if (route.name === "consent" && !fromStatePush) {
     const requestedLang = normalizeQueryString(route.query?.lang);
-    if (requestedLang && requestedLang !== state.consentLanguage) {
+    const shouldReloadForLang =
+      Boolean(requestedLang) && requestedLang !== state.consentLanguage;
+    if (shouldReloadForLang) {
       state.consentLanguage = requestedLang;
       const selector =
         typeof document !== "undefined"
           ? document.getElementById("consent-lang-selector")
           : null;
       if (selector) selector.value = requestedLang;
+    }
+    if (
+      (shouldReloadForLang || !state.consentContent) &&
+      typeof document !== "undefined" &&
+      document.getElementById("consent-content-wrapper")
+    ) {
       await loadConsentDetails();
     }
   }
@@ -521,7 +535,15 @@ export function getPortalRouter() {
       state.session?.siteId || null,
     ],
     () => {
-      if (!router || !portalMounted || syncingRouteQuery) return;
+      if (
+        !router ||
+        !portalMounted ||
+        syncingRouteQuery ||
+        pushingFromViewState ||
+        pendingRouteName
+      ) {
+        return;
+      }
       const current = router.currentRoute.value;
       if (!current || current === START_LOCATION || !current.name) return;
       const desiredQuery = {
@@ -572,35 +594,56 @@ export function getPortalRouter() {
     }
   );
 
-  watch(
-    () => isScreenAvailable("wallet"),
-    (walletAvailable) => {
-      if (!router || !portalMounted) return;
-      const current = router.currentRoute.value;
-      if (walletAvailable && current.name === "unavailable") {
-        const requested = current.query?.screen
-          ? String(current.query.screen)
-          : "";
-        if (!requested || requested === "wallet") {
-          state.unavailableScreen = null;
-          router
-            .replace({
-              name: "wallet",
-              query: buildScopedQuery(current.query),
-            })
-            .catch(console.warn);
-        }
-      } else if (!walletAvailable && current.name === "wallet") {
-        state.unavailableScreen = "wallet";
+  function reconcileUnavailableAvailability(current) {
+    const requested = current.query?.screen ? String(current.query.screen) : "";
+    if (requested && isScreenAvailable(requested)) {
+      state.unavailableScreen = null;
+      router
+        .replace({
+          name: requested,
+          query: buildScopedQuery(current.query),
+        })
+        .catch(console.warn);
+      return;
+    }
+    if (!requested) {
+      const defaultRoute = resolveDefaultPortalRoute();
+      if (defaultRoute.name !== "unavailable") {
+        state.unavailableScreen = null;
         router
           .replace({
-            name: "unavailable",
-            query: {
-              ...buildScopedQuery(current.query),
-              screen: "wallet",
-            },
+            ...defaultRoute,
+            query: buildScopedQuery(current.query),
           })
           .catch(console.warn);
+      }
+    }
+  }
+
+  function redirectUnavailableScreen(current, screenName) {
+    state.unavailableScreen = screenName;
+    router
+      .replace({
+        name: "unavailable",
+        query: {
+          ...buildScopedQuery(current.query),
+          screen: screenName,
+        },
+      })
+      .catch(console.warn);
+  }
+
+  watch(
+    () => [isScreenAvailable("consent"), isScreenAvailable("wallet")],
+    ([consentAvailable, walletAvailable]) => {
+      if (!router || !portalMounted) return;
+      const current = router.currentRoute.value;
+      if (current.name === "unavailable") {
+        reconcileUnavailableAvailability(current);
+      } else if (!consentAvailable && current.name === "consent") {
+        redirectUnavailableScreen(current, "consent");
+      } else if (!walletAvailable && current.name === "wallet") {
+        redirectUnavailableScreen(current, "wallet");
       }
     }
   );
@@ -638,10 +681,14 @@ export function getPortalRouter() {
       if (!route) return;
 
       if (route.name !== "unavailable" && !isScreenAvailable(route.name)) {
-        if (route.name === "tasks" && isScreenAvailable("wallet")) {
-          state.unavailableScreen = null;
-          state.currentView = "view-wallet";
-          return;
+        if (route.name === "tasks") {
+          const fallback = resolveDefaultPortalRoute();
+          if (fallback.name !== "unavailable") {
+            state.unavailableScreen = null;
+            state.currentView =
+              fallback.name === "consent" ? "view-consent" : "view-wallet";
+            return;
+          }
         }
         state.unavailableScreen =
           route.name === "tasks" ? null : String(route.name);

@@ -114,6 +114,8 @@ public sealed partial class BeaconConsentService
             comprehensionKey,
             now);
 
+        AuditComprehensionPass(request.TenantKey, caller.ActorId, request.ParticipantKey, pinned, score, now);
+
         return Task.FromResult(new ParticipantComprehensionAttemptOutcome(
             true,
             score,
@@ -123,6 +125,32 @@ public sealed partial class BeaconConsentService
             null,
             null,
             false));
+    }
+
+    private void AuditComprehensionPass(
+        ClinicalTenantId tenantKey,
+        string actorId,
+        ClinicalParticipantId participantKey,
+        ConsentTemplateSummary pinned,
+        int score,
+        DateTimeOffset now)
+    {
+        _auditService.Append(new GxPAuditEntryInput(
+            tenantKey,
+            actorId,
+            "COMPREHENSION_GATE_PASSED",
+            "BeaconConsentAttempt",
+            participantKey.ToString(),
+            "Comprehension score met required threshold",
+            JsonSerializer.Serialize(new
+            {
+                template_code = pinned.TemplateCode,
+                revision = pinned.ConsentRevision,
+                locale = pinned.Locale,
+                score,
+                minimum_score = pinned.MinimumComprehensionScore,
+            }),
+            now));
     }
 
     private void AuditComprehensionFailure(

@@ -119,6 +119,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
             builder.ConfigureTestServices(services =>
             {
                 services.Replace(ServiceDescriptor.Singleton<ISigTokenUseStore, ReplayCache>());
+                services.Replace(ServiceDescriptor.Singleton<IBeaconBiometricLivenessEvaluator>(new PortalTestLivenessEvaluator()));
             });
         });
 
@@ -189,6 +190,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
     [InlineData("/api/v1/folio/forms")]
     [InlineData("/api/v1/blueprint/studies")]
     [InlineData("/api/v1/assure/readiness")]
+    [InlineData("/api/v1/ai/biometrics/verify-liveness")]
     [KernelRule("K-SCOPE-1")]
     public async Task StaffAndBlindingRoutes_ArePhysicallyBlockedEvenWithValidParticipantToken(string staffRoute)
     {
@@ -792,6 +794,129 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         body.Should().NotBeNull();
         body!.SigToken.Should().NotBeNullOrWhiteSpace();
         return body.SigToken;
+    }
+
+    private sealed class PortalTestLivenessEvaluator : IBeaconBiometricLivenessEvaluator
+    {
+        public Task<BeaconBiometricLivenessVerdict> EvaluateAsync(
+            BeaconBiometricLivenessCheck check,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.Equals(check.ChallengeId, "force-unavailable", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(new BeaconBiometricLivenessVerdict(
+                    BeaconBiometricLivenessVerdictStatus.Unavailable, 0m, "Biometric upstream unavailable"));
+            }
+
+            return Task.FromResult(new BeaconBiometricLivenessVerdict(
+                BeaconBiometricLivenessVerdictStatus.Verified, 0.96m, null));
+        }
+    }
+
+    private static readonly string ValidPngFrameBase64 = Convert.ToBase64String(
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+    ]);
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public async Task ParticipantEdgeEconsentFlow_TemplateComprehensionLivenessAndCapture_SucceedsThroughPortalBff()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+
+        IBeaconConsentService consentService = _platformFactory.Services.GetRequiredService<IBeaconConsentService>();
+        var staffCaller = new GxPCallerContext(
+            "crc-portal-edge",
+            tenantKey,
+            new HashSet<string>(["crc"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["SITE-01"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            false,
+            null,
+            "CRC Portal Edge");
+
+        await consentService.PinTemplateAsync(
+            staffCaller,
+            tenantKey,
+            studyKey,
+            new ConsentTemplateSummary(
+                "ICF-PORTAL", "v1.0", "es-ES", "P-1.0", SampleDigest, 80, false, DateTimeOffset.UnixEpoch, DefaultAnswerKey,
+                TemplateTitle: "Consentimiento Informado",
+                Clauses: [new ConsentClause("c1", "Participación Voluntaria", "Usted puede retirarse en cualquier momento.")],
+                ComprehensionQuestions: [new ConsentComprehensionQuestion("q1", "¿Es voluntaria su participación?", ["voluntary", "mandatory"])]),
+            ct);
+
+        RegisterCredential(tenantKey, participantKey, "PortalEdgePass!99", "Elena Vance");
+        using HttpClient client = CreateParticipantClient(tenantKey, participantKey, "Elena Vance");
+
+        // 1. Fetch localized template with query string (?locale=es) through Portal BFF.
+        HttpResponseMessage templateResponse = await client.GetAsync(
+            $"/api/v1/participant/studies/{studyKey}/consent/template?locale=es", ct);
+        templateResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        EdgeParticipantConsentTemplate? template = await templateResponse.Content.ReadFromJsonAsync<EdgeParticipantConsentTemplate>(ct);
+        template.Should().NotBeNull();
+        template!.Locale.Should().Be("es-ES");
+        template.TemplateTitle.Should().Be("Consentimiento Informado");
+        template.DocumentDigestSha256.Should().Be(SampleDigest);
+        template.Clauses.Should().ContainSingle();
+        template.Questions.Should().ContainSingle();
+
+        // 2. Submit comprehension check through /consent/comprehension alias.
+        HttpResponseMessage compResponse = await client.PostAsJsonAsync(
+            $"/api/v1/participant/studies/{studyKey}/consent/comprehension",
+            new EdgeComprehensionAttemptRequest(
+                new EdgeTenantId(tenantKey.Value), new EdgeStudyId(studyKey.Value), new EdgeParticipantId(participantKey.Value),
+                "ICF-PORTAL", "v1.0", "es-ES", SampleDigest, DefaultAnswerKey),
+            ct);
+        compResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        EdgeComprehensionAttemptOutcome? compOutcome = await compResponse.Content.ReadFromJsonAsync<EdgeComprehensionAttemptOutcome>(ct);
+        compOutcome.Should().NotBeNull();
+        compOutcome!.Passed.Should().BeTrue();
+        compOutcome.AttestationToken.Should().NotBeNullOrWhiteSpace();
+
+        // 3. Unavailable liveness returns 503 Service Unavailable.
+        HttpResponseMessage unavailableLiveness = await client.PostAsJsonAsync(
+            $"/api/v1/participant/studies/{studyKey}/consent/liveness",
+            new EdgeParticipantLivenessRequest(
+                new EdgeTenantId(tenantKey.Value), new EdgeStudyId(studyKey.Value), new EdgeSiteId(siteKey.Value),
+                new EdgeParticipantId(participantKey.Value), [ValidPngFrameBase64], "force-unavailable"),
+            ct);
+        unavailableLiveness.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+
+        // 4. Valid liveness frames return 200 OK with single-use 15-minute token.
+        HttpResponseMessage livenessResponse = await client.PostAsJsonAsync(
+            $"/api/v1/participant/studies/{studyKey}/consent/liveness",
+            new EdgeParticipantLivenessRequest(
+                new EdgeTenantId(tenantKey.Value), new EdgeStudyId(studyKey.Value), new EdgeSiteId(siteKey.Value),
+                new EdgeParticipantId(participantKey.Value), [ValidPngFrameBase64], "blink"),
+            ct);
+        livenessResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        EdgeParticipantLivenessOutcome? livenessOutcome = await livenessResponse.Content.ReadFromJsonAsync<EdgeParticipantLivenessOutcome>(ct);
+        livenessOutcome.Should().NotBeNull();
+        livenessOutcome!.IsLive.Should().BeTrue();
+        livenessOutcome.LivenessToken.Should().NotBeNullOrWhiteSpace();
+
+        // 5. Capture Part 11 consent using step-up sig token + comprehension token + liveness token.
+        string consentPath = $"/api/v1/participant/studies/{studyKey}/consent";
+        string sigToken = await ObtainStepUpTokenAsync(
+            client, "PortalEdgePass!99", consentPath, "beacon.consent.capture", ct);
+        using var captureRequest = new HttpRequestMessage(HttpMethod.Post, consentPath)
+        {
+            Content = JsonContent.Create(new EdgeConsentSubmissionRequest(
+                new EdgeTenantId(tenantKey.Value), new EdgeStudyId(studyKey.Value), new EdgeSiteId(siteKey.Value),
+                new EdgeParticipantId(participantKey.Value), "ICF-PORTAL", "v1.0", "es-ES",
+                compOutcome.AttestationToken!, livenessOutcome.LivenessToken!, "I agree to participate", SampleDigest)),
+        };
+        captureRequest.Headers.Add(GatewayHeaders.SigToken, sigToken);
+        HttpResponseMessage captureResponse = await client.SendAsync(captureRequest, ct);
+        captureResponse.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     private static string IssueLivenessToken(

@@ -104,7 +104,7 @@ describe("Subject portal router and stores", () => {
     expect(router.currentRoute.value.path).toBe("/wallet");
     expect(state.currentView).toBe("view-wallet");
 
-    state.currentView = "view-consent";
+    state.currentView = "view-compliance";
     await settle();
     expect(router.currentRoute.value.path).toBe("/unavailable");
     expect(state.currentView).toBe("view-unavailable");
@@ -114,15 +114,17 @@ describe("Subject portal router and stores", () => {
     expect(router.currentRoute.value.path).toBe("/unavailable");
     expect(state.currentView).toBe("view-unavailable");
 
-    // Signed-in participant outside demo mode: wallet is available and root/unknown paths route to wallet without looping
+    // Signed-in participant outside demo mode with pending consent routes to /consent; when signed routes to /wallet
     state.session.userId = "subj-live-01";
     state.session.token = "tok-live-01";
     state.session.isOfflineMode = false;
+    state.consentSigned = false;
     await router.push("/");
     await settle();
-    expect(router.currentRoute.value.path).toBe("/wallet");
-    expect(state.currentView).toBe("view-wallet");
+    expect(router.currentRoute.value.path).toBe("/consent");
+    expect(state.currentView).toBe("view-consent");
 
+    state.consentSigned = true;
     await router.push("/unbacked-unknown-path");
     await settle();
     expect(router.currentRoute.value.path).toBe("/wallet");

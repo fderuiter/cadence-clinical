@@ -155,6 +155,139 @@ export function createPortalDemoHandlers(store = portalDemoStore) {
       });
       return HttpResponse.json(outcome.body, { status: outcome.status });
     }),
+    http.post(
+      "*/api/v1/participant/auth/signature-verification",
+      async ({ request }) => {
+        const body = await request.json().catch(() => ({}));
+        const outcome = buildSignatureVerificationOutcome(body, {
+          tokenPrefix: "participant_demo_sig_",
+          defaultAction: "beacon.consent.capture",
+          timestampMs: demoNowMs(nextSeq()),
+        });
+        return HttpResponse.json(outcome.body, { status: outcome.status });
+      }
+    ),
+    http.get(
+      "*/api/v1/participant/studies/:studyKey/consent/template",
+      ({ request, params }) => {
+        const url = new URL(request.url);
+        const locale = (url.searchParams.get("locale") || "en").toLowerCase();
+        const titleByLocale = {
+          en: MOCK_APPROVED_CONTENT.template_name,
+          es: "Formulario de Consentimiento Informado Principal",
+          nl: "Hoofdformulier Geïnformeerde Toestemming",
+          fr: "Formulaire Principal de Consentement Éclairé",
+        };
+        return HttpResponse.json({
+          template_code: MOCK_APPROVED_CONTENT.template_id || "ICF-MAIN",
+          template_title: titleByLocale[locale] || titleByLocale.en,
+          consent_revision: "v1.0",
+          locale,
+          protocol_version: MOCK_APPROVED_CONTENT.protocol_version || "1.0",
+          document_digest_sha256:
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          minimum_comprehension_score: 80,
+          requires_reconsent: false,
+          published_at_utc: demoNowIso(nextSeq()),
+          supported_locales: ["en", "es", "nl", "fr"],
+          study_id: params.studyKey || DEFAULT_DEMO_STUDY_ID,
+          clauses: MOCK_APPROVED_CONTENT.clauses.map((c) => ({
+            id: c.clause_id,
+            title: c.title,
+            text: c.text,
+          })),
+          questions: MOCK_COMPREHENSION_CHECK.questions.map((q) => ({
+            id: q.id,
+            text: q.text,
+            options: q.options,
+          })),
+        });
+      }
+    ),
+    http.post(
+      "*/api/v1/participant/studies/:studyKey/consent/comprehension",
+      async ({ request }) => {
+        const body = await request.json().catch(() => ({}));
+        const answers = body.answers || {};
+        const expected = MOCK_COMPREHENSION_CHECK.expected_answers || {};
+        const total = Object.keys(expected).length || 1;
+        let correct = 0;
+        for (const [qid, expectedVal] of Object.entries(expected)) {
+          if (answers[qid] === expectedVal) correct += 1;
+        }
+        const score = Math.round((correct / total) * 100);
+        const passed = score >= 80;
+        const nowMs = demoNowMs(nextSeq());
+        return HttpResponse.json({
+          passed,
+          score,
+          minimum_required_score: 80,
+          attestation_token: passed
+            ? `mock_comprehension_token_${nowMs}`
+            : null,
+          expires_at_utc: passed
+            ? new Date(nowMs + 15 * 60 * 1000).toISOString()
+            : null,
+          failure_code: passed ? null : "BEACON.COMPREHENSION_FAILED",
+          failure_detail: passed
+            ? null
+            : "Please review the consent clauses and try the understanding check again.",
+          remediation_required: !passed,
+        });
+      }
+    ),
+    http.post(
+      "*/api/v1/participant/studies/:studyKey/consent/liveness",
+      async ({ request }) => {
+        const body = await request.json().catch(() => ({}));
+        const frames = Array.isArray(body.video_frames)
+          ? body.video_frames.filter(
+              (f) => typeof f === "string" && f.trim().length > 0
+            )
+          : [];
+        const nowMs = demoNowMs(nextSeq());
+        const expiresAt = new Date(nowMs + 15 * 60 * 1000).toISOString();
+        if (frames.length === 0) {
+          return HttpResponse.json(
+            {
+              is_live: false,
+              anti_spoof_score: 0,
+              liveness_token: null,
+              expires_at_utc: null,
+              status: "REJECTED",
+              failure_code: "BEACON.LIVENESS_FRAMES_INVALID",
+              failure_detail: "Valid camera frames are required.",
+            },
+            { status: 400 }
+          );
+        }
+        return HttpResponse.json({
+          is_live: true,
+          anti_spoof_score: 0.98,
+          liveness_token: `mock_liveness_token_${body.participant_key || DEFAULT_DEMO_SUBJECT_ID}_camera_${nowMs}`,
+          expires_at_utc: expiresAt,
+          status: "VERIFIED",
+        });
+      }
+    ),
+    http.post(
+      "*/api/v1/participant/studies/:studyKey/consent",
+      async ({ request }) => {
+        const body = await request.json().catch(() => ({}));
+        store.state.consentCaptured = true;
+        return HttpResponse.json({
+          succeeded: true,
+          persisted: true,
+          confirmation: {
+            consent_revision: body.consent_revision || "v1.0",
+            locale: body.locale || "en",
+            signed_at_utc: demoNowIso(nextSeq()),
+            signature_receipt_id: `sig_receipt_${nextSeq()}`,
+            audit_block_hash: `merkle_${nextSeq()}`,
+          },
+        });
+      }
+    ),
     http.post("*/api/v1/ai/biometrics/verify-liveness", async ({ request }) => {
       const body = await request.json().catch(() => ({}));
       if (body.fallback_mode) {

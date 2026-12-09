@@ -154,7 +154,16 @@ export async function dispatchApi(endpoint, options = {}) {
         // ignored
       }
 
-      if (res.status === 401 && !isStepUpAuthFailure(url, res.status, parsed)) {
+      const isParticipantStepUpFailure =
+        res.status === 401 &&
+        typeof url === "string" &&
+        url.includes("/api/v1/participant/auth/signature-verification");
+
+      if (
+        res.status === 401 &&
+        !isStepUpAuthFailure(url, res.status, parsed) &&
+        !isParticipantStepUpFailure
+      ) {
         if (!_retriedAfterRefresh) {
           const refreshResult = await refreshPortalSessionOnUnauthorized();
           if (refreshResult.ok && refreshResult.token) {

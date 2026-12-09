@@ -37,7 +37,10 @@ public static class BeaconInternalParticipantEndpoints
                 .RequireAuthenticatedUser());
 
         group.MapGet("/studies/{studyKey:guid}/eligibility", GetParticipantEligibilityAsync);
+        group.MapGet("/studies/{studyKey:guid}/consent/template", GetConsentTemplateAsync);
         group.MapPost("/studies/{studyKey:guid}/consent/comprehension-attempts", SubmitComprehensionAttemptAsync);
+        group.MapPost("/studies/{studyKey:guid}/consent/comprehension", SubmitComprehensionAttemptAsync);
+        group.MapPost("/studies/{studyKey:guid}/consent/liveness", VerifyLivenessAsync);
         group.MapPost("/studies/{studyKey:guid}/consent", SubmitConsentAsync);
         group.MapPost("/studies/{studyKey:guid}/consent/withdraw", WithdrawConsentAsync);
         group.MapPost("/studies/{studyKey:guid}/offline-submissions", ReplayOfflineSubmissionAsync);
@@ -63,6 +66,55 @@ public static class BeaconInternalParticipantEndpoints
             .GetEligibilityStatusAsync(caller.TenantId, new ClinicalStudyId(studyKey), participantKey, cancellationToken)
             .ConfigureAwait(false);
         return TypedResults.Ok(status);
+    }
+
+    private static async Task<IResult> GetConsentTemplateAsync(
+        Guid studyKey,
+        string? locale,
+        [FromServices] IBeaconConsentService consentService,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryResolveParticipant(httpContext, out GxPCallerContext caller, out _))
+        {
+            return ForbiddenScope("Invalid participant subject scope.");
+        }
+
+        ParticipantConsentTemplate? template = await consentService
+            .GetParticipantConsentTemplateAsync(caller, caller.TenantId, new ClinicalStudyId(studyKey), locale, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (template is null)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "BEACON.TEMPLATE_NOT_FOUND",
+                detail: "No localized consent template is currently pinned for this study.");
+        }
+
+        return TypedResults.Ok(template);
+    }
+
+    private static async Task<IResult> VerifyLivenessAsync(
+        Guid studyKey,
+        [FromBody] ParticipantLivenessVerificationRequest request,
+        [FromServices] IBeaconConsentService consentService,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryResolveParticipant(httpContext, out GxPCallerContext caller, out ClinicalParticipantId participantKey)
+            || request.ParticipantKey != participantKey
+            || request.TenantKey != caller.TenantId
+            || request.StudyKey != new ClinicalStudyId(studyKey))
+        {
+            return ForbiddenScope("Participant liveness verification request does not match the authenticated participant scope.");
+        }
+
+        ParticipantLivenessVerificationOutcome outcome = await consentService
+            .VerifyParticipantLivenessAsync(caller, request, cancellationToken)
+            .ConfigureAwait(false);
+
+        return BeaconParticipantConsentEndpoints.MapLivenessResult(outcome);
     }
 
     private static async Task<IResult> SubmitComprehensionAttemptAsync(
