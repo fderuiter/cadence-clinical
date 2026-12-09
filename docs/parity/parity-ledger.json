@@ -3686,8 +3686,18 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/atlas/Cadence.Products.Atlas/AtlasModule.cs",
+      "products/atlas/Cadence.Products.Atlas/Persistence/AtlasDbContext.cs",
+      "products/atlas/Cadence.Products.Atlas/Persistence/AtlasEntities.cs",
+      "products/atlas/Cadence.Products.Atlas/Startup/AtlasSiteStartupService.cs",
+      "products/atlas/Cadence.Products.Atlas/Endpoints/AtlasEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasModuleIntegrationTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -3714,8 +3724,20 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/atlas/Cadence.Products.Atlas/Startup/AtlasSiteStartupService.cs",
+      "products/atlas/Cadence.Products.Atlas/Startup/AtlasGreenlightTokenService.cs",
+      "products/atlas/Cadence.Products.Atlas/Compliance/SiteComplianceApplicationService.cs",
+      "products/atlas/Cadence.Products.Atlas/Endpoints/AtlasEndpoints.cs",
+      "products/atlas/Cadence.Products.Atlas/Endpoints/SiteComplianceEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "tests/Cadence.UnitTests/Atlas/AtlasGreenlightHttpEndpointTests.cs",
+      "tests/Cadence.UnitTests/Atlas/AtlasSiteComplianceServiceTests.cs",
+      "tests/Cadence.UnitTests/Etmf/EtmfCompletenessWebhookTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -3742,8 +3764,16 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/atlas/Cadence.Products.Atlas/Delegation/AtlasDelegationService.cs",
+      "products/atlas/Cadence.Products.Atlas/Persistence/AtlasDbContext.cs",
+      "products/atlas/Cadence.Products.Atlas/Endpoints/AtlasEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasModuleIntegrationTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -4050,8 +4080,18 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/atlas/Cadence.Products.Atlas/Startup/AtlasSiteStartupService.cs",
+      "products/atlas/Cadence.Products.Atlas/Compliance/SiteComplianceApplicationService.cs",
+      "products/atlas/Cadence.Products.Atlas/Monitoring/AtlasMonitoringService.cs",
+      "products/atlas/Cadence.Products.Atlas/Endpoints/SiteComplianceEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Atlas/AtlasGreenlightHttpEndpointTests.cs",
+      "tests/Cadence.UnitTests/Atlas/AtlasSiteComplianceServiceTests.cs",
+      "tests/Cadence.UnitTests/Etmf/EtmfCompletenessWebhookTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -5394,8 +5434,18 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/atlas/Cadence.Products.Atlas/Documents/AtlasDocumentService.cs",
+      "products/atlas/Cadence.Products.Atlas/Compliance/SiteComplianceApplicationService.cs",
+      "products/atlas/Cadence.Products.Atlas/Startup/AtlasSiteStartupService.cs",
+      "products/atlas/Cadence.Products.Atlas/Endpoints/AtlasEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "tests/Cadence.UnitTests/Atlas/AtlasGreenlightHttpEndpointTests.cs",
+      "tests/Cadence.UnitTests/Etmf/EtmfCompletenessWebhookTests.cs",
+      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
