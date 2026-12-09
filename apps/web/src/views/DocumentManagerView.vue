@@ -546,6 +546,7 @@ import {
 import DocumentGrid from "../components/etmf/DocumentGrid.vue";
 import TmfBinderTree from "../components/etmf/TmfBinderTree.vue";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
+import { useUnsavedNavigationGuard } from "../composables/useUnsavedNavigationGuard";
 import { useAuthStore } from "../stores/auth";
 import { useClinicalScopeStore } from "../stores/clinicalScope";
 import { useEtmfStore } from "../stores/etmf";
@@ -594,15 +595,41 @@ const etmfWorkspaceTabs = [
 ];
 const selectedDoc = ref(null);
 const inspectedDoc = ref(null);
-const qcAcceptReason = ref(
-  "Verified DIA Reference Model classification and wet-ink signatures."
-);
-const draftSubmitReason = ref(
-  "Submitting draft document for technical QC review."
-);
+const DEFAULT_QC_ACCEPT_REASON =
+  "Verified DIA Reference Model classification and wet-ink signatures.";
+const DEFAULT_DRAFT_SUBMIT_REASON =
+  "Submitting draft document for technical QC review.";
+const qcAcceptReason = ref(DEFAULT_QC_ACCEPT_REASON);
+const draftSubmitReason = ref(DEFAULT_DRAFT_SUBMIT_REASON);
 const reviewingQc = ref(false);
 const submittingDraftQc = ref(false);
 const qcReviewError = ref("");
+
+const hasUnsavedEtmfDraft = computed(
+  () =>
+    Boolean(inspectedDoc.value) &&
+    (qcAcceptReason.value.trim() !== DEFAULT_QC_ACCEPT_REASON ||
+      draftSubmitReason.value.trim() !== DEFAULT_DRAFT_SUBMIT_REASON ||
+      reviewingQc.value ||
+      submittingDraftQc.value)
+);
+
+useUnsavedNavigationGuard({
+  contextLabel: "eTMF document review",
+  isDirty: hasUnsavedEtmfDraft,
+  shouldPromptOnUpdate: () => false,
+  dialogCopy: {
+    title: "Unsaved eTMF Review Changes",
+    message:
+      "You have unsaved eTMF QC or draft submission edits. Leave without saving?",
+    confirmLabel: "Leave Without Saving",
+    cancelLabel: "Stay on Document",
+  },
+  onConfirmedDiscard: () => {
+    qcAcceptReason.value = DEFAULT_QC_ACCEPT_REASON;
+    draftSubmitReason.value = DEFAULT_DRAFT_SUBMIT_REASON;
+  },
+});
 
 const directoryStudies = ref([]);
 const standaloneStudyInput = ref("");

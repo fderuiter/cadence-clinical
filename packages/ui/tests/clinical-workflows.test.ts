@@ -156,6 +156,41 @@ describe("eCRF editing", () => {
       dirty: false,
     });
   });
+
+  it("tracks uncertain write status separately from failure and supports reconciliation or safe retry", () => {
+    const uncertain = transitionEcrf(saving, {
+      type: "save-uncertain",
+      operation: 2,
+      message: "Connection dropped before server confirmation",
+      attemptedAt: "14:22",
+      timezone: "America/New_York",
+    });
+    expect(uncertain).toEqual({
+      status: "uncertain",
+      draft,
+      base,
+      message: "Connection dropped before server confirmation",
+      attemptedAt: "14:22",
+      timezone: "America/New_York",
+    });
+    expect(transitionEcrf(uncertain, { type: "reload", request: 3 })).toBe(
+      uncertain
+    );
+    expect(
+      transitionEcrf(uncertain, { type: "reconciled", snapshot: current })
+    ).toEqual({
+      status: "saved",
+      snapshot: current,
+    });
+    expect(
+      transitionEcrf(uncertain, { type: "validate", operation: 4 })
+    ).toMatchObject({
+      status: "validating",
+      draft,
+      base,
+      operation: 4,
+    });
+  });
 });
 
 const intent: SignatureIntent = {
