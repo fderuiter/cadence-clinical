@@ -188,6 +188,21 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalizedId = id.replace(/\\/g, "/");
+          if (
+            normalizedId.includes("/vue-router/") ||
+            normalizedId.includes("/pinia/") ||
+            normalizedId.includes("/zod/")
+          ) {
+            return "vendor-runtime";
+          }
+          return undefined;
+        },
+      },
+    },
   },
   test: {
     environment: "jsdom",

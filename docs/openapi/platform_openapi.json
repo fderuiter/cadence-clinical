@@ -10228,6 +10228,56 @@
           }
         }
       },
+      "Platform_ConsentClause": {
+        "required": [
+          "clause_id",
+          "title",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "clause_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "version_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 1
+          }
+        }
+      },
+      "Platform_ConsentComprehensionQuestion": {
+        "required": [
+          "id",
+          "text",
+          "options"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Platform_ConsentDisclosureAuditRecord": {
         "required": [
           "decision_id",
@@ -10401,6 +10451,36 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "template_title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clauses": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Platform_ConsentClause"
+            }
+          },
+          "comprehension_questions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Platform_ConsentComprehensionQuestion"
+            }
+          },
+          "change_summary": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

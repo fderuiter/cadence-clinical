@@ -20,6 +20,7 @@ using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Kernel.Time;
+using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
@@ -31,6 +32,9 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -118,6 +122,14 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
             });
             builder.ConfigureTestServices(services =>
             {
+                string auditDbName = $"beacon-portal-perimeter-audit-{Guid.NewGuid():N}";
+                services.RemoveAll<DbContextOptions<AssureDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<AssureDbContext>>();
+                services.AddDbContext<AssureDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase(auditDbName);
+                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                });
                 services.Replace(ServiceDescriptor.Singleton<ISigTokenUseStore, ReplayCache>());
                 services.Replace(ServiceDescriptor.Singleton<IBeaconBiometricLivenessEvaluator>(new PortalTestLivenessEvaluator()));
             });

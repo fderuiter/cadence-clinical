@@ -49,12 +49,9 @@ export function normalizeLocaleCode(locale) {
 }
 
 function pickFirst(...values) {
-  for (const val of values) {
-    if (val !== undefined && val !== null && val !== "") {
-      return val;
-    }
-  }
-  return "";
+  return (
+    values.find((val) => val !== undefined && val !== null && val !== "") ?? ""
+  );
 }
 
 function normalizeTemplateClause(clause, index, versionIndex) {
@@ -87,9 +84,9 @@ function normalizeSupportedLocales(raw) {
 
 function extractRawQuestions(raw) {
   if (Array.isArray(raw.questions)) return raw.questions;
-  if (Array.isArray(raw.comprehension_questions))
-    return raw.comprehension_questions;
-  return [];
+  return Array.isArray(raw.comprehension_questions)
+    ? raw.comprehension_questions
+    : [];
 }
 
 export function normalizeParticipantTemplateResponse(
@@ -141,9 +138,8 @@ export function normalizeParticipantTemplateResponse(
       80
     )
   );
-  const rawClauses = Array.isArray(raw.clauses) ? raw.clauses : [];
-  const clauses = rawClauses.map((clause, index) =>
-    normalizeTemplateClause(clause, index, versionIndex)
+  const clauses = (Array.isArray(raw.clauses) ? raw.clauses : []).map(
+    (clause, index) => normalizeTemplateClause(clause, index, versionIndex)
   );
   const questions = extractRawQuestions(raw).map(normalizeTemplateQuestion);
   const supportedLocales = normalizeSupportedLocales(raw);

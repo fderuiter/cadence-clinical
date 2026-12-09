@@ -396,15 +396,6 @@
 <script setup>
 import { computed, onMounted } from "vue";
 import { ClinicalAnchorLink, ClinicalIcon } from "ui";
-import {
-  ensureConsentLivenessFresh,
-  isConsentLivenessExpired,
-  loadConsentDetails,
-  renderConsentUI,
-  submitConsentAnswers,
-  verifyBiometricLiveness,
-} from "../features/consent.js";
-import { openSignatureModal } from "../features/signature.js";
 
 import {
   formatLocalReceiptTimestamp,
@@ -491,34 +482,8 @@ const hasConsentTab = computed(() => {
 });
 
 onMounted(() => {
-  const bindOnce = (id, eventName, handler) => {
-    const el = document.getElementById(id);
-    if (el && !el.dataset.consentBound) {
-      el.dataset.consentBound = "true";
-      el.addEventListener(eventName, handler);
-    }
-  };
-  bindOnce("consent-lang-selector", "change", () => {
-    void loadConsentDetails();
-  });
-  bindOnce("btn-retry-consent", "click", () => {
-    void loadConsentDetails();
-  });
-  bindOnce("btn-submit-consent-answers", "click", () => {
-    void submitConsentAnswers();
-  });
-  bindOnce("btn-verify-liveness", "click", () => {
-    void verifyBiometricLiveness(false);
-  });
-  bindOnce("btn-trigger-consent-sign", "click", () => {
-    if (isConsentLivenessExpired()) {
-      ensureConsentLivenessFresh();
-      return;
-    }
-    openSignatureModal("consent");
-  });
-  if (consent.consentContent) {
-    renderConsentUI();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("cadence:consent-view-mounted"));
   }
 });
 </script>

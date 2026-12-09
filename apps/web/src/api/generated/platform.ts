@@ -3257,6 +3257,21 @@ export interface components {
       activated_at?: null | string;
       activated_by?: null | string;
     };
+    Platform_ConsentClause: {
+      clause_id: string;
+      title: string;
+      text: string;
+      /**
+       * Format: int32
+       * @default 1
+       */
+      version_index: number | string;
+    };
+    Platform_ConsentComprehensionQuestion: {
+      id: string;
+      text: string;
+      options: string[];
+    };
     Platform_ConsentDisclosureAuditRecord: {
       /** Format: uuid */
       decision_id: string;
@@ -3303,6 +3318,11 @@ export interface components {
       comprehension_answer_key?: null | {
         [key: string]: string;
       };
+      template_title?: null | string;
+      clauses?: null | components["schemas"]["Platform_ConsentClause"][];
+      comprehension_questions?:
+        null | components["schemas"]["Platform_ConsentComprehensionQuestion"][];
+      change_summary?: null | string;
     };
     Platform_CoreAuditIntegrityResponse: {
       verified: boolean;

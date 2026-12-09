@@ -7344,7 +7344,7 @@
     "target_phase": "Stage C-2",
     "scorecard_link": null,
     "code_evidence": [
-      "products/beacon/Cadence.Products.Beacon.Contracts/BeaconParticipantConsentContracts.cs",
+      "products/beacon/Cadence.Products.Beacon.Contracts/BeaconContracts.cs",
       "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.ParticipantEdge.cs",
       "products/beacon/portal/BeaconPortalBffEndpoints.cs",
       "apps/subject-portal/src/router/availability.js",
@@ -7386,7 +7386,7 @@
     "scorecard_link": null,
     "code_evidence": [
       "platform/core/Cadence.Core.GxP/Security/GxPAttestationPrimitives.cs",
-      "products/beacon/Cadence.Products.Beacon.Contracts/BeaconParticipantConsentContracts.cs",
+      "products/beacon/Cadence.Products.Beacon.Contracts/BeaconContracts.cs",
       "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.cs",
       "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.Comprehension.cs",
       "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.ParticipantEdge.cs",
