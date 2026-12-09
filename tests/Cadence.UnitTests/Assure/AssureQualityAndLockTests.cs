@@ -19,6 +19,7 @@ using Cadence.Testing;
 
 using FluentAssertions;
 
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -31,18 +32,127 @@ namespace Cadence.UnitTests.Assure;
 
 public sealed class AssureQualityAndLockTests
 {
-    private static (AssureQualityService Quality, FakeGxPClock Clock, IGxPMerkleAuditService Audit) CreateSut()
+    private sealed class FakeKernelLockState : IGxPKernelLockClient, IGxPClinicalWriteLock
     {
-        var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
-        var services = new ServiceCollection();
-        services.AddSingleton<IGxPClock>(clock);
-        services.AddCadenceCoreGxP();
-        ServiceProvider sp = services.BuildServiceProvider();
+        public GxPKernelLockReadiness Readiness { get; set; } = new(
+            IsAvailable: true,
+            ReadyForLock: true,
+            OpenQueryCount: 0,
+            UnsignedFormCount: 0,
+            UnverifiedValueCount: 0,
+            UnopenedVisitCount: 0,
+            MissingRequiredItemCount: 0,
+            OpenErrorFindingCount: 0,
+            ScreeningEnrollmentCount: 0,
+            PendingScheduledVisitCount: 0,
+            UnreviewedValueCount: 0);
 
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
-        IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
-        var quality = new AssureQualityService(clock, audit, signatures);
-        return (quality, clock, audit);
+        public HashSet<ClinicalStudyId> LockedStudies { get; } = [];
+        public int ApplyLockCalls { get; private set; }
+        public string? LastForwardedSigToken { get; private set; }
+        public string? LastForwardedIdempotencyKey { get; private set; }
+
+        public Task<GxPKernelLockReadiness> GetLockReadinessAsync(
+            ClinicalTenantId tenantKey,
+            ClinicalStudyId studyKey,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Readiness);
+
+        public Task<GxPKernelApplyLockResult> ApplyStudyLockAsync(
+            ClinicalTenantId tenantKey,
+            ClinicalStudyId studyKey,
+            string reasonForChange,
+            string idempotencyKey,
+            string? sigToken,
+            CancellationToken cancellationToken = default)
+        {
+            ApplyLockCalls++;
+            LastForwardedSigToken = sigToken;
+            LastForwardedIdempotencyKey = idempotencyKey;
+            if (!Readiness.ReadyForLock)
+            {
+                return Task.FromResult(new GxPKernelApplyLockResult(
+                    Succeeded: false,
+                    AlreadyLocked: false,
+                    LockRef: null,
+                    AttestationRef: null,
+                    CertificateId: null,
+                    LockedAtUtc: null,
+                    ErrorCode: "LOCK_BLOCKERS_PRESENT",
+                    Message: "Core reported blockers."));
+            }
+
+            LockedStudies.Add(studyKey);
+            return Task.FromResult(new GxPKernelApplyLockResult(
+                Succeeded: true,
+                AlreadyLocked: false,
+                LockRef: $"assertion:{Guid.CreateVersion7():D}",
+                AttestationRef: $"attestation:{Guid.CreateVersion7():D}",
+                CertificateId: $"cert:{Guid.CreateVersion7():D}",
+                LockedAtUtc: new DateTimeOffset(2026, 12, 1, 13, 0, 0, TimeSpan.Zero),
+                ErrorCode: null,
+                Message: null));
+        }
+
+        public Task<bool> IsWritableAsync(
+            string studyCode,
+            string? siteCode,
+            string? subjectCode,
+            CancellationToken cancellationToken)
+        {
+            string raw = studyCode.StartsWith("study:", StringComparison.OrdinalIgnoreCase)
+                ? studyCode["study:".Length..]
+                : studyCode;
+            if (Guid.TryParse(raw, out Guid id))
+            {
+                return Task.FromResult(!LockedStudies.Contains(new ClinicalStudyId(id)));
+            }
+
+            return Task.FromResult(true);
+        }
+    }
+
+    private sealed class TestHarness : IDisposable
+    {
+        public SqliteConnection Connection { get; }
+        public AssureDbContext DbContext { get; }
+        public AssureQualityService Quality { get; }
+        public FakeGxPClock Clock { get; }
+        public IGxPMerkleAuditService Audit { get; }
+        public FakeKernelLockState KernelLock { get; }
+
+        public TestHarness()
+        {
+            Connection = new SqliteConnection("DataSource=:memory:");
+            Connection.Open();
+
+            DbContextOptions<AssureDbContext> options = new DbContextOptionsBuilder<AssureDbContext>()
+                .UseSqlite(Connection)
+                .Options;
+            DbContext = new AssureDbContext(options);
+            DbContext.Database.EnsureCreated();
+
+            Clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
+            var services = new ServiceCollection();
+            services.AddSingleton<IGxPClock>(Clock);
+            services.AddCadenceCoreGxP();
+            ServiceProvider sp = services.BuildServiceProvider();
+
+            Audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+            IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
+            KernelLock = new FakeKernelLockState();
+
+            var ctqCapa = new AssureCtqCapaService(DbContext, Clock, Audit, KernelLock);
+            var lockGov = new AssureLockGovernanceService(DbContext, Clock, Audit, signatures, KernelLock, KernelLock);
+            var binder = new AssureInspectionBinderService(DbContext, Audit, signatures, KernelLock);
+            Quality = new AssureQualityService(ctqCapa, lockGov, binder);
+        }
+
+        public void Dispose()
+        {
+            DbContext.Dispose();
+            Connection.Dispose();
+        }
     }
 
     private static GxPCallerContext QualityLeadCaller(ClinicalTenantId tenantKey, string actorId = "qa-lead-1") =>
@@ -58,15 +168,15 @@ public sealed class AssureQualityAndLockTests
     [Fact]
     [KernelRule("K-TRUTH-1")]
     [KernelRule("K-PROV-1")]
-    public async Task CtqCapaAndLockReadiness_BlocksLockUntilCleared_ThenEnforcesLockActiveAndVerifiesBinder()
+    public async Task CtqCapaAndLockReadiness_UsesAuthoritativeCoreReadiness_DelegatesLockAndEnforcesLockActive()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (quality, clock, audit) = CreateSut();
+        using var harness = new TestHarness();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         GxPCallerContext caller = QualityLeadCaller(tenantKey);
 
-        CtqFactorSummary ctq = await quality.RegisterCtqFactorAsync(
+        CtqFactorSummary ctq = await harness.Quality.RegisterCtqFactorAsync(
             caller,
             new CtqFactorRegistration(
                 tenantKey,
@@ -78,7 +188,7 @@ public sealed class AssureQualityAndLockTests
                 "ICH E6(R3) quality by design setup"),
             ct);
 
-        AssureCapaSummary capa = await quality.OpenCapaAsync(
+        AssureCapaSummary capa = await harness.Quality.OpenCapaAsync(
             caller,
             new AssureCapaRequest(
                 tenantKey,
@@ -90,49 +200,84 @@ public sealed class AssureQualityAndLockTests
                 "Deviation logged during interim QA review"),
             ct);
 
-        // Open queries + unsigned CRFs + open CAPA block database lock.
-        LockReadinessSnapshot blockedSnapshot = await quality.EvaluateLockReadinessAsync(
+        // Core reports open queries + unsigned CRFs, while Assure has an open CAPA -> lock blocked.
+        harness.KernelLock.Readiness = new GxPKernelLockReadiness(
+            IsAvailable: true,
+            ReadyForLock: false,
+            OpenQueryCount: 2,
+            UnsignedFormCount: 1,
+            UnverifiedValueCount: 0,
+            UnopenedVisitCount: 0,
+            MissingRequiredItemCount: 0,
+            OpenErrorFindingCount: 0,
+            ScreeningEnrollmentCount: 0,
+            PendingScheduledVisitCount: 0,
+            UnreviewedValueCount: 0);
+
+        LockReadinessSnapshot blockedSnapshot = await harness.Quality.EvaluateLockReadinessAsync(
             caller,
-            new LockReadinessRequest(tenantKey, studyKey, OpenQueriesCount: 2, UnsignedCrfsCount: 1, PendingSdvItemsCount: 0, "Pre-lock readiness check"),
+            new LockReadinessRequest(tenantKey, studyKey, "Pre-lock readiness check"),
             ct);
         blockedSnapshot.IsLockReady.Should().BeFalse();
-        blockedSnapshot.ReadinessScorePercent.Should().Be(25);
+        blockedSnapshot.ReadinessScorePercent.Should().BeLessThan(100);
         blockedSnapshot.Blockers.Select(b => b.BlockerCode).Should().BeEquivalentTo(
             "ASSURE.OPEN_QUERIES", "ASSURE.UNSIGNED_CRFS", "ASSURE.OPEN_CAPAS");
 
-        StudyLockEnforcementResult refusedLock = await quality.LockStudyAsync(
-            caller, tenantKey, studyKey, "Dr. Elena QA", "Premature lock attempt", ct);
+        // Readiness snapshot must be persisted to AssureDbContext.
+        (await harness.DbContext.LockReadinessSnapshots.CountAsync(ct)).Should().Be(1);
+
+        StudyLockEnforcementResult refusedLock = await harness.Quality.LockStudyAsync(
+            caller, tenantKey, studyKey, "Dr. Elena QA", "Premature lock attempt", cancellationToken: ct);
         refusedLock.IsLocked.Should().BeFalse();
         refusedLock.ErrorCode.Should().Be("LOCK_BLOCKERS_PRESENT");
+        harness.KernelLock.ApplyLockCalls.Should().Be(0);
 
-        // Close CAPA and clear all lock readiness blockers.
-        clock.Advance(TimeSpan.FromHours(1));
-        AssureCapaSummary closedCapa = await quality.CloseCapaAsync(
+        // Close CAPA and clear Core blockers.
+        harness.Clock.Advance(TimeSpan.FromHours(1));
+        AssureCapaSummary closedCapa = await harness.Quality.CloseCapaAsync(
             caller, tenantKey, studyKey, capa.CapaId, "Corrective action verified", ct);
         closedCapa.Status.Should().Be("Closed");
         closedCapa.ClosedAtUtc.Should().NotBeNull();
 
-        LockReadinessSnapshot readySnapshot = await quality.EvaluateLockReadinessAsync(
+        harness.KernelLock.Readiness = harness.KernelLock.Readiness with
+        {
+            ReadyForLock = true,
+            OpenQueryCount = 0,
+            UnsignedFormCount = 0,
+        };
+
+        LockReadinessSnapshot readySnapshot = await harness.Quality.EvaluateLockReadinessAsync(
             caller,
-            new LockReadinessRequest(tenantKey, studyKey, OpenQueriesCount: 0, UnsignedCrfsCount: 0, PendingSdvItemsCount: 0, "Final pre-lock readiness check"),
+            new LockReadinessRequest(tenantKey, studyKey, "Final pre-lock readiness check"),
             ct);
         readySnapshot.IsLockReady.Should().BeTrue();
         readySnapshot.ReadinessScorePercent.Should().Be(100);
         readySnapshot.Blockers.Should().BeEmpty();
 
-        // Lock study and confirm subsequent writes are refused with LOCK_ACTIVE.
-        StudyLockEnforcementResult locked = await quality.LockStudyAsync(
-            caller, tenantKey, studyKey, "Dr. Elena QA", "Final database lock sign-off", ct);
+        // Lock study -> delegates to Core with forwarded sig token and idempotency key.
+        StudyLockEnforcementResult locked = await harness.Quality.LockStudyAsync(
+            caller,
+            tenantKey,
+            studyKey,
+            "Dr. Elena QA",
+            "Final database lock sign-off",
+            sigToken: "sig-tok-123",
+            idempotencyKey: "lock-idem-1",
+            cancellationToken: ct);
         locked.IsLocked.Should().BeTrue();
         locked.WriteAllowed.Should().BeFalse();
         locked.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
+        harness.KernelLock.ApplyLockCalls.Should().Be(1);
+        harness.KernelLock.LastForwardedSigToken.Should().Be("sig-tok-123");
+        harness.KernelLock.LastForwardedIdempotencyKey.Should().Be("lock-idem-1");
 
-        StudyLockEnforcementResult writeCheck = await quality.CheckStudyWriteAllowedAsync(tenantKey, studyKey, ct);
+        // Write check delegates to IGxPClinicalWriteLock -> LOCK_ACTIVE.
+        StudyLockEnforcementResult writeCheck = await harness.Quality.CheckStudyWriteAllowedAsync(tenantKey, studyKey, ct);
         writeCheck.IsLocked.Should().BeTrue();
         writeCheck.WriteAllowed.Should().BeFalse();
         writeCheck.ErrorCode.Should().Be("LOCK_ACTIVE");
 
-        Func<Task> postLockWrite = () => quality.RegisterCtqFactorAsync(
+        Func<Task> postLockWrite = () => harness.Quality.RegisterCtqFactorAsync(
             caller,
             new CtqFactorRegistration(tenantKey, studyKey, "CTQ-LATE", "Late factor", "Minor", "N/A", "Post-lock write"),
             ct);
@@ -140,7 +285,7 @@ public sealed class AssureQualityAndLockTests
         ex.ErrorCode.Should().Be("LOCK_ACTIVE");
 
         // Assemble Merkle-verified, e-signed inspection evidence binder.
-        InspectionEvidenceBinder binder = await quality.AssembleInspectionBinderAsync(
+        InspectionEvidenceBinder binder = await harness.Quality.AssembleInspectionBinderAsync(
             caller, tenantKey, studyKey, "Dr. Elena QA", "FDA inspection readiness export", ct);
         binder.CtqFactorCount.Should().Be(1);
         binder.CapaCount.Should().Be(1);
@@ -150,7 +295,39 @@ public sealed class AssureQualityAndLockTests
         binder.VerifiedAuditEntries.Should().BeGreaterThanOrEqualTo(6);
         binder.BinderDigestSha256.Should().HaveLength(64);
         binder.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
-        audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
+        harness.Audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    public async Task EvaluateLockReadiness_FailsClosed_WhenCoreLockClientIsUnavailable()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var harness = new TestHarness();
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        GxPCallerContext caller = QualityLeadCaller(tenantKey);
+
+        harness.KernelLock.Readiness = new GxPKernelLockReadiness(
+            IsAvailable: false,
+            ReadyForLock: false,
+            OpenQueryCount: 0,
+            UnsignedFormCount: 0,
+            UnverifiedValueCount: 0,
+            UnopenedVisitCount: 0,
+            MissingRequiredItemCount: 0,
+            OpenErrorFindingCount: 0,
+            ScreeningEnrollmentCount: 0,
+            PendingScheduledVisitCount: 0,
+            UnreviewedValueCount: 0,
+            FailureReason: "Core unavailable");
+
+        LockReadinessSnapshot snapshot = await harness.Quality.EvaluateLockReadinessAsync(
+            caller,
+            new LockReadinessRequest(tenantKey, studyKey, "Check during Core outage"),
+            ct);
+        snapshot.IsLockReady.Should().BeFalse();
+        snapshot.Blockers.Should().Contain(b => b.BlockerCode == "ASSURE.CORE_READINESS_UNAVAILABLE");
     }
 
     [Fact]
@@ -158,11 +335,11 @@ public sealed class AssureQualityAndLockTests
     public async Task RegisterCtqFactor_CrossTenantCaller_IsRejected()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (quality, _, _) = CreateSut();
+        using var harness = new TestHarness();
         ClinicalTenantId callerTenant = ClinicalTenantId.New();
         ClinicalTenantId targetTenant = ClinicalTenantId.New();
 
-        Func<Task> act = () => quality.RegisterCtqFactorAsync(
+        Func<Task> act = () => harness.Quality.RegisterCtqFactorAsync(
             QualityLeadCaller(callerTenant),
             new CtqFactorRegistration(targetTenant, ClinicalStudyId.New(), "CTQ-1", "Title", "Major", "1%", "Cross-tenant"),
             ct);
@@ -195,6 +372,12 @@ public sealed class AssureQualityAndLockTests
             "assure_ctq_factors",
             "assure_capa_records",
             "assure_lock_readiness_snapshots",
+            "assure_idempotency_records",
+            "assure_kri_policies",
+            "assure_kri_measure_mappings",
+            "assure_kri_signal_evaluations",
+            "assure_kri_signal_reviews",
+            "assure_release_dispositions",
         })
         {
             sql.Should().Contain(GxPTenantRlsSql.EnableForTenantColumn("assure", table));
@@ -205,6 +388,11 @@ public sealed class AssureQualityAndLockTests
             typeof(AssureCtqFactor),
             typeof(AssureCapaRecord),
             typeof(AssureLockReadinessSnapshot),
+            typeof(AssureKriPolicy),
+            typeof(AssureKriMeasureMapping),
+            typeof(AssureKriSignalEvaluation),
+            typeof(AssureKriSignalReview),
+            typeof(AssureReleaseDisposition),
         })
         {
             typeof(IGxPAuditable).IsAssignableFrom(entityType).Should().BeTrue();

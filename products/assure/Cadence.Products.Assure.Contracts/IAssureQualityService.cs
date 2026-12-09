@@ -80,6 +80,8 @@ public interface IAssureQualityService
     /// <param name="studyKey">Strongly-typed study scope identifier.</param>
     /// <param name="signerDisplayName">Printed name of the lock approver.</param>
     /// <param name="reasonForChange">Mandatory 21 CFR Part 11 reason for study lock.</param>
+    /// <param name="sigToken">Optional caller single-use <c>X-Sig-Token</c> forwarded to Core's <c>ApplyLock</c>.</param>
+    /// <param name="idempotencyKey">Optional command idempotency key forwarded to Core's <c>ApplyLock</c>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     Task<StudyLockEnforcementResult> LockStudyAsync(
         GxPCallerContext caller,
@@ -87,6 +89,8 @@ public interface IAssureQualityService
         ClinicalStudyId studyKey,
         string signerDisplayName,
         string reasonForChange,
+        string? sigToken = null,
+        string? idempotencyKey = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Evaluates whether a write operation is permitted for the specified study, returning <c>LOCK_ACTIVE</c> when locked.</summary>

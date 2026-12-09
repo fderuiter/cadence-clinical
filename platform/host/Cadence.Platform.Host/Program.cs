@@ -32,6 +32,9 @@ if (Uri.TryCreate(builder.Configuration["KERNEL_SERVICE_URL"], UriKind.Absolute,
     builder.Services.AddHttpClient<IGxPClinicalWriteLock, KernelClinicalWriteLock>(client => client.BaseAddress = kernelAddress)
         .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler { AllowAutoRedirect = false })
         .AddGxPProductReadCallerHandler();
+    builder.Services.AddHttpClient<IGxPKernelLockClient, KernelLockClient>(client => client.BaseAddress = kernelAddress)
+        .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler { AllowAutoRedirect = false })
+        .AddGxPProductKernelCallerHandler();
 }
 
 builder.Services.ConfigureHttpJsonOptions(options =>
