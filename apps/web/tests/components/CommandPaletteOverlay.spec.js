@@ -305,7 +305,7 @@ describe("CommandPaletteOverlay.vue - Unified Global Command Palette", () => {
         options.some((o) => o.find(".palette-group").text() === "Open study")
       ).toBe(false);
 
-      await input.trigger("keydown", { key: "Enter" });
+      await input.trigger("keydown", { key: "Enter", shiftKey: true });
       expect(pushSpy).toHaveBeenCalledWith({
         name: "study",
         params: { studyCode: "CAD-101" },
@@ -838,7 +838,7 @@ describe("CommandPaletteOverlay.vue - Unified Global Command Palette", () => {
         .find((o) => o.find(".palette-label").text().includes("017-0042"));
       expect(participantOption).toBeTruthy();
 
-      await participantOption.trigger("click");
+      await participantOption.trigger("click", { shiftKey: true });
       expect(wrapper.emitted("close")).toBeTruthy();
       expect(events).toEqual(["push:start"]);
 
@@ -1233,7 +1233,7 @@ describe("CommandPaletteOverlay.vue - Unified Global Command Palette", () => {
         .findAll("#canvas-palette [role='option']")
         .find((o) => o.text().includes("SUBJ-102-001"));
       expect(subjHit).toBeTruthy();
-      await subjHit.trigger("click");
+      await subjHit.trigger("click", { shiftKey: true });
       await flushPromises();
 
       const expectedSubj = demoStore.searchKernel({
