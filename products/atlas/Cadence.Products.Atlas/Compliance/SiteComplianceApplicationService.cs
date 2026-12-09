@@ -14,8 +14,10 @@ using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
+using Cadence.Products.Atlas.Startup;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Cadence.Products.Atlas.Compliance;
 
@@ -28,6 +30,7 @@ public sealed partial class SiteComplianceApplicationService(
     AtlasDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService auditService,
+    IConfiguration? configuration = null,
     IGxPClinicalWriteLock? writeLock = null) : IAtlasSiteComplianceService
 {
     private const string SiteComplianceEntityName = nameof(SiteComplianceCache);
@@ -278,21 +281,75 @@ public sealed partial class SiteComplianceApplicationService(
                     ct)
                 .ConfigureAwait(false);
 
-            if (gate is not { IsComplete: true })
+            AtlasSiteGreenlightRecord? greenlight = await FindGreenlightRecordAsync(
+                caller.TenantId, studyCode.Value, siteCode.Value, ct).ConfigureAwait(false);
+
+            bool etmfComplete = gate is { IsComplete: true };
+            bool greenlightCertified = IsGreenlightCertifiedWithValidToken(greenlight, studyCode.Value, siteCode.Value, now);
+
+            if (gate is not { IsComplete: true } || !greenlightCertified)
             {
+                IReadOnlyList<string> missingDocuments = gate?.MissingDocuments ?? Array.Empty<string>();
+                IReadOnlyList<string> unfulfilledFacets = BuildBlockedActivationFacets(
+                    etmfComplete, missingDocuments, greenlight, greenlightCertified);
+
+                string blockedJson = JsonSerializer.Serialize(new
+                {
+                    site_key = siteKey,
+                    study_key = request.StudyKey,
+                    etmf_complete = etmfComplete,
+                    greenlight_certified = greenlightCertified,
+                    missing_documents = missingDocuments,
+                    unfulfilled_facets = unfulfilledFacets,
+                });
+
                 await AppendDbAuditEntryAsync(
                     caller,
                     "BLOCKED_ACTIVATION",
                     siteKey,
                     trimmedReason,
-                    changesJson: null,
+                    changesJson: blockedJson,
                     now,
                     ct).ConfigureAwait(false);
-                RecordMerkleAudit(caller, "BLOCKED_ACTIVATION", siteKey, trimmedReason, null, now);
-
-                return DomainError.Validation(
+                RecordMerkleAudit(
+                    caller,
                     "BLOCKED_ACTIVATION",
-                    $"Site {siteKey} is missing required eTMF compliance documents and cannot be activated.");
+                    siteKey,
+                    trimmedReason,
+                    new
+                    {
+                        site_key = siteKey,
+                        study_key = request.StudyKey,
+                        etmf_complete = etmfComplete,
+                        greenlight_certified = greenlightCertified,
+                        missing_documents = missingDocuments,
+                        unfulfilled_facets = unfulfilledFacets,
+                    },
+                    now);
+
+                var metadata = new Dictionary<string, object?>
+                {
+                    ["etmf_complete"] = etmfComplete,
+                    ["greenlight_certified"] = greenlightCertified,
+                    ["missing_documents"] = missingDocuments,
+                    ["unfulfilled_facets"] = unfulfilledFacets,
+                };
+
+                string detail;
+                if (!etmfComplete && !greenlightCertified)
+                {
+                    detail = $"Site {siteKey} is missing both required eTMF compliance documents and certified 6-facet greenlight approval.";
+                }
+                else if (!etmfComplete)
+                {
+                    detail = $"Site {siteKey} is missing required eTMF compliance documents and cannot be activated.";
+                }
+                else
+                {
+                    detail = $"Site {siteKey} does not hold a valid Part 11 certified 6-facet greenlight record and cannot be activated.";
+                }
+
+                return DomainError.Validation("BLOCKED_ACTIVATION", detail, metadata);
             }
 
             if (!gate.MarkActivated(now, caller.ActorId))

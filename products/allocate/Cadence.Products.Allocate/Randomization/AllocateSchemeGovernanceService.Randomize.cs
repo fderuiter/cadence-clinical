@@ -184,7 +184,7 @@ internal sealed partial class AllocateSchemeGovernanceService
                 AllocateIpKitItem? kit = candidateKits.FirstOrDefault(k =>
                     string.IsNullOrWhiteSpace(k.TreatmentArm)
                     || string.Equals(
-                        protector.Reveal(k.TreatmentArm, AllocateIpKitService.KitArmPurpose(studyCode, siteCode, k.KitNumber)),
+                        AllocateIpKitService.RevealKitArm(protector, k.StudyCode, k.SiteCode, k.KitNumber, k.TreatmentArm),
                         assignedArm,
                         StringComparison.Ordinal));
 

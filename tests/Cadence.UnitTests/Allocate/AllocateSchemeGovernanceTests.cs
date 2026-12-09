@@ -233,6 +233,40 @@ public sealed class AllocateSchemeGovernanceTests
         revealed!.Arm.Should().BeOneOf("Active", "Placebo");
     }
 
+    [Fact]
+    [KernelRule("K-AUTH-4")]
+    public async Task ListSchemesAsync_OmitsPlaintextArms_AndExposesBlindedCohortCount()
+    {
+        await using AllocateDbContext db = AllocateTestHelper.CreateInMemoryDb();
+        var service = CreateService(db);
+
+        await service.DraftSchemeAsync(
+            AllocateTestHelper.Caller("biostat-01", "unblinded_statistician"),
+            new RandomizationSchemeDraftRequest("STUDY-REDACT-01", "permuted_block", TwoArms, BlockSizes: [4], SlotsPerStratum: 4),
+            "Draft scheme",
+            TestContext.Current.CancellationToken);
+
+        Result<IReadOnlyList<RandomizationSchemeResponse>> blindedResult = await service.ListSchemesAsync(
+            AllocateTestHelper.Caller("dm-01", "sponsor_dm"),
+            "STUDY-REDACT-01",
+            TestContext.Current.CancellationToken);
+        blindedResult.IsSuccess.Should().BeTrue();
+        blindedResult.Value.Should().ContainSingle();
+        blindedResult.Value![0].CohortCount.Should().Be(2);
+        blindedResult.Value[0].ConfigurationHash.Should().NotBeNullOrWhiteSpace();
+        string blindedJson = JsonSerializer.Serialize(blindedResult.Value);
+        blindedJson.Should().NotContain("Active").And.NotContain("Placebo");
+
+        Result<IReadOnlyList<RandomizationSchemeResponse>> unblindedResult = await service.ListSchemesAsync(
+            AllocateTestHelper.Caller("biostat-01", "unblinded_statistician"),
+            "STUDY-REDACT-01",
+            TestContext.Current.CancellationToken);
+        unblindedResult.IsSuccess.Should().BeTrue();
+        unblindedResult.Value![0].CohortCount.Should().Be(2);
+        string unblindedJson = JsonSerializer.Serialize(unblindedResult.Value);
+        unblindedJson.Should().NotContain("Active").And.NotContain("Placebo");
+    }
+
     private static AllocateSchemeGovernanceService CreateService(AllocateDbContext db) =>
         new(
             db,

@@ -1,16 +1,17 @@
 # ADR-SECURITY-20261209-allocate-governance-consolidation-and-dedicated-unblinding-vault: Allocate Governance Consolidation and Dedicated Unblinding Vault
 
-- **Status:** Accepted
+- **ID:** ADR-SECURITY-20261209-allocate-governance-consolidation-and-dedicated-unblinding-vault
 - **Date:** 2026-12-09
 - **Last-Revised:** 2026-12-09
+- **Status:** Accepted
 - **Category:** security
-- **Scope:** Cross-Cutting
-- **GxP-Impact:** High
+- **Scope:** Allocate, Core
+- **GxP-Impact:** Blinding/RLS, 21 CFR Part 11, Data Integrity
 - **Supersedes:** None
 - **Superseded-By:** None
 - **Amends:** ADR-2640, ADR-2664
 - **Related-ADRs:** ADR-2515, ADR-2640, ADR-2664
-- **Enforced-By:** Automated Architecture & GxP Tests
+- **Enforced-By:** tests/Cadence.UnitTests/Allocate/AllocateBlindingAndCustodyUnitTests.cs, tests/Cadence.IntegrationTests/Allocate/AllocateModuleIntegrationTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

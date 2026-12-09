@@ -126,7 +126,8 @@ public static class AllocateBlindingIsolationSql
 
     /// <summary>
     /// Returns PostgreSQL DDL creating insert-only immutability triggers on
-    /// <c>allocate_randomization_allocations</c> and <c>allocate_unblinding_events</c>.
+    /// <c>allocate_randomization_allocations</c>, <c>allocate_unblinding_events</c>,
+    /// and <c>allocate_unblinding_attempts</c>.
     /// </summary>
     public static string EnableImmutabilityTriggersSql()
     {
@@ -146,11 +147,17 @@ public static class AllocateBlindingIsolationSql
         {
             string triggerName = TriggerNameFor(table);
             sb.AppendLine();
-            sb.AppendLine($"DROP TRIGGER IF EXISTS {triggerName} ON \"allocate\".\"{table}\";");
-            sb.AppendLine($"CREATE TRIGGER {triggerName}");
-            sb.AppendLine($"    BEFORE UPDATE OR DELETE ON \"allocate\".\"{table}\"");
-            sb.AppendLine("    FOR EACH ROW");
-            sb.AppendLine("    EXECUTE FUNCTION \"allocate\".enforce_insert_only_immutability();");
+            sb.AppendLine("DO $$");
+            sb.AppendLine("BEGIN");
+            sb.AppendLine($"    IF to_regclass('\"allocate\".\"{table}\"') IS NOT NULL THEN");
+            sb.AppendLine($"        DROP TRIGGER IF EXISTS {triggerName} ON \"allocate\".\"{table}\";");
+            sb.AppendLine($"        CREATE TRIGGER {triggerName}");
+            sb.AppendLine($"            BEFORE UPDATE OR DELETE ON \"allocate\".\"{table}\"");
+            sb.AppendLine("            FOR EACH ROW");
+            sb.AppendLine("            EXECUTE FUNCTION \"allocate\".enforce_insert_only_immutability();");
+            sb.AppendLine("    END IF;");
+            sb.AppendLine("END");
+            sb.AppendLine("$$;");
         }
 
         return sb.ToString();
@@ -165,7 +172,13 @@ public static class AllocateBlindingIsolationSql
         for (int i = ImmutableTables.Count - 1; i >= 0; i--)
         {
             string table = ImmutableTables[i];
-            sb.AppendLine($"DROP TRIGGER IF EXISTS {TriggerNameFor(table)} ON \"allocate\".\"{table}\";");
+            sb.AppendLine("DO $$");
+            sb.AppendLine("BEGIN");
+            sb.AppendLine($"    IF to_regclass('\"allocate\".\"{table}\"') IS NOT NULL THEN");
+            sb.AppendLine($"        DROP TRIGGER IF EXISTS {TriggerNameFor(table)} ON \"allocate\".\"{table}\";");
+            sb.AppendLine("    END IF;");
+            sb.AppendLine("END");
+            sb.AppendLine("$$;");
         }
 
         sb.Append("DROP FUNCTION IF EXISTS \"allocate\".enforce_insert_only_immutability();");

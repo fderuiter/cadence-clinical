@@ -78,8 +78,8 @@ internal sealed partial class AllocateDbContextModelSnapshot : ModelSnapshot
         {
             b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
             b.Property<int>("AllocationRatio").HasColumnType("integer");
-            b.Property<string>("ArmCode").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
-            b.Property<string>("ArmLabel").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            b.Property<string>("ArmCode").IsRequired().HasMaxLength(512).HasColumnType("character varying(512)");
+            b.Property<string>("ArmLabel").IsRequired().HasMaxLength(1024).HasColumnType("character varying(1024)");
             b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone");
             b.Property<string>("CreatedBy").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
             b.Property<string>("ReasonForChange").IsRequired().HasMaxLength(512).HasColumnType("character varying(512)");

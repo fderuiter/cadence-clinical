@@ -102,9 +102,9 @@ public static partial class PermissionMatrix
     /// <summary>IP kits, investigational devices and cell and gene therapy chain of custody.</summary>
     private static void AddSupplyGrants()
     {
-        // IP kit reconciliation reads and writes blinded supply through rtsm_supply (the pharmacist only).
-        // Seeding arm-mapped kit inventory is restricted away from blanket sysadmin/sponsor_dm roles and gated by
-        // explicit study-scoped GxP capability + Part 11 step-up signature (PLAT-FEAT-704).
+        // IP kit reconciliation and blinded inventory seeding are restricted to the unblinded pharmacist role,
+        // additionally gated by explicit study-scoped GxP capability + Part 11 step-up signature (PLAT-FEAT-704).
+        Grant(RoleNormalization.ROLE_PHARMACIST, "ip_kit_inventory", "seed");
 
         // Investigational device accountability.
         foreach (string role in new[]

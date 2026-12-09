@@ -30,8 +30,26 @@ internal sealed class AllocateIpKitService(
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    internal static string KitArmPurpose(string studyCode, string siteCode, string kitNumber) =>
-        $"allocate:kit:{studyCode}:{siteCode}:{kitNumber}";
+    internal static string BuildKitArmPurpose(string studyCode, string siteCode, string kitNumber) =>
+        $"allocate:ipkit:{studyCode}:{siteCode}:{kitNumber}";
+
+    internal static string? ProtectKitArm(
+        IAllocationProtector allocationProtector,
+        string studyCode,
+        string siteCode,
+        string kitNumber,
+        string? treatmentArm) =>
+        string.IsNullOrWhiteSpace(treatmentArm)
+            ? null
+            : allocationProtector.Protect(treatmentArm.Trim(), BuildKitArmPurpose(studyCode, siteCode, kitNumber));
+
+    internal static string RevealKitArm(
+        IAllocationProtector allocationProtector,
+        string studyCode,
+        string siteCode,
+        string kitNumber,
+        string storedTreatmentArm) =>
+        allocationProtector.Reveal(storedTreatmentArm, BuildKitArmPurpose(studyCode, siteCode, kitNumber));
 
     public async Task<IpKitScanValidateResponse> ValidateScannedBarcodeAsync(
         GxPCallerContext caller,
@@ -352,9 +370,7 @@ internal sealed class AllocateIpKitService(
                         txCt)
                     .ConfigureAwait(false);
 
-                string? protectedArm = string.IsNullOrWhiteSpace(item.TreatmentArm)
-                    ? null
-                    : protector.Protect(item.TreatmentArm.Trim(), KitArmPurpose(studyCode, siteCode, kitNum));
+                string? protectedArm = ProtectKitArm(protector, studyCode, siteCode, kitNum, item.TreatmentArm);
 
                 if (existing is not null)
                 {

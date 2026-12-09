@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 630,
-    "active": 408,
+    "total": 631,
+    "active": 409,
     "byStatus": {
-      "Accepted": 150,
+      "Accepted": 151,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 278,
+    "activeWithConcreteEnforcement": 279,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 68.14
+    "enforcementCoveragePercent": 68.22
   },
   "adrs": [
     {
@@ -15492,6 +15492,39 @@
       "relatedAdrs": [],
       "enforcedBy": [
         "tests/Cadence.IntegrationTests/Security/StandaloneServiceScopeAuthorizationTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-SECURITY-20261209-allocate-governance-consolidation-and-dedicated-unblinding-vault",
+      "title": "Allocate Governance Consolidation and Dedicated Unblinding Vault",
+      "category": "security",
+      "path": "docs/adr/security/2026-12-09-allocate-governance-consolidation-and-dedicated-unblinding-vault.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Allocate",
+        "Core"
+      ],
+      "gxpImpact": [
+        "Blinding/RLS",
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [
+        "ADR-2640",
+        "ADR-2664"
+      ],
+      "relatedAdrs": [
+        "ADR-2515",
+        "ADR-2640",
+        "ADR-2664"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Allocate/AllocateBlindingAndCustodyUnitTests.cs",
+        "tests/Cadence.IntegrationTests/Allocate/AllocateModuleIntegrationTests.cs"
       ]
     },
     {

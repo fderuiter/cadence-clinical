@@ -768,6 +768,7 @@ pharmacist|device_accountability|quarantine
 pharmacist|device_accountability|read
 pharmacist|device_accountability|register
 pharmacist|device_accountability|report_deficiency
+pharmacist|ip_kit_inventory|seed
 pharmacist|knowledge|read
 pharmacist|rtsm_supply|read
 pharmacist|rtsm_supply|write
