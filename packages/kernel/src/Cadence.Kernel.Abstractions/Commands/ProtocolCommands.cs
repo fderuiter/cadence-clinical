@@ -205,4 +205,13 @@ public static class ProtocolErrors
 
     public static readonly KernelError SimulationReviewRequired =
         new("K.Protocol.SimulationReviewRequired", 409, "Approving a forked protocol amendment requires a verified Reviewed attestation over a saved SimulationReport artifact matching both the parent and amended protocol versions (K-PROT-2).");
+
+    public static readonly KernelError ConformanceRejected =
+        new("K.Protocol.ConformanceRejected", 422, "The protocol candidate failed mandatory conformance validation for the active context (CORE-FEAT-713).");
+
+    public static readonly KernelError ConformanceContextMismatch =
+        new("K.Protocol.ConformanceContextMismatch", 409, "The supplied conformance verdict does not match the exact candidate content or effective model, rule, vocabulary, and profile context (CORE-FEAT-713).");
+
+    public static readonly KernelError ConformanceIndeterminate =
+        new("K.Protocol.ConformanceIndeterminate", 503, "Mandatory conformance validation timed out, was unavailable, or produced an unusable report; no protocol revision was committed (CORE-FEAT-713).");
 }

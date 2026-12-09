@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -11,19 +10,24 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Atlas.Contracts;
+using Cadence.Products.Atlas.Persistence;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace Cadence.Products.Atlas.Delegation;
 
 /// <summary>
-/// Live in-process Delegation of Authority (DoA) service invoking Core <see cref="IGxPAuthorityStore"/> and
-/// <see cref="IGxPAuthorityEvaluator"/> directly (retiring HTTP trust-client indirection) with sub-second
-/// propagation verification, 21 CFR Part 11 e-signature binding, and blinding isolation against <c>allocate.*</c>.
+/// Live in-process Delegation of Authority (DoA) service persisted in <see cref="AtlasDbContext"/>,
+/// invoking Core <see cref="IGxPAuthorityStore"/> and <see cref="IGxPAuthorityEvaluator"/> directly
+/// with sub-second propagation verification, 21 CFR Part 11 e-signature binding, and blinding isolation against <c>allocate.*</c>.
 /// </summary>
 public sealed class AtlasDelegationService(
+    AtlasDbContext db,
     IGxPAuthorityStore authorityStore,
     IGxPAuthorityEvaluator authorityEvaluator,
     IGxPClock clock,
@@ -32,13 +36,12 @@ public sealed class AtlasDelegationService(
 {
     private static readonly IReadOnlySet<string> EmptySet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+    private readonly AtlasDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPAuthorityStore _authorityStore = authorityStore ?? throw new ArgumentNullException(nameof(authorityStore));
     private readonly IGxPAuthorityEvaluator _authorityEvaluator = authorityEvaluator ?? throw new ArgumentNullException(nameof(authorityEvaluator));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
-    private readonly ConcurrentDictionary<string, List<DoaPropagationReceipt>> _receipts = new(StringComparer.Ordinal);
-    private readonly object _gate = new();
 
     /// <summary>
     /// Returns true when <paramref name="capability"/> targets blinding-sensitive <c>allocate.*</c> or treatment-arm scope.
@@ -95,15 +98,7 @@ public sealed class AtlasDelegationService(
         Stopwatch stopwatch = Stopwatch.StartNew();
         _authorityStore.Grant(request.TenantKey, assignee, capability, scopeKey);
 
-        GxPCallerContext probeCaller = new(
-            assignee,
-            request.TenantKey,
-            new HashSet<string>(["site_coordinator"], StringComparer.OrdinalIgnoreCase),
-            EmptySet,
-            EmptySet,
-            IsParticipant: false,
-            ParticipantSubject: null);
-
+        GxPCallerContext probeCaller = CreateProbeCaller(assignee, request.TenantKey);
         bool effectiveNow = await _authorityEvaluator
             .IsAuthorizedAsync(probeCaller, capability, scopeKey, cancellationToken)
             .ConfigureAwait(false);
@@ -134,20 +129,28 @@ public sealed class AtlasDelegationService(
             payloadJson,
             recordedAtUtc));
 
-        var receipt = new DoaPropagationReceipt(
-            recordId,
-            assignee,
-            capability,
-            scopeKey,
-            "Active",
-            effectiveNow,
-            latencyMs,
-            signature.SignatureId.ToString("D"),
-            audit.BlockHash,
-            recordedAtUtc);
-
-        RecordReceipt(request.TenantKey, request.StudyKey, request.SiteKey, receipt);
-        return receipt;
+        return await PersistRecordAsync(
+            new AtlasDoaAssignmentRecord
+            {
+                Id = recordId,
+                TenantId = request.TenantKey,
+                StudyKey = request.StudyKey,
+                SiteKey = request.SiteKey,
+                AssigneeActorId = assignee,
+                Capability = capability,
+                ScopeKey = scopeKey,
+                Status = "Active",
+                EffectiveImmediately = effectiveNow,
+                PropagationLatencyMs = latencyMs,
+                SignatureReceiptId = signature.SignatureId.ToString("D"),
+                AuditBlockHash = audit.BlockHash,
+                RecordedAtUtc = recordedAtUtc,
+                CreatedAt = recordedAtUtc.UtcDateTime,
+                CreatedBy = caller.ActorId,
+                ReasonForChange = reason,
+                VersionIndex = 1,
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<DoaPropagationReceipt> RevokeDelegationAsync(
@@ -188,15 +191,7 @@ public sealed class AtlasDelegationService(
         Stopwatch stopwatch = Stopwatch.StartNew();
         _authorityStore.Revoke(request.TenantKey, assignee, capability, scopeKey);
 
-        GxPCallerContext probeCaller = new(
-            assignee,
-            request.TenantKey,
-            new HashSet<string>(["site_coordinator"], StringComparer.OrdinalIgnoreCase),
-            EmptySet,
-            EmptySet,
-            IsParticipant: false,
-            ParticipantSubject: null);
-
+        GxPCallerContext probeCaller = CreateProbeCaller(assignee, request.TenantKey);
         bool stillAuthorized = await _authorityEvaluator
             .IsAuthorizedAsync(probeCaller, capability, scopeKey, cancellationToken)
             .ConfigureAwait(false);
@@ -228,57 +223,84 @@ public sealed class AtlasDelegationService(
             payloadJson,
             recordedAtUtc));
 
-        var receipt = new DoaPropagationReceipt(
-            recordId,
-            assignee,
-            capability,
-            scopeKey,
-            "Revoked",
-            effectiveImmediately,
-            latencyMs,
-            signature.SignatureId.ToString("D"),
-            audit.BlockHash,
-            recordedAtUtc);
-
-        RecordReceipt(request.TenantKey, request.StudyKey, request.SiteKey, receipt);
-        return receipt;
+        return await PersistRecordAsync(
+            new AtlasDoaAssignmentRecord
+            {
+                Id = recordId,
+                TenantId = request.TenantKey,
+                StudyKey = request.StudyKey,
+                SiteKey = request.SiteKey,
+                AssigneeActorId = assignee,
+                Capability = capability,
+                ScopeKey = scopeKey,
+                Status = "Revoked",
+                EffectiveImmediately = effectiveImmediately,
+                PropagationLatencyMs = latencyMs,
+                SignatureReceiptId = signature.SignatureId.ToString("D"),
+                AuditBlockHash = audit.BlockHash,
+                RecordedAtUtc = recordedAtUtc,
+                CreatedAt = recordedAtUtc.UtcDateTime,
+                CreatedBy = caller.ActorId,
+                ReasonForChange = reason,
+                VersionIndex = 1,
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<IReadOnlyList<DoaPropagationReceipt>> ListDelegationsAsync(
+    public async Task<IReadOnlyList<DoaPropagationReceipt>> ListDelegationsAsync(
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         ClinicalSiteId siteKey,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        string key = BuildKey(tenantKey, studyKey, siteKey);
-        lock (_gate)
+        if (tenantKey.IsEmpty || studyKey.IsEmpty || siteKey.IsEmpty)
         {
-            if (!_receipts.TryGetValue(key, out List<DoaPropagationReceipt>? list))
-            {
-                return Task.FromResult<IReadOnlyList<DoaPropagationReceipt>>([]);
-            }
-
-            return Task.FromResult<IReadOnlyList<DoaPropagationReceipt>>(list.ToArray());
+            return [];
         }
+
+        List<AtlasDoaAssignmentRecord> records = await _db.DoaAssignmentRecords
+            .AsNoTracking()
+            .Where(r => r.TenantId == tenantKey && r.StudyKey == studyKey && r.SiteKey == siteKey)
+            .OrderBy(static r => r.RecordedAtUtc)
+            .ThenBy(static r => r.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return records.Select(MapToReceipt).ToArray();
     }
 
-    private void RecordReceipt(
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        ClinicalSiteId siteKey,
-        DoaPropagationReceipt receipt)
-    {
-        string key = BuildKey(tenantKey, studyKey, siteKey);
-        lock (_gate)
+    private Task<DoaPropagationReceipt> PersistRecordAsync(
+        AtlasDoaAssignmentRecord record,
+        CancellationToken cancellationToken) =>
+        _db.ExecuteGxPProductWriteAsync(async ct =>
         {
-            List<DoaPropagationReceipt> list = _receipts.GetOrAdd(key, static _ => []);
-            list.Add(receipt);
-        }
-    }
+            await _db.DoaAssignmentRecords.AddAsync(record, ct).ConfigureAwait(false);
+            return MapToReceipt(record);
+        }, cancellationToken);
 
-    private static string BuildKey(ClinicalTenantId tenantKey, ClinicalStudyId studyKey, ClinicalSiteId siteKey) =>
-        $"{tenantKey.Value:D}|{studyKey.Value:D}|{siteKey.Value:D}";
+    private static DoaPropagationReceipt MapToReceipt(AtlasDoaAssignmentRecord record) =>
+        new(
+            record.Id,
+            record.AssigneeActorId,
+            record.Capability,
+            record.ScopeKey,
+            record.Status,
+            record.EffectiveImmediately,
+            record.PropagationLatencyMs,
+            record.SignatureReceiptId,
+            record.AuditBlockHash,
+            record.RecordedAtUtc);
+
+    private static GxPCallerContext CreateProbeCaller(string assignee, ClinicalTenantId tenantKey) =>
+        new(
+            assignee,
+            tenantKey,
+            new HashSet<string>(["site_coordinator"], StringComparer.OrdinalIgnoreCase),
+            EmptySet,
+            EmptySet,
+            IsParticipant: false,
+            ParticipantSubject: null);
 
     private static void EnsureValidCallerAndTenant(GxPCallerContext caller, ClinicalTenantId tenantKey)
     {

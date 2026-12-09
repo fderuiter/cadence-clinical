@@ -160,4 +160,14 @@ public static class UsdmDesignImporter
     {
         return await StageAsync(usdmJson, resolve, options, cancellationToken, resolveTerminology).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Computes the canonical SHA-256 candidate digest of a staged <see cref="ProtocolDesign"/> for context-bound
+    /// conformance gating (<c>CORE-FEAT-713</c>).
+    /// </summary>
+    public static string ComputeCandidateDigest(ProtocolDesign design)
+    {
+        ArgumentNullException.ThrowIfNull(design);
+        return Cadence.Kernel.Trust.ContentHash.Compute(ProtocolDesignDocument.Write(design));
+    }
 }

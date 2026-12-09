@@ -32,7 +32,7 @@ public interface IBlueprintCompilerService
         ClinicalStudyId studyKey,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Evaluates amendment blast radius and edit-check regressions while guaranteeing prior evidence preservation.</summary>
+    /// <summary>Evaluates amendment blast radius and edit-check regressions using real structural, schedule, and validation findings.</summary>
     /// <param name="caller">Authenticated GxP caller context.</param>
     /// <param name="request">Amendment impact evaluation request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -40,5 +40,15 @@ public interface IBlueprintCompilerService
     Task<AmendmentBlastRadiusReport> AnalyzeAmendmentImpactAsync(
         GxPCallerContext caller,
         AmendmentImpactRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Lists recorded amendment blast-radius impact assessments for the specified tenant and study.</summary>
+    /// <param name="tenantKey">Strongly-typed tenant scope identifier.</param>
+    /// <param name="studyKey">Strongly-typed study scope identifier.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Ordered list of persisted amendment blast-radius reports.</returns>
+    Task<IReadOnlyList<AmendmentBlastRadiusReport>> ListAmendmentImpactsAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
         CancellationToken cancellationToken = default);
 }

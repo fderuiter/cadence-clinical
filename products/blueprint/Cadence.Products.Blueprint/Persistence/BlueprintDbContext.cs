@@ -35,6 +35,8 @@ public sealed class BlueprintDbContext(DbContextOptions<BlueprintDbContext> opti
             entity.Property(e => e.ProtocolVersion).HasMaxLength(64).IsRequired();
             entity.Property(e => e.BuildFingerprint).HasMaxLength(128).IsRequired();
             entity.Property(e => e.AuditBlockHash).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.CompiledFormId).HasMaxLength(256);
+            entity.Property(e => e.CompiledFormHash).HasMaxLength(128);
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
@@ -54,6 +56,7 @@ public sealed class BlueprintDbContext(DbContextOptions<BlueprintDbContext> opti
             entity.Property(e => e.AffectedEditChecksJson).IsRequired();
             entity.Property(e => e.RegressedRuleIdsJson).IsRequired();
             entity.Property(e => e.AuditBlockHash).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.SimulationResultHash).HasMaxLength(128);
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();

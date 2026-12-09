@@ -4,6 +4,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Products.Blueprint.Compiler;
 using Cadence.Products.Blueprint.Contracts;
 using Cadence.Products.Blueprint.Endpoints;
+using Cadence.Products.Blueprint.Persistence;
 
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -29,7 +30,8 @@ public sealed class BlueprintModule : ICadenceProductModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.TryAddSingleton<IBlueprintCompilerService, BlueprintCompilerService>();
+        services.AddGxPProductPostgres<BlueprintDbContext>(configuration, SchemaName);
+        services.TryAddScoped<IBlueprintCompilerService, BlueprintCompilerService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

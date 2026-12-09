@@ -13,13 +13,16 @@ using Cadence.Database;
 using Cadence.Products.Atlas.Compliance;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
+using Cadence.Products.Atlas.Startup;
 using Cadence.Testing;
+using Cadence.Testing.Security;
 using Cadence.Testing.Time;
 
 using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
@@ -58,7 +61,14 @@ public sealed class AtlasSiteComplianceServiceTests
             .Options;
         await using var db = new AtlasDbContext(options);
 
-        var service = new SiteComplianceApplicationService(db, clock, audit);
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
+            })
+            .Build();
+
+        var service = new SiteComplianceApplicationService(db, clock, audit, configuration);
         var caller = new GxPCallerContext(
             "dm-01",
             ClinicalTenantId.New(),
@@ -68,6 +78,7 @@ public sealed class AtlasSiteComplianceServiceTests
             false,
             null);
 
+        // 1. Blocked when neither eTMF completeness nor 6-facet greenlight exists
         Result<bool> blocked = await service.ActivateSiteAsync(
             caller,
             "SITE-101",
@@ -77,6 +88,7 @@ public sealed class AtlasSiteComplianceServiceTests
         blocked.IsFailure.Should().BeTrue();
         blocked.Error!.Code.Should().Be("BLOCKED_ACTIVATION");
 
+        // 2. Sync eTMF completeness -> STILL blocked because 6-facet greenlight is not yet certified
         Result<bool> synced = await service.ApplyEtmfWebhookAsync(
             caller,
             new EtmfCompletenessWebhookPayload("STUDY-ATLAS-01", "SITE-101", "SITE_ACTIVATION", true, []),
@@ -84,6 +96,60 @@ public sealed class AtlasSiteComplianceServiceTests
             ct);
         synced.IsSuccess.Should().BeTrue();
 
+        Result<bool> blockedMissingGreenlight = await service.ActivateSiteAsync(
+            caller,
+            "SITE-101",
+            new SiteActivationRequest("STUDY-ATLAS-01"),
+            "Attempt activation without certified 6-facet greenlight",
+            ct);
+        blockedMissingGreenlight.IsFailure.Should().BeTrue();
+        blockedMissingGreenlight.Error!.Code.Should().Be("BLOCKED_ACTIVATION");
+
+        // 3. Seed an active DoA assignment and certify 6-facet greenlight (eTMF SiteComplianceCache satisfies EssentialDocumentsFiled)
+        ClinicalStudyId studyId = ClinicalStudyId.New();
+        ClinicalSiteId siteId = ClinicalSiteId.New();
+        db.DoaAssignmentRecords.Add(new AtlasDoaAssignmentRecord
+        {
+            Id = Guid.NewGuid(),
+            TenantId = caller.TenantId,
+            StudyKey = studyId,
+            SiteKey = siteId,
+            AssigneeActorId = "crc-01",
+            Capability = "folio.ecrf.enter",
+            ScopeKey = "SITE-101",
+            Status = "Active",
+            SignatureReceiptId = "sig-doa-001",
+            ReasonForChange = "Delegate eCRF entry",
+            CreatedBy = "pi-01",
+            CreatedAt = clock.UtcNow.UtcDateTime,
+            RecordedAtUtc = clock.UtcNow,
+        });
+        await db.SaveChangesAsync(ct);
+
+        var startup = new AtlasSiteStartupService(db, clock, audit, configuration);
+        SiteGreenlightStatus certified = await startup.CertifyGreenlightAsync(
+            caller,
+            new SiteGreenlightRequest(
+                caller.TenantId,
+                studyId,
+                siteId,
+                "US",
+                RegulatoryApproved: true,
+                ContractExecuted: true,
+                EssentialDocumentsFiled: true,
+                StaffDelegated: true,
+                TrainingComplete: true,
+                SupplyReady: true,
+                ReasonForChange: "Part 11 greenlight certification",
+                StudyCode: "STUDY-ATLAS-01",
+                SiteCode: "SITE-101"),
+            verifiedSignerDisplayName: "dm-01",
+            signatureReceiptId: "sig-greenlight-001",
+            ct);
+        certified.IsGreenlit.Should().BeTrue();
+        certified.GreenlightToken.Should().NotBeNullOrWhiteSpace();
+
+        // 4. Now BOTH eTMF completeness and certified 6-facet greenlight exist -> activation succeeds
         Result<bool> activated = await service.ActivateSiteAsync(
             caller,
             "SITE-101",

@@ -18,7 +18,11 @@ public sealed class AtlasSiteGreenlightRecord : IGxPAuditable
 
     public ClinicalSiteId SiteKey { get; init; }
 
-    public string CountryCode { get; init; } = string.Empty;
+    public string CountryCode { get; set; } = string.Empty;
+
+    public string? StudyCode { get; set; }
+
+    public string? SiteCode { get; set; }
 
     public bool RegulatoryApproved { get; set; }
 
@@ -37,6 +41,18 @@ public sealed class AtlasSiteGreenlightRecord : IGxPAuditable
     public bool IsGreenlit { get; set; }
 
     public string Status { get; set; } = "Pending";
+
+    public string? GreenlightToken { get; set; }
+
+    public string? CertifiedBy { get; set; }
+
+    public DateTimeOffset? CertifiedAtUtc { get; set; }
+
+    public string? SignatureReceiptId { get; set; }
+
+    public bool IsOverridden { get; set; }
+
+    public string? OverrideJustification { get; set; }
 
     public string AuditBlockHash { get; set; } = string.Empty;
 

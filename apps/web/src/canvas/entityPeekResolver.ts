@@ -4,10 +4,14 @@ import {
   type WorkspaceScopeSnapshot,
 } from "./paletteScope";
 
+export type EntityPeekCategory = "subject" | "site" | "protocol" | "generic";
+
 export interface EntityPeekResolution {
   nodeRef: string;
   kind: string;
+  entityCategory: EntityPeekCategory;
   title: string;
+  kindLabel: string;
   summary: string;
   fullViewLocation: RouteLocationRaw | null;
   contextLinkLabel?: string | null;
@@ -16,7 +20,67 @@ export interface EntityPeekResolution {
 
 export interface ResolveEntityPeekOptions {
   studyCode?: string;
+  siteCode?: string;
   workspaceScope?: Partial<WorkspaceScopeSnapshot> | null;
+}
+
+const RAW_NODEREF_RE = /^[a-z0-9_]+:[^@\s]+(?:@\d+)?$/i;
+const RAW_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HEX_ID_RE = /^[0-9a-f-]{32,36}$/i;
+
+export function isRawIdentifier(value: string | null | undefined): boolean {
+  const clean = (value || "").trim();
+  if (!clean) return false;
+  return (
+    RAW_NODEREF_RE.test(clean) ||
+    RAW_UUID_RE.test(clean) ||
+    HEX_ID_RE.test(clean)
+  );
+}
+
+export function sanitizeDisplayLabel(
+  candidate: string | null | undefined,
+  fallback: string
+): string {
+  const clean = (candidate || "").trim();
+  if (!clean || clean.startsWith("masked:") || isRawIdentifier(clean)) {
+    return fallback;
+  }
+  return clean;
+}
+
+function humanizeKind(kind: string): string {
+  if (!kind) return "Clinical record";
+  switch (kind) {
+    case "enrollment":
+    case "participant":
+      return "Participant";
+    case "study_site":
+    case "site":
+      return "Investigational site";
+    case "protocol_version":
+      return "Protocol version";
+    case "form_query":
+      return "Data query";
+    case "validation_finding":
+      return "Validation finding";
+    case "collection_instance":
+      return "Case report form";
+    case "qualification_requirement":
+      return "Qualification requirement";
+    default: {
+      const spaced = kind.replace(/_/g, " ");
+      return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+    }
+  }
+}
+
+export function classifyEntityKind(kind: string): EntityPeekCategory {
+  if (kind === "enrollment" || kind === "participant") return "subject";
+  if (kind === "site" || kind === "study_site") return "site";
+  if (kind === "protocol_version") return "protocol";
+  return "generic";
 }
 
 export function resolveEntityPeek(
@@ -48,14 +112,22 @@ export function resolveEntityPeek(
     }
   }
   const m = /^([a-z0-9_]+):([^@]+)(?:@(\d+))?$/i.exec(raw);
-  const kind = m ? m[1] : "entity";
+  const kind = m ? m[1].toLowerCase() : "entity";
   const id = m ? m[2] : raw;
-  const version = m && m[3] ? Number(m[3]) : null;
-  const shortId = /^[0-9a-f-]{32,36}$/i.test(id) ? id.slice(0, 8) : id;
+  const entityCategory = classifyEntityKind(kind);
+  const kindLabel = humanizeKind(kind);
 
   const explicitCanvasStudy = (
     options?.studyCode ||
     options?.workspaceScope?.studyCode ||
+    ""
+  ).trim();
+  const explicitSiteCode = (
+    options?.siteCode ||
+    options?.workspaceScope?.siteId ||
+    preservedQuery.site ||
+    preservedQuery.siteId ||
+    preservedQuery.site_id ||
     ""
   ).trim();
   const stage =
@@ -70,11 +142,7 @@ export function resolveEntityPeek(
   const fallbackScope: Partial<WorkspaceScopeSnapshot> =
     options?.workspaceScope ?? {
       studyCode: explicitCanvasStudy,
-      siteId:
-        preservedQuery.site ||
-        preservedQuery.siteId ||
-        preservedQuery.site_id ||
-        "",
+      siteId: explicitSiteCode,
       subjectCode:
         preservedQuery.subjectId ||
         preservedQuery.subject_id ||
@@ -85,22 +153,20 @@ export function resolveEntityPeek(
       versionParam: preservedQuery.version || "",
     };
 
-  const isParticipantKind = kind === "enrollment" || kind === "participant";
-  const isProtocolVersionKind = kind === "protocol_version";
-
   let fullViewLocation: RouteLocationRaw;
   let contextLinkLabel: string | null = null;
   let contextLinkTestId: string | null = null;
   let summary =
-    "Referenced Clinical Kernel evidence record inspected without leaving your active workspace scope.";
+    "Referenced clinical record inspected without leaving your active workspace scope.";
 
   if (explicitCanvasStudy) {
-    if (isParticipantKind) {
+    if (entityCategory === "subject") {
       fullViewLocation = buildScopedStudyLocation(
         explicitCanvasStudy,
         {
           stage: "conduct",
           participant: raw,
+          ...(explicitSiteCode ? { site: explicitSiteCode } : {}),
           node: "",
         },
         fallbackScope
@@ -108,8 +174,25 @@ export function resolveEntityPeek(
       contextLinkLabel = "Open participant in Conduct";
       contextLinkTestId = "entity-peek-conduct-link";
       summary =
-        "Participant enrollment record inspected without resetting your active simulation or Design workspace.";
-    } else if (isProtocolVersionKind) {
+        "Participant enrollment record inspected without resetting your active workspace filters.";
+    } else if (entityCategory === "site") {
+      const targetStage = kind === "study_site" ? "start" : "conduct";
+      const targetSection = kind === "study_site" ? "site-activation" : "sites";
+      fullViewLocation = buildScopedStudyLocation(
+        explicitCanvasStudy,
+        {
+          stage: targetStage,
+          section: targetSection,
+          ...(explicitSiteCode ? { site: explicitSiteCode } : {}),
+          node: raw,
+        },
+        fallbackScope
+      );
+      contextLinkLabel = "Open site activation";
+      contextLinkTestId = "entity-peek-site-activation-link";
+      summary =
+        "Investigational site record inspected without leaving your active study context.";
+    } else if (entityCategory === "protocol") {
       const targetDesignSection =
         section === "schedule-of-activities"
           ? "schedule-of-activities"
@@ -139,6 +222,13 @@ export function resolveEntityPeek(
         fallbackScope
       );
     }
+  } else if (entityCategory === "site" && explicitSiteCode) {
+    fullViewLocation = {
+      name: "study",
+      query: { site: explicitSiteCode },
+    };
+    contextLinkLabel = "Open site activation";
+    contextLinkTestId = "entity-peek-site-activation-link";
   } else {
     fullViewLocation = {
       path: "/studies",
@@ -146,10 +236,14 @@ export function resolveEntityPeek(
     };
   }
 
+  const safeTitle = !isRawIdentifier(id) ? id : kindLabel;
+
   return {
     nodeRef: raw,
     kind,
-    title: `${kind.replace(/_/g, " ")} ${shortId}${version ? ` v${version}` : ""}`,
+    entityCategory,
+    title: safeTitle,
+    kindLabel,
     summary,
     fullViewLocation,
     contextLinkLabel,

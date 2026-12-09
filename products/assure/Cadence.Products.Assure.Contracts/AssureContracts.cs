@@ -85,19 +85,13 @@ public sealed record AssureCapaSummary(
     DateTimeOffset OpenedAtUtc,
     DateTimeOffset? ClosedAtUtc);
 
-/// <summary>Input metrics for evaluating live database lock readiness for a study.</summary>
+/// <summary>Request to evaluate authoritative server-side database lock readiness for a study.</summary>
 /// <param name="TenantKey">Strongly-typed tenant scope identifier.</param>
 /// <param name="StudyKey">Strongly-typed study scope identifier.</param>
-/// <param name="OpenQueriesCount">Number of unresolved data queries.</param>
-/// <param name="UnsignedCrfsCount">Number of unsigned electronic CRFs.</param>
-/// <param name="PendingSdvItemsCount">Number of unverified source data verification (SDV) items.</param>
 /// <param name="ReasonForChange">Mandatory 21 CFR Part 11 reason for the lock-readiness evaluation.</param>
 public sealed record LockReadinessRequest(
     ClinicalTenantId TenantKey,
     ClinicalStudyId StudyKey,
-    int OpenQueriesCount,
-    int UnsignedCrfsCount,
-    int PendingSdvItemsCount,
     string ReasonForChange);
 
 /// <summary>Individual blocker preventing database lock for a study.</summary>

@@ -26,6 +26,10 @@ public sealed class BlueprintProtocolBuild : IGxPAuditable
 
     public string AuditBlockHash { get; init; } = string.Empty;
 
+    public string? CompiledFormId { get; init; }
+
+    public string? CompiledFormHash { get; init; }
+
     public DateTimeOffset CompiledAtUtc { get; init; }
 
     public DateTime CreatedAt { get; init; }
@@ -63,6 +67,20 @@ public sealed class BlueprintAmendmentImpact : IGxPAuditable
     public bool PreservesPriorEvidence { get; init; }
 
     public string AuditBlockHash { get; init; } = string.Empty;
+
+    public Guid? SimulationReportArtifactId { get; init; }
+
+    public Guid? SimulationReportArtifactVersionId { get; init; }
+
+    public string? SimulationResultHash { get; init; }
+
+    public int? MaskedDependentsCount { get; init; }
+
+    public int? StructuralDiffCount { get; init; }
+
+    public int? AffectedParticipantCount { get; init; }
+
+    public int? ReconsentParticipantCount { get; init; }
 
     public DateTimeOffset EvaluatedAtUtc { get; init; }
 

@@ -13,11 +13,11 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | Folio | 88 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 0.0% | 0 |
 | Atlas | 92 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 92 | 0.0% | 0 |
 | Beacon | 73 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 73 | 0.0% | 0 |
-| Assure | 84 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 84 | 0.0% | 0 |
+| Assure | 84 | 30 | 30 | 0 | 0 | 0 | 0 | 0 | 54 | 35.7% | 0 |
 | Allocate | 47 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 47 | 0.0% | 0 |
 | Vigil | 39 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 39 | 0.0% | 0 |
 | Lens | 68 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 68 | 0.0% | 0 |
-| Total | 814 | 212 | 21 | 0 | 132 | 57 | 2 | 0 | 602 | 2.6% | 6 |
+| Total | 814 | 242 | 51 | 0 | 132 | 57 | 2 | 0 | 572 | 6.3% | 6 |
 
 ## Top P0 and P1 candidates
 
@@ -72,7 +72,7 @@ No audited P0/P1 candidates yet — run a focused 1-product parity-audit PR or a
 
 ### Loop 4 (`TYeXNq6Vffo`) — Inspection Readiness, Lock Score & Auditor Trust
 
-**Unassessed audit backlog:** `ASSU` 84 (specs under `docs/clean-room-baseline/02-cadence-specs/`).
+**Unassessed audit backlog:** `ASSU` 54 (specs under `docs/clean-room-baseline/02-cadence-specs/`).
 
 No audited P0/P1 candidates yet — run a focused 1-product parity-audit PR or a spec-grounded M-sized implementation PR from `docs/clean-room-baseline/02-cadence-specs/`.
 
