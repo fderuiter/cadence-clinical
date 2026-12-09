@@ -38,9 +38,6 @@ const classifications = [
   "Cadence-Unique",
   "Unassessed",
 ];
-const foundation = new Set(
-  scopes.filter((s) => s.tier === "foundation").map((s) => s.product)
-);
 const stitchTracks = [
   {
     number: 1,

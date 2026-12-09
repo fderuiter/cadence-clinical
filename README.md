@@ -1,6 +1,6 @@
-<div align="center">
-  <img src="docs/assets/cadence-social-preview.jpeg" alt="Cadence Clinical — Clinical Trial Operating System" width="100%" />
+![Cadence Clinical — Clinical Trial Operating System](docs/assets/cadence-social-preview.jpeg)
 
+<div align="center">
   <h1>Cadence Clinical</h1>
 
   <p><strong>The Clinical Trial Operating System.</strong></p>

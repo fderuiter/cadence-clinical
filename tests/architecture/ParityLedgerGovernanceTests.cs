@@ -32,7 +32,7 @@ public sealed partial class ParityLedgerGovernanceTests
     /// Single toggle controlling the Tier 3 (Allocate, Vigil, Lens) UI freeze.
     /// Flip to <see langword="false"/> only after Tier 1 achieves external pilot readiness.
     /// </summary>
-    public const bool Tier3UiFreezeActive = true;
+    public static bool Tier3UiFreezeActive => true;
 
     private static readonly string[] ExpectedGeneratedViews =
     [
