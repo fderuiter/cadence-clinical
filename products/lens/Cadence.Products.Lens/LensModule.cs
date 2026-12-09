@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 
 using Cadence.Core.GxP.Commands;
 using Cadence.Core.GxP.Modules;
@@ -40,12 +39,7 @@ public sealed class LensModule : ICadenceProductModule
             configuration,
             SchemaName,
             static options => options.ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
-        if (!services.Any(d => d.ServiceType.FullName == "Cadence.Security.Authentication.ISigTokenUseStore"
-            && d.ImplementationType is { Name: { } name }
-            && name.StartsWith("PostgresSigTokenUseStore", StringComparison.Ordinal)))
-        {
-            services.AddGxPProductSignatureTokens<LensDbContext>();
-        }
+        services.AddGxPProductSignatureTokens<LensDbContext>();
 
         services.TryAddSingleton<ILensToxicityEventPublisher, NullLensToxicityEventPublisher>();
         services.AddScoped<ILabToxicityGovernanceService, LabToxicityGovernanceService>();

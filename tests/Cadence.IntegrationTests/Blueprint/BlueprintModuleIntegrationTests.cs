@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Security;
 using Cadence.Products.Blueprint;
 using Cadence.Products.Blueprint.Contracts;
 using Cadence.Testing;
@@ -20,6 +21,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
@@ -77,6 +79,10 @@ public sealed class BlueprintModuleIntegrationTests
 
         var admin = TestSecurityContext.Identity("blueprint-admin-01", "sysadmin") with { TenantId = tenantKey.ToString() };
         using HttpClient adminClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(admin));
+
+        IGxPAuthorityStore authorityStore = factory.Services.GetRequiredService<IGxPAuthorityStore>();
+        authorityStore.Grant(tenantKey, admin.UserId, "blueprint.compilations.write", studyKey.ToString());
+        authorityStore.Grant(tenantKey, admin.UserId, "blueprint.amendments.analyze", studyKey.ToString());
 
         var compileRequest = new BlueprintCompilationRequest(
             tenantKey,

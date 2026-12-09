@@ -59,10 +59,12 @@ public sealed class AllocateModule : ICadenceProductModule
         services.TryAddScoped<AllocateDualSignatureVerifier>();
         services.TryAddSingleton<IAllocateDeviceEventPublisher, NullAllocateDeviceEventPublisher>();
 
-        services.TryAddSingleton<AllocateStateStore>();
-        services.TryAddSingleton<IAllocateRandomizationService, AllocateRandomizationService>();
-        services.TryAddSingleton<IAllocateUnblindingService, AllocateUnblindingService>();
-        services.TryAddSingleton<IAllocateSupplyCustodyService, AllocateSupplyCustodyService>();
+        services.TryAddScoped<IAllocateRandomizationService, AllocateRandomizationService>();
+        services.TryAddScoped<IAllocateUnblindingService, AllocateUnblindingService>();
+        services.TryAddScoped<IAllocateSupplyCustodyService, AllocateSupplyCustodyService>();
+        services.TryAddSingleton<IAllocateUnblindingNotificationSink, LoggingAllocateUnblindingNotificationSink>();
+        services.TryAddScoped<IAllocateUnblindingNotificationDispatcher, AllocateUnblindingNotificationDispatcher>();
+        services.AddHostedService<AllocateUnblindingNotificationWorker>();
 
         services.TryAddScoped<IAllocateSchemeGovernanceService, AllocateSchemeGovernanceService>();
         services.TryAddScoped<IAllocateIpKitService, AllocateIpKitService>();

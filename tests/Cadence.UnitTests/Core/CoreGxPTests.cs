@@ -12,10 +12,15 @@ using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
 using Cadence.Database.Tenancy;
+using Cadence.Kernel;
+using Cadence.Kernel.Authorization;
+using Cadence.Kernel.Commands;
+using Cadence.Kernel.Trust;
 using Cadence.Testing;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -218,6 +223,193 @@ public sealed class CoreGxPTests
 
         store.Revoke(tenantId, "user-crc-01", "folio.form.sign", "SITE-101");
         (await evaluator.IsAuthorizedAsync(caller, "folio.form.sign", "SITE-101", ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    [KernelRule("K-AUTH-1")]
+    [KernelRule("K-SCOPE-1")]
+    public async Task AuthorityEvaluator_DeniesStaticSysadminAndSponsorAdminWithoutExplicitGrant()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new ServiceCollection()
+            .AddCadenceCoreGxP()
+            .BuildServiceProvider();
+
+        var evaluator = provider.GetRequiredService<IGxPAuthorityEvaluator>();
+        var tenantId = ClinicalTenantId.New();
+
+        foreach (string role in new[] { "sysadmin", "sponsor_admin" })
+        {
+            var caller = new GxPCallerContext(
+                $"user-{role}",
+                tenantId,
+                new HashSet<string>([role], StringComparer.OrdinalIgnoreCase),
+                new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+                new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+                false,
+                null);
+
+            (await evaluator.IsAuthorizedAsync(caller, "allocate.unblind.emergency", "STUDY-01", ct))
+                .Should().BeFalse("{0} must never receive implicit DoA authority without an explicit grant", role);
+            (await evaluator.IsAuthorizedAsync(caller, "assure.lock.enforce", null, ct))
+                .Should().BeFalse("{0} must fail closed when no grant exists", role);
+        }
+    }
+
+    [Fact]
+    [KernelRule("K-AUTH-1")]
+    [KernelRule("K-SCOPE-1")]
+    public async Task AuthorityEvaluator_EvaluatesDurableKernelTrustGrantsAndScopeRestrictions()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
+        var tenantId = ClinicalTenantId.New();
+        var studyA = new StudyId(Guid.CreateVersion7());
+        var studyB = new StudyId(Guid.CreateVersion7());
+
+        var trustReader = new StubKernelTrustReader(
+        [
+            new KernelGrantReadModel(
+                GrantId: new GrantId(Guid.CreateVersion7()),
+                VersionIndex: 1,
+                ParentGrantId: null,
+                GranteeKind: ActorKind.Person,
+                GranteeId: "med-monitor-01",
+                Capability: "allocate.unblind.emergency",
+                RoleId: null,
+                RoleCode: null,
+                RoleName: null,
+                Capabilities: ["allocate.unblind.emergency"],
+                ScopeLevel: ScopeLevel.Study,
+                ScopeTargetId: studyA.Value,
+                ScopeCountry: null,
+                StudyId: studyA,
+                StudyCode: "STUDY-A",
+                SiteId: null,
+                SiteCode: null,
+                StudySiteId: null,
+                WithGrantOption: false,
+                IssuedBy: "sponsor-doa-lead",
+                InEffect: true,
+                ValidFrom: clock.UtcNow.AddDays(-1),
+                ValidTo: clock.UtcNow.AddDays(30),
+                Revoked: false,
+                Periods: []),
+            new KernelGrantReadModel(
+                GrantId: new GrantId(Guid.CreateVersion7()),
+                VersionIndex: 2,
+                ParentGrantId: null,
+                GranteeKind: ActorKind.Person,
+                GranteeId: "med-monitor-01",
+                Capability: "allocate.unblind.emergency",
+                RoleId: null,
+                RoleCode: null,
+                RoleName: null,
+                Capabilities: ["allocate.unblind.emergency"],
+                ScopeLevel: ScopeLevel.Study,
+                ScopeTargetId: studyB.Value,
+                ScopeCountry: null,
+                StudyId: studyB,
+                StudyCode: "STUDY-B",
+                SiteId: null,
+                SiteCode: null,
+                StudySiteId: null,
+                WithGrantOption: false,
+                IssuedBy: "sponsor-doa-lead",
+                InEffect: false,
+                ValidFrom: clock.UtcNow.AddDays(-2),
+                ValidTo: clock.UtcNow.AddDays(30),
+                Revoked: true,
+                Periods: []),
+        ]);
+
+        using var provider = new ServiceCollection()
+            .AddSingleton<IGxPClock>(clock)
+            .AddSingleton<IKernelTrustReader>(trustReader)
+            .AddCadenceCoreGxP()
+            .BuildServiceProvider();
+
+        var evaluator = provider.GetRequiredService<IGxPAuthorityEvaluator>();
+        var caller = new GxPCallerContext(
+            "med-monitor-01",
+            tenantId,
+            new HashSet<string>(["medical_monitor"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
+
+        (await evaluator.IsAuthorizedAsync(caller, "allocate.unblind.emergency", studyA.Value.ToString("D"), ct)).Should().BeTrue();
+        (await evaluator.IsAuthorizedAsync(caller, "allocate.unblind.emergency", "STUDY-A", ct)).Should().BeTrue();
+        (await evaluator.IsAuthorizedAsync(caller, "allocate.unblind.emergency", studyB.Value.ToString("D"), ct)).Should().BeFalse();
+        (await evaluator.IsAuthorizedAsync(caller, "allocate.unblind.emergency", "STUDY-OTHER", ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public void CapabilityScopeResolver_ExtractsStudyAndSiteScopesFromQueryRouteAndBody()
+    {
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.QueryString = new QueryString($"?studyKey={studyKey.Value:D}");
+        httpContext.Request.RouteValues["siteCode"] = "SITE-042";
+
+        var body = new ScopedBodySample(studyKey, siteKey);
+        var invocationContext = new DefaultEndpointFilterInvocationContext(httpContext, body);
+
+        IReadOnlyList<string> scopes = GxPCapabilityScopeResolver.ResolveScopeKeys(invocationContext);
+        scopes.Should().Contain(studyKey.Value.ToString("D"));
+        scopes.Should().Contain("SITE-042");
+        scopes.Should().Contain(siteKey.Value.ToString("D"));
+    }
+
+    private sealed record ScopedBodySample(ClinicalStudyId StudyKey, ClinicalSiteId SiteKey);
+
+    private sealed class StubKernelTrustReader(IReadOnlyList<KernelGrantReadModel> grants) : IKernelTrustReader
+    {
+        public Task<IReadOnlyList<KernelRoleReadModel>> ListRolesAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<KernelRoleReadModel>>([]);
+
+        public Task<KernelRoleReadModel?> FindRoleByCodeAsync(TenantId tenant, string code, CancellationToken cancellationToken = default) =>
+            Task.FromResult<KernelRoleReadModel?>(null);
+
+        public Task<IReadOnlyList<KernelGrantReadModel>> ListGrantsAsync(
+            TenantId tenant,
+            KernelGrantQuery query,
+            CancellationToken cancellationToken = default)
+        {
+            var matching = new List<KernelGrantReadModel>();
+            foreach (KernelGrantReadModel grant in grants)
+            {
+                if (!string.IsNullOrWhiteSpace(query.GranteeId)
+                    && !string.Equals(grant.GranteeId, query.GranteeId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (!query.IncludeInactive && (!grant.InEffect || grant.Revoked))
+                {
+                    continue;
+                }
+
+                matching.Add(grant);
+            }
+
+            return Task.FromResult<IReadOnlyList<KernelGrantReadModel>>(matching);
+        }
+
+        public Task<IReadOnlyList<KernelQualificationReadModel>> ListQualificationsAsync(
+            TenantId tenant,
+            KernelQualificationQuery query,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<KernelQualificationReadModel>>([]);
+
+        public Task<IReadOnlyList<KernelQualificationRequirementReadModel>> ListQualificationRequirementsAsync(
+            TenantId tenant,
+            KernelQualificationRequirementQuery query,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<KernelQualificationRequirementReadModel>>([]);
     }
 
     [Fact]

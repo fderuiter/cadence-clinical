@@ -6,7 +6,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 
 | Scope | Total | Audited | Implemented | Exceeds-Benchmark | Partial | Missing | Divergent | Cadence-Unique | Unassessed | Benchmark coverage | Protected |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Platform | 16 | 16 | 0 | 0 | 10 | 3 | 3 | 0 | 0 | 0.0% | 6 |
+| Platform | 16 | 16 | 1 | 0 | 10 | 3 | 2 | 0 | 0 | 6.3% | 6 |
 | Core | 102 | 102 | 0 | 0 | 62 | 40 | 0 | 0 | 0 | 0.0% | 0 |
 | Workspace | 94 | 94 | 16 | 0 | 64 | 14 | 0 | 0 | 0 | 17.0% | 0 |
 | Blueprint | 111 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 111 | 0.0% | 0 |
@@ -17,13 +17,12 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | Allocate | 47 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 47 | 0.0% | 0 |
 | Vigil | 39 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 39 | 0.0% | 0 |
 | Lens | 68 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 68 | 0.0% | 0 |
-| Total | 814 | 212 | 16 | 0 | 136 | 57 | 3 | 0 | 602 | 2.0% | 6 |
+| Total | 814 | 212 | 17 | 0 | 136 | 57 | 2 | 0 | 602 | 2.1% | 6 |
 
 ## Top P0 and P1 candidates
 
 | ID | Priority | Score | Status | Gap | Decision |
 | --- | --- | --- | --- | --- | --- |
-| PLAT-FEAT-704 | P0 | 27 | Divergent | The database role barrier exists. The registered emergency operation does not verify single-use attestation or enforce the durable notification duty. Verified: AllocateSchema_EnforcesDedicatedBlindingRole_RestrictiveRls_AndImmutabilityTriggers_InPostgres verifies prohibited direct reads for ordinary product roles. | Unassessed |
 | CORE-FEAT-706 | P0 | 27 | Partial | Signed protocol withdrawal lacks evidence for study-wide retirement across discovery and retention of authorized revisions under legal hold. | Unassessed |
 | CORE-FEAT-713 | P0 | 27 | Partial | Import and approval have gates. Verify exact candidate-bound outcomes and fail-closed unavailability at every write. | Unassessed |
 | CORE-FEAT-728 | P0 | 27 | Partial | Bitemporal grant and blinding enforcement exists. Qualify consent and emergency precedence plus revoked authority across native and exchange operations. | Unassessed |
@@ -33,6 +32,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | CORE-FEAT-743 | P0 | 27 | Partial | Activity scopes by entity, tenant and time. Prove complete record evidence and retention beyond query windows. | Unassessed |
 | CORE-FEAT-745 | P0 | 27 | Partial | Version-bound attestations and signed exports exist. Qualify independently readable linkage through amendment, export and restore. | Unassessed |
 | CORE-FEAT-746 | P0 | 27 | Partial | Committed outbox events dispatch and failed writes do not publish. Qualify subscription matching against exact versions and current grants. Verified: Correction_FailingAtAnyCommitStage_ChangesNothing demonstrates a rolled-back write leaves no success event. | Unassessed |
+| CORE-FEAT-752 | P0 | 27 | Partial | Persistence and activity rebuild exist. Qualify process replacement and destructive disposition controls. | Unassessed |
 
 ## Next-Up Build Queue by Stitch Track
 
@@ -82,7 +82,6 @@ No audited P0/P1 candidates yet — run a focused 1-product parity-audit PR or a
 
 | ID | Product | Priority | Score | Spec | Gap |
 | --- | --- | --- | --- | --- | --- |
-| PLAT-FEAT-704 | platform | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/00-platform-contracts/features/bc-04-blinding.md` | The database role barrier exists. The registered emergency operation does not verify single-use attestation or enforce the durable notifica… |
 | CORE-FEAT-706 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-01-study-definition-and-review.md` | Signed protocol withdrawal lacks evidence for study-wide retirement across discovery and retention of authorized revisions under legal hold. |
 | CORE-FEAT-713 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-02-conformance-and-terminology.md` | Import and approval have gates. Verify exact candidate-bound outcomes and fail-closed unavailability at every write. |
 | CORE-FEAT-728 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-04-access-bindings.md` | Bitemporal grant and blinding enforcement exists. Qualify consent and emergency precedence plus revoked authority across native and exchang… |
@@ -97,5 +96,6 @@ No audited P0/P1 candidates yet — run a focused 1-product parity-audit PR or a
 | CORE-FEAT-754 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-07-runtime-and-recovery.md` | No isolated restore reconciliation against every acknowledged revision and audit transition was located. |
 | CORE-FEAT-755 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-07-runtime-and-recovery.md` | No recovery promotion gate that fences old write authority and verifies the candidate was located. |
 | CORE-FEAT-785 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-06-evidence-and-delivery-bindings.md` | Participant consent and command audit exist. Prove disclosure decision audit and authorized masked retrieval. |
+| CORE-NFR-701 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/05-nfr-and-compliance.md` | Audit, signatures and identity controls exist. Qualify deployment applicability, control mapping, deviations and owner evidence. |
 
 [Foundation audit and evidence](01-foundation-parity-rtm.md) · [Tier 1 & 2 parity](02-tier1-tier2-parity-rtm.md) · [Tier 3 backend parity](03-tier3-backend-parity-rtm.md) · [Protection ledger](protection-ledger.md)

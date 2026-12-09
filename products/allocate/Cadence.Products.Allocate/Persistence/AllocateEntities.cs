@@ -84,6 +84,8 @@ public sealed class AllocateRandomizationAllocation : IGxPAuditable
 
     public AllocateTreatmentArm? TreatmentArm { get; init; }
 
+    public string ArmCiphertext { get; init; } = string.Empty;
+
     public ClinicalParticipantId ParticipantKey { get; init; }
 
     public string StratumKey { get; init; } = string.Empty;

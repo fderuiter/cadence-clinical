@@ -23,13 +23,13 @@ public static class AssureEndpoints
     public sealed record StudyLockRequest(
         ClinicalTenantId TenantKey,
         ClinicalStudyId StudyKey,
-        string SignerDisplayName,
+        string? SignerDisplayName,
         string ReasonForChange);
 
     public sealed record InspectionBinderRequest(
         ClinicalTenantId TenantKey,
         ClinicalStudyId StudyKey,
-        string SignerDisplayName,
+        string? SignerDisplayName,
         string ReasonForChange);
 
     /// <summary>
@@ -86,6 +86,7 @@ public static class AssureEndpoints
         group.MapPost("/lock", LockStudyAsync)
             .WithName("AssureLockStudy")
             .RequireGxPCapability("assure.lock.enforce")
+            .RequireGxPProductSignature("LOCK_STUDY_DATABASE", static http => http.Request.Path.Value ?? "/api/v1/assure/lock")
             .Produces<StudyLockEnforcementResult>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -94,6 +95,7 @@ public static class AssureEndpoints
         group.MapPost("/inspection-binder", AssembleInspectionBinderAsync)
             .WithName("AssureAssembleInspectionBinder")
             .RequireGxPCapability("assure.inspection.export")
+            .RequireGxPProductSignature("ATTEST_INSPECTION_BINDER", static http => http.Request.Path.Value ?? "/api/v1/assure/inspection-binder")
             .Produces<InspectionEvidenceBinder>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -244,8 +246,9 @@ public static class AssureEndpoints
             return TenantMismatchProblem();
         }
 
+        string verifiedSignerDisplayName = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
         StudyLockEnforcementResult result = await qualityService
-            .LockStudyAsync(caller, request.TenantKey, request.StudyKey, request.SignerDisplayName, request.ReasonForChange, cancellationToken)
+            .LockStudyAsync(caller, request.TenantKey, request.StudyKey, verifiedSignerDisplayName, request.ReasonForChange, cancellationToken)
             .ConfigureAwait(false);
 
         if (!result.IsLocked || !string.IsNullOrEmpty(result.ErrorCode))
@@ -272,10 +275,11 @@ public static class AssureEndpoints
             return TenantMismatchProblem();
         }
 
+        string verifiedSignerDisplayName = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
         try
         {
             InspectionEvidenceBinder binder = await qualityService
-                .AssembleInspectionBinderAsync(caller, request.TenantKey, request.StudyKey, request.SignerDisplayName, request.ReasonForChange, cancellationToken)
+                .AssembleInspectionBinderAsync(caller, request.TenantKey, request.StudyKey, verifiedSignerDisplayName, request.ReasonForChange, cancellationToken)
                 .ConfigureAwait(false);
             return TypedResults.Ok(binder);
         }

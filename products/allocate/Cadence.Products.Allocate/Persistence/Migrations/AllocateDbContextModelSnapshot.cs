@@ -102,6 +102,7 @@ internal sealed partial class AllocateDbContextModelSnapshot : ModelSnapshot
         {
             b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
             b.Property<DateTimeOffset>("AllocatedAtUtc").HasColumnType("timestamp with time zone");
+            b.Property<string>("ArmCiphertext").IsRequired().HasMaxLength(2048).HasColumnType("character varying(2048)");
             b.Property<string>("AuditBlockHash").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
             b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone");
             b.Property<string>("CreatedBy").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
@@ -156,6 +157,37 @@ internal sealed partial class AllocateDbContextModelSnapshot : ModelSnapshot
             b.HasOne("Cadence.Products.Allocate.Persistence.AllocateRandomizationAllocation", "Allocation")
                 .WithMany()
                 .HasForeignKey("AllocationId")
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired();
+        });
+
+        modelBuilder.Entity("Cadence.Products.Allocate.Persistence.AllocateUnblindingNotification", b =>
+        {
+            b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+            b.Property<int>("AttemptCount").HasColumnType("integer");
+            b.Property<DateTimeOffset>("CommittedAtUtc").HasColumnType("timestamp with time zone");
+            b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone");
+            b.Property<string>("CreatedBy").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            b.Property<DateTimeOffset?>("DispatchedAtUtc").HasColumnType("timestamp with time zone");
+            b.Property<DateTimeOffset>("DueByUtc").HasColumnType("timestamp with time zone");
+            b.Property<DateTimeOffset?>("FailedAtUtc").HasColumnType("timestamp with time zone");
+            b.Property<Guid?>("LastDeliveryAttemptId").HasColumnType("uuid").HasColumnName("last_delivery_attempt_id");
+            b.Property<string>("LastError").HasMaxLength(512).HasColumnType("character varying(512)");
+            b.Property<string>("OpaqueReference").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
+            b.Property<string>("ReasonForChange").IsRequired().HasMaxLength(512).HasColumnType("character varying(512)");
+            b.Property<string>("Status").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+            b.Property<Guid>("StudyKey").HasColumnType("uuid").HasColumnName("study_key");
+            b.Property<Guid>("TenantId").HasColumnType("uuid").HasColumnName("tenant_id");
+            b.Property<Guid>("UnblindingEventId").HasColumnType("uuid").HasColumnName("unblinding_event_id");
+            b.Property<long>("VersionIndex").IsConcurrencyToken().HasColumnType("bigint");
+            b.HasKey("Id");
+            b.HasIndex("UnblindingEventId");
+            b.HasIndex("TenantId", "UnblindingEventId").IsUnique();
+            b.HasIndex("TenantId", "Status", "DueByUtc");
+            b.ToTable("allocate_unblinding_notifications", "allocate");
+            b.HasOne("Cadence.Products.Allocate.Persistence.AllocateUnblindingEvent", "UnblindingEvent")
+                .WithMany()
+                .HasForeignKey("UnblindingEventId")
                 .OnDelete(DeleteBehavior.Restrict)
                 .IsRequired();
         });

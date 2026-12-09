@@ -88,11 +88,16 @@ public sealed class LensWorkflowPostgresTests(ThrowawayPostgresDatabase database
             });
             builder.ConfigureServices(services => services.AddSingleton<IGxPClinicalWriteLock, WritableScope>());
         });
+        ClinicalTenantId tenant = ClinicalTenantId.New();
         var identity = TestSecurityContext.Identity(actor, "sysadmin") with
         {
+            TenantId = tenant.ToString(),
             SiteIds = [site.ToString()],
             ChangeReason = "Approve laboratory reference range",
         };
+        IGxPAuthorityStore authorityStore = factory.Services.GetRequiredService<IGxPAuthorityStore>();
+        authorityStore.Grant(tenant, identity.UserId, "lens.reference_ranges.write", site.ToString());
+        authorityStore.Grant(tenant, identity.UserId, "lens.central_labs.write", site.ToString());
         using HttpClient client = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(identity));
         var range = new LensReferenceRangeRequest(study, site, "GLU", "mg/dL", 80m, 120m, 70m, 150m, "Approve bounds");
         using HttpResponseMessage created = await client.PostAsJsonAsync("/api/v1/lens/reference-ranges", range, Json, ct);

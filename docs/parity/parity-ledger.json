@@ -19481,24 +19481,37 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Divergent",
-    "assertions_passed": 1,
+    "parity_status": "Implemented",
+    "assertions_passed": 5,
     "assertions_total": 5,
-    "critical_failure": true,
-    "disposition": "Unassessed",
+    "critical_failure": false,
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "platform/core/Cadence.Core.GxP/Persistence/CoreSignatureTokenDbContext.cs",
+      "platform/core/Cadence.Core.GxP/Security/GxPCapabilityScopeResolver.cs",
+      "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.cs",
+      "platform/core/Cadence.Core.GxP/Security/GxPSecurity.cs",
       "products/allocate/Cadence.Products.Allocate/Endpoints/AllocateEndpoints.cs",
       "products/allocate/Cadence.Products.Allocate/Persistence/AllocateBlindingIsolationSql.cs",
-      "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingService.cs"
+      "products/allocate/Cadence.Products.Allocate/Persistence/AllocateUnblindingNotificationEntity.cs",
+      "products/allocate/Cadence.Products.Allocate/Randomization/AllocateRandomizationService.cs",
+      "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingNotificationDispatcher.cs",
+      "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingService.cs",
+      "products/assure/Cadence.Products.Assure/Endpoints/AssureEndpoints.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Allocate/AllocateModuleIntegrationTests.cs",
+      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
+      "tests/Cadence.IntegrationTests/Core/PlatformHostIntegrationTests.cs",
       "tests/Cadence.UnitTests/Allocate/AllocateBlindingAndCustodyUnitTests.cs",
-      "tests/Cadence.UnitTests/Kernel/Api/TreatmentBlindingHostRegressionTests.cs"
+      "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Api/TreatmentBlindingHostRegressionTests.cs",
+      "tests/Cadence.UnitTests/Security/SigTokenUseStoreWiringTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -19507,7 +19520,7 @@
       "ADR-2664"
     ],
     "amb_refs": [],
-    "gap_summary": "The database role barrier exists. The registered emergency operation does not verify single-use attestation or enforce the durable notification duty. Verified: AllocateSchema_EnforcesDedicatedBlindingRole_RestrictiveRls_AndImmutabilityTriggers_InPostgres verifies prohibited direct reads for ordinary product roles.",
+    "gap_summary": "Verified: Core fail-closed Kernel Trust DoA and study/site scope forwarding, single Core-owned durable X-Sig-Token store across modules, Assure lock/binder X-Sig-Token attestation with server-derived signer identity, Allocate AES-256-GCM encrypted persistence (RAM store retired), atomic immutable unblinding event + opaque 60s-SLA notification outbox before disclosure, and database role barrier covering all non-Allocate runtime roles including Blueprint, Vigil, and Lens.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

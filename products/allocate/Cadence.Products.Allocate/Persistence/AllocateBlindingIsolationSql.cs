@@ -25,6 +25,9 @@ public static class AllocateBlindingIsolationSql
         "cadence_beacon_role",
         "cadence_assure_role",
         "cadence_workspace_role",
+        "cadence_blueprint_role",
+        "cadence_vigil_role",
+        "cadence_lens_role",
     ];
 
     /// <summary>

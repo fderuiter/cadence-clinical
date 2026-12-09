@@ -29,6 +29,8 @@ public sealed partial class AllocateDbContext(DbContextOptions<AllocateDbContext
 
     public DbSet<AllocateUnblindingEvent> UnblindingEvents => Set<AllocateUnblindingEvent>();
 
+    public DbSet<AllocateUnblindingNotification> UnblindingNotifications => Set<AllocateUnblindingNotification>();
+
     public DbSet<AllocateSupplyKit> SupplyKits => Set<AllocateSupplyKit>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -76,6 +78,7 @@ public sealed partial class AllocateDbContext(DbContextOptions<AllocateDbContext
             entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
             entity.Property(e => e.SchemeId).HasColumnName("scheme_id").HasColumnType("uuid").IsRequired();
             entity.Property(e => e.TreatmentArmId).HasColumnName("treatment_arm_id").HasColumnType("uuid").IsRequired();
+            entity.Property(e => e.ArmCiphertext).HasMaxLength(2048).IsRequired();
             entity.Property(e => e.ParticipantKey).HasColumnName("participant_key").HasColumnType("uuid").HasConversion(ParticipantConverter).IsRequired();
             entity.Property(e => e.StratumKey).HasMaxLength(128).IsRequired();
             entity.Property(e => e.KitReference).HasMaxLength(128).IsRequired();
@@ -115,6 +118,28 @@ public sealed partial class AllocateDbContext(DbContextOptions<AllocateDbContext
                 .HasForeignKey(e => e.AllocationId)
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(e => new { e.TenantId, e.AllocationId, e.UnblindedAtUtc });
+        });
+
+        modelBuilder.Entity<AllocateUnblindingNotification>(entity =>
+        {
+            entity.ToTable("allocate_unblinding_notifications", AllocateSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
+            entity.Property(e => e.UnblindingEventId).HasColumnName("unblinding_event_id").HasColumnType("uuid").IsRequired();
+            entity.Property(e => e.OpaqueReference).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.Status).HasMaxLength(32).IsRequired();
+            entity.Property(e => e.LastDeliveryAttemptId).HasColumnName("last_delivery_attempt_id").HasColumnType("uuid");
+            entity.Property(e => e.LastError).HasMaxLength(512);
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasOne(e => e.UnblindingEvent)
+                .WithMany()
+                .HasForeignKey(e => e.UnblindingEventId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(e => new { e.TenantId, e.UnblindingEventId }).IsUnique();
+            entity.HasIndex(e => new { e.TenantId, e.Status, e.DueByUtc });
         });
 
         modelBuilder.Entity<AllocateSupplyKit>(entity =>

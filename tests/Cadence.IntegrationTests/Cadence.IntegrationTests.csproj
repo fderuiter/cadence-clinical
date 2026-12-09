@@ -84,6 +84,7 @@
     <!-- Real PostgreSQL: CADENCE_TEST_POSTGRES, or CADENCE_TEST_DOCKER=1 for a Testcontainers instance. -->
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
   </ItemGroup>
 
 </Project>

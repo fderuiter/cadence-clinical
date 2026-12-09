@@ -10,11 +10,13 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Security;
 using Cadence.Products.Assure;
 using Cadence.Products.Assure.Contracts;
 using Cadence.Products.Assure.Endpoints;
 using Cadence.Products.Folio;
 using Cadence.Products.Folio.Contracts;
+using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
@@ -24,6 +26,8 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Xunit;
 
@@ -80,6 +84,26 @@ public sealed class FolioModuleIntegrationTests
         ClinicalParticipantId participantKey = ClinicalParticipantId.New();
 
         var admin = TestSecurityContext.Identity("folio-admin-01", "sysadmin") with { TenantId = tenantKey.ToString() };
+        IGxPAuthorityStore authorityStore = factory.Services.GetRequiredService<IGxPAuthorityStore>();
+        string[] capabilities =
+        [
+            "folio.forms.write",
+            "folio.forms.sign",
+            "folio.edit_checks.execute",
+            "folio.queries.write",
+            "folio.queries.close",
+            "folio.sdv.write",
+            "folio.esource.attest",
+            "folio.subjects.write",
+            "core.enrollments.write",
+            "assure.lock.readiness",
+            "assure.lock.enforce",
+        ];
+        foreach (string capability in capabilities)
+        {
+            authorityStore.Grant(tenantKey, admin.UserId, capability);
+        }
+
         using HttpClient client = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(admin));
 
         // 1. Forms + Observations + Sign.
@@ -187,11 +211,17 @@ public sealed class FolioModuleIntegrationTests
         ready!.IsLockReady.Should().BeTrue();
         ready.ReadinessScorePercent.Should().Be(100);
 
-        HttpResponseMessage lockRes = await client.PostAsJsonAsync(
-            "/api/v1/assure/lock",
-            new AssureEndpoints.StudyLockRequest(tenantKey, studyKey, "QA Director", "Final study database lock"),
-            SnakeCaseJson,
-            ct);
+        using var lockHttpRequest = new HttpRequestMessage(HttpMethod.Post, "/api/v1/assure/lock")
+        {
+            Content = JsonContent.Create(
+                new AssureEndpoints.StudyLockRequest(tenantKey, studyKey, "QA Director", "Final study database lock"),
+                options: SnakeCaseJson),
+        };
+        lockHttpRequest.Headers.Add(
+            GatewayHeaders.SigToken,
+            TestSecurityContext.CreateSigToken(admin.UserId, "/api/v1/assure/lock", "LOCK_STUDY_DATABASE"));
+
+        HttpResponseMessage lockRes = await client.SendAsync(lockHttpRequest, ct);
         lockRes.StatusCode.Should().Be(HttpStatusCode.OK);
         StudyLockEnforcementResult? lockResult = await lockRes.Content.ReadFromJsonAsync<StudyLockEnforcementResult>(SnakeCaseJson, ct);
         lockResult!.IsLocked.Should().BeTrue();
@@ -212,6 +242,10 @@ public sealed class FolioModuleIntegrationTests
                     ["Security:GatewaySecret"] = TestSecurityContext.GatewaySecret,
                     ["Security:AuditLogSecretKey"] = TestSecurityContext.AuditLogSecretKey,
                 });
+            });
+            builder.ConfigureServices(services =>
+            {
+                services.Replace(ServiceDescriptor.Singleton<ISigTokenUseStore, ReplayCache>());
             });
         });
 }
