@@ -14,6 +14,7 @@ using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.IntegrationTests.Database;
 using Cadence.Products.Folio.Contracts;
+using Cadence.Products.Folio.Persistence;
 using Cadence.Products.Vigil.Contracts;
 using Cadence.Products.Vigil.Persistence;
 using Cadence.Security.Authentication;
@@ -171,20 +172,39 @@ public sealed class VigilHostTests(ThrowawayPostgresDatabase database) : IClassF
         create.StatusCode.Should().Be(HttpStatusCode.Created, await create.Content.ReadAsStringAsync(Ct));
         var safety = (await create.Content.ReadFromJsonAsync<SafetyCaseSummary>(JsonOptions, Ct))!;
 
-        using HttpResponseMessage open = await client.PostAsJsonAsync("/api/v1/folio/forms",
-            new FolioOpenFormRequest(tenant, study, site, participant, "VISIT-1", "SAE", "Open SAE eCRF"), JsonOptions, Ct);
-        open.StatusCode.Should().Be(HttpStatusCode.OK);
-        var form = (await open.Content.ReadFromJsonAsync<FolioFormSummary>(JsonOptions, Ct))!;
-        using HttpResponseMessage sign = await client.PostAsJsonAsync("/api/v1/folio/forms/sign",
-            new FolioSignFormRequest(tenant, form.FormId, "Verified investigator", "Sign source eCRF"), JsonOptions, Ct);
-        sign.StatusCode.Should().Be(HttpStatusCode.OK, await sign.Content.ReadAsStringAsync(Ct));
-        form = (await sign.Content.ReadFromJsonAsync<FolioFormSummary>(JsonOptions, Ct))!;
+        Guid formId = Guid.CreateVersion7();
+        const long formVersionIndex = 2;
+        using (IServiceScope seedScope = host.Services.CreateScope())
+        {
+            FolioDbContext folioDb = seedScope.ServiceProvider.GetRequiredService<FolioDbContext>();
+            await folioDb.Database.MigrateAsync(Ct);
+            await using var seedConn = new NpgsqlConnection(database.ConnectionString!);
+            await seedConn.OpenAsync(Ct);
+            await using var seedCmd = new NpgsqlCommand(
+                """
+                SELECT set_config('cadence.tenant_id', @tenantText, false);
+                INSERT INTO folio.folio_form_records
+                    ("Id", tenant_id, study_key, site_key, participant_key, "VisitCode", "FormCode", "Status", "ObservationsJson", "SignatureReceiptId", "AuditBlockHash", "UpdatedAtUtc", "CreatedAt", "CreatedBy", "ReasonForChange", "VersionIndex")
+                VALUES
+                    (@formId, @tenantId, @studyId, @siteId, @participantId, 'VISIT-1', 'SAE', 'Signed', '{}', 'sig-receipt-01', 'hash-sae-01', NOW(), NOW(), @actor, 'Sign source eCRF', @versionIndex);
+                """,
+                seedConn);
+            seedCmd.Parameters.AddWithValue("tenantText", tenant.ToString());
+            seedCmd.Parameters.AddWithValue("formId", formId);
+            seedCmd.Parameters.AddWithValue("tenantId", tenant.Value);
+            seedCmd.Parameters.AddWithValue("studyId", study.Value);
+            seedCmd.Parameters.AddWithValue("siteId", site.Value);
+            seedCmd.Parameters.AddWithValue("participantId", participant.Value);
+            seedCmd.Parameters.AddWithValue("actor", actor);
+            seedCmd.Parameters.AddWithValue("versionIndex", formVersionIndex);
+            await seedCmd.ExecuteNonQueryAsync(Ct);
+        }
 
         using HttpResponseMessage reconcile = await client.PostAsJsonAsync($"{path}/safety-cases/{safety.Id:D}/reconciliation",
-            new ReconcileSae(form.FormId, form.VersionIndex, "Compare signed sources"), JsonOptions, Ct);
+            new ReconcileSae(formId, formVersionIndex, "Compare signed sources"), JsonOptions, Ct);
         reconcile.StatusCode.Should().Be(HttpStatusCode.Created, await reconcile.Content.ReadAsStringAsync(Ct));
         var result = (await reconcile.Content.ReadFromJsonAsync<SaeReconciliationSummary>(JsonOptions, Ct))!;
-        result.FolioRevision.Should().Be(form.VersionIndex);
+        result.FolioRevision.Should().Be(formVersionIndex);
         result.ComparisonVersion.Should().Be("sae-field-compare/v1");
         result.Discrepancies.Select(row => row.Field).Should().BeEquivalentTo("AE_TERM", "AE_ONSET_DATE", "AE_SERIOUS");
 

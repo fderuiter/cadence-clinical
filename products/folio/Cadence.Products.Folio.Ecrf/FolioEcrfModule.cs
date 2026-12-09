@@ -106,6 +106,8 @@ public static class FolioEcrfModule
         group.MapFormQueryEndpoints();
         group.MapFormSdvAlertEndpoints();
         group.MapFormSignatureEndpoints();
+        group.MapFormReviewEndpoints();
+        group.MapFormEditCheckEndpoints();
         return endpoints;
     }
 }

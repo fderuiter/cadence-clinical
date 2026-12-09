@@ -5,10 +5,7 @@
     "kind": "ADR",
     "summary": "Trial configuration owner. ALLO-WF-702, ALLO-AMB-707 · Freeze activated design or permit explicit prospective amendment. Amendment needs ordered activation and preserves historical interpretation. · Race assignment with amendment and recover the effective inputs for each decision.",
     "status": "Resolved-By-Existing-ADR",
-    "linked_adr_ids": [
-      "ADR-2640",
-      "ADR-2831"
-    ],
+    "linked_adr_ids": ["ADR-2640", "ADR-2831"],
     "rationale": "Activated revisions are immutable. Approval prospectively promotes a successor under the study lock and assignment history preserves effective inputs."
   },
   {
@@ -359,10 +356,7 @@
     "kind": "ADR",
     "summary": "Reporting and scheduling owners. ATLA-WF-702, ATLA-WF-703 · Recalculate projections after anchor changes or explicitly reissue committed visits. Reissuance preserves prior commitments and adds reconciliation. · Compare cutoffs after corrected enrollment and inspect the fate of a distributed appointment after an anchor shift.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2487",
-      "ADR-2507"
-    ],
+    "linked_adr_ids": ["ADR-2487", "ADR-2507"],
     "rationale": "Projection recomputation does not settle whether committed appointments survive or are reissued when anchors change."
   },
   {
@@ -865,10 +859,7 @@
     "kind": "ADR",
     "summary": "Standards owner. BLUE-WF-701, BLUE-WF-702 · Explicit package pins add authoring work. Review-time pinning requires a stable candidate package set. · Change source packages after release and recover the earlier effective selection.",
     "status": "Resolved-By-Existing-ADR",
-    "linked_adr_ids": [
-      "ADR-2460",
-      "ADR-2470"
-    ],
+    "linked_adr_ids": ["ADR-2460", "ADR-2470"],
     "rationale": "Approved explicit version pins preserve effective packages. Package imports are immutable, so later availability does not change the released selection."
   },
   {
@@ -877,11 +868,7 @@
     "kind": "AMB",
     "summary": "Draft and snapshot guidance establishes lifecycle boundaries while stale-write assertions are absent. Open. Run two writes from one starting revision and race a release, then check accepted edits, audit order and the stored snapshot. · Study lifecycle owner",
     "status": "Resolved-By-Existing-ADR",
-    "linked_adr_ids": [
-      "ADR-2452",
-      "ADR-2450",
-      "ADR-2449"
-    ],
+    "linked_adr_ids": ["ADR-2452", "ADR-2450", "ADR-2449"],
     "rationale": "ADR-2452 defines immutable content-hash frozen ProtocolVersion snapshots, while ADR-2450 and ADR-2449 enforce optimistic concurrency rejection (409) on stale writes and atomic command/audit commits."
   },
   {
@@ -1217,10 +1204,7 @@
     "kind": "AMB",
     "summary": "Documented and effective profile coverage can diverge. Interface and model versions are independent. Exact USDM combinations, migration directions and rule versions are pending. · Interoperability · Pin a compatibility matrix and test supported, unknown and lossy exchanges under CORE-FEAT-705 and CORE-FEAT-711.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2315",
-      "ADR-2476"
-    ],
+    "linked_adr_ids": ["ADR-2315", "ADR-2476"],
     "rationale": "Native model import decisions leave active releases, migration directions and validators open."
   },
   {
@@ -1242,9 +1226,7 @@
     "kind": "AMB",
     "summary": "Audit history views and retention serve different purposes. Time boundaries, prior timestamps and field visibility need confirmation. · Records governance · Verify cutoff, date-only interpretation, timezone, historical authority and export completeness under CORE-FEAT-743.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2449"
-    ],
+    "linked_adr_ids": ["ADR-2449"],
     "rationale": "Activity projection leaves export cutoffs, timezone and historical authority undecided."
   },
   {
@@ -1253,10 +1235,7 @@
     "kind": "AMB",
     "summary": "Search and comparison under concurrent change lack established guarantees. Choose fixed snapshot or restart semantics for paging and define cross-model loss labels. · Catalog and clinical search · Exercise tied sort values, mutations, revoked access and comparisons under CORE-FEAT-707, CORE-FEAT-708 and CORE-FEAT-727.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2484",
-      "ADR-2590"
-    ],
+    "linked_adr_ids": ["ADR-2484", "ADR-2590"],
     "rationale": "Search and visible counts are decided. Snapshot behavior under mutation and cross-model loss remain open."
   },
   {
@@ -1265,9 +1244,7 @@
     "kind": "AMB",
     "summary": "Readiness and operational limits lack representative measurements. Approve capability dependencies, signal freshness, design-basis failures and pilot workload. · Operations · Exercise cold start, partial initialization and dependency loss under CORE-FEAT-749 through CORE-FEAT-750 and measure CORE-NFR-704 through CORE-NFR-708.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2490"
-    ],
+    "linked_adr_ids": ["ADR-2490"],
     "rationale": "Startup validation is decided. Per-capability dependency freshness, failure scope and pilot workload remain open."
   },
   {
@@ -1276,10 +1253,7 @@
     "kind": "AMB",
     "summary": "Release environments can use different acquisition paths. Coexistence, reproducibility and data-compatible rollback remain unqualified. · Release and quality · Reproduce qualification from pinned inputs and exercise pre-write and post-write rollback under CORE-FEAT-756 and CORE-FEAT-757.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2535",
-      "ADR-2447"
-    ],
+    "linked_adr_ids": ["ADR-2535", "ADR-2447"],
     "rationale": "CI and migration modes leave compatible overlap and post-write rollback policies open."
   },
   {
@@ -1288,10 +1262,7 @@
     "kind": "AMB",
     "summary": "Platform signature delta. Publication or approval state and signature linkage have no established end-to-end binding. Existing records require a decision on coverage and migration. · Platform signatures and quality · Demonstrate version-bound manifestation and readable export across amendment and restore under CORE-FEAT-745.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2452",
-      "ADR-2259"
-    ],
+    "linked_adr_ids": ["ADR-2452", "ADR-2259"],
     "rationale": "Exact native signatures are approved. Migrated publication signatures and readable restored manifestations need a decision."
   },
   {
@@ -1300,9 +1271,7 @@
     "kind": "AMB",
     "summary": "Privacy and regulatory applicability depend on intended use, deployment, jurisdiction and controlling revisions. · Privacy and quality · Approve applicability and record the policy, owner and evidence for CORE-NFR-701.",
     "status": "Deferred",
-    "linked_adr_ids": [
-      "ADR-098"
-    ],
+    "linked_adr_ids": ["ADR-098"],
     "rationale": "The accountable owner must establish applicability for each jurisdiction, intended use and deployment."
   },
   {
@@ -1311,11 +1280,7 @@
     "kind": "AMB",
     "summary": "Consent and emergency grants may compete or expire. Their policy precedence and effects on already issued sessions are unverified. · Authorization and clinical governance · Test consent denial, purpose restriction and emergency expiry across read, search and export under CORE-FEAT-728.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2455",
-      "ADR-2217",
-      "ADR-101"
-    ],
+    "linked_adr_ids": ["ADR-2455", "ADR-2217", "ADR-101"],
     "rationale": "Consent and grant history leave emergency precedence and issued-session expiry effects open."
   },
   {
@@ -1324,10 +1289,7 @@
     "kind": "AMB",
     "summary": "Platform notification delta. Retry interval, order, delivery windows, terminal retention and deduplication are unresolved. Webhook, socket and automation consumers may require distinct profiles. · Platform notifications and operations · Test acknowledgment loss, exhaustion, replay, entitlement loss and consumer deduplication under CORE-FEAT-746 through CORE-FEAT-748.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2334",
-      "ADR-2449"
-    ],
+    "linked_adr_ids": ["ADR-2334", "ADR-2449"],
     "rationale": "Retry and outbox are decided. Per-channel order, windows, retention and deduplication remain open."
   },
   {
@@ -1336,9 +1298,7 @@
     "kind": "AMB",
     "summary": "Export cutoff may describe only selection rather than a stable snapshot. Crash after deferred batch entry commitment can precede checkpoint. General bulk import lacks evidence beyond bundle ingestion. · Interoperability and data operations · Exercise concurrent updates, cancellation, revoked access and interruption under CORE-FEAT-732 through CORE-FEAT-737.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2449"
-    ],
+    "linked_adr_ids": ["ADR-2449"],
     "rationale": "Atomic native receipts do not settle deferred batch checkpoints or FHIR export cutoffs."
   },
   {
@@ -1365,10 +1325,7 @@
     "kind": "AMB",
     "summary": "Terminology resolution precedence can vary between expansion, validation and lookup. Pin tenant override, retired release and missing authoritative display behavior. · Terminology owner · Compare both authorized and denied tenants using colliding synthetic definitions under CORE-FEAT-715 through CORE-FEAT-719.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2470",
-      "ADR-2460"
-    ],
+    "linked_adr_ids": ["ADR-2470", "ADR-2460"],
     "rationale": "Tenant and release pins exist. Resolution precedence and authoritative display remain open."
   },
   {
@@ -1377,11 +1334,7 @@
     "kind": "AMB",
     "summary": "Platform USDM and FHIR spine delta. Shared capability discovery is compatible in intent, but study revision and FHIR resource identities, rules and exchange semantics are distinct. No lossless cross-model mapping is established. · Platform interoperability · Qualify two independent round trips and reject undeclared pairs. Check proposed mapping loss and backwards compatibility under CORE-FEAT-705, CORE-FEAT-711 and CORE-FEAT-721.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2315",
-      "ADR-2476",
-      "ADR-2517"
-    ],
+    "linked_adr_ids": ["ADR-2315", "ADR-2476", "ADR-2517"],
     "rationale": "Native USDM and SMART assertions leave cross-profile discovery, round trips and loss open."
   },
   {
@@ -1390,11 +1343,7 @@
     "kind": "AMB",
     "summary": "Operations data, persistence routing and provisioning authority lack deployed boundary evidence. Role separation and privacy-safe signal inventory need approval. · Security and operations · Exercise unauthorized direct reachability, scoped runtime credentials and exported telemetry under CORE-FEAT-751 and CORE-FEAT-758.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2447",
-      "ADR-2256",
-      "ADR-2548"
-    ],
+    "linked_adr_ids": ["ADR-2447", "ADR-2256", "ADR-2548"],
     "rationale": "Persistence and trust boundaries are decided. Operator privileges, reachability and per-sink signal inventory remain open."
   },
   {
@@ -1403,10 +1352,7 @@
     "kind": "AMB",
     "summary": "Standalone and write-path clinical diagnostics can differ by context, severity presentation and dependency availability. Choose profile precedence, blocking thresholds and normalization per effective profile. · Conformance and platform interoperability · Open. Compare paired issue tuples and persisted state for malformed, invalid, unavailable and release-mismatched inputs. CORE-WF-708.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2254",
-      "ADR-2462"
-    ],
+    "linked_adr_ids": ["ADR-2254", "ADR-2462"],
     "rationale": "Rule provenance and findings leave FHIR standalone and write severity and diagnostics undecided."
   },
   {
@@ -1415,9 +1361,7 @@
     "kind": "AMB",
     "summary": "Supported clinical request representations, conditional cardinality branches and rejection status vary by profile. A successful entry response alone leaves its durable effect uncertain. · Exchange · Open. Exercise zero, one and multiple eligible matches, stale versions and rollback against retained history. CORE-WF-703.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2449"
-    ],
+    "linked_adr_ids": ["ADR-2449"],
     "rationale": "Native commands do not decide FHIR match cardinality, statuses or retained representations."
   },
   {
@@ -1426,10 +1370,7 @@
     "kind": "AMB",
     "summary": "Incompatible release rejection and explicit conversion are separate interactions. Governed conversion needs approved release pairs and a loss disposition. · Interoperability and quality · Open. Compare rejection of loss versus authorized review with unit, value and reference round trips. CORE-FEAT-763 and CORE-FEAT-764.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2315",
-      "ADR-2476"
-    ],
+    "linked_adr_ids": ["ADR-2315", "ADR-2476"],
     "rationale": "USDM mapping does not authorize FHIR release pairs or decide loss disposition."
   },
   {
@@ -1438,10 +1379,7 @@
     "kind": "AMB",
     "summary": "Current and historical terminology, registry and index releases have independent availability. Ranking modes, alternate providers and historical relationships may produce different results. · Terminology and registry stewards · Open. Verify named release availability, directed relationships, ranking behavior and attributed fallback under outage, denial, mismatched pin and truncated hop. CORE-WF-709.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2484",
-      "ADR-2470"
-    ],
+    "linked_adr_ids": ["ADR-2484", "ADR-2470"],
     "rationale": "Search and release pins leave unavailable indexes, historical relations, fallback and traversal bounds open."
   },
   {
@@ -1450,10 +1388,7 @@
     "kind": "AMB",
     "summary": "Access to a vocabulary, package sharing and downstream redistribution confer different rights. Platform authorization ownership and permitted recipient delegation require decision. · Licensing and platform authorization · Open. Verify independent entitlement and terms assessments plus denial after revocation across selection, preparation, polling, history and retrieval. CORE-FEAT-775 through CORE-FEAT-780.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2470",
-      "ADR-2252"
-    ],
+    "linked_adr_ids": ["ADR-2470", "ADR-2252"],
     "rationale": "Tenant licensing exists. Distribution grants, recipient delegation and downstream rights remain open."
   },
   {
@@ -1462,10 +1397,7 @@
     "kind": "AMB",
     "summary": "Published reference metadata can carry dates without identifying a reproducible release. Element matching and historic publication coverage vary by authorized provider. · Registry steward · Open. Compare exact version, item citation, question ambiguity and verified stored-value bindings across two releases. CORE-FEAT-769 through CORE-FEAT-774.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2460",
-      "ADR-2470"
-    ],
+    "linked_adr_ids": ["ADR-2460", "ADR-2470"],
     "rationale": "Package pinning exists. Provider version identity and historical item and citation resolution remain open."
   },
   {
@@ -1474,10 +1406,7 @@
     "kind": "AMB",
     "summary": "Package archive lifetime, reconstruction, duplicate submissions and notice retry timing require policy. Original-release recovery and current-release selection have different semantic effects. · Terminology operations and platform notifications · Open. Simulate lost acknowledgment, duplicate submissions, expired archive and late notices. Verify that stale artifacts never silently redirect to another release. CORE-WF-710.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2470",
-      "ADR-2334"
-    ],
+    "linked_adr_ids": ["ADR-2470", "ADR-2334"],
     "rationale": "Import and notification decisions leave outbound archives, original rebuilds and duplicate notices open."
   },
   {
@@ -1486,10 +1415,7 @@
     "kind": "AMB",
     "summary": "Historical discovery can be release-anchored or explicitly current-only. Eligibility cutoffs, unavailable releases and protected facet parity lack end-to-end assurance. · Terminology product owner · Open. Compare directed relationships and replacement status across two releases, then test denied totals and boundary selections. CORE-FEAT-766 through CORE-FEAT-768 and CORE-FEAT-775 through CORE-FEAT-776.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2470",
-      "ADR-2484"
-    ],
+    "linked_adr_ids": ["ADR-2470", "ADR-2484"],
     "rationale": "Existing search and pins do not choose historical discovery and protected facet behavior."
   },
   {
@@ -1498,10 +1424,7 @@
     "kind": "AMB",
     "summary": "Platform interoperability delta. Clinical profile packages, dependency pins and diagnostics may change effective capability and evidence reuse. Policy must address permitted terminology egress. · Platform interoperability and security · Open. Verify published profiles against effective behavior and inspect outgoing terminology lookups for zero prohibited fields. CORE-FEAT-711, CORE-FEAT-714 and CORE-WF-708.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2460",
-      "ADR-2470"
-    ],
+    "linked_adr_ids": ["ADR-2460", "ADR-2470"],
     "rationale": "Native pins leave FHIR packages, permitted egress, diagnostics and evidence reuse open."
   },
   {
@@ -1510,11 +1433,7 @@
     "kind": "AMB",
     "summary": "Platform audit and notifications deltas. Consent audit scope, subscription activation, export guide, output expiry and delayed delivery authority need ownership decisions. · Platform audit, platform notifications and operations · Open. Exercise consent denial evidence, disabled channels, cancellation races and revoked polling or retrieval. CORE-FEAT-783 through CORE-FEAT-785.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2334",
-      "ADR-2217",
-      "ADR-2449"
-    ],
+    "linked_adr_ids": ["ADR-2334", "ADR-2217", "ADR-2449"],
     "rationale": "Consent and notification decisions leave disclosure audit, deferred authority and export expiry open."
   },
   {
@@ -1523,10 +1442,7 @@
     "kind": "ADR",
     "summary": "Protocol owner. FOLI-WF-701 · Versioned windows require effective-version and amendment precedence. Fixed deployment windows constrain supported protocols. · Exercise adjacent boundaries, unscheduled visits and activation across versions.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2487",
-      "ADR-2507"
-    ],
+    "linked_adr_ids": ["ADR-2487", "ADR-2507"],
     "rationale": "Design-derived windows exist. Version and unscheduled precedence under amendment remain open."
   },
   {
@@ -1552,9 +1468,13 @@
     "product": "folio",
     "kind": "AMB",
     "summary": "Capture completeness, missing-form justification, independent reviewer validation and service acceptance are distinct. Empty mandatory sets, justified completion, requiredness transitions and eligibility for incomplete-review exceptions need policy. · Capture and quality owners. Compare blocked, optional, justified-missing and incomplete forms across entry, reporting and validation with required and zero-required visits. FOLI-ADR-708.",
-    "status": "Unassessed",
-    "linked_adr_ids": [],
-    "rationale": null
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2622",
+      "ADR-2623"
+    ],
+    "rationale": "Canonical form capture, completeness, reasoned null-flavor exceptions, and readiness checks are consolidated onto Cadence.Products.Folio.Ecrf (/api/v1/execution/forms/*) over kernel collection instances; retired in-memory /api/v1/folio/* stubs."
   },
   {
     "id": "FOLI-AMB-704",
@@ -1570,27 +1490,38 @@
     "product": "folio",
     "kind": "AMB",
     "summary": "Range checks and exception reasons are visible. Boundary inclusion, permitted units and rounding, locale, partial dates, calculation dependencies and atomic exception behavior across import and entry are incompletely established. · Capture validation owner. Exercise both endpoints and precision, test interrupted submission and compare capture and import results.",
-    "status": "Unassessed",
-    "linked_adr_ids": [],
-    "rationale": null
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2622",
+      "ADR-2623"
+    ],
+    "rationale": "Collection validation, draft preview, explicit form edit-check runs (POST /api/v1/execution/forms/{formId}/edit-checks/run), and automated System discrepancy query reconciliation execute through ICollectionValidationService and kernel rule packs."
   },
   {
     "id": "FOLI-AMB-706",
     "product": "folio",
     "kind": "AMB",
     "summary": "Same-thread reopening and linked successor both preserve closure history with different worklist semantics. Clinical correction may make closure evidence stale. · Monitoring owner. Verify repeat challenge, attribution and whether an amendment triggers fresh review. FOLI-ADR-703.",
-    "status": "Unassessed",
-    "linked_adr_ids": [],
-    "rationale": null
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2621"
+    ],
+    "rationale": "Bitemporal discrepancy queries (FormQuery lifecycle: Open, Answered, Reopened, Closed, Cancelled) and revision-bound SDV/SDR assertions (VerifyObservation, ReviewObservation) preserve closure history and supersede stale assertions upon clinical correction."
   },
   {
     "id": "FOLI-AMB-707",
     "product": "folio",
     "kind": "AMB",
     "summary": "Definition protection and record protection differ. Authorized unlock, version-wide versus field-level conflicts, competing copy resolution, and recording identifiable rejected attempts remain open. · Data integrity owner. Race competing edits and locks in both orders and determine authority, protected retention, and conflict visibility. FOLI-ADR-704.",
-    "status": "Unassessed",
-    "linked_adr_ids": [],
-    "rationale": null
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2621",
+      "ADR-2622"
+    ],
+    "rationale": "Effective record protection is enforced fail-closed (423 Locked) by kernel hard locks across form saves, queries, signatures, verifications, reviews, and edit-check runs, and by IGxPClinicalWriteLock on durable Folio eSource attestations."
   },
   {
     "id": "FOLI-AMB-708",
@@ -1642,9 +1573,12 @@
     "product": "folio",
     "kind": "AMB",
     "summary": "Identity owner. Common identity, assurance, privileged lifecycle, delegation and revocation. Folio binds the resulting operation rights to site staff and investigator actions. · Qualify current account, stale session, step-up, recovery and revoked queued write. Map existing study grants without widening authority.",
-    "status": "Unassessed",
-    "linked_adr_ids": [],
-    "rationale": null
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2515"
+    ],
+    "rationale": "All canonical eCRF operations authorize via kernel capability grants at study/site/enrollment scope with step-up X-Sig-Token verification for signatures and durable eSource attestations backed by single-use consumed_signature_tokens."
   },
   {
     "id": "FOLI-AMB-714",
@@ -1660,9 +1594,13 @@
     "product": "folio",
     "kind": "AMB",
     "summary": "Audit and signing owners. Shared integrity, actor identity, retention and signing manifestation. Folio supplies clinical version, eligibility, meaning and post-amendment status. · Verify prior and current histories and signatures after correction, export and restore. Include a one-byte change and a mismatched association.",
-    "status": "Unassessed",
-    "linked_adr_ids": [],
-    "rationale": null
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2515",
+      "ADR-2621"
+    ],
+    "rationale": "Investigator signatures bind exact observation revisions and content hashes via kernel SignCollectionInstance (superseding on amendment and rejecting stale hashes with 409); eSource attestations persist SHA-256 digests, Part 11 signatures, and Merkle audit blocks in PostgreSQL."
   },
   {
     "id": "FOLI-AMB-716",
@@ -1886,10 +1824,7 @@
     "kind": "ADR",
     "summary": "Interoperability owner. PLAT-FEAT-705, PLAT-AMB-705 · Reject lossy exchange or admit explicitly approved and disclosed losses. The latter requires accepted mappings and receiver evidence. · Compare independent round trips, rejection outcomes and visible loss diagnostics.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2473",
-      "ADR-2476"
-    ],
+    "linked_adr_ids": ["ADR-2473", "ADR-2476"],
     "rationale": "USDM intake governs loss disclosure. Cross-spine conversion loss and receiver evidence remain undecided."
   },
   {
@@ -1911,11 +1846,7 @@
     "kind": "AMB",
     "summary": "PLAT-FEAT-705 · Interoperability owner · Pin supported USDM releases, FHIR R4 guides and terminology. Decide mapping ownership, loss policy and rejection granularity. Hold exchange profile activation pending conformance evidence.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2473",
-      "ADR-2476",
-      "ADR-2470"
-    ],
+    "linked_adr_ids": ["ADR-2473", "ADR-2476", "ADR-2470"],
     "rationale": "USDM and terminology pins are decided. FHIR profiles, loss authority and rejection granularity remain open."
   },
   {
@@ -1933,10 +1864,7 @@
     "kind": "AMB",
     "summary": "PLAT-FEAT-708 · Shared UI owner · Approve supported locales, directions, browsers and assistive technology matrix. Record actual coverage and unresolved defects before adoption approval.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2653",
-      "ADR-2676"
-    ],
+    "linked_adr_ids": ["ADR-2653", "ADR-2676"],
     "rationale": "Existing accessibility controls leave the supported locale, direction, browser and assistive technology matrix open."
   },
   {
@@ -1945,9 +1873,7 @@
     "kind": "ADR",
     "summary": "Safety operations. VIGI-WF-701, VIGI-NFR-704 · Immutable report versions preserve complete versions. Protected reconstructable history needs proven retrieval and disposition handling. · Recover report facts after competing corrections and restoration.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2591"
-    ],
+    "linked_adr_ids": ["ADR-2591"],
     "rationale": "Safety reporting snapshots leave inbound case correction and restore retention open."
   },
   {
@@ -1956,9 +1882,7 @@
     "kind": "ADR",
     "summary": "Safety exchange owner. VIGI-WF-702, VIGI-NFR-714, VIGI-AMB-716 · Operator-managed handoff assigns custody to the operator at the agreed boundary. Integrated receiver delivery requires acknowledgement, reconciliation and supported follow-up semantics. · Repeat delivery and submit corrected follow-up under an admitted receiver profile.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2464"
-    ],
+    "linked_adr_ids": ["ADR-2464"],
     "rationale": "Local validation is governed. External custody and receiver acknowledgement, retransmission and follow-up remain open."
   },
   {
@@ -2135,10 +2059,7 @@
     "kind": "AMB",
     "summary": "Offline route eligibility leaves read freshness, write replay and recovery unresolved. · Workspace resilience · Existing offline affordances may change. Inventory supported operations and practice disconnect and reconnect under WORK-WF-703.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-058",
-      "ADR-2416"
-    ],
+    "linked_adr_ids": ["ADR-058", "ADR-2416"],
     "rationale": "Offline storage and sync do not decide routing freshness or operation-specific replay and recovery."
   },
   {
@@ -2147,10 +2068,7 @@
     "kind": "AMB",
     "summary": "Shared identity delta. Define delegated authority and expiry, renewal and revocation across tabs, including privilege changes during unavailable verification. UI suppression and shared-cache clearance provide partial evidence. · Platform identity and policy · Entry and legacy session behavior may change. Verify scoped grants, revoked delegation, denial and timed recovery in WORK-WF-703.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2455",
-      "ADR-2256"
-    ],
+    "linked_adr_ids": ["ADR-2455", "ADR-2256"],
     "rationale": "Signed and scoped grants do not settle cross-tab expiry and revocation across unavailable verification."
   },
   {
@@ -2159,10 +2077,7 @@
     "kind": "AMB",
     "summary": "Shared tenancy delta. Location, patient and visit establish operational context. Tenant, study, site, sponsor and blinding enforcement require authoritative policy. · Platform security and clinical services · Existing selectors and exports may need separate scope bindings. Verify zero cross-scope disclosures at the service boundary under WORK-NFR-701.",
     "status": "Resolved-By-Existing-ADR",
-    "linked_adr_ids": [
-      "ADR-2548",
-      "ADR-2651"
-    ],
+    "linked_adr_ids": ["ADR-2548", "ADR-2651"],
     "rationale": "The signed server and kernel policies own authoritative scope and blinding. The URL context carries staff navigation without conferring authority."
   },
   {
@@ -2193,10 +2108,7 @@
     "kind": "AMB",
     "summary": "Renderer declarations omit a common rule profile for nulls, cycles, re-evaluation, cross-row scope, range severity, rounding and time. Preview invocation alone leaves execution parity unknown. · Rules and clinical assurance · Restricting rules can affect portability of existing definitions. Compare independent renderers using WORK-WF-704 and decide WORK-ADR-705.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2254",
-      "ADR-2462"
-    ],
+    "linked_adr_ids": ["ADR-2254", "ADR-2462"],
     "rationale": "Versioned rule artifacts and findings leave the common expression and runtime evaluation profile open."
   },
   {
@@ -2205,10 +2117,7 @@
     "kind": "AMB",
     "summary": "Text application and file import have unequal diagnostic behavior. Structural and advisory validation need agreed severity and failure rules. · Authoring · Shared validation can reject previously accepted inputs. Exercise duplicate properties and identifiers, unsupported profiles and failed lookups under WORK-WF-704 and WORK-WF-708.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2254",
-      "ADR-2462"
-    ],
+    "linked_adr_ids": ["ADR-2254", "ADR-2462"],
     "rationale": "Rule governance does not determine matched text-apply and import severity or the last-accepted-candidate policy."
   },
   {
@@ -2217,10 +2126,7 @@
     "kind": "AMB",
     "summary": "Lifecycle commands expose statuses. Compare mutable draft maintenance with immutable exact release and successor creation. Dependency pinning, atomic commit, conflict policy and restoring prior release history remain open. · Release and storage · Some currently editable versions may require a successor. Race saves and interrupt publication under WORK-WF-706 and WORK-WF-707.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2456",
-      "ADR-2460"
-    ],
+    "linked_adr_ids": ["ADR-2456", "ADR-2460"],
     "rationale": "Effectivity and standards pins exist. Form-version lifecycle, conflict and restoration need explicit binding."
   },
   {
@@ -2238,10 +2144,7 @@
     "kind": "AMB",
     "summary": "Shared interoperability delta. Define USDM study linkage, FHIR profiles, authorized launch context and exchange version ownership. ODM terminology and rule fidelity remain open. · Platform interoperability and study design · Unsupported profiles or extensions may require rejection. Verify independent round trips and scope denials under WORK-WF-708.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2476",
-      "ADR-2517"
-    ],
+    "linked_adr_ids": ["ADR-2476", "ADR-2517"],
     "rationale": "Versioned USDM import and SMART assertion support leave FHIR and ODM profiles, owners and loss decisions open."
   },
   {
@@ -2250,10 +2153,7 @@
     "kind": "AMB",
     "summary": "Shared notifications delta. Release state controls establish no durable subscription, notification routing, privacy policy or delivery objectives. · Platform notifications and release · Consumers may need sequence reconciliation and deduplication. Verify commit-before-event, duplicate and out-of-order delivery and replay under WORK-WF-707.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2334",
-      "ADR-2449"
-    ],
+    "linked_adr_ids": ["ADR-2334", "ADR-2449"],
     "rationale": "General notifications and outbox leave release subscription, ordering and authorized delivery budgets open."
   },
   {
@@ -2262,10 +2162,7 @@
     "kind": "AMB",
     "summary": "Sampled localization and diagnostics leave focus across overlays, accessible moves, renderer announcements, typography and DST semantics unresolved. · Accessibility and localization · Interaction and displayed format may change. Verify WORK-NFR-703 and WORK-NFR-712 through WORK-NFR-713.",
     "status": "Deferred",
-    "linked_adr_ids": [
-      "ADR-2653",
-      "ADR-2676"
-    ],
+    "linked_adr_ids": ["ADR-2653", "ADR-2676"],
     "rationale": "Representative assistive technology, keyboard, localized rendering and time qualification remain pending."
   },
   {
@@ -2283,10 +2180,7 @@
     "kind": "AMB",
     "summary": "Recovery prompts and host context leave shared-device safety and preview isolation unverified. · Platform security and authoring · Cross-session recovery may need explicit restrictions. Switch users in one client, exercise interrupted saves and verify preview emits no clinical writes.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2624",
-      "ADR-2389"
-    ],
+    "linked_adr_ids": ["ADR-2624", "ADR-2389"],
     "rationale": "Rule previews and offline protection do not settle shared-device recovery admission and preview isolation across adapters."
   },
   {
@@ -2295,10 +2189,7 @@
     "kind": "AMB",
     "summary": "Shared authorization delta. Deny missing operation authority. For a granted operation, decide where target denial returns a filtered result and where it rejects the request. Clinical collection evidence and presentation guards cover different boundaries. · Platform policy and clinical services · Changes to result and error contracts can affect consumers. Test direct reads, lists, counts, export, history, attachments and deferred outcomes under identical scopes. Include type-change authorization on both old and proposed types.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2455",
-      "ADR-2548"
-    ],
+    "linked_adr_ids": ["ADR-2455", "ADR-2548"],
     "rationale": "Scope checks are owned. Per-operation filtered-result versus explicit denial behavior remains open."
   },
   {
@@ -2328,10 +2219,7 @@
     "kind": "AMB",
     "summary": "Shared interoperability and notification delta. Queue receipt and recipient state leave external acknowledgement, version support, transaction coupling, replay, ordering and partial delivery recovery open. · Platform interoperability and notifications · Producers must distinguish acceptance, completion and recipient outcome. Exercise invalid and duplicate input, restart during processing and retry after a recipient already acted.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2334",
-      "ADR-2449"
-    ],
+    "linked_adr_ids": ["ADR-2334", "ADR-2449"],
     "rationale": "Notification and outbox policy do not settle external acknowledgement, partial delivery and replay."
   },
   {
@@ -2340,9 +2228,7 @@
     "kind": "AMB",
     "summary": "Listings and mapping lookups differ in retirement defaults. Choose explicit active-only selection for new capture and a separately authorized historical resolution policy, or require callers to supply the applicable criterion on every lookup. · Terminology stewardship · Lookup results may change for existing consumers. Resolve the same retired code in new capture and historical interpretation.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2470"
-    ],
+    "linked_adr_ids": ["ADR-2470"],
     "rationale": "Exact pins exist. Active defaults for capture versus independently authorized historical lookup remain open."
   },
   {
@@ -2351,10 +2237,7 @@
     "kind": "AMB",
     "summary": "Shared identity delta. Decide whether delegated account creation and unlock are admitted in Workspace or managed solely by the identity service. Timed lockout, authorized reset and conditional updates provide service evidence. Thresholds, revocation, overlap with sign-in and convergence across service instances remain open. · Platform identity · Administrative entry points and privilege grants may change. Test a nondelegable effective grant, authorization against the stored role, expiry of lockout and a stale conditional update.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": [
-      "ADR-2256",
-      "ADR-2455"
-    ],
+    "linked_adr_ids": ["ADR-2256", "ADR-2455"],
     "rationale": "Identity delegation is governed. Scoped Workspace account creation and unlock remain undecided across thresholds and revocation."
   },
   {

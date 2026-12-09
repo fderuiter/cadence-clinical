@@ -16,7 +16,7 @@ namespace Cadence.Products.Folio.Ecrf.Application;
 
 internal sealed partial class EvaluateEditChecksOnCollectionChanged
 {
-    private async Task ReconcileAutomatedQueriesAsync(
+    internal async Task ReconcileAutomatedQueriesAsync(
         TenantId tenant,
         IReadOnlyList<ValidationFindingView> findings,
         CommandMetadata metadata,

@@ -4781,6 +4781,456 @@
         ]
       }
     },
+    "/api/v1/execution/forms/{formId}/verifications": {
+      "post": {
+        "tags": [
+          "Execution forms"
+        ],
+        "summary": "Records source data verification (SDV) for one or more observations on a form via kernel VerifyObservation (observation.verify).",
+        "operationId": "ExecutionVerifyFormObservations",
+        "parameters": [
+          {
+            "name": "formId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ExecutionForms_FormObservationAssertionRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_FormObservationAssertionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Assertion.AlreadyVerified\u0060, \u0060K.Assertion.QueryOpen\u0060, \u0060K.Assertion.RevisionStale\u0060, \u0060K.Command.IdempotencyConflict\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Assertion.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.NotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.AlreadyVerified",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.QueryOpen",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.RevisionStale",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Assertion.Locked",
+            "status": 423
+          }
+        ]
+      }
+    },
+    "/api/v1/execution/forms/{formId}/reviews": {
+      "post": {
+        "tags": [
+          "Execution forms"
+        ],
+        "summary": "Records medical or source data review (SDR) for one or more observations on a form via kernel ReviewObservation (observation.review).",
+        "operationId": "ExecutionReviewFormObservations",
+        "parameters": [
+          {
+            "name": "formId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ExecutionForms_FormObservationAssertionRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_FormObservationAssertionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Assertion.AlreadyReviewed\u0060, \u0060K.Assertion.QueryOpen\u0060, \u0060K.Assertion.RevisionStale\u0060, \u0060K.Command.IdempotencyConflict\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Assertion.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.NotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.AlreadyReviewed",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.QueryOpen",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.RevisionStale",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Assertion.Locked",
+            "status": 423
+          }
+        ]
+      }
+    },
+    "/api/v1/execution/forms/{formId}/edit-checks/run": {
+      "post": {
+        "tags": [
+          "Execution forms"
+        ],
+        "summary": "Evaluates pinned study collection edit checks for the form and reconciles automated System discrepancy queries (K-RULE-3).",
+        "operationId": "ExecutionRunFormEditChecks",
+        "parameters": [
+          {
+            "name": "formId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_RunFormEditChecksResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Assertion.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionForms_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.NotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Assertion.Locked",
+            "status": 423
+          }
+        ]
+      }
+    },
     "/api/v1/fileshare/status": {
       "get": {
         "tags": [
@@ -8687,6 +9137,90 @@
         }
       }
     },
+    "/api/v1/kernel/search/authorized": {
+      "get": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Finds kernel objects with pre-pagination visibility filtering, returning exact authorized totals and facets (PLAT-FEAT-702).",
+        "description": "Applies effective scope, blinding, and finding visibility to candidates before pagination and returns the page with exact authorized total and facet counts.",
+        "operationId": "KernelSearchAuthorized",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelAuthorizedSearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/kernel/enrollments/lookup": {
       "get": {
         "tags": [
@@ -9237,6 +9771,13 @@
             "schema": {
               "type": "string",
               "format": "date-time"
+            }
+          },
+          {
+            "name": "authorized_only",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -22367,6 +22908,86 @@
         }
       }
     },
+    "/api/v1/allocate/unblinding/evidence/{unblindingEventId}": {
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateGetRestrictedUnblindingEvidence",
+        "parameters": [
+          {
+            "name": "unblindingEventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_RestrictedUnblindingEvidenceSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/allocate/supply/receive": {
       "post": {
         "tags": [
@@ -24171,6 +24792,97 @@
         }
       }
     },
+    "/api/v1/assure/capas/{capaId}/close": {
+      "post": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureCloseCapa",
+        "parameters": [
+          {
+            "name": "capaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_CloseCapaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_AssureCapaSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/assure/lock-readiness": {
       "post": {
         "tags": [
@@ -24258,6 +24970,16 @@
               }
             }
           },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -24324,6 +25046,612 @@
               "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assure/release-dispositions": {
+      "post": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureRecordReleaseDisposition",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_ReleaseDispositionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ReleaseDispositionSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureListReleaseDispositions",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_ReleaseDispositionSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assure/kri/policies": {
+      "post": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureCreateKriPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_KriPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_KriPolicySummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureListKriPolicies",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_KriPolicySummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assure/kri/mappings": {
+      "post": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureCreateKriMeasureMapping",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_KriMeasureMappingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_KriMeasureMappingSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureListKriMeasureMappings",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "policyId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_KriMeasureMappingSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assure/kri/evaluations": {
+      "post": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureEvaluateKriSignals",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_KriSignalEvaluationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_KriSignalEvaluationSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureListKriSignalEvaluations",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "policyId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_KriSignalEvaluationSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assure/kri/evaluations/{evaluationId}/reviews": {
+      "post": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureRecordKriSignalReview",
+        "parameters": [
+          {
+            "name": "evaluationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_KriSignalReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_KriSignalReviewSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureListKriSignalReviews",
+        "parameters": [
+          {
+            "name": "evaluationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_KriSignalReviewSummary"
+                  }
                 }
               }
             }
@@ -26169,6 +27497,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
           }
         }
       },
@@ -26185,6 +27523,13 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "protocolVersion",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -26281,59 +27626,9 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/v1/folio/forms": {
-      "post": {
-        "tags": [
-          "Folio"
-        ],
-        "operationId": "FolioOpenForm",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Platform_FolioOpenFormRequest"
-              }
-            }
           },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_FolioFormSummary"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -26346,9 +27641,9 @@
       },
       "get": {
         "tags": [
-          "Folio"
+          "Blueprint"
         ],
-        "operationId": "FolioListForms",
+        "operationId": "BlueprintListAmendmentImpacts",
         "parameters": [
           {
             "name": "studyKey",
@@ -26368,7 +27663,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Platform_FolioFormSummary"
+                    "$ref": "#/components/schemas/Platform_AmendmentBlastRadiusReport"
                   }
                 }
               }
@@ -26390,482 +27685,6 @@
               "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/folio/forms/observations": {
-      "post": {
-        "tags": [
-          "Folio"
-        ],
-        "operationId": "FolioRecordObservation",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Platform_FolioRecordObservationRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_FolioFormSummary"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/folio/forms/sign": {
-      "post": {
-        "tags": [
-          "Folio"
-        ],
-        "operationId": "FolioSignForm",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Platform_FolioSignFormRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_FolioFormSummary"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/folio/edit-checks": {
-      "post": {
-        "tags": [
-          "Folio"
-        ],
-        "operationId": "FolioEvaluateEditCheck",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Platform_FolioEvaluateEditCheckRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_FolioEditCheckSummary"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "Folio"
-        ],
-        "operationId": "FolioListEditChecks",
-        "parameters": [
-          {
-            "name": "studyKey",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Platform_FolioEditCheckSummary"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/folio/queries": {
-      "post": {
-        "tags": [
-          "Folio"
-        ],
-        "operationId": "FolioRaiseQuery",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Platform_FolioRaiseQueryRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_FolioQuerySummary"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "Folio"
-        ],
-        "operationId": "FolioListQueries",
-        "parameters": [
-          {
-            "name": "studyKey",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Platform_FolioQuerySummary"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/folio/queries/answer": {
-      "post": {
-        "tags": [
-          "Folio"
-        ],
-        "operationId": "FolioAnswerQuery",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Platform_FolioAnswerQueryRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_FolioQuerySummary"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/folio/queries/close": {
-      "post": {
-        "tags": [
-          "Folio"
-        ],
-        "operationId": "FolioCloseQuery",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Platform_FolioCloseQueryRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_FolioQuerySummary"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/folio/sdv": {
-      "post": {
-        "tags": [
-          "Folio"
-        ],
-        "operationId": "FolioRecordSdv",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Platform_FolioRecordSdvRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_FolioSdvSummary"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Platform_ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "Folio"
-        ],
-        "operationId": "FolioListSdv",
-        "parameters": [
-          {
-            "name": "studyKey",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Platform_FolioSdvSummary"
-                  }
                 }
               }
             }
@@ -26910,8 +27729,38 @@
               }
             }
           },
-          "404": {
-            "description": "Not Found",
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -26948,6 +27797,26 @@
                   "items": {
                     "$ref": "#/components/schemas/Platform_FolioESourceSummary"
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
                 }
               }
             }
@@ -33622,6 +34491,45 @@
           }
         }
       },
+      "ExecutionForms_FormEditCheckFindingResponse": {
+        "required": [
+          "finding_id",
+          "pack_key",
+          "rule_id",
+          "severity",
+          "status",
+          "variable",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "finding_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pack_key": {
+            "type": "string"
+          },
+          "rule_id": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "variable": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "ExecutionForms_FormItemResponse": {
         "required": [
           "item_id",
@@ -33761,6 +34669,125 @@
           },
           "reason": {
             "type": "string"
+          }
+        }
+      },
+      "ExecutionForms_FormObservationAssertionItemResponse": {
+        "required": [
+          "assertion_id",
+          "observation_id",
+          "item_id",
+          "revision",
+          "kind",
+          "asserted_by",
+          "asserted_at"
+        ],
+        "type": "object",
+        "properties": {
+          "assertion_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "observation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "asserted_by": {
+            "type": "string"
+          },
+          "asserted_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExecutionForms_FormObservationAssertionRequest": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ExecutionForms_FormObservationAssertionTarget"
+            }
+          }
+        }
+      },
+      "ExecutionForms_FormObservationAssertionsResponse": {
+        "required": [
+          "form_id",
+          "enrollment_id",
+          "kind",
+          "assertions"
+        ],
+        "type": "object",
+        "properties": {
+          "form_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enrollment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "assertions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExecutionForms_FormObservationAssertionItemResponse"
+            }
+          }
+        }
+      },
+      "ExecutionForms_FormObservationAssertionTarget": {
+        "type": "object",
+        "properties": {
+          "observation_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "item_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "assertion_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -35652,6 +36679,56 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ExecutionForms_RunFormEditChecksResponse": {
+        "required": [
+          "form_id",
+          "study_id",
+          "run_id",
+          "total_findings",
+          "open_system_query_count",
+          "findings"
+        ],
+        "type": "object",
+        "properties": {
+          "form_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "study_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "run_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "total_findings": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "open_system_query_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExecutionForms_FormEditCheckFindingResponse"
+            }
           }
         }
       },
@@ -40889,6 +41966,41 @@
           },
           "asserted_by": {
             "type": "string"
+          }
+        }
+      },
+      "Kernel_KernelAuthorizedSearchResponse": {
+        "required": [
+          "items",
+          "total",
+          "facets"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelSearchHitResponse"
+            }
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "facets": {
+            "type": "object",
+            "additionalProperties": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
           }
         }
       },
@@ -51324,6 +52436,62 @@
           "evaluated_at_utc": {
             "type": "string",
             "format": "date-time"
+          },
+          "simulation_report_artifact_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "simulation_report_artifact_version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "simulation_result_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "masked_dependents_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "structural_diff_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "affected_participant_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "reconsent_participant_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -51400,6 +52568,37 @@
           },
           "reason_for_change": {
             "type": "string"
+          },
+          "kernel_protocol_version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "valid_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "known_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "save_simulation_report": {
+            "type": "boolean",
+            "default": false
+          },
+          "idempotency_key": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -51779,6 +52978,45 @@
           "compiled_at_utc": {
             "type": "string",
             "format": "date-time"
+          },
+          "compiled_form_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "compiled_form_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "open_rosa_xml": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ddf_ir_json": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "odm_xml": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "import_notes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -51820,6 +53058,18 @@
           },
           "reason_for_change": {
             "type": "string"
+          },
+          "payload_format": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "file_name": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -53071,6 +54321,28 @@
           }
         }
       },
+      "Platform_CloseCapaRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "resolution_reason"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "resolution_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Platform_ComplianceStatusResponse": {
         "required": [
           "study_key",
@@ -54069,108 +55341,6 @@
           }
         }
       },
-      "Platform_FolioAnswerQueryRequest": {
-        "required": [
-          "tenant_key",
-          "query_id",
-          "response_text",
-          "reason_for_change"
-        ],
-        "type": "object",
-        "properties": {
-          "tenant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
-          },
-          "query_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "response_text": {
-            "type": "string"
-          },
-          "reason_for_change": {
-            "type": "string"
-          }
-        }
-      },
-      "Platform_FolioCloseQueryRequest": {
-        "required": [
-          "tenant_key",
-          "query_id",
-          "resolution_note",
-          "reason_for_change"
-        ],
-        "type": "object",
-        "properties": {
-          "tenant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
-          },
-          "query_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "resolution_note": {
-            "type": "string"
-          },
-          "reason_for_change": {
-            "type": "string"
-          }
-        }
-      },
-      "Platform_FolioEditCheckSummary": {
-        "required": [
-          "check_result_id",
-          "tenant_key",
-          "study_key",
-          "form_id",
-          "rule_code",
-          "field_code",
-          "passed",
-          "severity",
-          "message",
-          "audit_block_hash",
-          "evaluated_at_utc"
-        ],
-        "type": "object",
-        "properties": {
-          "check_result_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "tenant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
-          },
-          "study_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
-          },
-          "form_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "rule_code": {
-            "type": "string"
-          },
-          "field_code": {
-            "type": "string"
-          },
-          "passed": {
-            "type": "boolean"
-          },
-          "severity": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "audit_block_hash": {
-            "type": "string"
-          },
-          "evaluated_at_utc": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
       "Platform_FolioESourceAttestationRequest": {
         "required": [
           "tenant_key",
@@ -54261,339 +55431,6 @@
           }
         }
       },
-      "Platform_FolioEvaluateEditCheckRequest": {
-        "required": [
-          "tenant_key",
-          "study_key",
-          "form_id",
-          "rule_code",
-          "field_code",
-          "min_numeric_value",
-          "max_numeric_value",
-          "require_non_empty",
-          "reason_for_change"
-        ],
-        "type": "object",
-        "properties": {
-          "tenant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
-          },
-          "study_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
-          },
-          "form_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "rule_code": {
-            "type": "string"
-          },
-          "field_code": {
-            "type": "string"
-          },
-          "min_numeric_value": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "max_numeric_value": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "require_non_empty": {
-            "type": "boolean"
-          },
-          "reason_for_change": {
-            "type": "string"
-          }
-        }
-      },
-      "Platform_FolioFormSummary": {
-        "required": [
-          "form_id",
-          "tenant_key",
-          "study_key",
-          "site_key",
-          "participant_key",
-          "visit_code",
-          "form_code",
-          "status",
-          "observations",
-          "signature_receipt_id",
-          "audit_block_hash",
-          "version_index",
-          "updated_at_utc"
-        ],
-        "type": "object",
-        "properties": {
-          "form_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "tenant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
-          },
-          "study_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
-          },
-          "site_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalSiteId"
-          },
-          "participant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalParticipantId"
-          },
-          "visit_code": {
-            "type": "string"
-          },
-          "form_code": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "observations": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "signature_receipt_id": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "audit_block_hash": {
-            "type": "string"
-          },
-          "version_index": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          },
-          "updated_at_utc": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "Platform_FolioOpenFormRequest": {
-        "required": [
-          "tenant_key",
-          "study_key",
-          "site_key",
-          "participant_key",
-          "visit_code",
-          "form_code",
-          "reason_for_change"
-        ],
-        "type": "object",
-        "properties": {
-          "tenant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
-          },
-          "study_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
-          },
-          "site_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalSiteId"
-          },
-          "participant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalParticipantId"
-          },
-          "visit_code": {
-            "type": "string"
-          },
-          "form_code": {
-            "type": "string"
-          },
-          "reason_for_change": {
-            "type": "string"
-          }
-        }
-      },
-      "Platform_FolioQuerySummary": {
-        "required": [
-          "query_id",
-          "tenant_key",
-          "study_key",
-          "form_id",
-          "field_code",
-          "status",
-          "question_text",
-          "response_text",
-          "resolution_note",
-          "audit_block_hash",
-          "version_index",
-          "updated_at_utc"
-        ],
-        "type": "object",
-        "properties": {
-          "query_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "tenant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
-          },
-          "study_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
-          },
-          "form_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "field_code": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "question_text": {
-            "type": "string"
-          },
-          "response_text": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "resolution_note": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "audit_block_hash": {
-            "type": "string"
-          },
-          "version_index": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          },
-          "updated_at_utc": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "Platform_FolioRaiseQueryRequest": {
-        "required": [
-          "tenant_key",
-          "study_key",
-          "form_id",
-          "field_code",
-          "question_text",
-          "reason_for_change"
-        ],
-        "type": "object",
-        "properties": {
-          "tenant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
-          },
-          "study_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
-          },
-          "form_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "field_code": {
-            "type": "string"
-          },
-          "question_text": {
-            "type": "string"
-          },
-          "reason_for_change": {
-            "type": "string"
-          }
-        }
-      },
-      "Platform_FolioRecordObservationRequest": {
-        "required": [
-          "tenant_key",
-          "form_id",
-          "field_code",
-          "field_value",
-          "expected_version_index",
-          "reason_for_change"
-        ],
-        "type": "object",
-        "properties": {
-          "tenant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
-          },
-          "form_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "field_code": {
-            "type": "string"
-          },
-          "field_value": {
-            "type": "string"
-          },
-          "expected_version_index": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          },
-          "reason_for_change": {
-            "type": "string"
-          }
-        }
-      },
-      "Platform_FolioRecordSdvRequest": {
-        "required": [
-          "tenant_key",
-          "study_key",
-          "form_id",
-          "source_reference",
-          "verification_outcome",
-          "reason_for_change"
-        ],
-        "type": "object",
-        "properties": {
-          "tenant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
-          },
-          "study_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
-          },
-          "form_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "source_reference": {
-            "type": "string"
-          },
-          "verification_outcome": {
-            "type": "string"
-          },
-          "reason_for_change": {
-            "type": "string"
-          }
-        }
-      },
       "Platform_FolioScreenSubjectRequest": {
         "required": [
           "tenant_key",
@@ -54629,85 +55466,6 @@
               "string"
             ],
             "format": "date-time"
-          }
-        }
-      },
-      "Platform_FolioSdvSummary": {
-        "required": [
-          "verification_id",
-          "tenant_key",
-          "study_key",
-          "form_id",
-          "form_version_index",
-          "source_reference",
-          "verification_outcome",
-          "verified_by",
-          "audit_block_hash",
-          "verified_at_utc"
-        ],
-        "type": "object",
-        "properties": {
-          "verification_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "tenant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
-          },
-          "study_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
-          },
-          "form_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "form_version_index": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          },
-          "source_reference": {
-            "type": "string"
-          },
-          "verification_outcome": {
-            "type": "string"
-          },
-          "verified_by": {
-            "type": "string"
-          },
-          "audit_block_hash": {
-            "type": "string"
-          },
-          "verified_at_utc": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "Platform_FolioSignFormRequest": {
-        "required": [
-          "tenant_key",
-          "form_id",
-          "signer_display_name",
-          "reason_for_change"
-        ],
-        "type": "object",
-        "properties": {
-          "tenant_key": {
-            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
-          },
-          "form_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "signer_display_name": {
-            "type": "string"
-          },
-          "reason_for_change": {
-            "type": "string"
           }
         }
       },
@@ -55810,6 +56568,642 @@
           }
         }
       },
+      "Platform_KriGroupSignalResult": {
+        "required": [
+          "group_code",
+          "eligible_participant_count",
+          "numerator",
+          "denominator",
+          "rate",
+          "comparison_score",
+          "risk_classification",
+          "meets_minimum_accrual",
+          "weighted_contribution",
+          "evidence_cohort_participants"
+        ],
+        "type": "object",
+        "properties": {
+          "group_code": {
+            "type": "string"
+          },
+          "eligible_participant_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "numerator": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "denominator": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "rate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "comparison_score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "risk_classification": {
+            "type": "string"
+          },
+          "meets_minimum_accrual": {
+            "type": "boolean"
+          },
+          "weighted_contribution": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "evidence_cohort_participants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Platform_KriMeasureMappingRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "policy_id",
+          "mapping_code",
+          "input_domain",
+          "participant_id_field",
+          "group_field",
+          "numerator_expression",
+          "denominator_expression",
+          "field_transformations_json",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mapping_code": {
+            "type": "string"
+          },
+          "input_domain": {
+            "type": "string"
+          },
+          "participant_id_field": {
+            "type": "string"
+          },
+          "group_field": {
+            "type": "string"
+          },
+          "numerator_expression": {
+            "type": "string"
+          },
+          "denominator_expression": {
+            "type": "string"
+          },
+          "field_transformations_json": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_KriMeasureMappingSummary": {
+        "required": [
+          "mapping_id",
+          "tenant_key",
+          "study_key",
+          "policy_id",
+          "mapping_code",
+          "input_domain",
+          "participant_id_field",
+          "group_field",
+          "numerator_expression",
+          "denominator_expression",
+          "field_transformations_json",
+          "audit_block_hash",
+          "created_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "mapping_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mapping_code": {
+            "type": "string"
+          },
+          "input_domain": {
+            "type": "string"
+          },
+          "participant_id_field": {
+            "type": "string"
+          },
+          "group_field": {
+            "type": "string"
+          },
+          "numerator_expression": {
+            "type": "string"
+          },
+          "denominator_expression": {
+            "type": "string"
+          },
+          "field_transformations_json": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "created_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_KriObservationInput": {
+        "required": [
+          "participant_key",
+          "group_code",
+          "qualifies",
+          "numerator_contribution",
+          "denominator_contribution"
+        ],
+        "type": "object",
+        "properties": {
+          "participant_key": {
+            "type": "string"
+          },
+          "group_code": {
+            "type": "string"
+          },
+          "qualifies": {
+            "type": "boolean"
+          },
+          "numerator_contribution": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "denominator_contribution": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "Platform_KriPolicyRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "policy_code",
+          "title",
+          "measure_type",
+          "denominator_unit",
+          "grouping_level",
+          "comparison_method",
+          "warning_threshold",
+          "severe_threshold",
+          "minimum_accrual_support",
+          "weight",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "policy_code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "measure_type": {
+            "type": "string"
+          },
+          "denominator_unit": {
+            "type": "string"
+          },
+          "grouping_level": {
+            "type": "string"
+          },
+          "comparison_method": {
+            "type": "string"
+          },
+          "warning_threshold": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "severe_threshold": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "minimum_accrual_support": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "weight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_KriPolicySummary": {
+        "required": [
+          "policy_id",
+          "tenant_key",
+          "study_key",
+          "policy_code",
+          "title",
+          "measure_type",
+          "denominator_unit",
+          "grouping_level",
+          "comparison_method",
+          "warning_threshold",
+          "severe_threshold",
+          "minimum_accrual_support",
+          "weight",
+          "audit_block_hash",
+          "created_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "policy_code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "measure_type": {
+            "type": "string"
+          },
+          "denominator_unit": {
+            "type": "string"
+          },
+          "grouping_level": {
+            "type": "string"
+          },
+          "comparison_method": {
+            "type": "string"
+          },
+          "warning_threshold": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "severe_threshold": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "minimum_accrual_support": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "weight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "created_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_KriSignalEvaluationRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "policy_id",
+          "snapshot_label",
+          "observations",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshot_label": {
+            "type": "string"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_KriObservationInput"
+            }
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_KriSignalEvaluationSummary": {
+        "required": [
+          "evaluation_id",
+          "tenant_key",
+          "study_key",
+          "policy_id",
+          "snapshot_label",
+          "study_mean_rate",
+          "composite_risk_score",
+          "warning_group_count",
+          "severe_group_count",
+          "insufficient_accrual_group_count",
+          "delta_from_prior_composite_score",
+          "group_results",
+          "audit_block_hash",
+          "evaluated_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "evaluation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshot_label": {
+            "type": "string"
+          },
+          "study_mean_rate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "composite_risk_score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "warning_group_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "severe_group_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "insufficient_accrual_group_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "delta_from_prior_composite_score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "group_results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_KriGroupSignalResult"
+            }
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "evaluated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_KriSignalReviewRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "evaluation_id",
+          "group_code",
+          "decision",
+          "rationale",
+          "linked_capa_id",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "evaluation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "group_code": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "linked_capa_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_KriSignalReviewSummary": {
+        "required": [
+          "review_id",
+          "tenant_key",
+          "study_key",
+          "evaluation_id",
+          "group_code",
+          "decision",
+          "rationale",
+          "linked_capa_id",
+          "reviewed_by",
+          "audit_block_hash",
+          "reviewed_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "review_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "evaluation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "group_code": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "linked_capa_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reviewed_by": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "reviewed_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Platform_LabToxicityEvaluateRequest": {
         "required": [
           "test_code",
@@ -56393,9 +57787,6 @@
         "required": [
           "tenant_key",
           "study_key",
-          "open_queries_count",
-          "unsigned_crfs_count",
-          "pending_sdv_items_count",
           "reason_for_change"
         ],
         "type": "object",
@@ -56405,30 +57796,6 @@
           },
           "study_key": {
             "$ref": "#/components/schemas/Platform_ClinicalStudyId"
-          },
-          "open_queries_count": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "unsigned_crfs_count": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "pending_sdv_items_count": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
           },
           "reason_for_change": {
             "type": "string"
@@ -57109,6 +58476,15 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "arm_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -57314,6 +58690,162 @@
           }
         }
       },
+      "Platform_ReleaseDispositionRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "use_revision",
+          "risk_level",
+          "control_evidence_summary",
+          "residual_risk_rationale",
+          "required_activities_satisfied",
+          "linked_capa_ids",
+          "linked_kri_evaluation_ids",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "use_revision": {
+            "type": "string"
+          },
+          "risk_level": {
+            "type": "string"
+          },
+          "control_evidence_summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "residual_risk_rationale": {
+            "type": "string"
+          },
+          "required_activities_satisfied": {
+            "type": "boolean"
+          },
+          "linked_capa_ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "linked_kri_evaluation_ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_ReleaseDispositionSummary": {
+        "required": [
+          "disposition_id",
+          "tenant_key",
+          "study_key",
+          "use_revision",
+          "risk_level",
+          "disposition_status",
+          "release_approved",
+          "open_blocking_capa_count",
+          "unresolved_severe_kri_count",
+          "control_evidence_summary",
+          "residual_risk_rationale",
+          "hold_or_pending_basis",
+          "approver_display_name",
+          "signature_receipt_id",
+          "audit_block_hash",
+          "decided_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "disposition_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "use_revision": {
+            "type": "string"
+          },
+          "risk_level": {
+            "type": "string"
+          },
+          "disposition_status": {
+            "type": "string"
+          },
+          "release_approved": {
+            "type": "boolean"
+          },
+          "open_blocking_capa_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "unresolved_severe_kri_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "control_evidence_summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "residual_risk_rationale": {
+            "type": "string"
+          },
+          "hold_or_pending_basis": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "approver_display_name": {
+            "type": "string"
+          },
+          "signature_receipt_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "decided_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Platform_RequireReconsentRequest": {
         "required": [
           "template_code",
@@ -57330,6 +58862,60 @@
           },
           "reason": {
             "type": "string"
+          }
+        }
+      },
+      "Platform_RestrictedUnblindingEvidenceSummary": {
+        "required": [
+          "unblinding_event_id",
+          "tenant_key",
+          "study_key",
+          "allocation_id",
+          "participant_key",
+          "signer_display_name",
+          "clinical_justification",
+          "signature_receipt_id",
+          "signature_hash",
+          "audit_block_hash",
+          "unblinded_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "unblinding_event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "participant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalParticipantId"
+          },
+          "signer_display_name": {
+            "type": "string"
+          },
+          "clinical_justification": {
+            "type": "string"
+          },
+          "signature_receipt_id": {
+            "type": "string"
+          },
+          "signature_hash": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "unblinded_at_utc": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
