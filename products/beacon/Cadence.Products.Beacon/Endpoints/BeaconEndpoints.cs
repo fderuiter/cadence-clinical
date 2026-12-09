@@ -86,13 +86,22 @@ public static class BeaconEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        participant.MapPost("/studies/{studyKey:guid}/consent/comprehension-attempts", SubmitParticipantComprehensionAttemptAsync)
+            .Produces<ParticipantComprehensionAttemptOutcome>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         participant.MapPost("/studies/{studyKey:guid}/consent", SubmitParticipantConsentAsync)
+            .RequireGxPProductSignature("beacon.consent.capture", static http => http.Request.Path.Value ?? string.Empty)
             .Produces<ParticipantConsentConfirmation>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
         participant.MapPost("/studies/{studyKey:guid}/consent/withdraw", WithdrawParticipantConsentAsync)
+            .RequireGxPProductSignature("beacon.consent.withdraw", static http => http.Request.Path.Value ?? string.Empty)
             .Produces<ParticipantEligibilityStatus>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
@@ -221,6 +230,54 @@ public static class BeaconEndpoints
         return TypedResults.Ok(status);
     }
 
+    private static async Task<IResult> SubmitParticipantComprehensionAttemptAsync(
+        Guid studyKey,
+        [FromBody] ParticipantComprehensionAttemptRequest request,
+        [FromServices] IBeaconConsentService consentService,
+        [FromServices] IGxPScopeGuard scopeGuard,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        if (!TryParseParticipantKey(caller, out ClinicalParticipantId participantKey)
+            || request.ParticipantKey != participantKey
+            || request.TenantKey != caller.TenantId
+            || request.StudyKey != new ClinicalStudyId(studyKey))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Forbidden",
+                detail: "Participant comprehension attempt does not match the authenticated participant scope.");
+        }
+
+        ParticipantComprehensionAttemptOutcome outcome = await consentService
+            .SubmitComprehensionAttemptAsync(caller, request, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (outcome.Passed)
+        {
+            return TypedResults.Ok(outcome);
+        }
+
+        int statusCode = outcome.FailureCode switch
+        {
+            "BEACON.SCOPE_DENIED" or "BEACON.CONSENT_WITHDRAWN" or "BEACON.PARTICIPANT_INELIGIBLE" => StatusCodes.Status403Forbidden,
+            "BEACON.COMPREHENSION_FAILED" => StatusCodes.Status409Conflict,
+            _ => StatusCodes.Status400BadRequest,
+        };
+
+        return TypedResults.Problem(
+            statusCode: statusCode,
+            title: outcome.FailureCode ?? "BEACON.COMPREHENSION_INVALID",
+            detail: outcome.FailureDetail ?? "Comprehension attempt rejected.",
+            extensions: new Dictionary<string, object?>
+            {
+                ["score"] = outcome.Score,
+                ["minimum_required_score"] = outcome.MinimumRequiredScore,
+                ["remediation_required"] = outcome.RemediationRequired,
+            });
+    }
+
     private static async Task<IResult> SubmitParticipantConsentAsync(
         Guid studyKey,
         [FromBody] ParticipantConsentSubmissionRequest request,
@@ -241,8 +298,11 @@ public static class BeaconEndpoints
                 detail: "Participant consent submission does not match the authenticated participant scope.");
         }
 
+        string verifiedSignerDisplayName = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
+        GxPCallerContext attributedCaller = caller with { DisplayName = verifiedSignerDisplayName };
+
         ParticipantConsentCaptureOutcome outcome = await consentService
-            .SubmitConsentAsync(caller, request, cancellationToken)
+            .SubmitConsentAsync(attributedCaller, request, cancellationToken)
             .ConfigureAwait(false);
 
         if (outcome.Succeeded && outcome.Confirmation is not null)
@@ -253,7 +313,7 @@ public static class BeaconEndpoints
         int statusCode = outcome.FailureCode switch
         {
             "BEACON.SCOPE_DENIED" or "BEACON.CONSENT_WITHDRAWN" or "BEACON.PARTICIPANT_INELIGIBLE" => StatusCodes.Status403Forbidden,
-            "BEACON.COMPREHENSION_FAILED" => StatusCodes.Status409Conflict,
+            "BEACON.COMPREHENSION_FAILED" or "BEACON.COMPREHENSION_REPLAYED" or "BEACON.LIVENESS_REPLAYED" => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest,
         };
 

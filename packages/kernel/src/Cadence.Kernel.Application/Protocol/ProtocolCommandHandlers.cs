@@ -25,11 +25,12 @@ using Cadence.Kernel.Trust;
 using FluentValidation;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cadence.Kernel.Application.Protocol;
 
-/// <summary>Handles <see cref="CreateProtocolDraft"/>: a study's first protocol version.</summary>
-internal sealed class CreateProtocolDraftHandler : ICommandHandler<CreateProtocolDraft, ProtocolVersionState>
+/// <summary>Handles <see cref="CreateProtocolDraft"/>: a study's first or recovery protocol version, gated by mandatory conformance (CORE-FEAT-713).</summary>
+internal sealed class CreateProtocolDraftHandler(IProtocolConformanceGate? conformanceGate = null) : ICommandHandler<CreateProtocolDraft, ProtocolVersionState>
 {
     public async Task<CommandResult<ProtocolVersionState>> HandleAsync(
         CreateProtocolDraft command, ICommandContext context, CancellationToken cancellationToken)
@@ -42,6 +43,12 @@ internal sealed class CreateProtocolDraftHandler : ICommandHandler<CreateProtoco
         if (!await context.Work.ExistsAsync<Study>(command.StudyId, cancellationToken).ConfigureAwait(false))
         {
             return ProtocolErrors.StudyUnknown;
+        }
+
+        if (conformanceGate is not null
+            && await conformanceGate.EnforceAsync(command.TenantId, command.StudyId, command.Content, suppliedVerdict: null, cancellationToken).ConfigureAwait(false) is { } conformanceError)
+        {
+            return conformanceError;
         }
 
         var studyId = command.StudyId;
@@ -112,19 +119,31 @@ internal sealed class ForkProtocolVersionHandler : ICommandHandler<ForkProtocolV
     }
 }
 
-/// <summary>Handles <see cref="ReviseProtocolDraft"/>.</summary>
-internal sealed class ReviseProtocolDraftHandler : ICommandHandler<ReviseProtocolDraft, ProtocolVersionState>
+/// <summary>Handles <see cref="ReviseProtocolDraft"/>, gated by mandatory conformance (CORE-FEAT-713).</summary>
+internal sealed class ReviseProtocolDraftHandler(IProtocolConformanceGate? conformanceGate = null) : ICommandHandler<ReviseProtocolDraft, ProtocolVersionState>
 {
-    public Task<CommandResult<ProtocolVersionState>> HandleAsync(
-        ReviseProtocolDraft command, ICommandContext context, CancellationToken cancellationToken) =>
-        ProtocolVersionStates.ChangeAsync(context, command.ProtocolVersionId, cancellationToken, version =>
-            version.Revise(command.Content, command.Amendment)
-            ?? Raise(context, new ProtocolVersionRevised(version.TenantId, version.StudyId, version.Id)));
-
-    private static KernelError? Raise(ICommandContext context, object domainEvent)
+    public async Task<CommandResult<ProtocolVersionState>> HandleAsync(
+        ReviseProtocolDraft command, ICommandContext context, CancellationToken cancellationToken)
     {
-        context.Work.Raise(domainEvent);
-        return null;
+        if (await context.Work.FindAsync<ProtocolVersion>(command.ProtocolVersionId, cancellationToken).ConfigureAwait(false) is not { } version)
+        {
+            return KernelErrors.NotFound;
+        }
+
+        if (version.Status == ProtocolVersionStatus.Draft
+            && conformanceGate is not null
+            && await conformanceGate.EnforceAsync(command.TenantId, version.StudyId, command.Content, suppliedVerdict: null, cancellationToken).ConfigureAwait(false) is { } conformanceError)
+        {
+            return conformanceError;
+        }
+
+        if (version.Revise(command.Content, command.Amendment) is { } error)
+        {
+            return error;
+        }
+
+        context.Work.Raise(new ProtocolVersionRevised(version.TenantId, version.StudyId, version.Id));
+        return ProtocolVersionStates.Of(version);
     }
 }
 
@@ -136,7 +155,9 @@ internal sealed class ReviseProtocolDraftHandler : ICommandHandler<ReviseProtoco
 /// (ADR-2475). The registered <see cref="IProtocolSubmissionCheck"/>s then run in registration order; the first
 /// refusal stops the submission.
 /// </summary>
-internal sealed class SubmitProtocolVersionForReviewHandler(IEnumerable<IProtocolSubmissionCheck> checks) : ICommandHandler<SubmitProtocolVersionForReview, ProtocolVersionState>
+internal sealed class SubmitProtocolVersionForReviewHandler(
+    IEnumerable<IProtocolSubmissionCheck> checks,
+    IProtocolConformanceGate? conformanceGate = null) : ICommandHandler<SubmitProtocolVersionForReview, ProtocolVersionState>
 {
     public async Task<CommandResult<ProtocolVersionState>> HandleAsync(
         SubmitProtocolVersionForReview command, ICommandContext context, CancellationToken cancellationToken)
@@ -188,6 +209,12 @@ internal sealed class SubmitProtocolVersionForReviewHandler(IEnumerable<IProtoco
 
         if (version.Status == ProtocolVersionStatus.Draft)
         {
+            if (conformanceGate is not null
+                && await conformanceGate.EnforceAsync(command.TenantId, version.StudyId, version.Content, suppliedVerdict: null, cancellationToken).ConfigureAwait(false) is { } conformanceError)
+            {
+                return conformanceError;
+            }
+
             foreach (var check in checks)
             {
                 if (await check.CheckAsync(version.StudyId, version.Design(), context, cancellationToken).ConfigureAwait(false) is { } refused)
@@ -335,7 +362,8 @@ public static class ProtocolApprovalSimulationGate
 /// </summary>
 internal sealed class ApproveProtocolVersionHandler(
     IAttestationVerifier verifier,
-    IProtocolFormCompiler? formCompiler = null) : ICommandHandler<ApproveProtocolVersion, ProtocolVersionState>
+    IProtocolFormCompiler? formCompiler = null,
+    IProtocolConformanceGate? conformanceGate = null) : ICommandHandler<ApproveProtocolVersion, ProtocolVersionState>
 {
     public async Task<CommandResult<ProtocolVersionState>> HandleAsync(
         ApproveProtocolVersion command, ICommandContext context, CancellationToken cancellationToken)
@@ -348,6 +376,12 @@ internal sealed class ApproveProtocolVersionHandler(
         if (version.Status != ProtocolVersionStatus.InReview)
         {
             return version.Approve(command.AttestationId)!;
+        }
+
+        if (conformanceGate is not null
+            && await conformanceGate.EnforceAsync(command.TenantId, version.StudyId, version.Content, suppliedVerdict: null, cancellationToken).ConfigureAwait(false) is { } conformanceError)
+        {
+            return conformanceError;
         }
 
         if (await ProtocolVersionStates.VerifyAsync(verifier, context, command.AttestationId, AttestationMeaning.Approved, version, cancellationToken)
@@ -1007,7 +1041,7 @@ internal sealed class ImportProtocolDraftValidator : AbstractValidator<ImportPro
 /// rules, and atomically commits staged <see cref="Concept"/> aggregates alongside the <see cref="ProtocolVersion"/>
 /// draft creation, revision, reopening, or fork.
 /// </summary>
-internal sealed class ImportProtocolDraftHandler : ICommandHandler<ImportProtocolDraft, ProtocolVersionState>
+internal sealed class ImportProtocolDraftHandler(IProtocolConformanceGate? conformanceGate = null) : ICommandHandler<ImportProtocolDraft, ProtocolVersionState>
 {
     public async Task<CommandResult<ProtocolVersionState>> HandleAsync(
         ImportProtocolDraft command, ICommandContext context, CancellationToken cancellationToken)
@@ -1016,6 +1050,12 @@ internal sealed class ImportProtocolDraftHandler : ICommandHandler<ImportProtoco
         if (!await context.Work.ExistsAsync<Study>(studyId, cancellationToken).ConfigureAwait(false))
         {
             return ProtocolErrors.StudyUnknown;
+        }
+
+        if (conformanceGate is not null
+            && await conformanceGate.EnforceAsync(command.TenantId, studyId, command.Content, suppliedVerdict: null, cancellationToken).ConfigureAwait(false) is { } conformanceError)
+        {
+            return conformanceError;
         }
 
         await context.Work.LockScopeAsync(NodeRef.For(studyId), cancellationToken).ConfigureAwait(false);
@@ -1232,6 +1272,9 @@ public static class ProtocolServiceCollectionExtensions
         services.AddTransient<ICommandHandler<ForkProtocolVersion, ProtocolVersionState>, ForkProtocolVersionHandler>();
         services.AddTransient<ICommandHandler<ImportProtocolDraft, ProtocolVersionState>, ImportProtocolDraftHandler>();
         services.AddCommandValidator<ImportProtocolDraft, ImportProtocolDraftValidator>();
+        services.TryAddSingleton<IProtocolConformanceContextProvider, DefaultProtocolConformanceContextProvider>();
+        services.TryAddSingleton<IProtocolConformanceEvaluator, DefaultProtocolConformanceEvaluator>();
+        services.TryAddSingleton<IProtocolConformanceGate, ProtocolConformanceGate>();
         return services;
     }
 }

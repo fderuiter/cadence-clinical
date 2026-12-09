@@ -153,7 +153,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         using var etmfCraClient = _etmfFactory.CreateSignedClient(craStagerIdentity);
         using var etmfSponsorClient = _etmfFactory.CreateSignedClient(sponsorIdentity);
 
-        // 1. Initially SITE-102 is NOT complete for SITE_ACTIVATION and activation returns 400 Bad Request.
+        // 1. Initially SITE-102 is NOT complete for SITE_ACTIVATION and activation returns 422 Unprocessable Entity.
         var initialStatusResp = await atlasSponsorClient.GetAsync(
             $"/api/v1/atlas/sites/{SiteId}/compliance-status?study_id={StudyId}", ct);
         initialStatusResp.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -167,7 +167,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             new AtlasSiteActivationRequest(StudyId),
             PlatformJsonOptions,
             ct);
-        blockedActivateResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        blockedActivateResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
 
         // 2. Stage two startup documents for SITE-102 in eTMF -> webhook reports missing unapproved artifacts.
         var stage1572Resp = await etmfCraClient.PostAsJsonAsync(
@@ -228,7 +228,17 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         completeStatus!.IsComplete.Should().BeTrue();
         completeStatus.MissingDocuments.Should().BeEmpty();
 
-        // 5. Sponsor activates SITE-102 -> 200 OK.
+        // 5a. Even after eTMF completeness is true, activation returns 422 until 6-facet Atlas greenlight is certified.
+        var blockedWithoutGreenlightResp = await atlasSponsorClient.PostAsJsonAsync(
+            $"/api/v1/atlas/sites/{SiteId}/activate",
+            new AtlasSiteActivationRequest(StudyId),
+            PlatformJsonOptions,
+            ct);
+        blockedWithoutGreenlightResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+
+        // 5b. Certify 6-facet Atlas greenlight for SITE-102, then Sponsor activates SITE-102 -> 200 OK.
+        await SeedCertifiedGreenlightForSiteAsync(TestSecurityContext.TenantCode, StudyId, SiteId, ct);
+
         var activateResp = await atlasSponsorClient.PostAsJsonAsync(
             $"/api/v1/atlas/sites/{SiteId}/activate",
             new AtlasSiteActivationRequest(StudyId),
@@ -383,7 +393,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             new AtlasSiteActivationRequest(StudyId),
             PlatformJsonOptions,
             ct);
-        blockedActivate.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        blockedActivate.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
 
         await AssertEnrollmentRemainsBlockedAsync(statusAfterAttempt, ct);
     }
@@ -474,7 +484,7 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             new AtlasSiteActivationRequest(StudyId),
             PlatformJsonOptions,
             ct);
-        blockedActivate.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        blockedActivate.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
 
         // Independent second reviewer approves -> 200 OK and SITE_ACTIVATION becomes complete.
         var peerApproveResp = await etmfPeerClient.PostAsJsonAsync(
@@ -1027,6 +1037,69 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         return doc;
     }
 
+    private async Task SeedCertifiedGreenlightForSiteAsync(
+        string tenantCode,
+        string studyCode,
+        string siteCode,
+        CancellationToken ct)
+    {
+        using var scope = _platformFactory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AtlasDbContext>();
+        var startup = scope.ServiceProvider.GetRequiredService<IAtlasSiteStartupService>();
+        var clock = scope.ServiceProvider.GetRequiredService<Cadence.Core.GxP.Time.IGxPClock>();
+        var tenantId = new ClinicalTenantId(StandaloneTenantModelExtensions.ParseOrEmpty(tenantCode));
+        var studyId = ClinicalStudyId.New();
+        var siteId = ClinicalSiteId.New();
+
+        db.DoaAssignmentRecords.Add(new AtlasDoaAssignmentRecord
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            StudyKey = studyId,
+            SiteKey = siteId,
+            AssigneeActorId = "crc-site-102",
+            Capability = "folio.ecrf.enter",
+            ScopeKey = siteCode,
+            Status = "Active",
+            SignatureReceiptId = "sig-doa-webhook-test",
+            ReasonForChange = Reason,
+            CreatedBy = "pi-site-102",
+            CreatedAt = clock.UtcNow.UtcDateTime,
+            RecordedAtUtc = clock.UtcNow,
+        });
+        await db.SaveChangesAsync(ct);
+
+        var caller = new GxPCallerContext(
+            "sponsor-dm-1",
+            tenantId,
+            new HashSet<string>(["Data Manager"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([siteCode], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([studyCode], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
+
+        SiteGreenlightStatus certified = await startup.CertifyGreenlightAsync(
+            caller,
+            new SiteGreenlightRequest(
+                tenantId,
+                studyId,
+                siteId,
+                "US",
+                RegulatoryApproved: true,
+                ContractExecuted: true,
+                EssentialDocumentsFiled: true,
+                StaffDelegated: true,
+                TrainingComplete: true,
+                SupplyReady: true,
+                ReasonForChange: Reason,
+                StudyCode: studyCode,
+                SiteCode: siteCode),
+            verifiedSignerDisplayName: "sponsor-dm-1",
+            signatureReceiptId: $"sig-gl-{Guid.NewGuid():N}",
+            ct);
+        certified.IsGreenlit.Should().BeTrue();
+    }
+
     private async Task AssertEnrollmentRemainsBlockedAsync(
         AtlasComplianceStatusResponse incompleteStatus,
         CancellationToken ct)
@@ -1267,7 +1340,8 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
                 services.AddDbContext<AtlasDbContext>(options =>
                 {
                     options.UseInMemoryDatabase(atlasDbName);
-                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory);
+                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
+                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
                 });
                 services.RemoveAll<DbContextOptions<BeaconDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<BeaconDbContext>>();

@@ -220,3 +220,32 @@ public sealed record EmergencyUnblindingReceipt(
     string SignatureHash,
     string AuditBlockHash,
     DateTimeOffset UnblindedAtUtc);
+
+/// <summary>
+/// Restricted oversight evidence summary returned when an authorized safety or oversight recipient
+/// inspects an emergency unblinding event via its opaque notification reference.
+/// Exposes zero treatment arm disclosure fields.
+/// </summary>
+/// <param name="UnblindingEventId">Unique UUIDv7 unblinding event identifier.</param>
+/// <param name="TenantKey">Tenant scope identifier.</param>
+/// <param name="StudyKey">Clinical study identifier.</param>
+/// <param name="AllocationId">Target randomization allocation identifier.</param>
+/// <param name="ParticipantKey">Pseudonymous participant identifier.</param>
+/// <param name="SignerDisplayName">Verified clinician display name from the consumed Part 11 signature.</param>
+/// <param name="ClinicalJustification">Clinical emergency justification recorded at unblinding.</param>
+/// <param name="SignatureReceiptId">21 CFR Part 11 electronic signature receipt identifier.</param>
+/// <param name="SignatureHash">Cryptographic signature binding hash.</param>
+/// <param name="AuditBlockHash">Merkle audit block hash for the unblinding event.</param>
+/// <param name="UnblindedAtUtc">UTC timestamp when emergency unblinding occurred.</param>
+public sealed record RestrictedUnblindingEvidenceSummary(
+    Guid UnblindingEventId,
+    ClinicalTenantId TenantKey,
+    ClinicalStudyId StudyKey,
+    Guid AllocationId,
+    ClinicalParticipantId ParticipantKey,
+    string SignerDisplayName,
+    string ClinicalJustification,
+    string SignatureReceiptId,
+    string SignatureHash,
+    string AuditBlockHash,
+    DateTimeOffset UnblindedAtUtc);

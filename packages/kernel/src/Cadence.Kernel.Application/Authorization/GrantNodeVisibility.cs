@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Application.Exports;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
@@ -444,6 +445,10 @@ public static class GrantNodeVisibilityServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton<INodeVisibility, GrantNodeVisibility>();
+        services.TryAddSingleton<ICompositeProjectionMasker, CompositeProjectionMasker>();
+        services.TryAddSingleton<ICommandReferencedResourceGuard, KernelCommandReferencedResourceGuard>();
+        services.TryAddScoped<IDeferredExportAuthorizationGate, DeferredExportAuthorizationGate>();
+        services.TryAddScoped<DeferredExportCoordinator>();
         return services;
     }
 }

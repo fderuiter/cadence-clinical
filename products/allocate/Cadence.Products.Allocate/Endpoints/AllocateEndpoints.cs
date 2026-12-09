@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,6 +13,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadence.Products.Allocate.Endpoints;
 
@@ -64,9 +66,19 @@ public static partial class AllocateEndpoints
 
         group.MapPost("/unblinding/emergency", ExecuteEmergencyUnblindingAsync)
             .WithName("AllocateEmergencyUnblinding")
+            .AddEndpointFilter(RecordFailedEmergencyUnblindingFilterAsync)
             .RequireGxPCapability(AllocateUnblindingService.EmergencyUnblindCapability)
             .RequireGxPProductSignature("EMERGENCY_UNBLIND", static http => http.Request.Path.Value ?? "/api/v1/allocate/unblinding/emergency")
             .Produces<EmergencyUnblindingReceipt>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        group.MapGet("/unblinding/evidence/{unblindingEventId:guid}", GetRestrictedUnblindingEvidenceAsync)
+            .WithName("AllocateGetRestrictedUnblindingEvidence")
+            .RequireGxPCapability(AllocateUnblindingService.EvidenceReadCapability)
+            .Produces<RestrictedUnblindingEvidenceSummary>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -232,6 +244,73 @@ public static partial class AllocateEndpoints
         catch (ArgumentException ex)
         {
             return ProblemResponse(StatusCodes.Status400BadRequest, "ALLOCATE.INVALID_UNBLINDING_REQUEST", ex.Message);
+        }
+    }
+
+    private static async ValueTask<object?> RecordFailedEmergencyUnblindingFilterAsync(
+        EndpointFilterInvocationContext context,
+        EndpointFilterDelegate next)
+    {
+        object? result = await next(context).ConfigureAwait(false);
+        if (result is IStatusCodeHttpResult { StatusCode: StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden } statusResult)
+        {
+            HttpContext httpContext = context.HttpContext;
+            IGxPScopeGuard? scopeGuard = httpContext.RequestServices.GetService<IGxPScopeGuard>();
+            IAllocateUnblindingService? service = httpContext.RequestServices.GetService<IAllocateUnblindingService>();
+            if (scopeGuard is not null && service is not null && httpContext.User.Identity?.IsAuthenticated == true)
+            {
+                GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+                EmergencyUnblindingRequest? body = context.Arguments.OfType<EmergencyUnblindingRequest>().FirstOrDefault();
+                ClinicalStudyId studyKey = body?.StudyKey ?? default;
+                Guid? allocationId = body is not null && body.AllocationId != Guid.Empty ? body.AllocationId : null;
+                string outcome = statusResult.StatusCode == StatusCodes.Status401Unauthorized
+                    ? "REAUTHENTICATION_REQUIRED"
+                    : "FORBIDDEN";
+                string detail = statusResult.StatusCode == StatusCodes.Status401Unauthorized
+                    ? "Missing, invalid, or replayed X-Sig-Token on emergency unblinding request."
+                    : "Caller lacked effective study authority for emergency unblinding.";
+                string? rawSigHeader = httpContext.Request.Headers["X-Sig-Token"].FirstOrDefault();
+                await service.RecordFailedUnblindingAttemptAsync(
+                    caller,
+                    studyKey,
+                    allocationId,
+                    outcome,
+                    detail,
+                    rawSigHeader,
+                    httpContext.RequestAborted).ConfigureAwait(false);
+            }
+        }
+
+        return result;
+    }
+
+    private static async Task<IResult> GetRestrictedUnblindingEvidenceAsync(
+        Guid unblindingEventId,
+        [FromQuery] Guid studyKey,
+        [FromServices] IAllocateUnblindingService service,
+        [FromServices] IGxPScopeGuard scopeGuard,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        try
+        {
+            RestrictedUnblindingEvidenceSummary summary = await service
+                .GetRestrictedUnblindingEvidenceAsync(caller, new ClinicalStudyId(studyKey), unblindingEventId, cancellationToken)
+                .ConfigureAwait(false);
+            return TypedResults.Ok(summary);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ProblemResponse(StatusCodes.Status403Forbidden, "ALLOCATE.UNBLINDING_EVIDENCE_FORBIDDEN", ex.Message);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return ProblemResponse(StatusCodes.Status404NotFound, "ALLOCATE.UNBLINDING_EVENT_NOT_FOUND", ex.Message);
+        }
+        catch (ArgumentException ex)
+        {
+            return ProblemResponse(StatusCodes.Status400BadRequest, "ALLOCATE.INVALID_REQUEST", ex.Message);
         }
     }
 

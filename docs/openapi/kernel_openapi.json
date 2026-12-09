@@ -2994,7 +2994,7 @@
                     "type": "null"
                   },
                   {
-                    "$ref": "#/components/schemas/Kernel_KernelRecordQualificationRequest"
+                    "$ref": "#/components/schemas/Kernel_KernelRecordQualificationContract"
                   }
                 ]
               }
@@ -3163,7 +3163,7 @@
                     "type": "null"
                   },
                   {
-                    "$ref": "#/components/schemas/Kernel_KernelRevokeQualificationRequest"
+                    "$ref": "#/components/schemas/Kernel_KernelRevokeQualificationContract"
                   }
                 ]
               }
@@ -17495,7 +17495,7 @@
           }
         }
       },
-      "Kernel_KernelRecordQualificationRequest": {
+      "Kernel_KernelRecordQualificationContract": {
         "required": [
           "holder_id"
         ],
@@ -17775,7 +17775,7 @@
           }
         }
       },
-      "Kernel_KernelRevokeQualificationRequest": {
+      "Kernel_KernelRevokeQualificationContract": {
         "type": "object",
         "properties": {
           "effective_at": {

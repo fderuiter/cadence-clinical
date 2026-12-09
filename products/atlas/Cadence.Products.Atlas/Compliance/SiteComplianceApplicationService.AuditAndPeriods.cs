@@ -9,6 +9,8 @@ using Cadence.Core.Domain.Audit;
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
+using Cadence.Products.Atlas.Persistence;
+using Cadence.Products.Atlas.Startup;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -181,6 +183,111 @@ public sealed partial class SiteComplianceApplicationService
             reasonForChange,
             payloadJson,
             now));
+    }
+
+    private async Task<AtlasSiteGreenlightRecord?> FindGreenlightRecordAsync(
+        ClinicalTenantId tenantId,
+        string studyCode,
+        string siteCode,
+        CancellationToken cancellationToken)
+    {
+        AtlasSiteGreenlightRecord? byCode = await db.SiteGreenlightRecords
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                r => r.TenantId == tenantId
+                    && r.StudyCode == studyCode
+                    && r.SiteCode == siteCode,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (byCode is not null)
+        {
+            return byCode;
+        }
+
+        if (Guid.TryParse(studyCode, out Guid studyGuid) && Guid.TryParse(siteCode, out Guid siteGuid))
+        {
+            var studyKey = new ClinicalStudyId(studyGuid);
+            var siteKey = new ClinicalSiteId(siteGuid);
+            return await db.SiteGreenlightRecords
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    r => r.TenantId == tenantId
+                        && r.StudyKey == studyKey
+                        && r.SiteKey == siteKey,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return null;
+    }
+
+    private bool IsGreenlightCertifiedWithValidToken(
+        AtlasSiteGreenlightRecord? greenlight,
+        string studyCode,
+        string siteCode,
+        DateTimeOffset nowUtc)
+    {
+        if (greenlight is not { IsGreenlit: true } || string.IsNullOrWhiteSpace(greenlight.GreenlightToken))
+        {
+            return false;
+        }
+
+        if (configuration is null)
+        {
+            return true;
+        }
+
+        string? secret = configuration["GATEWAY_SECRET"];
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            return false;
+        }
+
+        string expectedSite = greenlight.SiteCode ?? siteCode;
+        string expectedStudy = greenlight.StudyCode ?? studyCode;
+        return AtlasGreenlightTokenService.VerifyToken(
+            greenlight.GreenlightToken, expectedSite, expectedStudy, secret, nowUtc);
+    }
+
+    private static IReadOnlyList<string> BuildBlockedActivationFacets(
+        bool etmfComplete,
+        IReadOnlyList<string> missingDocuments,
+        AtlasSiteGreenlightRecord? greenlight,
+        bool greenlightCertified)
+    {
+        var facets = new List<string>();
+        if (!etmfComplete)
+        {
+            string missingDetail = missingDocuments.Count > 0
+                ? $"Missing eTMF artifacts: {string.Join(", ", missingDocuments)}."
+                : "Site activation eTMF compliance is incomplete.";
+            facets.Add($"EtmfCompliance: {missingDetail}");
+        }
+
+        if (!greenlightCertified)
+        {
+            if (greenlight is null)
+            {
+                facets.Add("GreenlightCertification: No certified 6-facet greenlight record exists for this site.");
+            }
+            else if (!greenlight.IsGreenlit)
+            {
+                facets.AddRange(AtlasSiteStartupService.BuildUnfulfilledFacets(
+                    greenlight.RegulatoryApproved,
+                    greenlight.ContractExecuted,
+                    greenlight.EssentialDocumentsFiled,
+                    greenlight.StaffDelegated,
+                    greenlight.TrainingComplete,
+                    greenlight.SupplyReady));
+                facets.Add("GreenlightCertification: Site greenlight has not been certified with a 21 CFR Part 11 signature.");
+            }
+            else
+            {
+                facets.Add("GreenlightToken: Persisted greenlight token is missing, expired, or failed HMAC verification.");
+            }
+        }
+
+        return facets;
     }
 
     private static void ValidateCaller(GxPCallerContext caller, string reasonForChange)

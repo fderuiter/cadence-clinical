@@ -59,16 +59,13 @@ public static partial class PermissionMatrix
     }
 
     /// <summary>
-    /// Randomisation (#5607, ADR-2640). The unblinded statistician drafts and approves scheme versions (the service also
-    /// requires the approver to be someone other than the author); data managers and auditors read the configuration,
-    /// which holds no list or allocation. Site staff randomise a participant; the response names the allocation and kit,
-    /// never the arm.
+    /// Randomisation (#5607, ADR-2640, PLAT-FEAT-704). Only the unblinded statistician reads, drafts, and approves
+    /// scheme versions (the service also requires the approver to be someone other than the author). Site staff
+    /// randomise a participant; the response names the allocation and kit, never the arm.
     /// </summary>
     private static void AddRandomizationGrants()
     {
         Grant(RoleNormalization.ROLE_UNBLINDED_STATISTICIAN, "randomization_scheme", "read", "draft", "approve");
-        Grant(RoleNormalization.ROLE_SPONSOR_DM, "randomization_scheme", "read");
-        Grant(RoleNormalization.ROLE_AUDITOR_CANONICAL, "randomization_scheme", "read");
         Grant(RoleNormalization.ROLE_INVESTIGATOR, "subject_enrollment", "randomize");
         Grant(RoleNormalization.ROLE_CRC, "subject_enrollment", "randomize");
         Grant(RoleNormalization.ROLE_TRIAL_COORDINATOR, "subject_enrollment", "randomize");
@@ -105,12 +102,8 @@ public static partial class PermissionMatrix
     /// <summary>IP kits, investigational devices and cell and gene therapy chain of custody.</summary>
     private static void AddSupplyGrants()
     {
-        // IP kit reconciliation reads and writes blinded supply through rtsm_supply (the pharmacist only). Seeding a
-        // site's kit inventory is a sponsor operation.
-        foreach (string role in new[] { RoleNormalization.ROLE_SYSADMIN, RoleNormalization.ROLE_SPONSOR_DM })
-        {
-            Grant(role, "ip_kit_inventory", "seed");
-        }
+        // IP kit reconciliation and blinded inventory seeding are restricted to the unblinded pharmacist role (PLAT-FEAT-704).
+        Grant(RoleNormalization.ROLE_PHARMACIST, "ip_kit_inventory", "seed");
 
         // Investigational device accountability.
         foreach (string role in new[]

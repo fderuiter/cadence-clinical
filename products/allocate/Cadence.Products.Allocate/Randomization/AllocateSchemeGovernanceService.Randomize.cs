@@ -13,6 +13,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Allocate.Contracts;
 using Cadence.Products.Allocate.Persistence;
+using Cadence.Products.Allocate.SupplyCustody;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -169,17 +170,23 @@ internal sealed partial class AllocateSchemeGovernanceService
                     return DomainError.Validation("ALLOCATE.SITE_REQUIRED", "SiteCode is required when scheme requires kit dispensation.");
                 }
 
-                AllocateIpKitItem? kit = await db.IpKitInventoryItems
+                List<AllocateIpKitItem> candidateKits = await db.IpKitInventoryItems
                     .Where(k => k.TenantId == caller.TenantId
                         && k.StudyCode == studyCode
                         && k.SiteCode == siteCode
                         && k.Status == "AVAILABLE"
-                        && k.ExpirationDate > nowOffset
-                        && (k.TreatmentArm == null || k.TreatmentArm == assignedArm))
+                        && k.ExpirationDate > nowOffset)
                     .OrderBy(k => k.ExpirationDate)
                     .ThenBy(k => k.KitNumber)
-                    .FirstOrDefaultAsync(ct)
+                    .ToListAsync(ct)
                     .ConfigureAwait(false);
+
+                AllocateIpKitItem? kit = candidateKits.FirstOrDefault(k =>
+                    k.TreatmentArm is null
+                    || string.Equals(
+                        AllocateIpKitService.RevealKitArm(protector, k.StudyCode, k.SiteCode, k.KitNumber, k.TreatmentArm),
+                        assignedArm,
+                        StringComparison.Ordinal));
 
                 if (kit is null)
                 {
@@ -447,7 +454,7 @@ internal sealed partial class AllocateSchemeGovernanceService
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
-    private static RandomizationSchemeResponse MapScheme(AllocateSchemeVersion scheme, int listSize)
+    private static RandomizationSchemeResponse MapScheme(AllocateSchemeVersion scheme, int listSize, bool includeArmRatios = false)
     {
         Dictionary<string, int> arms = JsonSerializer.Deserialize<Dictionary<string, int>>(scheme.ArmsJson, JsonOptions) ?? new();
         Dictionary<string, IReadOnlyList<string>> factors = (JsonSerializer.Deserialize<Dictionary<string, List<string>>>(scheme.StratificationFactorsJson, JsonOptions) ?? new())
@@ -460,7 +467,7 @@ internal sealed partial class AllocateSchemeGovernanceService
             Version: scheme.Version,
             Method: scheme.Method == AllocateSchemeMethod.PermutedBlock ? "permuted_block" : "minimization",
             Status: scheme.Status.ToString().ToUpperInvariant(),
-            Arms: arms,
+            Arms: includeArmRatios ? arms : new Dictionary<string, int>(StringComparer.Ordinal),
             StratificationFactors: factors,
             BlockSizes: blockSizes,
             SlotsPerStratum: scheme.SlotsPerStratum,
@@ -472,6 +479,7 @@ internal sealed partial class AllocateSchemeGovernanceService
             DraftedAt: scheme.DraftedAt,
             ApprovedBy: scheme.ApprovedBy,
             ApprovedAt: scheme.ApprovedAt,
-            RetiredAt: scheme.RetiredAt);
+            RetiredAt: scheme.RetiredAt,
+            ArmCount: arms.Count);
     }
 }

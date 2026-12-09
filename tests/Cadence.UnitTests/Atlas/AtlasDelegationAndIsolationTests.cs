@@ -12,6 +12,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
+using Cadence.Database.Signatures;
 using Cadence.Products.Atlas;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Delegation;
@@ -25,11 +26,15 @@ using Cadence.Testing;
 using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Cadence.Testing.Security;
 
 using Xunit;
 
@@ -46,9 +51,22 @@ public sealed class AtlasDelegationAndIsolationTests
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:cadence"] = "Host=localhost;Database=cadence_test",
+                ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
             })
             .Build();
+        services.AddSingleton<IConfiguration>(configuration);
         services.AddCadenceProductModule<AtlasModule>(configuration);
+
+        string dbName = $"atlas-unit-{Guid.NewGuid():N}";
+        services.RemoveAll<DbContextOptions<AtlasDbContext>>();
+        services.RemoveAll<IDbContextOptionsConfiguration<AtlasDbContext>>();
+        services.AddDbContext<AtlasDbContext>(options =>
+        {
+            options.UseInMemoryDatabase(dbName);
+            options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
+            options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+        });
+
         return services.BuildServiceProvider();
     }
 
@@ -67,66 +85,199 @@ public sealed class AtlasDelegationAndIsolationTests
 
     [Fact]
     [KernelRule("K-TRUTH-1")]
+    public void AtlasServices_AreRegisteredAsScoped_NotSingleton()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IGxPClock>(new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero)));
+        services.AddCadenceCoreGxP();
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:cadence"] = "Host=localhost;Database=cadence_test",
+                ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
+            })
+            .Build();
+        services.AddCadenceProductModule<AtlasModule>(configuration);
+
+        Type[] expectedScoped =
+        [
+            typeof(IAtlasSiteStartupService),
+            typeof(IAtlasDelegationService),
+            typeof(IAtlasMonitoringService),
+            typeof(IAtlasDocumentService),
+        ];
+
+        foreach (Type serviceType in expectedScoped)
+        {
+            services.Should().Contain(
+                d => d.ServiceType == serviceType && d.Lifetime == ServiceLifetime.Scoped,
+                $"{serviceType.Name} must be registered as Scoped (backed by AtlasDbContext)");
+        }
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
     public async Task SiteGreenlight_SixFacetEvaluationAndCertification_RecordsMerkleAudit()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         using ServiceProvider sp = CreateServiceProvider();
-        IAtlasSiteStartupService startup = sp.GetRequiredService<IAtlasSiteStartupService>();
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
 
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
         GxPCallerContext caller = AtlasCaller(tenantKey, "ctm-atlas-1", "ctm");
+        GxPCallerContext piCaller = AtlasCaller(tenantKey, "pi-atlas-1", "principal_investigator");
 
-        SiteGreenlightStatus pending = await startup.EvaluateGreenlightAsync(
-            caller,
-            new SiteGreenlightRequest(
-                tenantKey,
-                studyKey,
-                siteKey,
-                "US",
-                RegulatoryApproved: true,
-                ContractExecuted: true,
-                EssentialDocumentsFiled: true,
-                StaffDelegated: true,
-                TrainingComplete: true,
-                SupplyReady: false,
-                ReasonForChange: "Initial startup readiness check"),
-            ct);
+        // 1. Self-asserting EssentialDocumentsFiled and StaffDelegated without persisted evidence fails server-side verification.
+        using (IServiceScope scope1 = sp.CreateScope())
+        {
+            IAtlasSiteStartupService startup = scope1.ServiceProvider.GetRequiredService<IAtlasSiteStartupService>();
+            SiteGreenlightStatus unverified = await startup.EvaluateGreenlightAsync(
+                caller,
+                new SiteGreenlightRequest(
+                    tenantKey,
+                    studyKey,
+                    siteKey,
+                    "US",
+                    RegulatoryApproved: true,
+                    ContractExecuted: true,
+                    EssentialDocumentsFiled: true,
+                    StaffDelegated: true,
+                    TrainingComplete: true,
+                    SupplyReady: false,
+                    ReasonForChange: "Initial startup readiness check",
+                    StudyCode: "STUDY-01",
+                    SiteCode: "SITE-101"),
+                ct);
 
-        pending.CompletedFacetCount.Should().Be(5);
-        pending.IsGreenlit.Should().BeFalse();
-        pending.Status.Should().Be("Pending");
-        pending.AuditBlockHash.Should().NotBeNullOrWhiteSpace();
+            unverified.CompletedFacetCount.Should().Be(3);
+            unverified.IsGreenlit.Should().BeFalse();
+            unverified.Status.Should().Be("Pending");
+            unverified.UnfulfilledFacets.Should().Contain(f => f.StartsWith("EssentialDocumentsFiled", StringComparison.Ordinal));
+            unverified.UnfulfilledFacets.Should().Contain(f => f.StartsWith("StaffDelegated", StringComparison.Ordinal));
+            unverified.UnfulfilledFacets.Should().Contain(f => f.StartsWith("SupplyReady", StringComparison.Ordinal));
+            unverified.AuditBlockHash.Should().NotBeNullOrWhiteSpace();
+        }
 
-        SiteGreenlightStatus greenlit = await startup.EvaluateGreenlightAsync(
-            caller,
-            new SiteGreenlightRequest(
-                tenantKey,
-                studyKey,
-                siteKey,
-                "US",
-                RegulatoryApproved: true,
-                ContractExecuted: true,
-                EssentialDocumentsFiled: true,
-                StaffDelegated: true,
-                TrainingComplete: true,
-                SupplyReady: true,
-                ReasonForChange: "All six site greenlight facets verified"),
-            ct);
+        // 2. File an essential document and grant an active DoA assignment in a separate scope.
+        using (IServiceScope evidenceScope = sp.CreateScope())
+        {
+            IAtlasDocumentService documents = evidenceScope.ServiceProvider.GetRequiredService<IAtlasDocumentService>();
+            IAtlasDelegationService delegation = evidenceScope.ServiceProvider.GetRequiredService<IAtlasDelegationService>();
 
-        greenlit.CompletedFacetCount.Should().Be(6);
-        greenlit.IsGreenlit.Should().BeTrue();
-        greenlit.Status.Should().Be("Greenlit");
+            await documents.FileDocumentAsync(
+                caller,
+                new EssentialDocumentFilingRequest(
+                    tenantKey,
+                    studyKey,
+                    siteKey,
+                    "05.02.01",
+                    "Form FDA 1572",
+                    "fda-1572.pdf",
+                    "application/pdf",
+                    Encoding.UTF8.GetBytes("%PDF-1.7 FDA 1572"),
+                    "File FDA 1572 for startup verification"),
+                ct);
 
-        SiteGreenlightStatus? fetched = await startup.GetGreenlightStatusAsync(tenantKey, studyKey, siteKey, ct);
-        fetched.Should().NotBeNull();
-        fetched!.IsGreenlit.Should().BeTrue();
+            await delegation.GrantDelegationAsync(
+                piCaller,
+                new DoaAssignmentRequest(
+                    tenantKey,
+                    studyKey,
+                    siteKey,
+                    "crc-site-101",
+                    "folio.ecrf.enter",
+                    "SITE-101",
+                    "Dr. Elena Vance, MD",
+                    "DELEGATE_SITE_DUTY",
+                    "Delegate eCRF entry before greenlight"),
+                ct);
+        }
 
+        // 3. Re-evaluate readiness -> 6/6 Ready, but NOT yet certified (IsGreenlit == false).
+        using (IServiceScope readyScope = sp.CreateScope())
+        {
+            IAtlasSiteStartupService startup = readyScope.ServiceProvider.GetRequiredService<IAtlasSiteStartupService>();
+            SiteGreenlightStatus ready = await startup.EvaluateGreenlightAsync(
+                caller,
+                new SiteGreenlightRequest(
+                    tenantKey,
+                    studyKey,
+                    siteKey,
+                    "US",
+                    RegulatoryApproved: true,
+                    ContractExecuted: true,
+                    EssentialDocumentsFiled: true,
+                    StaffDelegated: true,
+                    TrainingComplete: true,
+                    SupplyReady: true,
+                    ReasonForChange: "All six site greenlight facets verified",
+                    StudyCode: "STUDY-01",
+                    SiteCode: "SITE-101"),
+                ct);
+
+            ready.CompletedFacetCount.Should().Be(6);
+            ready.UnfulfilledFacets.Should().BeEmpty();
+            ready.IsGreenlit.Should().BeFalse("greenlight requires Part 11 certification");
+            ready.Status.Should().Be("Ready");
+            ready.GreenlightToken.Should().BeNull();
+        }
+
+        // 4. Certify with Part 11 signature receipt -> IsGreenlit == true with verifiable HMAC token.
+        SiteGreenlightStatus certified;
+        using (IServiceScope certifyScope = sp.CreateScope())
+        {
+            IAtlasSiteStartupService startup = certifyScope.ServiceProvider.GetRequiredService<IAtlasSiteStartupService>();
+            certified = await startup.CertifyGreenlightAsync(
+                caller,
+                new SiteGreenlightRequest(
+                    tenantKey,
+                    studyKey,
+                    siteKey,
+                    "US",
+                    RegulatoryApproved: true,
+                    ContractExecuted: true,
+                    EssentialDocumentsFiled: true,
+                    StaffDelegated: true,
+                    TrainingComplete: true,
+                    SupplyReady: true,
+                    ReasonForChange: "Part 11 greenlight certification",
+                    StudyCode: "STUDY-01",
+                    SiteCode: "SITE-101"),
+                verifiedSignerDisplayName: "ctm-atlas-1",
+                signatureReceiptId: "sig-jti-001",
+                ct);
+
+            certified.CompletedFacetCount.Should().Be(6);
+            certified.IsGreenlit.Should().BeTrue();
+            certified.Status.Should().Be("Greenlit");
+            certified.CertifiedBy.Should().Be("ctm-atlas-1");
+            certified.CertifiedAtUtc.Should().NotBeNull();
+            certified.SignatureReceiptId.Should().Be("sig-jti-001");
+            certified.GreenlightToken.Should().NotBeNullOrWhiteSpace();
+            AtlasGreenlightTokenService.VerifyToken(
+                certified.GreenlightToken,
+                "SITE-101",
+                "STUDY-01",
+                TestSecurityContext.GatewaySecret,
+                certified.CertifiedAtUtc!.Value).Should().BeTrue();
+        }
+
+        // 5. Verify durable persistence in a brand new DI scope.
+        using (IServiceScope readScope = sp.CreateScope())
+        {
+            IAtlasSiteStartupService startup = readScope.ServiceProvider.GetRequiredService<IAtlasSiteStartupService>();
+            SiteGreenlightStatus? fetched = await startup.GetGreenlightStatusAsync(tenantKey, studyKey, siteKey, ct);
+            fetched.Should().NotBeNull();
+            fetched!.IsGreenlit.Should().BeTrue();
+            fetched.GreenlightToken.Should().Be(certified.GreenlightToken);
+            fetched.SignatureReceiptId.Should().Be("sig-jti-001");
+        }
+
+        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
         GxPAuditVerificationResult verification = audit.VerifyChain(tenantKey, "AtlasSiteGreenlightRecord");
         verification.IsValid.Should().BeTrue();
-        verification.VerifiedCount.Should().Be(2);
+        verification.VerifiedCount.Should().Be(3);
     }
 
     [Fact]
@@ -369,6 +520,12 @@ public sealed class AtlasDelegationAndIsolationTests
 
         foreach (IEntityType entityType in db.Model.GetEntityTypes())
         {
+            if (entityType.ClrType == typeof(ConsumedSignatureToken))
+            {
+                entityType.GetTableName().Should().Be("consumed_signature_tokens");
+                continue;
+            }
+
             IProperty? tenantProp = entityType.FindProperty("TenantId");
             tenantProp.Should().NotBeNull($"{entityType.ClrType.Name} must map TenantId");
             tenantProp!.IsNullable.Should().BeFalse();

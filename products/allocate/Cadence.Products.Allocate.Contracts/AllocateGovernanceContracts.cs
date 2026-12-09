@@ -47,7 +47,8 @@ public sealed record RandomizationSchemeResponse(
     [property: JsonPropertyName("drafted_at")] DateTimeOffset DraftedAt,
     [property: JsonPropertyName("approved_by")] string? ApprovedBy,
     [property: JsonPropertyName("approved_at")] DateTimeOffset? ApprovedAt,
-    [property: JsonPropertyName("retired_at")] DateTimeOffset? RetiredAt);
+    [property: JsonPropertyName("retired_at")] DateTimeOffset? RetiredAt,
+    [property: JsonPropertyName("arm_count")] int ArmCount = 0);
 
 /// <summary>Blinded-safe randomization receipt containing zero treatment arm disclosure.</summary>
 public sealed record RandomizationResponse(
