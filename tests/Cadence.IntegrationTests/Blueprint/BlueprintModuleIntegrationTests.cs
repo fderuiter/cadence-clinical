@@ -12,6 +12,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Blueprint;
 using Cadence.Products.Blueprint.Contracts;
+using Cadence.Products.Blueprint.Persistence;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
@@ -20,8 +21,12 @@ using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Xunit;
 
@@ -150,6 +155,13 @@ public sealed class BlueprintModuleIntegrationTests
             builder.ConfigureServices((context, services) =>
             {
                 services.AddCadenceProductModule<BlueprintModule>(context.Configuration);
+                services.RemoveAll<IDbContextOptionsConfiguration<BlueprintDbContext>>();
+                services.RemoveAll<DbContextOptions<BlueprintDbContext>>();
+                services.RemoveAll<BlueprintDbContext>();
+                string dbName = $"blueprint-module-it-{Guid.NewGuid():N}";
+                services.AddDbContext<BlueprintDbContext>(options =>
+                    options.UseInMemoryDatabase(dbName)
+                        .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
             });
         });
 }

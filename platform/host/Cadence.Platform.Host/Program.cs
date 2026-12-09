@@ -5,8 +5,6 @@ using System.Text.Json;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Database;
-using Cadence.Kernel.Application.Authorization;
-using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Time;
 using Cadence.Platform.Host;
 using Cadence.Security.DependencyInjection;
@@ -24,6 +22,7 @@ builder.Services.AddCadenceSecurity();
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddCadenceCoreGxP();
 builder.Services.AddCoreGxPDurableSignatureTokens(builder.Configuration);
+builder.Services.AddPlatformHostDdfServices();
 builder.Services.AddCadenceProductModules(builder.Configuration);
 
 if (Uri.TryCreate(builder.Configuration["KERNEL_SERVICE_URL"], UriKind.Absolute, out Uri? kernelAddress)
@@ -32,6 +31,9 @@ if (Uri.TryCreate(builder.Configuration["KERNEL_SERVICE_URL"], UriKind.Absolute,
     builder.Services.AddHttpClient<IGxPClinicalWriteLock, KernelClinicalWriteLock>(client => client.BaseAddress = kernelAddress)
         .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler { AllowAutoRedirect = false })
         .AddGxPProductReadCallerHandler();
+    builder.Services.AddHttpClient<IGxPKernelLockClient, KernelLockClient>(client => client.BaseAddress = kernelAddress)
+        .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler { AllowAutoRedirect = false })
+        .AddGxPProductKernelCallerHandler();
 }
 
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -48,9 +50,7 @@ if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionSt
 {
     builder.Services.AddCadencePostgresOptions(builder.Configuration, builder.Environment);
     string connectionString = CadenceDatabaseExtensions.ResolvePostgresConnectionString(builder.Configuration, builder.Environment);
-    builder.Services.AddKernelPersistence(connectionString);
-    builder.Services.AddKernelAuthorityEvaluator();
-    builder.Services.AddKernelGrantVisibility();
+    builder.Services.AddPlatformHostKernelRuntime(connectionString);
 }
 
 builder.Services.AddMassTransit(bus =>

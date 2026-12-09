@@ -1,4 +1,4 @@
-
+﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.13.35806.99
@@ -210,6 +210,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cadence.Products.Vigil", "products\vigil\Cadence.Products.Vigil\Cadence.Products.Vigil.csproj", "{56D368CD-F442-4F5B-BF2E-573AA8751D6D}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cadence.Products.Vigil.Contracts", "products\vigil\Cadence.Products.Vigil.Contracts\Cadence.Products.Vigil.Contracts.csproj", "{522063BC-3A49-48F4-8E6E-4AE383862B0B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cadence.Beacon.Edge.Contracts", "products\beacon\Cadence.Beacon.Edge.Contracts\Cadence.Beacon.Edge.Contracts.csproj", "{AA34514D-0EA4-4A67-AE5C-46202309A306}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -1085,6 +1087,18 @@ Global
 		{522063BC-3A49-48F4-8E6E-4AE383862B0B}.Release|x64.Build.0 = Release|Any CPU
 		{522063BC-3A49-48F4-8E6E-4AE383862B0B}.Release|x86.ActiveCfg = Release|Any CPU
 		{522063BC-3A49-48F4-8E6E-4AE383862B0B}.Release|x86.Build.0 = Release|Any CPU
+		{AA34514D-0EA4-4A67-AE5C-46202309A306}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AA34514D-0EA4-4A67-AE5C-46202309A306}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AA34514D-0EA4-4A67-AE5C-46202309A306}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{AA34514D-0EA4-4A67-AE5C-46202309A306}.Debug|x64.Build.0 = Debug|Any CPU
+		{AA34514D-0EA4-4A67-AE5C-46202309A306}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{AA34514D-0EA4-4A67-AE5C-46202309A306}.Debug|x86.Build.0 = Debug|Any CPU
+		{AA34514D-0EA4-4A67-AE5C-46202309A306}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AA34514D-0EA4-4A67-AE5C-46202309A306}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AA34514D-0EA4-4A67-AE5C-46202309A306}.Release|x64.ActiveCfg = Release|Any CPU
+		{AA34514D-0EA4-4A67-AE5C-46202309A306}.Release|x64.Build.0 = Release|Any CPU
+		{AA34514D-0EA4-4A67-AE5C-46202309A306}.Release|x86.ActiveCfg = Release|Any CPU
+		{AA34514D-0EA4-4A67-AE5C-46202309A306}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -1183,5 +1197,6 @@ Global
 		{16AD2296-230D-36B7-B7F8-03771C63599D} = {91DB166F-8FA8-D710-9FF9-784B929F57E0}
 		{56D368CD-F442-4F5B-BF2E-573AA8751D6D} = {16AD2296-230D-36B7-B7F8-03771C63599D}
 		{522063BC-3A49-48F4-8E6E-4AE383862B0B} = {16AD2296-230D-36B7-B7F8-03771C63599D}
+		{AA34514D-0EA4-4A67-AE5C-46202309A306} = {3953AB2D-DC1A-A3B9-67DF-AFBD6439D4D5}
 	EndGlobalSection
 EndGlobal

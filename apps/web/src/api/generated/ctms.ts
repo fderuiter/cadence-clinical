@@ -217,7 +217,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Evaluates 6-facet greenlight readiness for a single trial site. */
+    /**
+     * Evaluates 6-facet greenlight readiness for a single trial site.
+     * @description DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight endpoints under /api/v1/atlas/startup/*.
+     */
     get: operations["EvaluateSiteGreenlight"];
     put?: never;
     post?: never;
@@ -236,7 +239,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Certifies greenlight activation for a single trial site, issuing an HMAC-SHA256 token. */
+    /**
+     * Certifies greenlight activation for a single trial site, issuing an HMAC-SHA256 token.
+     * @description DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight certification at POST /api/v1/atlas/startup/greenlight/certify and site activation at POST /api/v1/atlas/sites/{siteId}/activate.
+     */
     post: operations["CertifySiteGreenlight"];
     delete?: never;
     options?: never;
@@ -251,7 +257,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Displays country-level matrix showing 6-facet greenlight readiness for all sites in a selected country. */
+    /**
+     * Displays country-level matrix showing 6-facet greenlight readiness for all sites in a selected country.
+     * @description DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight endpoints under /api/v1/atlas/startup/*.
+     */
     get: operations["GetCountryGreenlightMatrix"];
     put?: never;
     post?: never;
@@ -270,7 +279,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Batch-certifies all selected 100% compliant sites in a target country with a single e-signature. */
+    /**
+     * Batch-certifies all selected 100% compliant sites in a target country with a single e-signature.
+     * @description DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight certification at POST /api/v1/atlas/startup/greenlight/certify.
+     */
     post: operations["BatchCertifyCountrySites"];
     delete?: never;
     options?: never;

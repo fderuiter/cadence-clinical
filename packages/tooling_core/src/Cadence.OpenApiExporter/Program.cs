@@ -252,6 +252,8 @@ public static class Program
             .UseSetting("CADENCE_BIOMETRIC_LIVENESS_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))
             .UseSetting("BEACON_COMPREHENSION_TOKEN_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))
             .UseSetting("BEACON_PORTAL_SIGNATURE_SECRET", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)))
+            .UseSetting("BEACON_EDGE_INTERNAL_KEY", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)))
+            .UseSetting("BeaconPortal:ParticipantTokenSecret", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)))
             .UseSetting("CADENCE_SCE_SIGNING_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))
             .UseSetting("CADENCE_IMAGING_DEID_SIGNING_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))
             .UseSetting("CADENCE_IMAGING_DEID_PSEUDONYMIZATION_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))

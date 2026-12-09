@@ -788,6 +788,7 @@
           "StartupGreenlightEndpoints"
         ],
         "summary": "Evaluates 6-facet greenlight readiness for a single trial site.",
+        "description": "DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight endpoints under /api/v1/atlas/startup/*.",
         "operationId": "EvaluateSiteGreenlight",
         "parameters": [
           {
@@ -854,6 +855,7 @@
           "StartupGreenlightEndpoints"
         ],
         "summary": "Certifies greenlight activation for a single trial site, issuing an HMAC-SHA256 token.",
+        "description": "DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight certification at POST /api/v1/atlas/startup/greenlight/certify and site activation at POST /api/v1/atlas/sites/{siteId}/activate.",
         "operationId": "CertifySiteGreenlight",
         "parameters": [
           {
@@ -947,6 +949,7 @@
           "StartupGreenlightEndpoints"
         ],
         "summary": "Displays country-level matrix showing 6-facet greenlight readiness for all sites in a selected country.",
+        "description": "DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight endpoints under /api/v1/atlas/startup/*.",
         "operationId": "GetCountryGreenlightMatrix",
         "parameters": [
           {
@@ -1009,6 +1012,7 @@
           "StartupGreenlightEndpoints"
         ],
         "summary": "Batch-certifies all selected 100% compliant sites in a target country with a single e-signature.",
+        "description": "DEPRECATED (Transitional Compatibility Route): Superseded by Cadence Atlas authoritative greenlight certification at POST /api/v1/atlas/startup/greenlight/certify.",
         "operationId": "BatchCertifyCountrySites",
         "parameters": [
           {
@@ -22904,6 +22908,86 @@
         }
       }
     },
+    "/api/v1/allocate/unblinding/evidence/{unblindingEventId}": {
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateGetRestrictedUnblindingEvidence",
+        "parameters": [
+          {
+            "name": "unblindingEventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_RestrictedUnblindingEvidenceSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/allocate/supply/receive": {
       "post": {
         "tags": [
@@ -24708,6 +24792,97 @@
         }
       }
     },
+    "/api/v1/assure/capas/{capaId}/close": {
+      "post": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureCloseCapa",
+        "parameters": [
+          {
+            "name": "capaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_CloseCapaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_AssureCapaSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/assure/lock-readiness": {
       "post": {
         "tags": [
@@ -24791,6 +24966,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Platform_StudyLockEnforcementResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
                 }
               }
             }
@@ -24888,11 +25073,618 @@
         }
       }
     },
+    "/api/v1/assure/release-dispositions": {
+      "post": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureRecordReleaseDisposition",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_ReleaseDispositionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ReleaseDispositionSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureListReleaseDispositions",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_ReleaseDispositionSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assure/kri/policies": {
+      "post": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureCreateKriPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_KriPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_KriPolicySummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureListKriPolicies",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_KriPolicySummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assure/kri/mappings": {
+      "post": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureCreateKriMeasureMapping",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_KriMeasureMappingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_KriMeasureMappingSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureListKriMeasureMappings",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "policyId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_KriMeasureMappingSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assure/kri/evaluations": {
+      "post": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureEvaluateKriSignals",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_KriSignalEvaluationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_KriSignalEvaluationSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureListKriSignalEvaluations",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "policyId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_KriSignalEvaluationSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assure/kri/evaluations/{evaluationId}/reviews": {
+      "post": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureRecordKriSignalReview",
+        "parameters": [
+          {
+            "name": "evaluationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_KriSignalReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_KriSignalReviewSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Assure"
+        ],
+        "operationId": "AssureListKriSignalReviews",
+        "parameters": [
+          {
+            "name": "evaluationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_KriSignalReviewSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/atlas/startup/greenlight": {
       "post": {
         "tags": [
           "Cadence Atlas"
         ],
+        "operationId": "AtlasEvaluateSiteGreenlight",
         "requestBody": {
           "content": {
             "application/json": {
@@ -24926,6 +25718,76 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/startup/greenlight/certify": {
+      "post": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "operationId": "AtlasCertifySiteGreenlight",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_SiteGreenlightRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_SiteGreenlightStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -25595,6 +26457,16 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -26625,6 +27497,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
           }
         }
       },
@@ -26641,6 +27523,13 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "protocolVersion",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -26714,6 +27603,68 @@
               "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Blueprint"
+        ],
+        "operationId": "BlueprintListAmendmentImpacts",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_AmendmentBlastRadiusReport"
+                  }
                 }
               }
             }
@@ -51485,6 +52436,62 @@
           "evaluated_at_utc": {
             "type": "string",
             "format": "date-time"
+          },
+          "simulation_report_artifact_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "simulation_report_artifact_version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "simulation_result_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "masked_dependents_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "structural_diff_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "affected_participant_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "reconsent_participant_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -51561,6 +52568,37 @@
           },
           "reason_for_change": {
             "type": "string"
+          },
+          "kernel_protocol_version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "valid_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "known_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "save_simulation_report": {
+            "type": "boolean",
+            "default": false
+          },
+          "idempotency_key": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -51940,6 +52978,45 @@
           "compiled_at_utc": {
             "type": "string",
             "format": "date-time"
+          },
+          "compiled_form_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "compiled_form_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "open_rosa_xml": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ddf_ir_json": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "odm_xml": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "import_notes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -51981,6 +53058,18 @@
           },
           "reason_for_change": {
             "type": "string"
+          },
+          "payload_format": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "file_name": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -53229,6 +54318,28 @@
           },
           "is_empty": {
             "type": "boolean"
+          }
+        }
+      },
+      "Platform_CloseCapaRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "resolution_reason"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "resolution_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -55457,6 +56568,642 @@
           }
         }
       },
+      "Platform_KriGroupSignalResult": {
+        "required": [
+          "group_code",
+          "eligible_participant_count",
+          "numerator",
+          "denominator",
+          "rate",
+          "comparison_score",
+          "risk_classification",
+          "meets_minimum_accrual",
+          "weighted_contribution",
+          "evidence_cohort_participants"
+        ],
+        "type": "object",
+        "properties": {
+          "group_code": {
+            "type": "string"
+          },
+          "eligible_participant_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "numerator": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "denominator": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "rate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "comparison_score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "risk_classification": {
+            "type": "string"
+          },
+          "meets_minimum_accrual": {
+            "type": "boolean"
+          },
+          "weighted_contribution": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "evidence_cohort_participants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Platform_KriMeasureMappingRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "policy_id",
+          "mapping_code",
+          "input_domain",
+          "participant_id_field",
+          "group_field",
+          "numerator_expression",
+          "denominator_expression",
+          "field_transformations_json",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mapping_code": {
+            "type": "string"
+          },
+          "input_domain": {
+            "type": "string"
+          },
+          "participant_id_field": {
+            "type": "string"
+          },
+          "group_field": {
+            "type": "string"
+          },
+          "numerator_expression": {
+            "type": "string"
+          },
+          "denominator_expression": {
+            "type": "string"
+          },
+          "field_transformations_json": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_KriMeasureMappingSummary": {
+        "required": [
+          "mapping_id",
+          "tenant_key",
+          "study_key",
+          "policy_id",
+          "mapping_code",
+          "input_domain",
+          "participant_id_field",
+          "group_field",
+          "numerator_expression",
+          "denominator_expression",
+          "field_transformations_json",
+          "audit_block_hash",
+          "created_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "mapping_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mapping_code": {
+            "type": "string"
+          },
+          "input_domain": {
+            "type": "string"
+          },
+          "participant_id_field": {
+            "type": "string"
+          },
+          "group_field": {
+            "type": "string"
+          },
+          "numerator_expression": {
+            "type": "string"
+          },
+          "denominator_expression": {
+            "type": "string"
+          },
+          "field_transformations_json": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "created_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_KriObservationInput": {
+        "required": [
+          "participant_key",
+          "group_code",
+          "qualifies",
+          "numerator_contribution",
+          "denominator_contribution"
+        ],
+        "type": "object",
+        "properties": {
+          "participant_key": {
+            "type": "string"
+          },
+          "group_code": {
+            "type": "string"
+          },
+          "qualifies": {
+            "type": "boolean"
+          },
+          "numerator_contribution": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "denominator_contribution": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "Platform_KriPolicyRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "policy_code",
+          "title",
+          "measure_type",
+          "denominator_unit",
+          "grouping_level",
+          "comparison_method",
+          "warning_threshold",
+          "severe_threshold",
+          "minimum_accrual_support",
+          "weight",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "policy_code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "measure_type": {
+            "type": "string"
+          },
+          "denominator_unit": {
+            "type": "string"
+          },
+          "grouping_level": {
+            "type": "string"
+          },
+          "comparison_method": {
+            "type": "string"
+          },
+          "warning_threshold": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "severe_threshold": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "minimum_accrual_support": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "weight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_KriPolicySummary": {
+        "required": [
+          "policy_id",
+          "tenant_key",
+          "study_key",
+          "policy_code",
+          "title",
+          "measure_type",
+          "denominator_unit",
+          "grouping_level",
+          "comparison_method",
+          "warning_threshold",
+          "severe_threshold",
+          "minimum_accrual_support",
+          "weight",
+          "audit_block_hash",
+          "created_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "policy_code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "measure_type": {
+            "type": "string"
+          },
+          "denominator_unit": {
+            "type": "string"
+          },
+          "grouping_level": {
+            "type": "string"
+          },
+          "comparison_method": {
+            "type": "string"
+          },
+          "warning_threshold": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "severe_threshold": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "minimum_accrual_support": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "weight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "created_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_KriSignalEvaluationRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "policy_id",
+          "snapshot_label",
+          "observations",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshot_label": {
+            "type": "string"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_KriObservationInput"
+            }
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_KriSignalEvaluationSummary": {
+        "required": [
+          "evaluation_id",
+          "tenant_key",
+          "study_key",
+          "policy_id",
+          "snapshot_label",
+          "study_mean_rate",
+          "composite_risk_score",
+          "warning_group_count",
+          "severe_group_count",
+          "insufficient_accrual_group_count",
+          "delta_from_prior_composite_score",
+          "group_results",
+          "audit_block_hash",
+          "evaluated_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "evaluation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshot_label": {
+            "type": "string"
+          },
+          "study_mean_rate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "composite_risk_score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "warning_group_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "severe_group_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "insufficient_accrual_group_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "delta_from_prior_composite_score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "group_results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_KriGroupSignalResult"
+            }
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "evaluated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_KriSignalReviewRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "evaluation_id",
+          "group_code",
+          "decision",
+          "rationale",
+          "linked_capa_id",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "evaluation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "group_code": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "linked_capa_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_KriSignalReviewSummary": {
+        "required": [
+          "review_id",
+          "tenant_key",
+          "study_key",
+          "evaluation_id",
+          "group_code",
+          "decision",
+          "rationale",
+          "linked_capa_id",
+          "reviewed_by",
+          "audit_block_hash",
+          "reviewed_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "review_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "evaluation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "group_code": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "linked_capa_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reviewed_by": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "reviewed_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Platform_LabToxicityEvaluateRequest": {
         "required": [
           "test_code",
@@ -56040,9 +57787,6 @@
         "required": [
           "tenant_key",
           "study_key",
-          "open_queries_count",
-          "unsigned_crfs_count",
-          "pending_sdv_items_count",
           "reason_for_change"
         ],
         "type": "object",
@@ -56052,30 +57796,6 @@
           },
           "study_key": {
             "$ref": "#/components/schemas/Platform_ClinicalStudyId"
-          },
-          "open_queries_count": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "unsigned_crfs_count": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "pending_sdv_items_count": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
           },
           "reason_for_change": {
             "type": "string"
@@ -56756,6 +58476,15 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "arm_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -56961,6 +58690,162 @@
           }
         }
       },
+      "Platform_ReleaseDispositionRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "use_revision",
+          "risk_level",
+          "control_evidence_summary",
+          "residual_risk_rationale",
+          "required_activities_satisfied",
+          "linked_capa_ids",
+          "linked_kri_evaluation_ids",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "use_revision": {
+            "type": "string"
+          },
+          "risk_level": {
+            "type": "string"
+          },
+          "control_evidence_summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "residual_risk_rationale": {
+            "type": "string"
+          },
+          "required_activities_satisfied": {
+            "type": "boolean"
+          },
+          "linked_capa_ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "linked_kri_evaluation_ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_ReleaseDispositionSummary": {
+        "required": [
+          "disposition_id",
+          "tenant_key",
+          "study_key",
+          "use_revision",
+          "risk_level",
+          "disposition_status",
+          "release_approved",
+          "open_blocking_capa_count",
+          "unresolved_severe_kri_count",
+          "control_evidence_summary",
+          "residual_risk_rationale",
+          "hold_or_pending_basis",
+          "approver_display_name",
+          "signature_receipt_id",
+          "audit_block_hash",
+          "decided_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "disposition_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "use_revision": {
+            "type": "string"
+          },
+          "risk_level": {
+            "type": "string"
+          },
+          "disposition_status": {
+            "type": "string"
+          },
+          "release_approved": {
+            "type": "boolean"
+          },
+          "open_blocking_capa_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "unresolved_severe_kri_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "control_evidence_summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "residual_risk_rationale": {
+            "type": "string"
+          },
+          "hold_or_pending_basis": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "approver_display_name": {
+            "type": "string"
+          },
+          "signature_receipt_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "decided_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Platform_RequireReconsentRequest": {
         "required": [
           "template_code",
@@ -56977,6 +58862,60 @@
           },
           "reason": {
             "type": "string"
+          }
+        }
+      },
+      "Platform_RestrictedUnblindingEvidenceSummary": {
+        "required": [
+          "unblinding_event_id",
+          "tenant_key",
+          "study_key",
+          "allocation_id",
+          "participant_key",
+          "signer_display_name",
+          "clinical_justification",
+          "signature_receipt_id",
+          "signature_hash",
+          "audit_block_hash",
+          "unblinded_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "unblinding_event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "participant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalParticipantId"
+          },
+          "signer_display_name": {
+            "type": "string"
+          },
+          "clinical_justification": {
+            "type": "string"
+          },
+          "signature_receipt_id": {
+            "type": "string"
+          },
+          "signature_hash": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "unblinded_at_utc": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -57133,6 +59072,28 @@
           },
           "reason_for_change": {
             "type": "string"
+          },
+          "study_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "site_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "is_overridden": {
+            "type": "boolean",
+            "default": false
+          },
+          "override_justification": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -57187,6 +59148,56 @@
           "evaluated_at_utc": {
             "type": "string",
             "format": "date-time"
+          },
+          "study_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "site_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "greenlight_token": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "certified_by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "certified_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "signature_receipt_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "is_overridden": {
+            "type": "boolean",
+            "default": false
+          },
+          "unfulfilled_facets": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

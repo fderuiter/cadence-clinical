@@ -28,6 +28,16 @@ const DEV_PORT = 3000;
 // Where the dev server's /api proxy forwards: the API gateway (the AppHost passes its endpoint).
 const GATEWAY_URL = process.env.CADENCE_GATEWAY_URL || "http://localhost:8000";
 const IS_E2E_BUILD = process.env.CADENCE_E2E_BUILD === "1";
+const IS_E2E_LIVE_PROXY = process.env.CADENCE_E2E_LIVE_PROXY === "1";
+const LIVE_PROXY_RULES = {
+  ...createViteGatewayProxy(GATEWAY_URL),
+  "/__e2e__": {
+    target: GATEWAY_URL,
+    changeOrigin: true,
+    secure: false,
+    xfwd: true,
+  },
+};
 
 export { injectHoistedWebCspMeta, resolveWebOidcOrigin };
 
@@ -207,11 +217,15 @@ export default defineConfig({
   server: {
     port: DEV_PORT,
     strictPort: true,
-    proxy: createViteGatewayProxy(GATEWAY_URL),
+    proxy: LIVE_PROXY_RULES,
   },
   preview: {
     host: "::",
-    ...(IS_E2E_BUILD ? { proxy: {} } : {}),
+    ...(IS_E2E_LIVE_PROXY
+      ? { proxy: LIVE_PROXY_RULES }
+      : IS_E2E_BUILD
+        ? { proxy: {} }
+        : {}),
   },
   optimizeDeps: {
     entries: [
@@ -266,6 +280,9 @@ export default defineConfig({
               // third-party code out of the shared application chunks it would otherwise land in.
               if (pkgPath.startsWith("openapi-fetch/")) {
                 return "vendor-openapi";
+              }
+              if (pkgPath.startsWith("@tanstack/query-core/")) {
+                return "vendor-query";
               }
               if (
                 pkgPath.startsWith("vuedraggable/") ||

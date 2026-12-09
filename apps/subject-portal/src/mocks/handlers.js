@@ -4,7 +4,10 @@ import {
   extractDemoReceiptOcr,
 } from "demo-fixtures/mocks";
 import { http, HttpResponse, passthrough } from "msw";
-import { evaluateDemoBoundaryRequest } from "ui/testing";
+import {
+  evaluateDemoBoundaryRequest,
+  evaluatePreHandlerGatewayBoundary,
+} from "ui/testing";
 import { isDemoBuild } from "../utils/demoMode.js";
 import { createPortalDemoHandlers, portalDemoStore } from "./demoHandlers.js";
 
@@ -314,6 +317,23 @@ export function buildPortalGatewayHandlers(options = {}) {
   const actionHandlers = createPortalActionHandlers(activeStore);
   const demoHandlers = demoActive ? createPortalDemoHandlers(activeStore) : [];
 
+  const preHandlerGuard = http.all("*", async ({ request }) => {
+    const result = await evaluatePreHandlerGatewayBoundary(request, {
+      demoActive,
+      appLabel: "portal demo",
+      secret: options.secret,
+    });
+
+    if (result.blocked) {
+      return HttpResponse.json(result.body, {
+        status: result.status,
+        headers: result.headers,
+      });
+    }
+
+    return undefined;
+  });
+
   const boundaryHandler = http.all("*", async ({ request }) => {
     const result = await evaluateDemoBoundaryRequest(request, {
       demoActive,
@@ -330,7 +350,7 @@ export function buildPortalGatewayHandlers(options = {}) {
     });
   });
 
-  return [...actionHandlers, ...demoHandlers, boundaryHandler];
+  return [preHandlerGuard, ...actionHandlers, ...demoHandlers, boundaryHandler];
 }
 
 export function resetMockWalletLedger() {

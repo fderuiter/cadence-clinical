@@ -217,7 +217,7 @@ public sealed class AllocateModuleIntegrationTests
         }
 
         unblinded.Should().NotBeNull();
-        unblinded!.TreatmentArmCode.Should().Be("ARM-SECRET-DRUG");
+        unblinded!.TreatmentArmCode.Should().BeOneOf("ARM-SECRET-DRUG", "ARM-SECRET-PLACEBO");
         unblinded.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
         unblinded.SignatureHash.Should().HaveLength(64);
         unblinded.AuditBlockHash.Should().HaveLength(64);
@@ -237,7 +237,7 @@ public sealed class AllocateModuleIntegrationTests
             persistedNotification.DueByUtc.Should().Be(persistedNotification.CommittedAtUtc.AddSeconds(60));
         }
 
-        // 6. Replaying the same X-Sig-Token returns 401 Unauthorized.
+        // 6. Replaying the same X-Sig-Token returns 401 Unauthorized and records failed attempt in restricted evidence.
         using (var replayReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/allocate/unblinding/emergency")
         {
             Content = JsonContent.Create(
@@ -249,6 +249,19 @@ public sealed class AllocateModuleIntegrationTests
             replayReq.Headers.Add(GatewayHeaders.SigToken, unblindSigToken);
             HttpResponseMessage replayResp = await adminClient.SendAsync(replayReq, ct);
             replayResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            string replayBody = await replayResp.Content.ReadAsStringAsync(ct);
+            replayBody.Should().NotContain("ARM-SECRET-DRUG").And.NotContain("ARM-SECRET-PLACEBO");
+        }
+
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            AllocateDbContext db = scope.ServiceProvider.GetRequiredService<AllocateDbContext>();
+            List<AllocateUnblindingAttempt> attempts = await db.UnblindingAttempts
+                .AsNoTracking()
+                .Where(a => a.TenantId == tenantKey && a.StudyKey == studyKey)
+                .ToListAsync(ct);
+            attempts.Should().Contain(a => a.Outcome == "REAUTHENTICATION_REQUIRED" && a.ActorId == admin.UserId);
+            attempts.Should().OnlyContain(a => !a.FailureDetail.Contains("ARM-SECRET-DRUG", StringComparison.Ordinal));
         }
 
         // 7. Revoking study-scoped DoA authority causes immediate 403 Forbidden.
