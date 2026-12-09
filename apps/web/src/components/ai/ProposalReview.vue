@@ -58,7 +58,7 @@
           </dd>
           <dt>Task configuration</dt>
           <dd id="proposal-review-configuration">
-            Not recorded for this proposal.
+            {{ configurationWords }}
           </dd>
         </template>
         <template v-if="proposal.confidence_score != null">
@@ -165,7 +165,13 @@
                     </summary>
                     <code class="mono">{{ proposal.plan.content_hash }}</code>
                   </details>
-                  <p class="note">
+                  <ProposalPlan
+                    v-if="agentPlan"
+                    :plan="plan"
+                    :state="planState"
+                    :error="planError"
+                  />
+                  <p v-else class="note">
                     Verified against the stored plan record so the plan you
                     review matches the one proposed.
                   </p>
@@ -219,23 +225,14 @@
       >
         <h3 id="proposal-review-decision">Decide</h3>
 
-        <div class="decision-approve">
-          <button
-            id="btn-approve-proposal"
-            type="button"
-            class="btn btn-primary"
-            aria-disabled="true"
-            aria-describedby="proposal-approve-blockers"
-            @click.prevent
-          >
-            Approve and sign
-          </button>
-          <ul id="proposal-approve-blockers" class="blockers">
-            <li v-for="blocker in blockers" :key="blocker.id">
-              {{ blocker.text }}
-            </li>
-          </ul>
-        </div>
+        <ProposalApproveForm
+          :proposal="proposal"
+          :reviewer="reviewer"
+          :opened="opened"
+          :plan-state="planState"
+          :risk-class="riskClass"
+          @signed="onSigned"
+        />
 
         <form
           id="proposal-reject-form"
@@ -295,7 +292,6 @@ import {
   type KernelProposal,
 } from "../../api/kernelApi";
 import {
-  approvalBlockers,
   capabilityWords,
   isAgentProposal,
   proposalSources,
@@ -311,14 +307,24 @@ import {
   resolveNode,
   seedNodeSummary,
 } from "../../canvas/nodeResolver";
+import { useProposalPlan } from "../../composables/useProposalPlan";
 import { useScopedNavigation } from "../../composables/useScopedNavigation";
+import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import NodeRefChip from "../canvas/NodeRefChip.vue";
 import SupportDetails from "../canvas/SupportDetails.vue";
 import AiLabel from "./AiLabel.vue";
 
+const ProposalPlan = defineLazyOverlay(() => import("./ProposalPlan.vue"));
+
+const ProposalApproveForm = defineLazyOverlay(
+  () => import("./ProposalApproveForm.vue")
+);
+
 /**
  * The proposal review screen (ADR-2635, docs/ux/CLINICAL_CANVAS.md PX-17): displays a proposal's intent,
- * proposer, required actions, and referenced study objects with plain clinical explanations.
+ * proposer, required actions, the stored plan with its citations, and referenced study objects with plain clinical
+ * explanations. Approval is a 21 CFR Part 11 electronic signature: the reviewer confirms its meaning (Approved), gives
+ * a reason, and steps up; the kernel attests over the proposal's digest and approves it (ADR-2489 §4.2).
  */
 const props = defineProps<{
   studyCode: string;
@@ -340,14 +346,31 @@ const reason = ref("");
 const busy = ref(false);
 const decisionError = ref("");
 let rejectionKey = "";
+const {
+  plan,
+  state: planState,
+  error: planError,
+  isAgentPlan: agentPlan,
+  riskClass,
+  reset: resetPlan,
+  load: loadPlan,
+} = useProposalPlan(proposal);
 
 const agent = computed(() =>
   proposal.value ? isAgentProposal(proposal.value) : false
 );
 const status = computed(() => proposal.value?.status ?? "");
 const risk = computed(() =>
-  proposal.value ? reviewRisk(proposal.value) : "standard"
+  proposal.value ? reviewRisk(proposal.value, riskClass.value) : "standard"
 );
+const configurationWords = computed(() => {
+  const header = plan.value?.header;
+  if (!header) return "Not recorded for this proposal.";
+  const risk = header.risk_class
+    ? `, ${header.risk_class.toLowerCase()} risk`
+    : "";
+  return `${header.task_key} version ${header.task_version}${risk}`;
+});
 const sources = computed(() =>
   proposal.value ? proposalSources(proposal.value) : []
 );
@@ -357,16 +380,6 @@ const visibleSources = computed(
 const openedCount = computed(
   () => sources.value.filter((s) => opened.has(s.ref)).length
 );
-const blockers = computed(() =>
-  proposal.value
-    ? approvalBlockers(proposal.value, {
-        reviewer: props.reviewer,
-        opened,
-        signingAvailable: false,
-      })
-    : []
-);
-
 const statusLine = computed(() => {
   if (loading.value) return "Loading proposal…";
   if (proposal.value && !proposal.value.ref) {
@@ -485,6 +498,7 @@ async function load(refText: string) {
   reason.value = "";
   decisionError.value = "";
   rejectionKey = "";
+  resetPlan();
   for (const key of Object.keys(nodes)) delete nodes[key];
   for (const key of Object.keys(nodeError)) delete nodeError[key];
   for (const key of Object.keys(nodeErrorDetail)) delete nodeErrorDetail[key];
@@ -509,6 +523,7 @@ async function load(refText: string) {
   } finally {
     loading.value = false;
   }
+  await loadPlan();
   if (typeof document !== "undefined") {
     const active = document.activeElement;
     const lostFocus =
@@ -543,6 +558,15 @@ async function reject() {
     decisionError.value = e instanceof Error ? e.message : String(e);
   } finally {
     busy.value = false;
+  }
+}
+
+async function onSigned() {
+  if (!proposal.value?.ref) return;
+  proposal.value = await kernelApi.getProposal(proposal.value.ref);
+  emit("decided", proposal.value?.status ?? "");
+  if (proposal.value?.status !== "Open") {
+    void handoffFocus(["#proposal-review-decided", "#proposal-review-title"]);
   }
 }
 
@@ -681,17 +705,6 @@ watch(() => props.proposalRef, load, { immediate: true });
 .decision {
   display: grid;
   gap: 16px;
-}
-
-.decision-approve [aria-disabled="true"] {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.blockers {
-  margin: 6px 0 0;
-  padding-left: 1.2rem;
-  font-size: 0.85rem;
 }
 
 .decision-reject {

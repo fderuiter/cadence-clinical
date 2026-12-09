@@ -903,9 +903,11 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       });
 
       expect(wrapper.find("#proposal-review-state").text()).toBe("Open");
-      expect(wrapper.find("#proposal-approve-blockers").text()).toContain(
-        "source"
-      );
+      await vi.waitFor(() => {
+        expect(wrapper.find("#proposal-approve-blockers").text()).toContain(
+          "source"
+        );
+      });
 
       // Open both sources (plan + protocol_version)
       await wrapper.find("#proposal-source-open-0").trigger("click");

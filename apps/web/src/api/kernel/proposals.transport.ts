@@ -1,11 +1,17 @@
 import { unwrapResponse } from "../client";
 import type {
   KernelProposal,
+  KernelProposalApproval,
   KernelProposalRejection,
   KernelProposalState,
   KernelProposalStatus,
 } from "./proposals";
-import { kernelClient, mutationHeaders, unversioned } from "./shared";
+import {
+  kernelClient,
+  mutationHeaders,
+  signedMutationHeaders,
+  unversioned,
+} from "./shared";
 
 export function executeListProposals(
   studyRef: string,
@@ -40,6 +46,22 @@ export function executeRejectProposal({
     kernelClient.POST("/api/v1/kernel/proposals/{proposalRef}/rejection", {
       params: { path: { proposalRef: unversioned(proposalRef) } },
       headers: mutationHeaders(reason, idempotencyKey),
+    })
+  );
+}
+
+export function executeApproveProposal({
+  proposalRef,
+  expectedContentHash,
+  sigToken,
+  reason,
+  idempotencyKey,
+}: KernelProposalApproval): Promise<KernelProposalState> {
+  return unwrapResponse(
+    kernelClient.POST("/api/v1/kernel/proposals/{proposalRef}/approval", {
+      params: { path: { proposalRef: unversioned(proposalRef) } },
+      body: { meaning: "Approved", expected_content_hash: expectedContentHash },
+      headers: signedMutationHeaders(reason, idempotencyKey, sigToken),
     })
   );
 }

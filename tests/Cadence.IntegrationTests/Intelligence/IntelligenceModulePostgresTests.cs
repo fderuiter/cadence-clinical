@@ -61,6 +61,15 @@ public sealed class IntelligenceModulePostgresFixture : KernelPostgresFixture
     /// <summary>The port monitoring uses to suspend a configuration.</summary>
     public ITaskConfigurationSuspension Suspension => Scope().GetRequiredService<ITaskConfigurationSuspension>();
 
+    /// <summary>The auditor's tenant-wide ledger read (ADR-2630 §4.2).</summary>
+    public IAgentRunAudit Audit => Scope().GetRequiredService<IAgentRunAudit>();
+
+    /// <summary>The registered task configurations.</summary>
+    public ITaskConfigurationCatalog Catalog => Scope().GetRequiredService<ITaskConfigurationCatalog>();
+
+    /// <summary>This process's server evaluation seal (ADR-2634 §4.4).</summary>
+    public ServerEvaluationSeal Seal => Scope().GetRequiredService<ServerEvaluationSeal>();
+
     /// <summary>The ledger reader.</summary>
     public IAgentLedger Ledger => Scope().GetRequiredService<IAgentLedger>();
 
@@ -253,6 +262,75 @@ public sealed class IntelligenceModulePostgresTests(IntelligenceModulePostgresFi
         (await fixture.ScalarAsAppRoleAsync("SELECT count(*) FROM intelligence.agent_runs", ct)).Should().Be(0L);
     }
 
+    /// <summary>
+    /// The auditor view reads every run of its own tenant under Row-Level Security and none of another tenant's; the
+    /// module registers the governed starter tasks next to the host's own (ADR-2630 §4.3).
+    /// </summary>
+    [Fact(DisplayName = "AuditView_ReadsOnlyItsOwnTenant_AndStarterTasksAreRegistered")]
+    [GxPRequirement("PRD-SYS-051")]
+    public async Task AuditViewReadsOnlyItsOwnTenantAndStarterTasksAreRegistered()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var tenant = await QualifiedTenantAsync(ct);
+        var other = await ProvisionTenantAsync(ct);
+        var run = await fixture.Runner.RunAsync(Request(tenant), ct);
+        run.IsSuccess.Should().BeTrue(run.Error?.Message);
+
+        var own = await fixture.Audit.RunsAsync(tenant, new AgentRunAuditQuery("test.echo", null, 10), ct);
+        var foreign = await fixture.Audit.RunsAsync(other, new AgentRunAuditQuery(null, null, 10), ct);
+
+        own.Select(r => r.Id).Should().Equal(run.Value!.RunId);
+        own.Single().ContentHash.Should().Be(own.Single().ComputeContentHash());
+        foreign.Should().BeEmpty();
+        fixture.Catalog.All.Select(c => c.Key).Should().Contain(Cadence.Modules.Intelligence.Tasks.Starter.StarterTasks.All.Select(t => t.Key));
+    }
+
+    /// <summary>
+    /// ADR-2634 §4.4: a client's record is stored only as an import and never backs a qualification; a record claiming
+    /// server execution without this process's seal over exactly its content is refused; a server-sealed run is stored
+    /// with origin server, re-verifies when read back, and backs the qualification.
+    /// </summary>
+    [Fact(DisplayName = "ServerAttestedEvidence_OnlyServerSealedRunsBackAQualification")]
+    [GxPRequirement("PRD-SYS-051")]
+    public async Task ServerAttestedEvidenceOnlyServerSealedRunsBackAQualification()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var tenant = await ProvisionTenantAsync(ct);
+        var signature = await AttestAsync(tenant, IntelligenceModulePostgresFixture.EchoTask, ct);
+
+        var imported = await RecordRunAsync(tenant, ct, server: false);
+        imported.IsSuccess.Should().BeTrue(imported.Error?.Message);
+        imported.Value!.Origin.Should().Be(EvaluationRunOrigin.Imported);
+        imported.Value.Accepted.Should().BeTrue("its numbers pass, yet a client's word is not evidence");
+        (await QualifyAsync(tenant, signature, ct, imported.Value.RunId)).Error!.Code.Should().Be(IntelligenceErrors.EvaluationRunImported.Code);
+
+        var record = Record(IntelligenceModulePostgresFixture.EchoTask, passed: true) with
+        {
+            ServerExecution = new ServerExecution(
+                ServerExecution.ServerOrigin, KernelPostgresFixture.ActorId, fixture.Clock.UtcNow, IntelligenceModulePostgresFixture.EchoTask.ContentHash,
+                IntelligenceModulePostgresFixture.EchoTask.EvaluationSet!.ContentHash, "forged", "forged"),
+        };
+        var claimed = await fixture.Sender.SendAsync(new RecordEvaluationRun(tenant, record.ToJson(), Key(), Reason), cancellationToken: ct);
+        var unsealed = await fixture.Sender.SendAsync(
+            new RecordEvaluationRun(tenant, record.ToJson(), Key(), Reason, EvaluationRunOrigin.Server, new string('0', 64)), cancellationToken: ct);
+        var otherSeal = await fixture.Sender.SendAsync(
+            new RecordEvaluationRun(tenant, record.ToJson(), Key(), Reason, EvaluationRunOrigin.Server, fixture.Seal.Seal(tenant, "sha256:" + new string('1', 64))),
+            cancellationToken: ct);
+        claimed.Error!.Code.Should().Be(IntelligenceErrors.EvaluationRunInvalid.Code);
+        unsealed.Error!.Code.Should().Be(IntelligenceErrors.EvaluationRunInvalid.Code);
+        otherSeal.Error!.Code.Should().Be(IntelligenceErrors.EvaluationRunInvalid.Code);
+
+        var server = await RecordRunAsync(tenant, ct);
+        server.Value!.Origin.Should().Be(EvaluationRunOrigin.Server);
+        var stored = await fixture.EvaluationRuns.FindAsync(tenant, server.Value.RunId, ct);
+        stored!.Origin.Should().Be(EvaluationRunOrigin.Server);
+        stored.ContentHashVerified().Should().BeTrue();
+        stored.WhyNotQualifyingEvidence(IntelligenceModulePostgresFixture.EchoTask).Should().BeNull();
+        (await QualifyAsync(tenant, signature, ct, server.Value.RunId)).IsSuccess.Should().BeTrue();
+    }
+
     /// <summary>K-AI-6: only the person a run acts for may complete it.</summary>
     [Fact(DisplayName = "CompleteAgentRun_BySomeoneElse_IsRefused")]
     [GxPRequirement("PRD-SYS-051")]
@@ -431,8 +509,8 @@ public sealed class IntelligenceModulePostgresTests(IntelligenceModulePostgresFi
         notJson.Error!.Code.Should().Be(IntelligenceErrors.EvaluationRunInvalid.Code);
 
         var record = Record(IntelligenceModulePostgresFixture.EchoTask, passed: true);
-        var recorded = await RecordRunAsync(tenant, ct, edit: _ => record);
-        var again = await RecordRunAsync(tenant, ct, edit: _ => record);
+        var recorded = await RecordRunAsync(tenant, ct, edit: _ => record, server: false);
+        var again = await RecordRunAsync(tenant, ct, edit: _ => record, server: false);
 
         recorded.IsSuccess.Should().BeTrue(recorded.Error?.Message);
         recorded.Value!.RecordHash.Should().Be(record.ContentHash());
@@ -516,16 +594,41 @@ public sealed class IntelligenceModulePostgresTests(IntelligenceModulePostgresFi
             cancellationToken: ct);
     }
 
-    /// <summary>Stores a run record of <paramref name="configuration"/> (the echo task by default), optionally edited first.</summary>
+    /// <summary>
+    /// Stores a run record of <paramref name="configuration"/> (the echo task by default), optionally edited first. By
+    /// default it is stored the way <see cref="ServerEvaluationRunner"/> stores it (ADR-2634 §4.4): with the server
+    /// execution statement inside the hashed record and this process's <see cref="ServerEvaluationSeal"/> over it, so
+    /// only a server-origin run backs a qualification. <paramref name="server"/> false stores it as a client's import.
+    /// </summary>
     private Task<CommandResult<EvaluationRunState>> RecordRunAsync(
         TenantId tenant,
         CancellationToken ct,
         bool passed = true,
         TaskConfiguration? configuration = null,
-        Func<EvaluationRunRecord, EvaluationRunRecord>? edit = null)
+        Func<EvaluationRunRecord, EvaluationRunRecord>? edit = null,
+        bool server = true)
     {
-        var record = Record(configuration ?? IntelligenceModulePostgresFixture.EchoTask, passed);
-        return fixture.Sender.SendAsync(new RecordEvaluationRun(tenant, (edit ?? (r => r))(record).ToJson(), Key(), Reason), cancellationToken: ct);
+        var record = (edit ?? (r => r))(Record(configuration ?? IntelligenceModulePostgresFixture.EchoTask, passed));
+        if (!server)
+        {
+            return fixture.Sender.SendAsync(new RecordEvaluationRun(tenant, record.ToJson(), Key(), Reason), cancellationToken: ct);
+        }
+
+        var sealedRecord = record with
+        {
+            ServerExecution = record.ServerExecution ?? new ServerExecution(
+                ServerExecution.ServerOrigin,
+                fixture.CurrentActor.Actor?.Id ?? KernelPostgresFixture.ActorId,
+                fixture.Clock.UtcNow,
+                record.Configuration.ContentHash,
+                record.Set.ContentHash,
+                "test:in-process",
+                ServerEvaluationRunner.HarnessName),
+        };
+        return fixture.Sender.SendAsync(
+            new RecordEvaluationRun(
+                tenant, sealedRecord.ToJson(), Key(), Reason, EvaluationRunOrigin.Server, fixture.Seal.Seal(tenant, sealedRecord.ContentHash())),
+            cancellationToken: ct);
     }
 
     /// <summary>

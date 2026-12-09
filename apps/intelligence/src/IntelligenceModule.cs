@@ -12,10 +12,12 @@ using Cadence.Modules.Intelligence.Biometrics;
 using Cadence.Modules.Intelligence.Domain;
 using Cadence.Modules.Intelligence.Endpoints;
 using Cadence.Modules.Intelligence.Evaluation;
+using Cadence.Modules.Intelligence.Grounding.PlanStore;
 using Cadence.Modules.Intelligence.Inference.Providers;
 using Cadence.Modules.Intelligence.Infrastructure.Models;
 using Cadence.Modules.Intelligence.Infrastructure.Persistence;
 using Cadence.Modules.Intelligence.Infrastructure.Tasks;
+using Cadence.Modules.Intelligence.Tasks.Starter;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -115,6 +117,26 @@ public static class IntelligenceModule
         services.TryAddSingleton<IEvaluationRuns>(sp => sp.GetRequiredService<EfAgentLedger>());
         services.TryAddSingleton(new AgentRunnerOptions(TimeSpan.FromSeconds(Math.Max(1, options.RequestTimeoutSeconds))));
         services.TryAddScoped<AgentRunner>();
+
+        // The governed interactive runtime (ADR-2633): per-turn governance, the bounded tool loop, a kernel Proposal only.
+        services.TryAddSingleton(InteractiveAgentOptions.Default);
+        services.TryAddScoped<InteractiveAgentRunner>();
+        services.TryAddSingleton<IAgentRunAudit, EfAgentRunAudit>();
+        if (configuration.GetValue(StarterTasks.EnabledSetting, defaultValue: true))
+        {
+            foreach (var task in StarterTasks.All)
+            {
+                services.AddAgentTask(task);
+            }
+
+            foreach (var profile in StarterTasks.Profiles)
+            {
+                services.AddSingleton(profile);
+            }
+        }
+
+        // Stored plans a Proposal points at (ADR-2633 §4.7): the store command the host's plan operator sends, and the reader.
+        services.AddIntelligencePlanStore();
         services.AddIntelligenceEvaluation();
         return services;
     }
@@ -136,7 +158,7 @@ public static class IntelligenceModule
     {
         ArgumentNullException.ThrowIfNull(app);
         var group = app.MapGroup(string.Empty).WithGroupName(IntelligenceDbContext.Module);
-        group.MapIntentEndpoints().MapIntelligenceEndpoints().MapBiometricEndpoints();
+        group.MapIntentEndpoints().MapIntelligenceEndpoints().MapAgentRunEndpoints().MapIntelligencePlans().MapBiometricEndpoints();
         return app;
     }
 

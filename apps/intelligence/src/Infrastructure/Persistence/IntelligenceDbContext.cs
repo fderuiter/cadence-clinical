@@ -156,6 +156,8 @@ public sealed class IntelligenceDbContext(DbContextOptions<IntelligenceDbContext
             run.Property(r => r.RecordJson).HasColumnName("record_json").IsRequired();
             run.Property(r => r.RecordHash).HasColumnName("record_hash").HasMaxLength(Cadence.Kernel.Trust.ContentHash.Length).IsRequired();
             run.Property(r => r.SummaryJson).HasColumnName("summary_json").IsRequired();
+            // Rows stored before server execution existed were all submitted by clients, so the column defaults to Imported.
+            run.Property(r => r.Origin).HasColumnName("origin").HasConversion<string>().HasMaxLength(16).HasDefaultValue(EvaluationRunOrigin.Imported);
             run.HasCommandAuditColumns();
             run.Property(r => r.CreatedAt).HasColumnName("created_at");
             run.Property(r => r.CreatedBy).HasColumnName("created_by");
@@ -164,6 +166,8 @@ public sealed class IntelligenceDbContext(DbContextOptions<IntelligenceDbContext
             run.HasIndex(r => new { r.TenantId, r.RunId }).IsUnique().HasDatabaseName("ux_evaluation_runs_run");
             run.HasIndex(r => new { r.TenantId, r.TaskKey, r.TaskVersion, r.CompletedAt }).HasDatabaseName("ix_evaluation_runs_task");
         });
+
+        modelBuilder.ApplyConfiguration(new AgentPlanConfiguration());
     }
 }
 

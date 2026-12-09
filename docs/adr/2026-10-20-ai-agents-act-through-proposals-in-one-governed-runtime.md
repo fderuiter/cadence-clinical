@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** ADR-2489
 - **Related-ADRs:** ADR-2489, ADR-2610, ADR-PLATFORM-20261201-product-taxonomy-and-branding
-- **Enforced-By:** Scheduled: Phase 6
+- **Enforced-By:** tests/Cadence.UnitTests/Intelligence/AgentRuntimeTests.cs
 
 > [!NOTE]
 > **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.

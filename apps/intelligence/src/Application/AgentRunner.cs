@@ -157,29 +157,8 @@ public sealed partial class AgentRunner(
         return new DateTimeOffset(utc.Year, utc.Month, 1, 0, 0, 0, TimeSpan.Zero);
     }
 
-    private async Task<KernelError?> RefusalAsync(TenantId tenant, string taskKey, CancellationToken cancellationToken)
-    {
-        var controls = (await ledger.ControlsAsync(tenant, cancellationToken).ConfigureAwait(false))
-            .Where(c => c.Scope == AgentControl.AllTasks || c.Scope == taskKey)
-            .ToList();
-        if (controls.Any(c => !c.Enabled))
-        {
-            return IntelligenceErrors.AgentDisabled;
-        }
-
-        var since = MonthStart(clock.UtcNow);
-        foreach (var control in controls.Where(c => c.MonthlyTokenLimit is not null))
-        {
-            var used = await ledger.TokensUsedAsync(tenant, control.Scope == AgentControl.AllTasks ? null : taskKey, since, cancellationToken)
-                .ConfigureAwait(false);
-            if (used >= control.MonthlyTokenLimit)
-            {
-                return IntelligenceErrors.BudgetExhausted;
-            }
-        }
-
-        return null;
-    }
+    private Task<KernelError?> RefusalAsync(TenantId tenant, string taskKey, CancellationToken cancellationToken) =>
+        new AgentGovernanceGate(ledger, clock).ControlRefusalAsync(tenant, taskKey, 0, cancellationToken);
 
     private async Task<(bool Succeeded, string? Text, string? Failure, long InputTokens, long OutputTokens, IReadOnlyDictionary<string, int>? Scrubbed)> CallModelAsync(
         IModelProvider provider,

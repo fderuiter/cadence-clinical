@@ -395,14 +395,15 @@ describe("Clinical Canvas AI proposals (ADR-2635, PX-10, PX-17, UX-8)", () => {
       await expect(wrapper.find("#proposal-review").element).toBeAccessible();
     });
 
-    it("offers approval only once each source is opened, and explains signing availability in plain terms", async () => {
+    it("offers approval only once each source is opened, and asks for the signature meaning and a reason in plain terms", async () => {
       await open(`/studies/CAD-101?proposal=${PROPOSAL}`);
 
       const approve = wrapper.find("#btn-approve-proposal");
       expect(approve.attributes("aria-disabled")).toBe("true");
       expect(blockers()).toEqual([
         "Open each source it reasoned over before approving: 2 still to open.",
-        "Approving requires an electronic signature, which isn't available in the web workspace yet. You can still reject this proposal below.",
+        "Confirm what your signature means: you approve this proposal.",
+        "Give your reason for approving (at least 10 characters); it is recorded with your signature.",
       ]);
       expect(blockers().join(" ")).not.toMatch(/#\d+|ADR-/);
 
@@ -417,7 +418,8 @@ describe("Clinical Canvas AI proposals (ADR-2635, PX-10, PX-17, UX-8)", () => {
         "2 of 2 opened"
       );
       expect(blockers()).toEqual([
-        "Approving requires an electronic signature, which isn't available in the web workspace yet. You can still reject this proposal below.",
+        "Confirm what your signature means: you approve this proposal.",
+        "Give your reason for approving (at least 10 characters); it is recorded with your signature.",
       ]);
       expect(approve.attributes("aria-disabled")).toBe("true");
 
@@ -461,7 +463,8 @@ describe("Clinical Canvas AI proposals (ADR-2635, PX-10, PX-17, UX-8)", () => {
       expect(blockers()).toEqual([
         "You made this proposal, so another person must approve it.",
         expect.stringContaining("You may not see 1 of the objects it names"),
-        "Approving requires an electronic signature, which isn't available in the web workspace yet. You can still reject this proposal below.",
+        "Confirm what your signature means: you approve this proposal.",
+        "Give your reason for approving (at least 10 characters); it is recorded with your signature.",
       ]);
       expect(blockers().join(" ")).not.toMatch(/#\d+|ADR-/);
     });

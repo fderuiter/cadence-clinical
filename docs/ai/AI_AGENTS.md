@@ -58,10 +58,10 @@ local-only mode in [#5550](https://github.com/fderuiter/cadence-clinical/issues/
 | Start-up  | Budget and contract     | Drafts site budgets and payment schedules from the schedule of activities                                       | Finance officer          | 1         | Planned                                                    |
 | Conduct   | Pre-screener            | Checks a candidate's source data against eligibility; the investigator decides                                  | Investigator             | 1         | Planned                                                    |
 | Conduct   | Source abstractor       | Pulls values from EHR (FHIR) or source documents into proposed observations                                     | Site coordinator         | 1         | Planned                                                    |
-| Conduct   | Data reviewer           | Finds inconsistencies the edit checks miss and drafts queries                                                   | Data manager             | 2         | Planned (first agent)                                      |
+| Conduct   | Data reviewer           | Finds inconsistencies the edit checks miss and drafts queries                                                   | Data manager             | 2         | Draft starter tasks built                                  |
 | Conduct   | Medical coder           | Suggests MedDRA and WHODrug codes with the dictionary path                                                      | Medical coder            | 2         | Planned                                                    |
 | Conduct   | Central monitor         | Watches KRIs and QTLs and proposes targeted monitoring (ICH E6(R3))                                             | Monitor, study lead      | 2         | Planned                                                    |
-| Conduct   | Deviation detector      | Finds protocol deviations and proposes their classification                                                     | Study lead, QA           | 1         | Planned                                                    |
+| Conduct   | Deviation detector      | Finds protocol deviations and proposes their classification                                                     | Study lead, QA           | 1         | Draft explainer built                                      |
 | Conduct   | Visit report writer     | Drafts the monitoring visit report and follow-up letter                                                         | Monitor                  | 1         | Planned                                                    |
 | Conduct   | Supply forecaster       | Forecasts drug or device supply per site                                                                        | Supply manager           | 0         | Planned                                                    |
 | Conduct   | Participant helper      | Answers participant questions only from approved consent and visit information                                  | Site coordinator         | 0         | Planned                                                    |
@@ -89,8 +89,12 @@ change to what the study claims about a participant.
 
 ## How a run works
 
-Steps 1 and 2 and the ledger record in step 5 are built; the tools, the citation verifier and the Proposal a run writes
-(steps 3 to 5) come with [#5547](https://github.com/fderuiter/cadence-clinical/issues/5547).
+All six steps are built for the interactive starter tasks (`POST /api/v1/ai/tasks/{key}/runs`): the run acts as
+`agent:<task>` for the signed-in person inside their grants, budget and kill switch, re-checked on every turn; it ends
+in one kernel Proposal with its plan stored and hash-verified for review, or in an abstention or refusal; and a person
+approves it on the Canvas with a step-up electronic signature (meaning `Approved`, reason for change), which the kernel
+records as an attestation over the Proposal's digest. Auditors read every run's ledger metadata at
+`GET /api/v1/ai/audit/runs`.
 
 1. A person asks (Assist panel, command palette, a form) or a kernel event fires (new data, an SAE, an amendment, an
    indicator breach).

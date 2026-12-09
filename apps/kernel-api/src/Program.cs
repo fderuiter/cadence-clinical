@@ -14,6 +14,7 @@ using Cadence.Kernel.Application.Standards;
 using Cadence.Kernel.Application.Validation;
 using Cadence.Kernel.Application.WorkQueues;
 using Cadence.Kernel.Host;
+using Cadence.Kernel.Host.Intelligence;
 using Cadence.Kernel.Host.Onboarding;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Persistence;
@@ -29,6 +30,7 @@ using Cadence.Kernel.Simulation;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Modules.Intelligence;
+using Cadence.Modules.Intelligence.Grounding;
 using Cadence.Modules.Intelligence.Mcp;
 using Cadence.Modules.Intelligence.Tools;
 using Cadence.Products.Folio.Ecrf;
@@ -73,6 +75,7 @@ string[] platformOperators =
     KernelAuthorityOptions.CommercialBillingOperator.Id,
     KernelAuthorityOptions.KnowledgeTrainingOperator.Id,
     KernelAuthorityOptions.ExecutionQueryProjectionOperator.Id,
+    KernelAuthorityOptions.AgentPlanOperator.Id,
 ];
 builder.Services.AddOptions<CommercialQuoteOptions>()
     .Configure<IConfiguration>((quoteOptions, configuration) =>
@@ -151,6 +154,10 @@ builder.Services.AddCadenceFolioEcrfModule(connectionString);
 
 // The agents' read tools over the kernel reads above, and the MCP server that serves them to outside agents (ADR-2633).
 builder.Services.AddIntelligenceTools().AddIntelligenceMcp();
+
+// An agent run ends in a kernel Proposal only (ADR-2633 §4.7): the plan operator stores the plan and registers its artifact
+// version, then the Proposal is sent as the agent acting for its requester (ADR-2632). A person approves it with a signature.
+builder.Services.AddKernelPlanArtifactStore().AddKernelAgentProposalGateway().AddIntelligenceProposalWriter();
 
 // The kernel tenant comes from the tenant code the gateway signs, through the kernel's tenant directory (ADR-2540).
 builder.Services.AddSingleton<IKernelTenantResolver, DirectoryTenantResolver>();

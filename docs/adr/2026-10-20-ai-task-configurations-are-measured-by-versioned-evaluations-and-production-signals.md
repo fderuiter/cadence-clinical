@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-2489, ADR-2513, ADR-2532, ADR-2630, ADR-2631, ADR-PLATFORM-20261201-product-taxonomy-and-branding
-- **Enforced-By:** Scheduled: Phase 6
+- **Enforced-By:** tests/Cadence.UnitTests/Intelligence/Evaluation/ServerAttestedEvaluationTests.cs
 - **Authors:** @fderuiter, Claude Code
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-051 (agent Proposals name the qualified task configuration version that wrote them)

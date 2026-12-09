@@ -180,7 +180,7 @@
         "tags": [
           "AI agents"
         ],
-        "summary": "Stores an evaluation run record after checking it against its task configuration version, set, criteria and case results (evaluation_run.record, ADR-2634).",
+        "summary": "Stores a client\u0027s evaluation run record as imported after checking it against its task configuration version, set, criteria and case results (evaluation_run.record, ADR-2634); an imported run never backs a qualification.",
         "operationId": "AiRecordEvaluationRun",
         "requestBody": {
           "content": {
@@ -314,6 +314,181 @@
         ]
       }
     },
+    "/api/v1/ai/tasks/{key}/versions/{version}/evaluation-runs/execute": {
+      "post": {
+        "tags": [
+          "AI agents"
+        ],
+        "summary": "Runs the task configuration version on its pinned evaluation set on the server, on the deterministic fake provider unless a real one is enabled, and stores the server-attested run (evaluation_run.record, ADR-2634).",
+        "operationId": "AiExecuteEvaluationRun",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_EvaluationRunStateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060, \u0060M.Intelligence.Evaluation.ProviderNotAllowed\u0060, \u0060M.Intelligence.Inference.Refused\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060M.Intelligence.Task.Unknown\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060M.Intelligence.Configuration.Changed\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060M.Intelligence.Configuration.NotQualifiable\u0060, \u0060M.Intelligence.Evaluation.RunInvalid\u0060, \u0060M.Intelligence.Evaluation.SetUnavailable\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Kernel errors: \u0060M.Intelligence.Provider.Unavailable\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "M.Intelligence.Evaluation.ProviderNotAllowed",
+            "status": 403
+          },
+          {
+            "code": "M.Intelligence.Inference.Refused",
+            "status": 403
+          },
+          {
+            "code": "M.Intelligence.Task.Unknown",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "M.Intelligence.Configuration.Changed",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "M.Intelligence.Configuration.NotQualifiable",
+            "status": 422
+          },
+          {
+            "code": "M.Intelligence.Evaluation.RunInvalid",
+            "status": 422
+          },
+          {
+            "code": "M.Intelligence.Evaluation.SetUnavailable",
+            "status": 422
+          },
+          {
+            "code": "M.Intelligence.Provider.Unavailable",
+            "status": 503
+          }
+        ]
+      }
+    },
     "/api/v1/ai/evaluation-runs/{runId}": {
       "get": {
         "tags": [
@@ -412,173 +587,6 @@
             }
           }
         }
-      }
-    },
-    "/api/v1/ai/tasks/{key}/versions/{version}/qualification": {
-      "post": {
-        "tags": [
-          "AI agents"
-        ],
-        "summary": "Qualifies a task configuration version on a stored, accepted evaluation run and the caller\u0027s signed approval (task_configuration.qualify, ADR-2631).",
-        "operationId": "AiQualifyTask",
-        "parameters": [
-          {
-            "name": "key",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Intelligence_QualificationRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Intelligence_QualificationResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found. Kernel errors: \u0060M.Intelligence.Evaluation.RunNotFound\u0060, \u0060M.Intelligence.Task.Unknown\u0060.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060M.Intelligence.Configuration.Changed\u0060, \u0060M.Intelligence.Qualification.AlreadyQualified\u0060.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060M.Intelligence.Configuration.NotQualifiable\u0060, \u0060M.Intelligence.Qualification.AttestationRejected\u0060, \u0060M.Intelligence.Qualification.EvaluationNotAccepted\u0060.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "x-kernel-errors": [
-          {
-            "code": "K.Actor.Unresolved",
-            "status": 401
-          },
-          {
-            "code": "K.Authorization.Denied",
-            "status": 403
-          },
-          {
-            "code": "K.Subscription.Expired",
-            "status": 403
-          },
-          {
-            "code": "M.Intelligence.Evaluation.RunNotFound",
-            "status": 404
-          },
-          {
-            "code": "M.Intelligence.Task.Unknown",
-            "status": 404
-          },
-          {
-            "code": "K.Aggregate.ConcurrencyConflict",
-            "status": 409
-          },
-          {
-            "code": "K.Command.IdempotencyConflict",
-            "status": 409
-          },
-          {
-            "code": "M.Intelligence.Configuration.Changed",
-            "status": 409
-          },
-          {
-            "code": "M.Intelligence.Qualification.AlreadyQualified",
-            "status": 409
-          },
-          {
-            "code": "K.Command.IdempotencyKeyRequired",
-            "status": 422
-          },
-          {
-            "code": "K.Command.Invalid",
-            "status": 422
-          },
-          {
-            "code": "K.Command.ReasonForChangeRequired",
-            "status": 422
-          },
-          {
-            "code": "K.Command.TenantRequired",
-            "status": 422
-          },
-          {
-            "code": "M.Intelligence.Configuration.NotQualifiable",
-            "status": 422
-          },
-          {
-            "code": "M.Intelligence.Qualification.AttestationRejected",
-            "status": 422
-          },
-          {
-            "code": "M.Intelligence.Qualification.EvaluationNotAccepted",
-            "status": 422
-          }
-        ]
       }
     },
     "/api/v1/ai/tasks/{key}/versions/{version}/suspension": {
@@ -857,6 +865,595 @@
         ]
       }
     },
+    "/api/v1/ai/tasks/{key}/versions/{version}/qualification": {
+      "post": {
+        "tags": [
+          "AI agents"
+        ],
+        "summary": "Signs an Approved attestation over a task configuration version with an X-Sig-Token step-up token and qualifies it on a server-executed, accepted evaluation run (task_configuration.qualify, ADR-2631).",
+        "operationId": "AiQualifyTask",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Intelligence_QualificationRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_QualificationSignatureResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060, \u0060K.Trust.AuthenticationStale\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060, \u0060K.Trust.PersonRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Trust.TargetUnknown\u0060, \u0060M.Intelligence.Evaluation.RunNotFound\u0060, \u0060M.Intelligence.Task.Unknown\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Trust.TargetContentChanged\u0060, \u0060K.Trust.TargetNotSignable\u0060, \u0060M.Intelligence.Configuration.Changed\u0060, \u0060M.Intelligence.Evaluation.IntegrityFailed\u0060, \u0060M.Intelligence.Qualification.AlreadyQualified\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Trust.MethodRequired\u0060, \u0060K.Trust.TargetKindUnsupported\u0060, \u0060M.Intelligence.Configuration.NotQualifiable\u0060, \u0060M.Intelligence.Qualification.AttestationRejected\u0060, \u0060M.Intelligence.Qualification.EvaluationImported\u0060, \u0060M.Intelligence.Qualification.EvaluationNotAccepted\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Trust.AuthenticationStale",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Trust.PersonRequired",
+            "status": 403
+          },
+          {
+            "code": "K.Trust.TargetUnknown",
+            "status": 404
+          },
+          {
+            "code": "M.Intelligence.Evaluation.RunNotFound",
+            "status": 404
+          },
+          {
+            "code": "M.Intelligence.Task.Unknown",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Trust.TargetContentChanged",
+            "status": 409
+          },
+          {
+            "code": "K.Trust.TargetNotSignable",
+            "status": 409
+          },
+          {
+            "code": "M.Intelligence.Configuration.Changed",
+            "status": 409
+          },
+          {
+            "code": "M.Intelligence.Evaluation.IntegrityFailed",
+            "status": 409
+          },
+          {
+            "code": "M.Intelligence.Qualification.AlreadyQualified",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Trust.MethodRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Trust.TargetKindUnsupported",
+            "status": 422
+          },
+          {
+            "code": "M.Intelligence.Configuration.NotQualifiable",
+            "status": 422
+          },
+          {
+            "code": "M.Intelligence.Qualification.AttestationRejected",
+            "status": 422
+          },
+          {
+            "code": "M.Intelligence.Qualification.EvaluationImported",
+            "status": 422
+          },
+          {
+            "code": "M.Intelligence.Qualification.EvaluationNotAccepted",
+            "status": 422
+          }
+        ]
+      }
+    },
+    "/api/v1/ai/tasks/{key}/runs": {
+      "post": {
+        "tags": [
+          "AI agents"
+        ],
+        "summary": "Runs a qualified agent task in one study for the caller; returns the run, its outcome and the kernel Proposal it wrote (ADR-2633, K-AI-1).",
+        "operationId": "AiRunTask",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Intelligence_AgentTaskRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_AgentTaskRunResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060, \u0060M.Intelligence.Inference.Refused\u0060, \u0060M.Intelligence.Run.NotYours\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060, \u0060M.Intelligence.Agent.StudyNotVisible\u0060, \u0060M.Intelligence.Task.Unknown\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060M.Intelligence.Agent.RunInProgress\u0060, \u0060M.Intelligence.Configuration.Changed\u0060, \u0060M.Intelligence.Configuration.Unqualified\u0060, \u0060M.Intelligence.Run.Completed\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060M.Intelligence.Agent.AutonomyNotSupported\u0060, \u0060M.Intelligence.Agent.InvalidRequest\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060M.Intelligence.Agent.Disabled\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests. Kernel errors: \u0060M.Intelligence.Agent.BudgetExhausted\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Kernel errors: \u0060M.Intelligence.Agent.RuntimeUnavailable\u0060, \u0060M.Intelligence.Provider.Unavailable\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "M.Intelligence.Inference.Refused",
+            "status": 403
+          },
+          {
+            "code": "M.Intelligence.Run.NotYours",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.NotFound",
+            "status": 404
+          },
+          {
+            "code": "M.Intelligence.Agent.StudyNotVisible",
+            "status": 404
+          },
+          {
+            "code": "M.Intelligence.Task.Unknown",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "M.Intelligence.Agent.RunInProgress",
+            "status": 409
+          },
+          {
+            "code": "M.Intelligence.Configuration.Changed",
+            "status": 409
+          },
+          {
+            "code": "M.Intelligence.Configuration.Unqualified",
+            "status": 409
+          },
+          {
+            "code": "M.Intelligence.Run.Completed",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "M.Intelligence.Agent.AutonomyNotSupported",
+            "status": 422
+          },
+          {
+            "code": "M.Intelligence.Agent.InvalidRequest",
+            "status": 422
+          },
+          {
+            "code": "M.Intelligence.Agent.Disabled",
+            "status": 423
+          },
+          {
+            "code": "M.Intelligence.Agent.BudgetExhausted",
+            "status": 429
+          },
+          {
+            "code": "M.Intelligence.Agent.RuntimeUnavailable",
+            "status": 503
+          },
+          {
+            "code": "M.Intelligence.Provider.Unavailable",
+            "status": 503
+          }
+        ]
+      }
+    },
+    "/api/v1/ai/audit/runs": {
+      "get": {
+        "tags": [
+          "AI agents"
+        ],
+        "summary": "Every agent run in the tenant, newest first, as ledger metadata with its integrity check; auditors and inspectors only.",
+        "operationId": "AiAuditRuns",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_ref",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Intelligence_AgentRunAuditResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/plans/{planRef}": {
+      "get": {
+        "tags": [
+          "AI agents"
+        ],
+        "summary": "A stored agent plan with its hash verified as read, its claims, citations and affected objects masked and titled for the caller, and dropped items by reason only.",
+        "operationId": "AiGetPlan",
+        "parameters": [
+          {
+            "name": "planRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_AgentPlanResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Intelligence_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ai/biometrics/verify-liveness": {
       "post": {
         "tags": [
@@ -1034,6 +1631,436 @@
               "string"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "Intelligence_AgentPlanClaimResponse": {
+        "required": [
+          "text",
+          "citations",
+          "values"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Intelligence_AgentPlanNodeResponse"
+            }
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Intelligence_AgentPlanValueResponse"
+            }
+          }
+        }
+      },
+      "Intelligence_AgentPlanDroppedResponse": {
+        "required": [
+          "kind",
+          "index",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "Intelligence_AgentPlanHeaderResponse": {
+        "required": [
+          "task_key",
+          "task_version",
+          "configuration_hash",
+          "risk_class",
+          "model_id",
+          "created_at"
+        ],
+        "type": "object",
+        "properties": {
+          "task_key": {
+            "type": "string"
+          },
+          "task_version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "configuration_hash": {
+            "type": "string"
+          },
+          "risk_class": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Intelligence_AgentPlanNodeResponse": {
+        "required": [
+          "ref",
+          "kind",
+          "title",
+          "mask"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mask": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Intelligence_AgentPlanResponse": {
+        "required": [
+          "plan_ref",
+          "content_hash",
+          "hash_verified",
+          "media_type",
+          "schema",
+          "header",
+          "intent",
+          "claims",
+          "affected",
+          "requested_capabilities",
+          "dropped",
+          "tool_calls"
+        ],
+        "type": "object",
+        "properties": {
+          "plan_ref": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "hash_verified": {
+            "type": "boolean"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "schema": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "header": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Intelligence_AgentPlanHeaderResponse"
+              }
+            ]
+          },
+          "intent": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Intelligence_AgentPlanClaimResponse"
+            }
+          },
+          "affected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Intelligence_AgentPlanNodeResponse"
+            }
+          },
+          "requested_capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dropped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Intelligence_AgentPlanDroppedResponse"
+            }
+          },
+          "tool_calls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Intelligence_AgentPlanToolCallResponse"
+            }
+          }
+        }
+      },
+      "Intelligence_AgentPlanToolCallResponse": {
+        "required": [
+          "tool",
+          "error_code",
+          "started_at",
+          "finished_at"
+        ],
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string"
+          },
+          "error_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Intelligence_AgentPlanValueResponse": {
+        "required": [
+          "ref",
+          "display",
+          "mask"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "display": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mask": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Intelligence_AgentRunAuditResponse": {
+        "required": [
+          "run_id",
+          "task_key",
+          "task_version",
+          "configuration_hash",
+          "provider",
+          "model",
+          "requested_by",
+          "status",
+          "started_at",
+          "completed_at",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "study_ref",
+          "outcome",
+          "proposal_ref",
+          "plan_content_hash",
+          "failure_reason",
+          "inference_supplier",
+          "inference_locality",
+          "inference_policy",
+          "inference_residency",
+          "scrub_counts",
+          "content_hash",
+          "content_hash_verified"
+        ],
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "task_key": {
+            "type": "string"
+          },
+          "task_version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "configuration_hash": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "requested_by": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "input_tokens": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "output_tokens": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "cost_usd": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "study_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "outcome": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "proposal_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "plan_content_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failure_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "inference_supplier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "inference_locality": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "inference_policy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "inference_residency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scrub_counts": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "content_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "content_hash_verified": {
+            "type": "boolean"
           }
         }
       },
@@ -1256,6 +2283,120 @@
           }
         }
       },
+      "Intelligence_AgentTaskRunRequest": {
+        "required": [
+          "study_ref",
+          "input"
+        ],
+        "type": "object",
+        "properties": {
+          "study_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "input": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Intelligence_AgentTaskRunResponse": {
+        "required": [
+          "run_id",
+          "task_key",
+          "task_version",
+          "configuration_hash",
+          "model",
+          "status",
+          "outcome",
+          "proposal_ref",
+          "plan_content_hash",
+          "reason",
+          "tool_calls",
+          "input_tokens",
+          "output_tokens",
+          "replayed"
+        ],
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "task_key": {
+            "type": "string"
+          },
+          "task_version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "configuration_hash": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "proposal_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "plan_content_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tool_calls": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "input_tokens": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "output_tokens": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        }
+      },
       "Intelligence_EvaluationRunResponse": {
         "required": [
           "run",
@@ -1280,7 +2421,8 @@
           "evaluation_set_hash",
           "record_hash",
           "accepted",
-          "reasons"
+          "reasons",
+          "origin"
         ],
         "type": "object",
         "properties": {
@@ -1316,6 +2458,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "origin": {
+            "type": "string"
           }
         }
       },
@@ -1333,7 +2478,10 @@
           "accepted",
           "started_at",
           "completed_at",
-          "record_hash"
+          "record_hash",
+          "origin",
+          "content_hash",
+          "content_hash_verified"
         ],
         "type": "object",
         "properties": {
@@ -1388,6 +2536,15 @@
           },
           "record_hash": {
             "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "content_hash_verified": {
+            "type": "boolean"
           }
         }
       },
@@ -1550,20 +2707,28 @@
         "required": [
           "configuration_hash",
           "evaluation_run_id",
-          "attestation_id"
+          "meaning"
         ],
         "type": "object",
         "properties": {
           "configuration_hash": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "evaluation_run_id": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
-          "attestation_id": {
-            "type": "string",
-            "format": "uuid"
+          "meaning": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -1605,6 +2770,61 @@
               "string"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "Intelligence_QualificationSignatureResponse": {
+        "required": [
+          "task_key",
+          "task_version",
+          "configuration_hash",
+          "status",
+          "risk_class",
+          "version_index",
+          "attestation_id",
+          "meaning",
+          "evaluation_run_id"
+        ],
+        "type": "object",
+        "properties": {
+          "task_key": {
+            "type": "string"
+          },
+          "task_version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "configuration_hash": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "risk_class": {
+            "type": "string"
+          },
+          "version_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "attestation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "meaning": {
+            "type": "string"
+          },
+          "evaluation_run_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

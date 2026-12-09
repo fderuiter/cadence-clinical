@@ -18,6 +18,28 @@ export interface KernelProposalRejection {
   idempotencyKey: string;
 }
 
+/** A signed approval of one proposal (21 CFR 11.50/11.70): the signer's meaning, the hash they reviewed and a reason. */
+export interface KernelProposalApproval {
+  proposalRef: string;
+  /** The proposal content hash the signer reviewed; the kernel refuses any other. */
+  expectedContentHash: string;
+  /** The step-up token bound to this approval's route and semantic action. */
+  sigToken: string;
+  reason: string;
+  /** One key per approval the user signs, reused if that request is retried. */
+  idempotencyKey: string;
+}
+
+/** The semantic action a proposal approval's step-up token carries. */
+export const PROPOSAL_APPROVE_SEMANTIC_ACTION = "kernel.proposal.approve";
+
+/** The route a proposal approval's step-up token is bound to. */
+export function proposalApproveAction(proposalRef: string): string {
+  const at = proposalRef.indexOf("@");
+  const ref = at < 0 ? proposalRef : proposalRef.slice(0, at);
+  return `/api/v1/kernel/proposals/${ref}/approval`;
+}
+
 export const kernelProposalsApi = {
   /**
    * A study's proposals, newest first (GET /api/v1/kernel/studies/{studyRef}/proposals). A proposal the reader may
@@ -34,4 +56,14 @@ export const kernelProposalsApi = {
    * proposal.reject in its study.
    */
   rejectProposal: lazyKernelAction(loadRouteTransport, "executeRejectProposal"),
+
+  /**
+   * Approves an open proposal with a step-up electronic signature (POST /api/v1/kernel/proposals/{proposalRef}/approval).
+   * The kernel records an Approved attestation by the signer over the proposal's hash, then approves it. Rejects with an
+   * ApiError of status 401 for a missing or reused signature token and 409 when the proposal changed or was decided.
+   */
+  approveProposal: lazyKernelAction(
+    loadRouteTransport,
+    "executeApproveProposal"
+  ),
 };

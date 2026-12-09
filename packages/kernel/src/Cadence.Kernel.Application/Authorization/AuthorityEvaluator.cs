@@ -204,6 +204,18 @@ public sealed record KernelAuthorityOptions(IReadOnlySet<string> PlatformOperato
         "observation.query",
         "observation.query.answer",
         "assertion.retract");
+
+    /// <summary>
+    /// Dedicated host-local service account that stores an agent's plan and registers its artifact version (ADR-2633 §4.9).
+    /// Registering an artifact is an Execute verb the kernel refuses to agents, so the host records a plan as this operator.
+    /// </summary>
+    public static readonly Actor AgentPlanOperator = Actor.ServiceAccount("intelligence-plans");
+
+    /// <summary>The plan storage capabilities held by <see cref="AgentPlanOperator"/> when registered in the host.</summary>
+    public static readonly FrozenSet<string> AgentPlanCapabilities = FrozenSet.Create(
+        StringComparer.Ordinal,
+        "agent_plan.store",
+        "artifact.register");
 }
 
 /// <summary>
@@ -252,6 +264,9 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
     /// <summary>Condition: the actor is the host-local Execution query projection service account.</summary>
     public const string ExecutionQueryProjectionOperatorCondition = "actor.execution_query_projection_operator";
 
+    /// <summary>Condition: the actor is the host-local agent plan storage service account.</summary>
+    public const string AgentPlanOperatorCondition = "actor.agent_plan_operator";
+
     /// <summary>Condition: an automation agent acts only within its verb classes.</summary>
     public const string AgentVerbCondition = "actor.agent_verb";
 
@@ -294,34 +309,9 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
         }
 
         var token = request.Capability.Token;
-        if (request.Actor.Kind == ActorKind.ServiceAccount && options.PlatformOperators.Contains(request.Actor.Id))
+        if (OperatorDecision(request.Actor, token) is { } operatorDecision)
         {
-            if (KernelAuthorityOptions.PlatformCapabilities.Contains(token))
-            {
-                return AuthorizationDecision.Permit(
-                    conditions: EvaluatedCondition.Satisfied(PlatformOperatorCondition, $"{request.Actor.Id} operates the platform"));
-            }
-
-            if (request.Actor == CommercialOperators.BillingOperator
-                && KernelAuthorityOptions.CommercialBillingCapabilities.Contains(token))
-            {
-                return AuthorizationDecision.Permit(
-                    conditions: EvaluatedCondition.Satisfied(CommercialBillingOperatorCondition, $"{request.Actor.Id} operates commercial billing"));
-            }
-
-            if (request.Actor == TrustOperators.KnowledgeTrainingOperator
-                && KernelAuthorityOptions.KnowledgeTrainingCapabilities.Contains(token))
-            {
-                return AuthorizationDecision.Permit(
-                    conditions: EvaluatedCondition.Satisfied(KnowledgeTrainingOperatorCondition, $"{request.Actor.Id} records verified training qualifications"));
-            }
-
-            if (request.Actor == KernelAuthorityOptions.ExecutionQueryProjectionOperator
-                && KernelAuthorityOptions.ExecutionQueryProjectionCapabilities.Contains(token))
-            {
-                return AuthorizationDecision.Permit(
-                    conditions: EvaluatedCondition.Satisfied(ExecutionQueryProjectionOperatorCondition, $"{request.Actor.Id} projects Execution queries"));
-            }
+            return operatorDecision;
         }
 
         if (request.Resource.Kind == NodeKinds.Grant && token is "grant.delegate" or "grant.revoke")
@@ -369,38 +359,9 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
         }
 
         var token = capability.Token;
-        if (actor.Kind == ActorKind.ServiceAccount && options.PlatformOperators.Contains(actor.Id))
+        if (OperatorDecision(actor, token) is { } operatorDecision)
         {
-            if (KernelAuthorityOptions.PlatformCapabilities.Contains(token))
-            {
-                var permitted = AuthorizationDecision.Permit(
-                    conditions: EvaluatedCondition.Satisfied(PlatformOperatorCondition, $"{actor.Id} operates the platform"));
-                return distinct.ToDictionary(r => r, _ => permitted);
-            }
-
-            if (actor == CommercialOperators.BillingOperator
-                && KernelAuthorityOptions.CommercialBillingCapabilities.Contains(token))
-            {
-                var permitted = AuthorizationDecision.Permit(
-                    conditions: EvaluatedCondition.Satisfied(CommercialBillingOperatorCondition, $"{actor.Id} operates commercial billing"));
-                return distinct.ToDictionary(r => r, _ => permitted);
-            }
-
-            if (actor == TrustOperators.KnowledgeTrainingOperator
-                && KernelAuthorityOptions.KnowledgeTrainingCapabilities.Contains(token))
-            {
-                var permitted = AuthorizationDecision.Permit(
-                    conditions: EvaluatedCondition.Satisfied(KnowledgeTrainingOperatorCondition, $"{actor.Id} records verified training qualifications"));
-                return distinct.ToDictionary(r => r, _ => permitted);
-            }
-
-            if (actor == KernelAuthorityOptions.ExecutionQueryProjectionOperator
-                && KernelAuthorityOptions.ExecutionQueryProjectionCapabilities.Contains(token))
-            {
-                var permitted = AuthorizationDecision.Permit(
-                    conditions: EvaluatedCondition.Satisfied(ExecutionQueryProjectionOperatorCondition, $"{actor.Id} projects Execution queries"));
-                return distinct.ToDictionary(r => r, _ => permitted);
-            }
+            return distinct.ToDictionary(r => r, _ => operatorDecision);
         }
 
         var decisions = new Dictionary<NodeRef, AuthorizationDecision>(distinct.Count);
@@ -917,6 +878,36 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
         }
 
         return DenyMissingGrant(request.Actor, token, request.Resource, carrying);
+    }
+
+    /// <summary>
+    /// The permit for a host platform operator holding <paramref name="token"/> without a grant, or null. Each dedicated
+    /// operator holds only its own capability set; every operator holds the platform capabilities.
+    /// </summary>
+    private AuthorizationDecision? OperatorDecision(Actor actor, string token)
+    {
+        if (actor.Kind != ActorKind.ServiceAccount || !options.PlatformOperators.Contains(actor.Id))
+        {
+            return null;
+        }
+
+        (string Condition, string Evidence)? held = token switch
+        {
+            _ when KernelAuthorityOptions.PlatformCapabilities.Contains(token) =>
+                (PlatformOperatorCondition, $"{actor.Id} operates the platform"),
+            _ when actor == CommercialOperators.BillingOperator && KernelAuthorityOptions.CommercialBillingCapabilities.Contains(token) =>
+                (CommercialBillingOperatorCondition, $"{actor.Id} operates commercial billing"),
+            _ when actor == TrustOperators.KnowledgeTrainingOperator && KernelAuthorityOptions.KnowledgeTrainingCapabilities.Contains(token) =>
+                (KnowledgeTrainingOperatorCondition, $"{actor.Id} records verified training qualifications"),
+            _ when actor == KernelAuthorityOptions.ExecutionQueryProjectionOperator && KernelAuthorityOptions.ExecutionQueryProjectionCapabilities.Contains(token) =>
+                (ExecutionQueryProjectionOperatorCondition, $"{actor.Id} projects Execution queries"),
+            _ when actor == KernelAuthorityOptions.AgentPlanOperator && KernelAuthorityOptions.AgentPlanCapabilities.Contains(token) =>
+                (AgentPlanOperatorCondition, $"{actor.Id} stores agent plans for human review"),
+            _ => null,
+        };
+        return held is { } permit
+            ? AuthorizationDecision.Permit(conditions: EvaluatedCondition.Satisfied(permit.Condition, permit.Evidence))
+            : null;
     }
 
     private static AuthorizationDecision DenyMissingGrant(
